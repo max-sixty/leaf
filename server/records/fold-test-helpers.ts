@@ -48,6 +48,12 @@ export interface FoldPageResult {
   readonly eventCount: number;
 }
 
+interface FoldPageFailure {
+  readonly error: RefusedError;
+  readonly commandIndex: number;
+  readonly commandKind: string;
+}
+
 /**
  * Admit `commands` in order against `documentsInput` (auto-inserting `activation`
  * records with `replaced(...)` across revisions) and fold into a `ServedReading`.
@@ -56,7 +62,7 @@ export const foldPage = (
   documentsInput: string | Readonly<Record<number, string>>,
   commands: ReadonlyArray<Readonly<Record<string, unknown>>>,
   options: FoldPageOptions,
-): Result.Result<FoldPageResult, RefusedError> => {
+): Result.Result<FoldPageResult, FoldPageFailure> => {
   const { registry } = options;
   const presence = options.presence ?? UNCLAIMED;
   const data: StoredData = options.data ?? { version: "0".repeat(16), sources: {} };
@@ -126,7 +132,13 @@ export const foldPage = (
     };
 
     const admitted = admitEvent(view, log, stamped, { now: FOLD_NOW });
-    if (Result.isFailure(admitted)) return Result.fail(admitted.failure);
+    if (Result.isFailure(admitted)) {
+      return Result.fail({
+        error: admitted.failure,
+        commandIndex: i + 1,
+        commandKind: kind,
+      });
+    }
     log.push(admitted.success);
   }
 
@@ -197,8 +209,9 @@ export const foldReading = (
 ): ServedBrowser => {
   const folded = foldPage(documentsInput, commands, { registry, viewRevision });
   if (Result.isFailure(folded)) {
+    const { error, commandIndex, commandKind } = folded.failure;
     throw new Error(
-      `Fold refused [${folded.failure.findings?.[0]?.code ?? "refused"}]: ${folded.failure.findings?.[0]?.text ?? folded.failure.message}`,
+      `Command ${commandIndex} (${commandKind}) refused [${error.findings?.[0]?.code ?? "refused"}]: ${error.findings?.[0]?.text ?? error.message}`,
     );
   }
   return folded.success.reading.browser!;

@@ -111,15 +111,18 @@ const fold = (
   commands: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
   options: FoldOptions = {},
 ) =>
-  foldPage(documents, commands, {
-    registry: {
-      ...(options.registry ?? defaultLayer),
-      $layer: { packages: [], identity: "0".repeat(16) },
-    },
-    viewRevision: options.viewRevision,
-    presence: options.presence,
-    data: options.data,
-  });
+  Result.mapError(
+    foldPage(documents, commands, {
+      registry: {
+        ...(options.registry ?? defaultLayer),
+        $layer: { packages: [], identity: "0".repeat(16) },
+      },
+      viewRevision: options.viewRevision,
+      presence: options.presence,
+      data: options.data,
+    }),
+    ({ error }) => error,
+  );
 
 const PAGE = leafPage(
   "Served records",

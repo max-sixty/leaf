@@ -143,12 +143,12 @@ describe("Authored markup journeys", () => {
           `<lf-tabs id="${id}"${fl} data-width="wide"><lf-tab id="${id}-1" label="One"><p>One.</p></lf-tab></lf-tabs>`;
         const tabs = `</section>${tab("page-tabs", ' flow="page"')}${tab("boxed-tabs", "")}`;
         const tbl =
-          '</lf-options>\n<table id="kept" data-width="wide"><tr><td>A</td></tr></table>\n  </lf-group>';
+          '</lf-options><table id="kept" data-width="wide"><tr><td>A</td></tr></table></lf-group>';
         let html = TEST_PAGE.replace("<main>", '<main data-width="wide">');
         html = html
           .replace("</section>", tabs)
           .replace(TEST_PAGE_GROUP, '<lf-options id="plan-choice">');
-        const res = yield* c.chk(html.replace("</lf-options>\n  </lf-group>", tbl));
+        const res = yield* c.chk(html.replace("</lf-options></lf-group>", tbl));
         const rows = J.found(res.findings, "inert-allocation").map(
           (f) => `${f.at}|${f.values["attr"]}|${f.values["holds"]}|${f.severity}`,
         );

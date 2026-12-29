@@ -349,7 +349,11 @@
    a strip out of it, so the row's first and last cells draw them instead. They stand
    against the row, or against a cell that is positioned, such as a held name, which
    reaches the same edges. A row's own pseudo-element would add a column. */
-:where(tr[data-lf-flush]):where([data-lf-aimed], [data-lf-traced], [data-lf-mark]) {
+:where(tr[data-lf-flush]):where(
+  [data-lf-aimed],
+  [data-lf-traced],
+  [data-lf-mark]:not([data-lf-mark="focus"])
+) {
   position: relative;
   --lf-row-band: var(--lf-band-w) solid var(--lf-band-ink);
   &:where(

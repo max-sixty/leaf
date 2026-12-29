@@ -726,6 +726,41 @@ summary {
   inherits: false;
   initial-value: 0;
 }
+/* The box that scrolls a thread is a margin card's transcript, or the floating panel's
+   view of it. Its messages fade out over 12px where they run on past an edge, so no line
+   is cut in half, and a landing stops clear of the fade. The fades stay while the user
+   is in the thread, where another scroller drops its own (controls.css), so a press
+   changes nothing at the edges. New reply stands at the foot on a ground that fades what
+   passes under it, so there the foot fades nothing itself. */
+.lf-margin-thread .lf-thread-transcript,
+.lf-fp-view[data-lf-route="thread"] {
+  scroll-padding-block: 12px;
+  &[data-lf-more-above] {
+    --lf-more-up: transparent, #000 12px;
+  }
+  &[data-lf-more-below] {
+    --lf-more-down: #000 calc(100% - 12px), transparent;
+  }
+  &:has(.lf-awaited) {
+    --lf-more-down: initial;
+  }
+  &:focus-within {
+    --lf-more-mask: initial;
+  }
+}
+/* A thread and a comment box's draft scroll under one bar, so Send changes nothing
+   there. No gutter is reserved before it scrolls. Deliberate visual tradeoff: this pale
+   thumb falls below WCAG's usual 3:1 contrast guidance for custom controls, chosen to
+   keep the card's chrome quiet. Native scrolling, hiding, and hover widening remain
+   browser-controlled. */
+.lf-margin-thread .lf-thread-transcript,
+.lf-fp-view[data-lf-route="thread"],
+.lf-anchored-comment-box:not([data-lf-presentation="inline"])
+  .lf-compose-field
+  > leaf-text {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-paper)) transparent;
+}
 /* Embedded content, and a block an agent wrote in HTML, can get shorter as it narrows,
    where words only get taller, so beside one a scrollbar could come and go on every
    frame. A fold can bring the bar as the user opens it, which would move the message's

@@ -1566,28 +1566,8 @@
   .lf-fp-stage:has(.lf-rows-group > .lf-rows-head)::after {
     content: none;
   }
-  /* A thread that continues past either edge of its view fades out there rather than
-     cutting a line in half. The top fade lies over the view's padding; the lower fade
-     appears only while turns continue past the view's foot (`data-lf-more-below`), so
-     at the end of a thread the last message's half-gap band meets the bottom row flush
-     with no faded strip. A landing stops above the lower fade (`scroll-padding`), so
-     what it brings in, such as a rewrite growing under the user's keys, reads whole.
-     New reply's foot stands at the lower edge on a ground of its own, which fades what
-     passes under it. */
   .lf-fp-view[data-lf-route="thread"] {
-    --lf-fp-fade-end: 0px;
     padding-block: 10px 0;
-    scroll-padding-bottom: var(--lf-fp-fade-end);
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0,
-      #000 12px,
-      #000 calc(100% - var(--lf-fp-fade-end)),
-      transparent 100%
-    );
-  }
-  .lf-fp-view[data-lf-route="thread"][data-lf-more-below]:not(:has(.lf-awaited)) {
-    --lf-fp-fade-end: 12px;
   }
   /* New reply (answers.js, `look`) stands on the panel's ground at the view's
      foot, pulling past the transcript's horizontal inset to the panel's edges. */
@@ -1598,9 +1578,8 @@
   /* A resolved thread recesses only its transcript well between the untouched header
      and bottom bar (`--lf-fp-surface`). Painting the 5px clearance under the head line
      and the 1px hairline inside the stage's background keeps geometry identical so
-     head controls never shift on resolve or reopen; the view's top scroll fade clears
-     before the hairline and reaches full opacity before the first line of an anchored
-     quote. */
+     head controls never shift on resolve or reopen; the view's top fade
+     (surfaces.css) starts under the hairline. */
   .lf-fp-opened[data-lf-resolved] > .lf-fp-stage {
     background-color: var(--lf-settled-ground);
     background-image: linear-gradient(
@@ -1611,14 +1590,8 @@
     );
     --lf-ground: var(--lf-settled-ground);
   }
-  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage > .lf-fp-view[data-lf-route="thread"] {
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 0 6px,
-      #000 11px,
-      #000 calc(100% - var(--lf-fp-fade-end)),
-      transparent 100%
-    );
+  .lf-fp-opened[data-lf-resolved] > .lf-fp-stage > .lf-fp-view[data-lf-more-above] {
+    --lf-more-up: transparent 6px, #000 12px;
   }
   /* A thread's jumps (surfaces.css) show while its messages stand past the view's
      edge, as reach marks it (`data-lf-more-above`, `data-lf-more-below`, dom/reach.js),

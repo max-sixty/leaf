@@ -21,6 +21,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
+import { panelView } from "../../harness/panel.ts";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -34,6 +35,7 @@ import {
   holdMatching,
   oneFrame,
   openPage,
+  panelSettled,
   rendered,
   resized,
   roundTrip,
@@ -1392,6 +1394,33 @@ test("a thread card opens on its latest message and fades where words run on", a
     ),
   ).toBe(true);
   expect((await readCardEdges()).topFade).toBe(true);
+
+  // Partway, the messages fade at both edges, and a press on one leaves the fades. The
+  // floating panel's view of the thread scrolls the same way.
+  const pressed = async (box: Locator, scroller: string) => {
+    await box.evaluate((el) => el.scrollTo(0, (el.scrollHeight - el.clientHeight) / 2));
+    await scrollSettled(page, scroller);
+    await rendered(page);
+    const looks = () =>
+      box.evaluate((el) => {
+        const { maskImage, scrollbarWidth, scrollbarColor } = getComputedStyle(el);
+        return { maskImage, scrollbarWidth, scrollbarColor };
+      });
+    const before = await looks();
+    await box.click();
+    await rendered(page);
+    expect(await looks()).toEqual(before);
+    return before;
+  };
+  const inCard = await pressed(transcript, selector);
+  expect(inCard.maskImage).toContain("rgb(0, 0, 0) calc(100% - 12px), rgba(0, 0, 0, 0)");
+  await page.getByRole("button", { name: "Open in panel" }).click();
+  const view = page.locator(panelView("thread"));
+  await expect(view).toBeVisible();
+  await panelSettled(page);
+  expect(await pressed(view, panelView("thread"))).toEqual(inCard);
+  await page.getByRole("button", { name: "Show on page", exact: true }).click();
+  await expect(transcript).toBeVisible();
 
   await transcript
     .locator(".lf-msg")

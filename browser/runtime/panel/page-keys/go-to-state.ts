@@ -45,9 +45,9 @@ export type TargetFilter = Readonly<{
   ) => boolean;
 }>;
 
-/** The keys that reached the page's commands as the user pressed `g`, by command, which of
- *  them reach an element, and the box `c` entered from there. Arming takes the keyboard, so nothing answers
- *  this once the sequence stands. */
+/** The page's keys as the user pressed `g`, by command, with the test for which of
+ *  them reach an element, and the box `c` entered from there. Arming takes the keyboard,
+ *  so nothing answers this once the sequence stands. */
 export type ReachedKeys = Readonly<{
   byCommand: ReadonlyMap<string, readonly KeyBinding[]>;
   reach: ReturnType<typeof reachOf>;

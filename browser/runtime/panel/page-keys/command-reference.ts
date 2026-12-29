@@ -197,9 +197,6 @@ const commandReferenceBinding = (value: string | null | undefined) =>
     .replace(/^\s+/, "")
     .replace(/\s+/g, " ");
 
-// Titles are written for the surface that shows them most: a compact lowercase word
-// for a hint, a sentence for a route only the reference shows. Listed
-// together, the reference starts every one with a capital, as a menu does.
 const referenceKeySteps = (
   keys: readonly (readonly string[])[],
   shown: readonly string[],
@@ -248,6 +245,9 @@ function readingCatalog(commands: readonly KeyCommand[]): ReferenceCatalog {
                   ? [keys.map(spell)]
                   : [];
             const steps = keySteps.map(stepText);
+            // Titles are written for the surface that shows them most: a compact lowercase
+            // word for a hint, a sentence for a route only the reference shows. Listed
+            // together, the reference starts every one with a capital, as a menu does.
             const name = capitalized(command.title);
             const words = commandReferenceWords(
               `${at.command} ${title} ${steps.join(" ")} ${name} ${description}`,

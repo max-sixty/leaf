@@ -93,9 +93,9 @@ that serve pages:
    allowed domains, set the variable `TS_AUTHKEY` to the credential's client secret, and
    make this the setup script. Claude may ask the user to sign in again before it saves,
    and **Done** in the variables box saves nothing until **Save changes**. Its warning
-   against secrets there is about others who use the environment. Whoever has this one
-   can add machines to the user's network, but only as `tag:leaf`, which reach none of
-   the user's devices.
+   against secrets there is about others who use the environment. Anyone who reads this
+   secret can add machines to the user's network, but only as `tag:leaf`, which reach
+   none of the user's devices.
 
    ```bash
    set -o pipefail

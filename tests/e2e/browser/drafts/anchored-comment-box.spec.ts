@@ -9,6 +9,7 @@ import {
   dispatchPaste,
   draftsOnServer,
   EDITOR_ROOTS,
+  type EditorRootsWindow,
   openDevtools,
   openThreads,
   pageComment,
@@ -77,12 +78,11 @@ const SAMPLE_PNG_HASH = crypto
   .digest("hex")
   .slice(0, 16);
 
-interface UploadFocusWindow extends Window {
+interface UploadFocusWindow extends EditorRootsWindow {
   uploadFocus?: Element | null;
   __said?: string[];
   clipboardBeforePasteTest?: ClipboardItems;
   pasteTestPicture?: Blob;
-  editorRoots?: WeakMap<Element, ShadowRoot>;
 }
 
 function glyphActionFace(control: Locator) {

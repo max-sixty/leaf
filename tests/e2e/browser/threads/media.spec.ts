@@ -52,7 +52,8 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, seriousAxeViolations } from "../../harness/watches.ts";
+import { seriousAxeViolations } from "../../harness/axe.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { seatPatch } from "./support.ts";
 import { widgetFiles } from "../../harness/widget-fixture.ts";
 
@@ -177,7 +178,7 @@ async function openCapturePage(browser: Browser, serve: ServeFixture, touch = fa
         shadow: true,
         example: '<lf-capture-art id="example"></lf-capture-art>',
       },
-      "capture-art.js",
+      "capture-art",
     ),
   });
   const [width, height] = touch ? [390, 844] : [1200, 900];

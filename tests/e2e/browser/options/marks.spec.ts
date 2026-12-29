@@ -23,6 +23,7 @@ import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   expectKeyFaces,
+  type HeldMotionWindow,
   HOLD_MOTION,
   openPage,
   rendered,
@@ -931,10 +932,6 @@ test.describe("marks at rest and picked", () => {
   );
 });
 
-interface HeldWindow extends Window {
-  __lfHeld: Animation[];
-}
-
 test.describe("check pop", () => {
   test.use({ reducedMotion: "no-preference" });
 
@@ -987,7 +984,7 @@ test.describe("check pop", () => {
 
     const heldPops = () =>
       page.evaluate(() =>
-        (window as unknown as HeldWindow).__lfHeld.flatMap((motion) => {
+        (window as HeldMotionWindow).__lfHeld!.flatMap((motion) => {
           const effect = motion.effect as KeyframeEffect;
           const option = effect.target?.closest("lf-option");
           if (!option) return [];
@@ -1014,7 +1011,7 @@ test.describe("check pop", () => {
       );
     const finishHeld = () =>
       page.evaluate(() => {
-        for (const motion of [...(window as unknown as HeldWindow).__lfHeld]) {
+        for (const motion of [...(window as HeldMotionWindow).__lfHeld!]) {
           motion.finish();
         }
       });

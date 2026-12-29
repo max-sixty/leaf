@@ -140,7 +140,7 @@ async function takeIn(
     .map((event) => event["id"] as string);
   await served.pickUp(
     sent.filter((id) => !taken.has(id)),
-    failure ? { phase: "failed", failure } : undefined,
+    failure,
   );
   await told(page);
 }

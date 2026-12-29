@@ -10,7 +10,7 @@ import {
   textField,
   threadRow,
 } from "../../harness/actions.ts";
-import { readExample } from "../../harness/examples.ts";
+import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
@@ -839,12 +839,9 @@ test.describe("margin card placement", () => {
   });
 
   test("a focused thread covers the page's choice hints", async ({ page, serve }) => {
-    const { html, options } = readExample(
+    const served = await serveExample(
+      serve,
       "../tests/fixtures/pages/thread-choice-hints",
-    );
-    const served = await serve(
-      html,
-      options.events ? { events: options.events } : undefined,
     );
     await openPage(page, served.url);
     await resized(page, 1100, 900);

@@ -21,6 +21,7 @@ import {
   draftControl,
   expectPanelSays,
   heldFrames,
+  type HeldMotionWindow,
   holdMatching,
   holdMotion,
   openPage,
@@ -351,7 +352,7 @@ test.describe("what Undo says", () => {
       )
       .toBe(true);
     await page.evaluate(() =>
-      (window as Window & { __lfHeld?: Animation[] })
+      (window as HeldMotionWindow)
         .__lfHeld!.slice()
         .forEach((motion) => motion.finish()),
     );

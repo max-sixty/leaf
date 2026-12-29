@@ -18,6 +18,7 @@ import {
   appendComment,
   boxOf,
   EDITOR_ROOTS,
+  type EditorRootsWindow,
   openPanelThread,
   pageComment,
   panelField,
@@ -42,6 +43,7 @@ import {
   expectNearArray,
   expectPanelSays,
   heldFrames,
+  type HeldMotionWindow,
   HOLD_MOTION,
   holdMatching,
   holdRoutes,
@@ -99,9 +101,7 @@ const MOBILE = {
   isMobile: true,
 };
 
-interface DraftWindow extends Window {
-  editorRoots?: WeakMap<Element, ShadowRoot>;
-  __lfHeld?: Animation[];
+interface DraftWindow extends EditorRootsWindow, HeldMotionWindow {
   __open?: boolean;
   observedS?: KeyboardEvent[];
 }

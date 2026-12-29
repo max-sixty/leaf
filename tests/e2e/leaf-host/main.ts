@@ -208,16 +208,10 @@ const answer = (request: HostRequest): Effect.Effect<string, unknown> => {
           withPageTransaction(request.pageDir, {}, (txn) =>
             delivery.recordPickup(
               txn,
-              request.eventIds.map((id) => {
-                const ev = txn.events.find((e) => e.id === id);
-                if (!ev) {
-                  throw new Error(
-                    `pickUp: event ${id} not found in ${request.pageDir}`,
-                  );
-                }
-                return ev;
-              }),
-              request.options,
+              request.eventIds.map((id) => txn.events.find((e) => e.id === id)!),
+              request.failure
+                ? { phase: "failed", failure: request.failure }
+                : undefined,
             ),
           ),
         ),

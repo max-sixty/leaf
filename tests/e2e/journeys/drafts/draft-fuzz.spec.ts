@@ -21,7 +21,7 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as DraftDrawing from "../../../in_page/draft_drawing.ts";
 import { random } from "../../../runtime/seeded.mjs";
-import { EDITOR_ROOTS } from "../../harness/actions.ts";
+import { EDITOR_ROOTS, type EditorRootsWindow } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { escapeHtml } from "../../harness/pages.ts";
@@ -62,10 +62,6 @@ const GESTURES = [
   ...["cut-paste", "copy-paste"],
 ] as const;
 const PASTES = ["a\nb", "p\n\nq", "word\n---", "one two"] as const;
-
-interface FuzzWindow extends Window {
-  editorRoots?: WeakMap<Element, ShadowRoot>;
-}
 
 interface SeededRng {
   next(): number;
@@ -133,7 +129,7 @@ function drawnPoint(
 ): Promise<{ readonly x: number; readonly y: number } | null> {
   return draft.evaluate((el, ratio: number) => {
     const editor = el.querySelector("leaf-text");
-    const root = editor ? (window as FuzzWindow).editorRoots?.get(editor) : null;
+    const root = editor ? (window as EditorRootsWindow).editorRoots?.get(editor) : null;
     if (!editor || !root) return null;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const points: { x: number; y: number }[] = [];
@@ -201,7 +197,7 @@ async function play(
     // consecutive typing gestures inside CodeMirror's 500ms history window.
     await draft.evaluate(async (d) => {
       const ed = d.querySelector("leaf-text")!;
-      const root = (window as FuzzWindow).editorRoots!.get(ed)!;
+      const root = (window as EditorRootsWindow).editorRoots!.get(ed)!;
       const { EditorView, isolateHistory } = await import("/vendor/codemirror.esm.js");
       const view = EditorView.findFromDOM(
         root.querySelector<HTMLElement>(".cm-editor")!,

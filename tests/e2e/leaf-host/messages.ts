@@ -31,11 +31,6 @@ export interface HostReplyOptions {
   readonly identity?: Readonly<{ readonly agent: string; readonly session?: string }>;
 }
 
-export interface HostPickupOptions {
-  readonly phase?: "queued" | "opened" | "failed" | undefined;
-  readonly failure?: string | undefined;
-}
-
 export type HostOperation =
   | {
       readonly op: "run";
@@ -80,7 +75,7 @@ export type HostOperation =
       readonly op: "pickUp";
       readonly pageDir: string;
       readonly eventIds: readonly string[];
-      readonly options?: HostPickupOptions | undefined;
+      readonly failure?: string | undefined;
       readonly env: HostSessionEnv;
     }
   | {

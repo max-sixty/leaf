@@ -634,7 +634,7 @@ test("a visual proxy keeps the user's place across provider updates", async ({
           visual: { prefixes: ["out", "inn", "htm"] },
           example: '<lf-test-visual id="visual"></lf-test-visual>',
         },
-        "visual-fixture.js",
+        "visual-fixture",
       ),
     },
   );
@@ -771,7 +771,7 @@ test("visual proxies keep focus when one shadow host is repainted", async ({
           shadow: true,
           example: '<lf-staged id="example"><p>Words.</p></lf-staged>',
         },
-        "inner-shadow-staged.js",
+        "inner-shadow-staged",
       ),
     },
   );

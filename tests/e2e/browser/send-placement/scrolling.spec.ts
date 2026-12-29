@@ -16,6 +16,7 @@ import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   expectNear,
+  type HeldMotionWindow,
   holdMotion,
   marginsLaidOut,
   openNewPage,
@@ -604,7 +605,7 @@ async function expectAnswerGrowsCard(page: Page, served: ServedPage): Promise<vo
   // reading after it.
   for (const ms of [40, 80]) {
     await page.evaluate((at) => {
-      for (const motion of (window as unknown as { __lfHeld: Animation[] }).__lfHeld)
+      for (const motion of (window as HeldMotionWindow).__lfHeld!)
         motion.currentTime = at;
     }, ms);
     await rendered(page);

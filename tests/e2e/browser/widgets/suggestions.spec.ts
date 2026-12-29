@@ -20,6 +20,7 @@ import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   compose,
   expectNear,
+  type HeldMotionWindow,
   HOLD_MOTION,
   holdMatching,
   holdRoutes,
@@ -46,8 +47,7 @@ test.use({ watchShifts: false });
 
 const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
 
-interface SugWindow extends Window {
-  __lfHeld?: Animation[];
+interface SugWindow extends HeldMotionWindow {
   __lfSugStates?: Array<string | null>;
 }
 

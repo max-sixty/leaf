@@ -44,13 +44,15 @@ import {
 import {
   type AxeNode,
   type AxeViolation,
+  seriousAxeViolations,
+} from "../harness/axe.ts";
+import {
   clearResizeNotices,
   confirmingResizeNotices,
   ignoringResizeNotices,
   scrollFollowers,
   type ScrollWrite,
   scrollWrites,
-  seriousAxeViolations,
 } from "../harness/watches.ts";
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
@@ -353,7 +355,6 @@ export async function scrollFindings(page: Page): Promise<string[]> {
     return scrollFollowers(
       await scrollWrites(page, SCROLL_PASS, scroller),
       SCROLL_PASS.length,
-      placed,
     );
   } finally {
     await scroller.dispose();

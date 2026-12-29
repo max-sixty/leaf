@@ -22,13 +22,10 @@ export function pageWidgets(
   };
 }
 
-/** Single-widget shorthand over `pageWidgets` + `widgetFixture` (`fixture` may carry `.js`). */
+/** Single-widget shorthand over `pageWidgets` + `widgetFixture` (name without `.js`). */
 export const widgetFiles = (
   tag: string,
   declaration: Readonly<Record<string, unknown>>,
   fixture: string,
 ): Record<string, string> =>
-  pageWidgets(
-    { [tag]: declaration },
-    { [`${tag}.js`]: widgetFixture(fixture.replace(/\.js$/, "")) },
-  );
+  pageWidgets({ [tag]: declaration }, { [`${tag}.js`]: widgetFixture(fixture) });

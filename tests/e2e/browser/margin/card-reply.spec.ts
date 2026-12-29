@@ -12,6 +12,7 @@ import {
   commentOn,
   dispatchPaste,
   EDITOR_ROOTS,
+  type EditorRootsWindow,
   openDevtools,
   pasteImage,
   readEdges,
@@ -154,9 +155,7 @@ const FOLDED_THREAD = [
 
 const TRANSCRIPT_SEL = ".lf-margin-preview .lf-thread-transcript";
 
-interface MotionWindow extends HeldMotionWindow {
-  editorRoots?: WeakMap<Element, ShadowRoot>;
-}
+type MotionWindow = EditorRootsWindow & HeldMotionWindow;
 
 const scrollTopOf = (loc: Locator) => loc.evaluate((el) => el.scrollTop);
 const overflowOf = (loc: Locator) =>

@@ -2,7 +2,12 @@
  *  page assets, media, data captures, and seeded event logs. */
 import fs from "node:fs";
 import path from "node:path";
-import { patchManifest, type ServedPage, type ServeFixture } from "./serve.ts";
+import {
+  EXAMPLE_PACKAGES,
+  patchManifest,
+  type ServedPage,
+  type ServeFixture,
+} from "./serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "./session.ts";
 
 type ServeOptions = NonNullable<Parameters<ServeFixture>[1]>;
@@ -33,12 +38,10 @@ export function readExample(name: string, options?: ExampleOptions): ReadExample
   const html = options?.edit?.(rawHtml) ?? rawHtml;
   const log = options?.log === false ? "" : readOptional(".jsonl");
   const rawData = readOptional(".data.json");
+  const rawLayer = readOptional(".layer.json");
   const packages =
     options?.packages ??
-    (JSON.parse(
-      readOptional(".layer.json") ||
-        fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
-    ) as string[]);
+    (rawLayer ? (JSON.parse(rawLayer) as string[]) : EXAMPLE_PACKAGES);
   const media = new Set((html + log + rawData).match(/\/media\/[\w.-]+/g) ?? []);
   const events = [
     ...log

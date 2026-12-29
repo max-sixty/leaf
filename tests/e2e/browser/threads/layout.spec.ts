@@ -9,6 +9,7 @@ import {
   appendComment,
   appendUserReply,
   EDITOR_ROOTS,
+  type EditorRootsWindow,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
@@ -62,10 +63,6 @@ const shadowDecl = (tag: string) => ({
   example: `<${tag} id="example"></${tag}>`,
 });
 
-interface EditorRootsWin extends Window {
-  editorRoots?: WeakMap<Element, ShadowRoot>;
-}
-
 async function namedInPlace(
   page: Page,
   served: ServedPage,
@@ -118,8 +115,9 @@ async function namedInPlace(
 async function wordsAsDrawn(locator: Locator) {
   return locator.evaluate((node) => {
     const words =
-      (window as EditorRootsWin).editorRoots?.get(node)?.querySelector(".cm-content") ??
-      node;
+      (window as EditorRootsWindow).editorRoots
+        ?.get(node)
+        ?.querySelector(".cm-content") ?? node;
     const lines = new Map<number, string>();
     const walk = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);
     for (let text = walk.nextNode(); text; text = walk.nextNode()) {

@@ -5,8 +5,8 @@ import type { Frame, Locator, Page } from "playwright/test";
 import type * as RenderControls from "../../in_page/render_controls.ts";
 import {
   childOf,
-  sampleControl as control,
-  sampleReady as ready,
+  sampleControl,
+  sampleReady,
   scrolledTo,
 } from "../browser/sample-reading-helpers.ts";
 import { PANEL_THREAD, writeField } from "../harness/actions.ts";
@@ -100,8 +100,8 @@ test("a sample's choices, resolves and drafts stay its own, and Reset restores i
   await evaluateProbe(page, "startNearWork");
   const first = page.locator("#first");
   const second = page.locator("#second");
-  await ready(first);
-  await ready(second);
+  await sampleReady(first);
+  await sampleReady(second);
   const parentLog = await served.readEvents();
   const child = await childOf(first);
   const other = await childOf(second);
@@ -132,13 +132,13 @@ test("a sample's choices, resolves and drafts stay its own, and Reset restores i
   const formerState = await child.evaluate(
     () => new URL("api/state", document.baseURI).href,
   );
-  const reset = control(first, "Reset");
+  const reset = sampleControl(first, "Reset");
   await reset.scrollIntoViewIfNeeded();
   const before = await scrolledTo(page);
   await reset.click();
   await expect(reset).toBeEnabled();
   await expect(reset).toBeFocused();
-  await ready(first);
+  await sampleReady(first);
   const fresh = await childOf(first);
   await expect(fresh.locator(QUESTION)).toBeVisible();
   expect(await scrolledTo(page)).toBe(before);
@@ -167,12 +167,12 @@ test("Expand keeps the child's state, and Escape inside it closes the child's pa
   );
   await openPage(page, served.url);
   const sample = page.locator("#first");
-  await ready(sample);
+  await sampleReady(sample);
   const child = await childOf(sample);
   const childPath = new URL(child.url()).pathname;
-  const full = control(sample, "Expand");
-  const back = control(sample, "Collapse");
-  await control(sample, "Reset").focus();
+  const full = sampleControl(sample, "Expand");
+  const back = sampleControl(sample, "Collapse");
+  await sampleControl(sample, "Reset").focus();
   await page.keyboard.press("Tab");
   await expect(full).toBeFocused();
   await page.keyboard.press("Enter");
@@ -206,7 +206,7 @@ test("Expand keeps the child's state, and Escape inside it closes the child's pa
   );
 
   await full.click();
-  await control(sample, "Reset").click();
+  await sampleControl(sample, "Reset").click();
   await expect(
     sample.frameLocator("iframe").locator("#sunday .lf-pick"),
   ).toHaveAttribute("aria-checked", "false");
@@ -245,7 +245,7 @@ test("host commands and Reset change a child without moving the host's reader", 
     el.style.width = "1100px";
   });
   await evaluateProbe(page, "startNearWork");
-  await ready(sample);
+  await sampleReady(sample);
   const frame = sample.locator("iframe");
   for (const position of ["offscreen", "partial"] as const) {
     await frame.evaluate((el, at) => {
@@ -268,7 +268,7 @@ test("host commands and Reset change a child without moving the host's reader", 
       const button = page.locator(`#${id}`);
       const before = await scrolledTo(page);
       await button.click();
-      await ready(sample);
+      await sampleReady(sample);
       const child = sample.frameLocator("iframe");
       if (id === "show-page") {
         await expect(
@@ -302,9 +302,9 @@ test("Reset holds its keyboard stop through loading and failure, and never takes
   );
   await openPage(page, served.url);
   const sample = page.locator("#practice");
-  const reset = control(sample, "Reset");
+  const reset = sampleControl(sample, "Reset");
   const onward = page.locator("#onward");
-  await ready(sample);
+  await sampleReady(sample);
   const navigations = await holdMatching(
     page,
     (request) =>
@@ -349,6 +349,6 @@ test("Reset holds its keyboard stop through loading and failure, and never takes
   expect(await scrolledTo(page)).toBe(before);
   await navigations.release();
   await page.keyboard.press("Enter");
-  await ready(sample);
+  await sampleReady(sample);
   await expect(reset).toBeFocused();
 });

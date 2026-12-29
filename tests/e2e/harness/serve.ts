@@ -7,11 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
-import type {
-  HostPickupOptions,
-  HostReplyAddress,
-  HostReplyOptions,
-} from "../leaf-host/messages.ts";
+import type { HostReplyAddress, HostReplyOptions } from "../leaf-host/messages.ts";
 import type { LeafHost, PostedReply } from "./leaf-host.ts";
 import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 import { WIDGET_FIXTURES } from "./widget-fixture.ts";
@@ -390,7 +386,7 @@ export interface ServedPage {
   freezeEvent(eventId: string): Promise<string>;
   /** Record that the claiming session took `eventIds` in (or failed to) through
    *  `Delivery.recordPickup`. */
-  pickUp(eventIds: readonly string[], options?: HostPickupOptions): Promise<void>;
+  pickUp(eventIds: readonly string[], failure?: string): Promise<void>;
   takeWaitLease(): Promise<() => Promise<void>>;
   /** Hold a live Codex claim and wait lease for this server's lifetime, returning a
    *  `postReply` helper voiced as Codex. */
@@ -641,8 +637,7 @@ export function createServeFixture(
         host.postReply(pageDir, address, text, env, replyOptions),
       failAnswer: (responds) => host.failAnswer(pageDir, responds, env),
       freezeEvent: (eventId) => host.freezeEvent(pageDir, eventId, env),
-      pickUp: (eventIds, pickupOptions) =>
-        host.pickUp(pageDir, eventIds, env, pickupOptions),
+      pickUp: (eventIds, failure) => host.pickUp(pageDir, eventIds, env, failure),
       takeWaitLease: () => host.takeWaitLease(pageDir, env),
       async claimForCodex() {
         await host.claimCodex(running.baseUrl, pageDir, env);

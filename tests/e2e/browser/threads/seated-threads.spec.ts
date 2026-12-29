@@ -1,7 +1,5 @@
 /** Threads drawn in the page's own flow, on a seat or a diff line: what arriving
  *  turns, settlement, and new patches do to their reply box and the reading around them. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page, Request } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
@@ -23,12 +21,12 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { QUESTION_PAGE } from "../../harness/pages.ts";
 import {
+  EXAMPLE_PACKAGES,
   leafPage,
   runLeaf,
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
   expectNear,
@@ -81,9 +79,6 @@ const threadsSeatedThreads = inPage<typeof ThreadsSeatedThreads>(
 );
 const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
-const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
-) as string[];
 const RECORDS_PACKAGE = "./tests/fixtures/packages/records";
 const RECORDS_RUN = {
   cases: [

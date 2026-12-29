@@ -41,11 +41,8 @@ import {
   wordBox,
   wordPoint,
 } from "../../harness/waits.ts";
-import {
-  scrollFollowers,
-  seriousAxeViolations,
-  takeWrites,
-} from "../../harness/watches.ts";
+import { seriousAxeViolations } from "../../harness/axe.ts";
+import { scrollFollowers, takeWrites } from "../../harness/watches.ts";
 import { fieldPress } from "../drafts/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import { VERDICT_FILES } from "../threads/support.ts";

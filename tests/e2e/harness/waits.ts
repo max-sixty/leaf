@@ -81,14 +81,12 @@ export const rendered = (
 export const waitUntilReady = (
   target: ProbeTarget,
   held?: HeldServerState | null,
-  options?: number | Pick<ReadinessOptions, "timeoutMs" | "through">,
-): Promise<void> => {
-  const resolved = typeof options === "number" ? { timeoutMs: options } : options;
-  return readiness.waitUntilReady(target, held, {
-    timeoutMs: resolved?.timeoutMs,
-    through: resolved?.through ?? (held ? "state" : undefined),
+  options?: Pick<ReadinessOptions, "timeoutMs" | "through">,
+): Promise<void> =>
+  readiness.waitUntilReady(target, held, {
+    timeoutMs: options?.timeoutMs,
+    through: options?.through ?? (held ? "state" : undefined),
   });
-};
 
 /** Wait until `page` has taken in everything the server now holds.
  *  Reads `/api/state` through `page.request` so page routes and the traffic watcher do

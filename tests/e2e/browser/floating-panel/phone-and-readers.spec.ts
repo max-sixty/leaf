@@ -18,7 +18,6 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   openPage,
-  openTouchPage,
   panelMenuAt,
   panelSettled,
   panelTab,
@@ -30,7 +29,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
 import {
   expectRest,
@@ -40,6 +39,7 @@ import {
   headOf,
   inField,
   leafBtn,
+  openTouchPage,
   PAGE_ANNOTATED,
   panel,
   settled,
@@ -47,17 +47,17 @@ import {
   waitTwoFrames,
 } from "./helpers.ts";
 
-const readerFiles = (tag: string, fixture: string): Record<string, string> => ({
-  "page/registry.json": JSON.stringify({
-    [tag]: {
+const readerFiles = (tag: string, fixture: string): Record<string, string> =>
+  widgetFiles(
+    tag,
+    {
       description: `Test primary conversation reader <${tag}>.`,
       attributes: { properties: {}, required: ["id"] },
       content: "empty",
       example: `<${tag} id="reader"></${tag}>`,
     },
-  }),
-  [`page/widgets/${tag}.js`]: widgetFixture(fixture),
-});
+    fixture,
+  );
 
 const openPhone = (browser: Browser, url: string) =>
   openTouchPage(browser, url, { isMobile: true });

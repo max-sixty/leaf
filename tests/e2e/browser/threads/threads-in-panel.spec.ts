@@ -10,7 +10,7 @@ import {
   openPanelThread,
   openThreads,
   PANEL_THREAD,
-  pressKeys as press,
+  pressKeys,
   undo,
   writeField,
 } from "../../harness/actions.ts";
@@ -156,7 +156,7 @@ test("Open in panel and Show on page choose where threads open across reload", a
   await scrollSettled(page);
   expect(await page.evaluate(() => scrollY)).toBe(before);
 
-  await press(page, "Escape", "Escape");
+  await pressKeys(page, "Escape", "Escape");
   await openThreads(page);
   await threadRowLoc(page, roots.near).click();
   await expect(view("near")).toBeVisible();
@@ -165,7 +165,7 @@ test("Open in panel and Show on page choose where threads open across reload", a
   await page.reload();
   await waitUntilReady(page);
   await expect(page.locator(PANEL_REPLY)).toBeFocused();
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   await expect(page.locator(PANEL_THREAD)).toBeFocused();
   await expect(cards).toBeHidden();
 
@@ -227,7 +227,7 @@ test("resuming a reply the panel holds for a narrow window leaves it owed back",
   await writeField(reply, "Half a thought");
   await page.keyboard.press("Escape");
   await expect(reply).not.toBeFocused();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(reply).toBeFocused();
   await focusInPage.call("releaseFocus", page);
   await resized(page, 1440, 900);
@@ -256,7 +256,7 @@ test("a walk into the panel draws the widget part its thread is on", async ({
           content: "empty",
           example: '<lf-items id="items"></lf-items>',
         },
-        "reveal-items.js",
+        "reveal-items",
       ),
     },
   );
@@ -386,7 +386,7 @@ test("moving a thread while writing carries words, selection, and undo history b
     await expect(card).toBeFocused();
     await card.locator(".lf-thread-reply leaf-text").click();
     await page.keyboard.type("Halfway through a reply");
-    await press(page, "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft");
+    await pressKeys(page, "Shift+ArrowLeft", "Shift+ArrowLeft", "Shift+ArrowLeft");
     await openInPanelBtn(page).click();
     await expect(panelReply).toBeFocused();
     await expect(panelReply).toHaveJSProperty("value", "Halfway through a reply");
@@ -396,7 +396,7 @@ test("moving a thread while writing carries words, selection, and undo history b
   });
 
   await test.step("Show on page carries words, selection, and undo history back to the card", async () => {
-    await press(page, "Escape", "t");
+    await pressKeys(page, "Escape", "t");
     await expect(panelThread(page, roots.mid)).toBeFocused();
     await panelReply.click();
     await page.keyboard.type("Written in the panel");
@@ -544,7 +544,7 @@ test("t on narrow viewport switches threads directly and chains rapid presses", 
   await page.keyboard.press("Shift+t");
   await expect(view("near")).toBeFocused();
   await scrollSettled(page);
-  await press(page, "t", "t");
+  await pressKeys(page, "t", "t");
   await expect(view("far")).toBeFocused();
 });
 
@@ -575,7 +575,7 @@ test("t onto a half-written comment leaves the panel's thread", async ({
     "value",
     "Half a comment, finished",
   );
-  await press(page, "Escape", "t");
+  await pressKeys(page, "Escape", "t");
   await expect(near).toBeFocused();
   await expect(page.locator(PANEL_REPLY)).toHaveJSProperty("value", "Half a reply");
 });
@@ -677,7 +677,7 @@ test("general threads chain rapid t and resume after Escape", async ({
 
   await page.keyboard.press("t");
   await expect(view(0)).toBeFocused();
-  await press(page, "t", "t");
+  await pressKeys(page, "t", "t");
   await expect(view(2)).toBeFocused();
 
   await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
@@ -726,7 +726,7 @@ test("rapid q presses chain across panel threads on narrow viewport", async ({
   await page.keyboard.press("q");
   await expect(panelThread(page, roots.near)).toBeVisible();
   await scrollSettled(page);
-  await press(page, "q", "q");
+  await pressKeys(page, "q", "q");
   await expect(panelThread(page, roots.far)).toBeVisible();
 });
 

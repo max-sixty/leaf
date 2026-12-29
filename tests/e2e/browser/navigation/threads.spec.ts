@@ -599,7 +599,7 @@ for (const [label, shadow] of [
               '<lf-shadow-reading id="shadow-reading"><p>Sample.</p></lf-shadow-reading>',
             content: "markup",
           },
-          "shadow-reading.js",
+          "shadow-reading",
         )
       : undefined;
     const served = await serve(

@@ -2,7 +2,11 @@
  *  in the corner they leave free (`response.css`; `text-field.ts`, `:state(corner-taken)`;
  *  `records/field-frame.ts`, `data-lf-send-pointed` and `data-lf-send-armed`). */
 import type { Locator, Page } from "playwright/test";
-import { EDITOR_ROOTS, textField } from "../../harness/actions.ts";
+import {
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
+  textField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { openPage, rendered, sending } from "../../harness/waits.ts";
 import { LONG_THREAD_PAGE, LONG_THREAD_ROOT } from "../margin/helpers.ts";
@@ -22,8 +26,7 @@ const RECORD_SEND_FADES = `(() => {
   }, true);
 })()`;
 
-interface SendCornerWindow extends Window {
-  editorRoots?: WeakMap<Element, ShadowRoot>;
+interface SendCornerWindow extends EditorRootsWindow {
   __lfSendFades?: boolean[];
 }
 

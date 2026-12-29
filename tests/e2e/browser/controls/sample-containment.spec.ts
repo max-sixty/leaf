@@ -17,8 +17,8 @@ import {
 } from "../../harness/waits.ts";
 import {
   childOf,
-  sampleControl as control,
-  sampleReady as ready,
+  sampleControl,
+  sampleReady,
   scrolledTo,
 } from "../sample-reading-helpers.ts";
 
@@ -73,7 +73,7 @@ test("a child's landing, disclosure and typing scroll only the child", async ({
   await resized(page, 1000, 720);
   const sample = page.locator("#practice");
   await evaluateProbe(page, "startNearWork");
-  await ready(sample);
+  await sampleReady(sample);
   await page.locator("#show-panel").click();
   await sample.locator("iframe").evaluate((el) => {
     scrollTo({
@@ -151,7 +151,7 @@ test(
     await openPage(page, served.url);
     await evaluateProbe(page, "startNearWork");
     const sample = page.locator("#practice");
-    await ready(sample);
+    await sampleReady(sample);
     const child = await childOf(sample);
     await child.evaluate(() => {
       const editor = Object.assign(document.createElement("leaf-text"), {
@@ -206,7 +206,7 @@ test("a sample a live revision adds is allocated from that revision, and Reset d
   );
   await expect(page.locator("#heading")).toHaveText("Practice together");
   await waitUntilReady(page);
-  await control(sample, "Reset").click();
+  await sampleControl(sample, "Reset").click();
   await expect(sample.locator("iframe")).not.toHaveAttribute("src", childUrl);
   await expect(arrival).toHaveText("Added in the revision");
 });
@@ -237,7 +237,7 @@ test(
     await openPage(page, served.url);
     await evaluateProbe(page, "startNearWork");
     const sample = page.locator("#hidden-history");
-    await ready(sample);
+    await sampleReady(sample);
     await expect(sample.frameLocator("iframe").locator(QUESTION)).toBeAttached();
     await waitUntilReady(page);
   },
@@ -278,7 +278,7 @@ async function openIsolated(page: Page, url: string) {
   await openPage(page, url);
   await evaluateProbe(page, "startNearWork");
   const sample = page.locator("#practice");
-  await ready(sample);
+  await sampleReady(sample);
   const child = await childOf(sample);
   await renderControls.call("answerFocusAttempts", child);
   await page.evaluate(() => {

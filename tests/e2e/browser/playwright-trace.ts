@@ -2,13 +2,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { serveExample } from "../harness/examples.ts";
+import { readExample, serveExample } from "../harness/examples.ts";
 import { expect } from "../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../harness/session.ts";
+import { exampleMediaDir } from "../harness/session.ts";
 import { expectNearObject } from "../harness/waits.ts";
 
-const GALLERY_DIR = path.join(REPO_ROOT, "examples", "developer");
 export const RULER = ".lf-axis-tick[data-lf-major]";
 export const WORDS = ".lf-trace-label > span";
 type Phase = {
@@ -45,13 +44,8 @@ export type Rec = {
   }[];
 };
 
-const readJson = <T>(...segs: string[]) =>
-  JSON.parse(fs.readFileSync(path.join(...segs), "utf8")) as T;
-export const recorded = () =>
-  readJson<{ "release-journey": Rec }>(
-    GALLERY_DIR,
-    "playwright-trace-gallery.data.json",
-  )["release-journey"];
+export const recorded = (): Rec =>
+  readExample("developer/playwright-trace-gallery").data["release-journey"] as Rec;
 
 export const part = (r: Rec, kind: string, val: string) => {
   const pre = `trace-${r.archive.sha256}-`;

@@ -8,7 +8,6 @@ import type {
   HostComposedDoc,
   HostOperation,
   HostOutputReading,
-  HostPickupOptions,
   HostReplyAddress,
   HostReplyOptions,
 } from "../leaf-host/messages.ts";
@@ -66,7 +65,7 @@ export interface LeafHost {
     pageDir: string,
     eventIds: readonly string[],
     env: NodeJS.ProcessEnv,
-    options?: HostPickupOptions,
+    failure?: string,
   ): Promise<void>;
   prepareAuthored(
     source: string,
@@ -182,12 +181,12 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         eventId,
         env,
       }),
-    async pickUp(pageDir, eventIds, env, options) {
+    async pickUp(pageDir, eventIds, env, failure) {
       await ask(`recording pickup on ${pageDir}`, {
         op: "pickUp",
         pageDir,
         eventIds,
-        ...(options !== undefined ? { options } : {}),
+        ...(failure !== undefined ? { failure } : {}),
         env,
       });
     },

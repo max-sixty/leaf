@@ -17,6 +17,7 @@ import {
   dispatchPaste,
   drawOver,
   EDITOR_ROOTS,
+  type EditorRootsWindow,
   openPanelThread,
   PANEL_THREAD,
   storedDrafts,
@@ -144,10 +145,6 @@ const LONG_THREAD_EVENTS = [
     ts: "2026-09-18T18:42:22-07:00",
   },
 ] as const;
-
-interface EditorRootsWin extends Window {
-  editorRoots?: WeakMap<Element, ShadowRoot>;
-}
 
 type RewriteSurface = "panel" | "seat" | "card" | "feed" | "shelf";
 
@@ -330,7 +327,9 @@ function readWordBoxes(message: Locator) {
   return message.evaluate((el) => {
     const host = el.querySelector(".lf-msg-editor leaf-text");
     const words = host
-      ? (window as EditorRootsWin).editorRoots?.get(host)?.querySelector(".cm-content")
+      ? (window as EditorRootsWindow).editorRoots
+          ?.get(host)
+          ?.querySelector(".cm-content")
       : el.querySelector(".lf-msg-text");
     if (!words) throw new Error("missing message words");
     const walker = document.createTreeWalker(words, NodeFilter.SHOW_TEXT);

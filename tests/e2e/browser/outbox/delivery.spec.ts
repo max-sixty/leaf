@@ -712,7 +712,7 @@ test.describe("undo while the page is busy", () => {
           content: "markup",
           example: '<lf-preparation id="example"><p>Ready</p></lf-preparation>',
         },
-        "pending-preparation.js",
+        "pending-preparation",
       ),
     });
     await openPage(page, served.url);

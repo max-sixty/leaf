@@ -1389,7 +1389,7 @@ test("a handover waits while arrivals land and ends once they stop", async ({
   const stepMs = Math.floor(EXPECTED_STALL_MS / 10);
 
   await renderCheck.call("arriveInSteps", page, 15, stepMs);
-  await waitUntilReady(page, undefined, EXPECTED_STALL_MS);
+  await waitUntilReady(page, undefined, { timeoutMs: EXPECTED_STALL_MS });
 
   await renderCheck.call("churnArrivals", page, stepMs);
   try {

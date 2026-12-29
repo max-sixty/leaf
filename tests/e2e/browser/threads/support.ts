@@ -73,7 +73,7 @@ export async function serveMonthItems(
           },
           example: `<${tag} id="example"></${tag}>`,
         },
-        "month-items.js",
+        "month-items",
       ),
     },
   );
@@ -99,7 +99,7 @@ export const VERDICT_FILES = widgetFiles(
     question: { answer: "settle", when: { asks: [true] } },
     example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
   },
-  "seated-ask.js",
+  "seated-ask",
 );
 
 export const waitNavIdle = (page: Page) =>
@@ -164,9 +164,7 @@ export function appendEdit(
   return served.appendEvent({
     kind: "edit",
     author,
-    ...(author === "agent"
-      ? { agent: "Codex", session: "playwright-summary" }
-      : { base: message }),
+    ...(author === "agent" ? { agent: "Claude" } : { base: message }),
     message,
     text,
   });

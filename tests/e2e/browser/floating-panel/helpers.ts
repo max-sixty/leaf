@@ -34,6 +34,7 @@ import {
   evaluateProbe,
   type HeldMotionWindow,
   openPage,
+  openTouchPage as openTouch,
   PANEL,
   panelSettled,
   panelView,
@@ -166,6 +167,16 @@ export async function openWithScript(
   const page = await browser.newPage(options);
   await page.addInitScript(initScript);
   return floating(page, url);
+}
+
+export async function openTouchPage(
+  browser: Browser,
+  url: string,
+  opts?: { width?: number; height?: number; isMobile?: boolean },
+): Promise<Page> {
+  const page = await openTouch(browser, url, opts);
+  await expect(panel(page)).toBeVisible();
+  return page;
 }
 
 export async function settled(page: Page): Promise<void> {

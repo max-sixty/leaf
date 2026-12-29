@@ -221,7 +221,7 @@ async function openVisual(
           visual: { prefixes: ["out", "inn", "htm"] },
           example: '<lf-test-visual id="visual"></lf-test-visual>',
         },
-        "visual-fixture.js",
+        "visual-fixture",
       ),
       events: comments,
     },
@@ -442,7 +442,7 @@ test("a widget's Comment button opens the box on a part of its drawing", async (
           visual: { prefixes: ["thing:"] },
           example: '<lf-picked-part id="plan"></lf-picked-part>',
         },
-        "picked-part.js",
+        "picked-part",
       ),
     },
   );
@@ -489,7 +489,7 @@ const SHADOW_VISUAL = widgetFiles(
     visual: { prefixes: ["wid"] },
     example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
   },
-  "shadow-visual.js",
+  "shadow-visual",
 );
 
 test("a shadow visual's surface is clipped by its host", async ({ page, serve }) => {

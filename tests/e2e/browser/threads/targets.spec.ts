@@ -259,7 +259,7 @@ test("a thread on words a widget renders in shadow DOM stands where the widget d
           shadow: true,
           example: '<lf-words-tree id="example"></lf-words-tree>',
         },
-        "shadow-word.js",
+        "shadow-word",
       ),
     },
   );
@@ -697,7 +697,7 @@ const QUOTE_SUBJECT = widgetFiles(
     },
     example: '<lf-quote-subject id="example"></lf-quote-subject>',
   },
-  "quote-subject.js",
+  "quote-subject",
 );
 
 test("the agent opens a thread on an item the page drew, and it follows the item", async ({

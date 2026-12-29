@@ -44,7 +44,8 @@ import {
   tabOnto,
   told,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, seriousAxeViolations } from "../../harness/watches.ts";
+import { seriousAxeViolations } from "../../harness/axe.ts";
+import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { CHIPS, goToAddress, pageAtRest } from "../navigation/helpers.ts";
 import {
   claimPage,

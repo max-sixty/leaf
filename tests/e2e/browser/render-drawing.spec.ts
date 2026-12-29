@@ -9,7 +9,7 @@ import {
   boxOf,
   centre,
   cursorAt,
-  DEFAULT_STROKE as STROKE,
+  DEFAULT_STROKE,
   dispatchPaste,
   drawOver,
   modeExit,
@@ -274,7 +274,7 @@ test("a drawing uses its anonymous SVG inside its semantic figure", async ({
 
   await drawOver(page, second);
   const start = await nativeInkStart(page, secondSel);
-  expectNearArray(start, await pressedInView(STROKE[0], 20, 30), 0.03);
+  expectNearArray(start, await pressedInView(DEFAULT_STROKE[0], 20, 30), 0.03);
 
   await renderDrawing.call("panTo", second, "50 50 400 160");
   await rendered(page);
@@ -290,11 +290,9 @@ test("a drawing uses its anonymous SVG inside its semantic figure", async ({
   await rendered(page);
   expectNearArray(await nativeInkStart(page, secondSel), start, 0.03);
 
-  const moved = STROKE.map(([x, y]) => [x - 30 / 400, y - 20 / 160] as const) as [
-    Point,
-    Point,
-    Point,
-  ];
+  const moved = DEFAULT_STROKE.map(
+    ([x, y]) => [x - 30 / 400, y - 20 / 160] as const,
+  ) as [Point, Point, Point];
   await strokeOver(page, second, moved);
   const again = await pressedInView(moved[0], 50, 50);
   await sendDrawing(page, "the second anonymous sketch");
@@ -1589,7 +1587,7 @@ test("a drawing captured on a scaled SVG keeps its local feature", async ({
   await drawOver(page, target);
   await expect(page.locator(PENDING)).toHaveCount(1);
   const scaled = await boxOf(target);
-  const [px, py] = pressed(scaled, STROKE[0]);
+  const [px, py] = pressed(scaled, DEFAULT_STROKE[0]);
   const [fx, fy] = [(px - scaled.x) / scaled.width, (py - scaled.y) / scaled.height];
   await sendDrawing(page, "the drawing on the scaled SVG");
   const drawing = (await lastEvent(served))["drawing"] as DrawingPayload;
@@ -1951,8 +1949,8 @@ test("drawing strokes keep their pixels across resize, addition, send, and repla
   expect(path).toBeTruthy();
   expectNear(
     (await markRelation(page, PENDING, "#prose"))[2],
-    Math.max(local(drawnAt, STROKE[2])[0], local(narrow, added[2])[0]) -
-      Math.min(local(drawnAt, STROKE[0])[0], local(narrow, added[0])[0]),
+    Math.max(local(drawnAt, DEFAULT_STROKE[2])[0], local(narrow, added[2])[0]) -
+      Math.min(local(drawnAt, DEFAULT_STROKE[0])[0], local(narrow, added[0])[0]),
     0.02,
   );
   expect(path!.startsWith(`${originalPath!} M`)).toBe(true);
@@ -1965,7 +1963,7 @@ test("drawing strokes keep their pixels across resize, addition, send, and repla
   const event = await lastEvent(served);
   const drawing = event["drawing"] as DrawingPayload;
   expect(drawing.strokes).toHaveLength(2);
-  expectNearArray(drawing.strokes[0]![0]!, local(drawnAt, STROKE[0]), 0.02);
+  expectNearArray(drawing.strokes[0]![0]!, local(drawnAt, DEFAULT_STROKE[0]), 0.02);
   expectNearArray(drawing.strokes[1]![0]!, local(narrow, added[0]), 0.02);
   const posted = `${POSTED}[data-lf-thread="${String(event["id"])}"]`;
   await expect(page.locator(posted)).toHaveCount(1);

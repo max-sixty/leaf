@@ -67,7 +67,6 @@ export const PANEL_EVENTS = {
   PressedComment: { key: Schema.String, target: Schema.String },
   PressedShow: { key: Schema.String },
   PressedUndo: { key: Schema.String },
-  PressedChoice: { key: Schema.String, choiceKey: Schema.String },
   // The page's box: its words changed, a send, and its save key; the press at the
   // field's end, one on the peek's passing notice, and Open latest on the peek; and the
   // open thread's reply box: a send, which the panel lands, and ↑ to the user's message

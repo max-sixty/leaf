@@ -238,7 +238,7 @@ test("mid-press go-to sequence and focused pick marks survive draft and stamped 
 
   await page.keyboard.press("2");
   await expect(page.locator("#lk-two")).toHaveAttribute("selected", "");
-  await expect(page.locator(".lf-live")).toHaveText("Chose “Two”");
+  await expect(page.locator(".lf-live")).toHaveText("Two");
   await roundTrip(page);
 });
 
@@ -629,8 +629,9 @@ test("single focus band inside a decision across shared groups, links, drafts, a
 <lf-group id="opening" label="Edit the opening paragraph">
 <h2 id="opening-h">Edit the opening paragraph</h2>
 <p id="opening-note">As <a id="opening-link" href="#h">the issue</a> has it.</p>
-<lf-draft id="opening-draft" required><pre>
+<lf-draft id="opening-draft"><pre>
 Once the session has built up some context, the model decides.</pre></lf-draft>
+<lf-options id="opening-ok"><lf-option id="opening-done">My edits are in</lf-option></lf-options>
 </lf-group>`,
     ),
   );
@@ -744,7 +745,7 @@ test("focus ring tracks current location across questions, options, suggestion t
   expect(await readRing(toggle)).toEqual(rowRing);
 });
 
-test("panel thread and Questions card represent their ask and answer it with digits", async ({
+test("a panel thread represents its ask, and a Questions row goes to its own, where digits answer", async ({
   page,
   serve,
 }) => {
@@ -762,10 +763,10 @@ test("panel thread and Questions card represent their ask and answer it with dig
   const ask = page.locator("#store-ask");
   const card = page.locator(".lf-margin-preview");
 
-  await test.step("Questions card rings the ask and answers with a digit", async () => {
+  await test.step("Questions row goes to the ask, where a digit answers", async () => {
     await openQuestions(page);
     const workCard = page.locator(".lf-fp-work-item[data-lf-key='widget:store']");
-    await workCard.focus();
+    await workCard.locator(".lf-fp-work-go").press("Enter");
     await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.press("1");
     await expect(page.locator("#store-redis")).toHaveAttribute("selected", "");
@@ -949,7 +950,7 @@ test("question walk follows registry declarations when question is removed", asy
 
   await openPage(page, served.baseUrl);
   await expectQuestionsAnswered(page, "1/4");
-  await expectPanelOffers(page, "blanket:accept", false);
+  await expectPanelOffers(page, "accept-all", false);
 
   for (const expected of [
     "live-question-decision",

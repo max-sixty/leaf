@@ -772,7 +772,7 @@ test("side tabs distinguish withdrawn questions from answers", async ({
     widget: "answered-options",
     verb: "choose",
     detail: { value: ["answered-pick"] },
-    answered: true,
+    says: "Keep",
   });
   await openPage(page, served.baseUrl);
   const rows = page.locator("#queue").getByRole("tab");
@@ -880,7 +880,7 @@ test("a queue row names an answer whose widget module arrives last", async ({
     widget: "o-a",
     verb: "choose",
     detail: { value: ["o-a-fix"] },
-    answered: true,
+    says: "Fix",
   });
   await holdRoutes(page, "**/widgets/lf-options.js", async (held) => {
     await Promise.all([held, page.reload({ waitUntil: "commit" })]);
@@ -904,7 +904,7 @@ test("a queue row names an answer whose widget module arrives last", async ({
   await undo(page);
   await expect(answer).toHaveText("Fix");
   await expect(page.locator(".lf-live")).toHaveText(
-    "Undone: Chose “Escalate to engineering” just now",
+    "Undone: Escalate to engineering just now",
   );
   expect(await boxOf(row)).toEqual(before);
   await page.locator("#o-a-long").click();
@@ -1788,7 +1788,7 @@ test("an anchored question thread marks its side tab waiting", async ({
     widget: "keep-opt",
     verb: "choose",
     detail: { value: ["keep-yes"] },
-    answered: true,
+    says: "Keep",
   });
   await openPage(page, served.baseUrl);
   const tabs = page.locator("#queue").getByRole("tab");

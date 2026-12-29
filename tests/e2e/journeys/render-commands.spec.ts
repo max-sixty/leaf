@@ -139,7 +139,6 @@ ${repeat(2, (i) => question(`part-${i}`, `Ship part ${i}?`))}
     widget: "ship",
     verb: "choose",
     detail: { value: ["ship-yes"] },
-    answered: true,
   });
   await served.appendEvent({
     kind: "pickup",

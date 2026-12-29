@@ -5,8 +5,9 @@
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
  * leave a user partway down the list with nothing true to press. Done closes the question
  * whatever rows they leave, since a page may ask only about the rows they care about, and
- * the line under the table still counts those. Answering another opens it until the next
- * Done. No control answers several rows at once.
+ * the line under the table still counts those. A row the user answers or clears after Done
+ * takes the answers back first, so the question is open until Done sends them as they now
+ * stand, at each undo too. No control answers several rows at once.
  *
  * A row counts whether or not it shows. An answer given before a filter or a fold hid its
  * row is still the user's, so Done sends it. The line under the table counts the hidden
@@ -50,7 +51,6 @@ import {
   sourceText,
 
   widgetProps,
-
   withKeys,
 } from "/runtime/effect-widget.js";
 import { focusDestination, rowWalk, scrollIntoView } from "/runtime/widget-api.js";
@@ -123,7 +123,8 @@ function read(widget                                                  ) {
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
-  const sent = done && "action" in done && done.action ? done.detail.answered : null;
+  const sent =
+    done && "action" in done && done.action ? (done.detail.answered ?? null) : null;
   return {
     answers,
     table,
@@ -140,7 +141,9 @@ function read(widget                                                  ) {
       .filter(([count]) => count)
       .map((counted) => counted.join(" "))
       .join(", "),
-    /** Whether what the user sent still says each answer they have given. */
+    /** Whether Done has sent an answer that the user hasn't taken back. */
+    sent: sent !== null,
+    /** Whether that answer says each answer the rows show. */
     done:
       sent !== null &&
       list.every(
@@ -246,10 +249,18 @@ const Attend = Mount.makeStream(
 const live = ({ exhibit, state }            ) =>
   !exhibit && Boolean(state?.answer?.available);
 
-// Gives the row `answer`, or clears the one it has.
+const takeBack = () =>
+  RecordAction.make({
+    verb: "done",
+    detail: { value: null },
+    says: "Took back the answers",
+  }).pipe(Command.asNoop);
+
+// Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
 const rule = (props            , row     , answer               ) =>
   live(props)
     ? [
+        ...(read(props).sent ? [takeBack()] : []),
         RecordAction.make({
           verb: "answer",
           detail: { row: row.id, answer },
@@ -336,7 +347,7 @@ const Table = Html.component({
               left.map(({ id, recommended }) => [id, recommended || null]),
             ),
           },
-          says: `Done: ${tally}`,
+          says: tally,
         }).pipe(Command.asNoop),
       );
     },
@@ -550,11 +561,4 @@ const Table = Html.component({
   },
 });
 
-const readSource = (source         , state             ) =>
-  read({ ...(source                 ), state });
-
-export default defineWidget("lf-table", Table, {
-  answerWords: (_value         , source         , state             ) =>
-    readSource(source, state).tally,
-  answered: (state             , source         ) => readSource(source, state).done,
-});
+export default defineWidget("lf-table", Table);

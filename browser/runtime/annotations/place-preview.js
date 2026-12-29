@@ -111,6 +111,7 @@ import { capitalized, counted, labelWords } from "../lib/words.js";
 
 
 
+
 // How much of a place a preview shows: its name's words, parts after its name, a
 // paragraph's words, a list's items, a table's rows and columns, a code block's lines.
 // The face cuts what its room doesn't hold.
@@ -412,18 +413,17 @@ function membersPart(element         , parts        ) {
 }
 
 const widgetStates = selectPart((root) => root.effective.widgets).atom;
-// The members a widget's answer picks, as the widget reads its own state: the value of
-// the verb that answers its question where that verb records a pick on its members
-// (`verbs`), folded from the authored initial values and every action in force
-// since, so a group authored settled with its pick `selected` marks that pick as the
-// widget does.
+// The members the user has picked in a widget whose question they answer by picking its
+// members (`verbs`): those their latest act records, which may be marks they have yet to
+// send, else those the author marked, as in a group authored settled with its pick
+// `selected`.
 function picked(widget         )                       {
-  const verb = declarationFor(widget)?.question?.answer;
-  const record = verb ? declarationFor(widget)?.verbs?.[verb]?.record : null;
-  const value =
-    verb && record?.kind === "attribute"
-      ? readAtom(widgetStates).get(widget.id)?.state[verb]?.value
-      : null;
+  const verb = declarationFor(widget)?.question;
+  const held = readAtom(widgetStates).get(widget.id);
+  const picks = (spec                        ) => spec?.record?.kind === "attribute";
+  if (!verb || !held || !picks(held.specs.get(verb))) return new Set();
+  const last = held.entries.findLast(({ spec }) => picks(spec));
+  const value = last ? last.value : held.state[verb]?.value;
   return new Set(Array.isArray(value) ? value : []);
 }
 

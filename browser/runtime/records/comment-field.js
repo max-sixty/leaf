@@ -317,6 +317,8 @@ export const CommentFieldProps = Schema.Struct({
   sends: Schema.String,
   action: Schema.optional(Schema.String),
   sendClass: Schema.optional(Schema.String),
+  // Whose colour the frame's Send wears: the user's unless its owner says otherwise.
+  sendTone: Schema.optional(Schema.Literals(["user", "accent"])),
   seated: Schema.optional(Schema.Boolean),
   // The words of a second send beside the field, as an outlet's hold offers.
   alternate: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1359,6 +1361,7 @@ const CommentFieldNoDeps = Html.component({
       label: capitalized(props.sends),
       action: props.action ?? "send",
       className: props.sendClass ?? "",
+      tone: props.sendTone ?? "user",
       disabled: !canSend,
       sending: session.send === false,
       hidden: micShown || closed || (!corner && !(holds && model.own)),
@@ -1616,6 +1619,7 @@ export const WidgetField =    (
       ...props,
       draft,
       content: "text",
+      sendTone: "accent",
       ring: framed ? "box" : "surface",
       shelf: "under",
     },

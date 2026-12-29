@@ -3,9 +3,10 @@
    and grows with its content. */
 import { at as locate } from "/probes/locate.js";
 import { openRoots } from "/probes/open-roots.js";
+import { readWork } from "/runtime/widget-api.js";
 import {
+  scopesNamed,
   inPage,
-  offered,
   pageDocument,
   readAtom,
   TEXT_BOX,
@@ -109,16 +110,16 @@ export function heldScrollers(tags          ) {
   return found;
 }
 
-// Each answer not yet given of a question one of `tags`' widgets asks that has a digit
-// (records/questions/offered.ts) and which no place naming the question draws a key face
+// Each answer of an open question one of `tags`' widgets asks that has a digit
+// (records/questions/digits.ts) and which no place naming the question draws a key face
 // for: the widget (`withKeys`' `badge`, which names the command it shows a key of,
-// effect-widget.ts), or a margin entry answering it (features/contribution-controls.ts, `entryFace`). A key the page never
-// shows works only for a user who already knows it (extending-leaf.md, "Commands and
-// keyboard routes"). A given answer may show its receipt where its key stood. The widget
-// offers its question's answers whatever the user is on (records/questions/offered.ts),
-// and the question's name stands on the asking widget (state/work/source.ts,
-// `questionScope`), so the reading is the same wherever the user is. A dependency's
-// widget nested in one of `tags`' answers for its own questions.
+// effect-widget.ts), or a margin entry answering it (features/contribution-controls.ts,
+// `entryFace`). A key the page never shows works only for a user who already knows it
+// (extending-leaf.md, "Commands and keyboard routes"). A given answer may show its receipt
+// where its key stood, so answered questions are left out. The question's name stands on
+// the asking widget (state/work/source.ts, `questionScope`), so the reading is the same
+// wherever the user is. A dependency's widget nested in one of `tags`' answers for its own
+// questions.
 export function unshownDigits(tags          ) {
   const own = new Set(tags);
   const found = [];
@@ -138,9 +139,10 @@ export function unshownDigits(tags          ) {
     ];
     const owner = places.find((place) => own.has(place.localName));
     if (!owner) continue;
-    for (const { answers } of offered(readAtom, question))
-      for (const { command, chosen } of answers.slice(0, 9)) {
-        if (chosen) continue;
+    if (readWork(readAtom).byId.get(question.slice("question:".length))?.answered)
+      continue;
+    for (const { rows } of scopesNamed(readAtom, [question]))
+      for (const { command } of rows.slice(0, 9)) {
         const face = `[data-lf-key-for="${CSS.escape(command)}"]`;
         if (places.some((place) => place.querySelector(face))) continue;
         const key = `${owner.localName}#${owner.id}#${command}`;

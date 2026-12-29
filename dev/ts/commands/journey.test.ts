@@ -296,8 +296,19 @@ describe("release activation & board matching", () => {
     const held = '<body><span title="Release Nectar Harbor passed">ok</span></body>';
     expect(boardNamesRelease(held, marker)).toBe(false);
     const found = releaseWordsIn(held, marker);
-    expect(found.startsWith("its source holds the words 2 times: ")).toBe(true);
+    expect(
+      found.startsWith("its source holds the words 2 times, 2 in its markup"),
+    ).toBe(true);
     expect(found).toContain('title="Release Nectar Harbor passed"');
+    const logged =
+      '<head><script type="application/json">' +
+      '{"excerpt":"Nectar harbor recorded","a":"nectar","b":"harbor"}</script></head>' +
+      '<body><template id="lf-source"><p data-note="nectar-harbor">Board</p></template></body>';
+    const quoted = releaseWordsIn(logged, marker);
+    expect(quoted).toContain(
+      "6 times, 2 in its markup and 4 in head, scripts or styles",
+    );
+    expect(quoted.split(" | ")[0]).toContain('data-note="nectar-harbor"');
     expect(releaseWordsIn("<body>Board</body>", marker)).toBe(
       "its source holds no ‘nectar’ or ‘harbor’",
     );
@@ -1833,23 +1844,37 @@ exec "${process.execPath}" -e '
     fs.writeFileSync(stubExe, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 
     const sessionId = "agy-journey-state-test";
-    const stateFile = path.join(
+    const lifecycleFile = path.join(
       state,
       "leaf",
       "sessions",
-      `${sessionKey(sessionId)}.state@3.json`,
+      `${sessionKey(sessionId)}@71.lifecycle`,
     );
-    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    fs.mkdirSync(path.dirname(lifecycleFile), { recursive: true });
     fs.writeFileSync(
-      stateFile,
+      lifecycleFile,
       JSON.stringify({
-        format: "leaf-session-state/3",
-        antigravityEndpoint: {
-          address: "127.0.0.1:1",
-          token: "",
-          pid: process.pid,
-          exe: stubExe,
-        },
+        format: "leaf-session/71",
+        id: sessionId,
+        generation: "gen-journey-test",
+        revision: 1,
+        beganAt: "2026-12-24T00:00:00.000Z",
+        endedAt: null,
+        providerNamedTurns: false,
+        owner: { kind: "antigravity", pid: process.pid },
+        turn: { kind: "unstarted" },
+      }),
+    );
+    const antigravityDir = path.join(state, "leaf", "antigravity");
+    fs.mkdirSync(antigravityDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(antigravityDir, `${process.pid}@1.json`),
+      JSON.stringify({
+        format: "leaf-antigravity-endpoint/1",
+        address: "127.0.0.1:1",
+        token: "",
+        pid: process.pid,
+        exe: stubExe,
       }),
     );
 
@@ -1897,7 +1922,7 @@ exec "${process.execPath}" -e '
           expect(yield* agy.idle).toBe(true);
           expect(yield* agy.listening).toBe(true);
 
-          fs.unlinkSync(stateFile);
+          fs.rmSync(antigravityDir, { recursive: true, force: true });
           expect(yield* agy.listening).toBe(false);
         }),
       ),

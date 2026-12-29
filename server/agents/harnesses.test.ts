@@ -29,7 +29,7 @@ import {
   uncountedName,
 } from "./harnesses/index";
 import {
-  ANTIGRAVITY_APP,
+  ANTIGRAVITY_ENDPOINT,
   LIFECYCLE_SUFFIX,
   SESSION_LIFECYCLE,
   SESSION_STATE,
@@ -228,7 +228,6 @@ describe("agents/harnesses", () => {
         });
 
         yield* Effect.gen(function* () {
-          const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
 
           assert.isFalse(
@@ -305,6 +304,13 @@ describe("agents/harnesses", () => {
             ),
           );
 
+          const home = yield* StateHome;
+          const sessions = yield* Sessions;
+          yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+            address: "127.0.0.1:58802",
+            token: "secret-tok",
+            pid: process.pid,
+          });
           for (const sid of [
             "agy-live",
             "agy-archived",
@@ -312,19 +318,7 @@ describe("agents/harnesses", () => {
             "agy-cli",
             "agy-stalled-body",
           ]) {
-            yield* sessions.updateState(sid, (cur) =>
-              Effect.succeed([
-                {
-                  ...cur,
-                  antigravityEndpoint: {
-                    address: "127.0.0.1:58802",
-                    token: "secret-tok",
-                    pid: process.pid,
-                  },
-                },
-                undefined,
-              ] as const),
-            );
+            yield* sessions.ensure(sid, { kind: "antigravity", pid: process.pid });
           }
 
           assert.isTrue(
@@ -513,21 +507,15 @@ describe("agents/harnesses", () => {
           const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
 
+          const home = yield* StateHome;
+          yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+            address: "127.0.0.1:58802",
+            token: "tok",
+            pid: process.pid,
+            appData,
+          });
           for (const sid of ["agy-rpc", "agy-db"]) {
-            yield* sessions.updateState(sid, (cur) =>
-              Effect.succeed([
-                {
-                  ...cur,
-                  antigravityEndpoint: {
-                    address: "127.0.0.1:58802",
-                    token: "tok",
-                    pid: process.pid,
-                    appData,
-                  },
-                },
-                undefined,
-              ] as const),
-            );
+            yield* sessions.ensure(sid, { kind: "antigravity", pid: process.pid });
           }
 
           const ccHarness = {
@@ -676,7 +664,7 @@ describe("agents/harnesses", () => {
   );
 
   it.live(
-    "resolves sessionName, liveTurn, fromEnv, sidecarUrl (@67 compat), and Claude Code Unix socket nudge",
+    "resolves sessionName, liveTurn, fromEnv, sidecarUrl (per-PID endpoint), and Claude Code Unix socket nudge",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -782,9 +770,13 @@ describe("agents/harnesses", () => {
           const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
 
-          // Compatible antigravity-app@67.json written as sidecars/leaf/state.mjs writes it!
-          yield* ANTIGRAVITY_APP.write(home.antigravityAppPath, {
+          // Per-PID antigravity/<pid>@1.json written as sidecars/leaf/state.mjs writes it.
+          yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
             pid: process.pid,
+            sidecar: true,
+            address: "127.0.0.1:58802",
+            token: "",
+            appData,
           });
           assert.strictEqual(
             yield* harnesses.sidecarUrl({
@@ -821,20 +813,7 @@ describe("agents/harnesses", () => {
           assert.strictEqual(frames[1]!["session_id"], "cc-1");
 
           // Antigravity SQLite fallback reports busy because active child exists.
-          yield* sessions.updateState("agy-cli", (cur) =>
-            Effect.succeed([
-              {
-                ...cur,
-                antigravityEndpoint: {
-                  address: "127.0.0.1:58802",
-                  token: "",
-                  pid: process.pid,
-                  appData,
-                },
-              },
-              undefined,
-            ] as const),
-          );
+          yield* sessions.ensure("agy-cli", { kind: "antigravity", pid: process.pid });
           const agyLive = yield* harnesses.liveTurn({
             name: "antigravity",
             session: "agy-cli",
@@ -980,21 +959,21 @@ console.log(resp);
         let failureCalled = false;
         yield* Effect.scoped(
           Effect.gen(function* () {
+            const home = yield* StateHome;
             const sessions = yield* Sessions;
             const harnesses = yield* Harnesses;
-            yield* sessions.updateState("agy-direct", (cur) =>
-              Effect.succeed([
-                {
-                  ...cur,
-                  antigravityEndpoint: {
-                    address: `127.0.0.1:${targetServer.port}`,
-                    token: "secret-csrf-xyz",
-                    pid: process.pid,
-                    exe: fakeAgentApi,
-                  },
-                },
-                undefined,
-              ] as const),
+            yield* sessions.ensure("agy-direct", {
+              kind: "antigravity",
+              pid: process.pid,
+            });
+            yield* ANTIGRAVITY_ENDPOINT.write(
+              home.antigravityEndpointPath(process.pid),
+              {
+                address: `127.0.0.1:${targetServer.port}`,
+                token: "secret-csrf-xyz",
+                pid: process.pid,
+                exe: fakeAgentApi,
+              },
             );
             const live = yield* harnesses.ownerLives(
               { kind: "antigravity", pid: process.pid },
@@ -1141,22 +1120,19 @@ console.log(resp);
         );
 
         yield* Effect.gen(function* () {
+          const home = yield* StateHome;
           const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
           const bindSession = (sessionId: string, appData: string) =>
-            sessions.updateState(sessionId, (cur) =>
-              Effect.succeed([
-                {
-                  ...cur,
-                  antigravityEndpoint: {
-                    address: "127.0.0.1:58802",
-                    token: "",
-                    pid: process.pid,
-                    appData,
-                  },
-                },
-                undefined,
-              ] as const),
+            sessions.ensure(sessionId, { kind: "antigravity", pid: process.pid }).pipe(
+              Effect.andThen(
+                ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+                  address: "127.0.0.1:58802",
+                  token: "",
+                  pid: process.pid,
+                  appData,
+                }),
+              ),
             );
 
           yield* bindSession("agy-immutable", immutable.folder);

@@ -19,13 +19,13 @@ import { spawnDetachedQuiet } from "../../platform/detached";
 import { homeDir, isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { readEnv } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
 import { expandHome } from "../../storage/files";
 import {
   type LiveTurn,
   type PageClaim,
-  parseAwareInstant,
   type SessionLifecycle,
   type SessionOwner,
 } from "../schemas";
@@ -120,7 +120,7 @@ const nonEmptyTrimmed = (value: unknown): string | null =>
 const normalizeInstant = (value: unknown): string | null => {
   if (typeof value !== "string" || value.length === 0) return null;
   const candidate = value.trim().replace(" ", "T");
-  return Option.isSome(parseAwareInstant(candidate)) ? candidate : null;
+  return isRfc3339(candidate) ? candidate : null;
 };
 
 interface T3CodeDeps {
@@ -613,7 +613,7 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         const rawObserved = run.requestedAt ?? run.completedAt;
         const observedAt =
           rawObserved !== null
-            ? Option.getOrUndefined(parseAwareInstant(rawObserved))
+            ? Option.getOrUndefined(parseRfc3339Utc(rawObserved))
             : undefined;
         // Keep the turn open under T3's latest run id so liveTurn governs
         // busy / terminal / idle without hooks closing turns.

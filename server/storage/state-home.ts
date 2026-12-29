@@ -80,7 +80,8 @@ export interface StateHomeService {
   readonly packagesDir: string;
   readonly accessPath: string;
   readonly accessLockPath: string;
-  readonly antigravityAppPath: string;
+  readonly antigravityDir: string;
+  readonly antigravityEndpointPath: (pid: number) => string;
   readonly bridgeDir: string;
   /** How the path of each file kept for the session begins. */
   readonly sessionFiles: (sessionId: string) => string;
@@ -134,7 +135,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const packagesDir = pathService.join(canonicalRoot, "packages");
       const accessPath = pathService.join(root, "access.json");
       const accessLockPath = pathService.join(root, "access.lock");
-      const antigravityAppPath = pathService.join(root, "antigravity-app.json");
+      const antigravityDir = pathService.join(root, "antigravity");
       const bridgeDir = pathService.join(root, "bridge");
 
       const sessionFiles = (sessionId: string): string =>
@@ -153,7 +154,9 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         packagesDir,
         accessPath,
         accessLockPath,
-        antigravityAppPath,
+        antigravityDir,
+        antigravityEndpointPath: (pid) =>
+          pathService.join(antigravityDir, `${pid}.json`),
         bridgeDir,
         sessionFiles,
         sessionFile,

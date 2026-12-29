@@ -176,6 +176,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
               next_transition_at: null,
+              from_a_newer_leaf: true,
             },
             questions: [
               {
@@ -273,8 +274,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.deepStrictEqual(minimal!.raw["threads"], { open: 0, unread: 0 });
         assert.strictEqual(minimal!.listing.presence, "away");
 
-        // Partial older-Leaf listing with minimal activity/question rows preserves
-        // readable fields while filling row/activity defaults.
+        // An activity missing a field falls back whole, while question rows fill their own defaults.
         const partialFile = pathService.join(dir, "partial-key.json");
         yield* fs.writeFileString(
           partialFile,
@@ -290,7 +290,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
         );
         const partial = yield* readPageListing(partialFile);
         assert.isDefined(partial);
-        assert.strictEqual(partial!.listing.presence, "gone");
+        assert.strictEqual(partial!.listing.presence, "away");
         assert.strictEqual(partial!.listing.questions, 1);
         assert.deepStrictEqual(partial!.raw["questions"], [
           { id: "q1", kind: "widget", title: null, target: null, thread: null },

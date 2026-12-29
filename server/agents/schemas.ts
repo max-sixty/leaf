@@ -3,11 +3,12 @@
  * sessions, claims, deliveries, completions, and the sandbox bridge.
  *
  * State-home records (`SESSION_LIFECYCLE@71`, `PAGE_CLAIM@68`,
- * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`, `ANTIGRAVITY_APP@67`)
- * and per-session operational state (`SESSION_STATE@3`) decode timestamps
- * directly to `DateTime.Utc`.
+ * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`,
+ * `ANTIGRAVITY_ENDPOINT@1`) and per-session operational state
+ * (`SESSION_STATE@4`) decode timestamps directly to `DateTime.Utc`.
  */
-import { DateTime, Option, Schema } from "effect";
+import { Schema } from "effect";
+import { isRfc3339 } from "../platform/rfc3339";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
 import { defineRecord } from "../storage/records";
 
@@ -15,15 +16,12 @@ export const LIFECYCLE_SUFFIX = "lifecycle";
 export const STATE_SUFFIX = "state.json";
 export const CHANGES_SUFFIX = "changes";
 
-const RFC3339_DATE_TIME_RE =
-  /^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$/;
-
-/** Parse an RFC 3339 date-time carrying an explicit UTC/offset suffix. */
-export const parseAwareInstant = (value: string): Option.Option<DateTime.Utc> =>
-  RFC3339_DATE_TIME_RE.test(value) ? DateTime.make(value) : Option.none();
-
 const AwareDateTimeUtc = Schema.String.pipe(
-  Schema.check(Schema.isPattern(RFC3339_DATE_TIME_RE)),
+  Schema.check(
+    Schema.makeFilter(isRfc3339, {
+      expected: "an RFC 3339 date-time with timezone offset",
+    }),
+  ),
   Schema.decodeTo(Schema.DateTimeUtcFromString),
 );
 
@@ -146,16 +144,29 @@ export const SESSION_CHANGES = defineRecord({
 });
 
 const AntigravityEndpointSchema = Schema.Struct({
-  address: Schema.NonEmptyString,
-  token: Schema.String,
   pid: Schema.Int,
+  address: Schema.optionalKey(Schema.NonEmptyString),
+  token: Schema.optionalKey(Schema.String),
   exe: Schema.optionalKey(Schema.String),
   appData: Schema.optionalKey(Schema.String),
+  sidecar: Schema.optionalKey(Schema.Boolean),
 });
 export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
 
 /**
- * Unified per-session operational state (`sessions/<key>.state@3.json`, mode
+ * Per-PID Antigravity Language Server record (`antigravity/<pid>@1.json`,
+ * mode `0o600`), published by Leaf's Desktop sidecar (`sidecars/leaf/state.mjs`)
+ * and passively refreshed when `Harnesses.fromEnv` runs inside Antigravity.
+ */
+export const ANTIGRAVITY_ENDPOINT = defineRecord({
+  kind: "antigravity-endpoint",
+  since: 1,
+  schema: AntigravityEndpointSchema,
+  mode: 0o600,
+});
+
+/**
+ * Unified per-session operational state (`sessions/<key>.state@4.json`, mode
  * `0o600`, serialized under `sessions/<key>.delivery.lock`).
  *
  * Optional fields use `Schema.optional` so setting any field to `undefined`
@@ -167,7 +178,7 @@ const SessionStateSchema = Schema.Struct({
   pointed: Schema.optional(PointedPagesSchema),
   dialogSince: Schema.optional(AwareDateTimeUtc),
   queuedLines: Schema.optional(Schema.Array(Schema.String)),
-  antigravityEndpoint: Schema.optional(AntigravityEndpointSchema),
+  endpointAskedPid: Schema.optional(Schema.Int),
   t3CliPath: Schema.optional(Schema.NonEmptyString),
   lastWake: Schema.optional(LastWakeSchema),
   wokenByPage: Schema.optional(Schema.Record(Schema.String, PageWakeCountSchema)),
@@ -179,7 +190,7 @@ export type SessionState = typeof SessionStateSchema.Type;
 
 export const SESSION_STATE = defineRecord({
   kind: "session-state",
-  since: 3,
+  since: 4,
   schema: SessionStateSchema,
   mode: 0o600,
 });
@@ -238,21 +249,6 @@ export const BRIDGE_SESSION = defineRecord({
   kind: "bridge-session",
   since: 2,
   schema: BridgeSessionRecordSchema,
-});
-
-/**
- * Antigravity Desktop App language server PID written by Leaf's sidecar
- * (`sidecars/leaf/state.mjs`). Kept at `@67` for sidecar compatibility.
- */
-const AntigravityAppRecordSchema = Schema.Struct({
-  pid: Schema.Int,
-});
-
-export const ANTIGRAVITY_APP = defineRecord({
-  kind: "antigravity-app",
-  since: 67,
-  schema: AntigravityAppRecordSchema,
-  mode: 0o600,
 });
 
 const DeliveryEventRefSchema = Schema.Struct({

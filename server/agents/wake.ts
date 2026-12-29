@@ -41,6 +41,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import { noteServerFault } from "../serving/lifetime";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
@@ -341,6 +342,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
+      const lastUnavailable = new Map<string, string | null>();
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
@@ -561,6 +563,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const newestInputId =
             inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
 
+          let unavailable:
+            | { readonly reason: string; readonly detail: string }
+            | undefined;
           const nudged = yield* sessions.updateState(sessionId, (state) =>
             Effect.gen(function* () {
               const current = yield* claims.holder(txn.pageDir);
@@ -617,6 +622,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                     code,
                     detail,
                   ),
+                onUnavailable: (reason, detail) => {
+                  unavailable = { reason, detail };
+                },
               });
 
               if (!sent) {
@@ -650,6 +658,23 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               return [next, true] as const;
             }),
           );
+
+          if (nudged) {
+            lastUnavailable.delete(txn.pageDir);
+          } else if (unavailable !== undefined) {
+            lastUnavailable.set(
+              txn.pageDir,
+              yield* withFsPathLock(
+                noteServerFault(
+                  txn.pageDir,
+                  "wake_failed",
+                  unavailable.detail,
+                  lastUnavailable.get(txn.pageDir) ?? null,
+                  { harness: harness.name, error: unavailable.reason },
+                ),
+              ),
+            );
+          }
 
           return nudged;
         },

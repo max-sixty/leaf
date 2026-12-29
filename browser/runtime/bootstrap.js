@@ -153,10 +153,10 @@
     status.textContent = root.hasAttribute("data-lf-outdated")
       ? `This browser is too old for Leaf. ${NEEDS} You can read this page, but not comment or answer on it.`
       : page
-        ? "Leaf couldn't start: this page has a problem its author needs to fix."
+        ? "Leaf couldn’t start: this page has a problem its author needs to fix."
         : recovered
-          ? "Leaf couldn't start. Reload to try again."
-          : "Leaf couldn't start. This page reloads when it can.";
+          ? "Leaf couldn’t start. Reload to try again."
+          : "Leaf couldn’t start. This page reloads when it can.";
     status.style.paddingInline = "1rem";
     if (!page) {
       const reload = document.createElement("button");

@@ -2475,7 +2475,7 @@ function fileEntry(h   , props           ) {
                 .class("lf-callout lf-error")
                 .attr("data-lf-tone", "danger")
                 .attr("data-lf-gen", "1")
-                .children(`Couldn't be shown: ${error}`)
+                .children(`Couldn’t be shown: ${error}`)
             : rendering
               ? fileRows(
                   h,
@@ -2564,7 +2564,7 @@ function tools(h   , derived         , query        , review            ) {
   // stand on the filter's box too, whose Expand all control counts as in it, so Escape
   // there leaves the filter.
   const filterKeys                         = {
-    title: "In a diff review's filter",
+    title: "In a diff review’s search",
     rows: [
       {
         id: "diff.search.files",
@@ -2588,7 +2588,7 @@ function tools(h   , derived         , query        , review            ) {
       {
         id: "diff.search.leave",
         keys: ["Escape"],
-        title: "leave filter",
+        title: "leave search",
         when: query === "",
         message: DiffMessage.PressedLeaveFilter(),
       },

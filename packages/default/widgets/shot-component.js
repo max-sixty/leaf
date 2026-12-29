@@ -344,7 +344,7 @@ export const shotQueries = Layer.suspend(() => {
     LoadCapture.toLayer(({ sources, metadata }) =>
       attempt(async () => {
         const images = await loadPair(sources).catch(() => {
-          throw new Error("a screenshot didn't load");
+          throw new Error("a screenshot didn’t load");
         });
         return inspectCapture(sources, metadata, images);
       }),

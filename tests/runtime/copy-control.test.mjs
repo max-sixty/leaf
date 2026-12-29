@@ -45,8 +45,7 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
         (press) =>
           press.onMount(
             PresentCopy({
-              success: "Link copied",
-              error: "Unable to copy",
+              noun: "link",
               action: "copy-link",
               beforeCopy: () => currentUrl,
             }),
@@ -133,8 +132,7 @@ test("unmounting while clipboard write is in-flight skips feedback and outcome e
           press.onMount(
             WatchCopy({
               value: "payload",
-              success: "Copied",
-              error: "Failed",
+              noun: "value",
               action: "copy",
             }),
             (outcome) => ({ _tag: "Done", outcome }),

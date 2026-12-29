@@ -977,8 +977,8 @@
      and their tracking). */
   --lf-font-heading: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
   --lf-font-title: 600 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a dialog's or pane's */
-  /* Why a box refused what was typed in it, stood over its words. */
-  --lf-font-error: 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
+  /* An error Leaf reports, in the italic of all it says (base/voice.js). */
+  --lf-font-error: italic 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
   /* A tooltip's words, a weight up from the page's, as the user chose, with lines 1.4
      apart to go with its room. The tooltip's face is a popover's (controls.css,
      `.lf-popover`): its raised ground and ink, a hairline ring, a control's corners and

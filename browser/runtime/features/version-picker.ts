@@ -35,7 +35,7 @@ import {
 import type { BaseRevision, ComparisonBase } from "./version-comparison.js";
 import type { ServedState } from "../../types/contract.js";
 
-const LATEST_FAILED = "Latest edit couldn't be shown";
+const LATEST_FAILED = "Latest edit couldn’t be shown";
 
 export type VersionRow = {
   revision: number;

@@ -138,7 +138,7 @@ for (const shownBy of ["placeholder", "menu", "peek"] as const) {
       await writeField(field(page), "Keep my unfinished question");
     } else {
       await panelMenu(page);
-      await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
+      await page.locator(".lf-fp-item", { hasText: "Fold the panel" }).click();
       await page.mouse.move(5, 5);
     }
     const progress = await codexSay(
@@ -454,7 +454,7 @@ test("a refused key stands as an error in the field and menu", async ({
     expect(found ? Number(found[1]) : 1).toBeGreaterThan(0.6);
     await expect(peek).toBeHidden();
     await expect(await panelMenu(page)).toContainText(
-      "Lost access — open the agent's link in a new tab",
+      "Lost access — open the agent’s link in a new tab",
     );
     await pressKeys(page, "Escape");
     await field(page).click();
@@ -587,7 +587,7 @@ test("an error copies as About this page's report of it alone", async ({
   const served = await serve(LONG_PAGE);
   await allowClipboard(context);
   await floating(page, served.url);
-  for (const words of ["Copy failed", "Draft kept; can't be edited here"]) {
+  for (const words of ["Copy failed", "Draft kept; can’t be edited here"]) {
     await renderFloatingPanel.call("raiseError", page, words, false);
   }
   await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();

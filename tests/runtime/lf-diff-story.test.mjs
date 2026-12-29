@@ -1124,7 +1124,7 @@ test("a diff draws or refuses each patch in the table, as text and as a stored f
     if (files) assert.deepEqual(stored[id], drawn, id);
     else if (patch) {
       assert.equal(stored[id]?.files.length, 1, id);
-      assert.equal(stored[id]?.error, `Couldn't be shown: ${widget}`, id);
+      assert.equal(stored[id]?.error, `Couldn’t be shown: ${widget}`, id);
     }
   }
 });

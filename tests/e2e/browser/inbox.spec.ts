@@ -305,7 +305,7 @@ test("an inbox with nothing to show says so once", async ({ browser, serve }) =>
     const page = await browser.newPage({ viewport: { width, height: 760 } });
     await openPage(page, split.baseUrl);
     const body = page.locator("lf-inbox .lf-inbox-body");
-    await expect(body).toHaveText("No questions", { useInnerText: true });
+    await expect(body).toHaveText("No questions.", { useInnerText: true });
     await page.getByRole("searchbox").fill("retry");
     await expect(body).toHaveText("Nothing matches.", { useInnerText: true });
     await page.close();

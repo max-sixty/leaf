@@ -107,7 +107,7 @@ test("every tab follows a runtime edit, one whose start the old server failed in
     }
     await page.goto(url!, { waitUntil: "load" });
     await expect(
-      page.getByText("Leaf couldn't start. This page reloads when it can."),
+      page.getByText("Leaf couldn’t start. This page reloads when it can."),
     ).toBeVisible();
     failed.push(page);
   }

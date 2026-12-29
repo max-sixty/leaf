@@ -511,7 +511,7 @@ const Inbox = Html.component({
                                 ? "Loading…"
                                 : model.search
                                   ? "Nothing matches."
-                                  : "No questions",
+                                  : "No questions.",
                             )
                         : null,
 

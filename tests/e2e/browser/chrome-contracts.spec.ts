@@ -4023,7 +4023,10 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
   }
 });
 
-test("a pasted fence is left by the keys a user tried", async ({ page, serve }) => {
+test("Return leaves a pasted fence, and the arrows add nothing", async ({
+  page,
+  serve,
+}) => {
   const field = await openKeepRootsDraft(page, serve);
   await page.keyboard.type("it says:");
   await press(page, "Shift+Enter", "Shift+Enter");
@@ -4050,7 +4053,10 @@ test("a pasted fence is left by the keys a user tried", async ({ page, serve }) 
   await press(page, "F9", "ControlOrMeta+v");
   const code = "it says:\n\n```\nRead access\nRead and write";
   await expect(field).toHaveJSProperty("value", code);
+  // The arrows only move the caret; Return on a blank last line leaves the block.
   await press(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
+  await expect(field).toHaveJSProperty("value", code);
+  await press(page, "Shift+Enter", "Shift+Enter");
   await page.keyboard.type("is it admin?");
   await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
   await press(page, "ControlOrMeta+a", "Backspace");

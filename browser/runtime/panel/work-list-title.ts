@@ -35,8 +35,10 @@ export function workListTitleWith(get: AtomRead, record: Question | Task): Inlin
       );
     return topic || record.id;
   }
-  // A task the agent opened itself goes by the title recorded when it opened it.
-  if (source.kind === "task" && record.prompt.text) return record.prompt.text;
+  // A task the agent opened itself goes by the title recorded when it opened it, and one
+  // a button gave it by what the press says.
+  if ((source.kind === "task" || source.kind === "update") && record.prompt.text)
+    return record.prompt.text;
   if (source.kind === "update" && thread && record.answer) return topic;
   // The widget the record stands on: its own, or the one a task concerns.
   // Read its prompt owner from Source first so formatted headings keep inline markup,

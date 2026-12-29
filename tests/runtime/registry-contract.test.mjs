@@ -16,7 +16,6 @@ const current = {
   origin: "lf-options",
   unit: "widget",
   record: { kind: "attribute", attr: "selected" },
-  decides: false,
   detail: { type: "object" },
 };
 
@@ -40,7 +39,7 @@ test("a verb's stamped state answers only the event its writer sends", () => {
 // come from what its verbs declare, as the definition the action stands under says.
 test("an action's words are where its verb declares them, whatever the widget", () => {
   const stands = (record) => ({
-    state: { origin: "lf-notes", unit: "widget", record, decides: false },
+    state: { origin: "lf-notes", unit: "widget", record },
   });
   const detail = { value: "The body typed." };
   assert.deepEqual(declaredWords({ detail, meaning: stands({ kind: "body" }) }), [

@@ -6,6 +6,7 @@
    follow the same rule: a list of framed widget tags is still a closed consumer. */
 
 import { elementsIn } from "../base/elements-in.js";
+import { retiredSlot, SUGGESTION } from "../lib/suggestion.js";
 import { runtime } from "./context.js";
 import { isElementName } from "./registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
@@ -16,8 +17,6 @@ import type { WidgetMeta } from "./widget-output.js";
 // attributes are words the page says. Empty only during the real fetch interval, when
 // the already-wired chrome can legitimately be used; a failed fetch still rejects
 // startup rather than becoming an empty vocabulary.
-/** A deciding verb and the member tags each outcome retires, stamped by registry.contract.stamp_decisions. */
-export type Decision = { verb: string; retires: Record<string, readonly string[]> };
 export const registry = runtime.registry;
 
 // Ordinary keys are the authoring vocabulary: exact custom-element names and CSS
@@ -134,32 +133,21 @@ export const inputBinding = (
   return { source, widget, contract: declaration.contract, path };
 };
 
-// How a tag is decided, or null where no verb decides it: `verb`, the verb (`verbs`)
-// whose detail `outcome` is the decision, and `retires`, each outcome's member
-// tags that leave the page under it (`retired-when`). Composition stamps it into
-// the vocabulary as `$decisions` (`stampDerivedStates` in server/source/registry.ts),
-// so nothing here re-derives it.
-export const decisionFor = (tag: string): Decision | null =>
-  registry.$decisions?.[tag] ?? null;
-
-/** What a decision in force did: its `outcome`, and the tags of the widget's children
- *  that left the page under it (`retires`). */
-export type Settlement = Readonly<{ outcome: string; retires: readonly string[] }>;
+/** What a decision in force did: its `outcome`, and the tag of the slot that left the
+ *  page under it (`retires`). */
+export type Settlement = Readonly<{ outcome: string; retires: string }>;
 
 /** What the decision that `state`, the state of a widget of `tag`, holds in force did, or
- *  null where the tag decides nothing or no decision stands. */
+ *  null where the tag is no suggestion or no decision stands. */
 export const settlementIn = (
   tag: string,
   state: Readonly<Record<string, unknown>>,
 ): Settlement | null => {
-  const decision = decisionFor(tag);
-  if (!decision) return null;
-  // A decision verb's state is an action value, which carries the detail.
-  const held = state[decision.verb] as { detail?: { outcome?: unknown } } | undefined;
+  if (tag !== SUGGESTION) return null;
+  const held = state["decide"] as { detail?: { outcome?: unknown } } | undefined;
   const outcome = held?.detail?.outcome;
-  return typeof outcome === "string" && Object.hasOwn(decision.retires, outcome)
-    ? { outcome, retires: decision.retires[outcome]! }
-    : null;
+  const retires = retiredSlot(outcome);
+  return retires === undefined ? null : { outcome: String(outcome), retires };
 };
 
 /** Whether a decision left a holder nothing: it retired some of `children`, and each

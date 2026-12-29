@@ -61,12 +61,8 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
               <strong>Leave #423 open until 1.7.3 ships</strong>
               <small class="lf-tag">reply again at 1.7.3</small>
             </lf-option>
-            <lf-option
-              id="cu-windows-close"
-              label="Close #423 as a duplicate of #397"
-              recommended
-            >
-              <strong>Close #423 as a duplicate of #397</strong>
+            <lf-option id="cu-windows-close" label="Close #423 as a duplicate of #397">
+              <strong class="lf-recommended">Close #423 as a duplicate of #397</strong>
               <small class="lf-tag">nothing more to do</small>
             </lf-option>
           </lf-options>
@@ -101,9 +97,10 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
             <lf-option
               id="cu-reqwest-merge"
               label="Push the rename to #421 and merge it"
-              recommended
             >
-              <strong>Push the rename to #421 and merge it</strong>
+              <strong class="lf-recommended"
+                >Push the rename to #421 and merge it</strong
+              >
               <small class="lf-tag">1 line</small>
               <small class="lf-tag">1,212 links pass</small>
             </lf-option>
@@ -147,8 +144,8 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
               <small class="lf-tag">no workaround</small>
               <p>#419 waits for that change.</p>
             </lf-option>
-            <lf-option id="cu-nextest-approve" label="Approve #419" recommended>
-              <strong>Approve #419</strong>
+            <lf-option id="cu-nextest-approve" label="Approve #419">
+              <strong class="lf-recommended">Approve #419</strong>
               <small class="lf-tag">CI 3m 10s</small>
               <small class="lf-tag">1 serial test</small>
               <p>I'll open an issue for the free ports.</p>
@@ -176,12 +173,8 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
             repositories around it would hold you to it.
           </p>
           <lf-options id="cu-roadmap-choice">
-            <lf-option
-              id="cu-roadmap-undated"
-              label="Post it without the date"
-              recommended
-            >
-              <strong>Post it without the date</strong>
+            <lf-option id="cu-roadmap-undated" label="Post it without the date">
+              <strong class="lf-recommended">Post it without the date</strong>
               <small class="lf-tag">promises the format</small>
               <p>I'll drop the first sentence.</p>
             </lf-option>
@@ -218,12 +211,10 @@ Thanks for the clear report! This is #397: from 1.7.3, marram reads `%APPDATA%\m
 Thanks, this is a clean change and the tests cover it well. Before I merge, could you add `-0` so `--stdin` can also read NUL-separated paths, as `git ls-files -z` writes them? Without it, git quotes a name like `docs/ja/入門.md`, which then doesn't open. Happy to point you at where the parser would take it.</pre>
           </lf-draft>
           <lf-options id="cu-stdin-choice">
-            <lf-option
-              id="cu-stdin-ask"
-              label="Post the review asking for -0"
-              recommended
-            >
-              <strong>Post the review asking for <code>-0</code></strong>
+            <lf-option id="cu-stdin-ask" label="Post the review asking for -0">
+              <strong class="lf-recommended"
+                >Post the review asking for <code>-0</code></strong
+              >
               <small class="lf-tag">1 more round</small>
               <small class="lf-tag">all paths open</small>
             </lf-option>
@@ -267,12 +258,8 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
               <small class="lf-tag">if contributed</small>
               <p>With a note on where the parser would hook in.</p>
             </lf-option>
-            <lf-option
-              id="cu-anchors-milestone"
-              label="Put it on the 1.8 milestone"
-              recommended
-            >
-              <strong>Put it on the 1.8 milestone</strong>
+            <lf-option id="cu-anchors-milestone" label="Put it on the 1.8 milestone">
+              <strong class="lf-recommended">Put it on the 1.8 milestone</strong>
               <small class="lf-tag">3 days</small>
               <small class="lf-tag">ships in 1.8</small>
             </lf-option>
@@ -325,9 +312,10 @@ Thanks, this is a clean change and the tests cover it well. Before I merge, coul
             <lf-option
               id="cu-ssrf-advisory"
               label="Open a private advisory and fix it in 1.7.3"
-              recommended
             >
-              <strong>Open a private advisory and fix it in 1.7.3</strong>
+              <strong class="lf-recommended"
+                >Open a private advisory and fix it in 1.7.3</strong
+              >
               <small class="lf-tag">1 day</small>
               <small class="lf-tag">SSO needs flag</small>
               <p>

@@ -39,10 +39,16 @@ import {
   ThreadPart,
 } from "/runtime/threads.js";
 import { pressAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { nextDraw } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
 import { inlineText, quotedInline } from "/runtime/lib/inline.js";
 import { counted } from "/runtime/lib/words.js";
-import { draft, focusDestination, nameOf, WidgetField } from "/runtime/widget-api.js";
+import {
+  draft,
+  focusDestination,
+  nameOf,
+  scrollIntoView,
+  WidgetField,
+} from "/runtime/widget-api.js";
 
 
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
@@ -67,14 +73,13 @@ export const SummaryGoals = Schema.Array(
   }),
 );
 
-/** One message of the chat, and whether it is its thread's first or last. */
+/** One message of the chat, and whether it is its thread's first. */
 const Said = Schema.Struct({
   key: Schema.String,
   thread: Schema.String,
   by: Schema.String,
   ts: Schema.String,
   first: Schema.Boolean,
-  last: Schema.Boolean,
 });
 
 
@@ -150,6 +155,27 @@ const FocusBox = Command.make("FleetSummary.focusBox", {}, () =>
     if (field) focusDestination(field, "press");
     return Component.noop;
   }),
+);
+const ShowNewest = Command.make("FleetSummary.showNewest", {}, () =>
+  Effect.gen(function* () {
+    yield* nextDraw;
+    const newest = document.querySelector(".lf-fleet-said:last-child");
+    if (newest) scrollIntoView(newest, { block: "nearest" });
+    return Component.noop;
+  }),
+);
+// Where the goals stood as a page last took the summary's place, which the user comes
+// back to.
+let goalsAt = 0;
+const KeepsPlace = Mount.makeStream(
+  "FleetSummary.keepsPlace",
+  {},
+  (goals             ) =>
+    listenEvents       ((_send, signal) => {
+      const pane = goals.parentElement ;
+      if (goalsAt) pane.scrollTop = goalsAt;
+      pane.addEventListener("scroll", () => (goalsAt = pane.scrollTop), { signal });
+    }),
 );
 // The message the user stands on, or else the newest.
 const ReplyHere = Command.make(
@@ -247,8 +273,20 @@ export const Summary = Html.component({
       $.run(OpenThread.make({ thread: key, part: "reply" }).pipe(Command.asNoop)),
     // A message joins at the foot, which moves nothing above it, so none is held back.
     Arrived: ($) => $.evolve({ release: $.model.release + 1 }),
-    Showed: ($, { token, chat }) =>
-      $.evolve({ chat: () => chat, ready: Math.max($.model.ready, token) }),
+    Showed: ($, { token, chat }) => {
+      const had = $.model.chat;
+      const newest = chat.at(-1);
+      const step = $.evolve({
+        chat: () => chat,
+        ready: Math.max($.model.ready, token),
+      });
+      // What the user sends from further up the chat joins at its end, and shows there.
+      return had.length &&
+        newest?.by === "user" &&
+        !had.some(({ key }) => key === newest.key)
+        ? step.run(ShowNewest.make({}))
+        : step;
+    },
     Reached: ($, { token, key, reply }) => {
       const step = $.evolve({
         replying: reply ? key : $.model.replying,
@@ -278,7 +316,8 @@ export const Summary = Html.component({
       ...asked.map(({ key, label }) => [key, label]         ),
     ]);
 
-    const question = (one                 ) =>
+    // A session's questions stand together, so its name stands once, by the first.
+    const question = (one                 , at        , all                            ) =>
       h.li
         .key(one.key)
         .class("lf-fleet-asks")
@@ -299,7 +338,7 @@ export const Summary = Html.component({
               }),
             )
             .children(one.label),
-          h.small.children(one.session),
+          one.session === all[at - 1]?.session ? null : h.small.children(one.session),
         );
 
     const goal = ({ id, title, says, questions }             ) => {
@@ -371,7 +410,7 @@ export const Summary = Html.component({
             key: "message",
             props: { kind: "message", thread: one.thread, message: one.key },
           }),
-          one.last
+          one.by !== "user"
             ? word("lf-fleet-word", Message.RepliedTo({ key: one.thread }))
                 .key("reply")
                 .children("Reply")
@@ -410,7 +449,6 @@ export const Summary = Html.component({
                     by: turn.author,
                     ts: turn.ts,
                     first: at === 0,
-                    last: at === kept.length - 1,
                   }));
                 })
                 .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)),
@@ -466,7 +504,7 @@ export const Summary = Html.component({
               .key("goals")
               .class("lf-fleet-goals")
               .pipe(asReadingRegion({ name: "fleet-goals" }))
-              .children(goals.map(goal)),
+              .children(h.div.onMount(KeepsPlace()).children(goals.map(goal))),
             withKeys(
               h,
               {
@@ -488,7 +526,7 @@ export const Summary = Html.component({
                   .children(
                     h.div
                       .class("lf-fleet-log")
-                      .pipe(asReadingRegion({ name: "fleet-chat" }))
+                      .pipe(asReadingRegion({ name: "fleet-chat", bound: "end" }))
                       .children(
                         h.div.children(
                           chat.length < model.chat.length

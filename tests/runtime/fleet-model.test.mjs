@@ -361,11 +361,13 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
     ["Fix the feeders", ["B"]],
     ["Everything else", ["D"]],
   ]);
-  // Under the reader, one that leaves keeps its place and one asked since comes last.
-  assert.deepEqual(drawn(heldGoals(asked(["a", "b"]), asked(["b", "c"]))), [
+  // Under the reader, one that leaves keeps its place, and those asked since come last,
+  // each after those that came before it.
+  const once = heldGoals(asked(["a", "b"]), asked(["b", "d"]));
+  assert.deepEqual(drawn(heldGoals(once, asked(["c", "d"]))), [
     ["Count the birds", ["A, left"]],
-    ["Fix the feeders", ["B"]],
-    ["Just asked", ["C"]],
+    ["Fix the feeders", ["B, left"]],
+    ["Just asked", ["D", "C"]],
   ]);
 });
 

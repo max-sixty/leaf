@@ -1038,9 +1038,9 @@ export const summaryGoals = (
     }))
     .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
 
-/** The goals as the reader saw them on coming among the questions (`seen`), so nothing
- *  moves under them: a question that has left the list since stands marked in its place,
- *  and those asked since come below every goal. */
+/** The goals as the reader has seen them since coming among the questions (`seen`), so
+ *  nothing moves under them: a question that has left the list stands marked in its
+ *  place, and those asked since come below every goal, in the order they came. */
 export function heldGoals(
   seen: readonly SummaryGoal[],
   now: readonly SummaryGoal[],
@@ -1049,19 +1049,19 @@ export function heldGoals(
     goals.flatMap(({ questions }) => questions);
   const standing = new Set(asked(now).map(({ key }) => key));
   const known = new Set(asked(seen).map(({ key }) => key));
-  const since = asked(now).filter(({ key }) => !known.has(key));
+  const since = [
+    ...asked(seen.filter(({ id }) => id === SINCE)),
+    ...asked(now).filter(({ key }) => !known.has(key)),
+  ];
   return [
-    ...seen.map((goal) => ({
-      ...goal,
-      questions: goal.questions.map((one) => ({
-        ...one,
-        left: !standing.has(one.key),
-      })),
-    })),
+    ...seen.filter(({ id }) => id !== SINCE),
     ...(since.length
       ? [{ id: SINCE, title: "Just asked", says: null, questions: since }]
       : []),
-  ];
+  ].map((goal) => ({
+    ...goal,
+    questions: goal.questions.map((one) => ({ ...one, left: !standing.has(one.key) })),
+  }));
 }
 
 /** A row's second line. `reason` says why the row needs the user, where it does

@@ -324,15 +324,16 @@ const FleetModel = Schema.Struct({
   focusInRail: Schema.Boolean,
   pointerInSummary: Schema.Boolean,
   focusInSummary: Schema.Boolean,
-  // The agent's order and goals, what waited on the user in each row, the questions the
-  // summary showed, and the requests and which needed them, as they stood when the reader
-  // last entered the sidebar or the summary (`inEntries`).
+  // The agent's order and goals, what waited on the user in each row, and the requests and
+  // which needed them, as they stood when the reader last entered the sidebar or the
+  // summary (`inEntries`), with the questions the summary has shown since, or null before
+  // the listing came.
   held: Schema.NullOr(
     Schema.Struct({
       order: Schema.Record(Schema.String, AgentPlaceSchema),
       waiting: Schema.Record(Schema.String, WaitingSchema),
       goals: Schema.Array(GoalSchema),
-      asked: SummaryGoals,
+      asked: Schema.NullOr(SummaryGoals),
       requests: Schema.Record(Schema.String, Schema.Boolean),
     }),
   ),
@@ -454,6 +455,20 @@ const FocusRowCmd = Command.make(
         focusDestination(row, "move");
         scrollIntoView(row, { block: "nearest" });
       }
+      return Component.noop;
+    }),
+);
+
+// Shows the row of a page the user picked elsewhere, as in the summary or by a Sweep.
+const ShowRow = Command.make(
+  "Fleet.showRow",
+  { args: { key: Schema.String } },
+  ({ key }) =>
+    Effect.gen(function* () {
+      yield* nextDraw;
+      const refs = yield* Renderer.Refs;
+      const row = Option.getOrNull(yield* refs.lookup(RowRef.at(key)));
+      if (row?.checkVisibility()) scrollIntoView(row, { block: "nearest" });
       return Component.noop;
     }),
 );
@@ -750,8 +765,8 @@ function railOf(
     rows: [...(model.search.trim() ? [] : [SUMMARY]), ...railRows(sections)],
     /** What the summary shows, whatever the rail groups by or is filtered to. */
     summary: () => {
-      const now = summaryGoals(sectionsBy("goal", ""), goals, ranks);
-      return held ? heldGoals(held.asked, now) : now;
+      const now = summaryGoals(sectionsBy("attention", ""), goals, ranks);
+      return held?.asked ? heldGoals(held.asked, now) : now;
     },
   };
 }
@@ -793,7 +808,7 @@ function holding(reading             ) {
       order: ranks,
       waiting: Object.fromEntries(entries.map((entry) => [entry.key, entry.waiting])),
       goals,
-      asked: summary(),
+      asked: reading.reads.pages ? summary() : null,
       requests: Object.fromEntries(
         requests.map((request) => [request.id, requestNeedsUser(request)]),
       ),
@@ -1813,7 +1828,8 @@ const Fleet = Html.component({
   }),
   update: {
     PagesChanged: ($) => {
-      const { order, seq, sections, selectedKey, entries, parked } = railOf($);
+      const { order, seq, sections, selectedKey, entries, parked, summary } = railOf($);
+      const held = heldFor($.model);
       // Clear popover tracking if the row moved sections or left the tree, since
       // detached popover elements do not fire `toggle(open: false)`.
       // An entry drawn parked whose park the user kept, but whose standing moved since.
@@ -1825,6 +1841,7 @@ const Fleet = Html.component({
       const step = $.evolve({
         railOrder: () => order,
         railSeq: seq,
+        held: () => held && { ...held, asked: $.reads.pages ? summary() : null },
         popover: () => openPopover(sections, $.model),
         selectedKey,
         parkedKeys: () =>
@@ -1836,7 +1853,9 @@ const Fleet = Html.component({
     SelectPage: ($, { pageKey, target, thread }) => {
       const pages = $.reads.pages ?? NO_PAGES;
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
-      return $.evolve(showing($.model, pageKey, { target, thread, focus: true }));
+      return $.evolve(showing($.model, pageKey, { target, thread, focus: true })).run(
+        ShowRow.make({ key: pageKey }),
+      );
     },
     ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(FocusSummary.make({})),
     StepPage: ($, { delta, enter }) => {
@@ -1992,17 +2011,18 @@ const Fleet = Html.component({
       const { pages, shut } = railOf($);
       const stops = sweepStops(pages, shut);
       if (stops.length === 0) return $.model;
-      return $.evolve(sweepStopFields(pages, $.model, stops, 0));
+      return $.evolve(sweepStopFields(pages, $.model, stops, 0)).run(
+        ShowRow.make({ key: stops[0] .pageKey }),
+      );
     },
     StepSweep: ($, { delta }) => {
       const { sweep } = $.model;
       if (!sweep) return $.model;
       const { pages, shut } = railOf($);
       const index = nextSweepStop(sweep.stops, sweep.index, delta > 0 ? 1 : -1, shut);
-      return $.evolve(
-        index === null
-          ? { sweep: null }
-          : sweepStopFields(pages, $.model, sweep.stops, index),
+      if (index === null) return $.evolve({ sweep: null });
+      return $.evolve(sweepStopFields(pages, $.model, sweep.stops, index)).run(
+        ShowRow.make({ key: sweep.stops[index] .pageKey }),
       );
     },
     FocusPage: ($) => {

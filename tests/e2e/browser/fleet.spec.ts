@@ -2015,9 +2015,18 @@ test.describe("the summary", () => {
     await expect(goal(SQUIRRELS.title).getByRole("listitem")).toHaveText(
       "Which bracket?Fit the baffles",
     );
-    await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+    // In a short window, the page's row shows in the sidebar, and Back returns the user
+    // to the question.
+    await page.setViewportSize({ width: 1280, height: 260 });
+    const feeder = goal(SURVEY.title).getByRole("button", { name: "Which feeder?" });
+    await feeder.scrollIntoViewIfNeeded();
+    const stood = await feeder.boundingBox();
+    await feeder.click();
     await expect(view).toHaveCount(0);
     await expect(page).toHaveURL(/page=bbbb/);
+    await expect(shownRow(page)).toBeInViewport({ ratio: 1 });
+    await page.goBack();
+    await expect.poll(() => feeder.boundingBox()).toEqual(stood);
 
     await page.getByRole("radio", { name: "Attention" }).click();
     await expect(heads).toHaveText(["Needs attention"]);
@@ -2076,7 +2085,8 @@ test.describe("the summary", () => {
     serve,
   }) => {
     const served = await serveGoals(serve);
-    await askEarlier(served, ["one?", "two?"]);
+    const between = Array.from({ length: 20 }, (_, n) => `between ${n}`);
+    await askEarlier(served, ["one?", ...between, "two?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, box, goal, said, show } = summaryOf(page);

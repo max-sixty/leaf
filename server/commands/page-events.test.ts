@@ -232,13 +232,13 @@ describe("commands/page-events (subprocess)", () => {
         // Append two live events under FileLock (including unknown kind + U+2028) while the follower tails events.jsonl.
         yield* appendLive(dir, [
           {
-            id: "py1",
+            id: "live1",
             kind: "comment",
             author: "user",
             text: "hello\u2028world",
           },
           {
-            id: "py2",
+            id: "live2",
             kind: "future-custom-kind",
             author: "agent",
             extra: 42,
@@ -248,10 +248,10 @@ describe("commands/page-events (subprocess)", () => {
         const ev2 = yield* follower.nextEvent;
         const ev3 = yield* follower.nextEvent;
         assert.strictEqual(ev2.seq, 2);
-        assert.strictEqual(ev2.id, "py1");
+        assert.strictEqual(ev2.id, "live1");
         assert.strictEqual(ev2.text, "hello\u2028world");
         assert.strictEqual(ev3.seq, 3);
-        assert.strictEqual(ev3.id, "py2");
+        assert.strictEqual(ev3.id, "live2");
         assert.strictEqual(ev3.kind, "future-custom-kind");
         assert.strictEqual(ev3.extra, 42);
 
@@ -271,11 +271,11 @@ describe("commands/page-events (subprocess)", () => {
           "3",
         ]);
         yield* appendLive(dir, [
-          { id: "py3", kind: "comment", author: "user", text: "after resume" },
+          { id: "live3", kind: "comment", author: "user", text: "after resume" },
         ]);
         const ev4 = yield* resumed.nextEvent;
         assert.strictEqual(ev4.seq, 4);
-        assert.strictEqual(ev4.id, "py3");
+        assert.strictEqual(ev4.id, "live3");
 
         process.kill(resumed.pid, "SIGINT");
         const intExit = yield* resumed.waitExit;

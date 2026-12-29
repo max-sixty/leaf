@@ -170,19 +170,18 @@ export const runMainCliWithStdin = (
   });
 
 /**
- * Spawn `server/main.ts` directly, read stdout until `done(text)` holds,
- * then break out of the stream loop to close the OS pipe and deliver kernel `EPIPE`.
+ * Spawn `server/main.ts` directly, read stdout until `done(text)` holds, then
+ * cancel the stream so the child hits broken stdout (`EPIPE`, or `ENOTCONN` on
+ * macOS `socketpair`).
  */
 export const runMainTruncatedStdout = (
   args: ReadonlyArray<string>,
   done: (text: string) => boolean,
-  options?: { readonly cwd?: string | undefined },
 ) =>
   Effect.gen(function* () {
     const mainTs = yield* getMainTs;
     return yield* Effect.promise(async () => {
       const proc = Bun.spawn([process.execPath, "--no-install", mainTs, ...args], {
-        ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
         stdin: "ignore",
         stdout: "pipe",
         stderr: "pipe",

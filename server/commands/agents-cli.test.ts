@@ -2369,30 +2369,19 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ({ argv }) => argv.includes("wait") && argv.some((a) => a.endsWith(page)),
         );
         assert.isDefined(waitProc);
-        yield* Effect.sync(() => process.kill(waitProc!.pid, "SIGSTOP")).pipe(
-          Effect.andThen(killServer(page, url)),
-          Effect.andThen(
-            Effect.acquireRelease(
-              Effect.try(() =>
-                Bun.serve({
-                  hostname: "127.0.0.1",
-                  port: Number(new URL(url).port),
-                  fetch: () => new Response("another program"),
-                }),
-              ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
-              (other) => Effect.promise(() => other.stop(true)),
-            ),
-          ),
-          Effect.ensuring(
-            Effect.sync(() => {
-              try {
-                process.kill(waitProc!.pid, "SIGCONT");
-              } catch {
-                // Wait process already exited.
-              }
+        process.kill(waitProc!.pid, "SIGSTOP");
+        yield* killServer(page, url);
+        yield* Effect.acquireRelease(
+          Effect.try(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: Number(new URL(url).port),
+              fetch: () => new Response("another program"),
             }),
-          ),
+          ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
+          (other) => Effect.promise(() => other.stop(true)),
         );
+        process.kill(waitProc!.pid, "SIGCONT");
         const ended = yield* Fiber.join(later);
         assert.strictEqual(ended.exitCode, 2, ended.stderr);
         assert.deepStrictEqual(codes(JSON.parse(ended.stdout).findings), down);

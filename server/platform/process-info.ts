@@ -65,10 +65,12 @@ const signalProbe = (pid: number): "alive" | "dead" | "eperm" => {
   }
 };
 
-const parseEnvText = (raw: string): Readonly<Record<string, string>> => {
-  if (raw.length === 0) return {};
+/** Pure parser for NUL-delimited `KEY=VALUE` environment blocks (`/proc/<pid>/environ` and Darwin `KERN_PROCARGS2`). */
+export const parseLinuxEnviron = (
+  bytes: Uint8Array,
+): Readonly<Record<string, string>> => {
   const entries: Array<readonly [string, string]> = [];
-  for (const entry of raw.split("\0")) {
+  for (const entry of utf8Decoder.decode(bytes).split("\0")) {
     const eq = entry.indexOf("=");
     if (eq > 0) entries.push([entry.slice(0, eq), entry.slice(eq + 1)]);
   }
@@ -97,9 +99,7 @@ export const parseDarwinProcArgs2 = (
 
   let offset = 4;
   while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
-  if (offset >= buffer.byteLength) {
-    return argc === 0 ? { argv: [], env: {} } : undefined;
-  }
+  if (offset >= buffer.byteLength) return undefined;
   while (offset < buffer.byteLength && buffer[offset] === 0) offset++;
 
   const argv: Array<string> = [];
@@ -117,8 +117,7 @@ export const parseDarwinProcArgs2 = (
     while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
     offset++;
   }
-  const env = parseEnvText(utf8Decoder.decode(buffer.subarray(envStart, offset)));
-  return { argv, env };
+  return { argv, env: parseLinuxEnviron(buffer.subarray(envStart, offset)) };
 };
 
 /** Pure parser for Linux `/proc/<pid>/stat`, handling spaces and `)` in `comm`. */
@@ -165,24 +164,17 @@ export const parseLinuxCmdline = (bytes: Uint8Array): ReadonlyArray<string> => {
   return args;
 };
 
-/** Pure parser for NUL-delimited Linux `/proc/<pid>/environ` `KEY=VALUE` entries. */
-export const parseLinuxEnviron = (
-  bytes: Uint8Array,
-): Readonly<Record<string, string>> => parseEnvText(utf8Decoder.decode(bytes));
+// Kernel `comm` truncation limit (Linux `TASK_COMM_LEN - 1`, Darwin `MAXCOMLEN - 1`).
+// Callers fetch the executable path only for names at or past this limit, so a short
+// symlink name such as `codex` -> `codex-x86_64-unknown-linux-musl` stays `codex`.
+const KERNEL_COMM_TRUNC_LEN = 15;
 
 const restoreTruncatedName = (
   kernelName: string,
   executablePath: string | undefined,
   basename: (p: string) => string,
 ): string => {
-  // Only expand names that hit the kernel's 15-byte `comm` truncation limit
-  // (Linux `TASK_COMM_LEN - 1`, Darwin `MAXCOMLEN - 1`), so a short symlink
-  // name such as `codex` -> `codex-x86_64-unknown-linux-musl` stays `codex`.
-  if (
-    kernelName.length < 15 ||
-    executablePath === undefined ||
-    executablePath.length === 0
-  ) {
+  if (executablePath === undefined || executablePath.length === 0) {
     return kernelName;
   }
   const cleaned = executablePath.endsWith(" (deleted)")
@@ -254,19 +246,19 @@ export class ProcessInfo extends Context.Service<
         return 262_144;
       })();
 
-      // Reused scratch buffers for synchronous FFI calls (single-threaded JS).
-      const bsdBuf = new Uint8Array(PROC_BSDINFO_SIZE);
-      const bsdView = new DataView(bsdBuf.buffer);
-      const vnodeBuf = new Uint8Array(PROC_VNODEPATHINFO_SIZE);
-      const execPathBuf = new Uint8Array(PROC_PIDPATHINFO_MAXSIZE);
+      // Reused 1 MB scratch buffer for synchronous `KERN_PROCARGS2` sysctl calls.
       const argBuf = new Uint8Array(defaultArgMax);
 
-      const readBsdInfo = (pid: number): boolean =>
-        darwin.procPidInfo(pid, PROC_PIDTBSDINFO, 0n, bsdBuf) === PROC_BSDINFO_SIZE;
+      const readBsdInfo = (pid: number): Uint8Array | undefined => {
+        const buffer = new Uint8Array(PROC_BSDINFO_SIZE);
+        const bytes = darwin.procPidInfo(pid, PROC_PIDTBSDINFO, 0n, buffer);
+        return bytes === PROC_BSDINFO_SIZE ? buffer : undefined;
+      };
 
       const readExecPath = (pid: number): string | undefined => {
-        const len = darwin.procPidPath(pid, execPathBuf);
-        return len > 0 ? utf8Decoder.decode(execPathBuf.subarray(0, len)) : undefined;
+        const buffer = new Uint8Array(PROC_PIDPATHINFO_MAXSIZE);
+        const len = darwin.procPidPath(pid, buffer);
+        return len > 0 ? utf8Decoder.decode(buffer.subarray(0, len)) : undefined;
       };
 
       const readProcArgs2 = (pid: number) => {
@@ -286,30 +278,35 @@ export class ProcessInfo extends Context.Service<
         const probe = signalProbe(pid);
         if (probe === "alive") return true;
         if (probe === "dead") return false;
-        if (!readBsdInfo(pid)) return false;
-        return bsdView.getUint32(PROC_BSDINFO_RUID_OFFSET, true) === currentUid;
+        const bsd = readBsdInfo(pid);
+        if (bsd === undefined) return false;
+        return (
+          new DataView(bsd.buffer).getUint32(PROC_BSDINFO_RUID_OFFSET, true) ===
+          currentUid
+        );
       });
 
       const processInfo = Effect.fn("ProcessInfo.processInfo")(function* (
         pid: number,
       ): Effect.fn.Return<ProcessDetails | undefined> {
         if (!isValidPid(pid)) return undefined;
-        if (!readBsdInfo(pid)) return undefined;
-        const ppid = bsdView.getUint32(PROC_BSDINFO_PPID_OFFSET, true);
+        const bsd = readBsdInfo(pid);
+        if (bsd === undefined) return undefined;
+        const ppid = new DataView(bsd.buffer).getUint32(PROC_BSDINFO_PPID_OFFSET, true);
         const pbiName = readCString(
-          bsdBuf,
+          bsd,
           PROC_BSDINFO_NAME_OFFSET,
           PROC_BSDINFO_NAME_LEN,
         );
         const pbiComm = readCString(
-          bsdBuf,
+          bsd,
           PROC_BSDINFO_COMM_OFFSET,
           PROC_BSDINFO_COMM_LEN,
         );
         const kernelName = pbiName.length > 0 ? pbiName : pbiComm;
         const name = restoreTruncatedName(
           kernelName,
-          kernelName.length >= 15 ? readExecPath(pid) : undefined,
+          kernelName.length >= KERNEL_COMM_TRUNC_LEN ? readExecPath(pid) : undefined,
           pathService.basename,
         );
         return { ppid, name };
@@ -344,10 +341,11 @@ export class ProcessInfo extends Context.Service<
         pid: number,
       ): Effect.fn.Return<string | undefined> {
         if (!isValidPid(pid)) return undefined;
-        const bytes = darwin.procPidInfo(pid, PROC_PIDVNODEPATHINFO, 0n, vnodeBuf);
+        const buffer = new Uint8Array(PROC_VNODEPATHINFO_SIZE);
+        const bytes = darwin.procPidInfo(pid, PROC_PIDVNODEPATHINFO, 0n, buffer);
         if (bytes !== PROC_VNODEPATHINFO_SIZE) return undefined;
         const cwd = readCString(
-          vnodeBuf,
+          buffer,
           PROC_VNODEPATHINFO_CDIR_PATH_OFFSET,
           MAXPATHLEN,
         );
@@ -402,7 +400,7 @@ export class ProcessInfo extends Context.Service<
         const parsed = parseLinuxProcStat(statText.value);
         if (parsed === undefined) return undefined;
         const exePath =
-          parsed.name.length >= 15
+          parsed.name.length >= KERNEL_COMM_TRUNC_LEN
             ? yield* fsService.readLink(`/proc/${pid}/exe`).pipe(Effect.option)
             : ({ _tag: "None" } as const);
         const name = restoreTruncatedName(

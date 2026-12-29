@@ -810,7 +810,6 @@ describe.concurrent("integration/codex-adapter", () => {
           claims.map(({ claim }) => claim.page),
           [task.page],
         );
-        yield* killServer;
         yield* eventually(
           task.server.pipe(Effect.map((s) => (s === undefined ? true : undefined))),
         );

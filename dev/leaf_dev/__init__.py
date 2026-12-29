@@ -1,51 +1,11 @@
-"""Leaf's developer tooling: what its commands and the eval harnesses share, and the
-`leaf-dev` commands (`cli.py`).
+"""What `leaf-dev` still runs in Python: `setup`, which puts Bun on a machine that may
+have none, and the CLI that lists every command (`cli.py`).
 
 Nothing here ships to a harness's environment: the package is a workspace member only
 the root dev group installs (`dev/pyproject.toml`).
 """
 
-import os
-import subprocess
 from pathlib import Path
 
 # The checkout this package was installed from.
 ROOT = Path(__file__).resolve().parents[2]
-# This checkout's Bun launcher, shared by tests and leaf-dev tooling.
-LEAF_COMMAND = (str(ROOT / "bin" / "leaf"),)
-# The TypeScript build every helper below runs: this checkout's, whose dependencies
-# its `node_modules` holds, unless the `leaf-dev` that started this process handed
-# down its own. A preview worker runs another checkout's `leaf_dev`, which may have
-# no `node_modules` of its own, such as a plugin payload copy.
-TYPESCRIPT_BUILD = Path(
-    os.environ.get("LEAF_TYPESCRIPT_BUILD") or ROOT / "build" / "typescript.mjs"
-)
-
-
-def _typescript(*args: str) -> str:
-    """Run `TYPESCRIPT_BUILD`, so it works on a `root` that has no `node_modules`."""
-    result = subprocess.run(
-        ["node", str(TYPESCRIPT_BUILD), *args],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode:
-        detail = (result.stderr or result.stdout).strip()
-        flags = f" {args[0]}" if args[0].startswith("--") else ""
-        raise RuntimeError(detail or f"node build/typescript.mjs{flags} failed")
-    return result.stdout
-
-
-def ensure_typescript(root: Path = ROOT) -> None:
-    """Compile any missing or out-of-date TypeScript outputs in `root` and remove
-    orphans, refusing if a differing `.js` was hand-edited or lacks the compiled
-    banner."""
-    _typescript("--ensure", str(root))
-
-
-def state_home() -> Path:
-    """$XDG_STATE_HOME/leaf-dev (~/.local/state/leaf-dev/): what the tooling keeps
-    outside any checkout, because it accumulates across worktrees or because an agent
-    reads its paths, which inside a checkout would name the branch."""
-    state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-    return Path(state) / "leaf-dev"

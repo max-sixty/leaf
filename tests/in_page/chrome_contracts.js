@@ -1,5 +1,5 @@
 /* Compiled from chrome_contracts.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/chrome-contracts.spec.ts does inside the page. */
-import {               stand } from "../../dev/leaf_dev/in_page/contributions.js";
+import {               stand } from "../../dev/in_page/contributions.js";
 import { renderingSettled } from "./widget_preparation.js";
 import {
   annotationSheets,

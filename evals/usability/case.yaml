@@ -4,7 +4,7 @@ description: Usability session
 metadata:
   tags:
     - workflow
-  executor: leaf_dev.usability_eval
+  executor: usability
 variants:
   clarification:
     metadata:

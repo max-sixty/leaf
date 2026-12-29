@@ -164,7 +164,7 @@ export {
 } from "./annotations/comment-marks.js";
 export { SYNTAX_HIGHLIGHT_PREFIX } from "./readings/syntax.js";
 // Where the page serves a file of its `/media/` directory, as the published site's
-// verifier asks of a release (dev/leaf_dev/in_page/website.ts).
+// verifier asks of a release (dev/in_page/website.ts).
 export { scopedMediaUrl } from "./records/media.js";
 // A revision's reload, and the return to a history entry under way, which the suite
 // starts and reads beside a navigation.

@@ -258,9 +258,8 @@ one-time verification rather than a standing CI test in `test:server`.
   merge hook runs pytest on it. Its tests run on Bun, Vitest and Playwright
   (`tests/AGENTS.md`), and non-browser CLI fixture and package-quality sweeps run in
   `dev/ts/lib/product-sweeps.test.ts` (`pnpm run test:dev`, daily `dev-tests`). Pytest
-  remains for `dev/tests/`, and `build/in-page-callers.mjs` for the in-page modules
-  `dev/leaf_dev/` calls, until the evals stack is settled.
-- `dev/ts/` replaces Python for every `leaf-dev` command except `setup` and `eval`,
+  remains for `leaf-dev setup`'s own tests in `dev/tests/`.
+- `dev/ts/` replaces Python for every `leaf-dev` command except `setup`,
   driving Playwright through plain-promise functions that `tryAsync`
   (`dev/ts/lib/cli.ts`) wraps once at the Effect boundary.
 - `src/leaf/`, `.config/importlinter.ini`, and the Python server runtime dependencies
@@ -272,32 +271,14 @@ one-time verification rather than a standing CI test in `test:server`.
 `dev/ts/` holds no inline Python, and no new TypeScript -> Python calls are added.
 `leaf-dev suite flake` runs pytest until `dev/tests/` is gone.
 
-### Temporary Python -> Bun `dev/ts/server-bridge.ts` sunset
-
-`dev/ts/server-bridge.ts` exists only so unported `dev/leaf_dev/` and eval modules stop
-importing `src/leaf/` ahead of `src/leaf/` deletion. Add no new actions to it; where
-`bin/leaf` already answers the question, call `bin/leaf` (the one interface every arm
-shares). Each remaining action deletes once its Python callers move:
-
-- `media-refs` and `admit`: `dev/leaf_dev/page_fixtures.py`, for the evals.
-- `read-data` (`authoring_eval.py`), `read-reader` (`arrangement_eval.py`),
-  `session-record` and `antigravity-summary-busy` (`eval_antigravity.py`),
-  `capture-anchor`, `admit-event`, `answer` and `history` (`usability_eval.py`), and
-  `hold-lease`, `admit`, `look` and `page-text` (`fork_eval.py`).
-
 ### Remaining work
 
-**Settle the Python evals stack:** about 17,000 lines of `dev/leaf_dev/` and `evals/`
-Python, plus `dev/ts/server-bridge.ts`, remain for `leaf-dev eval` ("Waiting on
-maintainer"). Either way, cut `dev/tests/test_evals.py` (1,213 lines) to a couple of
-smoke tests per `dev/AGENTS.md`. Keep `dev/leaf_dev/commands/setup.py` while fresh
-clones and worktree setup need Python to bootstrap Bun.
+**Port `leaf-dev setup`:** `dev/leaf_dev/` holds only `setup`, the CLI that lists every
+command, and the pytest plugin their tests run under. `setup` stays in Python while fresh
+clones and worktree setup need Python to bootstrap Bun. The page scripts and other
+non-Python files beside it move with it.
 
-## Waiting on maintainer
-
-- **The Python evals stack:** port the evals still in use to TypeScript and delete the
-  rest, which retires `dev/ts/server-bridge.ts`, or keep the evals in Python with the
-  bridge as their one way into `server/`.
+## Decisions
 
 **Settled:**
 
@@ -375,7 +356,7 @@ clones and worktree setup need Python to bootstrap Bun.
 - **Pre-push and pre-merge check gate:** Before pushing or merging a port, join with
   latest `main` and run `pnpm run check:server`, `pnpm run check:e2e`,
   `pnpm run check:dev`, and `wt lint`, confirming a clean working tree. Any change to a
-  `dev/ts/` command also runs its matching `dev/tests/` file locally before landing,
+  `dev/ts/` command also runs its matching `dev/ts/` test file locally before landing,
   since only the daily CI run executes `dev-tests`.
 - **Stop and ask the maintainer when** a change would remove a shipped feature, change
   user-visible behavior or process isolation, add a native binary dependency or

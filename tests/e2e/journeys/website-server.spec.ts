@@ -20,13 +20,7 @@ import {
   startWebsiteServerProcess,
 } from "./site-helpers.ts";
 
-const WEBSITE_VERIFIER_SCRIPT = path.join(
-  REPO_ROOT,
-  "dev",
-  "leaf_dev",
-  "in_page",
-  "website.js",
-);
+const WEBSITE_VERIFIER_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
 
 interface VerifierWindow extends Window {
   __leafVerifier: {

@@ -13,7 +13,7 @@ import {
   type Page,
   test,
 } from "playwright/test";
-import type * as ThreadsInPanel from "../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../dev/in_page/threads_in_panel.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as TabDrafts from "../../in_page/tab_drafts.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
@@ -38,9 +38,7 @@ export const PANEL_THREAD = panelView("thread");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const tabDraftsInPage = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
 export interface AdmittedEvent {
   readonly id: string;

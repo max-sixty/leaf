@@ -54,7 +54,7 @@
  *   have lost it to a compaction.
  *
  * `leaf-dev eval run 'line-fork*' --harness claude-code --base` scores a change to the
- * prompt (`dev/leaf_dev/fork_eval.py`).
+ * prompt (`dev/ts/commands/_eval/fork.ts`).
  */
 import { Effect, FileSystem, Path, Predicate, Result, Schema } from "effect";
 import { errorMessage } from "../platform/refusals";

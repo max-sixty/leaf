@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Request } from "playwright/test";
-import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as PublicApi from "../../../in_page/public_api.ts";
 import type * as ThreadsSeatedThreads from "../../../in_page/threads_seated_threads.ts";
@@ -78,9 +78,7 @@ const publicApi = inPage<typeof PublicApi>("tests/in_page/public_api.js");
 const threadsSeatedThreads = inPage<typeof ThreadsSeatedThreads>(
   "tests/in_page/threads_seated_threads.js",
 );
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
+const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
 
 const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),

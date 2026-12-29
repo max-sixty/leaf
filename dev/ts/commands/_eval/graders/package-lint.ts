@@ -6,9 +6,8 @@
  * runs reports nothing on those packages and `page/widgets/`.
  */
 import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { Effect } from "effect";
 import { cmdLintPagePackages } from "../../../../../server/pages/packages.ts";
+import { runPromptfooEffect } from "../promptfoo.ts";
 import { checkReading } from "./draw-failures.ts";
 import {
   type Grade,
@@ -37,9 +36,7 @@ export default async (_output: string, context: GraderContext): Promise<Grade> =
   const errors = (plain?.findings ?? [])
     .filter(({ severity }) => severity === "error")
     .map(said);
-  const { findings } = await Effect.runPromise(
-    cmdLintPagePackages(page).pipe(Effect.provide(BunServices.layer)),
-  );
+  const { findings } = await runPromptfooEffect(cmdLintPagePackages(page));
   const problems = [
     ...(plain === null || plain.status === 0
       ? []

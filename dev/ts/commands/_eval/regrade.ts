@@ -41,8 +41,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { BunServices } from "@effect/platform-bun";
-import { Effect } from "effect";
 import type { JsonRecord } from "../../lib/harnesses/child.ts";
 import type { EvalHarness } from "../../lib/harnesses/models.ts";
 import { definition, fill } from "./eval-cases.ts";
@@ -60,6 +58,7 @@ import {
   savedResult,
 } from "./eval-records.ts";
 import type { JudgedWidths } from "./pane-readings.ts";
+import { runPromptfooEffect } from "./promptfoo.ts";
 
 interface Method {
   readonly prompt: string;
@@ -222,10 +221,8 @@ export const runJudge = <Verdict>(
   evidence: string,
   options: JudgeOptions,
 ): Promise<JudgeResponse<Verdict>> =>
-  Effect.runPromise(
-    judgePages<Verdict>(pages, widths, prompt, schema, evidence, options).pipe(
-      Effect.provide(BunServices.layer),
-    ),
+  runPromptfooEffect(
+    judgePages<Verdict>(pages, widths, prompt, schema, evidence, options),
   );
 
 const judgeSamples = <Verdict>(

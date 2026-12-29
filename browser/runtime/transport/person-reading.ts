@@ -14,8 +14,8 @@
    trace (interaction-log.js) doesn't ask either: it records what each browser drew and
    was given, whoever was there.
 
-   A test or tool whose browser stands in for the user's says so with `stand_for_person`
-   (dev/leaf_dev/browser.py). */
+   A test or tool whose browser stands in for the user's says so with an init
+   script (dev/leaf_dev/person.js). */
 import { getService } from "../base/document-context.js";
 import { frameVisibility } from "../base/frame-visibility.js";
 import { ServerClient } from "./server-client.js";

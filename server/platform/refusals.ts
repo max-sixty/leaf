@@ -120,6 +120,10 @@ export const localNowIso: Effect.Effect<string> = Effect.map(
   formatLocalIsoFromMs,
 );
 
+/** Error name of a failed or thrown value, for structured fault records. */
+export const errorClassName = (error: unknown): string =>
+  error instanceof Error ? error.name : "Error";
+
 /** What failed, for a person or agent: the file and the system's reason, or the error with its cause. */
 export const errorMessage = (error: unknown): string => {
   if (PlatformError.isPlatformError(error)) {

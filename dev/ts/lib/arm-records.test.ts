@@ -5,6 +5,7 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { errorMessage } from "../../../server/platform/refusals.ts";
 import { readEvents } from "../../../server/records/events.ts";
 import { armMissingMedia, armRecords } from "./arm-records.ts";
 import { copyWorkingTree, runArmLeaf } from "./arms.ts";
@@ -25,6 +26,10 @@ const leaf = (...args: ReadonlyArray<string>) =>
   );
 const events = () =>
   Effect.runPromise(readEvents(pageDir).pipe(Effect.provide(BunServices.layer)));
+
+/** What a failed reading or admission says to the person who ran the command. */
+const refusal = <A, E>(effect: Effect.Effect<A, E>) =>
+  Effect.runPromise(Effect.flip(effect)).then(errorMessage);
 
 const comment = {
   kind: "comment",
@@ -48,10 +53,12 @@ describe("armRecords", () => {
 
   it("acknowledges the newest event when asked", async () => {
     const request = { armDir: REPO_ROOT, pageDir };
-    expect(await armRecords({ ...request, events: [comment] })).toBe(1);
+    const admit = (more: object) =>
+      Effect.runPromise(armRecords({ ...request, ...more }));
+    expect(await admit({ events: [comment] })).toBe(1);
     const newest = (await events()).at(-1)!;
     expect(newest).toMatchObject({ kind: "comment", id: "c" });
-    expect(await armRecords({ ...request, acknowledge: true })).toBe(0);
+    expect(await admit({ acknowledge: true })).toBe(0);
     expect((await events()).at(-1)).toMatchObject({
       kind: "ack",
       author: "page",
@@ -61,8 +68,8 @@ describe("armRecords", () => {
 
   it("names the refused event, and the log it came from where there is one", async () => {
     const request = { armDir: REPO_ROOT, pageDir, events: [stray] };
-    await expect(armRecords(request)).rejects.toThrow(/^event "bad" refused: /);
-    await expect(armRecords({ ...request, logPath: "seed.jsonl" })).rejects.toThrow(
+    expect(await refusal(armRecords(request))).toMatch(/^event "bad" refused: /);
+    expect(await refusal(armRecords({ ...request, logPath: "seed.jsonl" }))).toMatch(
       /^admitting seed\.jsonl: event "bad" refused: /,
     );
   });
@@ -70,13 +77,8 @@ describe("armRecords", () => {
 
 describe("armMissingMedia", () => {
   it("refuses a page without a layer rather than reporting nothing missing", async () => {
-    await expect(
-      armMissingMedia({
-        armDir: REPO_ROOT,
-        pageDir,
-        documents: ["<p>Words</p>"],
-      }),
-    ).rejects.toThrow(
+    const request = { armDir: REPO_ROOT, pageDir, documents: ["<p>Words</p>"] };
+    expect(await refusal(armMissingMedia(request))).toBe(
       `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
     );
   });

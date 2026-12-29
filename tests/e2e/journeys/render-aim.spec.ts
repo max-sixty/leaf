@@ -1,7 +1,7 @@
 /** Modifier aiming, Design mode on hoisted margin actions, typed diagram and
  *  film part anchors, and incremental comment-box growth without scrolling the page. */
 import type { Locator } from "playwright/test";
-import type * as ControlName from "../../../dev/leaf_dev/in_page/control_name.ts";
+import type * as ControlName from "../../../dev/in_page/control_name.ts";
 import { expectCommentNotes, openPanelThread, writeField } from "../harness/actions.ts";
 import { serveExample } from "../harness/examples.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -32,7 +32,7 @@ import { boxOf, rep } from "../browser/widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
-const controlName = inPage<typeof ControlName>("dev/leaf_dev/in_page/control_name.js");
+const controlName = inPage<typeof ControlName>("dev/in_page/control_name.js");
 
 const DRAFT = `${COMMENT_BAR}-draft`;
 const QUOTE = "#lf-anchored-comment-box-quote";

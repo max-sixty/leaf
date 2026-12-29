@@ -9,7 +9,7 @@ import {
   standAt,
   update,
   withdraw,
-} from "../../dev/leaf_dev/in_page/contributions.js";
+} from "../../dev/in_page/contributions.js";
 
 /** A disclosure on `#sug-refill`, ranked with the row's readings. */
 export function offerDetails(): void {

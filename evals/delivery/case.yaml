@@ -3,7 +3,7 @@ description: Delivery
 metadata:
   tags:
     - workflow
-  executor: leaf_dev.delivery_eval
+  executor: delivery
 variants:
   # Every harness's hook hands an over-limit delivery over as the same
   # `leaf-delivery` element, rather than a prose pointer naming `leaf delivery

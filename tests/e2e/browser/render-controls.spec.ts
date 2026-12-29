@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator } from "playwright/test";
-import type * as RaisedErrors from "../../../dev/leaf_dev/in_page/raised_errors.ts";
+import type * as RaisedErrors from "../../../dev/in_page/raised_errors.ts";
 import type * as RenderControls from "../../in_page/render_controls.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
@@ -20,9 +20,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const raisedErrors = inPage<typeof RaisedErrors>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
+const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js");
 const renderControls = inPage<typeof RenderControls>(
   "tests/in_page/render_controls.js",
 );

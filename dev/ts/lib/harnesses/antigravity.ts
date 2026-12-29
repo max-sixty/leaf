@@ -4,30 +4,26 @@
  * One turn runs over `agy --input-format stream-json` (`antigravityTurn`), which takes the
  * prompt on stdin, so evidence of any size reaches it, and answers to a JSON Schema. A
  * live session runs over `agy acp` (`openAcp`), which reports both the turns its client
- * prompts and the ones Leaf's page server wakes.
+ * prompts and the ones Leaf's page server wakes. An eval's own live session is in
+ * `antigravity-session.ts`.
  *
- * Runs under Node as well as Bun (`errors.ts` says why), except that a live child reads
- * Leaf's record of its session through Bun.
+ * Runs under Node as well as Bun (`errors.ts` says why).
  */
 import * as fsSync from "node:fs";
 import * as path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { Effect, Option, Queue, Stream } from "effect";
+import { Effect, Option, Stream } from "effect";
 import {
   formatLocalIsoFromMs,
   localNowIso,
 } from "../../../../server/platform/refusals.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
-import { checkFlag, requireValue, tryUser } from "../errors.ts";
-import { runChecked } from "../process.ts";
-import { REPO_ROOT } from "../repo.ts";
+import { checkFlag, requireValue } from "../errors.ts";
 import {
   asRecord,
   type ChildOptions,
   type JsonRecord,
-  type LiveChild,
-  liveRecords,
   nativeRecords,
   nowMs,
   spawnJsonLinesChild,
@@ -39,7 +35,6 @@ import {
   antigravityProgram,
   authoringSandboxInstructions,
   childHome,
-  childState,
   installAntigravityPlugin,
   keychainHome,
   privateProgram,
@@ -54,7 +49,7 @@ import type { Trace, TraceRecord } from "./traces.ts";
 
 /** A tool call in the trace's form. A shell call is `Bash` with its line in `command`, as
  *  Claude Code's is, so that a grader reads every harness's commands one way. */
-const toolCall = (id: string, name: string, input: JsonRecord): TraceRecord => {
+export const toolCall = (id: string, name: string, input: JsonRecord): TraceRecord => {
   const shell = name === "run_command";
   const command = input["command"] ?? input["CommandLine"];
   return {
@@ -81,14 +76,14 @@ const toolResult = (
   message: { content: [{ type: "tool_result", tool_use_id, content, is_error }] },
 });
 
-const reply = (text: string): TraceRecord => ({
+export const reply = (text: string): TraceRecord => ({
   type: "assistant",
   message: { content: [{ type: "text", text }] },
 });
 
 /** The token counts `source` reports under these names, or nothing where it leaves out
  *  what the turn read or wrote. */
-const usageOf = (
+export const usageOf = (
   source: unknown,
   [input, cached, written, output]: readonly [string, string, string, string],
 ): { readonly usage?: Required<Omit<TokenUsage, "cache_creation">> } => {
@@ -189,7 +184,7 @@ export const acpUpdate = (message: JsonRecord) => {
 };
 
 /** A finished ACP tool call's output, and whether the call failed. */
-const acpResult = ({
+export const acpResult = ({
   callId,
   failed,
   update,
@@ -243,7 +238,7 @@ const antigravityRuntime = Effect.fnUntraced(function* ({
 });
 
 /** `antigravityRuntime` for an author: told of its sandbox, with `payload` installed. */
-const authorRuntime = Effect.fnUntraced(function* (
+export const authorRuntime = Effect.fnUntraced(function* (
   options: Runtime & { readonly payload?: string | undefined },
 ) {
   const { cwd, payload, stderr } = options;
@@ -269,7 +264,7 @@ const authorRuntime = Effect.fnUntraced(function* (
   return { ...runtime, env: { ...env, PATH } };
 });
 
-const addDirs = (dirs: ReadonlyArray<string> = []): ReadonlyArray<string> =>
+export const addDirs = (dirs: ReadonlyArray<string> = []): ReadonlyArray<string> =>
   dirs.flatMap((directory) => ["--add-dir", directory]);
 
 // ============================================================================
@@ -496,24 +491,7 @@ export const openAcp = Effect.fn("antigravity.openAcp")(function* (
   };
 });
 
-/** What `arm`'s own server code reads of a session, through `server-bridge.ts`. */
-const readThroughArm = (arm: string, state: string, ...args: ReadonlyArray<string>) =>
-  runChecked(
-    process.execPath,
-    [
-      "--no-install",
-      "--no-env-file",
-      "--config=/dev/null",
-      `--tsconfig-override=${path.join(arm, "server", "vendor", "tsconfig.json")}`,
-      path.join(REPO_ROOT, "dev", "ts", "server-bridge.ts"),
-      args[0]!,
-      arm,
-      ...args.slice(1),
-    ],
-    { env: { XDG_STATE_HOME: state }, extendEnv: true },
-  ).pipe(Effect.flatMap((said) => tryUser(() => JSON.parse(said) as unknown)));
-
-const ACP_USAGE = [
+export const ACP_USAGE = [
   "inputTokens",
   "cachedReadTokens",
   "cachedWriteTokens",
@@ -540,188 +518,3 @@ export const transcriptUsage = (lines: string) => {
   }
   return { usage: total };
 };
-
-/**
- * An isolated `agy acp` session. A turn it is prompted for ends with that prompt's
- * response. A turn that Leaf's page server wakes has no such response: it begins with the
- * session's first activity, or with a new turn in Leaf's record of the session, and ends
- * once Leaf's `Stop` hook has closed that turn and `agy`'s own index says the
- * conversation is idle. Its usage is read from `agy`'s transcript.
- */
-export const antigravityChild = Effect.fn("antigravity.child")(function* (
-  options: ChildOptions,
-) {
-  const { cwd, model, payload, resume, stderr } = options;
-  const { home, launcher, env } = yield* authorRuntime(options);
-  const rawPath = nativeRecords(stderr, "agy");
-  fsSync.writeFileSync(rawPath, "");
-  const appData = path.join(home, ".gemini", "antigravity-cli");
-  const arm = payload ?? REPO_ROOT;
-  const state = env["XDG_STATE_HOME"] ?? childState(cwd);
-  const live = yield* liveRecords("antigravity", options);
-
-  let session = "";
-  let prompted: number | null = null;
-  let woken = false;
-  let ended = false;
-  let started = nowMs();
-  let chunks = "";
-  let last = "";
-  let transcriptRead = 0;
-
-  const transcript = () =>
-    path.join(
-      appData,
-      "brain",
-      session,
-      ".system_generated",
-      "logs",
-      "transcript_full.jsonl",
-    );
-  /** What the transcript has gained since it was last read. */
-  const newTranscript = (): string => {
-    if (!fsSync.existsSync(transcript())) return "";
-    const bytes = fsSync.readFileSync(transcript());
-    const gained = bytes.subarray(transcriptRead).toString("utf8");
-    transcriptRead = bytes.length;
-    return gained;
-  };
-  const flush = (): void => {
-    if (chunks) {
-      live.emit(reply(chunks));
-      last = chunks;
-    }
-    chunks = "";
-  };
-  const begin = (): void => {
-    started = nowMs();
-    chunks = "";
-    live.emit({ type: "turn_started", session_id: session });
-  };
-  const finish = (error: unknown, usage: object): void => {
-    flush();
-    live.emit({
-      type: "result",
-      session_id: session,
-      model,
-      is_error: error !== null,
-      result: last,
-      error,
-      num_turns: 1,
-      duration_ms: nowMs() - started,
-      ...usage,
-    });
-    last = "";
-    woken = false;
-    prompted = null;
-    ended = true;
-  };
-
-  const hear = (message: JsonRecord): void => {
-    if (prompted !== null && message["id"] === prompted) {
-      newTranscript();
-      const { usage } = asRecord(message["result"]);
-      finish(message["error"] ?? null, usageOf(usage, ACP_USAGE));
-      return;
-    }
-    const update = acpUpdate(message);
-    if (update === null) return;
-    const { kind, text } = update;
-    const activity =
-      kind === "tool_call" ||
-      kind === "tool_call_update" ||
-      kind === "agent_message_chunk" ||
-      kind === "agent_thought_chunk";
-    if (activity && prompted === null && !woken) {
-      woken = true;
-      begin();
-    }
-    if (kind === "tool_call") {
-      flush();
-      const name = String(update.update["name"] || update.name);
-      live.emit(toolCall(update.callId, name, update.input));
-    } else if (kind === "tool_call_update" && update.ended) {
-      live.emit(acpResult(update));
-    } else if (kind === "agent_message_chunk" && typeof text === "string") {
-      chunks += text;
-    }
-  };
-
-  const acp = yield* openAcp(launcher, {
-    args: addDirs(options.dirs),
-    cwd,
-    env,
-    stderrPath: stderr,
-    rawPath,
-    hear,
-    resume,
-    model,
-  });
-  session = acp.session;
-  newTranscript();
-
-  const ask = (text: string) =>
-    acp.prompt(text, (id) => {
-      prompted = id;
-      begin();
-    });
-  /** The last turn in Leaf's record of the session, and whether it is open. */
-  const leafTurn = readThroughArm(arm, state, "session-record", session).pipe(
-    Effect.map((found) => {
-      const { turn, turn_closed, ended: over } = asRecord(found);
-      return { turn, open: turn != null && turn_closed === null && over === null };
-    }),
-  );
-  let lastTurn: unknown;
-
-  /** Begin or finish a turn that Leaf woke, by what Leaf and `agy` recorded of it. */
-  const followWake = Effect.gen(function* () {
-    const { turn, open } = yield* leafTurn;
-    if (ended) {
-      ended = false;
-      lastTurn = turn;
-    } else if (!woken) {
-      if (open && turn !== lastTurn) {
-        woken = true;
-        begin();
-      }
-    } else if (!open) {
-      const busy = yield* readThroughArm(
-        arm,
-        state,
-        "antigravity-summary-busy",
-        session,
-        appData,
-      );
-      if (busy === false) finish(null, transcriptUsage(newTranscript()));
-    }
-  });
-
-  const outbox = yield* Queue.unbounded<string>();
-  let closing = false;
-  yield* live.run(
-    Effect.gen(function* () {
-      yield* ask(options.prompt);
-      while (true) {
-        if (prompted === null && !woken) {
-          const next = yield* Queue.poll(outbox);
-          if (Option.isSome(next)) yield* ask(next.value);
-        }
-        const heard = yield* acp.receive(0.25);
-        if (heard === null && prompted === null) yield* followWake;
-      }
-    }).pipe(
-      // A closed session's process has stopped, once its last records are read.
-      Effect.catch((error) => (closing ? Effect.void : Effect.fail(error))),
-    ),
-  );
-  return {
-    records: live.records,
-    send: (text) => Queue.offer(outbox, text).pipe(Effect.asVoid),
-    close: Effect.suspend(() => {
-      closing = true;
-      return acp.terminate;
-    }),
-    nativeSessions: path.join(appData, "brain"),
-  } satisfies LiveChild;
-});

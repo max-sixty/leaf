@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type * as Playwright from "playwright-core";
 import { escapeHtml } from "../../../server/source/html.ts";
-import type * as ContributionsMod from "../../leaf_dev/in_page/contributions.ts";
+import type * as ContributionsMod from "../../in_page/contributions.ts";
 import {
   inPage,
   settle,
@@ -39,7 +39,7 @@ const BELOW = 12;
 
 const contributionsInPage = inPage<
   Pick<typeof ContributionsMod, "contributeControls" | "drawn">
->("dev/leaf_dev/in_page/contributions.js");
+>("dev/in_page/contributions.js");
 
 type ContributedControl = Parameters<
   typeof ContributionsMod.contributeControls

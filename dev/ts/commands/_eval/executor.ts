@@ -2,15 +2,14 @@
  * What the eval executors share: how each is asked for a sample, what a sample cost, and
  * the page a sample's agent works on, read and written by the arm's own `server/`.
  *
- * An arm's modules load into this process (`loadArm`), where their bare imports resolve
- * to this checkout's packages: `eval run` links `node_modules` beside the directory that
- * holds its arms. Samples of several arms run here at once, so an arm's code reads its
+ * An arm's modules load into this process (`armModule`), where their bare imports resolve
+ * to the bundles in the arm's own `server/vendor/` (`resolveVendored` in
+ * `arm-records.ts`). Samples of several arms run here at once, so an arm's code reads its
  * environment from a config made for the one call, never from `process.env`, and shares
  * no service with another call.
  */
 import path from "node:path";
-import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Duration, Effect, Layer, Result, type Scope } from "effect";
+import { Duration, Effect, Layer, Result } from "effect";
 import type * as ClaimsMod from "../../../../server/agents/claims.ts";
 import type * as DeliveryMod from "../../../../server/agents/delivery.ts";
 import type * as LiveLayerMod from "../../../../server/agents/live-layer.ts";
@@ -27,17 +26,16 @@ import type * as AnchorCaptureMod from "../../../../server/source/anchor-capture
 import type * as HtmlMod from "../../../../server/source/html.ts";
 import type * as RegistryMod from "../../../../server/source/registry.ts";
 import type * as RevisionsMod from "../../../../server/source/revisions.ts";
-import { loadArm } from "../../lib/arm-records.ts";
-import { armEnvironment } from "../../lib/arms.ts";
-import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { armModule, underState } from "../../lib/arm-modules.ts";
+import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import type { JsonRecord } from "../../lib/harnesses/child.ts";
-import type { EvalHarness } from "../../lib/harnesses/models.ts";
+import type { AgentHarness } from "../../lib/harnesses/models.ts";
 import type { WatchedPage } from "../../lib/harnesses/sessions.ts";
 import type { tokenUsage } from "../../lib/harnesses/traces.ts";
 
 /** Who authors a sample. Each executor adds the choices its cases offer. */
 export interface ExecutorOptions {
-  readonly harness?: EvalHarness;
+  readonly harness?: AgentHarness;
   /** The author's model, or its harness's pinned one. */
   readonly model?: string;
 }
@@ -67,41 +65,17 @@ export const spent = (
 
 export type ArmPage = Pick<WatchedPage, "arm" | "page">;
 
-const load = <T>(arm: string, module: string) =>
-  tryAsync(() => loadArm<T>(arm, module));
-
-/** Run an arm's `program` on its `services`, built afresh under the state home `state`. */
-export const underState = <A, E, R, LE>(
-  state: string,
-  services: Layer.Layer<R, LE, BunServices.BunServices>,
-  program: Effect.Effect<A, E, R | BunServices.BunServices | Scope.Scope>,
-) =>
-  Effect.suspend(() => {
-    const env = armEnvironment({ XDG_STATE_HOME: state });
-    return program.pipe(
-      Effect.scoped,
-      Effect.provide(
-        services.pipe(
-          Layer.provideMerge(BunServices.layer),
-          Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-        ),
-        { local: true },
-      ),
-      Effect.mapError(asUserError),
-    );
-  });
-
 /** What reading and writing an arm's page files needs. */
 export const pageServices = Effect.fnUntraced(function* (arm: string) {
   const [{ FileLock }, { RevisionCache }] = yield* Effect.all([
-    load<typeof FileLockMod>(arm, "platform/file-lock.ts"),
-    load<typeof RevisionsMod>(arm, "source/revisions.ts"),
+    armModule<typeof FileLockMod>(arm, "platform/file-lock.ts"),
+    armModule<typeof RevisionsMod>(arm, "source/revisions.ts"),
   ]);
   return Layer.merge(FileLock.layer, RevisionCache.layer);
 });
 
 const agentServices = (arm: string) =>
-  load<typeof LiveLayerMod>(arm, "agents/live-layer.ts").pipe(
+  armModule<typeof LiveLayerMod>(arm, "agents/live-layer.ts").pipe(
     Effect.map(({ LiveAgentsLayer }) => LiveAgentsLayer),
   );
 
@@ -110,7 +84,7 @@ const agentServices = (arm: string) =>
 // ============================================================================
 
 export const readArmEvents = ({ arm, page }: ArmPage) =>
-  load<typeof EventsMod>(arm, "records/events.ts").pipe(
+  armModule<typeof EventsMod>(arm, "records/events.ts").pipe(
     Effect.flatMap(({ readEvents }) => readEvents(page)),
     Effect.mapError(asUserError),
   );
@@ -119,14 +93,14 @@ export const readArmObservations = (
   { arm, page }: ArmPage,
   types: ReadonlyArray<string>,
 ) =>
-  load<typeof ObservationsMod>(arm, "records/observations.ts").pipe(
+  armModule<typeof ObservationsMod>(arm, "records/observations.ts").pipe(
     Effect.flatMap(({ readObservations }) => readObservations(page, { types })),
     Effect.mapError(asUserError),
   );
 
 /** The last human browser that showed the page, or null if none has. */
 export const readArmReader = ({ arm, page }: ArmPage) =>
-  load<typeof ReaderMod>(arm, "records/reader.ts").pipe(
+  armModule<typeof ReaderMod>(arm, "records/reader.ts").pipe(
     Effect.flatMap(({ readReader }) => readReader(page)),
     Effect.mapError(asUserError),
   );
@@ -137,7 +111,7 @@ export const readArmRendering = Effect.fnUntraced(function* ({
   state,
   page,
 }: WatchedPage) {
-  const { readRenderReading } = yield* load<typeof RenderReadingMod>(
+  const { readRenderReading } = yield* armModule<typeof RenderReadingMod>(
     arm,
     "records/render-reading.ts",
   );
@@ -153,9 +127,9 @@ export const captureAnchor = Effect.fnUntraced(function* (
 ) {
   const [{ parseSourceDocument }, anchors, { EMPTY_COMPOSED_REGISTRY }] =
     yield* Effect.all([
-      load<typeof HtmlMod>(arm, "source/html.ts"),
-      load<typeof AnchorCaptureMod>(arm, "source/anchor-capture.ts"),
-      load<typeof RegistryMod>(arm, "source/registry.ts"),
+      armModule<typeof HtmlMod>(arm, "source/html.ts"),
+      armModule<typeof AnchorCaptureMod>(arm, "source/anchor-capture.ts"),
+      armModule<typeof RegistryMod>(arm, "source/registry.ts"),
     ]);
   const captured = yield* tryUser(() =>
     anchors.captureAnchor(
@@ -180,8 +154,8 @@ export const admitEvent = Effect.fnUntraced(function* (
   event: JsonRecord,
 ) {
   const [{ acceptEvent }, { WakeNotifier }, services] = yield* Effect.all([
-    load<typeof EventEndpointMod>(arm, "serving/event-endpoint.ts"),
-    load<typeof ServicesMod>(arm, "serving/services.ts"),
+    armModule<typeof EventEndpointMod>(arm, "serving/event-endpoint.ts"),
+    armModule<typeof ServicesMod>(arm, "serving/services.ts"),
     pageServices(arm),
   ]);
   const noWake = Layer.succeed(WakeNotifier, {
@@ -213,9 +187,9 @@ export const postAnswer = Effect.fnUntraced(function* (
 ) {
   const [{ withPageTransaction }, { Delivery }, { Thread }, services] =
     yield* Effect.all([
-      load<typeof TransactionMod>(arm, "records/transaction.ts"),
-      load<typeof DeliveryMod>(arm, "agents/delivery.ts"),
-      load<typeof ThreadMod>(arm, "agents/thread.ts"),
+      armModule<typeof TransactionMod>(arm, "records/transaction.ts"),
+      armModule<typeof DeliveryMod>(arm, "agents/delivery.ts"),
+      armModule<typeof ThreadMod>(arm, "agents/thread.ts"),
       agentServices(arm),
     ]);
   const post = Effect.gen(function* () {
@@ -259,10 +233,10 @@ export const appendElidedHistory = Effect.fnUntraced(function* (
     { unacknowledged },
     services,
   ] = yield* Effect.all([
-    load<typeof TransactionMod>(arm, "records/transaction.ts"),
-    load<typeof DeliveryMod>(arm, "agents/delivery.ts"),
-    load<typeof ClaimsMod>(arm, "agents/claims.ts"),
-    load<typeof EventsMod>(arm, "records/events.ts"),
+    armModule<typeof TransactionMod>(arm, "records/transaction.ts"),
+    armModule<typeof DeliveryMod>(arm, "agents/delivery.ts"),
+    armModule<typeof ClaimsMod>(arm, "agents/claims.ts"),
+    armModule<typeof EventsMod>(arm, "records/events.ts"),
     agentServices(arm),
   ]);
   const history = Effect.gen(function* () {

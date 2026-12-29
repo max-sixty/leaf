@@ -8,7 +8,7 @@ import {
   type Registration,
   stand,
   standAt,
-} from "../../dev/leaf_dev/in_page/contributions.js";
+} from "../../dev/in_page/contributions.js";
 import { contributionEntries, onCurrentLocation } from "/runtime/check-api.js";
 
 type Cause = Parameters<Parameters<typeof onCurrentLocation>[0]>[1];

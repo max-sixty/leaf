@@ -1444,7 +1444,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-picture:hover {
   box-shadow: none;
 }
-/* A standalone `/media/…` image marked zoomable by records/media.js. */
+/* An image `isZoomableImage` accepts (records/media.js). */
 :where(img[data-lf-media-zoom]) {
   cursor: zoom-in;
 }

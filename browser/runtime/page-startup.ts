@@ -56,6 +56,7 @@ import { beginArrival, mountHistory } from "./records/history.js";
 import { runHeadScripts } from "./records/leaf-root.js";
 import { watchMediaImages } from "./records/media.js";
 import { watchNativeContent } from "./records/native-content.js";
+import { watchFlowReach } from "./readings/flow-reach.js";
 import {
   createThreadAddress,
   urlThreadId,
@@ -263,6 +264,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         yield* Effect.promise(() => runHeadScripts(scripts));
         reapplyCarry?.();
         watchNativeContent();
+        watchFlowReach();
         watchMediaImages();
         yield* Layer.build(onScreenKeyboardLayer);
         // The page as its scripts leave it, every widget they changed drawn.

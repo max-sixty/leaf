@@ -1,6 +1,7 @@
 /** Who takes the room beside the text column, on a screen and on paper: blocks that
  *  declare a width, the boxes that keep what they hold, and the chrome that takes none. */
 import { expect, test } from "../../harness/fixtures.ts";
+import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   expectNear,
@@ -529,6 +530,101 @@ def bracket():
     expect(await rootOverflow(page)).toBe(0);
   });
 });
+
+test(
+  "a small exhibit stays in the column, and its question's ring and bar stay by it",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    // A pair of screenshots takes as much of the room as it draws in: none past the
+    // column where both fit there, then the room after the prose, then the room before
+    // it. The question holding it, the fold in the question and the question's ring and
+    // bar reach as far and no further. A pair drawn one above the other takes the room of
+    // one.
+    const files: Record<string, string> = {};
+    const shot = (id: string, width: number, height: number) => {
+      const [before, after] = ["#d2dceb", "#ebd7cd"].map((color) => {
+        const svg = solidSvg(width, height, color);
+        files[mediaPath(svg)] = svg;
+        return mediaPath(svg);
+      });
+      return `<lf-shot id="${id}" alt="The list" before="${before}" after="${after}"></lf-shot>`;
+    };
+    const question = (id: string, held: string) =>
+      `<lf-group id="${id}"><h2>Which ${id}?</h2><details open id="${id}-fold">
+<summary>Pictures</summary>${held}</details>
+<lf-options id="${id}-pick"><lf-option id="${id}-a" label="One">One</lf-option></lf-options></lf-group>`;
+    const served = await serve(
+      leafPage(
+        "Exhibit widths",
+        `<h1 id="title">Exhibit widths</h1>
+${question("small", shot("small-pair", 236, 262))}
+${question("medium", shot("medium-pair", 430, 300))}
+${question("strip", shot("strip-pair", 900, 90))}
+${question("large", shot("large-pair", 1440, 900))}
+${question("graph", '<lf-diagram id="drawing"><pre>graph LR\n A[Start] --> B[End]</pre></lf-diagram>')}`,
+      ),
+      { files },
+    );
+    await resized(page, 1720, 974);
+    await openPage(page, served.url);
+    const bar = (id: string) => page.locator(`.lf-question-bar[data-lf-for="${id}"]`);
+    const kinds = ["small", "medium", "strip", "large", "graph"] as const;
+    const read = async () => {
+      const at = await boxes(page, [
+        "title",
+        ...kinds,
+        ...kinds.map((kind) => `${kind}-fold`),
+        ...["small-pair", "medium-pair", "strip-pair", "large-pair", "drawing"],
+      ]);
+      return at as Record<string, Box>;
+    };
+    const exhibit = (kind: string) => (kind === "graph" ? "drawing" : `${kind}-pair`);
+    const encloses = async () => {
+      const at = await read();
+      for (const kind of kinds) {
+        const pair = at[exhibit(kind)]!;
+        for (const flow of [at[kind]!, at[`${kind}-fold`]!]) {
+          expectNear(flow.left, Math.min(at.title!.left, pair.left), 1);
+          expectNear(flow.right, Math.max(at.title!.right, pair.right), 1);
+        }
+      }
+      return at;
+    };
+    await expect(page.locator("#large")).toHaveAttribute("data-lf-reach", "1672px");
+
+    const at = await encloses();
+    const { left, right } = at.title!;
+    for (const kind of ["small", "graph"]) {
+      expectNear(at[exhibit(kind)]!.left, left, 1);
+      expectNear(at[exhibit(kind)]!.right, right, 1);
+    }
+    for (const kind of ["medium", "strip"]) {
+      expectNear(at[exhibit(kind)]!.left, left, 1);
+      expect(at[exhibit(kind)]!.right).toBeGreaterThan(right + 100);
+      expect(at[exhibit(kind)]!.right).toBeLessThan(1500);
+    }
+    expectNear(at["large-pair"]!.left, 24, 1);
+    expectNear(at["large-pair"]!.right, 1720 - 24, 1);
+    expect(await rootOverflow(page)).toBe(0);
+    await expect
+      .poll(async () => (await bar("small").boundingBox())!.x)
+      .toBeGreaterThan(left - 24);
+
+    // The window's own change of width moves the room and no small pair's size.
+    await resized(page, 1260, 974);
+    await expect(page.locator("#large")).toHaveAttribute("data-lf-reach", "1212px");
+    const narrower = await encloses();
+    expectNear(narrower["medium-pair"]!.width, at["medium-pair"]!.width, 1);
+    await expect
+      .poll(async () => (await bar("small").boundingBox())!.x)
+      .toBeGreaterThan(narrower.title!.left - 24);
+
+    // Folded away, the pair reaches nowhere.
+    await page.locator("#large-fold > summary").click();
+    await expect(page.locator("#large")).toHaveAttribute("data-lf-reach", "0px");
+    expectNear((await read()).large!.width, narrower.title!.width, 1);
+  },
+);
 
 test("a tag no package of Leaf's ships takes the room its declaration asks for", async ({
   page,

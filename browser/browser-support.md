@@ -12,7 +12,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
 ## Differences you may notice
 
 - **Chrome and Edge.** In version 132 itself, pointing at a
-  code block in a message shows no Copy button; Enter on the block copies it. Before
+  code block in a message shows no Copy button; Enter on the block copies it. The ring and
+  bar round a question also run through a picture in it wider than the text. Before
   version 137, a comment on words that run into or out of a formula or a file tree quotes
   only the side the selection began on. Before version 161, a row that a widget moves can
   stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
@@ -36,7 +37,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
 - **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
-  page's foot stands over its words.
+  page's foot stands over its words. The ring and bar round a question run through a
+  picture in it wider than the text, as in Chrome 132.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
   where you were reading, and Back doesn't close an open dialog. Tapping words someone
   commented on doesn't open their thread, which opens from its marker beside the words.
@@ -564,7 +566,9 @@ padding from buttons.
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
   message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and a
-  block's anchor name is written into its style (`records/block-controls.ts`).
+  block's anchor name is written into its style (`records/block-controls.ts`). A flow's
+  box (`data-lf-reach`, `layouts.css`) stays as wide as the prose, so the marks on it
+  cross a wide block it holds.
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
   positioned (`options-drawn.css`).

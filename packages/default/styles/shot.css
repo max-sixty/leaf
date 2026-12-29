@@ -37,8 +37,9 @@ lf-shot {
      holds one (below). */
   --lf-shot-height-room: 100svh;
 }
-/* What each arrangement gives a capture's width, inside the 2px its frame's ring takes.
-   Fit never draws a capture past the size it was captured at. */
+/* What the screen's height gives a capture, and the size it was captured at, which Fit
+   never draws it past. */
+lf-shot,
 .lf-shot-toolbar,
 .lf-shotstage {
   /* Its tallest control, the views or the Comment button. */
@@ -46,40 +47,59 @@ lf-shot {
   --lf-shot-toolbar-height: calc(
     var(--lf-shot-controls-height) + 2 * var(--lf-shot-toolbar-pad)
   );
-  --lf-shot-across: calc(100cqi - 2 * var(--lf-shot-frame-room));
   --lf-shot-down: calc(
     var(--lf-shot-height-room) - var(--lf-shot-toolbar-height) - 2 *
       var(--lf-shot-frame-room)
   );
   --lf-shot-ratio: calc(var(--lf-shot-width) / var(--lf-shot-height));
   --lf-shot-actual: calc(var(--lf-shot-width) * 1px);
-  /* The window a capture has to itself, and its share of a row and of a stack. */
-  --lf-shot-whole-width: calc(var(--lf-shot-across) - 2px);
+  /* The height a capture has to itself, and its share of a stack, with the width each
+     gives it. */
   --lf-shot-whole-height: calc(var(--lf-shot-down) - 2px);
-  --lf-shot-row-width: calc((var(--lf-shot-across) - var(--lf-shot-gap)) / 2 - 2px);
   --lf-shot-stack-height: calc(
     (var(--lf-shot-down) - var(--lf-shot-gap)) / 2 - var(--lf-shot-label-height) -
       var(--lf-shot-gap) - 2px
   );
+  --lf-shot-alone: min(
+    var(--lf-shot-actual),
+    var(--lf-shot-whole-height) * var(--lf-shot-ratio)
+  );
+  --lf-shot-in-stack: min(
+    var(--lf-shot-actual),
+    var(--lf-shot-stack-height) * var(--lf-shot-ratio)
+  );
+}
+/* The width the views need: one capture's, as the slider and a stacked pair draw it, or a
+   row's at the size the captures were taken at, where the room holds a row that draws them
+   no smaller than a stack would. That condition is a length: past any width where it holds,
+   and below 0 where it doesn't. */
+lf-shot {
+  --lf-shot-row-edges: calc(4px + var(--lf-shot-gap) + 2 * var(--lf-shot-frame-room));
+  --lf-natural-width: max(
+    var(--lf-shot-alone) + 2px + 2 * var(--lf-shot-frame-room),
+    min(
+      2 * var(--lf-shot-actual) + var(--lf-shot-row-edges),
+      (var(--lf-room) - 2 * var(--lf-shot-in-stack) - var(--lf-shot-row-edges) + 1px) *
+        9999
+    )
+  );
+}
+/* What each arrangement gives a capture's width, inside the 2px its frame's ring
+   takes. */
+.lf-shot-toolbar,
+.lf-shotstage {
+  --lf-shot-across: calc(100cqi - 2 * var(--lf-shot-frame-room));
+  /* The window a capture has to itself, and its share of a row. */
+  --lf-shot-whole-width: calc(var(--lf-shot-across) - 2px);
+  --lf-shot-row-width: calc((var(--lf-shot-across) - var(--lf-shot-gap)) / 2 - 2px);
   /* Pair takes whichever arrangement draws the captures larger, so short wide captures
      stack and tall narrow ones sit side by side. Frames side by side share rows, so in
      flow the page's scrolling keeps them aligned; a single frame and stacked frames must
      fit the room. */
   --lf-shot-beside: min(var(--lf-shot-actual), var(--lf-shot-row-width));
-  --lf-shot-above: min(
-    var(--lf-shot-actual),
-    var(--lf-shot-whole-width),
-    var(--lf-shot-stack-height) * var(--lf-shot-ratio)
-  );
+  --lf-shot-above: min(var(--lf-shot-in-stack), var(--lf-shot-whole-width));
   --lf-shot-stacked: clamp(0px, var(--lf-shot-above) - var(--lf-shot-beside), 1px);
-  --lf-shot-fit: max(
-    0px,
-    min(
-      var(--lf-shot-actual),
-      var(--lf-shot-whole-width),
-      var(--lf-shot-whole-height) * var(--lf-shot-ratio)
-    )
-  );
+  --lf-shot-fit: max(0px, min(var(--lf-shot-alone), var(--lf-shot-whole-width)));
   /* An image's scale and its window are different dimensions: at 100% each window takes
      its share of the room, and Pair scrolls the capture inside it. */
   --lf-shot-frame-width: var(--lf-shot-fit);

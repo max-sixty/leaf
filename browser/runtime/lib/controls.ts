@@ -23,7 +23,6 @@
  *   writers. */
 import type { View } from "effect/ui";
 import { RadioGroup, type Html } from "/vendor/effect-ui.js";
-import { keepsFocus } from "./effect-helpers.js";
 import { keeps } from "./keeps.js";
 import { composingKey } from "./keys.js";
 import { actionClass } from "./control-faces.js";
@@ -146,7 +145,7 @@ export function searchFieldView<Msg, R = never>(
           .attr("tabindex", "-1")
           .attr("data-lf-focus-face", "control")
           .attr("hidden", value ? undefined : "")
-          .on("mousedown", () => undefined, keepsFocus)
+          .on("mousedown", () => undefined, { preventDefault: "always" })
           .on("click", onClear),
     ),
   );

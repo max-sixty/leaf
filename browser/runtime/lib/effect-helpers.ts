@@ -25,18 +25,10 @@ import { cancelRender, nextRender } from "./frame-pass.js";
 export const strictRef = <T>(guard: (value: unknown) => value is T) =>
   Schema.declare(guard).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null;
-
 /** Strict-reference schema for opaque non-null objects passed through components and
  *  Mounts. */
 export const objectRef = <T extends object>() =>
-  strictRef<T>((value): value is T => isObject(value));
-
-/** Schema for opaque non-null objects whose equality stays Effect's default
- *  (`Schema.declare`). */
-export const objectSchema = <T extends object>() =>
-  Schema.declare((value): value is T => isObject(value));
+  strictRef<T>((value): value is T => typeof value === "object" && value !== null);
 
 /** Strict-reference schema for callback props and Mount/Command args. */
 export const callbackRef = <T extends (...args: never[]) => unknown>() =>
@@ -45,10 +37,6 @@ export const callbackRef = <T extends (...args: never[]) => unknown>() =>
 /** Strict-reference schema for live DOM elements passed through components. */
 export const elementRef = () =>
   strictRef<Element>((value): value is Element => value instanceof Element);
-
-/** `mousedown` listener options that keep keyboard focus where it stands when pressing
- *  an auxiliary control. */
-export const keepsFocus = { preventDefault: "always" } as const;
 
 /** Build a Stream from DOM listeners wired to Effect's scoped `AbortSignal`.
  *  `setup` may return an additional teardown callback (for example, disconnecting

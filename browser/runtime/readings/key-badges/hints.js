@@ -66,7 +66,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { contents, objectSchema, registered } from "../../lib/effect-helpers.js";
+import { contents, registered } from "../../lib/effect-helpers.js";
 import { createStateAtom, readAtom,               } from "../../base/state-atom.js";
 import { keyWords, leafSays, wordsText,               } from "../../base/voice.js";
 import {
@@ -581,7 +581,7 @@ const placeHints =    (
 ) =>
   Mount.make(
     `${name}.seat`,
-    { args: { chips: objectSchema           () } },
+    { args: { chips: Schema.declare((u         )                 => u !== null) } },
     (layer             , _args, changes) =>
       Effect.gen(function* () {
         const scene = yield* measure;

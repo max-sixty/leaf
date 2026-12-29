@@ -42,7 +42,6 @@ const SVG = "http://www.w3.org/2000/svg";
 type SourceLike = Readonly<{
   tag: string;
   attrs: Readonly<Record<string, string>>;
-  children: readonly (SourceLike | string)[];
   ns?: string | undefined;
   code?: boolean | undefined;
 }>;
@@ -59,13 +58,7 @@ export function addressableWord(addressable: Element | SourceLike | null | undef
     if (role) return role;
     const word = widgetWord(tag);
     if (word) return word;
-    if (tag === "pre")
-      return addressable.code ||
-        addressable.children.some(
-          (child) => typeof child !== "string" && child.tag === "code",
-        )
-        ? "code"
-        : "block";
+    if (tag === "pre") return addressable.code ? "code" : "block";
     return tagWord(tag);
   }
   if (addressable.namespaceURI === SVG) return "figure";

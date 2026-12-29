@@ -23,7 +23,7 @@ import {
   invalidation,
   weakFamily,
 } from "../base/state-atom.js";
-import { RADIOS, TAB_STOP, TEXT_BOX } from "./control-selectors.js";
+import { TEXT_BOX, TAB_STOP } from "./control-selectors.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   RUNTIME_PROJECTED_ATTRIBUTE,
@@ -284,7 +284,8 @@ export const takesLetters = (node                                ) =>
 // input. A select steps its choice by a slider's keys, or opens its list on macOS; its
 // letters are typing (`takesLetters`).
 export function controlNavigationKeys(node                ) {
-  if (node?.matches(RADIOS)) return ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+  if (node?.matches('input[type="radio"], [role="radio"]'))
+    return ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
   if (node?.matches('select, input[type="range"], [role="slider"]'))
     // A value's steps, not control-selectors.js's CARET_KEYS: the same keys today.
     return [

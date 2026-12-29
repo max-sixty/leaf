@@ -192,7 +192,7 @@ export const freshKey = () => `~${++keys}`;
 /** The markup in `root` with every shadow root in it, its own included, written as the
  *  template that declares it, which `innerHTML` leaves out. */
 const markupOf = (root: Element | ShadowRoot): string =>
-  root.getHTML({ shadowRoots: treesUnder(root).slice(1).filter(isShadowRoot) });
+  root.getHTML({ shadowRoots: treesUnder(root).filter(isShadowRoot) });
 
 /** The child of `element` that declares its shadow root. */
 const shadowTemplate = (element: Element) =>

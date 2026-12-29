@@ -63,18 +63,12 @@ export function exceptionRecord(reason: unknown) {
   );
 }
 
-const recordError = (record: ReturnType<typeof exceptionRecord>): Error =>
-  Object.assign(new Error(record.message), { stack: undefined }, record);
-
 /** A thrown value as an `Error`: itself where it is one, else an `Error` carrying the
  * value's record, with no stack the value didn't have. */
 export function exceptionError(reason: unknown): Error {
-  try {
-    if (reason instanceof Error) return reason;
-  } catch {
-    return recordError({ name: "Error", message: UNREADABLE, stack: undefined });
-  }
-  return recordError(exceptionRecord(reason));
+  if (readException(() => reason instanceof Error, false)) return reason as Error;
+  const record = exceptionRecord(reason);
+  return Object.assign(new Error(record.message), record);
 }
 
 /** A thrown value's whole evidence, for a log or a report: its name and message, its

@@ -3,7 +3,7 @@
 
    Also owns `isPagePaint`, identifying runtime- and registry-painted attributes that
    are not authored markup. */
-import { PAGE_PAINT_ATTRIBUTE, SIDEWAYS_BLOCK_TAGS } from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
 import { holdsFor } from "../lib/declared-fact.js";
 import { openingTitle, titleWords } from "../lib/element-title.js";
@@ -161,9 +161,7 @@ export function computeDeclaredMarks(
         // is, grows up to the wide room (layouts.css).
         const space =
           childMarks[KERNEL_MARKS.space.attribute] ??
-          ((SIDEWAYS_BLOCK_TAGS                     ).includes(child.tag)
-            ? "content"
-            : undefined);
+          (child.tag === "pre" || child.tag === "table" ? "content" : undefined);
         if (space) found.add(space);
         else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
           found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach] );

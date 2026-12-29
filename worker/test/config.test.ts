@@ -119,12 +119,11 @@ describe("deployment configuration", () => {
     expect(dockerfile).toContain("codex-resources /codex-bin/codex-resources");
     expect(dockerfile).toContain("test -x /codex-bin/codex-resources/bwrap");
     // Leaf runs from the copy Codex installed, routed through `bin/leaf` onto Bun, so
-    // the agent's `leaf` acts for its session without a Python `.venv`.
+    // the agent's `leaf` acts for its session.
     expect(dockerfile).toContain(
       "ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local",
     );
     expect(dockerfile).toContain("PATH=/codex-bin:$LEAF_INSTALL/bin:$PATH");
-    expect(dockerfile).not.toContain("uv sync");
     expect(dockerfile).toContain("WORKDIR $LEAF_INSTALL");
     expect(dockerfile).toContain(
       'CMD ["bun", "--no-install", "--no-env-file", "--config=/dev/null", "--tsconfig-override=/codex-home/plugins/cache/leaf/leaf/local/server/vendor/tsconfig.json", "/codex-home/plugins/cache/leaf/leaf/local/worker/server/main.ts", "serve", "--port", "8080"]',

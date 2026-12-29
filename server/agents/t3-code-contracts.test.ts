@@ -11,6 +11,7 @@ import { TestClock } from "effect/testing";
 import { cmdInit } from "../pages/vendoring";
 import { HARNESS_IDENTITY_ENV_VARS } from "../platform/env";
 import { ProcessInfo } from "../platform/process-info";
+import { readEnv } from "../platform/util";
 import { activateSource } from "../records/activation";
 import { acknowledged, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -21,6 +22,7 @@ import { Claims } from "./claims";
 import { Delivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { T3_CODE_SPEC } from "./harnesses/t3-code";
+import { Inference, RateLimitedError } from "./inference/index";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { eventually, makeAgentTestLayer, withDir } from "./test-helpers";
@@ -33,6 +35,8 @@ const T3_DDL = `
 CREATE TABLE orchestration_v2_projection_threads (
   thread_id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
+  default_provider TEXT,
+  active_provider_thread_id TEXT,
   archived_at TEXT,
   deleted_at TEXT
 );
@@ -869,6 +873,408 @@ process.exit(0);
           const backoff = state?.nudgeBackoff?.[pageKeyOfCanonical(pageDir)];
           assert.strictEqual(backoff?.state, "backoff");
           assert.strictEqual(backoff?.attempts, 1);
+        }),
+      ),
+  );
+
+  it.live(
+    "routes T3 Code stateless inference by active provider (claudeAgent, antigravity with GEMINI_HOME scrub, default_provider fallback, errors/429s)",
+    () =>
+      withDir("leaf-t3-infer-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const t3 = yield* initT3Fixture(dir, fs, p, { serverPid: process.pid });
+          const claudeLog = p.join(dir, "claude-calls.jsonl");
+          const agyLog = p.join(dir, "agy-calls.jsonl");
+          const binDir = p.join(dir, "fake-bin");
+          yield* fs.makeDirectory(binDir, { recursive: true });
+
+          // Stub `claude` CLI: inspects args/stdin/env and returns JSON envelopes
+          // matching real `claude -p --output-format json --json-schema ...`.
+          yield* fs.writeFileString(
+            p.join(binDir, "claude"),
+            `#!${process.execPath}
+import fs from "node:fs";
+const stdin = fs.readFileSync(0, "utf8");
+const args = process.argv.slice(2);
+const schemaIdx = args.indexOf("--json-schema");
+const wireSchema = schemaIdx >= 0 ? JSON.parse(args[schemaIdx + 1]) : null;
+const leaked = ${JSON.stringify([...HARNESS_IDENTITY_ENV_VARS, "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"])}.filter((k) => k in process.env);
+fs.appendFileSync(${JSON.stringify(claudeLog)}, JSON.stringify({ args, stdin, wireSchema, leaked }) + "\\n");
+if (stdin.includes("TRIGGER_429")) {
+  console.log(JSON.stringify({
+    type: "result",
+    is_error: true,
+    api_error_status: 429,
+    result: "API Error: 429 rate_limit_error",
+  }));
+  process.exit(0);
+}
+if (stdin.includes("TRIGGER_SUBTYPE_ERR")) {
+  console.log(JSON.stringify({
+    type: "result",
+    subtype: "error_max_structured_output_retries",
+    is_error: false,
+    errors: ["could not match schema"],
+  }));
+  process.exit(0);
+}
+if (stdin.includes("TRIGGER_ARRAY")) {
+  console.log(JSON.stringify({
+    type: "result",
+    is_error: false,
+    structured_output: { answer: ["alpha", "beta"] },
+    duration_api_ms: 88,
+    total_cost_usd: 0.0004,
+    usage: { input_tokens: 10, cache_read_input_tokens: 5, cache_creation_input_tokens: 2, output_tokens: 7 },
+  }));
+  process.exit(0);
+}
+console.log(JSON.stringify({
+  type: "result",
+  is_error: false,
+  structured_output: { title: "Claude Title" },
+  duration_api_ms: 120,
+  total_cost_usd: 0.0005,
+  usage: { input_tokens: 20, cache_read_input_tokens: 0, cache_creation_input_tokens: 100, output_tokens: 9 },
+}));
+`,
+            { mode: 0o755 },
+          );
+
+          // Stub `agy` CLI: records whether T3's isolated GEMINI_HOME was stripped.
+          yield* fs.writeFileString(
+            p.join(binDir, "agy"),
+            `#!${process.execPath}
+import fs from "node:fs";
+const args = process.argv.slice(2);
+if (args[0] === "--version") {
+  console.log("1.6.1");
+  process.exit(0);
+}
+const stdin = fs.readFileSync(0, "utf8");
+fs.appendFileSync(${JSON.stringify(agyLog)}, JSON.stringify({
+  stdin,
+  geminiHome: process.env.GEMINI_HOME ?? null,
+  forceFile: process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE ?? null,
+}) + "\\n");
+console.log(JSON.stringify({
+  status: "SUCCESS",
+  response: JSON.stringify({ title: "Agy Title" }),
+  usage: { input_tokens: 30, output_tokens: 6 },
+}));
+`,
+            { mode: 0o755 },
+          );
+
+          t3.withDb((db) => {
+            db.run(
+              "INSERT INTO orchestration_v2_projection_threads (thread_id, title, default_provider, active_provider_thread_id, archived_at, deleted_at) VALUES (?, ?, ?, ?, NULL, NULL)",
+              ["thread-claude", "Claude Thread", "codex", "pt-claude"],
+            );
+            db.run(
+              "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, payload_json) VALUES (?, ?, ?)",
+              ["pt-claude", "thread-claude", JSON.stringify({ driver: "claudeAgent" })],
+            );
+            // Falls back to default_provider when active_provider_thread_id is NULL.
+            db.run(
+              "INSERT INTO orchestration_v2_projection_threads (thread_id, title, default_provider, active_provider_thread_id, archived_at, deleted_at) VALUES (?, ?, ?, NULL, NULL, NULL)",
+              ["thread-agy", "Agy Thread", "antigravity"],
+            );
+            db.run(
+              "INSERT INTO orchestration_v2_projection_threads (thread_id, title, default_provider, active_provider_thread_id, archived_at, deleted_at) VALUES (?, ?, ?, NULL, NULL, NULL)",
+              ["thread-unsupported", "Cursor Thread", "cursor"],
+            );
+          });
+
+          const stateHome = p.join(dir, "state");
+          const currentPath = (yield* readEnv("PATH")) ?? "";
+          const baseEnv = {
+            XDG_STATE_HOME: stateHome,
+            T3CODE_HOME: t3.baseDir,
+            PATH: `${binDir}:${currentPath}`,
+          };
+
+          // 1. claudeAgent: active provider wins over default_provider; object + wrapped array schema + 429 + subtype error.
+          // Claim in T3 env, then run inference in scrubbed detached-server env (no T3CODE_THREAD_ID/T3CODE_HOME,
+          // with inherited CLAUDECODE=1 / CLAUDE_CODE_ENTRYPOINT=t3-code that must be stripped before calling `claude`).
+          const pageDir = yield* Effect.gen(function* () {
+            const claims = yield* Claims;
+            const harnesses = yield* Harnesses;
+            const pd = yield* makePage(dir, fs, p, "infer-page");
+            const harness = (yield* harnesses.fromEnv)!;
+            const prepared = yield* claims.prepare(harness, pd, dir);
+            yield* claims.publish(pd, prepared);
+            return pd;
+          }).pipe(
+            Effect.provide(
+              makeAgentTestLayer({ ...baseEnv, T3CODE_THREAD_ID: "thread-claude" }),
+            ),
+          );
+
+          const detachedClaudeEnv = {
+            XDG_STATE_HOME: stateHome,
+            PATH: `${binDir}:${currentPath}`,
+            CLAUDECODE: "1",
+            CLAUDE_CODE_ENTRYPOINT: "t3-code",
+          };
+          yield* Effect.gen(function* () {
+            const inference = yield* Inference;
+            const harness = {
+              name: "t3-code" as const,
+              session: "thread-claude",
+              agent: "T3 Code",
+            };
+
+            const objRes = yield* inference.generateForPage(pageDir, {
+              input: "Name this thread",
+              instructions: "- Short title",
+              schema: {
+                type: "object",
+                properties: { title: { type: "string" } },
+                required: ["title"],
+                additionalProperties: false,
+              },
+            });
+            assert.deepStrictEqual(objRes.value, { title: "Claude Title" });
+            assert.strictEqual(objRes.usage.inputTokens, 120);
+            assert.strictEqual(objRes.usage.outputTokens, 9);
+            assert.strictEqual(objRes.apiDurationMs, 120);
+            assert.strictEqual(objRes.costUsd, 0.0005);
+
+            // Non-object schema wraps into `{ answer }` (hoisting $schema/$defs) and unwraps before validating.
+            const arrRes = yield* inference.infer(harness, {
+              pageDir,
+              input: "TRIGGER_ARRAY",
+              instructions: "",
+              schema: {
+                $schema: "https://json-schema.org/draft/2020-12/schema",
+                type: "array",
+                items: { type: "string" },
+              },
+            });
+            assert.deepStrictEqual(arrRes.value, ["alpha", "beta"]);
+            assert.strictEqual(arrRes.usage.inputTokens, 17);
+
+            // 429 with exit 0 still surfaces RateLimitedError.
+            const rateErr = yield* Effect.flip(
+              inference.infer(harness, {
+                pageDir,
+                input: "TRIGGER_429",
+                instructions: "",
+                schema: { type: "object" },
+              }),
+            );
+            assert.instanceOf(rateErr, RateLimitedError);
+
+            // error_* subtype with is_error: false surfaces errors[].
+            const subtypeErr = yield* Effect.flip(
+              inference.infer(harness, {
+                pageDir,
+                input: "TRIGGER_SUBTYPE_ERR",
+                instructions: "",
+                schema: { type: "object" },
+              }),
+            );
+            assert.strictEqual(subtypeErr._tag, "InferenceError");
+            assert.include(subtypeErr.reason, "could not match schema");
+          }).pipe(Effect.provide(makeAgentTestLayer(detachedClaudeEnv)));
+
+          const claudeCalls = (yield* fs.readFileString(claudeLog))
+            .trim()
+            .split("\n")
+            .map(
+              (line) =>
+                JSON.parse(line) as {
+                  args: string[];
+                  wireSchema: Record<string, unknown>;
+                  leaked: string[];
+                },
+            );
+          assert.strictEqual(claudeCalls.length, 4);
+          assert.deepStrictEqual(claudeCalls[0]!.leaked, []);
+          assert.include(claudeCalls[0]!.args, "--system-prompt=- Short title");
+          assert.isTrue(
+            claudeCalls[1]!.args.some((arg) => arg.startsWith("--system-prompt=")),
+          );
+          assert.strictEqual(claudeCalls[0]!.wireSchema["type"], "object");
+          assert.strictEqual(claudeCalls[1]!.wireSchema["type"], "object");
+          assert.strictEqual(
+            claudeCalls[1]!.wireSchema["$schema"],
+            "https://json-schema.org/draft/2020-12/schema",
+          );
+          assert.deepStrictEqual(claudeCalls[1]!.wireSchema["required"], ["answer"]);
+
+          // 2. antigravity: strips T3's isolated GEMINI_HOME under <stateDir>/providers/antigravity,
+          // and preserves a custom user GEMINI_HOME outside T3's userdata.
+          const t3ProfileHome = p.join(
+            t3.stateDir,
+            "providers",
+            "antigravity",
+            "abc123",
+          );
+          yield* Effect.gen(function* () {
+            const harnesses = yield* Harnesses;
+            const sessions = yield* Sessions;
+            const inference = yield* Inference;
+            const harness = (yield* harnesses.fromEnv)!;
+            yield* sessions.ensure(harness.session, yield* harnesses.owner(harness));
+            const agyRes = yield* inference.infer(harness, {
+              pageDir,
+              input: "Name it",
+              instructions: "",
+              schema: {
+                type: "object",
+                properties: { title: { type: "string" } },
+                required: ["title"],
+              },
+            });
+            assert.deepStrictEqual(agyRes.value, { title: "Agy Title" });
+          }).pipe(
+            Effect.provide(
+              makeAgentTestLayer({
+                ...baseEnv,
+                T3CODE_THREAD_ID: "thread-agy",
+                GEMINI_HOME: t3ProfileHome,
+                AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
+              }),
+            ),
+          );
+          const customGeminiHome = p.join(dir, "custom-gemini");
+          const customProvider = yield* Harnesses.use((h) =>
+            h.t3Provider("thread-agy"),
+          ).pipe(
+            Effect.provide(
+              makeAgentTestLayer({
+                XDG_STATE_HOME: stateHome,
+                GEMINI_HOME: customGeminiHome,
+              }),
+            ),
+          );
+          assert.deepStrictEqual(customProvider, { driver: "antigravity" });
+          const agyCalls = (yield* fs.readFileString(agyLog))
+            .trim()
+            .split("\n")
+            .map(
+              (line) =>
+                JSON.parse(line) as {
+                  geminiHome: string | null;
+                  forceFile: string | null;
+                },
+            );
+          assert.strictEqual(agyCalls.length, 1);
+          assert.isNull(agyCalls[0]!.geminiHome);
+          assert.isNull(agyCalls[0]!.forceFile);
+
+          // 3. Unsupported driver returns a 503 InferenceError naming the provider.
+          const unsupErr = yield* Effect.gen(function* () {
+            const harnesses = yield* Harnesses;
+            const sessions = yield* Sessions;
+            const inference = yield* Inference;
+            const harness = (yield* harnesses.fromEnv)!;
+            yield* sessions.ensure(harness.session, yield* harnesses.owner(harness));
+            return yield* Effect.flip(
+              inference.infer(harness, {
+                pageDir,
+                input: "hi",
+                instructions: "",
+                schema: { type: "object" },
+              }),
+            );
+          }).pipe(
+            Effect.provide(
+              makeAgentTestLayer({
+                ...baseEnv,
+                T3CODE_THREAD_ID: "thread-unsupported",
+              }),
+            ),
+          );
+          assert.strictEqual(unsupErr._tag, "InferenceError");
+          if (unsupErr._tag === "InferenceError") {
+            assert.strictEqual(unsupErr.status, 503);
+            assert.include(unsupErr.reason, "cursor");
+          }
+        }),
+      ),
+  );
+
+  it.live(
+    "hands claimed page URLs to `t3 browser open --in-app --reuse` with T3CODE_THREAD_ID preserved and other harness vars scrubbed",
+    () =>
+      withDir("leaf-t3-preview-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const logFile = p.join(dir, "browser-calls.jsonl");
+          const t3 = yield* initT3Fixture(dir, fs, p, {
+            serverPid: process.pid,
+            cliBody: `
+import fs from "node:fs";
+const leaked = ${JSON.stringify([...HARNESS_IDENTITY_ENV_VARS].filter((k) => k !== "T3CODE_THREAD_ID"))}.filter((k) => k in process.env);
+fs.appendFileSync(${JSON.stringify(logFile)}, JSON.stringify({
+  args: process.argv.slice(2),
+  threadId: process.env.T3CODE_THREAD_ID ?? null,
+  leaked,
+}) + "\\n");
+process.exit(0);
+`,
+          });
+          t3.withDb((db) => {
+            db.run(
+              "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
+              ["thread-preview", "Preview Thread"],
+            );
+          });
+
+          const stateHome = p.join(dir, "state");
+          yield* Effect.gen(function* () {
+            const harnesses = yield* Harnesses;
+            const sessions = yield* Sessions;
+            const harness = (yield* harnesses.fromEnv)!;
+            const owner = yield* harnesses.owner(harness);
+            yield* sessions.ensure(harness.session, owner);
+
+            const opened = yield* harnesses.openPreview(
+              harness,
+              "http://127.0.0.1:43210/?t=abc",
+            );
+            assert.isTrue(opened);
+          }).pipe(
+            Effect.provide(
+              makeAgentTestLayer({
+                XDG_STATE_HOME: stateHome,
+                T3CODE_HOME: t3.baseDir,
+                T3CODE_CLI_PATH: t3.cliPath,
+                T3CODE_THREAD_ID: "thread-preview",
+                CLAUDE_CODE_SESSION_ID: "leaked-cc",
+              }),
+            ),
+          );
+
+          const calls = yield* eventually(
+            Effect.gen(function* () {
+              if (!(yield* fs.exists(logFile))) return undefined;
+              const text = (yield* fs.readFileString(logFile)).trim();
+              if (text.length === 0) return undefined;
+              return text.split("\n").map(
+                (line) =>
+                  JSON.parse(line) as {
+                    args: string[];
+                    threadId: string | null;
+                    leaked: string[];
+                  },
+              );
+            }),
+          );
+          assert.strictEqual(calls.length, 1);
+          assert.deepStrictEqual(calls[0]!.args, [
+            "browser",
+            "open",
+            "--in-app",
+            "--reuse",
+            "--base-dir",
+            t3.baseDir,
+            "http://127.0.0.1:43210/?t=abc",
+          ]);
+          assert.strictEqual(calls[0]!.threadId, "thread-preview");
+          assert.deepStrictEqual(calls[0]!.leaked, []);
         }),
       ),
   );

@@ -1837,10 +1837,10 @@ flowchart TD
                     </td>
                     <td>
                       <lf-gloss
-                        ><span class="m-no"><span class="site-sr-only">No</span></span
+                        ><span class="m-partial">Browser</span
                         ><span popover
-                          >Opens in T3 Code’s built-in browser or an external tab; no
-                          Leaf status band.</span
+                          >Opens claimed pages in T3 Code’s built-in browser pane via
+                          <code>t3 browser open --in-app --reuse</code>.</span
                         ></lf-gloss
                       >
                     </td>
@@ -1891,7 +1891,14 @@ flowchart TD
                       <span class="m-yes"><span class="site-sr-only">Yes</span></span>
                     </td>
                     <td>
-                      <span class="m-no"><span class="site-sr-only">No</span></span>
+                      <lf-gloss
+                        ><span class="m-partial">3 providers</span
+                        ><span popover
+                          >Routes through the thread’s active provider CLI
+                          (<code>claude</code>, <code>codex</code>, or
+                          <code>agy</code>).</span
+                        ></lf-gloss
+                      >
                     </td>
                     <td>
                       <lf-gloss
@@ -2081,10 +2088,10 @@ flowchart TD
             <section id="harness-ui">
               <h2>In-session interface</h2>
               <p id="harness-ui-summary">
-                Claude Code shows a live status band above the prompt, Codex Desktop
-                opens a browser pane beside chat, and Antigravity Desktop embeds live
-                pages in a sidecar; T3 Code uses its built-in browser or an external
-                tab, and <code>agy</code> CLI and Pi use an external browser.
+                Claude Code shows a live status band above the prompt, Codex Desktop and
+                T3 Code open a browser pane beside chat, and Antigravity Desktop embeds
+                live pages in a sidecar; <code>agy</code> CLI and Pi use an external
+                browser.
               </p>
               <details id="harness-ui-details">
                 <summary>Per-harness UI surfaces</summary>
@@ -2112,6 +2119,12 @@ flowchart TD
                     multiple pages or a list of other live pages when empty); a
                     <code>sidecar://leaf/leaf/</code> link in chat opens the pane.
                   </li>
+                  <li>
+                    <strong>T3 Code:</strong> starting a claimed page invokes
+                    <code>t3 browser open --in-app --reuse</code> to open or reveal the
+                    page in the thread’s built-in browser pane without falling back to a
+                    system browser.
+                  </li>
                 </ul>
               </details>
             </section>
@@ -2120,9 +2133,11 @@ flowchart TD
               <h2>Model calls and forks</h2>
               <p id="harness-inference-summary">
                 Stateless completions power automatic thread titles and widget
-                <code>/api/llm</code> on hooked harnesses (T3 Code runs no Leaf
-                completions). Conversation forks (<a href="#forks">line fork</a>,
-                <a href="#path-beside">summary fork</a>, and
+                <code>/api/llm</code> on every harness (on T3 Code, for threads running
+                Claude Code, Codex, or Antigravity). Conversation forks (<a
+                  href="#forks"
+                  >line fork</a
+                >, <a href="#path-beside">summary fork</a>, and
                 <a href="#turn-end-fork">turn-end check</a> with its repair fork) run
                 only in Claude Code, because they need a fork that shares the session's
                 prompt cache. The turn-end check's writer, a completion, also runs only
@@ -2136,8 +2151,11 @@ flowchart TD
                   <strong>Stateless completions</strong> use each harness’s own login:
                   <code>$.model.complete</code> on Claude Code,
                   <code>ctx.modelRegistry.streamSimple</code> on Pi (on the active
-                  model), an ephemeral App Server thread on Codex, and
-                  <code>agy</code> on Antigravity.
+                  model), an ephemeral App Server thread on Codex, <code>agy</code> on
+                  Antigravity, and on T3 Code the thread’s active provider CLI (<code
+                    >claude -p</code
+                  >, ephemeral Codex App Server, or <code>agy</code>) read from
+                  <code>statev2.sqlite</code>.
                 </p>
                 <p id="harness-forks-summary">
                   <strong>Conversation forks</strong> depend on Claude Code’s in-process

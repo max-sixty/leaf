@@ -32,7 +32,7 @@ import { CLAUDE_CODE_SPEC, makeClaudeCodeRuntime } from "./claude-code";
 import { CODEX_SPEC, makeCodexRuntime } from "./codex";
 import { EMBEDDED_RUNTIME, EMBEDDED_SPEC } from "./embedded";
 import { makePiRuntime, PI_SPEC } from "./pi";
-import { makeT3CodeRuntime, T3_CODE_SPEC } from "./t3-code";
+import { makeT3CodeRuntime, T3_CODE_SPEC, type T3ProviderInfo } from "./t3-code";
 import {
   defaultHookContext,
   type EnvironmentHarnessName,
@@ -152,6 +152,11 @@ export interface HarnessesService {
     options: NudgeOptions,
   ) => Effect.Effect<boolean>;
   readonly sidecarUrl: (harness: HarnessInstance) => Effect.Effect<string | null>;
+  readonly openPreview: (
+    harness: HarnessInstance,
+    url: string,
+  ) => Effect.Effect<boolean>;
+  readonly t3Provider: (sessionId: string) => Effect.Effect<T3ProviderInfo | null>;
   readonly watchesBetweenTurns: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly movedFrom: (
     harness: HarnessInstance,
@@ -330,12 +335,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             const claimsChild = runtimes[candidate.name].ownsChild;
             if (
               claimsChild !== undefined &&
-              (yield* claimsChild(
-                candidate.session,
-                chosen.name,
-                chosen.session,
-                chosenPid,
-              ))
+              (yield* claimsChild(candidate.session, chosen.session, chosenPid))
             ) {
               chosen = candidate;
               break;
@@ -470,6 +470,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           Effect.succeed(false),
         sidecarUrl: (harness) =>
           runtimes[harness.name].sidecarUrl?.() ?? Effect.succeed(null),
+        openPreview: (harness, url) =>
+          runtimes[harness.name].openPreview?.(harness, url) ?? Effect.succeed(false),
+        t3Provider: (sessionId) => t3Code.providerFor(sessionId),
         watchesBetweenTurns: (harness) =>
           runtimes[harness.name].watchesBetweenTurns?.() ?? Effect.succeed(false),
         movedFrom: (harness) =>

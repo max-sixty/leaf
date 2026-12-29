@@ -49,7 +49,8 @@ export type InferenceTransport =
   | "claude-completion"
   | "pi-completion"
   | "app-server"
-  | "antigravity";
+  | "antigravity"
+  | "t3-code";
 
 const HookBasisSchema = Schema.StructWithRest(
   Schema.Struct({
@@ -141,7 +142,6 @@ export interface HarnessRuntime {
   readonly processPid?: () => Effect.Effect<number | undefined>;
   readonly ownsChild?: (
     session: string,
-    childName: EnvironmentHarnessName,
     childSession: string,
     childPid: number | undefined,
   ) => Effect.Effect<boolean>;
@@ -165,6 +165,10 @@ export interface HarnessRuntime {
     options: NudgeOptions,
   ) => Effect.Effect<boolean>;
   readonly sidecarUrl?: () => Effect.Effect<string | null>;
+  readonly openPreview?: (
+    harness: HarnessInstance,
+    url: string,
+  ) => Effect.Effect<boolean>;
   readonly watchesBetweenTurns?: () => Effect.Effect<boolean>;
   readonly movedFrom?: (
     harness: HarnessInstance,

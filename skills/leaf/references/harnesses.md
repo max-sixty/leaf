@@ -61,8 +61,11 @@ Updates that arrive while your turn runs wait until the turn finishes, or until 
 `leaf page state <page>`. Once the thread is idle with no open approval or question dialog,
 Leaf wakes it with a `leaf wake:` message naming `leaf delivery read <id>`. Run that
 command to read the batch with each `answer.ref` and acknowledge the delivery; do not run
-`leaf wait`. Keep page ownership and deliveries in the parent thread, since `delegate_task`
-runs in a child thread of its own.
+`leaf wait`. Starting a claimed page hands its URL to T3 Code's built-in browser pane
+(`t3 browser open --in-app --reuse`), and stateless completions (thread titles and widget
+`/api/llm`) dispatch through the thread's active provider (`claude`, `codex`, or `agy`).
+Keep page ownership and deliveries in the parent thread, since `delegate_task` runs in a
+child thread of its own.
 
 ## Pi
 

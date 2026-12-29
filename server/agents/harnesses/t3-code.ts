@@ -1,9 +1,9 @@
 /**
  * T3 Code (`t3`) host harness:
- * read-only `statev2.sqlite` thread/run/dialog queries (1s-TTL `Cache`),
+ * read-only `statev2.sqlite` thread/run/dialog/provider queries (1s-TTL `Cache`),
  * `server-runtime.json` liveness checks (1s-TTL `Cache`),
  * optional `SessionState.t3CliPath` persistence (mode `0o600`),
- * and `t3 thread send` wake launcher.
+ * `t3 thread send` wake launcher, and `t3 browser open --in-app --reuse` preview handoff.
  */
 import {
   Cache,
@@ -14,7 +14,8 @@ import {
   type PlatformError,
   Schema,
 } from "effect";
-import type { ChildProcessSpawner } from "effect/process";
+import { ChildProcessSpawner } from "effect/process";
+import { spawnDetachedQuiet } from "../../platform/detached";
 import { homeDir, isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
@@ -30,7 +31,6 @@ import {
 } from "../schemas";
 import { isSessionLive, isTurnOpen, type SessionsService } from "../sessions";
 import {
-  type EnvironmentHarnessName,
   HARNESS_CACHE_TTL,
   type HarnessInstance,
   type HarnessRuntime,
@@ -61,7 +61,7 @@ export const T3_CODE_SPEC: HarnessSpec = {
   adapter: false,
   stopContinues: false,
   hookContextBytes: null,
-  inference: null,
+  inference: "t3-code",
   sandboxBridge: false,
 };
 
@@ -101,12 +101,21 @@ type T3ThreadSnapshot =
   | {
       readonly kind: "alive";
       readonly title: string | null;
+      readonly provider: string | null;
       readonly hasPendingRequest: boolean;
       readonly pendingRequestSince: string | null;
       readonly latestRun: T3RunSnapshot | null;
     }
   | { readonly kind: "dead" }
   | { readonly kind: "unavailable" };
+
+export interface T3ProviderInfo {
+  readonly driver: string;
+  readonly antigravityEnv?: Readonly<Record<string, string | undefined>> | undefined;
+}
+
+const nonEmptyTrimmed = (value: unknown): string | null =>
+  typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
 
 const normalizeInstant = (value: unknown): string | null => {
   if (typeof value !== "string" || value.length === 0) return null;
@@ -153,11 +162,30 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
             return { kind: "dead" } as const;
           }
 
-          const rawTitle = thread.title;
-          const title =
-            typeof rawTitle === "string" && rawTitle.trim().length > 0
-              ? rawTitle.trim()
-              : null;
+          const title = nonEmptyTrimmed(thread.title);
+
+          const provider = (() => {
+            try {
+              const row = db
+                .query<{ active_driver: unknown; default_provider: unknown }, [string]>(
+                  "SELECT t.default_provider, " +
+                    "(SELECT json_extract(p.payload_json, '$.driver') " +
+                    "FROM orchestration_v2_projection_provider_threads p " +
+                    "WHERE p.provider_thread_id = t.active_provider_thread_id " +
+                    "AND json_valid(p.payload_json) LIMIT 1) AS active_driver " +
+                    "FROM orchestration_v2_projection_threads t " +
+                    "WHERE t.thread_id = ? LIMIT 1",
+                )
+                .get(threadId);
+              if (row === null) return null;
+              return (
+                nonEmptyTrimmed(row.active_driver) ??
+                nonEmptyTrimmed(row.default_provider)
+              );
+            } catch {
+              return null;
+            }
+          })();
 
           const pending = (() => {
             try {
@@ -212,6 +240,7 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
           return {
             kind: "alive",
             title,
+            provider,
             hasPendingRequest: pending !== null,
             pendingRequestSince: normalizeInstant(pending?.created_at),
             latestRun,
@@ -361,6 +390,65 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         Effect.orElseSucceed(() => undefined),
       );
 
+    const t3CliInvocation = (stateDir: string) => {
+      const baseDir = pathService.dirname(stateDir);
+      const isDevDir = pathService.basename(stateDir) === "dev";
+      const locationArgs = isDevDir
+        ? ([] as const)
+        : (["--base-dir", baseDir] as const);
+      // T3's CLI resolves `<baseDir>/dev` only when VITE_DEV_SERVER_URL is set and
+      // neither `--base-dir` nor `T3CODE_HOME` is explicit.
+      const env: Readonly<Record<string, string | undefined>> = isDevDir
+        ? {
+            ...SCRUBBED_IDENTITY_OVERLAY,
+            T3CODE_HOME: undefined,
+            VITE_DEV_SERVER_URL: DEV_SERVER_URL_SENTINEL,
+          }
+        : SCRUBBED_IDENTITY_OVERLAY;
+      return { locationArgs, env };
+    };
+
+    const antigravityEnvFor = (
+      stateDir: string,
+    ): Effect.Effect<Readonly<Record<string, string | undefined>> | undefined> =>
+      Effect.gen(function* () {
+        const currentGeminiHome = yield* readEnv("GEMINI_HOME");
+        if (currentGeminiHome === undefined || currentGeminiHome.length === 0) {
+          return undefined;
+        }
+        const t3AgyRoot = pathService.resolve(stateDir, "providers", "antigravity");
+        const resolvedHome = pathService.resolve(currentGeminiHome);
+        const insideT3Profile =
+          resolvedHome === t3AgyRoot ||
+          resolvedHome.startsWith(`${t3AgyRoot}${pathService.sep}`);
+        // T3 points GEMINI_HOME at its isolated ACP profile (which holds
+        // antigravity-acp/, not antigravity-cli/); strip it so `agy` reads
+        // the user's normal CLI auth and never writes into T3's userdata.
+        return insideT3Profile
+          ? {
+              GEMINI_HOME: undefined,
+              AGY_ACP_FORCE_FILE_STORAGE: undefined,
+              AGY_CLI_FORCE_FILE_TOKEN_STORAGE: undefined,
+            }
+          : undefined;
+      });
+
+    const providerFor = (sessionId: string): Effect.Effect<T3ProviderInfo | null> =>
+      Effect.gen(function* () {
+        const stateDir = yield* stateDirFor(sessionId);
+        if (stateDir === undefined) return null;
+        const snapshot = yield* readSnapshot(sessionId, stateDir);
+        if (snapshot.kind !== "alive" || snapshot.provider === null) return null;
+        const antigravityEnv =
+          snapshot.provider === "antigravity"
+            ? yield* antigravityEnvFor(stateDir)
+            : undefined;
+        return {
+          driver: snapshot.provider,
+          ...(antigravityEnv !== undefined ? { antigravityEnv } : {}),
+        };
+      });
+
     const t3CliCommand = (
       sessionId: string,
       stateDir: string,
@@ -387,7 +475,6 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
 
     const ownsChild = (
       threadId: string,
-      _childName: EnvironmentHarnessName,
       childSession: string,
       childPid: number | undefined,
     ): Effect.Effect<boolean> =>
@@ -572,30 +659,34 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
           return false;
         }
 
-        const baseDir = pathService.dirname(stateDir);
-        const isDevDir = pathService.basename(stateDir) === "dev";
-        const args = [
-          "thread",
-          "send",
-          ...(isDevDir ? [] : ["--base-dir", baseDir]),
-          harness.session,
-          "-",
-        ];
-        // T3's CLI resolves `<baseDir>/dev` only when VITE_DEV_SERVER_URL is set and
-        // neither `--base-dir` nor `T3CODE_HOME` is explicit.
-        const env: Readonly<Record<string, string | undefined>> = isDevDir
-          ? {
-              ...SCRUBBED_IDENTITY_OVERLAY,
-              T3CODE_HOME: undefined,
-              VITE_DEV_SERVER_URL: DEV_SERVER_URL_SENTINEL,
-            }
-          : SCRUBBED_IDENTITY_OVERLAY;
+        const { locationArgs, env } = t3CliInvocation(stateDir);
+        const args = ["thread", "send", ...locationArgs, harness.session, "-"];
 
         return yield* spawnObserved(cli, args, {
           env,
           stdin: line(),
           onFailure: options.onFailure,
         });
+      });
+
+    const openPreview = (
+      harness: HarnessInstance,
+      url: string,
+    ): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const stateDir = yield* stateDirFor(harness.session);
+        if (stateDir === undefined) return false;
+        const serverPid = yield* Cache.get(serverPidCache, stateDir);
+        if (serverPid === undefined) return false;
+        const cli = yield* t3CliCommand(harness.session, stateDir);
+        if (cli === undefined) return false;
+        const { locationArgs, env } = t3CliInvocation(stateDir);
+        const args = ["browser", "open", "--in-app", "--reuse", ...locationArgs, url];
+        return yield* spawnDetachedQuiet(cli, args, {
+          env: { ...env, T3CODE_THREAD_ID: harness.session },
+        }).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        );
       });
 
     const runtime: HarnessRuntime = {
@@ -608,9 +699,10 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
       reconcileTurn,
       inputWakes,
       nudge,
+      openPreview,
       inputUnpicked: (pageDir) =>
         `Leaf wakes this T3 Code thread for new input once the turn ends, or run \`leaf page state ${pageDir}\` to read it now.`,
     };
 
-    return { runtime, ownerLives };
+    return { runtime, ownerLives, providerFor };
   });

@@ -1536,6 +1536,7 @@ export function panelIconView     (
                       .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
                     h.span
                       .class("lf-fp-badge lf-badge-count")
+                      .attr("data-lf-turn", "user")
                       .attr(
                         "data-lf-shown",
                         badges.questions > 0 || badges.cleared ? "" : undefined,

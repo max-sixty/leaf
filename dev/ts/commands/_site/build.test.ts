@@ -24,7 +24,7 @@ import {
 } from "../../../../server/source/revisions.ts";
 import { LiveServingLayer } from "../../../../server/serving-layer.ts";
 import { startWebsiteServer } from "../../../../worker/server/http.ts";
-import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/manifest.ts";
+import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import {
   catalogSources,
   mediaUrl,

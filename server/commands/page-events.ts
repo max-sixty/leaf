@@ -18,6 +18,7 @@ import { printsItself } from "../platform/cli-presenter";
 import { linesCommand, resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
+import { NonNegativeInt } from "../platform/util";
 import { EventRecord, initialTailState, readTail } from "../records/events";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
@@ -84,8 +85,6 @@ const followEvents = Effect.fnUntraced(function* (logPath: string, after: number
     ),
   );
 });
-
-const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 
 const pageEventsCommand = linesCommand(
   "events",

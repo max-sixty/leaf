@@ -49,6 +49,22 @@ export const StructuredFindingSchema = Schema.Struct({
 
 export type StructuredFinding = typeof StructuredFindingSchema.Type;
 
+export const toSourceFinding = (
+  finding: SourceFinding | StructuredFinding,
+): SourceFinding => ({
+  code: finding.code,
+  severity: finding.severity,
+  ...(finding.at !== undefined && finding.at.length > 0 ? { at: finding.at } : {}),
+  ...("widths" in finding && finding.widths !== undefined
+    ? { widths: finding.widths }
+    : {}),
+  ...(finding.samples !== undefined && finding.samples.length > 0
+    ? { samples: finding.samples }
+    : {}),
+  values: finding.values,
+  text: finding.text,
+});
+
 export const toStructuredFinding = (
   finding: SourceFinding | StructuredFinding,
 ): StructuredFinding =>
@@ -100,6 +116,14 @@ export const formatQuoted = (value: string): string => {
     .replaceAll("\t", "\\t");
   return `'${escaped}'`;
 };
+
+/** Prefix each sample template id onto a finding's diagnostic prose. */
+export const formatSamplePrefix = (
+  samples: ReadonlyArray<string | null> | undefined,
+): string =>
+  samples === undefined || samples.length === 0
+    ? ""
+    : samples.map((s) => `sample ${formatQuoted(s || "<unnamed>")}: `).join("");
 
 /** Format an element reference from its tag and optional authored id (`<tag id=…>` or `<tag>`). */
 export const elementAt = (tag: string, id = ""): string =>

@@ -94,6 +94,7 @@ import {
 } from "../../server/storage/files";
 import type { RecordCorruptError } from "../../server/storage/records";
 import { sha256Hex } from "../../server/storage/state-home";
+import { SITE_ORIGIN } from "./constants";
 import {
   PUBLICATION,
   faultFields,
@@ -558,7 +559,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   const result: PagePublication["responses"] = {};
 
   for (const relPath of [...paths].sort()) {
-    const fullUrl = new URL(`${pageRoot}/${relPath}`, "https://leaf.page");
+    const fullUrl = new URL(`${pageRoot}/${relPath}`, SITE_ORIGIN);
     const insidePath = `/${relPath.split("?", 1)[0]!}`;
     const decodedInside = safeUnquote(insidePath);
     const routedRequest = HttpServerRequest.fromWeb(

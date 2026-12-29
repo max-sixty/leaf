@@ -40,6 +40,7 @@ import {
   sweepStopLeft,
   sweepStops,
   syncRailOrder,
+  unreadIn,
   waitingTitle,
   railRows,
 } from "../../packages/fleet/widgets/model.js";
@@ -683,20 +684,29 @@ test("park parks a whole session until any of its pages changes", () => {
   assert.equal(isParked(changed, parked), false);
 });
 
-test("dedupedUnreadThreads omits threads already surfaced in questions", () => {
-  const page = livePage({
+test("an unread thread that holds a question waits on the user, and one that doesn't is news", () => {
+  const asks = livePage({
     questions: [
       { id: "m:1", kind: "message", title: "Reply", target: null, thread: "t1" },
     ],
+    threads: { unread: 2 },
     unread_threads: [
       { id: "t1", title: "Reply", last_unread: "m1" },
       { id: "t2", title: "FYI", last_unread: "m2" },
     ],
   });
   assert.deepEqual(
-    dedupedUnreadThreads(page).map((t) => t.id),
+    dedupedUnreadThreads(asks).map((t) => t.id),
     ["t2"],
   );
+  // Its question stands in a thread the user has read.
+  const tells = livePage({
+    questions: asks.questions,
+    threads: { unread: 1 },
+    unread_threads: [{ id: "t2", title: "FYI", last_unread: "m2" }],
+  });
+  assert.deepEqual(unreadIn(tells), { count: 1, onUser: false });
+  assert.deepEqual(unreadIn(tells, asks), { count: 3, onUser: true });
 });
 
 test("priorityCounters shows >_ beside Questions, counts alike while running, and skips unread", () => {

@@ -480,14 +480,18 @@ const Inbox = Html.component({
                     .children(drawSource(h, iconNodes))
                 : null,
               h.header.class("lf-inbox-bar").children(
-                h.div.class("lf-inbox-brand").children(
-                  symbolSvg(h, "inbox", "lf-action-symbol"),
-                  h.span.class("lf-inbox-title").children("Decision Inbox"),
-                  h.span
-                    .class("lf-inbox-badge")
-                    .attr("data-lf-zero", waiting === 0 ? "1" : undefined)
-                    .children(String(waiting)),
-                ),
+                h.div
+                  .class("lf-inbox-brand")
+                  .children(
+                    symbolSvg(h, "inbox", "lf-action-symbol"),
+                    h.span.class("lf-inbox-title").children("Decision Inbox"),
+                    waiting > 0
+                      ? h.span
+                          .class("lf-badge-count")
+                          .attr("data-lf-turn", "user")
+                          .children(String(waiting))
+                      : null,
+                  ),
                 h.div.class("lf-inbox-controls").children(
                   radioGroup(h, {
                     key: "inbox-layout",
@@ -546,20 +550,15 @@ const Inbox = Html.component({
                       snoozedItems.length > 0
                         ? h.div.class("lf-inbox-group").children(
                             h.button
-                              .attrs(pressAttributes("inline", "lf-inbox-group-toggle"))
+                              .attrs(pressAttributes("fold", "lf-inbox-group-toggle"))
+                              .attr("data-lf-band", "")
                               .attr(
                                 "aria-expanded",
                                 model.snoozedOpen ? "true" : "false",
                               )
                               .on("click", InboxMessage.ToggleSnoozedBand())
                               .children(
-                                h.span
-                                  .class("lf-inbox-group-caret")
-                                  .attr("aria-hidden", "true")
-                                  .children(model.snoozedOpen ? "▾" : "▸"),
-                                h.span
-                                  .class("lf-inbox-group-label")
-                                  .children("Snoozed"),
+                                h.span.children("Snoozed"),
                                 h.span
                                   .class("lf-inbox-group-count")
                                   .children(String(snoozedItems.length)),

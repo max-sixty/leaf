@@ -993,6 +993,8 @@ for (const hiddenTab of [false, true] as const) {
       await page.keyboard.press("Enter");
     }
     await resized(page, 390, 844);
+    // A key ends the hold on the fold just pressed, which would undo a script's scroll.
+    await page.keyboard.press("Shift");
     await page.locator("#elsewhere").scrollIntoViewIfNeeded();
     await scrollSettled(page);
     await expect(page.locator("#elsewhere")).toBeInViewport();

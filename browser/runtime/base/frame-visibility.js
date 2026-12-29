@@ -33,7 +33,7 @@
      inner frame nothing when that changes.
    - A top-level document has no frame to read, and `frameVisibility` is null.
 
-   The tab's own visibility is the reader's to add (`document.hidden`).
+   `pageShows` adds the tab's own visibility (`document.visibilityState === "visible"`).
 
    A document out of sight wears `data-lf-unshown` on its root, where the sheen stops
    (styles/components/surfaces.css): neither browser stops an animation in a hidden
@@ -43,6 +43,7 @@
    frame's viewport instead: it runs in every frame, Leaf's or not, before the runtime
    it judges, and has no host to ask. */
 
+import { exceptionError } from "../lib/exception.js";
 import { inSample, sendToHost } from "./sample-port.js";
 // Whether the page holding this frame last said it shows it, null until it has said. A
 // sample stays out of sight until its host admits it.
@@ -122,6 +123,10 @@ export function frameVisibility() {
   const shows = owners.every((owner) => owner.shown()) && told;
   return shows === null && !owners.length ? null : { visible: shows !== false };
 }
+/** Whether this document currently shows: its tab is visible and any containing frame
+ *  shows it. */
+export const pageShows = () =>
+  document.visibilityState === "visible" && frameVisibility()?.visible !== false;
 export function onFrameVisibility(
   callback                                                   ,
 ) {
@@ -162,14 +167,7 @@ export function hearFrameNotice(
     const { detail } = notice;
     const reading = readings.get(detail.id);
     readings.delete(detail.id);
-    if ("error" in detail)
-      reading?.reject(
-        Object.assign(
-          new Error(detail.error.message),
-          { stack: undefined },
-          detail.error,
-        ),
-      );
+    if ("error" in detail) reading?.reject(exceptionError(detail.error));
     else reading?.resolve(detail);
     return;
   }

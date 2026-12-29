@@ -50,7 +50,7 @@ import { Atom, Equal, UiAtom } from "/vendor/effect-ui.js";
 import { invalidate, invalidation,               } from "../../base/state-atom.js";
 import { focused, pressedAt } from "../focus.js";
 import { takesLetters, controlNavigationKeys } from "../focus-targets.js";
-import { nativeLayers } from "../layer-stack.js";
+import { isHint, nativeLayers } from "../layer-stack.js";
 import { selectedPanel } from "../../lib/controls.js";
 import {
   nativeLayerHolding,
@@ -150,7 +150,7 @@ function locationAt(
     if (at !== from) around.push(...scopesOn(at).map((scope) => ({ scope })));
     if (at === tabHost && controlled) around.push({ scope: controlled });
     const layer = nativeLayerKind(at);
-    if (!layer || at.getAttribute("popover") === "hint") continue;
+    if (!layer || isHint(at)) continue;
     around.push(layerOf(at, layer));
     climbed.add(at);
   }

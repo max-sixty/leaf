@@ -18,6 +18,8 @@ import {
   listenEvents,
   nextDraw,
   noop,
+  objectRef,
+  objectSchema,
   strictRef,
 } from "/runtime/lib/effect-helpers.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
@@ -72,6 +74,21 @@ test("listenEvents aborts its signal if setup throws", async () => {
   });
   await assert.rejects(() => Effect.runPromise(Stream.runDrain(stream)), /boom/);
   assert.equal(aborted, true);
+});
+
+test("objectRef and objectSchema accept non-null objects and reject null", () => {
+  const Ref = objectRef();
+  const Obj = objectSchema();
+  const isRef = Schema.is(Ref);
+  const isObj = Schema.is(Obj);
+  const a = { x: 1 };
+  const b = { x: 1 };
+  assert.equal(isRef(a), true);
+  assert.equal(isRef(null), false);
+  assert.equal(isRef(undefined), false);
+  assert.equal(Schema.toEquivalence(Ref)(a, b), false);
+  assert.equal(isObj(a), true);
+  assert.equal(isObj(null), false);
 });
 
 test("noop returns Component.noop", () => {

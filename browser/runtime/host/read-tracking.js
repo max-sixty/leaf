@@ -38,8 +38,8 @@
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 
 import {
-  frameVisibility,
   onFrameVisibility,
+  pageShows,
   readSampleVisibility,
 
 } from "../base/frame-visibility.js";
@@ -336,7 +336,7 @@ const tracking = Effect.gen(function* () {
       const asked = readSampleVisibility();
       if (!asked) {
         // Any other frame reads words only while it shows.
-        if (frameVisibility()?.visible !== false) scan();
+        if (pageShows()) scan();
         return;
       }
       const generation = exposureGeneration;

@@ -17,6 +17,8 @@
    (dom/reach.js, `readStyles`) and the render probes read, and a box holding more than it
    shows on such an axis (`userScrolls`), which a press focuses (dom/focus.js), or down it
    (`userScrollsDown`), which the reading keys and the wheel move. */
+import { clamp } from "./rect.js";
+
 // The height of the window a page is laid out in, less an on-screen keyboard drawn over its
 // foot, as Safari draws one before iOS 27.3 (browser-support.md). That shortens the visible
 // viewport alone, where pinch zoom narrows it as much as it shortens it. Its `scale` can't
@@ -34,8 +36,13 @@ export const windowHeight = () => {
 };
 // The height `box` shows its content in: the page's stops above an on-screen keyboard, so
 // the page scrolls until its foot stands there.
-export const portHeight = (box: Element) =>
+const portHeight = (box: Element) =>
   box === document.scrollingElement ? windowHeight() : box.clientHeight;
+// The furthest a box scrolls down: its scroll height less what its scrollport shows.
+export const scrollLimit = (box: Element) =>
+  Math.max(0, box.scrollHeight - portHeight(box));
+// How far `box` stands from its lower scroll end.
+export const fromEnd = (box: Element) => scrollLimit(box) - box.scrollTop;
 // The positions a box's scroll takes on each axis, as the browser clamps a write: from
 // zero to the side where the box's content flows from, the negative one where that is
 // the bottom or right edge (`scrollsBack`). Off zero, where the box stands says which;
@@ -45,7 +52,7 @@ export function scrollRange(box: Element): {
   left: [number, number];
 } {
   const { scrollTop: top, scrollLeft: left } = box;
-  const down = Math.max(box.scrollHeight - portHeight(box), 0);
+  const down = scrollLimit(box);
   const across = Math.max(box.scrollWidth - box.clientWidth, 0);
   const back =
     (top === 0 && down) || (left === 0 && across)
@@ -111,7 +118,7 @@ export const scrollMoves = (
 ) => {
   const range = scrollRange(box);
   const along = (to: number | undefined, at: number, [low, high]: [number, number]) =>
-    to !== undefined && Math.abs(Math.min(Math.max(to, low), high) - at) >= 1;
+    to !== undefined && Math.abs(clamp(to, low, high) - at) >= 1;
   return (
     along(top, box.scrollTop, range.top) || along(left, box.scrollLeft, range.left)
   );

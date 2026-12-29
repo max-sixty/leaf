@@ -121,8 +121,8 @@ import {
 } from "../dom/geometry.js";
 import { heldGrowth } from "../records/thread/held-news.js";
 import {
-  frameVisibility,
   onFrameVisibility,
+  pageShows,
   readSampleVisibility,
   watchFrame,
 } from "../base/frame-visibility.js";
@@ -131,7 +131,7 @@ import { inputInFrame } from "../dom/focus.js";
 import { move } from "../dom/dom-move.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { InteractionLog } from "../transport/interaction-log.js";
-import { exceptionRecord } from "../lib/exception.js";
+import { exceptionError, exceptionRecord } from "../lib/exception.js";
 import { deferredArrival, onAllNear } from "../readings/presentation.js";
 import type {
   ChildMessage,
@@ -421,13 +421,6 @@ export class SampleRuntime extends Context.Service<
             land();
           });
 
-        // Whether this page shows, and so renders what it holds.
-        function pageShows() {
-          return (
-            document.visibilityState === "visible" &&
-            frameVisibility()?.visible !== false
-          );
-        }
         // Whether the browser renders the frame: on screen (base/frame-visibility.js) in a page
         // that itself shows.
         function rendered() {
@@ -665,14 +658,7 @@ export class SampleRuntime extends Context.Service<
               if (!completion) return;
               const { resolve, reject } = completion;
               alloc.doc.pending.delete(data.id);
-              if (data.error)
-                reject(
-                  Object.assign(
-                    new Error(data.error.message),
-                    { stack: undefined },
-                    data.error,
-                  ),
-                );
+              if (data.error) reject(exceptionError(data.error));
               else resolve(data.result);
             } else if (data.type === "ready") {
               if (alloc.doc.kind !== "connected") return;
@@ -693,14 +679,7 @@ export class SampleRuntime extends Context.Service<
               visibility();
               nearWork();
             } else if (data.type === "error") {
-              failure(
-                alloc,
-                Object.assign(
-                  new Error(data.detail.message),
-                  { stack: undefined },
-                  data.detail,
-                ),
-              );
+              failure(alloc, exceptionError(data.detail));
             } else if (data.type === "return")
               frame.dispatchEvent(new Event("lf-sample-return"));
             else if (data.type === "step")

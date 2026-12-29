@@ -44,6 +44,7 @@ type SourceLike = Readonly<{
   attrs: Readonly<Record<string, string>>;
   children: readonly (SourceLike | string)[];
   ns?: string | undefined;
+  code?: boolean | undefined;
 }>;
 
 /** The word for `addressable`'s kind: a widget's own word (`widgetWord`), else the
@@ -59,9 +60,10 @@ export function addressableWord(addressable: Element | SourceLike | null | undef
     const word = widgetWord(tag);
     if (word) return word;
     if (tag === "pre")
-      return addressable.children.some(
-        (child) => typeof child !== "string" && child.tag === "code",
-      )
+      return addressable.code ||
+        addressable.children.some(
+          (child) => typeof child !== "string" && child.tag === "code",
+        )
         ? "code"
         : "block";
     return tagWord(tag);

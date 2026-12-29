@@ -7,7 +7,9 @@ import { uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
 import { isNativeLayer, nativeLayerHolding } from "../lib/shadow-tree.js";
 import {
+  BOX_EDGES,
   clippingAxes,
+  contains,
   hasArea,
   holds,
   intersect,
@@ -29,8 +31,8 @@ import { contentsRects, draws, eachShownPart, elementBox } from "../lib/shown-bo
 import {
   carriedBox,
   elementAxes,
-  elementBorderFrame,
   elementMatrix,
+  inFrameViewport,
   innerBox,
   scrollAxes,
 } from "./element-axes.js";
@@ -413,8 +415,7 @@ export const scrollContainer = (box         ) =>
 // which a script or focus can scroll, and holds more than that scrollport shows on that
 // axis. An inline SVG drawing clips what it draws but scrolls none of it.
 export function scrollsContent(box             ) {
-  if (!isElement(box) || box.namespaceURI === "http://www.w3.org/2000/svg")
-    return false;
+  if (!isElement(box) || isSVG(box)) return false;
   const style = overflowStyle(box);
   return (
     (scrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
@@ -897,9 +898,7 @@ function drawnFrame(part         )                 {
     window.DOMRect.fromRect(frame.getBBox()),
   );
   const whole = window.DOMRect.fromRect(part.getBBox());
-  return holds(box, whole.left, whole.top) && holds(box, whole.right, whole.bottom)
-    ? frame
-    : null;
+  return contains(box, whole) ? frame : null;
 }
 // The box an element's shown parts cover together: a mark hung on the element stands at
 // its corner, so a comment on one shape of a drawing stands on that shape rather than at
@@ -1330,12 +1329,7 @@ export function presented(node         ) {
 export function frameView(frame                   , within     ) {
   const seen = seenRect(frame, new Map());
   const shown = seen && intersect(seen, within);
-  if (!shown || !hasArea(shown)) return null;
-  const { matrix } = elementBorderFrame(frame);
-  return carriedBox(
-    matrix.translate(frame.clientLeft, frame.clientTop).inverse(),
-    shown,
-  );
+  return shown && hasArea(shown) ? inFrameViewport(frame, shown) : null;
 }
 // Everything besides a reader's own boxes that changes what `seenRect` reads, so a
 // reader of what the user sees watches it here rather than keeping its own list: a
@@ -1681,10 +1675,7 @@ export const clippedContents = (
 export function verticalScroller(item         , clips           , stop          ) {
   return (
     clipWalk(item, clips, false, stop).cuts.find(
-      ({ box, scrolls }) =>
-        scrolls &&
-        box.namespaceURI !== "http://www.w3.org/2000/svg" &&
-        userScrollsDown(box),
+      ({ box, scrolls }) => scrolls && !isSVG(box) && userScrollsDown(box),
     )?.box ?? null
   );
 }
@@ -1699,7 +1690,6 @@ function clipped(
   const root = item.ownerDocument.scrollingElement;
   return cutBy(box, clipWalk(item, clips, held, stop).cuts, root, inWindow && !stop);
 }
-const BOX_EDGES                         = ["left", "top", "right", "bottom"];
 // `box` less the bands of `cuts`, each on the axes it clips, or null where they leave
 // none of it. In the window's plane the window cuts it; in the page's plane the root's
 // band is the window, which cuts nothing there, and only a header stuck over its top

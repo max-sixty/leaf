@@ -3,6 +3,7 @@
  * pixels of replaced content, or SVG user units; and the conversion of a viewport
  * movement into a scroller's own offsets. Drawing records points in these frames, so
  * ink follows a transformed, zoomed or resized target. */
+import { clamp } from "../lib/rect.js";
 import { scrollRange } from "../lib/scroll-range.js";
 import { shownBox } from "./geometry.js";
 import { elementBorderFrame, scrollAxes } from "./element-axes.js";
@@ -137,7 +138,7 @@ export function localScrollBy(source: Element, { x, y }: Point) {
     offset: number,
     current: number,
     [minimum, maximum]: [number, number],
-  ) => Math.max(minimum - current, Math.min(maximum - current, offset));
+  ) => clamp(offset, minimum - current, maximum - current);
   const reachLeft = (offset: number) => reach(offset, source.scrollLeft, range.left);
   const reachTop = (offset: number) => reach(offset, source.scrollTop, range.top);
   if (!horizontal) return { left: 0, top: vertical ? reachTop(along(axes.y)) : 0 };

@@ -10,7 +10,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { finishGlides, glideTo } from "/runtime/dom/arrivals.js";
+import { finishGlides, glideTo, startReaderScroll } from "/runtime/dom/arrivals.js";
+import { fromEnd, scrollLimit } from "/runtime/lib/scroll-range.js";
 import {
   aimScroll,
   fingerWheel,
@@ -234,4 +235,36 @@ test("an entry drawn during a glide keeps the reader at the end only where the g
   finishGlides();
   end.stop();
   box.remove();
+});
+
+test("fromEnd and scrollLimit account for a soft keyboard shortening the visual viewport", () => {
+  const root = document.documentElement;
+  const saved = {
+    clientHeight: Object.getOwnPropertyDescriptor(root, "clientHeight"),
+    clientWidth: Object.getOwnPropertyDescriptor(root, "clientWidth"),
+    scrollHeight: Object.getOwnPropertyDescriptor(root, "scrollHeight"),
+    scrollTop: Object.getOwnPropertyDescriptor(root, "scrollTop"),
+    visualViewport: Object.getOwnPropertyDescriptor(window, "visualViewport"),
+  };
+  Object.defineProperties(root, {
+    clientHeight: { value: 800, configurable: true },
+    clientWidth: { value: 400, configurable: true },
+    scrollHeight: { value: 1200, configurable: true },
+    scrollTop: { value: 200, configurable: true },
+  });
+  Object.defineProperty(window, "visualViewport", {
+    value: { height: 500, width: 400 },
+    configurable: true,
+  });
+  try {
+    assert.equal(scrollLimit(root), 700);
+    assert.equal(fromEnd(root), 500);
+    assert.equal(startReaderScroll(root).fromEnd, 500);
+  } finally {
+    for (const [key, descriptor] of Object.entries(saved)) {
+      const target = key === "visualViewport" ? window : root;
+      if (descriptor) Object.defineProperty(target, key, descriptor);
+      else delete target[key];
+    }
+  }
 });

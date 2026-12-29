@@ -49,6 +49,7 @@ where a package answers with the browser's own call instead.
 | Whether a field of a `type` and `autocomplete` holds a secret, such as a password or a card number         | `lib/secret-field.js` `holdsSecret`                                                    |
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                            |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/person-reading.js` `personSeesPage`, `personIsReading`                      |
+| Whether this document currently shows (visible tab and containing frame)                                   | `base/frame-visibility.js` `pageShows`                                                 |
 | Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelSeat`, `panelAnchoredAtom`                                       |
 | The button the panel's icon stands as, in its row or a page's seat                                         | `panel/panel-nodes.js` `drawnPanelIcon`                                                |
 | Which end of a phone's window a thread in the panel stands at, and how far it reaches                      | `panel/thread-place.js` `threadPlaceAtom`                                              |
@@ -113,6 +114,7 @@ where a package answers with the browser's own call instead.
 | The parts an element shows as, through what draws no box, leaving what the browser skips                   | `lib/shown-box.js` `eachShownPart`                                                     |
 | What draws something to see without words, a native picture                                                | `lib/shown-box.js` `DRAWING`                                                           |
 | How an element's layout pixels map to the viewport, through every transform, and a box carried by it       | `dom/element-axes.js` `elementMatrix`, `elementBorderFrame`, `carriedBox`              |
+| A viewport box projected into an iframe's own viewport                                                     | `dom/element-axes.js` `inFrameViewport`                                                |
 | The size a style writes to hold an element as it stands: its own layout pixels, fraction included          | `dom/element-axes.js` `elementBorderFrame`                                             |
 | Whether a box is stuck, and the band sticky headers cover                                                  | `dom/geometry.js` `stuckBox`, `visibleBand`                                            |
 | How far a scroll of a box carries a node, which a sticky box around it rides only to its line              | `dom/geometry.js` `carried`                                                            |
@@ -123,7 +125,7 @@ where a package answers with the browser's own call instead.
 | Which axes a box clips                                                                                     | `lib/rect.js` `clippingAxes`                                                           |
 | How far a box translated along an axis, excluding in-place growth or shrink                                | `lib/rect.js` `carriedBy`                                                              |
 | Whether a box is at its scroll end                                                                         | `dom/scrolling.js` `atScrollEnd`, `SCROLL_SLACK`                                       |
-| The positions a box's scroll takes on each axis, and whether a write would move it                         | `lib/scroll-range.js` `scrollRange`, `scrollMoves`                                     |
+| The positions a box's scroll takes on each axis, its vertical limit, and whether a write would move it     | `lib/scroll-range.js` `scrollRange`, `scrollLimit`, `fromEnd`, `scrollMoves`           |
 | Everything a box scrolls through, on screen, wherever it is scrolled to                                    | `dom/geometry.js` `scrolledBox`                                                        |
 | When a box's scroll ends and whether the browser or Leaf's write moves it                                  | `dom/arrivals.js` `watchScrollEnds`, `browserScrolls` (_lint_)                         |
 | When the page shows Leaf's own scroll write, boxes anchored to what it moved included                      | `dom/arrivals.js` `scrollDrawn`                                                        |

@@ -225,7 +225,6 @@ import type {
 } from "claude-code";
 
 import type { ServedCompactActivity } from "../browser/types/contract.js";
-import { runsLeafCommand } from "./shell-command.ts";
 
 // Claude Code's process, read once by `sessionOf`.
 let claudePid = "";
@@ -1063,12 +1062,9 @@ export const register: Register = (on, options) => {
     "tool.call",
     {
       tool: "Bash",
-      command: /\bleaf\b/,
+      command: /(?:^|[;&|(\n]|\$\(|`)\s*["']?(?:[^\s;&|()"'`]*\/)?leaf["']?(?:\s|$)/,
     },
     async ($, e, next) => {
-      if (typeof e["command"] !== "string" || !runsLeafCommand(e["command"])) {
-        return next(e);
-      }
       const payload = await payloadOf($, "PreToolUse");
       await hook($, ["hook", "--harness", "claude-code"], payload, next.signal);
       return next(e);

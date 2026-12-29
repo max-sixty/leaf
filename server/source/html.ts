@@ -26,6 +26,7 @@ import { MEDIA_DIR, decodeUtf8Strict, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
 type HtmlChildNode = DefaultTreeAdapterTypes.ChildNode;
+type HtmlCommentNode = DefaultTreeAdapterTypes.CommentNode;
 type HtmlDocument = DefaultTreeAdapterTypes.Document;
 type HtmlDocumentFragment = DefaultTreeAdapterTypes.DocumentFragment;
 type HtmlTemplate = DefaultTreeAdapterTypes.Template;
@@ -189,16 +190,27 @@ const PRESERVE_WHITESPACE_TAGS: ReadonlySet<string> = new Set([
   "style",
 ]);
 
+const collapseSpaces = (text: string): string => text.replace(/\s+/g, " ");
+
 const normalizeMarkupNode = (node: HtmlChildNode): HtmlChildNode | null => {
   if (isHtmlText(node)) {
-    const collapsed = node.value.trim().replace(/\s+/g, " ");
+    const collapsed = collapseSpaces(node.value.trim());
     return collapsed.length === 0 ? null : { ...node, value: collapsed };
+  }
+  if (isHtmlComment(node)) {
+    return { ...node, data: collapseSpaces(node.data) };
   }
   return isHtmlElement(node) ? normalizeMarkupElement(node) : node;
 };
 
 const normalizeMarkupElement = (element: HtmlElement): HtmlElement => {
-  if (PRESERVE_WHITESPACE_TAGS.has(element.tagName)) return element;
+  const attrs = element.attrs.map((attr) => ({
+    ...attr,
+    value: collapseSpaces(attr.value),
+  }));
+  if (PRESERVE_WHITESPACE_TAGS.has(element.tagName)) {
+    return { ...element, attrs };
+  }
   const normalizeChildren = (
     children: ReadonlyArray<HtmlChildNode>,
   ): Array<HtmlChildNode> => {
@@ -213,6 +225,7 @@ const normalizeMarkupElement = (element: HtmlElement): HtmlElement => {
   if (isHtmlTemplate(element)) {
     const normalized: HtmlTemplate = {
       ...element,
+      attrs,
       childNodes,
       content: {
         ...element.content,
@@ -221,7 +234,7 @@ const normalizeMarkupElement = (element: HtmlElement): HtmlElement => {
     };
     return normalized;
   }
-  return { ...element, childNodes };
+  return { ...element, attrs, childNodes };
 };
 
 /**
@@ -259,6 +272,9 @@ export const isHtmlElement = (node: HtmlNode): node is HtmlElement => "tagName" 
 
 export const isHtmlText = (node: HtmlNode): node is HtmlTextNode =>
   node.nodeName === "#text";
+
+const isHtmlComment = (node: HtmlNode): node is HtmlCommentNode =>
+  node.nodeName === "#comment";
 
 export const isHtmlTemplate = (node: HtmlElement): node is HtmlTemplate =>
   node.tagName === "template" && "content" in node;

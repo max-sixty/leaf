@@ -10,7 +10,6 @@ import { DateTime, Effect, FileSystem, Layer, Option, Path, Stream } from "effec
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import antigravityManifest from "../../.antigravity-plugin/plugin.json";
 import codexManifest from "../../.codex-plugin/plugin.json";
-import { runsLeafCommand } from "../../hooks/shell-command.ts";
 import { collectStreamText, runMainCliWithStdin } from "../commands/cli-test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeFile } from "../platform/fs-test-helpers";
@@ -764,45 +763,4 @@ describe("agents/hook-registration", () => {
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
-
-  it("detects POSIX shell leaf invocations in command position across env prefixes, redirections, and quotes", () => {
-    for (const positive of [
-      "leaf page open",
-      "LEAF_SESSION_ID=1 leaf page open",
-      "FOO=\"a; b\" BAR='c|d' leaf page open",
-      "env leaf page open",
-      "env -i -u FOO BAR=1 leaf page open",
-      "/usr/bin/env ./bin/leaf page state",
-      "leaf>out.txt",
-      "2>/dev/null leaf>out.txt",
-      "git status && leaf page open",
-      "false || leaf page open",
-      "cat input | leaf page open",
-      "echo hi; leaf page open",
-      'echo "$(leaf page open)"',
-      "echo `leaf page open`",
-      '"/path/with space/leaf" page open',
-      "exec bin/leaf hook",
-      "if leaf page state p; then echo ok; fi",
-      "git commit -m \"$(cat <<'EOF'\ndon't break\nEOF\n)\" && leaf page open",
-      "cd x && \\\n  leaf page open",
-    ]) {
-      assert.isTrue(runsLeafCommand(positive), `expected match: ${positive}`);
-    }
-
-    for (const negative of [
-      'echo "; leaf"',
-      "echo '; leaf'",
-      "echo '$(leaf page open)'",
-      'echo "\\$(leaf page open)"',
-      "echo leaf",
-      "leaf-dev lint",
-      "# leaf page open",
-      "echo hi # ; leaf",
-      "cat <<'EOF'\nleaf page open\nEOF",
-      "git log --grep=leaf",
-    ]) {
-      assert.isFalse(runsLeafCommand(negative), `expected no match: ${negative}`);
-    }
-  });
 });

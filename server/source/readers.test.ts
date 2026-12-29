@@ -303,7 +303,7 @@ describe("source/html (parse5)", () => {
     assert.deepStrictEqual(duplicateBody.authoring.bodyLines, [1, 1]);
   });
 
-  it("elementMarkup collapses ordinary text whitespace while preserving attributes, <style>, and <pre> comments", () => {
+  it("elementMarkup stays stable across re-indented text, attributes, and comments while preserving <style> and <pre> comments", () => {
     const empty = new Map<string, { readonly digest: string }>();
     const digestOf = (html: string) =>
       elementMarkup(parseSourceDocument(html), empty, "target");
@@ -314,14 +314,18 @@ describe("source/html (parse5)", () => {
       digestOf('<div id="target">\n  <p>\n    hello   world\n  </p>\n</div>'),
     );
 
-    // Meaningful whitespace inside quoted attributes (multiple spaces or newlines) stays distinct.
-    assert.notStrictEqual(
-      digestOf('<div id="target" data-x="1   2">ok</div>'),
-      digestOf('<div id="target" data-x="1 2">ok</div>'),
+    // Re-indenting multi-line attribute values (SVG paths, wrapped styles) and comments stays stable.
+    assert.strictEqual(
+      digestOf('<svg id="target"><path d="M 0 0\n  L 10 10\n  Z"/></svg>'),
+      digestOf('<svg id="target"><path d="M 0 0\n    L 10 10\n    Z"/></svg>'),
     );
-    assert.notStrictEqual(
-      digestOf('<div id="target" data-x="1\n  2">ok</div>'),
-      digestOf('<div id="target" data-x="1 2">ok</div>'),
+    assert.strictEqual(
+      digestOf(
+        '<div id="target" style="\n  color: red;\n  padding: 4px;\n"><!--\n  note line 1\n  note line 2\n--><p>ok</p></div>',
+      ),
+      digestOf(
+        '  <div id="target" style="\n    color: red;\n    padding: 4px;\n  "><!--\n      note line 1\n      note line 2\n    --><p>ok</p></div>',
+      ),
     );
 
     // Raw <style> string literals keep their exact whitespace.

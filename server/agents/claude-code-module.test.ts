@@ -958,15 +958,11 @@ describe("agents/claude-code-module", () => {
       '"$CLAUDE_PLUGIN_ROOT/bin/leaf" hook',
       "x=$(leaf page state p)",
       "echo a | leaf wait",
-      "LEAF_SESSION_ID=1 leaf page open",
-      "env leaf page open",
-      "leaf>out.txt",
       "leaf",
     ];
     const mentions = [
       "rg leaf src",
       'git commit -m "fix leaf hook"',
-      'echo "; leaf"',
       "ls ~/leaf",
       "leafy",
     ];

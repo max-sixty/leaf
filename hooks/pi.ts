@@ -48,7 +48,6 @@ import { spawn, type ChildProcess } from "node:child_process";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { runsLeafCommand } from "./shell-command.ts";
 import { WatchOwner } from "./watch.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -61,6 +60,10 @@ const SESSION_END_TIMEOUT_MS = 3_000;
 // The report step's timeout, as `claude-code.ts`'s `tellLeaf` sets it.
 const FORK_TIMEOUT_MS = 60_000;
 const CUSTOM_TYPE = "leaf";
+// A shell command that runs `leaf`, by name or by path, where a command starts,
+// matching `hooks/claude-code.ts`.
+const LEAF_COMMAND =
+  /(?:^|[;&|(\n]|\$\(|`)\s*["']?(?:[^\s;&|()"'`]*\/)?leaf["']?(?:\s|$)/;
 
 type Payload = {
   hook_event_name: string;
@@ -381,7 +384,7 @@ export default function leaf(pi: ExtensionAPI) {
     if (
       event.toolName === "bash" &&
       typeof event.input.command === "string" &&
-      runsLeafCommand(event.input.command)
+      LEAF_COMMAND.test(event.input.command)
     ) {
       follow();
     }

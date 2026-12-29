@@ -8,6 +8,7 @@ import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { eventSource } from "../../base/pointer.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { inlineText } from "../../lib/inline.js";
+import { closestAcross } from "../../lib/shadow-tree.js";
 import {
   aimTargetAt,
 
@@ -34,32 +35,48 @@ export const dropHeld = () => held.set(null);
 // Sooner than a phone's own long press, so that its menu for a picture stays shut.
 const HOLD_MS = 450;
 const SLOP = 10;
+const PICTURE = "img, video, canvas";
 
 export const heldLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const signal = yield* Effect.abortSignal;
     let timer = 0;
-    let from = { x: 0, y: 0 };
-    const stop = () => clearTimeout(timer);
+    let from                                  = null;
     const listen =                                   (
       type   ,
       heard                                      ,
     ) => document.addEventListener(type, heard, { capture: true, signal });
+    const lift = () => {
+      clearTimeout(timer);
+      from = null;
+    };
+    // A finger that moves on, however long it rested, was scrolling or sliding.
+    const movedOn = () => {
+      if (from) dropHeld();
+      lift();
+    };
     listen("pointerdown", (event) => {
-      stop();
-      if (leafSurface(eventSource(event))) return;
+      lift();
+      const source = eventSource(event);
+      if (leafSurface(source)) return;
       dropHeld();
+      // A held link opens the phone's own menu.
       if (event.pointerType !== "touch" || !event.isPrimary) return;
+      if (closestAcross(source, "a[href]")) return;
       from = { x: event.clientX, y: event.clientY };
       // Read before the page answers the finger, as a chart covers its bar with figures.
       const under = captured(aimTargetAt(elementFromPointAcross(from.x, from.y)));
       timer = window.setTimeout(() => held.set(under), HOLD_MS);
     });
     listen("pointermove", ({ clientX, clientY }) => {
-      if (Math.hypot(clientX - from.x, clientY - from.y) > SLOP) stop();
+      if (from && Math.hypot(clientX - from.x, clientY - from.y) > SLOP) movedOn();
     });
-    listen("pointerup", stop);
-    listen("pointercancel", stop);
-    listen("contextmenu", (event) => readAtom(heldTarget) && event.preventDefault());
+    listen("pointerup", lift);
+    listen("pointercancel", movedOn);
+    // Only a picture's menu stays shut: held words keep Copy and Share.
+    listen("contextmenu", (event) => {
+      if (readAtom(heldTarget) && closestAcross(eventSource(event), PICTURE))
+        event.preventDefault();
+    });
   }),
 );

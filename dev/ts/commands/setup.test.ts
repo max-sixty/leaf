@@ -33,16 +33,13 @@ case " $* " in
 *" fonts-dejavu "*) key=fonts ;;
 *) key=\${0##*/} ;;
 esac
-for last; do :; done
 echo "$NAME $key started" >>"$LOG"
 [ "$HOLD" = "$key" ] && [ -p "$RELEASE" ] && read -r _ <"$RELEASE"
 case " $* " in
-*" install --dry-run "*) echo "Install location:    $HOME/browsers/chromium-1" ;;
-*" --version "*) echo "Version 1.66.0" ;;
 *"bun.sh/install"*) echo 'mkdir -p "$HOME/.bun/bin" && cp "$NEW_BUN" "$HOME/.bun/bin/bun"' ;;
 esac
 echo "$NAME $key finished" >>"$LOG"
-[ "$FAIL" = "$key" ] || [ "$FAIL" = "$last" ] && exit 17
+[ "$FAIL" = "$key" ] && exit 17
 exit 0
 `;
 
@@ -234,13 +231,14 @@ describe("concurrent setups", () => {
 });
 
 describe("an installer that fails", () => {
-  it("leaves the other browsers installed and names the one missing", async () => {
-    const output = await setup("refused", { fail: "chromium" }).refuses();
+  it("installs all browsers in one Playwright call and refuses on failure", async () => {
+    const output = await setup("refused", { fail: "browsers" }).refuses();
     if (LINUX) expect(output).toContain("container image didn't serve");
-    expect(output).toContain("could not install chromium.");
-    for (const browser of ["webkit", "firefox", "chrome"])
-      expect(output).toContain(`pnpm exec playwright install --no-remove ${browser}\n`);
-    expectAllInstalled("refused");
+    expect(output).toContain(
+      "pnpm exec playwright install --no-remove chromium webkit firefox chrome\n",
+    );
+    expect(output.match(/playwright install --no-remove/g)).toHaveLength(1);
+    expect(output).toContain("Playwright could not install every browser.");
   });
 
   it.each(INSTALLERS.filter((key) => key !== "browsers"))(

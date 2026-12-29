@@ -148,8 +148,14 @@ export interface KeyCookieSpec {
 
 /** Whether a `Host` value, with or without its port, names the browser's own machine. */
 const namesOwnMachine = (host: string): boolean => {
-  const name = host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "");
-  return name.toLowerCase() === "localhost" || isLoopbackIp(name);
+  if (host.length === 0 || /[\s/?#@\\]/.test(host)) return false;
+  const hostname = URL.parse(`http://${host}`)?.hostname;
+  if (hostname === undefined) return false;
+  const name =
+    hostname.startsWith("[") && hostname.endsWith("]")
+      ? hostname.slice(1, -1)
+      : hostname;
+  return name === "localhost" || isLoopbackIp(name);
 };
 
 /**

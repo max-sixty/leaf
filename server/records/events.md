@@ -424,12 +424,8 @@ A thread closes and opens again by these rules:
   names the thread, answers for the thread: until it reopens, the agent owes only the
   user's later answers on its widgets, and then owes again what was unanswered.
 - A `reopen` opens it again. So does a reply in words, the agent's emoji, or the user's
-  edit of a message, except as the next rule says. The user's reactions, progress
-  messages, failure answers and `no_reply` don't.
-- When an agent posts into a thread the user resolved, Leaf marks the message
-  `unannounced: true` and the thread stays closed, unless the message asks the user
-  something. Whether to bring the thread back is the agent's call, which it makes with
-  `leaf thread reopen`.
+  edit of a message. The user's reactions, progress messages, failure answers and
+  `no_reply` don't.
 
 When a harness gives up on an input it writes a `failure` code, on a reply in the thread
 or, for an answer on a page widget, on a `failed` pickup (`failAnswer`). The input then

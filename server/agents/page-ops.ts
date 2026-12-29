@@ -359,13 +359,6 @@ export const agentFindings = {
       { thread, element },
       { refuses: true, keeps: KEEPS_PLACED },
     ),
-  staysClosed: (thread: string, command: string): StructuredFinding =>
-    makeStructuredFinding(
-      "stays-closed",
-      "advice",
-      `the user resolved thread ${formatQuoted(thread)}, so this message went into it without bringing it back to their list, which suits the answer or result they asked for; \`${command}\` brings it back where the message holds news they would want to stop and read`,
-      { thread, command },
-    ),
   editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
     makeStructuredFinding(
       "edit-answered-widget",

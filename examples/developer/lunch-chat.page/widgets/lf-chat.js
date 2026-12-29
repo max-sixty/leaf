@@ -170,6 +170,7 @@ const Chat = Html.component({
     const reader = PrimaryReader({
       ready: model.ready,
       release: model.release,
+      keeps: true,
     }).pipe(
       Mount.map((event) =>
         event._tag === "Open"

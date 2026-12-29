@@ -23,6 +23,7 @@ import {
   type CssRuleNode,
   componentStartOffset,
   cssDeclarations,
+  cssSelectorClasses,
   isDelim,
   isIdent,
   isTokenType,
@@ -39,23 +40,21 @@ const MOTION_PROPERTY_RE =
 const NO_MOTION_RE = /^(?:none|0(?:m?s)?)(?:\s*,\s*(?:none|0(?:m?s)?))*$/i;
 const HOVER_PAINT_RE =
   /^(?:color|background(?:-color|-image)?|border(?:-[a-z-]+)?-color|border|box-shadow|outline(?:-color)?|text-decoration(?:-color)?|filter|fill|stroke)$/;
-const NO_HOVER_RE =
-  /\bnot\s*\(\s*hover\s*:\s*hover\s*\)|^(?!.*\bnot\b).*hover\s*:\s*none/;
-const CAN_HOVER_RE = /\(\s*hover\s*(?::\s*hover\s*)?\)/;
 const SIZE_FEATURE_RE = /^(?:(?:min|max)-)?(?:width|height|inline-size|block-size)$/;
 const TYPOGRAPHY_RE = /^(?:font|(?:letter-spacing|line-height)$)/;
 const SHADOW_PSEUDO_RE = /^::(?:details-content|placeholder|file-selector-button)\b/;
 const FROM_END_RE = /^:(?:nth-last-child|nth-last-of-type|last-of-type)\b/;
-const DEFINED_RE = /(?<!:):defined\b/i;
 const WS_RE = /\s+/g;
 const NAMED_WIDGET_RE = /(?<![\w-])lf-|:host\b/;
-const LAYOUT_CLASS_RE = /\.(layout-[a-z-]+)/g;
+const LAYOUT_CLASS_NAME_RE = /^layout-[a-z-]+$/;
 
 // --- Selectors ---
 
 interface Part {
   readonly text: string;
   readonly pseudo: string;
+  readonly pseudoElement: boolean;
+  readonly className: string;
   readonly lists: ReadonlyArray<Selector>;
 }
 
@@ -115,20 +114,30 @@ const parsePart = (written: ReadonlyArray<ComponentValue>): Part => {
   const text = serializeComponentValues(written);
   const first = written[0];
   const named = written[written.length - 1];
-  if (
-    first === undefined ||
-    named === undefined ||
-    !isTokenType(first, TokenType.Colon)
-  ) {
-    return { text, pseudo: "", lists: [] };
+  if (first === undefined || named === undefined) {
+    return { text, pseudo: "", pseudoElement: false, className: "", lists: [] };
   }
+  if (written.length === 2 && isDelim(first, ".") && isIdent(named)) {
+    return {
+      text,
+      pseudo: "",
+      pseudoElement: false,
+      className: named.value[4].value,
+      lists: [],
+    };
+  }
+  if (!isTokenType(first, TokenType.Colon)) {
+    return { text, pseudo: "", pseudoElement: false, className: "", lists: [] };
+  }
+  const pseudoElement =
+    written.length >= 2 && isTokenType(written[1]!, TokenType.Colon);
   if (!isFunctionNode(named)) {
     const pseudo = isIdent(named) ? named.value[4].value.toLowerCase() : "";
-    return { text, pseudo, lists: [] };
+    return { text, pseudo, pseudoElement, className: "", lists: [] };
   }
   const pseudo = named.getName().toLowerCase();
   if (!TAKES_SELECTORS.has(pseudo)) {
-    return { text, pseudo, lists: [] };
+    return { text, pseudo, pseudoElement, className: "", lists: [] };
   }
   let taken: ReadonlyArray<ComponentValue> = named.value;
   if (pseudo.startsWith("nth-")) {
@@ -137,7 +146,7 @@ const parsePart = (written: ReadonlyArray<ComponentValue>): Part => {
     );
     taken = ofIndex >= 0 ? taken.slice(ofIndex + 1) : [];
   }
-  return { text, pseudo, lists: parseSelectors(taken) };
+  return { text, pseudo, pseudoElement, className: "", lists: parseSelectors(taken) };
 };
 
 const parseSelector = (cvs: ReadonlyArray<ComponentValue>): Selector => {
@@ -212,6 +221,12 @@ function* everyPart(parts: ReadonlyArray<Part>): Generator<Part> {
         yield* everyPart(compound.parts);
       }
     }
+  }
+}
+
+function* selectorParts(selector: Selector): Generator<Part> {
+  for (const compound of selector) {
+    yield* everyPart(compound.parts);
   }
 }
 
@@ -726,17 +741,116 @@ export const motionVarsFromCss = (
 
 /**
  * Extract Layout class names (`.layout-[a-z-]+`) owned by `browser/layouts.css`
- * from its comment-stripped CSS serialization.
+ * from its parsed selector and `@scope` preludes.
  */
-export const extractLayoutClasses = (layoutsCss: string): Array<string> => {
-  const serialized = serializeComponentValues(tokenizeCss(layoutsCss).cvs);
-  return [
-    ...new Set([...serialized.matchAll(LAYOUT_CLASS_RE)].map((m) => m[1]!)),
-  ].sort();
-};
+export const extractLayoutClasses = (layoutsCss: string): Array<string> =>
+  [...cssSelectorClasses(layoutsCss)]
+    .filter((name) => LAYOUT_CLASS_NAME_RE.test(name))
+    .sort();
 
 const isParenBlock = (cv: ComponentValue): cv is SimpleBlockNode =>
   isSimpleBlockNode(cv) && cv.startToken[0] === TokenType.OpenParen;
+
+// Kleene three-valued logic for evaluating `@media` hover predicates without
+// losing track of `not` applied to sibling features like `prefers-reduced-motion`.
+type Tri = boolean | "unknown";
+type HoverCapability = "hover" | "none";
+
+const triNot = (v: Tri): Tri => (v === "unknown" ? "unknown" : !v);
+const triAnd = (a: Tri, b: Tri): Tri =>
+  a === false || b === false ? false : a === true && b === true ? true : "unknown";
+const triOr = (a: Tri, b: Tri): Tri =>
+  a === true || b === true ? true : a === false && b === false ? false : "unknown";
+
+const lowerIdent = (cv: ComponentValue | undefined): string | undefined =>
+  cv !== undefined && isIdent(cv) ? cv.value[4].value.toLowerCase() : undefined;
+
+const evalMediaTerm = (
+  term: ReadonlyArray<ComponentValue>,
+  capability: HoverCapability,
+): Tri => {
+  if (term.length === 0) return "unknown";
+  const first = term[0]!;
+  const keyword = lowerIdent(first);
+  if (keyword === "not") {
+    return triNot(evalMediaCondition(term.slice(1), capability));
+  }
+  if (term.length === 1) {
+    if (keyword === "all") return true;
+    if (isParenBlock(first)) {
+      const inner = meaningfulValues(first.value);
+      if (inner.length === 0) return "unknown";
+      if (lowerIdent(inner[0]) === "not" || inner.some(isParenBlock)) {
+        return evalMediaCondition(inner, capability);
+      }
+      if (lowerIdent(inner[0]) === "hover") {
+        if (inner.length === 1) return capability === "hover";
+        if (inner.length === 3 && isTokenType(inner[1]!, TokenType.Colon)) {
+          const val = lowerIdent(inner[2]);
+          if (val === "hover") return capability === "hover";
+          if (val === "none") return capability === "none";
+        }
+      }
+    }
+  }
+  return "unknown";
+};
+
+const evalMediaCondition = (
+  items: ReadonlyArray<ComponentValue>,
+  capability: HoverCapability,
+): Tri => {
+  if (items.length === 0) return "unknown";
+  if (lowerIdent(items[0]) === "not") {
+    return triNot(evalMediaCondition(items.slice(1), capability));
+  }
+  let acc: Tri | undefined;
+  let op: "and" | "or" = "and";
+  let current: Array<ComponentValue> = [];
+  const flush = (): void => {
+    const val = evalMediaTerm(current, capability);
+    acc = acc === undefined ? val : op === "and" ? triAnd(acc, val) : triOr(acc, val);
+    current = [];
+  };
+  for (const cv of items) {
+    const kw = lowerIdent(cv);
+    if ((kw === "and" || kw === "or") && current.length > 0) {
+      flush();
+      op = kw;
+    } else {
+      current.push(cv);
+    }
+  }
+  if (current.length > 0) flush();
+  return acc ?? "unknown";
+};
+
+const evalMediaBranch = (
+  cvs: ReadonlyArray<ComponentValue>,
+  capability: HoverCapability,
+): Tri => {
+  const items = meaningfulValues(cvs);
+  if (items.length === 0) return "unknown";
+  if (lowerIdent(items[0]) === "only") {
+    return evalMediaCondition(items.slice(1), capability);
+  }
+  return evalMediaCondition(items, capability);
+};
+
+const evalMediaList = (
+  prelude: ReadonlyArray<ComponentValue>,
+  capability: HoverCapability,
+): Tri => {
+  let acc: Tri = false;
+  for (const branch of splitCommas(prelude)) {
+    acc = triOr(acc, evalMediaBranch(branch, capability));
+  }
+  return acc;
+};
+
+const isNoHoverBranch = (branch: ReadonlyArray<ComponentValue>): boolean =>
+  evalMediaBranch(branch, "hover") === false &&
+  evalMediaBranch(branch, "none") !== false;
 
 const queryFaults = (
   tokens: ReadonlyArray<ComponentValue>,
@@ -803,7 +917,7 @@ const queryFaults = (
 const declarationFaults = (
   declaration: CssDeclaration,
   hover: boolean,
-  media: ReadonlyArray<string>,
+  media: ReadonlyArray<ReadonlyArray<ComponentValue>>,
   motionVars: ReadonlySet<string>,
 ): Array<RawFault> => {
   const faults: Array<RawFault> = [];
@@ -826,11 +940,9 @@ const declarationFaults = (
   // from its `@starting-style`. For the same reason, no transition or animation
   // stands under `@media (hover: none)` or `not (hover: hover)`, where touch shows
   // reveal controls at once.
-  const noHover = media.some((query) =>
-    query.split(",").some((branch) => NO_HOVER_RE.test(branch)),
-  );
+  const noHover = media.some((prelude) => splitCommas(prelude).some(isNoHoverBranch));
   const unguarded =
-    hover && !media.some((query) => CAN_HOVER_RE.test(query) && !query.includes("not"));
+    hover && !media.some((prelude) => evalMediaList(prelude, "none") === false);
 
   if (unguarded && HOVER_PAINT_RE.test(name)) {
     if (value !== "none" && value !== "transparent") {
@@ -1001,10 +1113,7 @@ export const lintCss = (
     onlyRules,
   } = options ?? {};
   const motionVars = options?.motionVars ?? motionVarsFromCss([css]);
-  const layoutClassRe =
-    options?.layoutClasses !== undefined && options.layoutClasses.length > 0
-      ? new RegExp(`\\b(${options.layoutClasses.join("|")})\\b`)
-      : undefined;
+  const layoutClasses: ReadonlySet<string> = new Set(options?.layoutClasses ?? []);
 
   const locate = buildLineIndex(css);
   const lineOf = (offset: number): number => locate(offset).row;
@@ -1025,16 +1134,38 @@ export const lintCss = (
     });
   };
 
-  const checkText = (text: string, line: number): void => {
-    if (!isLayoutsCss && layoutClassRe !== undefined && layoutClassRe.test(text)) {
-      add("css-layout-isolation", line, { kind: "layout-class", subject: text });
+  const hasPseudoClass = (tree: Selector, pseudo: string): boolean => {
+    for (const part of selectorParts(tree)) {
+      if (part.pseudo === pseudo && !part.pseudoElement) return true;
+    }
+    return false;
+  };
+
+  const checkSelectorParts = (
+    trees: ReadonlyArray<Selector>,
+    subject: string,
+    line: number,
+  ): void => {
+    if (
+      !isLayoutsCss &&
+      layoutClasses.size > 0 &&
+      trees.some((tree) => {
+        for (const part of selectorParts(tree)) {
+          if (part.className.length > 0 && layoutClasses.has(part.className)) {
+            return true;
+          }
+        }
+        return false;
+      })
+    ) {
+      add("css-layout-isolation", line, { kind: "layout-class", subject });
     }
     // --- css-no-defined-pseudo ---
     // Single-tree Effect UI renders widgets through `Seat` rather than registering
     // custom elements on Leaf pages, so `:defined` never matches a Leaf widget and
     // `:not(:defined)` would stay matched forever. Use `[data-lf-rendered]` instead.
-    if (DEFINED_RE.test(text)) {
-      add("css-no-defined-pseudo", line, { selector: text });
+    if (trees.some((tree) => hasPseudoClass(tree, "defined"))) {
+      add("css-no-defined-pseudo", line, { selector: subject });
     }
   };
 
@@ -1042,12 +1173,12 @@ export const lintCss = (
     text: string,
     line: number,
     scopes: ReadonlyArray<string>,
-  ): void => {
-    checkText(text, line);
-    if (isPackage && text.includes(":host-context(")) {
+  ): Selector => {
+    const tree = selectorTree(text);
+    checkSelectorParts([tree], text, line);
+    if (isPackage && hasPseudoClass(tree, "host-context")) {
       add("css-layout-isolation", line, { kind: "host-context", subject: text });
     }
-    const tree = selectorTree(text);
     for (const fault of selectorFaults(
       tree,
       scopes.length > 0,
@@ -1065,15 +1196,16 @@ export const lintCss = (
     ) {
       add("css-widget-shadow-scoped", line, { selector: text });
     }
+    return tree;
   };
 
   const walk = (
     nodes: ReadonlyArray<CssBlockItem | CssRuleNode>,
     selectors: ReadonlyArray<string>,
-    media: ReadonlyArray<string> = [],
+    hover = false,
+    media: ReadonlyArray<ReadonlyArray<ComponentValue>> = [],
     scopes: ReadonlyArray<string> = [],
   ): void => {
-    const hover = selectors.some((text) => text.includes(":hover"));
     for (const node of nodes) {
       if (node.type === "error") continue;
       const line = lineOf(node.offset);
@@ -1089,10 +1221,12 @@ export const lintCss = (
         }
       } else if (node.type === "qualified-rule") {
         const inner = expandSelectors(node.prelude, selectors);
+        let innerHover = false;
         for (const text of inner) {
-          checkSelector(text, line, scopes);
+          const tree = checkSelector(text, line, scopes);
+          if (hasPseudoClass(tree, "hover")) innerHover = true;
         }
-        walk(parseCssBlockContents(node.content), inner, media, scopes);
+        walk(parseCssBlockContents(node.content), inner, innerHover, media, scopes);
       } else if (!node.lowerName.endsWith("keyframes")) {
         const keyword = node.lowerName;
         const prelude = serializeNormalized(node.prelude);
@@ -1110,7 +1244,10 @@ export const lintCss = (
           }
         }
         if (keyword === "scope") {
-          checkText(prelude, line);
+          const scopeSelectors = node.prelude
+            .filter(isParenBlock)
+            .flatMap((block) => parseSelectors(block.value));
+          checkSelectorParts(scopeSelectors, prelude, line);
           const start = node.prelude.find(isParenBlock);
           if (start !== undefined) {
             for (const each of splitCommas(start.value)) {
@@ -1125,7 +1262,8 @@ export const lintCss = (
           walk(
             parseCssBlockContents(node.content),
             selectors,
-            keyword === "media" ? [...media, prelude] : media,
+            hover,
+            keyword === "media" ? [...media, node.prelude] : media,
             keyword === "scope" ? [...scopes, prelude] : scopes,
           );
         }

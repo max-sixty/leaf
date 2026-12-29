@@ -660,9 +660,10 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                     at once only where it changes work the agent has in hand; otherwise
                     it goes with the next update or prompt. Resolving a thread takes it
                     off the user's list. The agent still owes a reply to a comment it
-                    hasn't answered there; the reply goes into the resolved thread,
-                    which the agent may reopen. A multi-select question submits the
-                    choice when the user presses Done.
+                    hasn't answered there; a written reply reopens the thread unless
+                    <code>--resolve</code> closes it again, while
+                    <code>--no-reply</code> settles it quietly. A multi-select question
+                    submits the choice when the user presses Done.
                   </p>
                   <p id="delivery-document">
                     A delivery is one JSON document. It contains one or more page

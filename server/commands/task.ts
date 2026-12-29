@@ -121,9 +121,11 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
       if (standing.length > 0) {
         const line =
           options?.text === undefined ? "" : ` --text ${shellQuote(options.text)}`;
+        // `task status` replaces a task's gates, so the command repeats those it has.
+        const held = (options?.gates ?? []).map((id) => ` --gates ${id}`).join("");
         yield* noteFindings(
           agentFindings.openQuestions(
-            `leaf task status ${tx.pageDir} ${record.id} ${status}${line}`,
+            `leaf task status ${tx.pageDir} ${record.id} ${status}${line}${held}`,
             standing.map(namedQuestion),
           ),
         );

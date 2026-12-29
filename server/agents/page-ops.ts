@@ -301,7 +301,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "open-questions",
       "advice",
-      `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --gates <id>\`, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
+      `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --gates <id>\`, with a \`--gates\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
       { questions },
     ),
   owedResponse: (thread: string, answer: string): StructuredFinding =>

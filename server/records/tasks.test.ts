@@ -2261,7 +2261,7 @@ describe("task gates and atomic compound writes", () => {
         yield* p.taskStatus(ungated.id, "done");
 
         // A task that no message started says which questions it leaves standing, and how
-        // to hold one without losing the task's line.
+        // to hold one without losing the task's line or the questions it already holds.
         const own = yield* p.taskCreate(
           "page",
           "Redraw both",
@@ -2283,7 +2283,7 @@ describe("task gates and atomic compound writes", () => {
         });
         assert.include(
           note!.text,
-          `\`leaf task status ${p.pageDir} ${own.id} running --text 'it'"'"'s half drawn' --gates <id>\``,
+          `\`leaf task status ${p.pageDir} ${own.id} running --text 'it'"'"'s half drawn' --gates widget:decide-a --gates <id>\``,
         );
         const quiet = yield* p.taskCreate(
           "page",

@@ -150,7 +150,13 @@ describe("agents/harnesses", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-env-" });
         yield* Effect.gen(function* () {
           const harnesses = yield* Harnesses;
-          const names = ["claude-code", "codex", "pi", "antigravity"] as const;
+          const names = [
+            "claude-code",
+            "codex",
+            "pi",
+            "antigravity",
+            "t3-code",
+          ] as const;
           const identity = [
             ...names.flatMap((n) => harnesses.spec(n)!.identityVariables),
             "LEAF_AGENT",
@@ -167,7 +173,7 @@ describe("agents/harnesses", () => {
   );
 
   it.live(
-    "ownerLives checks all 7 SessionOwner variants including Antigravity GetConversation (with 1.5s body timeout)",
+    "ownerLives checks all 8 SessionOwner variants including Antigravity GetConversation (with 1.5s body timeout) and T3 Code statev2.sqlite",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -299,11 +305,21 @@ describe("agents/harnesses", () => {
           );
 
           const home = yield* StateHome;
+          const sessions = yield* Sessions;
           yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
             address: "127.0.0.1:58802",
             token: "secret-tok",
             pid: process.pid,
           });
+          for (const sid of [
+            "agy-live",
+            "agy-archived",
+            "agy-deleted",
+            "agy-cli",
+            "agy-stalled-body",
+          ]) {
+            yield* sessions.ensure(sid, { kind: "antigravity", pid: process.pid });
+          }
 
           assert.isTrue(
             yield* harnesses.ownerLives(
@@ -345,6 +361,54 @@ describe("agents/harnesses", () => {
               { kind: "antigravity", pid: process.pid },
               makeSession(),
               "agy-stalled-body",
+            ),
+          );
+          const t3StateDir = pathService.join(dir, "t3", "userdata");
+          yield* fs.makeDirectory(t3StateDir, { recursive: true });
+          const t3Db = new Database(pathService.join(t3StateDir, "statev2.sqlite"));
+          t3Db.run(
+            "CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT PRIMARY KEY, title TEXT NOT NULL, archived_at TEXT, deleted_at TEXT)",
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-live", "Live Thread", null, null],
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-archived", "Archived Thread", "2026-12-24T00:00:00Z", null],
+          );
+          t3Db.run(
+            "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, ?)",
+            ["t3-deleted", "Deleted Thread", null, "2026-12-24T00:00:00Z"],
+          );
+          t3Db.close();
+
+          assert.isTrue(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-live",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-archived",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-deleted",
+            ),
+          );
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "t3-code", stateDir: t3StateDir },
+              makeSession(),
+              "t3-missing",
             ),
           );
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, agyHttp)));

@@ -2,10 +2,10 @@
  * Canonical Effect `Schema` types and `@<since>` record definitions for
  * sessions, claims, deliveries, completions, and the sandbox bridge.
  *
- * State-home records (`SESSION_LIFECYCLE@70`, `PAGE_CLAIM@68`,
+ * State-home records (`SESSION_LIFECYCLE@71`, `PAGE_CLAIM@68`,
  * `SESSION_CHANGES@1`, `DELIVERY@83`, `COMPLETION@43`,
  * `ANTIGRAVITY_ENDPOINT@1`) and per-session operational state
- * (`SESSION_STATE@3`) decode timestamps directly to `DateTime.Utc`.
+ * (`SESSION_STATE@4`) decode timestamps directly to `DateTime.Utc`.
  */
 import { DateTime, Option, Schema } from "effect";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
@@ -35,6 +35,7 @@ const SessionOwnerSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("app"), recordPath: Schema.NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("codex-chat") }),
   Schema.Struct({ kind: Schema.Literal("antigravity"), pid: Schema.Int }),
+  Schema.Struct({ kind: Schema.Literal("t3-code"), stateDir: Schema.NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("app-server"), pid: Schema.Int }),
 ]);
 export type SessionOwner = typeof SessionOwnerSchema.Type;
@@ -59,7 +60,7 @@ const TurnStateSchema = Schema.Union([
 export type TurnState = typeof TurnStateSchema.Type;
 
 /**
- * Canonical session lifecycle record (`sessions/<key>@70.lifecycle`).
+ * Canonical session lifecycle record (`sessions/<key>@71.lifecycle`).
  *
  * Compare-and-swap transitions check `(generation, revision)` via
  * `sameSessionStamp`, never whole-object equality.
@@ -95,7 +96,7 @@ export const sameSessionStamp = (
 
 export const SESSION_LIFECYCLE = defineRecord({
   kind: "session",
-  since: 70,
+  since: 71,
   schema: SessionLifecycleSchema,
 });
 
@@ -144,39 +145,30 @@ export const SESSION_CHANGES = defineRecord({
   mode: 0o600,
 });
 
-const AntigravityEndpointRecordSchema = Schema.Struct({
+const AntigravityEndpointSchema = Schema.Struct({
   pid: Schema.Int,
-  address: Schema.optionalKey(Schema.NonEmptyString),
-  token: Schema.optionalKey(Schema.String),
+  address: Schema.NonEmptyString,
+  token: Schema.String,
   exe: Schema.optionalKey(Schema.String),
   appData: Schema.optionalKey(Schema.String),
   sidecar: Schema.optionalKey(Schema.Boolean),
 });
-export type AntigravityEndpointRecord = typeof AntigravityEndpointRecordSchema.Type;
-
-export interface AntigravityEndpoint {
-  readonly address: string;
-  readonly token: string;
-  readonly pid: number;
-  readonly exe?: string | undefined;
-  readonly appData?: string | undefined;
-  readonly sidecar?: boolean | undefined;
-}
+export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
 
 /**
  * Per-PID Antigravity Language Server record (`antigravity/<pid>@1.json`,
  * mode `0o600`), published by Leaf's Desktop sidecar (`sidecars/leaf/state.mjs`)
- * and passively refreshed by any `leaf` CLI run inside Antigravity.
+ * and passively refreshed when `Harnesses.fromEnv` runs inside Antigravity.
  */
 export const ANTIGRAVITY_ENDPOINT = defineRecord({
   kind: "antigravity-endpoint",
   since: 1,
-  schema: AntigravityEndpointRecordSchema,
+  schema: AntigravityEndpointSchema,
   mode: 0o600,
 });
 
 /**
- * Unified per-session operational state (`sessions/<key>.state@3.json`, mode
+ * Unified per-session operational state (`sessions/<key>.state@4.json`, mode
  * `0o600`, serialized under `sessions/<key>.delivery.lock`).
  *
  * Optional fields use `Schema.optional` so setting any field to `undefined`
@@ -189,6 +181,7 @@ const SessionStateSchema = Schema.Struct({
   dialogSince: Schema.optional(AwareDateTimeUtc),
   queuedLines: Schema.optional(Schema.Array(Schema.String)),
   endpointAskedPid: Schema.optional(Schema.Int),
+  t3CliPath: Schema.optional(Schema.NonEmptyString),
   lastWake: Schema.optional(LastWakeSchema),
   wokenByPage: Schema.optional(Schema.Record(Schema.String, PageWakeCountSchema)),
   nudgeBackoff: Schema.optional(Schema.Record(Schema.String, NudgeBackoffSchema)),
@@ -199,7 +192,7 @@ export type SessionState = typeof SessionStateSchema.Type;
 
 export const SESSION_STATE = defineRecord({
   kind: "session-state",
-  since: 3,
+  since: 4,
   schema: SessionStateSchema,
   mode: 0o600,
 });
@@ -256,7 +249,7 @@ const BridgeSessionRecordSchema = Schema.Struct({
 
 export const BRIDGE_SESSION = defineRecord({
   kind: "bridge-session",
-  since: 1,
+  since: 2,
   schema: BridgeSessionRecordSchema,
 });
 

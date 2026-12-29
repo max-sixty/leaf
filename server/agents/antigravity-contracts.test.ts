@@ -489,7 +489,7 @@ describe("agents/antigravity contracts", () => {
             );
           }).pipe(Effect.provide(makeLayer({ env: baseEnv })));
 
-          // 2. Passive CLI refresh updates changed token while preserving sidecar: true & exe/appData.
+          // 2. Passive CLI refresh updates changed token while preserving sidecar: true.
           yield* Effect.gen(function* () {
             const home = yield* StateHome;
             yield* ANTIGRAVITY_ENDPOINT.write(
@@ -529,6 +529,8 @@ describe("agents/antigravity contracts", () => {
                   ANTIGRAVITY_CONVERSATION_ID: "agy-passive",
                   ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:58820",
                   ANTIGRAVITY_CSRF_TOKEN: "tok-2",
+                  ANTIGRAVITY_AGENTAPI_EXE: exe,
+                  ANTIGRAVITY_APP_DATA_DIR: p.join(dir, "appdata"),
                 },
               }),
             ),
@@ -624,7 +626,8 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
 }) + "\\n");`,
           );
 
-          // owner() records empty CSRF when LS is reachable (sandbox refusal covered in sandbox.test.ts).
+          // fromEnv records empty CSRF and owner() succeeds when LS is reachable
+          // (sandbox refusal covered in sandbox.test.ts).
           const srv = Bun.listen({
             hostname: "127.0.0.1",
             port: 0,
@@ -633,7 +636,8 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
           const addr = `127.0.0.1:${srv.port}`;
           yield* Effect.gen(function* () {
             const [harnesses, home] = [yield* Harnesses, yield* StateHome];
-            assert.deepStrictEqual(yield* harnesses.owner(AGY("agy-empty")), {
+            const detected = (yield* harnesses.fromEnv)!;
+            assert.deepStrictEqual(yield* harnesses.owner(detected), {
               kind: "antigravity",
               pid: process.pid,
             });
@@ -649,6 +653,7 @@ fs.appendFileSync(${JSON.stringify(callsFile)}, JSON.stringify({
               makeLayer({
                 env: {
                   XDG_STATE_HOME: stateHome,
+                  ANTIGRAVITY_CONVERSATION_ID: "agy-empty",
                   ANTIGRAVITY_AGENT: "1",
                   ANTIGRAVITY_LS_ADDRESS: addr,
                   ANTIGRAVITY_CSRF_TOKEN: "",
@@ -1163,9 +1168,12 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
                 const svc = yield* PageServices;
                 yield* ANTIGRAVITY_ENDPOINT.write(
                   (yield* StateHome).antigravityEndpointPath(process.pid),
-                  sidecar
-                    ? { pid: process.pid, sidecar: true }
-                    : { pid: process.pid, address: "127.0.0.1:58802", token: "" },
+                  {
+                    pid: process.pid,
+                    address: "127.0.0.1:58802",
+                    token: "",
+                    ...(sidecar ? { sidecar: true } : {}),
+                  },
                 );
                 const res = yield* startPage(canonPage, {
                   harness,

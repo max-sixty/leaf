@@ -29,6 +29,7 @@ import { readEnv } from "../platform/util";
 import { withPageTransaction } from "../records/transaction";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { launcher, pluginRoot } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
@@ -39,6 +40,7 @@ import {
   hookContext,
   makeAgentTestLayer,
 } from "./test-helpers";
+import { ANTIGRAVITY_ENDPOINT } from "./schemas";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
 
@@ -741,10 +743,16 @@ describe("agents/hook-registration", () => {
 
       yield* Effect.gen(function* () {
         const sessions = yield* Sessions;
+        const home = yield* StateHome;
         assert.isNull(yield* sessions.readState("unclaimed"));
         assert.isNull(yield* sessions.readLifecycle("unclaimed"));
 
         yield* sessions.ensure("claimed", { kind: "antigravity", pid: process.pid });
+        yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+          pid: process.pid,
+          address: "127.0.0.1:1",
+          token: "",
+        });
         yield* claimFromEnv(page);
         assert.isUndefined((yield* sessions.readState("claimed"))?.hooksRan);
         yield* says("PreInvocation", "claimed");

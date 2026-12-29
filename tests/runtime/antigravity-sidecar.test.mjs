@@ -61,7 +61,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
         appData: "/Users/test/.gemini/antigravity",
       });
 
-      // Without ANTIGRAVITY_LS_ADDRESS, still writes pid + sidecar: true so sidecarUrl works.
+      // Without ANTIGRAVITY_LS_ADDRESS, nothing is written so schema invariants hold.
       const minimalEnv = { XDG_STATE_HOME: join(root, "xdg") };
       writeAppEndpoint(minimalEnv, { pid: 4243 });
       const minimalTarget = join(
@@ -69,12 +69,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
         "antigravity",
         "4243@1.json",
       );
-      assert.equal(statSync(minimalTarget).mode & 0o777, 0o600);
-      assert.deepEqual(JSON.parse(readFileSync(minimalTarget, "utf-8")), {
-        format: "leaf-antigravity-endpoint/1",
-        pid: 4243,
-        sidecar: true,
-      });
+      assert.throws(() => statSync(minimalTarget), { code: "ENOENT" });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

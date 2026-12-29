@@ -1837,13 +1837,13 @@ exec "${process.execPath}" -e '
       state,
       "leaf",
       "sessions",
-      `${sessionKey(sessionId)}@70.lifecycle`,
+      `${sessionKey(sessionId)}@71.lifecycle`,
     );
     fs.mkdirSync(path.dirname(lifecycleFile), { recursive: true });
     fs.writeFileSync(
       lifecycleFile,
       JSON.stringify({
-        format: "leaf-session/70",
+        format: "leaf-session/71",
         id: sessionId,
         generation: "gen-journey-test",
         revision: 1,

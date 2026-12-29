@@ -17,8 +17,6 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_LAUNCHER = join(__dirname, "..", "..", "bin", "leaf");
 const ANTIGRAVITY_ENDPOINT_SINCE = 1;
 const ANTIGRAVITY_ENDPOINT_FORMAT = `leaf-antigravity-endpoint/${ANTIGRAVITY_ENDPOINT_SINCE}`;
-const nonEmpty = (value) =>
-  typeof value === "string" && value.length > 0 ? value : undefined;
 // Minimum interval between `bin/leaf page list` refreshes during active changes
 // (matching `PRESENCE_CACHE_S` and `app.js`'s `POLL_MS`), and the quiet sweep
 // interval while nothing is written in `page-listings/` or `claims/` (`stateStamp`),
@@ -36,35 +34,28 @@ export function resolveStateHome(env = process.env) {
 /**
  * Atomically publish this Antigravity Desktop App Language Server's endpoint as
  * a canonical per-PID record (`antigravity/<pid>@1.json`, mode 0600) so
- * `sidecarUrl` knows Leaf's sidecar is live and idle wakes recover immediately
- * across restarts.
+ * `sidecarUrl` knows Leaf's sidecar is live and the first prompt after a
+ * restart recovers idle wakes without asking the agent to run `leaf server start`.
  */
 export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {}) {
+  const address = env.ANTIGRAVITY_LS_ADDRESS;
+  if (!address) return;
   const home = resolveStateHome(env);
   const dir = join(home, "antigravity");
-  mkdirSync(home, { recursive: true, mode: 0o700 });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
     chmodSync(home, 0o700);
   } catch {
     // Keep going if permissions already match.
   }
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try {
-    chmodSync(dir, 0o700);
-  } catch {
-    // Keep going if permissions already match.
-  }
-  const address = nonEmpty(env.ANTIGRAVITY_LS_ADDRESS);
-  const token = nonEmpty(env.ANTIGRAVITY_CSRF_TOKEN) ?? "";
-  const exe = nonEmpty(env.ANTIGRAVITY_AGENTAPI_EXE);
-  const appData = nonEmpty(env.ANTIGRAVITY_APP_DATA_DIR);
   const payload = {
     format: ANTIGRAVITY_ENDPOINT_FORMAT,
     pid,
     sidecar: true,
-    ...(address !== undefined ? { address, token } : {}),
-    ...(exe !== undefined ? { exe } : {}),
-    ...(appData !== undefined ? { appData } : {}),
+    address,
+    token: env.ANTIGRAVITY_CSRF_TOKEN || "",
+    exe: env.ANTIGRAVITY_AGENTAPI_EXE || undefined,
+    appData: env.ANTIGRAVITY_APP_DATA_DIR || undefined,
   };
   const fileName = `${pid}@${ANTIGRAVITY_ENDPOINT_SINCE}.json`;
   const target = join(dir, fileName);

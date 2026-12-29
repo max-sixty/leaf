@@ -1,7 +1,9 @@
 /**
  * Leaf sidecar for Antigravity Desktop App:
  * 1. Publishes the live Language Server endpoint (`antigravity/<pid>@1.json`,
- *    mode 0600) so `sidecarUrl` and idle wakes work immediately across restarts.
+ *    mode 0600) so `sidecarUrl` knows Leaf's sidecar is live and the first
+ *    prompt after a restart recovers idle wakes without asking the agent to
+ *    run `leaf server start`.
  * 2. Serves an auxiliary-pane Web UI (`SIDECAR_UI_ENTRYPOINT_AUX_PANE`) that
  *    embeds the current conversation's live Leaf pages from `bin/leaf page list`.
  */

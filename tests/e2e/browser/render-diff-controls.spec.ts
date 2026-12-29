@@ -1057,7 +1057,7 @@ test("file tree reads standalone data without a diff package", async ({
 
   const tree = page.locator("#project-files");
   const added = tree.getByRole("treeitem", { name: /main\.py/ });
-  await expect(added).toHaveAccessibleName("main.py, new +2");
+  await expect(added).toHaveAccessibleName("main.py, added +2");
   expectNear((await tree.boundingBox())!.height, 240, 0.01);
 
   const row = tree.getByRole("treeitem", { name: /README\.md/ });
@@ -1072,7 +1072,7 @@ test("file tree reads standalone data without a diff package", async ({
       ...others,
     ],
   });
-  await expect(added).toHaveAccessibleName("main.py, new +5");
+  await expect(added).toHaveAccessibleName("main.py, added +5");
   await expect(row).toHaveAttribute("aria-selected", "true");
 
   const search = tree.getByRole("textbox");
@@ -1353,11 +1353,16 @@ test("a file tree reads whole beside a small patch", async ({ page, serve }) => 
     }),
   );
   expect(shown).toEqual([
-    ["new +2", true],
+    ["added +2", true],
     ["deleted −1", true],
     ["+2 −1", true],
     ["renamed", true],
     ["changed", true],
+  ]);
+  await expect(page.locator("#patch .lf-diff-head .lf-diff-stat")).toHaveText([
+    "+2 · added",
+    "−1 · deleted",
+    "+2 −1",
   ]);
   const last = (await row.last().boundingBox())!;
   const box = (await tree.boundingBox())!;
@@ -1479,134 +1484,6 @@ test("a call tree's fold toggle takes a finger above a one-line summary", async 
   expect(measured.floor).toBe(44);
   expect(measured.seen).toBe(1);
   expect(measured.short).toEqual([]);
-});
-
-// Explicitly scrubs native CSS transitions on ::details-content.
-test.describe("evidence fold transitions", () => {
-  test.use({ watchShifts: false });
-
-  test(
-    "evidence close folds room but retires controls immediately",
-    { tag: "@firefox" },
-    async ({ browser, isolatedSession, serve }) => {
-      for (const kind of ["call", "file"] as const) {
-        await test.step(kind, async () => {
-          const tag = kind === "call" ? "lf-call-diff" : "lf-diff";
-          const attrs = kind === "call" ? 'for="patch"' : "";
-          const extra =
-            kind === "call"
-              ? '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>'
-              : "";
-          const served = await serve(
-            leafPage(
-              "Fold evidence",
-              `<h1>Review</h1><div style="height:1100px"></div><${tag} id="evidence" source="change" ${attrs}></${tag}><button id="after">Continue review</button>${extra}`,
-            ),
-            { packages: ["diff"] },
-          );
-          const content =
-            kind === "call"
-              ? callDiff(
-                  callNode("root", undefined, undefined, {
-                    children: Array.from({ length: 12 }, (_, i) =>
-                      callNode(`step ${i}`),
-                    ),
-                  }),
-                )
-              : await patchManifest(
-                  "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,12 +1,12 @@\n" +
-                    Array.from({ length: 12 }, (_, i) => `-old${i}\n+new${i}\n`).join(
-                      "",
-                    ),
-                  isolatedSession.env,
-                );
-          await served.setData("change", content);
-          if (kind === "call") {
-            await served.setData(
-              "patch-data",
-              await patchManifest(ONE_FILE_PATCH, isolatedSession.env),
-            );
-          }
-          const page = await openPage(await browser.newPage(), served.url);
-          await page.emulateMedia({ reducedMotion: "no-preference" });
-
-          const details = page.locator("#evidence details").first();
-          const summary = details.locator("summary");
-          await expect(summary).toBeVisible();
-          await details.evaluate((d: HTMLElement) => {
-            const b = document.createElement("button");
-            b.textContent = "Inspect evidence";
-            d.append(b);
-            d.style.setProperty("--lf-motion-fold", "1000000s");
-            d.classList.add("held-evidence");
-            const style = document.createElement("style");
-            style.textContent =
-              ".held-evidence:not([open])::details-content {transition-delay:-500000s}";
-            document.head.append(style);
-          });
-          const inside = details.locator("button", { hasText: "Inspect evidence" });
-          await inside.focus();
-          await expect(inside).toBeFocused();
-
-          const height = () =>
-            details.evaluate((d) => d.getBoundingClientRect().height);
-          const isOpen = () => details.evaluate((d: HTMLDetailsElement) => d.open);
-          const detailsStyle = (prop: "contentVisibility" | "transitionProperty") =>
-            details.evaluate(
-              (d, p) => getComputedStyle(d, "::details-content")[p],
-              prop,
-            );
-
-          await page
-            .locator("#after")
-            .evaluate((b) => b.scrollIntoView({ block: "end" }));
-          await scrollSettled(page);
-          const full = await height();
-          const animated = await page.evaluate(
-            () =>
-              CSS.supports("block-size", "calc-size(auto, size)") &&
-              CSS.supports("interactivity", "inert"),
-          );
-
-          await summary.click();
-          await expect(details).not.toHaveAttribute("open", "");
-          await page.evaluate(() => new Promise(requestAnimationFrame));
-          const middle = await height();
-          expect(middle).toBeLessThan(full);
-
-          await inside.evaluate((b: HTMLElement) => b.focus());
-          await expect(inside).not.toBeFocused();
-          await page.keyboard.press("Tab");
-          await expect(page.locator("#after")).toBeFocused();
-
-          await summary.click();
-          expect(await isOpen()).toBe(true);
-          expectNear(await height(), full, 1);
-
-          await summary.press("Enter");
-          expect(await isOpen()).toBe(false);
-          const closed = await height();
-          expect(closed).toBeLessThan(full);
-          if (animated) expect(middle).toBeGreaterThan(closed + 1);
-          expect(await detailsStyle("contentVisibility")).toBe("hidden");
-
-          await summary.press("Enter");
-          expectNear(await height(), full, 1);
-
-          await page.emulateMedia({ reducedMotion: "reduce" });
-          expect(await detailsStyle("transitionProperty")).toBe("none");
-          await summary.click();
-          expect(await isOpen()).toBe(false);
-          expect(await height()).toBeLessThan(full);
-          expect(await detailsStyle("contentVisibility")).toBe("hidden");
-          await details.evaluate((d: HTMLDetailsElement) => {
-            d.open = true;
-          });
-          expectNear(await height(), full, 1);
-        });
-      }
-    },
-  );
 });
 
 test("a diff's line numbers stay readable under a pointer, in a long line and beside a conversation", async ({

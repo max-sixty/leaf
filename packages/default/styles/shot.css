@@ -124,13 +124,6 @@ lf-shot {
 .lf-shot-actions {
   grid-area: actions;
 }
-.lf-shotoptions .lf-shot-scale-options > :where(button) {
-  /* Selection changes the face, never the width of its words. At two classes' weight
-     the rule ties the font a thread gives the presses in it (controls.css), and wins
-     by standing after it. */
-  font: var(--lf-font-choice);
-  white-space: nowrap;
-}
 .lf-shot-toolbar > .lf-shotcap[data-lf-state="before"] {
   grid-area: before;
   justify-self: start;
@@ -158,13 +151,6 @@ lf-shot {
   max-inline-size: calc(100vw - 32px);
   padding: var(--lf-sp-2);
   font: var(--lf-font-compact);
-}
-.lf-shot-scale-options {
-  display: flex;
-  gap: var(--lf-sp-1);
-}
-.lf-shot-scale-options > button {
-  flex: 1;
 }
 .lf-shotchoice {
   display: flow-root;

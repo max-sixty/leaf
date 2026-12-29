@@ -893,7 +893,7 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
       says: { summary: "Use a 20px corner radius and a bold tone." },
     },
   ],
-  ["ab-callers", "answer", { row: "ab-feeder", answer: "Keep" }],
+  ["ab-callers", "mark", { row: "ab-feeder", answer: "Keep" }],
   [
     "ab-callers",
     "done",
@@ -908,7 +908,6 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
       request: "ab-launch",
       asked: "2026-06-01T09:00:00Z",
       prompt: "Fit the baffles",
-      repo: "~/aviary",
     },
   ],
   [

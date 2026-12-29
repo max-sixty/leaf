@@ -26,7 +26,7 @@
  * on its row, for the same keys. Pressing the answer a row has clears it, by its mark or
  * its number, as it does an option.
  *
- * State. `answer` holds each row's ruling by the row's id, so a revision that adds, drops
+ * State. `mark` holds each row's ruling by the row's id, so a revision that adds, drops
  * or reorders rows, or changes a recommendation, leaves the user's rulings alone. `done` carries
  * the answers as the user sent them, and holds until one differs from what it says. */
 import {
@@ -93,7 +93,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const answers = (widget.attrs?.answers ?? "").split(",").map((each) => each.trim());
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
-  const given = widget.state?.answer;
+  const given = widget.state?.mark;
   const units = given && "units" in given ? given.units : {};
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
@@ -150,6 +150,8 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
         ({ id, ruling }) =>
           ((sent as Readonly<Record<string, string>>)[id] ?? "") === ruling,
       ),
+    /** Whether the agent has that answer. */
+    delivered: Boolean(done && "delivered" in done && done.delivered),
     problems,
   };
 }
@@ -247,7 +249,7 @@ const Attend = Mount.makeStream(
 // ---------- The component ----------
 
 const live = ({ exhibit, state }: TableProps) =>
-  !exhibit && Boolean(state?.answer?.available);
+  !exhibit && Boolean(state?.mark?.available);
 
 const takeBack = () =>
   RecordAction.make({
@@ -262,7 +264,7 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
     ? [
         ...(read(props).sent ? [takeBack()] : []),
         RecordAction.make({
-          verb: "answer",
+          verb: "mark",
           detail: { row: row.id, answer },
           says: `${answer ?? "Cleared"}: ${row.name}`,
         }).pipe(Command.asNoop),
@@ -334,23 +336,21 @@ const Table = Html.component({
     Walked: ($, { binding }) => $.run(Walk.make({ binding }).pipe(Command.asNoop)),
     PressedDone: ($) => {
       const { answered, changed, left, tally, done } = read($.props);
-      if (!live($.props) || !answered.length) return $.model;
+      if (!live($.props) || !answered.length || done) return $.model;
       return $.run(
-        done
-          ? takeBack()
-          : RecordAction.make({
-              verb: "done",
-              detail: {
-                answered: Object.fromEntries(
-                  answered.map(({ id, ruling }) => [id, ruling]),
-                ),
-                changed: changed.map(({ id }) => id),
-                left: Object.fromEntries(
-                  left.map(({ id, recommended }) => [id, recommended || null]),
-                ),
-              },
-              says: tally,
-            }).pipe(Command.asNoop),
+        RecordAction.make({
+          verb: "done",
+          detail: {
+            answered: Object.fromEntries(
+              answered.map(({ id, ruling }) => [id, ruling]),
+            ),
+            changed: changed.map(({ id }) => id),
+            left: Object.fromEntries(
+              left.map(({ id, recommended }) => [id, recommended || null]),
+            ),
+          },
+          says: tally,
+        }).pipe(Command.asNoop),
       );
     },
   },
@@ -365,6 +365,7 @@ const Table = Html.component({
       left,
       changed,
       done,
+      delivered,
       tally,
       problems,
     } = read(h.props);
@@ -382,6 +383,7 @@ const Table = Html.component({
     // One answer on one row: a mark whose press covers its whole cell.
     const mark = (row: Row, answer: string) => {
       const recommended = row.recommended === answer;
+      const picked = row.ruling === answer;
       return h.td
         .key(`lf-table:${answer}`)
         .class("lf-table-answer")
@@ -391,15 +393,16 @@ const Table = Html.component({
           h.span
             .attrs(offerAttributes("span", "lf-table-mark"))
             .attr("role", "radio")
-            .attr("aria-checked", row.ruling === answer ? "true" : "false")
+            .attr("aria-checked", picked ? "true" : "false")
             .attr(
               "aria-label",
               `${answer}: ${row.name}${recommended ? ", recommended" : ""}`,
             )
+            .attr("title", picked && delivered ? "Delivered" : undefined)
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
-              row.ruling === answer ? symbolSvg(h, "check", "lf-table-check") : null,
+              picked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null,
               h.span
                 .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
                 .children(answer),
@@ -445,7 +448,7 @@ const Table = Html.component({
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
                 "aria-description": row.ruling
-                  ? `answered ${row.ruling}`
+                  ? `answered ${row.ruling}${delivered ? ", delivered" : ""}`
                   : row.recommended && `recommended ${row.recommended}`,
               }),
             }

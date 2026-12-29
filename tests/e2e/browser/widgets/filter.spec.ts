@@ -40,7 +40,9 @@ test("filter combines fields and search without closing rows", async ({
   const reply = page.getByText("Check the formatting before posting.");
   await expect(reply).toBeVisible();
 
-  await page.getByRole("button", { name: "Filter by Status" }).click();
+  const status = page.getByRole("button", { name: "Filter by Status" });
+  await status.click();
+  await expect(status).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("checkbox", { name: /Merged/ }).click();
   await expect(page.getByText("2 of 4")).toBeVisible();
   await expect(reply).toBeHidden();

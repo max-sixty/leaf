@@ -422,7 +422,7 @@ const ADMISSION_TEMPLATES = {
   "unknown-gate-target": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
-      `${formatQuoted(String(v["target"]))} is not a widget question on this page; pass a widget question id (\`widget:<id>\`) from \`leaf page state\``,
+      `${formatQuoted(String(v["target"]))} is not a question on this page; pass a question's id, such as \`widget:<id>\`, from \`leaf page state\``,
   },
 } satisfies Record<string, AdmissionTemplate>;
 

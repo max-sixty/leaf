@@ -29,6 +29,7 @@ import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.j
 import { actionClass } from "../lib/control-faces.js";
 import { elementRef, noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
+import { counted } from "../lib/words.js";
 import { handOn } from "../records/dialog-opening.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
@@ -142,7 +143,7 @@ export function aboutReport(get: AtomRead, errors: readonly RaisedError[]) {
       const cut = words.length > ERROR_LENGTH;
       return `Error at ${time(at)}: ${cut ? `${words.slice(0, ERROR_LENGTH)}…` : words}`;
     }),
-    more > 0 && `${more} earlier ${more === 1 ? "error" : "errors"} not listed`,
+    more > 0 && `${counted(more, "earlier error")} not listed`,
     past > 0 && `Too wide: ${past} px past the window`,
   ]
     .filter(Boolean)

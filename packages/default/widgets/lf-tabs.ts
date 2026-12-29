@@ -62,7 +62,8 @@ import {
 } from "/runtime/lib/controls.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
+import { standingSvg, type StandingMark } from "/runtime/lib/standing-mark.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { upFrom } from "/runtime/lib/shadow-tree.js";
@@ -193,8 +194,15 @@ export function rowFacts(
   const mine = questions || onUser > 0;
   const answer = total === 1 && !open ? words : "";
   const shown = side && !answer && face === undefined;
+  const standing: StandingMark | null = mine
+    ? "user"
+    : open
+      ? "agent"
+      : total
+        ? "done"
+        : null;
   const status = mine
-    ? "To answer"
+    ? "Waiting on me"
     : onAgent
       ? `Waiting on ${agent}`
       : open
@@ -204,7 +212,7 @@ export function rowFacts(
           : "";
   return {
     answer,
-    symbol: mine ? actionSymbol("question") : open ? "waiting" : total ? "check" : null,
+    standing,
     status,
     description: [
       side && group && `${group} group`,
@@ -490,12 +498,12 @@ const Tab = (
           .class("lf-tab-answer")
           .onMount(TitleWhereCut({}))
           .children(drawInline(h, row.answer)),
-      row.symbol &&
+      row.standing &&
         h.span
           .class("lf-tab-status")
           .attr("aria-hidden", "true")
           .attr("title", row.status)
-          .children(symbolSvg(h, row.symbol, "lf-tab-status-symbol")),
+          .children(standingSvg(h, row.standing)),
     );
 };
 
@@ -538,11 +546,11 @@ const Bar = (
               panel?.group &&
                 h.span.class("lf-tabbar-sep").attr("aria-hidden", "true").children("·"),
               h.span.class("lf-tabbar-label").children(panel?.label ?? ""),
-              row?.symbol === actionSymbol("question") &&
+              row?.standing === "user" &&
                 h.span
                   .class("lf-tab-status lf-tabbar-question")
                   .attr("aria-hidden", "true")
-                  .children(symbolSvg(h, row.symbol, "lf-tab-status-symbol")),
+                  .children(standingSvg(h, row.standing)),
               panel &&
                 h.span
                   .class("lf-tabbar-count")

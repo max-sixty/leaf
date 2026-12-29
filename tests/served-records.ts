@@ -5,16 +5,13 @@
  * `tests/gesture_cases.json` before and after each gesture instead.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, Path, Result } from "effect";
+import { Effect, Result } from "effect";
 import type { ServedReading, ServedState, ServedTail } from "../browser/types/contract";
 import { type PagePresence, presenceFingerprint } from "../server/agents/presence";
-import { workState } from "../server/records/activity";
-import { admitEvent, createMemoryPageView } from "../server/records/admission";
-import { type EventRecord, toEventRecord } from "../server/records/events";
 import type { RefusedError } from "../server/platform/refusals";
-import { pageReading, replaced } from "../server/records/projection";
+import { FOLD_NOW, foldPage } from "../server/records/fold-test-helpers";
+import { UNCLAIMED, leafPage, loadComposedRegistry } from "../server/records/test-helpers";
 import { joinReading } from "../server/serving/page-inputs";
-import { buildServedReading } from "../server/serving/served-page";
 import { makeTailStore } from "../server/serving/tail";
 import {
   type DataSourceEntry,
@@ -22,42 +19,12 @@ import {
   dataVersion,
   valueRevision,
 } from "../server/source/data";
-import { type SourceDocument, parseSourceDocument } from "../server/source/html";
-import {
-  LAYER_FILE,
-  composePageFromSnapshots,
-  readLayerPackages,
-} from "../server/source/layer";
-import { createSourceReading } from "../server/source/reading";
 import { type ComposedRegistry, stateDefinition } from "../server/source/registry";
-import type { LoadedRevision } from "../server/source/revisions";
-import { pluginRoot } from "../server/storage/files";
 import gestureCasesJson from "./gesture_cases.json";
 import stateDefinitionCasesJson from "./state_definition_cases.json";
 
-const NOW = "2026-09-19T12:00:00+00:00";
+const NOW = FOLD_NOW;
 const QUIET = "2026-09-19T11:30:00+00:00";
-
-const UNCLAIMED: PagePresence = {
-  handover: {},
-  listening: false,
-  unanswered_wake: null,
-  cursor: 0,
-  user_unacknowledged: 0,
-  agent: "Agent",
-  session_alive: null,
-  live_turn: null,
-  claim_session: null,
-  session_name: null,
-  turn: null,
-  turn_closed: null,
-  turn_opened: null,
-  session_began: null,
-  claimed_at: null,
-  turn_takes_input: false,
-  input_wakes: false,
-  session_cwd: null,
-};
 
 // A page the agent's live session holds while it works, and a moment past the
 // grace a start's line stays current for (`WORKING_GRACE`).
@@ -71,18 +38,6 @@ const HELD: PagePresence = {
   session_began: NOW,
   claimed_at: NOW,
 };
-
-const leafPage = (title: string, body: string): string => `<!doctype html>
-<html lang="en">
-<head>
-<title>${title}</title>
-
-</head>
-<body>
-<main class="layout-column">${body}</main>
-</body>
-</html>
-`;
 
 const reply = (
   parent: string,
@@ -127,138 +82,19 @@ const fold = (
   documents: string | Readonly<Record<number, string>>,
   commands: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
   options: FoldOptions = {},
-): Result.Result<
-  {
-    readonly reading: ServedReading;
-    readonly registry: ComposedRegistry;
-    readonly presence: PagePresence;
-    readonly eventCount: number;
-  },
-  RefusedError
-> => {
-  const entries: ReadonlyArray<readonly [number, string]> =
-    typeof documents === "string"
-      ? [[1, documents]]
-      : Object.entries(documents).map(([rev, html]) => [Number(rev), html]);
-  const parsed = new Map<number, SourceDocument>(
-    entries.map(([rev, html]) => [rev, parseSourceDocument(html)]),
-  );
-  const sortedRevs = [...parsed.keys()].sort((a, b) => a - b);
-
-  const registry: ComposedRegistry = {
-    ...(options.registry ?? defaultLayer),
-    $layer: { packages: [], identity: "0".repeat(16) },
-  };
-  const data: StoredData = options.data ?? { version: "0".repeat(16), sources: {} };
-  const presence: PagePresence = options.presence ?? UNCLAIMED;
-
-  const view = createMemoryPageView({
-    revisions: new Map(
-      sortedRevs.map((rev) => [rev, createSourceReading(parsed.get(rev)!, registry)]),
-    ),
-  });
-
-  const kinds = registry.$events.kinds;
-  const log: Array<EventRecord> = [];
-  const pending = sortedRevs.slice(1);
-
-  const activate = (through: number): void => {
-    while (pending.length > 0 && pending[0]! <= through) {
-      const revision = pending.shift()!;
-      const previous = sortedRevs.findLast((rev) => rev < revision)!;
-      log.push(
-        toEventRecord({
-          id: `r${revision}`,
-          seq: log.length + 1,
-          ts: NOW,
-          author: "page",
-          kind: "activation",
-          attention: false,
-          revision,
-          activation: `r${revision}-${"0".repeat(16)}`,
-          replaced: replaced(
-            pageReading(
-              createSourceReading(parsed.get(previous)!, registry),
-              log,
-              previous,
-            ),
-            createSourceReading(parsed.get(revision)!, registry),
-          ),
-        }),
-      );
-    }
-  };
-
-  for (let i = 0; i < commands.length; i++) {
-    const command = commands[i]!;
-    const kind = typeof command["kind"] === "string" ? command["kind"] : "";
-    const props = (kinds[kind]?.record?.["properties"] ?? {}) as Record<
-      string,
-      unknown
-    >;
-    activate(typeof command["revision"] === "number" ? command["revision"] : 1);
-    const stamped: Record<string, unknown> = {
-      id: `e${i + 1}`,
-      ts: NOW,
-      author: "user",
-      ...(Object.hasOwn(props, "revision") ? { revision: 1 } : {}),
-      ...command,
-    };
-    const admitted = admitEvent(view, log, stamped, { now: NOW });
-    if (Result.isFailure(admitted)) return Result.fail(admitted.failure);
-    log.push(admitted.success);
-  }
-
-  const activeRevision = sortedRevs[sortedRevs.length - 1]!;
-  activate(activeRevision);
-
-  const revisions = new Map<number, LoadedRevision>();
-  for (const [rev, html] of entries) {
-    revisions.set(rev, {
-      revision: rev,
-      name: `r${rev}-${"0".repeat(16)}`,
-      activatedAt: NOW,
-      htmlRelPath: `revisions/r${rev}.html`,
-      executable: "0".repeat(64),
-      artifact: {
-        html: new TextEncoder().encode(html),
-        resources: new Map(),
-        packages: [],
-        hasLayerPackages: true,
-        manifestBytes: new Uint8Array(),
-        digest: `sha256:${"0".repeat(16)}`,
+) =>
+  Result.mapError(
+    foldPage(documents, commands, {
+      registry: {
+        ...(options.registry ?? defaultLayer),
+        $layer: { packages: [], identity: "0".repeat(16) },
       },
-      reading: createSourceReading(parsed.get(rev)!, registry),
-    });
-  }
-
-  const work = workState(
-    "page",
-    log,
-    revisions.get(activeRevision)!.reading,
-    activeRevision,
-    presence,
-    NOW,
-  );
-  return Result.succeed({
-    reading: buildServedReading({
-      now: NOW,
-      taken: log.length + 1,
-      activeRevision,
-      events: log,
-      allRevisions: new Set(sortedRevs),
-      revisions,
-      work,
-      data,
-      files: {},
-      presence,
       viewRevision: options.viewRevision,
+      presence: options.presence,
+      data: options.data,
     }),
-    registry,
-    presence,
-    eventCount: log.length,
-  });
-};
+    ({ error }) => error,
+  );
 
 const PAGE = leafPage(
   "Served records",
@@ -431,16 +267,7 @@ const stateDefinitionCases = () =>
   }));
 
 const build = Effect.gen(function* () {
-  const pathService = yield* Path.Path;
-  const root = yield* pluginRoot();
-  const packages = yield* readLayerPackages({ packages: [] }, root);
-  const { registry: defaultLayer } = yield* composePageFromSnapshots({
-    packages,
-    packageNames: [],
-    pageRegistryPath: "page/registry.json",
-    pageWidgets: [],
-    layerPath: pathService.join(root, LAYER_FILE),
-  });
+  const defaultLayer = yield* Effect.promise(() => loadComposedRegistry([]));
   const tailStore = makeTailStore();
 
   const servedReading = (

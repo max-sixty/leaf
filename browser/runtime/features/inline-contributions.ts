@@ -40,6 +40,8 @@ import { agentAtom } from "../state/semantic-state.js";
 import {
   AskedControlFocus,
   contributedControl,
+  controlDomId,
+  controlId,
   landAsked,
   pressContributionControl,
 } from "./contribution-controls.js";
@@ -108,13 +110,6 @@ const seated = Atom.family((key: string) =>
   ),
 );
 const Seated = UiAtom.family(seated, { name: "InlineContributions.seat" });
-
-// The id a control's element wears, which a disclosure among its entries names in
-// `aria-controls`.
-const controlDomId = (seat: string, record: { owner: string; key: string }) =>
-  `lf-inline-control-${encodeURIComponent(JSON.stringify([seat, record.owner, record.key]))}`;
-const controlId = (record: { owner: string; key: string }) =>
-  JSON.stringify([record.owner, record.key]);
 
 const ControlRef = Html.ref("InlineContributions.control", "button");
 // What the page calls its agent, which a receipt's words take.
@@ -205,9 +200,9 @@ export const InlineContributions = Html.component({
             receipt: record.workflowReceipt ?? null,
             agent: h.reads.agent,
             id,
-            attrs: { id: controlDomId(key, record) },
+            attrs: { id: controlDomId("inline", key, record) },
             related: (entry) =>
-              shown.has(controlId(entry)) ? controlDomId(key, entry) : null,
+              shown.has(controlId(entry)) ? controlDomId("inline", key, entry) : null,
             ref: ControlRef.at(id),
             pressed: Message.Pressed({ id }),
           });

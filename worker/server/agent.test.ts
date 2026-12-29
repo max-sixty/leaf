@@ -39,7 +39,6 @@ import { StateHome } from "../../server/storage/state-home";
 import {
   CROWDED,
   FAILURE_ANSWERS,
-  HOSTED_MODEL,
   HOSTED_TURN_RECORDS,
   THREAD_CONFIG,
   WebsiteCodexHarness,
@@ -49,6 +48,7 @@ import {
   websiteHarness,
   writeFailureAnswer,
 } from "./agent";
+import { HOSTED_MODEL } from "./constants";
 import { startWebsiteServer } from "./http";
 import { AGENT_PATHS } from "./protocol";
 import {

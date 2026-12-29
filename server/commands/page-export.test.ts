@@ -7,7 +7,7 @@ import { FileLock } from "../platform/file-lock";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { makeServingTestLayer } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
-import { appendRawRecord } from "../records/test-helpers";
+import { appendRawRecord, leafPage } from "../records/test-helpers";
 import { startPageServer } from "../serving/page-server";
 import { SERVICE } from "../serving/service-record";
 import { DRAFTS_RECORD } from "../serving/drafts";
@@ -27,10 +27,6 @@ import {
   runMainCliWithStdin,
   runMainProcess,
 } from "./cli-test-helpers";
-
-const leafPage = (title: string, body: string) =>
-  `<!doctype html><html lang="en"><head><title>${title}</title></head>` +
-  `<body><main class="layout-column">${body}</main></body></html>`;
 
 const workspace = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;

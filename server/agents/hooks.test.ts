@@ -51,7 +51,7 @@ import {
 } from "./schemas";
 import { ServerControl } from "./server-control";
 import { isSessionLive, isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
-import { claimPage, makeAgentTestLayer } from "./test-helpers";
+import { claimPage, hookContext, makeAgentTestLayer } from "./test-helpers";
 import {
   checkServerState,
   laterTurnWakes,
@@ -329,10 +329,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
 
           assert.strictEqual(emitted.length, 1);
-          const envelope = JSON.parse(emitted[0]!) as {
-            hookSpecificOutput: { additionalContext: string };
-          };
-          const ctx = envelope.hookSpecificOutput.additionalContext;
+          const ctx = hookContext(emitted[0]!);
           const parsedInline = inlineDelivery(ctx);
           assert.isDefined(parsedInline);
           assert.include(ctx, "Review hook delivery");
@@ -486,11 +483,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             },
           );
           assert.strictEqual(codexOut.length, 1);
-          const codexCtxText = (
-            JSON.parse(codexOut[0]!) as {
-              hookSpecificOutput: { additionalContext: string };
-            }
-          ).hookSpecificOutput.additionalContext;
+          const codexCtxText = hookContext(codexOut[0]!);
           assert.isDefined(pointedDeliveryId(codexCtxText));
           assert.include(codexCtxText, "leaf delivery read");
           assert.isDefined(userEv.id);

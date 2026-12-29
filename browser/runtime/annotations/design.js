@@ -22,7 +22,7 @@ import { tagsDeclaring } from "../state/registry.js";
 import { designName } from "../base/design-readings.js";
 import { reportedKeys } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
-import { KeyScope } from "../dom/keyboard/key-reading.js";
+import { KeyScope, runsIf } from "../dom/keyboard/key-reading.js";
 import {
   Atom,
   AtomRegistry,
@@ -37,7 +37,9 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { Notifications } from "../transport/notifications.js";
-import { contents } from "../lib/effect-helpers.js";
+import { contents, objectSchema } from "../lib/effect-helpers.js";
+import { overlaps, shifted } from "../lib/rect.js";
+
 import { inChrome } from "../base/ui-marks.js";
 import { builtIn } from "../lib/shadow-tree.js";
 import { objectIds } from "../base/ids.js";
@@ -69,7 +71,7 @@ const designScopes = Atom.make((get)                      => {
         description: "Comment on how the page looks",
         keys: ["l"],
         touch: { words: "Design mode", group: "annotate" },
-        does: on ? "unavailable" : "runs",
+        does: runsIf(!on),
       },
     ],
   };
@@ -284,23 +286,16 @@ function placeTags(
     );
     return [{ tag, rect, room, width: tag.offsetWidth }];
   });
-  const said                                                 = [];
+  const said        = [];
   for (const { tag, rect, room, width } of standing) {
     const inward = rect.top - 1 - tagH < room;
     const left = rect.left - 1;
     const step = inward ? tagH : -tagH;
-    let top = inward ? rect.top - 1 : rect.top - 1 - tagH;
+    const top = inward ? rect.top - 1 : rect.top - 1 - tagH;
     let shift = 0;
-    while (
-      said.some(
-        (t) =>
-          left < t.left + t.width &&
-          t.left < left + width &&
-          top < t.top + tagH &&
-          t.top < top + tagH,
-      )
-    ) {
-      top += step;
+    let box      = { left, top, right: left + width, bottom: top + tagH };
+    while (said.some((other) => overlaps(box, other))) {
+      box = shifted(box, 0, step);
       shift += step;
     }
     Object.assign(tag.style, {
@@ -309,7 +304,7 @@ function placeTags(
       bottom: inward ? "auto" : "",
       borderWidth: inward ? "0" : "",
     });
-    said.push({ left, top, width });
+    said.push(box);
   }
 }
 
@@ -422,9 +417,7 @@ function labelItem({ rect, shown, levels, surface }              , height       
   return { node: LABEL, target: cut.holder, held: true, rect: at, plane };
 }
 
-const AimPlaced = Schema.declare(
-  (u         )                    => typeof u === "object" && u !== null,
-);
+const AimPlaced = objectSchema              ();
 // The label's placement in `root`, the layer the view draws it in, for as long as the
 // layer stands.
 const PlaceAimLabel = Mount.make(

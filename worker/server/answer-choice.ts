@@ -25,6 +25,7 @@ import {
   parseSourceDocument,
 } from "../../server/source/html";
 import { atomicReplaceFiles, resolvePageDir } from "../../server/storage/files";
+import { SITE_ORIGIN } from "./constants";
 
 /**
  * The most characters both arguments take together. A playground keeps five lines after
@@ -49,7 +50,7 @@ const written = (
 ): string => {
   const words =
     `${escapeHtml(said, false)} ` +
-    '<a href="https://leaf.page/#install">Get Leaf for your own agent</a>.';
+    `<a href="${SITE_ORIGIN}/#install">Get Leaf for your own agent</a>.`;
   const answers = `data-control="${control}" data-press="${press.id}"`;
   if (!after) return `<p class="demo-choice" ${answers}>${words}</p>`;
   const name = `answer-${press.id}`;

@@ -2,11 +2,14 @@
  * One `page check` in a launched browser: the page's code alone, or the full render
  * check, with the screens it saves.
  */
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, type FileSystem, type Path } from "effect";
 import type * as Playwright from "playwright-core";
-import { readPageListing } from "../agents/presence";
-import { FileLock } from "../platform/file-lock";
-import { SERVER_LOCK } from "../platform/leases";
+import {
+  type PageListingCandidate,
+  readNeighborCandidates,
+  verifyLiveCandidate,
+} from "../agents/presence";
+import type { FileLock } from "../platform/file-lock";
 import { errorMessage } from "../platform/refusals";
 import { pageOrigin } from "../serving/service-record";
 import { StateHome } from "../storage/state-home";
@@ -173,31 +176,12 @@ export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
     never,
     FileSystem.FileSystem | Path.Path | FileLock | StateHome
   > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const fileLock = yield* FileLock;
-    const home = yield* StateHome;
-
-    const names = yield* fs
-      .readDirectory(home.pageListingsDir)
-      .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-
+    const candidates = yield* readNeighborCandidates.pipe(
+      Effect.orElseSucceed((): ReadonlyArray<PageListingCandidate> => []),
+    );
     const origins = new Set<string>();
-    for (const name of names) {
-      if (!name.endsWith(".json")) continue;
-      const candidate = yield* readPageListing(
-        pathService.join(home.pageListingsDir, name),
-      );
-      if (candidate === undefined) continue;
-      const lockPath = pathService.join(candidate.page, SERVER_LOCK);
-      const held = yield* fileLock
-        .probeHeld(lockPath)
-        .pipe(Effect.orElseSucceed(() => false));
-      if (!held) continue;
-      const holder = yield* fs
-        .readFileString(lockPath)
-        .pipe(Effect.orElseSucceed(() => undefined));
-      if (holder !== candidate.serverId) continue;
+    for (const candidate of candidates) {
+      if ((yield* verifyLiveCandidate(candidate, false)) === undefined) continue;
       const parsed = URL.parse(candidate.listing.url);
       if (parsed === null || !parsed.hostname || !parsed.port) continue;
       const port = Number.parseInt(parsed.port, 10);

@@ -1,12 +1,12 @@
 /** Asset publication keeps authored consumers on the selected immutable bytes. */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileLock } from "../../../server/platform/file-lock.ts";
+import { runGit, useTempDirs } from "../test-helpers.ts";
 import {
   ASSETS_LOCK,
   cloneAssets,
@@ -15,17 +15,10 @@ import {
   rawPrefix,
   stageAssets,
 } from "./leaf-assets.ts";
-import { runChecked } from "./process.ts";
 
 const TestLayer = Layer.merge(BunServices.layer, FileLock.layer);
 const encoder = new TextEncoder();
-const tempDirs: Array<string> = [];
-
-const makeTempDir = (): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-assets-test-"));
-  tempDirs.push(dir);
-  return dir;
-};
+const makeTempDir = useTempDirs("leaf-assets-test-");
 
 /** Have git read `remote` for `repository` on GitHub, under any other `settings`. */
 const setGitRedirect = (
@@ -46,13 +39,10 @@ const setGitRedirect = (
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
 });
 
 const git = (args: ReadonlyArray<string>, cwd: string) =>
-  runChecked("git", args, { cwd }).pipe(Effect.map((s) => s.trim()));
+  Effect.sync(() => runGit(cwd, args));
 
 const setPublisherIdentity = (clone: string) =>
   Effect.gen(function* () {

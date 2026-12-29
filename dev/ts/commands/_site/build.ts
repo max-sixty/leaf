@@ -33,17 +33,19 @@ import {
   recordName,
 } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
+import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { initialState, writeLiveShell } from "../../../../worker/server/live-shell.ts";
 import {
   pageRoutes,
   publishedPage,
   readSiteManifest,
-  releasedPath,
-  SITE_MANIFEST,
-  SITE_ORIGIN,
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
-import type { SiteManifest, SitePage } from "../../../../worker/server/protocol.ts";
+import {
+  releasedPath,
+  type SiteManifest,
+  type SitePage,
+} from "../../../../worker/server/protocol.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import {
   catalogPreview,
@@ -58,7 +60,6 @@ import { pinnedAssets } from "../../lib/leaf-assets.ts";
 import {
   authoredSources,
   DEVELOPER_GALLERIES,
-  fileStem,
   isDir,
   isFile,
   type LeafRunner,
@@ -68,6 +69,7 @@ import {
   walkFiles,
   WORKED_EXAMPLES,
 } from "../../lib/page-fixtures.ts";
+import { fileStem, toPosix } from "../../lib/paths.ts";
 import { runChecked } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
@@ -92,8 +94,6 @@ const SESSION_ROUTE_DIRS = [
   RENDER_PROBES_DIR,
 ] as const;
 const MUTABLE_PAGE_NAMES = new Set(["index.html", DATA_DIR, ...PAGE_STATE_FILES]);
-
-const toPosix = (p: string): string => p.split(path.sep).join("/");
 
 const safeDecode = (value: string): string => {
   try {
@@ -274,7 +274,7 @@ export const checkLinks = Effect.fn("site.build.checkLinks")(function* (out: str
 
   const resolves = (rawUrl: string): boolean => {
     let urlPath = safeDecode(rawUrl.split("#", 1)[0]!.split("?", 1)[0]!);
-    const mapped = releasedPath(manifest.pages, urlPath);
+    const mapped = releasedPath(manifest.pages, urlPath)?.pathname ?? null;
     if (mapped !== null) {
       const matched = publishedPage(routes, mapped);
       if (matched === null) return false;

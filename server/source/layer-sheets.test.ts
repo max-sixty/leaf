@@ -6,9 +6,10 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
-import { relPkg, writeFiles } from "../commands/cli-test-helpers";
+import { relPkg } from "../commands/cli-test-helpers";
 import { cmdPackageInstall } from "../pages/packages";
 import { FileLock } from "../platform/file-lock";
+import { writeFiles } from "../platform/fs-test-helpers";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {

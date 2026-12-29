@@ -9,7 +9,7 @@ import type { RefusedError } from "../platform/refusals";
 import { readEvents, readPageLog } from "../records/events";
 import { TaskReading, answerRef } from "../records/tasks";
 import { buildThreads, loggedFragment } from "../records/threads";
-import { appendEvent } from "../records/test-helpers";
+import { TEST_PAGE, TEST_PAGE_GROUP, appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { latestRevision } from "../source/revisions";
 import { queuedAgentLines } from "./agent-queue";
@@ -21,8 +21,6 @@ import { Sessions } from "./sessions";
 import { Thread, type ThreadService } from "./thread";
 import {
   type AgentsEnvCtx,
-  DEFAULT_PAGE_HTML,
-  PLAN_GROUP,
   act,
   claimForSession,
   cli,
@@ -784,7 +782,7 @@ const testTaskRefsAndAtomicResolve = Effect.fnUntraced(function* ({
 
   // 1. Task ref names `task status` while pick is owed, stops naming it after newer pick.
   const pickPage = yield* initTestPage(dir, "pick-ref", {
-    html: DEFAULT_PAGE_HTML.replace(PLAN_GROUP, '<lf-options id="plan-choice">'),
+    html: TEST_PAGE.replace(TEST_PAGE_GROUP, '<lf-options id="plan-choice">'),
   });
   const firstPick = yield* act(pickPage, "plan-choice", "choose", {
     value: ["flag-first"],
@@ -804,10 +802,7 @@ const testTaskRefsAndAtomicResolve = Effect.fnUntraced(function* ({
 
   // 2. Markup question cannot be discharged by reply or reply failure.
   const multiPage = yield* initTestPage(dir, "multi", {
-    html: DEFAULT_PAGE_HTML.replace(
-      PLAN_GROUP,
-      '<lf-options id="plan-choice" multiple>',
-    ),
+    html: TEST_PAGE.replace(TEST_PAGE_GROUP, '<lf-options id="plan-choice" multiple>'),
   });
   const action = yield* act(multiPage, "plan-choice", "choose", { value: [] });
   const actRef = yield* refFor(multiPage, action.id);

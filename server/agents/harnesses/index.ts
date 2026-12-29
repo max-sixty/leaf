@@ -365,7 +365,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         session: SessionLifecycle | null,
         sessionId: string,
       ): Effect.fn.Return<boolean> {
-        if (session !== null && session.endedAt !== null) {
+        if (session !== null && !isSessionLive(session)) {
           return false;
         }
         switch (sessionOwner.kind) {

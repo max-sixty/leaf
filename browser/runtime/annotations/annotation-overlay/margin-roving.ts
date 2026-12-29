@@ -39,7 +39,7 @@ import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
 import { keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
-import type { KeyScope } from "../../dom/keyboard/key-reading.js";
+import { runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import {
   Atom,
   Command,
@@ -421,7 +421,7 @@ export function createMarginRoving({
             keys: ["ArrowLeft", "ArrowRight"],
             title: "move through margin entries",
             repeat: true,
-            does: steps ? "runs" : "unavailable",
+            does: runsIf(steps),
           },
         ],
       },

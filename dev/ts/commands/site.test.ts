@@ -29,7 +29,7 @@ import {
   WebsiteCodexHarness,
 } from "../../../worker/server/agent.ts";
 import { startWebsiteServer } from "../../../worker/server/http.ts";
-import { SITE_MANIFEST } from "../../../worker/server/manifest.ts";
+import { SITE_MANIFEST } from "../../../worker/server/constants.ts";
 import { userError } from "../lib/cli.ts";
 import { pinnedAssets } from "../lib/leaf-assets.ts";
 import { answered } from "../lib/page-client.ts";

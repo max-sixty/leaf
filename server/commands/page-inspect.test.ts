@@ -7,6 +7,7 @@ import { TestConsole } from "effect/testing";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
+import { leafPage } from "../records/test-helpers";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { inspectPage } from "../source/inspect";
 import { RevisionCache } from "../source/revisions";
@@ -18,9 +19,6 @@ import { pageInspectCommand } from "./page-inspect";
 type PageInspectionReport = Effect.Success<ReturnType<typeof inspectPage>>;
 
 const textEncoder = new TextEncoder();
-
-const leafPage = (title: string, body: string, head = ""): string =>
-  `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${title}</title>\n${head}\n</head>\n<body>\n<main class="layout-column">\n${body}\n</main>\n</body>\n</html>\n`;
 
 const initPageDir = Effect.fn("test.initPageDir")(function* (
   packages: ReadonlyArray<string> = ["reading"],

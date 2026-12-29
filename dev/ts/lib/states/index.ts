@@ -34,10 +34,10 @@ import { userError } from "../cli.ts";
 import {
   authoredSources,
   DEVELOPER_GALLERIES,
-  fileStem,
   namedSource,
   WORKED_EXAMPLES,
 } from "../page-fixtures.ts";
+import { fileStem } from "../paths.ts";
 import { REPO_ROOT } from "../repo.ts";
 import type { State, StateDriver } from "../visits.ts";
 import * as cards from "./cards.ts";

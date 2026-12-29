@@ -30,6 +30,7 @@ import { acceptEvent } from "../serving/event-endpoint";
 import { PageServices } from "../serving/service-record";
 import type { RevisionCache } from "../source/revisions";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
+import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment } from "../records/test-helpers";
 import { Claims } from "./claims";
 import {
@@ -42,7 +43,6 @@ import {
   makeAgentTestLayer,
   makeSpyFileLock,
   withAgentEnv,
-  writeJsonFile,
 } from "./test-helpers";
 import { Delivery, reminded, selectPickups } from "./delivery";
 import {

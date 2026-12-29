@@ -7,8 +7,8 @@ import {
   mountSeat,
   said,
   servedThreadAbout,
-  turns,
 } from "./seated-threads.mjs";
+import { turns } from "./timing.mjs";
 
 import { readAtom } from "/runtime/base/state-atom.js";
 import { endUnless } from "/runtime/dom/user-intent.js";

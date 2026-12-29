@@ -27,8 +27,8 @@ import {
   canonicalPath,
 } from "../storage/files";
 import { authoredFiles, authoredRoots } from "./activation";
+import { admitInteractionBatch } from "./interaction-batch";
 import {
-  admitInteractionBatch,
   appendObservations,
   clientInteractionRecords,
   expireObservations,

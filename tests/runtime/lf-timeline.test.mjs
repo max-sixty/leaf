@@ -7,6 +7,7 @@ import test, { afterEach } from "node:test";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
+import { settled as drawn } from "./timing.mjs";
 import { warmWidgetModules } from "/runtime/records/widget-loader.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readTimeline } from "../../packages/timeline/widgets/lf-timeline.js";
@@ -89,9 +90,6 @@ const timeline = (markup, start, attributes = "") => {
     eventElement: (id) => host.querySelector(`[data-lf-event="${id}"]`),
   };
 };
-
-// A press draws in Effect UI's flush, a microtask after it.
-const drawn = () => new Promise((resolve) => setTimeout(resolve));
 
 const ids = (drawing, step) =>
   step.events.map((index) => drawing.reading.events[index].id);

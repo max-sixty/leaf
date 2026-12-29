@@ -38,7 +38,7 @@ import {
   voiced,
   writeRefusal,
 } from "./admission";
-import { composeDefaultLayer } from "./contract-test-helpers";
+import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { type EventRecord, toEventRecord } from "./events";
 import { type RefusedError, toStructuredFinding } from "../platform/refusals";
 import { personWords } from "./findings";

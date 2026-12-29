@@ -43,8 +43,10 @@ import type { ChildProcessSpawner } from "effect/process";
 import { ExitStatusError } from "../../../server/platform/refusals.ts";
 import { readEnv } from "../../../server/platform/util.ts";
 import { expandHome } from "../../../server/storage/files.ts";
+import { authoredFlag, optionalBaseFlag } from "../lib/arms.ts";
 import { userError } from "../lib/cli.ts";
-import { isFile, namedSource, safeRealPath } from "../lib/page-fixtures.ts";
+import { isFile, namedSource } from "../lib/page-fixtures.ts";
+import { resolvePath } from "../lib/paths.ts";
 import { runInherited } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { DEFAULT_DEVTOOLS_PORT } from "./_preview/devtools.ts";
@@ -74,7 +76,7 @@ const resolveCheckout = (
 > =>
   Effect.gen(function* () {
     const pathService = yield* Path.Path;
-    const runtime = safeRealPath(expandHome(rawRuntime, pathService));
+    const runtime = resolvePath(expandHome(rawRuntime, pathService));
     const launcher = path.join(runtime, "bin", "leaf");
     if (!isFile(launcher)) {
       return yield* userError(`${runtime} has no bin/leaf launcher`);
@@ -93,7 +95,7 @@ const resolveSource = (
   Effect.gen(function* () {
     if (source !== undefined) {
       const pathService = yield* Path.Path;
-      const selected = safeRealPath(expandHome(source, pathService));
+      const selected = resolvePath(expandHome(source, pathService));
       if (!isFile(selected)) {
         return yield* userError(`no authored source at ${selected}`);
       }
@@ -189,12 +191,7 @@ const previewCommand = Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Write an offline HTML file instead of serving the page."),
     ),
-    authored: Flag.Boolean("authored").pipe(
-      Flag.withDefault(false),
-      Flag.withDescription(
-        "With --base, build the base's page from its own authored source.",
-      ),
-    ),
+    authored: authoredFlag,
     devtools: Flag.Boolean("devtools").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
@@ -208,14 +205,7 @@ const previewCommand = Command.make(
         "Port for Effect UI DevTools (implies --devtools; default 4774).",
       ),
     ),
-    base: Flag.String("base").pipe(
-      Flag.withOptionalValue(""),
-      Flag.optional,
-      Flag.withMetavar("[REF]"),
-      Flag.withDescription(
-        "Also run the merge base with origin/main, or REF. Without REF, put it after any arguments.",
-      ),
-    ),
+    base: optionalBaseFlag,
   },
   Effect.fn(function* ({
     example,
@@ -264,7 +254,7 @@ const previewCommand = Command.make(
       if (
         exportFlag ||
         slotVal !== undefined ||
-        safeRealPath(expandHome(runtime, pathService)) !== safeRealPath(REPO_ROOT)
+        resolvePath(expandHome(runtime, pathService)) !== resolvePath(REPO_ROOT)
       ) {
         return yield* userError(
           "--base serves two previews; omit --export, --slot and --runtime",
@@ -287,7 +277,7 @@ const previewCommand = Command.make(
 
     const pageDir = yield* previewDirectory(chosen, slotVal, user);
 
-    if (resolvedRuntime === safeRealPath(REPO_ROOT)) {
+    if (resolvedRuntime === resolvePath(REPO_ROOT)) {
       yield* runPreview(chosen, pageDir, launcher, resolvedRuntime, user, {
         devtoolsPort: selectedDevtoolsPort,
       }).pipe(Effect.provide(PreviewLiveLayer));

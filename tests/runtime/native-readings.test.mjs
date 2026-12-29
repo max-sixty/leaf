@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { byUser } from "./user-event.mjs";
+import { settled } from "./timing.mjs";
 import { Atom, Layer } from "/vendor/effect-ui.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { hearLayers, nativeLayers } from "/runtime/dom/layer-stack.js";
@@ -30,7 +31,6 @@ import { provideDocumentLayer } from "/runtime/base/document-context.js";
 provideDocumentLayer(document, Layer.merge(currentLocationLayer, fieldCaretsLayer));
 
 const { registry } = documentRuntime;
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 // The registry's nodes.
 const readings = () => registry.getNodes().size;
 

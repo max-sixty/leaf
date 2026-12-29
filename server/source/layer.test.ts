@@ -2,7 +2,6 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { type SourceFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
 import { type SourceDocument, parseSourceDocument } from "./html";
@@ -29,6 +28,7 @@ import {
   type RegistryObject,
   declarationAdvice,
 } from "./registry";
+import { stripRegistryOrigin } from "./registry-test-helpers";
 
 const writeJson = (fs: FileSystem.FileSystem, filePath: string, value: unknown) =>
   fs.writeFileString(filePath, JSON.stringify(value));
@@ -46,22 +46,6 @@ const makeMinimalPage = Effect.fnUntraced(function* (
     packages,
   });
 });
-
-const stripRegistryOrigin = (finding: SourceFinding): Record<string, unknown> => {
-  const values = finding.values as Record<string, unknown> | undefined;
-  const rest: Record<string, unknown> = {};
-  if (values !== undefined) {
-    for (const [k, v] of Object.entries(values)) {
-      if (k !== "registry") rest[k] = v;
-    }
-  }
-  return {
-    code: finding.code,
-    severity: finding.severity,
-    ...(finding.at !== undefined ? { at: finding.at } : {}),
-    ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
-  };
-};
 
 describe("source/layer (package snapshots, layer.json, instructions, and page reference)", () => {
   it.live(

@@ -27,18 +27,19 @@ import { ChildProcessSpawner } from "effect/process";
 import { describe, expect, it, vi } from "vitest";
 import { Claims } from "../agents/claims";
 import { Hooks } from "../agents/hooks";
+import { hookContext } from "../agents/test-helpers";
 import {
   relPkg,
   runMainCli,
   runMainProcess,
   runMainCliWithStdin,
-  writeFiles,
 } from "../commands/cli-test-helpers";
 import { cmdPageState } from "../commands/page-state";
 import { serverCommand } from "../commands/server";
 import { LiveLayer } from "../live-layer";
 import { AdviceCollector } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
+import { writeFiles } from "../platform/fs-test-helpers";
 import * as fsOps from "../platform/fs-ops";
 import { Leases } from "../platform/leases";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
@@ -958,9 +959,7 @@ describe("server/pages/hosting", () => {
             { env: hookEnv(sid) },
           );
           expect(prompted.exitCode, `${testCase.id}: ${prompted.stderr}`).toBe(0);
-          const ctx = String(
-            JSON.parse(prompted.stdout).hookSpecificOutput?.additionalContext ?? "",
-          );
+          const ctx = hookContext(prompted.stdout);
           expect(ctx).toContain(`Healthy note for ${testCase.id}`);
           if (testCase.readable) {
             const state = yield* cmdPageState(p);

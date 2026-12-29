@@ -23,9 +23,8 @@ tells you. The rest is in the code under `leaf --root`:
   words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
-`browser/runtime/kernel-registry.json` lists. Any other, including a bundled package's
-widget module or vendored bundle, can change or go in any Leaf update, and
-`leaf package check` doesn't report an import of one.
+`browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
+widget module, can change or go in any Leaf update, and no check reports the import.
 
 ## Interface goals
 
@@ -162,7 +161,7 @@ and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs on
 `data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
 a `name`.
 
-For words that time changes, such as "12m ago", read `Clock` under `reads`.
+For other words that time changes, read `Clock` under `reads`.
 
 ### Verbs, `state`, questions, and bound data
 
@@ -180,7 +179,7 @@ An answer must carry all it rests on, such as a slider's value: you never hear o
 presses. To clear one, record `{ value: null }`, also before a pick after Done.
 
 **What a press says.** Give `RecordAction` a `says`, such as `"asked the school about
-lunch"`, by which Undo names it. For an answer, give its words, such as the picked
+lunch"`, by which Undo names it. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
@@ -270,9 +269,8 @@ comes from the input's reading, or is `null` for data the page didn't bind. Then
   its own, with a key such as `room-3/count`. A comment on a few words of a row loses
   its place once new data rewrites those words, while one on a whole part keeps it.
 - Put the marks before your own `aria-description`, which their `label` would replace.
-- Give a row that isn't a control `tabindex: "-1"`. `c` comments on what has focus, so
-  after a press on a row that can't take it, `c` comments on whatever holds the row, or
-  on the whole page.
+- Give a row that isn't a control `tabindex: "-1"`. Otherwise `c`, after a press on the
+  row, comments on whatever holds it, or on the whole page.
 
 An input's reading is `{ value, origin }`, where `value` is `null` until there is data.
 Have the view say so, since Leaf shows the user only why a source fails. Declare its
@@ -364,10 +362,9 @@ scope on the field.
 `keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
 `keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
-Those keys work once the user has focused or clicked in that part, until they do so
-elsewhere. Where the widget is the page's one tool, use `at: "host"` and write
-`<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
-on the widget's own words.
+Those keys work while the user's last focus or click was in that part. Where the widget
+is the page's one tool, use `at: "host"` and write `<lf-name autofocus tabindex="-1">`,
+so that they work as the page opens and after a press on the widget's own words.
 
 In a widget that asks, mark each answer's row `answer: true`. Its digit, 1 to 9,
 works anywhere in the question. Draw it with `keys.badge`. Class a recommended
@@ -394,7 +391,7 @@ the current one, with `step` raised at each landing.
   `28rem` where that is unset, so give it none in your CSS. To keep a heading outside the
   part that scrolls, put `data-lf-bound-box` on that part.
 - **Width**: set `container-type: inline-size` on the widget, so that its `@container`
-  rules ask about its own box, which may be a narrow column of a wide window.
+  rules measure its own box rather than the window.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
   isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
   down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
@@ -435,10 +432,10 @@ the current one, with `step` raised at each landing.
   }
   ```
 
-  The header's `z-index` keeps it above the body, whose `isolation` holds the author's
-  own `z-index` below it. `--lf-head-inset` stops the page from creeping at each Tab
-  within the header. To clip a box that holds a sticky header, use `overflow: clip`,
-  since `hidden` stops the header from sticking.
+  The body's `isolation` holds the author's own `z-index` below the header.
+  `--lf-head-inset` stops the page from creeping at each Tab within the header. To clip
+  a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
+  header from sticking.
 
   Where a box sticks at the foot, set two properties on the content above it:
   `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
@@ -490,7 +487,7 @@ copy from.
 Four things keep Leaf's own colours until a theme sets them, so look at each in both of
 the schemes that `leaf page check --render` draws:
 
-- **Words the user commented on** are violet. Their colours are the mark tokens in
+- **Words the user commented on** are violet, from the mark tokens in
   `browser/styles/tokens.css`, which a Leaf update may rename.
 - **A picked option** takes `--lf-ok` for its mark and `--lf-ok-wash` for its ground.
   Raise the wash where the pick is hard to see.
@@ -499,8 +496,7 @@ the schemes that `leaf page check --render` draws:
 - **Code** takes `--lf-pre-bg` and the public tokens that name `code` or `syn`.
   `--lf-code-scheme: dark` keeps it dark on a light page.
 
-Otherwise use only tokens that `$public-styling` lists. Others change without notice,
-and no check names them.
+Otherwise use only tokens that `$public-styling` lists, since no check names the others.
 
 A package's rule reaches everything on the page that its selector matches. So put a
 theme's rules for bare elements, such as `h2`, `button` or `table`, in the scope that
@@ -514,6 +510,9 @@ name the widget's tag and its own parts, or it restyles what the author wrote th
 - `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
   the first and last blocks in it. The author's first block keeps its top margin where a
   part of yours stands above it, so drop that one yourself.
+- Give a box its `anchor-name` in a rule that always matches. To place a comment by a
+  box, Leaf sets the box's names in its `style`, so one that comes later, as under
+  `:hover`, is lost. Let `anchor-scope` come and go instead.
 - Leaf draws focus rings. To put one round a frame instead of the field in it, set
   `data-lf-focus-face=""` on the frame, or `"over"` where its content would cover the
   ring, and `data-lf-focus-face="control"` on the field.

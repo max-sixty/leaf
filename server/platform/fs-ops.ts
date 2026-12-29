@@ -274,6 +274,13 @@ export const writeFdLine = (
 ): Effect.Effect<void, BrokenPipeError | PlatformError.PlatformError> =>
   writeRawFd(fd, textEncoder.encode(`${line}\n`), fd === 1 ? "stdout" : "stderr");
 
+/** Write one UTF-8 line directly to fd 1 or fd 2, ignoring `EPIPE` (`BrokenPipeError`). */
+export const writeFdLineQuiet = (
+  fd: 1 | 2,
+  line: string,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  writeFdLine(fd, line).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
+
 /** Whether fd 1 (stdout) is attached to a terminal (`tty.isatty(1)`). */
 export const stdoutIsTty: Effect.Effect<boolean> = Effect.sync(() => tty.isatty(1));
 

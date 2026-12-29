@@ -49,7 +49,7 @@ import {
   quickShortcutsAtom,
   spell,
 } from "../../dom/keyboard/bindings.js";
-import type { KeyRow } from "../../dom/keyboard/key-reading.js";
+import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import {
   Atom,
@@ -909,7 +909,7 @@ export const hintWalkRows =
     walk: { id, choose },
   }: HintState<C>) =>
   (get: AtomRead): KeyRow[] => {
-    const walks = get(offered) ? "runs" : "unavailable";
+    const walks = runsIf(get(offered));
     return [
       {
         command: `${id}.next`,
@@ -931,7 +931,7 @@ export const hintWalkRows =
         ...(choose.description !== undefined && { description: choose.description }),
         keys: ["Enter"],
         travels: true,
-        does: get(walkAt.atom) >= 0 ? "runs" : "unavailable",
+        does: runsIf(get(walkAt.atom) >= 0),
       },
     ];
   };

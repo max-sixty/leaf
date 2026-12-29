@@ -2,11 +2,7 @@
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { loadShadowRules } from "../dom/shadow.js";
 
-import {
-  offlineInteractive,
-  runtimeModule,
-  runtimeResource,
-} from "../state/context.js";
+import { offlineInteractive, runtimeResource } from "../state/context.js";
 import { adoptRegistry, registry } from "../state/registry.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
@@ -20,7 +16,7 @@ import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js
 const registryUrl = () => runtimeResource("/registry.json");
 const widgetUrl = (tag        ) =>
   offlineInteractive
-    ? runtimeModule(`/widgets/${tag}.js`)
+    ? `leaf:/widgets/${tag}.js`
     : runtimeResource(`/widgets/${tag}.js`);
 
 // A widget's component, the `export default` of its module, which loads the first time

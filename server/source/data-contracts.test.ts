@@ -12,10 +12,10 @@ import { activateSource } from "../records/activation";
 import {
   type InitializedPageContext,
   boundTwice,
-  composeDefaultRegistryResult,
   type makeTestAgentsLayer,
   withInitializedPage,
 } from "../records/contract-test-helpers";
+import { composeDefaultRegistryResult } from "./registry-test-helpers";
 import { readEvents, toEventRecord } from "../records/events";
 import { markupFindings, referenceErrors } from "../records/markup-checks";
 import { cmdDataSet, pageDataBindingInventory } from "../records/page-data";

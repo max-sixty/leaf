@@ -34,7 +34,8 @@ import {
   restoreSelectionCommand,
   RestoreSelectionKeys,
 } from "/runtime/annotations/composing/capture.js";
-import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import "./first-answer.mjs";
 
 // A reading kept as the register keeps its own: an atom over `read`, mounted, so it is

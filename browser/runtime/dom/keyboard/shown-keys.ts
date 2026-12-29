@@ -19,13 +19,14 @@ import {
   spokenBinding,
   underFinger,
 } from "./bindings.js";
-import { KEY_SCOPE, keyLocation } from "./key-location.js";
+import { KEY_SCOPE, keyLocation, scopesAround } from "./key-location.js";
 import {
   KeyScopeAddress,
   PLACES,
   readKeys,
   sameAddress,
   type KeyAddress,
+  type KeyBinding,
   type KeyInput,
 } from "./key-reading.js";
 import { scopesNamed } from "./key-scopes.js";
@@ -63,6 +64,19 @@ const shown = Atom.make((get) => {
 });
 /** The keyboard's reading as the last script left it, for what shows the keys. */
 export const keyReading = (get: AtomRead) => get(shown);
+
+/** Whether a binding of `current` reaches an element: one an `around` scope takes reaches
+ *  only what stands in that scope. */
+export function reachOf({ input }: ReturnType<typeof keyReading>) {
+  const around = new Set(
+    input.scopes.flatMap(({ scope, stands }) => (stands === "around" ? [scope] : [])),
+  );
+  return (element: Element) => {
+    let names: ReadonlySet<string> | null = null;
+    return ({ to }: KeyBinding) =>
+      !around.has(to.scope) || (names ??= scopesAround(element)).has(to.scope);
+  };
+}
 /** The words of the mode the user is in ("Draw"), the innermost the reading names in
  *  the one order of its places (key-reading.ts, `mode`), or null where none stands: the
  *  panel's field takes no words while one stands, and its row names the mode beside the

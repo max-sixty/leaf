@@ -25,15 +25,15 @@ type Box = Awaited<ReturnType<typeof boxOf>>;
 
 /** The control that draws captures at the size they were taken, hidden or not. */
 const actualSize = (shot: Locator): Locator =>
-  shot.getByRole("button", { name: "100%", exact: true, includeHidden: true });
+  shot.getByRole("radio", { name: "100%", exact: true, includeHidden: true });
 
 const scrollTopOf = (locator: Locator): Promise<number> =>
   locator.evaluate((node) => node.scrollTop);
 
 async function drawAtActualSize(shot: Locator): Promise<void> {
   await imageOptions(shot).click();
-  await shot.getByRole("button", { name: "100%", exact: true }).click();
-  await expect(actualSize(shot)).toHaveAttribute("aria-pressed", "true");
+  await shot.getByRole("radio", { name: "100%", exact: true }).click();
+  await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
 }
 
 function expectInside(box: Box, room: Box): void {
@@ -202,7 +202,7 @@ test("a shot opens on its focus and keeps the reader's choices when it changes",
     await shot.evaluate((node, dir) => ((node as HTMLElement).dir = dir), dir);
     for (const name of ["Slider", "Pixels", "Pair"] as const) {
       await view(shot, name).click();
-      await expect(actualSize(shot)).toHaveAttribute("aria-pressed", "true");
+      await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
       const viewport = name === "Pixels" ? shot.locator(".lf-shotpixels") : image;
       expect(
         await viewport.evaluate((node) => [node.clientWidth, node.clientHeight]),
@@ -227,7 +227,7 @@ test("a shot opens on its focus and keeps the reader's choices when it changes",
   await expect(image).toHaveJSProperty("clientWidth", 120);
   await expect(full).toBeFocused();
   await expect(full).not.toBeChecked();
-  await expect(actualSize(shot)).toHaveAttribute("aria-pressed", "true");
+  await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
   await saveSource(served, page, wider.replace(' focus="5 25 120 50"', ""));
   await expect(full).toHaveCount(0);
   await expect(image).toHaveJSProperty("clientWidth", 300);
@@ -392,13 +392,18 @@ test("a shot fits both wide captures and keeps actual size across views", async 
   const { width } = await boxOf(frames.first().locator("img"));
   expect(width).toBeLessThanOrEqual(650);
   await imageOptions(shot).click();
-  const fit = shot.getByRole("button", { name: "Fit", exact: true });
+  const fit = shot.getByRole("radio", { name: "Fit", exact: true });
   await fit.hover();
   await expect(fit).toHaveAccessibleDescription(
     `Fit · ${Math.round((100 * width) / 1200)}%`,
   );
-  await shot.getByRole("button", { name: "100%", exact: true }).click();
-  await expect(actualSize(shot)).toHaveAttribute("aria-pressed", "true");
+  // An arrow key chooses with the options still open, and a press puts them away.
+  await fit.press("ArrowRight");
+  await expect(actualSize(shot)).toBeFocused();
+  await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
+  await actualSize(shot).click();
+  await expect(actualSize(shot)).toBeHidden();
+  await expect(imageOptions(shot)).toBeFocused();
   expect(await places()).toEqual(controls);
 
   // The two captures pan together under their labels, inside a stage that stays still.
@@ -425,7 +430,7 @@ test("a shot fits both wide captures and keeps actual size across views", async 
   for (const name of ["Slider", "Pixels", "Pair"] as const) {
     await view(shot, name).click();
     await expect(shot).toHaveAttribute("data-lf-shot-mode", name.toLowerCase());
-    await expect(actualSize(shot)).toHaveAttribute("aria-pressed", "true");
+    await expect(actualSize(shot)).toHaveAttribute("aria-checked", "true");
     expect(await places()).toEqual(controls);
     const image =
       name === "Pixels"

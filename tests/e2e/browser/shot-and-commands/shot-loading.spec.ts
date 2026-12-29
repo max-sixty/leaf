@@ -274,7 +274,7 @@ test("a shot keeps the reader's inspection as its captures are replaced and refu
   const comparison = shot.locator(".lf-shotcomparison");
   await slider.click();
   await imageOptions(shot).click();
-  await shot.getByRole("button", { name: "100%", exact: true }).click();
+  await shot.getByRole("radio", { name: "100%", exact: true }).click();
   const divider = shot.getByRole("slider");
   await divider.press("Home");
   await divider.press("ArrowRight");
@@ -304,8 +304,8 @@ test("a shot keeps the reader's inspection as its captures are replaced and refu
   await expect(slider).toHaveAttribute("aria-checked", "true");
   await expect(comparison).toHaveAttribute("data-lf-position", "1");
   await expect(
-    shot.getByRole("button", { name: "100%", exact: true, includeHidden: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    shot.getByRole("radio", { name: "100%", exact: true, includeHidden: true }),
+  ).toHaveAttribute("aria-checked", "true");
 
   const refusal = shot.locator(".lf-error");
   let error = "focus 500,200 200×200 CSS px falls outside its captured images";

@@ -32,7 +32,7 @@ import { appendComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
+import { renameSync, writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
@@ -819,10 +819,7 @@ describe("agents/wait contracts", () => {
             flock: (fd, op) => {
               if (op === (LOCK_SH | LOCK_NB) && !handedOff) {
                 handedOff = true;
-                assert.strictEqual(
-                  Bun.spawnSync(["mv", "-f", stagedPath, leasePath]).exitCode,
-                  0,
-                );
+                renameSync(stagedPath, leasePath);
                 assert.strictEqual(
                   realPosix.flock(
                     Option.getOrThrow(newerEnds ? repl : disp).fd,

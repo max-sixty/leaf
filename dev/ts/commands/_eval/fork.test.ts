@@ -1,12 +1,12 @@
 /** The fork eval, whose cases run against this checkout's Leaf and a stand-in for the
  *  model: a program named `claude` that answers as each test says. */
-import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import {
   announced,
@@ -289,9 +289,12 @@ const installClaude = (
   fs.mkdirSync(bin);
   const result = { type: "result", subtype: "success", duration_ms: 5 };
   const usage = { input_tokens: 1000, output_tokens: 500 };
+  const flockModule = path.join(REPO_ROOT, "server", "platform", "flock.ts");
   const source = `
-    const fs = require("node:fs"), path = require("node:path");
-    const { spawnSync } = require("node:child_process");
+    import * as fs from "node:fs";
+    import * as path from "node:path";
+    import { spawnSync } from "node:child_process";
+    import { LOCK_NB, LOCK_SH, LOCK_UN, openFlock } from ${JSON.stringify(flockModule)};
     const args = process.argv.slice(2);
     const say = (record) => console.log(JSON.stringify(record));
     const base = process.env.ANTHROPIC_BASE_URL;
@@ -324,14 +327,23 @@ const installClaude = (
       fs.writeFileSync(${JSON.stringify(path.join(dir, "asked"))}, input);
       fs.writeFileSync(${JSON.stringify(path.join(dir, "args"))}, JSON.stringify(args));
       const lane = ${JSON.stringify(path.join(dir, "work", "state"))};
+      const { flock } = openFlock(process.platform === "darwin" ? "darwin" : "linux");
       const held = fs.readdirSync(path.join(lane, "leaf", "sessions"))
         .filter((name) => name.includes("fork-lane"))
-        .map((name) => spawnSync("flock",
-          ["-n", path.join(lane, "leaf", "sessions", name), "true"]).status);
+        .map((name) => {
+          const fd = fs.openSync(path.join(lane, "leaf", "sessions", name), "r");
+          try {
+            const err = flock(fd, LOCK_SH | LOCK_NB);
+            if (err === 0) flock(fd, LOCK_UN);
+            return err !== 0;
+          } finally {
+            fs.closeSync(fd);
+          }
+        });
       fs.writeFileSync(${JSON.stringify(path.join(dir, "lane"))}, JSON.stringify(held));
       say(${JSON.stringify({ ...result, usage, ...answer })});
     }`;
-  fs.writeFileSync(path.join(bin, "claude"), `#!/usr/bin/env node\n${source}`, {
+  fs.writeFileSync(path.join(bin, "claude"), `#!${process.execPath}\n${source}`, {
     mode: 0o755,
   });
   vi.stubEnv("PATH", `${bin}:${Bun.env["PATH"]}`);
@@ -487,13 +499,15 @@ describe("executeScenario", () => {
     expect(readTranscript().some(({ attachment }) => attachment?.type === "date")).toBe(
       false,
     );
-    if (Bun.which("flock") !== null) {
-      expect(JSON.parse(fs.readFileSync(path.join(dir, "lane"), "utf8"))).toEqual([1]);
-      const sessions = path.join(dir, "work", "state", "leaf", "sessions");
-      const lane = fs.readdirSync(sessions).find((name) => name.includes("fork-lane"))!;
-      const free = spawnSync("flock", ["-n", path.join(sessions, lane), "true"]);
-      expect(free.status).toBe(0);
-    }
+    expect(JSON.parse(fs.readFileSync(path.join(dir, "lane"), "utf8"))).toEqual([true]);
+    const sessions = path.join(dir, "work", "state", "leaf", "sessions");
+    const lane = fs.readdirSync(sessions).find((name) => name.includes("fork-lane"))!;
+    const stillHeld = await Effect.runPromise(
+      FileLock.use((locks) => locks.probeHeld(path.join(sessions, lane))).pipe(
+        Effect.provide(FileLock.layer),
+      ),
+    );
+    expect(stillHeld).toBe(false);
   });
 
   it("writes a summary fork's summary, over the range it chose", async () => {

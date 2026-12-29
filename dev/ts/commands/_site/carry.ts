@@ -11,10 +11,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
 import { Command } from "effect/cli";
+import { unzipSync } from "fflate";
 import { readEnv } from "../../../../server/platform/util.ts";
 import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { readSiteManifest } from "../../../../worker/server/manifest.ts";
-import { asUserError, tryAsync, userError } from "../../lib/cli.ts";
+import { asUserError, tryAsync, tryUser, userError } from "../../lib/cli.ts";
 import { runChecked, runCheckedBytes } from "../../lib/process.ts";
 import { assetSite, SITE } from "../../lib/website.ts";
 
@@ -80,6 +81,27 @@ export const savedTree = (
   return null;
 };
 
+/**
+ * Extract a single `.tar.zst` member from a GitHub Actions artifact zip into `tree`.
+ * Keep `tar` for the extraction stage: `deduplicateTree` hard-links identical site
+ * assets, and Bun 1.5.0 `Bun.Archive.extract` silently drops tar hard links.
+ */
+export const unpackArtifactZip = Effect.fn("site.carry.unpackArtifactZip")(function* (
+  zipBytes: Uint8Array,
+  tree: string,
+) {
+  const members = yield* tryUser(() => unzipSync(zipBytes));
+  const names = Object.keys(members);
+  if (names.length !== 1) {
+    return yield* userError(
+      `expected 1 archive member in artifact.zip, got ${names.length}`,
+    );
+  }
+  const tarBytes = yield* tryUser(() => Bun.zstdDecompressSync(members[names[0]!]!));
+  fs.mkdirSync(tree, { recursive: true });
+  yield* runChecked("tar", ["-xf", "-", "-C", tree], { stdin: tarBytes });
+});
+
 const downloadLiveRelease = Effect.fn("site.carry.download")(function* (
   release: string,
   tree: string,
@@ -104,26 +126,11 @@ const downloadLiveRelease = Effect.fn("site.carry.download")(function* (
     }>(`runs/${run.id}/artifacts`);
     const found = savedTree(release, [run], () => artifacts);
     if (found === null) continue;
-    const parent = path.dirname(tree);
-    const archive = path.join(parent, "artifact.zip");
     const zipBytes = yield* runCheckedBytes("gh", [
       "api",
       `${actions}/artifacts/${found}/zip`,
     ]);
-    fs.writeFileSync(archive, zipBytes);
-    const listed = (yield* runChecked("unzip", ["-Z1", archive]))
-      .trim()
-      .split("\n")
-      .filter(Boolean);
-    if (listed.length !== 1) {
-      return yield* userError(
-        `expected 1 archive member in artifact.zip, got ${listed.length}`,
-      );
-    }
-    const packed = listed[0]!;
-    yield* runChecked("unzip", ["-q", "-o", archive, packed, "-d", parent]);
-    fs.mkdirSync(tree, { recursive: true });
-    yield* runChecked("tar", ["--zstd", "-xf", path.join(parent, packed), "-C", tree]);
+    yield* unpackArtifactZip(zipBytes, tree);
     return true;
   }
   return false;

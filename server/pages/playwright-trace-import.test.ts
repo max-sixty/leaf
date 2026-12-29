@@ -1,4 +1,5 @@
-/** Contract tests for `packages/playwright/scripts/import_trace.py`. */
+/** Contract tests for `packages/playwright/scripts/import_trace.ts`. */
+import { deflateRawSync } from "node:zlib";
 import { assert, describe } from "@effect/vitest";
 import { Effect } from "effect";
 import { runProcess } from "../commands/cli-test-helpers";
@@ -15,9 +16,21 @@ const ONE_BY_ONE_PNG = Uint8Array.from(
   (ch) => ch.charCodeAt(0),
 );
 
-/** Build a standard uncompressed (store-mode) ZIP archive in memory. */
+// Minimal baseline JPEG header with non-square SOF0 dimensions (width=3, height=2).
+const THREE_BY_TWO_JPEG = Uint8Array.from([
+  ...[0xff, 0xd8], // SOI
+  ...[
+    0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01,
+    0x00, 0x01, 0x00, 0x00,
+  ], // APP0
+  ...[0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x02, 0x00, 0x03, 0x01, 0x01, 0x11, 0x00], // SOF0: height=2, width=3
+  ...[0xff, 0xd9], // EOI
+]);
+
+/** Build a ZIP archive in memory (store by default, or deflate when requested). */
 const buildZip = (
   entries: ReadonlyArray<readonly [string, string | Uint8Array]>,
+  { deflate = false }: { readonly deflate?: boolean } = {},
 ): Uint8Array => {
   const locals: Array<Uint8Array> = [];
   const centrals: Array<Uint8Array> = [];
@@ -25,18 +38,21 @@ const buildZip = (
   for (const [name, raw] of entries) {
     const nameBytes = utf8.encode(name);
     const data = typeof raw === "string" ? utf8.encode(raw) : raw;
+    const payload = deflate ? deflateRawSync(data) : data;
+    const method = deflate ? 8 : 0;
     const sum = Bun.hash.crc32(data);
 
-    const local = new Uint8Array(30 + nameBytes.length + data.length);
+    const local = new Uint8Array(30 + nameBytes.length + payload.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
     lv.setUint16(4, 20, true);
+    lv.setUint16(8, method, true);
     lv.setUint32(14, sum, true);
-    lv.setUint32(18, data.length, true);
+    lv.setUint32(18, payload.length, true);
     lv.setUint32(22, data.length, true);
     lv.setUint16(26, nameBytes.length, true);
     local.set(nameBytes, 30);
-    local.set(data, 30 + nameBytes.length);
+    local.set(payload, 30 + nameBytes.length);
     locals.push(local);
 
     const central = new Uint8Array(46 + nameBytes.length);
@@ -44,8 +60,9 @@ const buildZip = (
     cv.setUint32(0, 0x02014b50, true);
     cv.setUint16(4, 20, true);
     cv.setUint16(6, 20, true);
+    cv.setUint16(10, method, true);
     cv.setUint32(16, sum, true);
-    cv.setUint32(20, data.length, true);
+    cv.setUint32(20, payload.length, true);
     cv.setUint32(24, data.length, true);
     cv.setUint16(28, nameBytes.length, true);
     cv.setUint32(42, offset, true);
@@ -124,7 +141,7 @@ const setupHarness = ({ path, dir }: TempDirCtx) =>
       "packages",
       "playwright",
       "scripts",
-      "import_trace.py",
+      "import_trace.ts",
     );
 
     const initPage = (name: string, packages: ReadonlyArray<string> = []) =>
@@ -148,7 +165,7 @@ const setupHarness = ({ path, dir }: TempDirCtx) =>
         "package",
         "run",
         "playwright",
-        "import_trace.py",
+        "import_trace.ts",
         tracePath,
         "--page",
         pageDir,
@@ -169,7 +186,7 @@ const setupHarness = ({ path, dir }: TempDirCtx) =>
     return { launcher, script, initPage, runImport, importOk };
   });
 
-describe("packages/playwright/scripts/import_trace.py", () => {
+describe("packages/playwright/scripts/import_trace.ts", () => {
   inTempDir("refuses unsupported or mixed trace formats", function* (ctx) {
     const { initPage, runImport } = yield* setupHarness(ctx);
     const mediaPage = yield* initPage("leaf-page");
@@ -426,10 +443,12 @@ describe("packages/playwright/scripts/import_trace.py", () => {
         ]),
       );
       const baseArgs = [
-        "run",
-        "--quiet",
-        "--script",
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        "--tsconfig-override=/dev/null",
         script,
+        "--",
         trace,
         "--page",
         mediaPage,
@@ -437,7 +456,7 @@ describe("packages/playwright/scripts/import_trace.py", () => {
         "http://127.0.0.1:63819/",
       ];
 
-      const missing = yield* runProcess("uv", baseArgs, {
+      const missing = yield* runProcess(process.execPath, baseArgs, {
         env: { LEAF_BIN: undefined },
       });
       assert.notStrictEqual(missing.exitCode, 0);
@@ -445,7 +464,7 @@ describe("packages/playwright/scripts/import_trace.py", () => {
       assert.include(missingOutput, "--leaf");
       assert.include(missingOutput, "LEAF_BIN");
 
-      const fromEnv = yield* runProcess("uv", baseArgs, {
+      const fromEnv = yield* runProcess(process.execPath, baseArgs, {
         env: { LEAF_BIN: launcher },
       });
       assert.strictEqual(fromEnv.exitCode, 0, fromEnv.stderr || fromEnv.stdout);
@@ -454,14 +473,71 @@ describe("packages/playwright/scripts/import_trace.py", () => {
         10,
       );
 
-      const override = yield* runProcess("uv", [...baseArgs, "--leaf", launcher], {
-        env: { LEAF_BIN: ctx.path.join(ctx.dir, "missing-leaf") },
-      });
+      const override = yield* runProcess(
+        process.execPath,
+        [...baseArgs, "--leaf", launcher],
+        {
+          env: { LEAF_BIN: ctx.path.join(ctx.dir, "missing-leaf") },
+        },
+      );
       assert.strictEqual(override.exitCode, 0, override.stderr || override.stdout);
       assert.strictEqual(
         (JSON.parse(override.stdout) as ImportedTrace).archive.format,
         10,
       );
+    },
+  );
+
+  inTempDir(
+    "reads deflate-compressed archives, JPEG screencast frames, and refuses corrupt archives or images",
+    function* (ctx) {
+      const { initPage, runImport, importOk } = yield* setupHarness(ctx);
+      const mediaPage = yield* initPage("leaf-page");
+
+      const deflated = ctx.path.join(ctx.dir, "deflated.zip");
+      const events = [
+        { type: "context-options", version: 10, origin: "library" },
+        {
+          type: "screencast-frame",
+          pageId: "page@one",
+          timestamp: 12.5,
+          file: "resources/frame.jpeg",
+        },
+      ];
+      yield* ctx.fs.writeFile(
+        deflated,
+        buildZip(
+          [
+            ["trace.trace", jsonl(events)],
+            ["resources/frame.jpeg", THREE_BY_TWO_JPEG],
+          ],
+          { deflate: true },
+        ),
+      );
+
+      const value = yield* importOk(deflated, mediaPage, null);
+      assert.strictEqual(value.images.length, 1);
+      assert.strictEqual(value.images[0]!.width, 3);
+      assert.strictEqual(value.images[0]!.height, 2);
+      assert.isTrue(value.images[0]!.url.endsWith(".jpg"));
+
+      const badZip = ctx.path.join(ctx.dir, "corrupt.zip");
+      yield* ctx.fs.writeFile(badZip, utf8.encode("not a zip archive"));
+      const badZipRes = yield* runImport(badZip, mediaPage, null);
+      assert.notStrictEqual(badZipRes.exitCode, 0);
+      assert.include(badZipRes.stderr, "import_trace:");
+
+      const badImage = ctx.path.join(ctx.dir, "bad-image.zip");
+      yield* ctx.fs.writeFile(
+        badImage,
+        buildZip([
+          ["trace.trace", jsonl(events)],
+          ["resources/frame.jpeg", utf8.encode("not an image")],
+        ]),
+      );
+      const badImageRes = yield* runImport(badImage, mediaPage, null);
+      assert.notStrictEqual(badImageRes.exitCode, 0);
+      assert.include(badImageRes.stderr, "import_trace:");
     },
   );
 });

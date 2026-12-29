@@ -1,6 +1,6 @@
-# The Python tools that check this repository: pre-commit, which runs every hook
-# (`.pre-commit-config.yaml`), and Ruff. Leaf and its developer tooling run on Bun and
-# Node, so the root project ships no package and has no runtime dependencies.
+# The Python tool that checks this repository: pre-commit, which runs every hook
+# (`.pre-commit-config.yaml`). Leaf and its developer tooling run on Bun and Node, so
+# the root project ships no package and has no runtime dependencies.
 
 [project]
 name = "leaf"
@@ -11,37 +11,11 @@ dependencies = []
 [dependency-groups]
 dev = [
   "pre-commit>=4.6.2",
-  "ruff>=0.17.3",
 ]
 
 # Give this file no `[tool.uv]` resolver settings such as `exclude-newer`: `uv run
-# --script` on bundled `packages/*/scripts/*.py` walks up to it inside a checkout, and an
-# index without upload times would exclude every release.
-
-[tool.ruff]
-target-version = "py312"
-# Apply the same scope to directory scans and filenames passed by pre-commit.
-force-exclude = true
-extend-exclude = [
-  "browser/vendor",
-  "packages/**/vendor",
-  "server/vendor",
-]
-
-[tool.ruff.lint]
-select = [
-  "F", "E", "W", "I", "UP", "B", "RUF",
-  "ASYNC", "LOG", "PLE",
-]
-# The formatter owns line wrapping; existing module setup and callable expressions
-# may put imports after setup or use a lambda as a value.
-# Authored prose may intentionally use Unicode; collection construction and union
-# ordering are style choices rather than correctness requirements.
-ignore = ["E402", "E501", "E731", "RUF001", "RUF002", "RUF003", "RUF005", "RUF036"]
-# The selected rules' preview behaviour, such as F401 reporting an unused
-# `import http.cookiejar` beside a used `import http.client`; preview rules stay off.
-preview = true
-explicit-preview-rules = true
+# --script` inside a checkout walks up to it, and an index without upload times would
+# exclude every release.
 
 [tool.typos.files]
 # Generated output retains its original text, a planet its catalogue's name, a paper its

@@ -4,7 +4,6 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Clock, ConfigProvider, Effect } from "effect";
@@ -98,21 +97,13 @@ import {
   WRANGLER_SERVER,
 } from "./_journey/website.ts";
 import { scopedServer } from "./_site/common.ts";
+import { useTempDirs } from "../test-helpers.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");
-const tempDirs: Array<string> = [];
-
-const makeTempDir = (prefix = "leaf-journey-test-"): string => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
+const makeTempDir = useTempDirs("leaf-journey-test-");
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
-  }
 });
 
 const runEffect = <A, E>(

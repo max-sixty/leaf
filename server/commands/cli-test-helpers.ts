@@ -1,14 +1,5 @@
 import { BunServices } from "@effect/platform-bun";
-import {
-  Cause,
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  References,
-  Stream,
-} from "effect";
+import { Cause, ConfigProvider, Effect, Layer, Path, References, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { leafServerSpawnSpec } from "../platform/detached";
@@ -34,28 +25,13 @@ export interface RunProcessOptions {
   readonly stdin?: string | Uint8Array | undefined;
 }
 
-/** Write a map of relative paths under `root`, creating parent directories as needed. */
-export const writeFiles = Effect.fnUntraced(function* (
-  root: string,
-  files: Readonly<Record<string, string | Uint8Array>>,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  for (const [rel, body] of Object.entries(files)) {
-    const dest = pathService.join(root, rel);
-    yield* fs.makeDirectory(pathService.dirname(dest), { recursive: true });
-    if (typeof body === "string") yield* fs.writeFileString(dest, body);
-    else yield* fs.writeFile(dest, body);
-  }
-});
-
 /** Format `dir` as an explicit relative package path from `base` (default `process.cwd()`). */
 export const relPkg = (
   pathService: Path.Path,
   dir: string,
   base: string = process.cwd(),
 ): string => {
-  const r = pathService.relative(base, dir);
+  const r = pathService.relative(base, dir).replaceAll("\\", "/");
   return r.startsWith(".") ? r : `./${r}`;
 };
 
@@ -163,6 +139,28 @@ export const runMainCli = (
     );
     return { exitCode, stdout: out.join(""), stderr: err.join("") };
   });
+
+/** Run a `leaf` command in this process, throwing if its exit code is non-zero. */
+export const cliOk = (
+  args: ReadonlyArray<string>,
+  options?: Parameters<typeof runMainCli>[1],
+) =>
+  runMainCli(args, options).pipe(
+    Effect.map((res) => {
+      if (res.exitCode !== 0) {
+        throw new Error(
+          `leaf ${args.join(" ")} (${res.exitCode}):\n${res.stdout}${res.stderr}`,
+        );
+      }
+      return res;
+    }),
+  );
+
+/** Run a `leaf` command in this process, asserting exit code 0 and parsing JSON stdout. */
+export const cliJson = <T = Record<string, unknown>>(
+  args: ReadonlyArray<string>,
+  options?: Parameters<typeof runMainCli>[1],
+) => cliOk(args, options).pipe(Effect.map((res) => JSON.parse(res.stdout) as T));
 
 /** Run a `leaf` command in a process of its own. */
 export const runMainProcess = Effect.fnUntraced(function* (

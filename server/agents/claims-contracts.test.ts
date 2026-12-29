@@ -44,14 +44,12 @@ import { appendComment } from "../records/test-helpers";
 import { Claims } from "./claims";
 import {
   claimActive,
-  claimOf,
   claudeEnv,
   clockTest,
   expectRefused,
   inClaude,
   inEnv,
   liveTest,
-  publishPidClaim,
   readClaim,
   runWith,
   workOf,
@@ -59,6 +57,7 @@ import {
   writeRollout,
 } from "./claims-wait-test-helpers";
 import {
+  claimOf,
   claimSession,
   createPage,
   fakeProcLayer,
@@ -881,7 +880,11 @@ describe("agents/claims contracts", () => {
             const pg = yield* canonicalPath(p.join(dir, "many", String(n)));
             yield* realFs.makeDirectory(pg, { recursive: true });
             if (n < 4) ownPages.push(pg);
-            yield* publishPidClaim(pg, n < 4 ? "own" : "other", dir, `acq-${n}`);
+            yield* claimSession(pg, {
+              id: n < 4 ? "own" : "other",
+              cwd: dir,
+              acquisition: `acq-${n}`,
+            });
           }
           measure = true;
           const listed = yield* c.list("own");
@@ -894,7 +897,7 @@ describe("agents/claims contracts", () => {
             p.basename(PAGE_CLAIM.file(home.claimPath(pg), p)),
           );
           assert.sameMembers(claimReads, expected);
-          yield* publishPidClaim(ownPages[0]!, "successor", dir);
+          yield* claimSession(ownPages[0]!, { id: "successor", cwd: dir });
           assert.sameMembers(
             (yield* c.list("own")).map((r) => r.claim.page),
             ownPages.slice(1),
@@ -912,8 +915,12 @@ describe("agents/claims contracts", () => {
       yield* inClaude(p.join(dir, "alias-state"), undefined, function* () {
         const c = yield* Claims;
         const home = yield* StateHome;
-        yield* publishPidClaim(aliasPage, "prior", dir, "a1");
-        yield* publishPidClaim(aliasPage, "successor", dir, "a2");
+        yield* claimSession(aliasPage, { id: "prior", cwd: dir, acquisition: "a1" });
+        yield* claimSession(aliasPage, {
+          id: "successor",
+          cwd: dir,
+          acquisition: "a2",
+        });
         const name = p.basename(PAGE_CLAIM.file(home.claimPath(aliasPage), p));
         yield* realFs.makeDirectory(home.sessionClaims("prior"), { recursive: true });
         yield* realFs.symlink(aliasPage, p.join(home.sessionClaims("prior"), name));
@@ -959,12 +966,16 @@ describe("agents/claims contracts", () => {
           undefined,
           function* () {
             const c = yield* Claims;
-            yield* publishPidClaim(recreated, "prior", dir);
+            yield* claimSession(recreated, { id: "prior", cwd: dir });
             const scan = yield* Effect.forkChild(c.list(scanSession));
             yield* Deferred.await(observedMissing);
             yield* realFs.makeDirectory(recreated, { recursive: true });
             const nextId = scanSession ?? "successor";
-            const succ = yield* publishPidClaim(recreated, nextId, dir, "acq-succ");
+            const succ = yield* claimSession(recreated, {
+              id: nextId,
+              cwd: dir,
+              acquisition: "acq-succ",
+            });
             yield* Deferred.succeed(successorWritten, undefined);
             assert.deepStrictEqual(yield* Fiber.join(scan), []);
             assert.strictEqual(

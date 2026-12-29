@@ -26,7 +26,6 @@ import {
   declareHandover,
   deliveredBatch,
   heldWaitProbeScript,
-  hookContext,
   leafOk,
   makeJourneyEnv,
   makeRealLiveLayer,
@@ -51,6 +50,7 @@ import {
   fakeServing,
   freeLoopbackPort,
   hook,
+  hookContext,
   writeJsonFile,
   writeServiceRecord,
 } from "./test-helpers";

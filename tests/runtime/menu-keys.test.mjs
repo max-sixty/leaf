@@ -12,7 +12,8 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { createMenu } from "/runtime/panel/menu.js";
 import { pushRoute, setQuery } from "/runtime/panel/panel-state.js";
-import { hostKeyboard, offerKeys, settled } from "./keyboard-host.mjs";
+import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 import { standingPanel } from "./panel-fixtures.mjs";
 
 const none = () => {};

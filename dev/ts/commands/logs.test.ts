@@ -3,27 +3,18 @@
  * / page-timing engine (`dev/ts/commands/logs.ts`, `dev/ts/commands/_logs/`).
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { PAGE_CLAIM } from "../../../server/agents/schemas.ts";
 import { PREVIEW } from "../../../server/serving/service-record.ts";
 import { pageKeyOfCanonical } from "../../../server/storage/state-home.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 
 const LAUNCHER = path.join(REPO_ROOT, "dev/leaf-dev");
-const tempDirs: Array<string> = [];
-
-const makeTempDir = (prefix = "leaf-logs-test-"): string => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-};
-
-afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true });
-});
+const makeTempDir = useTempDirs("leaf-logs-test-");
 
 const runLogs = (args: ReadonlyArray<string>, env?: Record<string, string>) =>
   spawnSync(LAUNCHER, ["logs", ...args], {

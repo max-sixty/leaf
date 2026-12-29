@@ -5,8 +5,7 @@
  * & draft labels, thread/widget questions, and served-state tail diffing /
  * per-page memory isolation.
  */
-import { BunServices } from "@effect/platform-bun";
-import { Effect, Path, Result } from "effect";
+import { Effect, Result } from "effect";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { PagePresence } from "../agents/presence";
 import { buildServedReading } from "../serving/served-page";
@@ -14,7 +13,6 @@ import type { ServedReading, ServedTail, ServedThread } from "../serving/served-
 import { REMEMBERED, type TailPatchOp, makeTailStore } from "../serving/tail";
 import { type StoredData, dataVersion, valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
-import { composePageFromSnapshots, readLayerPackages } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
@@ -22,14 +20,13 @@ import {
   kernelEventKinds,
 } from "../source/registry";
 import { type LoadedRevision, revisionLabels } from "../source/revisions";
-import { pluginRoot } from "../storage/files";
 import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord } from "./events";
 import type { RefusedError } from "../platform/refusals";
 import { pageReading, replaced } from "./projection";
 import { answered } from "./standing";
-import { UNCLAIMED } from "./test-helpers";
+import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
 import { withdrawnIds } from "./threads";
 
 type Cmd = Record<string, unknown>;
@@ -45,10 +42,6 @@ const CLAIMED: PagePresence = {
 const AGENT = { author: "agent", agent: "Agent", session: "session-1" } as const;
 const CODEX = { author: "agent", agent: "Codex", session: "session-1" } as const;
 const CLAUDE = { author: "agent", agent: "Claude", session: "session-1" } as const;
-
-const leafPage = (title: string, body: string): string =>
-  `<!doctype html><html lang="en"><head><title>${title}</title></head>` +
-  `<body><main class="layout-column">${body}</main></body></html>`;
 
 const HUB = leafPage(
   "command hub",
@@ -99,26 +92,12 @@ const act = (widget: string, verb: string, detail: Cmd, x?: Cmd): Cmd => ({
 let defaultRegistry: ComposedRegistry;
 let hubRegistry: ComposedRegistry;
 
-const composeLayer = (extra: ReadonlyArray<string>) =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const path = yield* Path.Path;
-      const root = yield* pluginRoot();
-      const packages = yield* readLayerPackages({ packages: [...extra] }, root);
-      const { registry } = yield* composePageFromSnapshots({
-        packages,
-        packageNames: [...extra],
-        rawPageRegistry: undefined,
-        pageRegistryPath: "page/registry.json",
-        pageWidgets: [],
-        layerPath: path.join(root, "layer.json"),
-      });
-      return {
-        ...registry,
-        $layer: { packages: [...extra], identity: "0".repeat(16) },
-      } as ComposedRegistry;
-    }).pipe(Effect.provide(BunServices.layer)),
-  );
+const composeLayer = async (
+  extra: ReadonlyArray<string>,
+): Promise<ComposedRegistry> => ({
+  ...(await loadComposedRegistry(extra)),
+  $layer: { packages: [...extra], identity: "0".repeat(16) },
+});
 
 beforeAll(async () => {
   defaultRegistry = await composeLayer(["default"]);

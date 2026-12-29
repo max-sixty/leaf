@@ -9,14 +9,15 @@ import { transform as transformCss } from "lightningcss";
 import { describe, expect, it } from "vitest";
 import browserRegistryJson from "../../browser/registry.json";
 import { cmdInit } from "../pages/vendoring";
+import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { activateSource } from "../records/activation";
-import { SESSIONLESS_ENV, composeDefaultLayer } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { readPageCandidate } from "../source/layer";
+import { composeDefaultLayer } from "../source/registry-test-helpers";
 import {
   ElementDeclarationSchema,
   type RegistryObject,
@@ -40,7 +41,7 @@ import { Harnesses } from "./harnesses/index";
 import { Hooks } from "./hooks";
 import { eventClauses } from "./page-ops";
 import { Sessions } from "./sessions";
-import { makeAgentTestLayer } from "./test-helpers";
+import { hookContext, makeAgentTestLayer } from "./test-helpers";
 import { cmdWait, watchBetweenTurns } from "./watch";
 
 const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
@@ -53,7 +54,7 @@ const makeRouteLayer = (
   Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
     Layer.provideMerge(
       makeAgentTestLayer({
-        ...SESSIONLESS_ENV,
+        ...SCRUBBED_ENV,
         XDG_STATE_HOME: stateHome,
         XDG_CONFIG_HOME: `${stateHome}/config`,
         ...env,
@@ -702,11 +703,7 @@ describe("Layer contract, docs parity, handling clauses & delivery routes", () =
               { hook_event_name: "UserPromptSubmit", session_id: session },
               { emit: (line) => Effect.sync(() => void emitted.push(line)) },
             );
-            const ctx = (
-              JSON.parse(emitted[0]!) as {
-                hookSpecificOutput: { additionalContext: string };
-              }
-            ).hookSpecificOutput.additionalContext;
+            const ctx = hookContext(emitted[0]!);
             expect(ctx.split("\n\n")[0]).toBe(
               "Leaf has new input for your turn. Read this complete delivery before answering.",
             );

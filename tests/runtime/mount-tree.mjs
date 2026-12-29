@@ -19,7 +19,7 @@ import { mountRoot } from "/runtime/readings/effect-root.js";
 import { afterDraw, withKeyboard } from "./chrome-root.mjs";
 import { documentContextFor } from "/runtime/base/document-context.js";
 import { TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
-import { settled } from "./keyboard-host.mjs";
+import { settled } from "./timing.mjs";
 
 let trees = 0;
 

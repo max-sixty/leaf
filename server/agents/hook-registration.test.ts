@@ -12,6 +12,7 @@ import antigravityManifest from "../../.antigravity-plugin/plugin.json";
 import codexManifest from "../../.codex-plugin/plugin.json";
 import { collectStreamText, runMainCliWithStdin } from "../commands/cli-test-helpers";
 import { FileLock } from "../platform/file-lock";
+import { writeFile } from "../platform/fs-test-helpers";
 import {
   copyLauncher,
   type RegisteredHarness,
@@ -20,7 +21,6 @@ import {
   runScrubbed,
   SCRUBBED_ENV,
   writeBunStub,
-  writeFile,
   writeStub,
 } from "../platform/launcher-test-helpers";
 import { SERVER_LOCK } from "../platform/leases";
@@ -33,7 +33,12 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { Hooks } from "./hooks";
-import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
+import {
+  claimFromEnv,
+  createPage,
+  hookContext,
+  makeAgentTestLayer,
+} from "./test-helpers";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
 
@@ -355,7 +360,7 @@ describe("agents/hook-registration", () => {
         }),
       });
       assert.strictEqual(ran.exitCode, 0, ran.stderr);
-      const told = JSON.parse(ran.stdout).hookSpecificOutput.additionalContext;
+      const told = hookContext(ran.stdout);
       assert.include(told, page);
       assert.include(told, "reread");
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

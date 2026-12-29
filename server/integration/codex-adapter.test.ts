@@ -26,7 +26,7 @@ import { Delivery, type DeliveryBatch, inlineDelivery } from "../agents/delivery
 import { runLeaf } from "../agents/journeys-test-helpers";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
-import { claimPage, eventually } from "../agents/test-helpers";
+import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
@@ -365,8 +365,7 @@ describe.concurrent("integration/codex-adapter", () => {
       const again = yield* task.codex;
       const told = yield* again.inCodex(...hook("UserPromptSubmit", "turn-2"));
       assert.include(told, "Why thistle?");
-      const [delivery] =
-        inlineDelivery(JSON.parse(told).hookSpecificOutput.additionalContext) ?? [];
+      const [delivery] = inlineDelivery(hookContext(told)) ?? [];
       const { id, batches } = delivery as {
         readonly id: string;
         readonly batches: ReadonlyArray<DeliveryBatch>;
@@ -446,11 +445,7 @@ describe.concurrent("integration/codex-adapter", () => {
         );
       const told = (event: string, turn: string) =>
         hook(event, turn).pipe(
-          Effect.map((out) =>
-            out === ""
-              ? ""
-              : String(JSON.parse(out).hookSpecificOutput.additionalContext),
-          ),
+          Effect.map((out) => (out === "" ? "" : hookContext(out))),
         );
       yield* task.comment("Why thistle?");
       const id = yield* eventually(

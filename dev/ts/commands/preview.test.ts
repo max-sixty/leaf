@@ -12,13 +12,11 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import net from "node:net";
-import os from "node:os";
 import path from "node:path";
 import {
   ConfigProvider,
@@ -30,7 +28,7 @@ import {
   Layer,
   Scope,
 } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Claims } from "../../../server/agents/claims.ts";
 import { Harnesses } from "../../../server/agents/harnesses/index.ts";
 import { endServer } from "../../../server/pages/hosting.ts";
@@ -53,6 +51,7 @@ import {
   sourcePackages,
 } from "../lib/page-fixtures.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { useTempDirs } from "../test-helpers.ts";
 import {
   discardPreview,
   exportPreview,
@@ -80,18 +79,7 @@ const LEAF_BIN = path.join(REPO_ROOT, "bin", "leaf");
 const leafRunner: LeafRunner = (args, inputText) =>
   runLeaf(LEAF_BIN, REPO_ROOT, args, inputText);
 
-const temps: Array<string> = [];
-const makeTemp = (prefix = "leaf-preview-test-"): string => {
-  const dir = mkdtempSync(path.join(os.tmpdir(), prefix));
-  temps.push(dir);
-  return safeRealPath(dir);
-};
-
-afterEach(() => {
-  for (const dir of temps.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
+const makeTemp = useTempDirs("leaf-preview-test-");
 
 const runLive = <A, E>(
   eff: Effect.Effect<A, E, PreviewServices>,

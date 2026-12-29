@@ -1,31 +1,29 @@
 /**
  * Integration tests for `leaf-dev suite` (`flake`, `profile`).
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  realpathSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Config, Effect } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REPO_ROOT } from "../lib/repo.ts";
+import { runGit, useTempDirs } from "../test-helpers.ts";
 import { BACKGROUND, type FlakeOptions, runFlake } from "./_suite/flake.ts";
 import { formatProfileReport } from "./_suite/profile.ts";
 
+const makeTemp = useTempDirs("leaf-suite-");
 let dir: string;
 let printed: string;
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "leaf-suite-")));
+  dir = makeTemp();
   printed = "";
   vi.spyOn(console, "log").mockImplementation((line) => {
     printed += `${line}\n`;
@@ -37,15 +35,13 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const write = (name: string, text: string): void => {
   mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
   writeFileSync(path.join(dir, name), text);
 };
-const git = (...args: ReadonlyArray<string>): string =>
-  execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+const git = (...args: ReadonlyArray<string>): string => runGit(dir, args);
 const commitAll = (): void => {
   git("init", "-q");
   git("add", ".");

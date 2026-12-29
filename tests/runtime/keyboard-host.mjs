@@ -22,9 +22,7 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import "./page-inputs.mjs";
-
-/** The script running now ends, and what it queued runs. */
-export const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+import { settled } from "./timing.mjs";
 
 const offers = createStateAtom(
   /** @type {readonly { name: string, Keys: any }[]} */ ([]),

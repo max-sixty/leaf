@@ -23,7 +23,8 @@ import {
   textMediaErrors,
 } from "./source-checks";
 import { cmdStamp } from "./stamping";
-import { makeTestPage, TEST_PAGE, TEST_PAGE_GROUP } from "./contract-test-helpers";
+import { makeTestPage } from "./contract-test-helpers";
+import { TEST_PAGE, TEST_PAGE_GROUP } from "./test-helpers";
 
 const runScoped = <A, E>(
   effect: Effect.Effect<

@@ -2,19 +2,20 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, type Layer, Path, type Scope } from "effect";
 import { Delivery } from "../agents/delivery";
-import { runMainCli, runProcess, writeFiles } from "../commands/cli-test-helpers";
+import { relPkg, runMainCli, runProcess } from "../commands/cli-test-helpers";
 import { checkPageStatic } from "../pages/page-check";
+import { writeFiles } from "../platform/fs-test-helpers";
+import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import type { SourceFinding, StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import {
   type InitializedPageContext,
-  SESSIONLESS_ENV,
   makeServingTestLayer,
   withInitializedPage,
 } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
 import { cmdStamp } from "../records/stamping";
-import { appendEvent } from "../records/test-helpers";
+import { TEST_PAGE, TEST_PAGE_GROUP, appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import type { PageServerHandle } from "../serving/page-server";
 import { readData } from "../source/data";
@@ -26,20 +27,14 @@ import {
 } from "../source/registry";
 import { latestRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
+import { elementDecl } from "./registry-test-helpers";
 
 export const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const BIN_LEAF = `${REPO_ROOT}/bin/leaf`;
 export const COMMAND_HUB_PACKAGE = `${REPO_ROOT}/tests/fixtures/packages/work`;
 export const WIDGET_FIXTURES = `${REPO_ROOT}/tests/fixtures/widgets`;
-export const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
-export const PAGE =
-  '<!doctype html><html lang="en"><head><title>t</title></head><body><main>\n' +
-  '<lf-group id="plan-questions" label="Open questions"><section id="plan">\n  <h2>Plan</h2>\n' +
-  '  <p>Cutoff in <a href="https://example.test/jobs/backfill.py#L88"><code>jobs/backfill.py:88</code></a>.</p>\n' +
-  `  <lf-group id="plan-choice-decision" label="Which plan should lead?">\n    <h3 id="plan-choice-question">Which plan should lead?</h3>\n    ${PAGE_GROUP}\n` +
-  '      <lf-option id="flag-first" label="Flag first"><strong>Flag first</strong> Ship dark.</lf-option>\n' +
-  '      <lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Verify, then flip.</lf-option>\n' +
-  "    </lf-options>\n  </lf-group>\n</section></lf-group>\n</main></body></html>\n";
+export const PAGE_GROUP = TEST_PAGE_GROUP;
+export const PAGE = TEST_PAGE;
 
 export const inMain = (m: string, p = PAGE) => p.replace("</main>", `${m}</main>`);
 export const inPlan = (m: string, p = PAGE) =>
@@ -50,10 +45,12 @@ const pathService = Path.Path.use(Effect.succeed).pipe(
   Effect.provide(Path.layer),
   Effect.runSync,
 );
-export const pagePackages = (from = process.cwd()) => {
-  const rel = pathService.relative(from, COMMAND_HUB_PACKAGE);
-  return ["reading", rel.startsWith(".") ? rel : `./${rel}`, "diagram", "diff"];
-};
+export const pagePackages = (from = process.cwd()) => [
+  "reading",
+  relPkg(pathService, COMMAND_HUB_PACKAGE, from),
+  "diagram",
+  "diff",
+];
 
 type StrMap = Readonly<Record<string, string | undefined>>;
 type Obj = Record<string, unknown>;
@@ -72,7 +69,7 @@ const bindCli = (base: CliOpts) => {
     const xdg = o.stateHome
       ? { XDG_STATE_HOME: o.stateHome, XDG_CONFIG_HOME: `${o.stateHome}/config` }
       : {};
-    const env = { ...SESSIONLESS_ENV, ...xdg, ...base.env, ...ex?.env };
+    const env = { ...SCRUBBED_ENV, ...xdg, ...base.env, ...ex?.env };
     if (o.cwd === undefined && o.launcher === undefined)
       return runMainCli(args, { env });
     return runProcess(o.launcher ?? BIN_LEAF, args, {
@@ -109,7 +106,7 @@ export const apiReq = (srv: PageServerHandle, route: string, body?: Obj) =>
     };
   });
 
-export { writeFiles };
+export { elementDecl, writeFiles };
 
 export type JourneyLayerEnv = Layer.Success<ReturnType<typeof makeServingTestLayer>>;
 
@@ -199,23 +196,6 @@ export const readContracts = (p: string) =>
       Object.entries(d.sources).map(([k, v]) => [k, v.contract]),
     );
   });
-
-export const elementDecl = (tag: string, upgrade = false): Record<string, any> => {
-  const n = tag.replace(/^lf-/, "");
-  const attrs = {
-    type: "object",
-    properties: {},
-    required: ["id"],
-    additionalProperties: false,
-  };
-  return {
-    description: `Block for ${n}.`,
-    attributes: attrs,
-    ...(upgrade ? { verbatim: true } : {}),
-    example: `<${tag} id="${n}"><p>Example block.</p></${tag}>`,
-    content: "markup",
-  };
-};
 
 export const addTestWidget = (pkgDir: string, tag: string, upgrade = false) =>
   Effect.gen(function* () {

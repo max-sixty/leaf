@@ -7,6 +7,7 @@ import { TestConsole } from "effect/testing";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
+import { leafPage } from "../records/test-helpers";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { inspectPage } from "../source/inspect";
 import { RevisionCache } from "../source/revisions";
@@ -18,9 +19,6 @@ import { pageInspectCommand } from "./page-inspect";
 type PageInspectionReport = Effect.Success<ReturnType<typeof inspectPage>>;
 
 const textEncoder = new TextEncoder();
-
-const leafPage = (title: string, body: string, head = ""): string =>
-  `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<title>${title}</title>\n${head}\n</head>\n<body>\n<main class="layout-column">\n${body}\n</main>\n</body>\n</html>\n`;
 
 const initPageDir = Effect.fn("test.initPageDir")(function* (
   packages: ReadonlyArray<string> = ["reading"],
@@ -160,10 +158,13 @@ describe("commands/page-inspect (model & CLI parity)", () => {
             "<style>p { padding: 1px; }</style>\n" +
             '<link rel="stylesheet" href="page/shared.css">\n' +
             '<p id="child-p">Child</p></template>',
-          "<style>p { display: block; }</style>\n" +
-            '<script type="module" src="page/main.js"></script>\n' +
-            '<script type="application/json">{"not":"executable"}</script>\n' +
-            '<link rel="stylesheet" href="page/style.css">',
+          {
+            head:
+              "<style>p { display: block; }</style>\n" +
+              '<script type="module" src="page/main.js"></script>\n' +
+              '<script type="application/json">{"not":"executable"}</script>\n' +
+              '<link rel="stylesheet" href="page/style.css">',
+          },
         );
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), source);
 
@@ -254,11 +255,9 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         const cssV1 = "p { color: red; }";
         yield* fs.writeFileString(cssPath, cssV1);
 
-        const source = leafPage(
-          "Inspection",
-          '<p id="p">Text</p>',
-          '<link rel="stylesheet" href="page/style.css">',
-        );
+        const source = leafPage("Inspection", '<p id="p">Text</p>', {
+          head: '<link rel="stylesheet" href="page/style.css">',
+        });
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), source);
         yield* writeStoredRevision(pageDir, 1, source, {
           resources: { "/page/style.css": cssV1 },
@@ -339,11 +338,9 @@ describe("commands/page-inspect (model & CLI parity)", () => {
 
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          leafPage(
-            "Partial",
-            '<p id="p">Text</p>',
-            "<style>p { color: red; broken; margin: 0; }</style>",
-          ),
+          leafPage("Partial", '<p id="p">Text</p>', {
+            head: "<style>p { color: red; broken; margin: 0; }</style>",
+          }),
         );
         const partial = yield* inspectPage(pageDir).pipe(
           Effect.provide([FileLock.layer, RevisionCache.layer]),
@@ -355,11 +352,9 @@ describe("commands/page-inspect (model & CLI parity)", () => {
 
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          leafPage(
-            "Missing",
-            '<p id="p">Text</p>',
-            '<link rel="stylesheet" href="page/missing.css">',
-          ),
+          leafPage("Missing", '<p id="p">Text</p>', {
+            head: '<link rel="stylesheet" href="page/missing.css">',
+          }),
         );
         const missing = yield* runInspectCli(["page", "inspect", pageDir], {
           stderrApart: true,
@@ -430,7 +425,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         const cssBytes = textEncoder.encode(cssText);
         yield* fs.writeFile(pathService.join(authored, "café.css"), cssBytes);
 
-        const htmlText = `\ufeff${leafPage("BOM", '<p id="p">Hi</p>', '<link rel="stylesheet" href="page/caf%C3%A9.css">')}`;
+        const htmlText = `\ufeff${leafPage("BOM", '<p id="p">Hi</p>', { head: '<link rel="stylesheet" href="page/caf%C3%A9.css">' })}`;
         const htmlBytes = textEncoder.encode(htmlText);
         yield* fs.writeFile(pathService.join(pageDir, "index.html"), htmlBytes);
 
@@ -605,7 +600,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         const source = leafPage(
           "Subprocess",
           '<p id="p">Hello from main entrypoint</p>',
-          "<style>p { color: navy; }</style>",
+          { head: "<style>p { color: navy; }</style>" },
         );
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), source);
         yield* writeStoredRevision(pageDir, 1, source);
@@ -687,11 +682,9 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         // Missing stylesheet through production bin/leaf emits structured findings JSON.
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          leafPage(
-            "Broken",
-            '<p id="p">Broken</p>',
-            '<link rel="stylesheet" href="page/missing.css">',
-          ),
+          leafPage("Broken", '<p id="p">Broken</p>', {
+            head: '<link rel="stylesheet" href="page/missing.css">',
+          }),
         );
         const refused = yield* runBinLeaf(["page", "inspect", pageDir]);
         assert.strictEqual(refused.exitCode, 1);

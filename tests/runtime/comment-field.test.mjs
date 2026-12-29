@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { byUser } from "./user-event.mjs";
+import { settled as drawn } from "./timing.mjs";
 
 // The page's server, which takes each draft the boxes' owners keep (records/drafts.js).
 const canonical = document.createElement("link");
@@ -35,8 +36,6 @@ const { readAtom } = await import("/runtime/base/state-atom.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
 const { keyReading } = await import("/runtime/dom/keyboard/shown-keys.js");
 const { mountField, type } = await import("./comment-fields.mjs");
-
-const drawn = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // The keys that run `command` where the user is now, as the keyboard drawn beside a box
 // reads them (`keyed`).

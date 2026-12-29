@@ -4,14 +4,13 @@
    or the hold stops. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { settled as settle } from "./timing.mjs";
 
 const { holdBound } = await import("/runtime/readings/bounds.js");
 const { readingRegionOfBody, readingRegions, registerReadingRegion } =
   await import("/runtime/readings/reading-regions.js");
 const boundHost = (/** @type {Element} */ box) =>
   readingRegionOfBody(box)?.host ?? null;
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // Hold `bounded` at its start as its view's Mount does, under the region its id names.
 const hold = (/** @type {Element} */ bounded) =>

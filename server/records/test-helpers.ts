@@ -34,23 +34,52 @@ export const UNCLAIMED: PagePresence = {
   session_cwd: null,
 };
 
+export const leafPage = (
+  title: string,
+  body: string,
+  options?: { readonly head?: string | undefined },
+): string => {
+  const head = options?.head ? `\n${options.head}` : "";
+  return (
+    `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n` +
+    `<title>${title}</title>${head}\n</head>\n<body>\n<main class="layout-column">${body}</main>\n</body>\n</html>\n`
+  );
+};
+
+export const TEST_PAGE_GROUP = '<lf-options id="plan-choice" settled>';
+
+export const TEST_PAGE =
+  '<!doctype html><html lang="en"><head><title>t</title></head><body><main>' +
+  '<lf-group id="plan-questions" label="Open questions"><section id="plan">' +
+  "<h2>Plan</h2>" +
+  '<p>The cutoff lives in <a href="https://example.test/jobs/backfill.py#L88"><code>jobs/backfill.py:88</code></a>.</p>' +
+  '<lf-group id="plan-choice-decision" label="Which plan should lead?">' +
+  '<h3 id="plan-choice-question">Which plan should lead?</h3>' +
+  TEST_PAGE_GROUP +
+  '<lf-option id="flag-first" label="Flag first"><strong>Flag first</strong> Ship dark.</lf-option>' +
+  '<lf-option id="backfill-first" label="Backfill first"><strong>Backfill first</strong> Verify, then flip.</lf-option>' +
+  "</lf-options></lf-group></section></lf-group></main></body></html>\n";
+
+export const readComposedRegistry = (packageNames: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const pathService = yield* Path.Path;
+    const root = yield* pluginRoot();
+    const packages = yield* readLayerPackages({ packages: packageNames }, root);
+    const { registry } = yield* composePageFromSnapshots({
+      packages,
+      packageNames,
+      pageRegistryPath: "page/registry.json",
+      pageWidgets: [],
+      layerPath: pathService.join(root, LAYER_FILE),
+    });
+    return registry;
+  });
+
 export const loadComposedRegistry = (
   packageNames: ReadonlyArray<string>,
 ): Promise<ComposedRegistry> =>
   Effect.runPromise(
-    Effect.gen(function* () {
-      const pathService = yield* Path.Path;
-      const root = yield* pluginRoot();
-      const packages = yield* readLayerPackages({ packages: packageNames }, root);
-      const { registry } = yield* composePageFromSnapshots({
-        packages,
-        packageNames,
-        pageRegistryPath: "page/registry.json",
-        pageWidgets: [],
-        layerPath: pathService.join(root, LAYER_FILE),
-      });
-      return registry;
-    }).pipe(Effect.provide(BunServices.layer)),
+    readComposedRegistry(packageNames).pipe(Effect.provide(BunServices.layer)),
   );
 
 export const appendEvent = (

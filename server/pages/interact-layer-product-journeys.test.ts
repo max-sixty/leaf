@@ -5,7 +5,7 @@
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { Claims } from "../agents/claims";
-import { appendRawRecord } from "../records/test-helpers";
+import { appendRawRecord, leafPage } from "../records/test-helpers";
 import { runProcess } from "../commands/cli-test-helpers";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -39,8 +39,6 @@ const decodeUtf8 = (b: Uint8Array) => {
     return null;
   }
 };
-const leafPage = (t: string, body: string) =>
-  `<!doctype html><html lang="en"><head><title>${t}</title></head><body><main>${body}</main></body></html>`;
 const PLAIN = leafPage("t", "<h1>Title</h1><p>words</p>");
 
 const layerFiles = (p: string) =>

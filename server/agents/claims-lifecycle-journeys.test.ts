@@ -55,7 +55,6 @@ import {
   claudeEnv,
   createJourneyPage,
   deliveredBatch,
-  hookContext,
   leafOk,
   makeDeadPid,
   makeJourneyEnv,
@@ -72,7 +71,6 @@ import {
   withExpiredBudget,
   withJourney,
   withLockInterceptProbe,
-  writeLayer,
 } from "./journeys-test-helpers";
 import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
@@ -82,7 +80,9 @@ import {
   fakeServing,
   freeLoopbackPort,
   hook,
+  hookContext,
   writeJsonFile,
+  writeLayer,
   writeServiceRecord,
 } from "./test-helpers";
 

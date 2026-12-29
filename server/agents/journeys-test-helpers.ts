@@ -4,7 +4,6 @@
  * journey tests.
  */
 import { BunServices } from "@effect/platform-bun";
-import { assert } from "@effect/vitest";
 import {
   type Cause,
   Clock,
@@ -21,6 +20,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
+  cliOk,
   collectStreamText,
   runMainCli,
   runProcess,
@@ -34,7 +34,7 @@ import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { LiveServingLayer } from "../serving-layer";
 import { PageServices, pageUrl } from "../serving/service-record";
-import { KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
+import { launcher, pluginRoot } from "../storage/files";
 import { Delivery, inlineDelivery } from "./delivery";
 import { fakeServing, hook } from "./test-helpers";
 import { initTestPage } from "./thread-fork-test-helpers";
@@ -106,10 +106,6 @@ interface DeliveryBatchView {
   }>;
   readonly events: ReadonlyArray<Readonly<Record<string, unknown>>>;
 }
-
-export const hookContext = (stdout: string): string =>
-  (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
-    .hookSpecificOutput.additionalContext;
 
 export const deliveredBatch = (context: string) =>
   (inlineDelivery(context)![0]["batches"] as ReadonlyArray<DeliveryBatchView>)[0]!;
@@ -200,19 +196,6 @@ export const withJourney = <A, E>(
     );
   }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
-export const writeLayer = (pageDir: string, protocol = KERNEL_PROTOCOL) =>
-  Effect.gen(function* () {
-    const p = yield* Path.Path;
-    const body = JSON.stringify({
-      format: `leaf-layer/${protocol}`,
-      packages: ["default"],
-    });
-    yield* (yield* FileSystem.FileSystem).writeFileString(
-      p.join(pageDir, "layer.json"),
-      body,
-    );
-  });
-
 export const createJourneyPage = (pageDir: string, html = JOURNEY_PAGE_HTML) =>
   Path.Path.use((p) => initTestPage(p.dirname(pageDir), p.basename(pageDir), { html }));
 
@@ -230,14 +213,8 @@ export const runHook = Effect.fnUntraced(function* (
   return yield* runScrubbed(yield* launcher(), args, options);
 });
 
-export const leafOk = Effect.fnUntraced(function* (
-  args: ReadonlyArray<string>,
-  env: EnvRecord,
-) {
-  const res = yield* runLeaf(args, { env });
-  assert.strictEqual(res.exitCode, 0, res.stdout + res.stderr);
-  return res;
-});
+export const leafOk = (args: ReadonlyArray<string>, env: EnvRecord) =>
+  cliOk(args, { env: { ...SCRUBBED_ENV, ...env } });
 
 export const promptHook = (sessionId = "s1", promptId?: string) =>
   hook(

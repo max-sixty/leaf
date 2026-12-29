@@ -5,7 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { getMainTs } from "../commands/cli-test-helpers";
-import { SESSIONLESS_ENV } from "../records/contract-test-helpers";
+import { SCRUBBED_ENV } from "./launcher-test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { KERNEL_PROTOCOL } from "../storage/files";
 import { RevisionCache } from "../source/revisions";
@@ -259,7 +259,7 @@ runMain(program, { disableErrorReporting: true });
             const env = Object.fromEntries(
               Object.entries({
                 ...process.env,
-                ...SESSIONLESS_ENV,
+                ...SCRUBBED_ENV,
                 XDG_STATE_HOME: stateHome,
                 LEAF_AGENT: undefined,
                 ...extraEnv,

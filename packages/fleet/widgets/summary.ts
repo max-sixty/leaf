@@ -17,14 +17,14 @@
  * panel has the threads again.
  *
  * Goals and the chat stand side by side, and a switch gives either the whole width. A
- * narrow window has room for one, so the switch there has no Both. */
+ * narrow summary has room for one, so the switch there has no Both. A container query can't
+ * say which choice stands, so script reads the summary's width (`Room`). */
 import {
   Atom,
   Command,
   Component,
   Effect,
   Html,
-  HtmlSubscription,
   Mount,
   Schema,
   UiAtom,
@@ -40,6 +40,7 @@ import {
 } from "/runtime/threads.js";
 import { pressAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { inlineText, quotedInline } from "/runtime/lib/inline.js";
 import { counted } from "/runtime/lib/words.js";
 import {
@@ -182,6 +183,17 @@ const KeepsPlace = Mount.makeStream(
       );
     }),
 );
+// Whether the summary has room for the goals beside the chat, by the width of its head.
+const Room = Mount.makeStream("FleetSummary.room", {}, (head: HTMLElement) =>
+  listenEvents<Message>((send) => {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const size = sizeObserver(() =>
+      send(Message.Narrowed({ narrow: head.offsetWidth < 50 * rem })),
+    );
+    size.observe(head);
+    return () => size.disconnect();
+  }),
+);
 // The message the user stands on, or else the newest.
 const ReplyHere = Command.make(
   "FleetSummary.replyHere",
@@ -199,7 +211,7 @@ const SHOWS: readonly { readonly id: SummaryShows; readonly label: string }[] = 
   { id: "both", label: "Both" },
   { id: "chat", label: "Chat" },
 ];
-/** What a window draws of what the user picked: a narrow one has room for one side. */
+/** What the summary draws of what the user picked: a narrow one has room for one side. */
 const drawnOf = (picked: SummaryShows, narrow: boolean): SummaryShows =>
   narrow && picked === "both" ? "goals" : picked;
 
@@ -237,11 +249,6 @@ export const Summary = Html.component({
     ready: 0,
     release: 0,
   }),
-  subscriptions: () => [
-    HtmlSubscription.onMediaQuery("(width < 68rem)", (narrow) =>
-      Message.Narrowed({ narrow }),
-    ),
-  ],
   update: {
     OpenedQuestion: ($, question) => $.emit(Events.Opened(question)),
     PickedShows: ($, { shows }) => $.emit(Events.Shows({ shows })),
@@ -335,7 +342,6 @@ export const Summary = Html.component({
         .class("lf-fleet-asks")
         .attrs(datumMarks(one.key, null, { label: one.label, identity: one.key }))
         .attr("tabindex", "-1")
-        .attr("data-lf-left", one.left ? "" : undefined)
         .children(
           h.button
             .attrs(pressAttributes("inline", "lf-fleet-asks-open"))
@@ -349,7 +355,7 @@ export const Summary = Html.component({
                 thread: one.thread,
               }),
             )
-            .children(one.label),
+            .children(one.left ? h.s.children(one.label) : one.label),
           one.session === all[at - 1]?.session ? null : h.small.children(one.session),
         );
 
@@ -493,6 +499,7 @@ export const Summary = Html.component({
             h.header
               .key("head")
               .class("lf-fleet-summary-head")
+              .onMount(Room({}))
               .children(
                 h.p.children(
                   h.props.goals === null

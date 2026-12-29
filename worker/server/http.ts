@@ -43,8 +43,9 @@ import { type SampleRegistry, makeSampleRegistry } from "../../server/serving/sa
 import { resolveEffectiveOrigin } from "../../server/serving/security";
 import { PageServices } from "../../server/serving/service-record";
 import { readLayerRecord } from "../../server/source/layer";
+import { REVISION_NAME_RE, revisionPath } from "../../server/source/page-paths";
 import { safeUnquote } from "../../server/source/urls";
-import { canonicalPath, REVISION_NAME_RE } from "../../server/storage/files";
+import { canonicalPath } from "../../server/storage/files";
 import type { StateHome } from "../../server/storage/state-home";
 import {
   type AgentHarnessService,
@@ -59,7 +60,6 @@ import {
   pageRoutes,
   publishedPage,
   readSiteManifest,
-  releasedPath,
   serverIdOf,
 } from "./manifest";
 import {
@@ -70,9 +70,9 @@ import {
   HEALTH_PATH,
   type SiteManifest,
   type SitePage,
+  releasedPath,
 } from "./protocol";
 import { Publications } from "./storage";
-import { revisionPath } from "../../server/source/page-paths";
 
 const RELEASED_RESOURCE_RE = new RegExp(
   `^/revisions/(${REVISION_NAME_RE.source.slice(1, -1)})/(.+)$`,
@@ -267,7 +267,9 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       const method = request.method;
       const rawPathname = rawUrl.pathname;
       const isHealth = method === "GET" && rawPathname === HEALTH_PATH;
-      const released = isHealth ? null : releasedPath(manifest.pages, rawPathname);
+      const released = isHealth
+        ? null
+        : (releasedPath(manifest.pages, rawPathname)?.pathname ?? null);
       const selected = isHealth ? null : publishedPage(routes, released ?? rawPathname);
       const decodedInside =
         selected !== null ? safeUnquote(selected[2]) : safeUnquote(rawPathname);

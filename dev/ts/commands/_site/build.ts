@@ -38,12 +38,15 @@ import {
   pageRoutes,
   publishedPage,
   readSiteManifest,
-  releasedPath,
   SITE_MANIFEST,
   SITE_ORIGIN,
   siteMetadata,
 } from "../../../../worker/server/manifest.ts";
-import type { SiteManifest, SitePage } from "../../../../worker/server/protocol.ts";
+import {
+  releasedPath,
+  type SiteManifest,
+  type SitePage,
+} from "../../../../worker/server/protocol.ts";
 import { asUserError, tryUser, userError } from "../../lib/cli.ts";
 import {
   catalogPreview,
@@ -274,7 +277,7 @@ export const checkLinks = Effect.fn("site.build.checkLinks")(function* (out: str
 
   const resolves = (rawUrl: string): boolean => {
     let urlPath = safeDecode(rawUrl.split("#", 1)[0]!.split("?", 1)[0]!);
-    const mapped = releasedPath(manifest.pages, urlPath);
+    const mapped = releasedPath(manifest.pages, urlPath)?.pathname ?? null;
     if (mapped !== null) {
       const matched = publishedPage(routes, mapped);
       if (matched === null) return false;

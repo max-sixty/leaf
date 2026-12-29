@@ -14,8 +14,10 @@ import type { PageRequestContext } from "../../server/serving/context";
 import { runtimeElement } from "../../server/serving/delivery";
 import type { PageSource } from "../../server/serving/page-source";
 import { PAGE_RESOURCE_RE } from "../../server/serving/routes";
+import type { ExecutingArtifact } from "../../server/serving/runtime";
 import { canonicalPath } from "../../server/storage/files";
-import { SITE_MANIFEST } from "./constants";
+import { SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT } from "./constants";
+import { isEffectUiScanTarget, textNamesEffectUi } from "./effect-ui-scan";
 import {
   AGENT_ROOT,
   type SiteManifest,
@@ -24,13 +26,10 @@ import {
 } from "./protocol";
 import { revisionPath } from "../../server/source/page-paths";
 
-export { SITE_MANIFEST };
-export const SITE_ORIGIN = "https://leaf.page";
+export { SITE_MANIFEST, SITE_ORIGIN, WEBSITE_AGENT };
 const SITE_NAME = "leaf";
-export const WEBSITE_AGENT = "Agent";
 export const WEBSITE_AGENT_SESSION = "leaf-website-agent";
 export const PUBLICATION = { agent: WEBSITE_AGENT } as const;
-export const PORT = 8080;
 export const FAULT_DETAIL_LIMIT = 500;
 
 const SiteManifestJsonSchema = Schema.fromJsonString(SiteManifestSchema);
@@ -97,23 +96,16 @@ export const publishedPage = (
   return null;
 };
 
-/**
- * Map a release-addressed static URL (`<assets>/<inside>`) back to its public
- * page path, or `null` when no manifest page owns the prefix.
- */
-export const releasedPath = (
-  pages: Readonly<Record<string, SitePage>>,
-  pathname: string,
-): string | null => {
-  for (const [root, page] of Object.entries(pages)) {
-    if (pathname.startsWith(`${page.assets}/`)) {
-      return `${root === "/" ? "" : root}${pathname.slice(page.assets.length)}`;
-    }
-  }
-  return null;
-};
+const textDecoder = new TextDecoder("utf-8", { fatal: false });
 
-const namesEffectUi = (html: string): boolean => html.includes("/effect-ui.js");
+const namesEffectUi = (artifact: ExecutingArtifact): boolean => {
+  if (textNamesEffectUi(artifact.document.html)) return true;
+  for (const [logicalPath, resource] of artifact.resources) {
+    if (!isEffectUiScanTarget(logicalPath)) continue;
+    if (textNamesEffectUi(textDecoder.decode(resource.data))) return true;
+  }
+  return false;
+};
 
 /**
  * Release edge asset root matching `revision`'s execution identity and
@@ -126,7 +118,7 @@ export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")
     if (published.size === 0) return null;
     if ((yield* source.layerFor(revision)).identity !== page.layer) return null;
     const current = yield* source.executingFor(revision);
-    const currentEffectUi = namesEffectUi(current.document.html);
+    const currentEffectUi = namesEffectUi(current);
     const revNames = yield* source.revisionNames;
     for (const [other, otherName] of revNames) {
       const stem = otherName.endsWith(".html") ? otherName.slice(0, -5) : otherName;
@@ -134,7 +126,7 @@ export const publishedRevisionRoot = Effect.fn("manifest.publishedRevisionRoot")
       const otherExec = yield* source.executingFor(other);
       if (
         otherExec.identity === current.identity &&
-        namesEffectUi(otherExec.document.html) === currentEffectUi
+        namesEffectUi(otherExec) === currentEffectUi
       ) {
         return `${page.assets}/${revisionPath(stem)}`;
       }

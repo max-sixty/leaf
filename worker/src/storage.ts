@@ -57,7 +57,13 @@ import * as Sse from "effect/encoding/Sse";
 import * as Schema from "effect/Schema";
 import { createTarPacker } from "modern-tar";
 import type { ServedNewsEvent, ServedState } from "../../browser/types/contract.js";
+import {
+  FIRST_ANSWER_OPEN,
+  SOURCE_TEMPLATE_OPEN,
+  jsonScript,
+} from "../../server/serving/document-markers";
 import type { DraftsStore } from "../../server/serving/drafts-store";
+import { SITE_ORIGIN } from "../server/constants";
 import {
   DigestSchema,
   DraftsSaveSchema,
@@ -97,7 +103,7 @@ type WebsitePages = Pick<SiteManifest, "release" | "drafts_format"> & {
 };
 
 function responseIdentity(path: string): string {
-  const address = new URL(path, "https://leaf.page/");
+  const address = new URL(path, `${SITE_ORIGIN}/`);
   address.searchParams.sort();
   return JSON.stringify([address.pathname, [...address.searchParams]]);
 }
@@ -123,12 +129,6 @@ export function prepareStateDelivery(
     state.data = { version: state.data.version };
 }
 
-// How the server opens the element that carries a document's first state answer, and
-// the one after it that holds the author's body (`server/serving/delivery.ts`).
-const FIRST_ANSWER =
-  '<script type="application/json" data-lf-first-answer data-lf-runtime>';
-const AUTHORED_BODY = '<template id="lf-source">';
-
 /** `document` carrying its first state answer as this delivery gives it. The server
  * writes the answer into the head as it serves or publishes the document: the reading
  * of the document's revision and the headers its state answer carries, or the fault
@@ -149,10 +149,11 @@ export async function deliverDocumentAnswer(
   };
   if (document.body === null) return delivered(null);
   const html = await document.text();
-  const opening = html.indexOf(FIRST_ANSWER);
+  const opening = html.indexOf(FIRST_ANSWER_OPEN);
   // A document can carry none, and the author's own markup can hold such an element.
-  if (opening === -1 || opening > html.indexOf(AUTHORED_BODY)) return delivered(html);
-  const start = opening + FIRST_ANSWER.length;
+  if (opening === -1 || opening > html.indexOf(SOURCE_TEMPLATE_OPEN))
+    return delivered(html);
+  const start = opening + FIRST_ANSWER_OPEN.length;
   const end = html.indexOf("</script>", start);
   const answer = JSON.parse(html.slice(start, end)) as {
     status: number;
@@ -163,10 +164,9 @@ export async function deliverDocumentAnswer(
   const headers = new Headers(answer.headers);
   deliver(headers, answer.body);
   answer.headers = Object.fromEntries(headers);
-  // As the server's `jsonScript`: no `<` survives to end the element early.
-  const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
+  const json = jsonScript(answer);
   return delivered(
-    html.slice(0, opening) + head + FIRST_ANSWER + json + html.slice(end),
+    html.slice(0, opening) + head + FIRST_ANSWER_OPEN + json + html.slice(end),
   );
 }
 

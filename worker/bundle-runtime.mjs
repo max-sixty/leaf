@@ -19,6 +19,7 @@ import { JSDOM } from "jsdom";
 import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.mjs";
 import { OVERLAY, runtimeEntries } from "../server/platform/runtime-entries.ts";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
+import { isEffectUiScanTarget, textNamesEffectUi } from "./server/effect-ui-scan.ts";
 
 // Brotli's highest quality is its default.
 const compress = promisify(brotliCompress);
@@ -149,11 +150,10 @@ async function namesEffectUi(layerRoot) {
     for (const name of await readdir(join(layerRoot, directory), {
       recursive: true,
     }).catch(() => []))
-      if (/\.m?js$/.test(name) && `${directory}/${name}` !== EFFECT_UI)
+      if (isEffectUiScanTarget(`${directory}/${name}`))
         documents.push(join(layerRoot, directory, name));
   for (const path of documents)
-    if ((await readFile(path, "utf8").catch(() => "")).includes("/effect-ui.js"))
-      return true;
+    if (textNamesEffectUi(await readFile(path, "utf8").catch(() => ""))) return true;
   return false;
 }
 

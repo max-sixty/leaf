@@ -3,10 +3,11 @@
 
    Also owns `isPagePaint`, identifying runtime- and registry-painted attributes that
    are not authored markup. */
-import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE, SIDEWAYS_BLOCK_TAGS } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
 import { holdsFor } from "../lib/declared-fact.js";
 import { openingTitle, titleWords } from "../lib/element-title.js";
+import { layoutNames } from "../lib/layout-names.js";
 import { labelWords } from "../lib/words.js";
 import { isElementName } from "../state/registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
@@ -40,7 +41,6 @@ type MarkSpec = {
 const NATIVE_FLOW_TAGS = new Set(["section", "article", "details", "figure"]);
 const NON_CONTENT_TAGS = new Set(["html", "body", "main"]);
 const IGNORED_PANE_SIBLINGS = new Set(["script", "style", "template"]);
-const LAYOUTS = new Set(["column", "workspace"]);
 
 const MARKABLE = {
   tagOf: (node: MarkableElement) => node.tag,
@@ -58,15 +58,6 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   const heading = openingTitle(MARKABLE, node, true);
   return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
 };
-
-// The Layouts a class attribute names, each without the `layout-` prefix.
-const layoutNames = (classAttr: string | undefined): string[] =>
-  (classAttr ?? "")
-    .trim()
-    .split(/\s+/)
-    .filter((token) => token.startsWith("layout-"))
-    .map((token) => token.slice("layout-".length))
-    .filter((name) => LAYOUTS.has(name));
 
 // Why an authored override means nothing on its element, or null where it holds
 // (`registry.contract.authored_inert`).
@@ -161,7 +152,9 @@ export function computeDeclaredMarks(
         // is, grows up to the wide room (layouts.css).
         const space =
           childMarks[KERNEL_MARKS.space.attribute] ??
-          (child.tag === "pre" || child.tag === "table" ? "content" : undefined);
+          ((SIDEWAYS_BLOCK_TAGS as readonly string[]).includes(child.tag)
+            ? "content"
+            : undefined);
         if (space) found.add(space);
         else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
           found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach]!);

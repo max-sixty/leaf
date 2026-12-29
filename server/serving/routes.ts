@@ -6,8 +6,8 @@ import { Cause, Effect, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Inference } from "../agents/inference/index";
 import { RefusedError } from "../platform/refusals";
+import { admitInteractionBatch } from "../records/interaction-batch";
 import {
-  admitInteractionBatch,
   appendObservations,
   clientInteractionRecords,
   keptInteractionEntries,
@@ -23,8 +23,6 @@ import {
 } from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
 import {
-  REVISION_DOC_RE,
-  VERSION_DOC_RE,
   besideFileResponse,
   firstAnswer,
   resourceResponse,
@@ -68,7 +66,7 @@ import {
 } from "./runtime";
 import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
 import { buildNewsResponse } from "./sse";
-import { revisionPath } from "../source/page-paths";
+import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 
 const SamplePostSchema = Schema.Union([
   Schema.Struct({
@@ -92,8 +90,8 @@ export const SERVED_PATH_RE = new RegExp(
     `widgets/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs)`,
     `vendor/${BROWSER_FILE_PATTERN}`,
     `${MEDIA_DIR}/[a-f0-9]{16}(?:${MEDIA_EXT_PATTERN})`,
-    "versions/v[1-9][0-9]*\\.html",
-    "revisions/r[1-9][0-9]*-[a-f0-9]{16}\\.html",
+    `versions/${VERSION_DOC_RE.source.slice(1, -1)}`,
+    `revisions/${REVISION_DOC_RE.source.slice(1, -1)}`,
   ].join("|")})$`,
 );
 export const PAGE_RESOURCE_RE = new RegExp(
@@ -554,7 +552,12 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         const body = yield* decodeJsonObject;
-        const admitted = yield* fromValidation(admitInteractionBatch(body));
+        const admitted = yield* fromValidation(
+          Result.mapError(
+            admitInteractionBatch(body),
+            (err) => `interaction batch: ${err.message}`,
+          ),
+        );
         if (ctx.ownerSource.writable) {
           const page = ctx.isSample ? ctx.pageRoot.slice(ctx.ownerRoot.length) : "/";
           const kept = yield* keptInteractionEntries(admitted.entries);

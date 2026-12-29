@@ -4,8 +4,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type Browser, chromium, type Locator, type Page } from "playwright/test";
-import type * as ControlName from "../../../../dev/leaf_dev/in_page/control_name.ts";
-import type * as LayoutPasses from "../../../../dev/leaf_dev/in_page/layout_passes.ts";
+import type * as ControlName from "../../../../dev/in_page/control_name.ts";
+import type * as LayoutPasses from "../../../../dev/in_page/layout_passes.ts";
 import { openDevtools, textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -68,10 +68,8 @@ import {
 
 test.use({ watchShifts: false });
 
-const controlName = inPage<typeof ControlName>("dev/leaf_dev/in_page/control_name.js");
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+const controlName = inPage<typeof ControlName>("dev/in_page/control_name.js");
+const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 
 const FAR_THREAD_PAGE = leafPage(
   "Far thread",

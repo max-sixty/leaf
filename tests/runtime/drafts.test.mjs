@@ -11,7 +11,7 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 
-/** @type {Map<string, {attempt: string, text: string, payload?: object, version: number}>} */
+/** @type {Map<string, {attempt: string, text: string, parts?: {attempt: string, start: number, end: number}[], payload?: object, version: number}>} */
 const server = new Map();
 let version = 0;
 // Answers the test holds back, released in the order the writes went out.
@@ -95,7 +95,7 @@ const {
   closeDraft,
   registerDraftHost,
   rememberWriting,
-  standsOnDraft,
+  standsAtDraft,
   watchDraft,
 } = await import("/runtime/records/draft-editors.js");
 const { giveBackWords, keepRefusedWords, sendDraft, sendMessage, settleSent } =
@@ -164,40 +164,88 @@ const told = async (ctx) => {
   return last;
 };
 
-test("words one copy already holds don't come twice", async () => {
-  writtenElsewhere("reply:longer-here", "  Fit the bracket.\n");
-  const longer = told("reply:longer-here");
-  saveDraft("reply:longer-here", "Fit the bracket. Then the cable.");
-  assert.equal((await longer).value, "Fit the bracket. Then the cable.");
-  const kept = server.get("reply:longer-here");
-  assert.equal(kept?.text, "Fit the bracket. Then the cable.");
-  assert.notEqual(kept?.attempt, "elsewhere-reply:longer-here");
+test("two copies that meet both stand, whatever letters they share", async () => {
+  for (const [ctx, theirs, mine, both] of [
+    ["within", "I don't know yet.", "no", "I don't know yet.\n\nno"],
+    ["start", "No", "Not now, ask Sam.", "No\n\nNot now, ask Sam."],
+    ["same", "Fit the bracket.", "Fit the bracket. ", "Fit the bracket. "],
+    ["blank", "Fit the bracket.", " ", "Fit the bracket."],
+  ]) {
+    writtenElsewhere(`reply:${ctx}`, theirs);
+    const joined = told(`reply:${ctx}`);
+    saveDraft(`reply:${ctx}`, mine);
+    assert.equal((await joined)?.value, both, ctx);
+    assert.equal(server.get(`reply:${ctx}`)?.text, both, ctx);
+  }
+});
 
-  writtenElsewhere("reply:longer-there", "Fit the bracket. Then the cable.");
-  const shorter = told("reply:longer-there");
-  saveDraft("reply:longer-there", "the bracket.");
-  assert.equal((await shorter).value, "Fit the bracket. Then the cable.");
-  assert.equal(
-    loadDraft("reply:longer-there")?.attempt,
-    "elsewhere-reply:longer-there",
+/** The words of the draft at `ctx` that each generation put there, as the server holds
+ * them. @param {string} ctx */
+const partsOf = (ctx) => {
+  const { text = "", parts = [] } = server.get(ctx) ?? {};
+  return Object.fromEntries(
+    parts.map(({ attempt, start, end }) => [attempt, text.slice(start, end)]),
   );
-  assert.equal(
-    server.get("reply:longer-there")?.attempt,
-    "elsewhere-reply:longer-there",
-  );
+};
 
-  writtenElsewhere("reply:space-here", "Fit the bracket.");
-  const spaced = told("reply:space-here");
-  saveDraft("reply:space-here", "Fit the bracket. ");
-  assert.equal((await spaced).value, "Fit the bracket. ");
+test("a joined draft knows each copy's words through what is typed around them", async () => {
+  const ctx = "reply:parts";
+  const theirs = `elsewhere-${ctx}`;
+  writtenElsewhere(ctx, "Fit the bracket.");
+  saveDraft(ctx, "Run the cable.");
+  const mine = loadDraft(ctx)?.attempt ?? "";
+  await writesSettled();
+  assert.deepEqual(partsOf(ctx), {
+    [theirs]: "Fit the bracket.",
+    [mine]: "Run the cable.",
+  });
 
-  // As two devices join the same words, each puts its own last.
-  writtenElsewhere("reply:both", "Fit the bracket.\n\nMeasure it.\n\nThen the cable.");
-  const joined = told("reply:both");
-  saveDraft("reply:both", "Then the cable.\n\nFit the bracket. Twice.");
+  // The first letter typed is the one that follows it.
+  for (const typed of ["F", "", "Fir", "First: "])
+    saveDraft(ctx, `${typed}Fit the bracket.\n\nRun the cable.`);
+  saveDraft(ctx, "First: Fit the bracket. Twice.\n\nRun the cable.");
+  await writesSettled();
+  assert.deepEqual(partsOf(ctx), {
+    [theirs]: "Fit the bracket.",
+    [mine]: "Run the cable.",
+  });
+
+  // Words the user has changed are the draft's own.
+  saveDraft(ctx, "First: Fit a bracket. Twice.\n\nRun the cable.");
+  await writesSettled();
+  assert.deepEqual(partsOf(ctx), { [mine]: "Run the cable." });
+
+  // So are words written over the whole draft that end as the part did.
+  saveDraft(ctx, "Then Run the cable.");
+  await writesSettled();
+  assert.deepEqual(partsOf(ctx), {});
+});
+
+test("a join takes in a generation's words once, and none that were written over", async () => {
+  const ctx = "reply:over";
+  saveDraft(ctx, "Fit the bracket.");
+  await writesSettled();
+  const start = loadDraft(ctx)?.attempt ?? "";
+  // Another device joined those words to its own, as this one went on writing them.
+  const text = "Fit the bracket.\n\nRun the cable.";
+  const parts = [
+    { attempt: start, start: 0, end: 16 },
+    { attempt: "theirs", start: 18, end: 32 },
+  ];
+  version += 1;
+  server.set(ctx, { attempt: "joined", text, parts, version });
+  const joined = told(ctx);
+  saveDraft(ctx, "Fit the bracket. Use M6.");
+  assert.equal((await joined)?.value, "Run the cable.\n\nFit the bracket. Use M6.");
+
+  // It then cleared what it knew of, while this one's next words were on their way.
+  writtenElsewhere(ctx, "");
+  const cleared = told(ctx);
+  saveDraft(ctx, `${loadDraft(ctx)?.text} And tape.`);
+  await cleared;
   assert.equal(
-    (await joined).value,
-    "Measure it.\n\nThen the cable.\n\nFit the bracket. Twice.",
+    server.get(ctx)?.text,
+    "Run the cable.\n\nFit the bracket. Use M6. And tape.",
   );
 });
 
@@ -268,12 +316,12 @@ test("a widget's draft joined from two copies keeps what either says beside its 
     payload: { repo: "leaf", model: "small", branch: "mine" },
   });
 
-  // The other copy already holds these words, but not what stands beside them.
-  writtenElsewhere(`${ctx} held`, "Fit the bracket. Then the cable.", { over: "a" });
+  // The other copy holds the same words, but not what stands beside them.
+  writtenElsewhere(`${ctx} held`, "Fit the bracket.", { over: "a" });
   const held = told(`${ctx} held`);
   saveDraft(`${ctx} held`, "Fit the bracket.", { over: "a", undone: "b" });
   const kept = {
-    value: "Fit the bracket. Then the cable.",
+    value: "Fit the bracket.",
     payload: { over: "a", undone: "b" },
   };
   assert.deepEqual(await held, kept);
@@ -603,6 +651,22 @@ test("a refused send's words reach their box once, ahead of the words typed sinc
 // A box stops showing words as it sends them, and the send's acceptance settles them;
 // lifting the mask and settling are one change, so the words never stand in the box
 // again on the way.
+test("a refused send's words already joined to the draft by another window stand once", async () => {
+  const ctx = "comment:refused-joined";
+  saveDraft(ctx, "Fit the bracket.");
+  const attempt = loadDraft(ctx)?.attempt ?? "";
+  const { refuse } = sends(ctx, true);
+  saveDraft(ctx, "Run the cable.");
+  await writesSettled();
+  const text = "Run the cable.\n\nFit the bracket.";
+  writtenElsewhere(ctx, text);
+  Object.assign(server.get(ctx) ?? {}, { parts: [{ attempt, start: 16, end: 32 }] });
+  getService(Drafts).hearDrafts({ store: "store", version });
+  await writesSettled();
+  await refuse();
+  assert.equal(loadDraft(ctx)?.text, text);
+});
+
 test("an accepted send never shows its words in their box again", async () => {
   const ctx = "reply:accepted";
   saveDraft(ctx, "Sent words.");
@@ -667,10 +731,10 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
     assert.equal(captureDraftEditing(staticField)?.context, "host:static");
     assert.equal(captureDraftEditing(dynamicField)?.context, "host:dynamic");
 
-    // Prefix host handles standsOnDraft, closeDraft, showDraft, and custom reveal.
+    // Prefix host handles standsAtDraft, closeDraft, showDraft, and custom reveal.
     frameEl.focus();
-    assert.equal(standsOnDraft("prefix:framed"), true);
-    assert.equal(standsOnDraft("host:static"), false);
+    assert.equal(standsAtDraft("prefix:framed"), true);
+    assert.equal(standsAtDraft("host:static"), false);
     closeDraft("prefix:framed");
     assert.equal(closed, true);
 

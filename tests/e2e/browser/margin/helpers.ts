@@ -10,7 +10,7 @@ import {
   type Locator,
   type Page,
 } from "playwright/test";
-import type * as Contributions from "../../../../dev/leaf_dev/in_page/contributions.ts";
+import type * as Contributions from "../../../../dev/in_page/contributions.ts";
 import type * as MarginCard from "../../../in_page/margin_card.ts";
 import { openDevtools } from "../../harness/actions.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -27,7 +27,7 @@ import { takeBrowserErrors } from "../../harness/watches.ts";
 
 export const contributions = inPage<
   Pick<typeof Contributions, "drawn" | "presses" | "withdraw">
->("dev/leaf_dev/in_page/contributions.js");
+>("dev/in_page/contributions.js");
 
 export const marginCardInPage = inPage<typeof MarginCard>(
   "tests/in_page/margin_card.js",

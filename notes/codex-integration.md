@@ -55,7 +55,7 @@ open -n -g -j --env CODEX_HOME="$home" --env CODEX_ELECTRON_USER_DATA_PATH="$dat
   "codex://threads/$id"
 ```
 
-- Symlink the login into `$home` (`leaf_dev.sandbox.codex_home` says why).
+- Symlink the login into `$home` (`codexHome` in `dev/ts/lib/harnesses/sandbox.ts` says why).
 - A new home stays on the first-run screen. It got past it with an old
   `desktop-first-seen-at-ms` and a saved workspace root in
   `$home/.codex-global-state.json`, and `electron:onboarding-projectless-completed` and

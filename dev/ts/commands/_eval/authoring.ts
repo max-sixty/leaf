@@ -27,7 +27,7 @@ import { mediaName } from "../../../../server/serving/media.ts";
 import type * as DataMod from "../../../../server/source/data.ts";
 import type * as LayerMod from "../../../../server/source/layer.ts";
 import { MEDIA_DIR } from "../../../../server/source/urls.ts";
-import { loadArm } from "../../lib/arm-records.ts";
+import { armModule, underState } from "../../lib/arm-modules.ts";
 import { armEnvironment, MODELS, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell, openTab, WINDOWS } from "../../lib/browser.ts";
 import { tryAsync, tryUser } from "../../lib/cli.ts";
@@ -60,7 +60,7 @@ import {
   type WindowName,
 } from "./eval-cases.ts";
 import { capturePhase, evalRun, isLeaf, pinnedShell } from "./eval-pages.ts";
-import { type ExecutorOptions, pageServices, spent, underState } from "./executor.ts";
+import { type ExecutorOptions, pageServices, spent } from "./executor.ts";
 import { loadPlainHtml, servePlainHtml } from "./plain-html.ts";
 
 const WORKFLOW = definition<{
@@ -69,7 +69,7 @@ const WORKFLOW = definition<{
 }>("authoring_eval");
 
 /** What a case's `metadata` says of how to author it (`evals/README.md`, "Case format"). */
-interface AuthoringCase {
+export interface AuthoringCase {
   readonly case: string;
   readonly files?: string;
   readonly installed?: ReadonlyArray<string>;
@@ -187,8 +187,8 @@ export const boundSources = Effect.fn("authoring.boundSources")(function* ({
   page,
 }: WatchedPage) {
   const [{ readPageCandidate }, { readData }, services] = yield* Effect.all([
-    tryAsync(() => loadArm<typeof LayerMod>(arm, "source/layer.ts")),
-    tryAsync(() => loadArm<typeof DataMod>(arm, "source/data.ts")),
+    armModule<typeof LayerMod>(arm, "source/layer.ts"),
+    armModule<typeof DataMod>(arm, "source/data.ts"),
     pageServices(arm),
   ]);
   const read = Effect.gen(function* () {

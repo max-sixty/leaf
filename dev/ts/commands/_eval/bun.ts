@@ -14,7 +14,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { Effect } from "effect";
 import { checkFlag, requireValue } from "../../lib/errors.ts";
-import { type EvalHarness, MODELS } from "../../lib/harnesses/models.ts";
+import { MODELS } from "../../lib/harnesses/models.ts";
 import {
   bunExecutable,
   childHome,
@@ -32,6 +32,8 @@ import {
 } from "../../lib/harnesses/traces.ts";
 import { runChecked, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
+import { definition } from "./eval-cases.ts";
+import { type ExecutorOptions, spent } from "./executor.ts";
 
 interface Machine {
   /** Run in the user's home before the agent. */
@@ -42,12 +44,10 @@ interface Machine {
   readonly installed: string;
 }
 
-const DEFINITION = Bun.YAML.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "evals/workflows/bun_eval.yaml"), "utf8"),
-) as {
+const DEFINITION = definition<{
   readonly prompt: string;
   readonly cases: Readonly<Record<string, { readonly inputs: Machine }>>;
-};
+}>("bun_eval");
 
 /** Where the host keeps a Bun, or a tool manager that would install one on the host. */
 const HOST_TOOLS = ["/opt/homebrew", "/usr/local", path.join(os.homedir(), ".bun")];
@@ -55,10 +55,12 @@ const HOST_TOOLS = ["/opt/homebrew", "/usr/local", path.join(os.homedir(), ".bun
 // The host's own settings for these tools, such as where Bun is installed.
 const HOST_SETTINGS = /^(?:BUN|HOMEBREW|MISE)_/;
 
-export const expectedChecks = (
-  _caseName: string,
-  _condition?: string,
-): ReadonlyArray<string> => ["completed", "leaf-runs", "installed", "page"];
+export const expectedChecks = (_caseName: string): ReadonlyArray<string> => [
+  "completed",
+  "leaf-runs",
+  "installed",
+  "page",
+];
 
 /** Whether Bun was installed at `place`, rather than linked there from another. */
 export const holdsBun = (place: string): boolean =>
@@ -68,9 +70,7 @@ export const executeScenario = Effect.fn("bunEval.executeScenario")(function* (
   caseName: string,
   payload: string,
   work: string,
-  {
-    harness = "claude-code",
-  }: { readonly harness?: EvalHarness; readonly condition?: string } = {},
+  { harness = "claude-code", model = MODELS[harness] }: ExecutorOptions = {},
 ) {
   yield* checkFlag(
     (yield* which("sandbox-exec")) !== undefined,
@@ -115,7 +115,7 @@ export const executeScenario = Effect.fn("bunEval.executeScenario")(function* (
   const trace = yield* runAgent(harness, {
     cwd,
     prompt: DEFINITION.prompt,
-    model: MODELS[harness],
+    model,
     payload,
     dirs: [payload],
     env,
@@ -131,12 +131,10 @@ export const executeScenario = Effect.fn("bunEval.executeScenario")(function* (
     .filter(([, { inputs }]) => holdsBun(path.join(home, inputs.installed)))
     .map(([name]) => name);
   const summary = traceSummary(trace);
-  const usage = tokenUsage([summary]);
   const error = authorFailure(trace);
   return {
     output: traceResult(trace)?.result ?? "",
-    ...(summary.cost_usd === null ? {} : { cost: summary.cost_usd }),
-    ...(Object.keys(usage).length === 0 ? {} : { tokenUsage: usage }),
+    ...spent(summary.cost_usd, tokenUsage([summary])),
     ...(error === null ? {} : { error }),
     metadata: {
       checks: {

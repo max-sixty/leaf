@@ -49,10 +49,10 @@ Split work across two evaluation tiers (`evals/README.md`, "Compare saved sample
   live agent session behind it, and `pair_single` hides Leaf's session and commenting
   chrome so judges compare layout, typography, hierarchy, themes, and in-page widgets
   against plain HTML in minutes. Add new variants there when a real task shape is missing.
-- **Agent-backed multi-turn tasks.** Use `arrangement_eval` (default `--condition leaf`;
+- **Agent-backed multi-turn tasks.** Use `arrangement` tasks (default `--condition leaf`;
   `--condition both` and `--judge pair` remain available) when changes touch Leaf's
   floating panel, `<lf-icon>`, margin pins, or full-chrome workflows, and
-  `usability_eval` / `delivery_eval` (Leaf-only) for comment, revision, and delivery
+  `usability` / `delivery` tasks (Leaf-only) for comment, revision, and delivery
   handoffs.
 
 Within `evals/prompts/case.yaml`:
@@ -64,7 +64,7 @@ Within `evals/prompts/case.yaml`:
   routine waves and run only at milestones so instructions do not overfit the active
   basket.
 - **Native viewports:** run each brief at the window its reader uses (`--viewport phone`,
-  `short`, or `desktop`; `WINDOWS` in `dev/leaf_dev/browser.py`).
+  `short`, or `desktop`; `WINDOWS` in `dev/ts/lib/browser.ts`).
 
 ## The wave loop
 
@@ -93,7 +93,7 @@ Within `evals/prompts/case.yaml`:
    - **Bundled packages, widgets, and themes** (`packages/`)
    - **Authoring instructions and registry metadata** (`skills/leaf/`,
      `browser/registry.json`, `packages/*/registry.json`)
-   - **Eval cases, viewports, and judges** (`evals/`, `dev/leaf_dev/`)
+   - **Eval cases, viewports, and judges** (`evals/`, `dev/ts/commands/_eval/`)
 
    Before adding an instruction, widget option, or runtime rule, test whether removing or
    relaxing what got in the author's way (a theme rule, pinned header, scroll behavior, or

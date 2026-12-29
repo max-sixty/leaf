@@ -892,7 +892,7 @@ Chromium's renderer runs out of memory after a couple of dozen back-to-back walk
 page of about 3 million elements (Chromium 158, November 15, 2026), and each Playwright
 CSS selector is one such walk. A check that drives a page that size finds controls with
 `document.querySelector` inside `page.evaluate` and clicks the returned position with
-`page.mouse` (`dev/leaf_dev/browser.py`). A forced full collection between walks (CDP
+`page.mouse`. A forced full collection between walks (CDP
 `HeapProfiler.collectGarbage`) prevents it. Recheck by walking a page of 2.96 million
 `div` rows 100 times in a row, with and without that collection: the gap stands while
 the run without it ends in `Target crashed`.
@@ -901,7 +901,7 @@ the run without it ends in `Target crashed`.
 
 In all three of Playwright's headless engines on macOS, a focused native select ignores
 the arrows, Space and Enter, on a plain page too, while typing a letter still picks. Try
-a plain select with `leaf_dev.browser.headless_shell` before reading such a failure as
+a plain select with `launchHeadlessShell` (`dev/ts/lib/browser.ts`) before reading such a failure as
 Leaf's.
 
 ### Page cache

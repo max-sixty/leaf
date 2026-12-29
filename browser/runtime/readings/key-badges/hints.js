@@ -74,7 +74,7 @@ import {
   keySequenceModel,
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
-import { clamp, overlaps, overlapsAcross } from "../../lib/rect.js";
+import { clamp, contains, overlaps, overlapsAcross } from "../../lib/rect.js";
 import { chipBox, chipItem, chipSeats, homed } from "./chip-seats.js";
 import { paintHomes } from "../target-paint-geometry.js";
 import { coverBoxes, layoutWindow, watchCovers } from "../../dom/geometry.js";
@@ -190,11 +190,7 @@ const sameBoxes = (some                , others                ) =>
 // Whether `outer` encloses `inner` and is larger across or down: an equal box is the same
 // place rather than a box around it.
 const encloses = (outer     , inner     ) =>
-  outer.left <= inner.left &&
-  outer.top <= inner.top &&
-  outer.right >= inner.right &&
-  outer.bottom >= inner.bottom &&
-  !sameBox(outer, inner);
+  contains(outer, inner) && !sameBox(outer, inner);
 
 /** Where each chip stands, in the order of `faces`: each is measured at `start`, names
  *  `target` and keeps clear of `barriers`. Each takes the first of the few seats its

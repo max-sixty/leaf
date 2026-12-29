@@ -19,9 +19,15 @@ interface Rates {
 export const MODELS = pins.models;
 export const JUDGE_MODELS = pins.judge_models;
 
-/** A harness an eval authors or judges with, by the name it gives itself. */
+/** A harness an eval judges with, by the name it gives itself, and what an eval of every
+ *  harness authors with. */
 export type EvalHarness = keyof typeof JUDGE_MODELS;
 export const HARNESSES = Object.keys(JUDGE_MODELS) as ReadonlyArray<EvalHarness>;
+
+/** A harness an eval can author with. Pi, on the host's Codex login, authors only where it
+ *  is asked for by name, and judges nothing, since it can't hold its answer to a schema. */
+export type AgentHarness = EvalHarness | "pi";
+export const AGENT_HARNESSES: ReadonlyArray<AgentHarness> = [...HARNESSES, "pi"];
 
 export const isEvalHarness = (name: string): name is EvalHarness =>
   Object.hasOwn(JUDGE_MODELS, name);

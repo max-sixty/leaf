@@ -285,8 +285,12 @@ test("resolving a thread from Threads moves on to the next with accurate notices
     expect(textboxes[0]!.value.trim()).toBe("");
     expect(flattenAx(textboxes[0]!).some((n) => n.role === "button")).toBe(false);
     const buttons = nodes.filter((n) => n.role === "button");
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]!.name.startsWith("Next thread")).toBe(true);
+    // The walk its row began, by its pips, then the walk's next press.
+    expect(buttons.map(({ name }) => name)).toEqual([
+      expect.stringMatching(/^1 of 2 /),
+      expect.stringMatching(/^2 of 2 /),
+      expect.stringMatching(/^Next thread/),
+    ]);
   }
 
   const second = await opening(page).innerText();

@@ -2,8 +2,10 @@
 # Runs `leaf-dev` from this checkout: a command with a module in `dev/ts/commands/` on
 # Bun, and any other in Python (`dev/leaf_dev/cli.py`), which also prints the whole list.
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-PATH="$HOME/.bun/bin:$PATH:$HOME/.local/bin"
+PATH="$PATH:$HOME/.bun/bin:$HOME/.local/bin"
+bun=bun
+[ -x "$HOME/.bun/bin/bun" ] && bun="$HOME/.bun/bin/bun"
 if [ -n "${1:-}" ] && [ -f "$root/dev/ts/commands/$1.ts" ]; then
-    exec bun --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/dev/tsconfig.json" "$root/dev/ts/main.ts" "$@"
+    exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/dev/tsconfig.json" "$root/dev/ts/main.ts" "$@"
 fi
 exec uv run --frozen --project "$root" python -m leaf_dev "$@"

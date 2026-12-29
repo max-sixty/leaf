@@ -92,6 +92,7 @@ import {
   clearDraft,
   commentContext,
   draftAtom,
+  draftHoldsWork,
   draftsAtom,
   isAnchoredCommentBoxDraft,
   isQuoteAlone,
@@ -763,8 +764,10 @@ const make = Effect.gen(function* () {
     if (draft) save(draft, { text });
   };
   // A put-away draft left holding nothing is settled.
-  const writeDrawing = (ctx        , draft       , drawing                     ) =>
-    !isOn(ctx) && !draft.text && !drawing ? clearDraft(ctx) : save(draft, { drawing });
+  const writeDrawing = (ctx        , draft       , drawing                     ) => {
+    save(draft, { drawing });
+    if (!isOn(ctx) && !draftHoldsWork(ctx)) clearDraft(ctx);
+  };
   // One step of the draft's history, taken back or redone. It changes a drawing that is
   // still the one it left (`from`): another tab's stroke since is not this one's to take
   // away, and the history goes on past the step.

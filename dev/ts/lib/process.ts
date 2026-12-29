@@ -150,7 +150,7 @@ export const freePort: Effect.Effect<number, CliError.UserError> = tryAsync(
     }),
 );
 
-/** The merge base of `HEAD` and `origin/main`, as `leaf_dev.arms.merge_base` reads it. */
+/** The merge base of `HEAD` and `origin/main`. */
 export const mergeBase = (root: string = REPO_ROOT) =>
   runChecked("git", ["-C", root, "merge-base", "HEAD", "origin/main"], {
     cwd: root,
@@ -164,7 +164,9 @@ export const mergeBase = (root: string = REPO_ROOT) =>
 export const runInherited = (
   command: string,
   args: ReadonlyArray<string>,
-  options?: Omit<ProcessOptions, "stdin" | "inheritStderr">,
+  options?: Omit<ProcessOptions, "stdin" | "inheritStderr"> & {
+    readonly stdin?: "ignore" | "inherit";
+  },
 ): Effect.Effect<
   void,
   CliError.UserError | ExitStatusError,
@@ -177,7 +179,7 @@ export const runInherited = (
         ChildProcess.make(command, args, {
           ...childOptions(options),
           detached: false,
-          stdin: "inherit",
+          stdin: options?.stdin ?? "inherit",
           stdout: "inherit",
           stderr: "inherit",
         }),

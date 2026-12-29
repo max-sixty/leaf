@@ -10,7 +10,7 @@ import type {
   Locator,
   Page,
 } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
+import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
   pageComment,
@@ -41,7 +41,7 @@ import { appendComment, LANDING_WORDS } from "../threads/support.ts";
 
 export { pageComment, selectWords };
 
-const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
 export const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 
 export const BOX = ".lf-response-control";

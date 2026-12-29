@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import type * as PinReading from "../../../../dev/leaf_dev/in_page/pin_reading.ts";
+import type * as PinReading from "../../../../dev/in_page/pin_reading.ts";
 import {
   anchors as pinCaseAnchors,
   CASES as PIN_CASES,
@@ -51,9 +51,7 @@ import {
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPins = inPage<typeof MarginPins>("tests/in_page/margin_pins.js");
 const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words.js");
-const pinReadingInPage = inPage<typeof PinReading>(
-  "dev/leaf_dev/in_page/pin_reading.js",
-);
+const pinReadingInPage = inPage<typeof PinReading>("dev/in_page/pin_reading.js");
 
 const CHROME_ROOT = ".lf-chrome";
 const PANEL = ".lf-floating-panel";

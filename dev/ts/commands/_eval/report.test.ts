@@ -851,6 +851,19 @@ describe("a reviewed report", () => {
     await cite('file="/no/such.png"').toThrow("Citation names no file: /no/such.png");
     expect(fs.existsSync(page)).toBe(false);
   });
+
+  it("names a cited capture whose image header cannot be read", async () => {
+    const dir = reviewed();
+    const broken = path.join(fresh("broken"), "truncated.png");
+    fs.writeFileSync(broken, Buffer.from("not-a-png"));
+    await expect(
+      report([dir], {
+        review: review(
+          `<h1 id="t">Broken</h1><lf-eval-cite file="${broken}"></lf-eval-cite>`,
+        ),
+      }),
+    ).rejects.toThrow(broken);
+  });
 });
 
 describe("the command", () => {

@@ -241,6 +241,61 @@ describe("server/serving/drafts", () => {
     ),
   );
 
+  it.live("a joined draft gives up each part the log takes, and nothing else", () =>
+    inDirectory(agentsLayer, (dir) =>
+      Effect.gen(function* () {
+        const pageDir = yield* activatedPage(dir);
+        const [first, second, joined] = [
+          "joined-attempt-001",
+          "joined-attempt-002",
+          "joined-attempt-003",
+        ];
+        const send = (attempt: string, text: string) =>
+          withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text,
+              attempt,
+            }),
+          );
+        const record = {
+          attempt: joined,
+          text: "Fit it.\n\nRun it. Typed since.",
+          parts: [
+            { attempt: first, start: 0, end: 7 },
+            { attempt: second, start: 9, end: 16 },
+          ],
+        };
+
+        // One sent before the join reached the store, and one after.
+        yield* send(first, "Fit it.");
+        const answer = yield* writeDraft(pageDir, { context, expect: [], record });
+        assert.isTrue(answer.written);
+        assert.deepStrictEqual(answer.record, {
+          attempt: joined,
+          text: "Run it. Typed since.",
+          parts: [{ attempt: second, start: 0, end: 7 }],
+          version: answer.version,
+        });
+        yield* send(second, "Run it.");
+        assert.deepStrictEqual(yield* readDrafts(pageDir), {
+          store: answer.store,
+          version: answer.version + 1,
+          drafts: {
+            [context]: {
+              attempt: joined,
+              text: "Typed since.",
+              parts: [],
+              version: answer.version + 1,
+            },
+          },
+        });
+      }),
+    ),
+  );
+
   it.live("the log settles every generation it admitted across many sends", () =>
     inDirectory(agentsLayer, (dir) =>
       Effect.gen(function* () {

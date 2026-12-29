@@ -4,7 +4,7 @@ metadata:
   tags: [workflow, website]
   harnesses: [codex]
   conditions: [leaf]
-  executor: leaf_dev.website_eval
+  executor: website
   scenario: question
 variants:
   follow-up:

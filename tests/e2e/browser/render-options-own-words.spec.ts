@@ -213,7 +213,8 @@ test("words answer a question and undo puts them back in the field", async ({
   const steel = page.locator("#br-steel");
   await steel.click();
   await roundTrip(page);
-  await writeField(field, "Ask the neighbours first");
+  const words = "  Ask the neighbours first\n";
+  await writeField(field, words);
   await expect(steel).toHaveAttribute("selected", "");
   await sending(page, "the answer", () => page.keyboard.press("Enter"));
 
@@ -226,7 +227,7 @@ test("words answer a question and undo puts them back in the field", async ({
   await expectQuestionsAnswered(page, "1/3");
   expect((await answers(served, "bracket")).at(-1)).toEqual({
     value: [],
-    words: ["Ask the neighbours first"],
+    words: [words],
   });
   await page.keyboard.press("q");
   await expect(page.locator("#tools-decision")).toBeFocused();
@@ -237,7 +238,7 @@ test("words answer a question and undo puts them back in the field", async ({
   await steel.click();
   await roundTrip(page);
   await expect(own).toHaveCount(0);
-  await expect(field).toHaveJSProperty("value", "Ask the neighbours first");
+  await expect(field).toHaveJSProperty("value", words);
   await undo(page);
   await expect(own).toContainText("Ask the neighbours first");
   await expect(steel).not.toHaveAttribute("selected", "");
@@ -245,7 +246,7 @@ test("words answer a question and undo puts them back in the field", async ({
   await undo(page);
   await expect(own).toHaveCount(0);
   await expect(steel).toHaveAttribute("selected", "");
-  await expect(field).toHaveJSProperty("value", "Ask the neighbours first");
+  await expect(field).toHaveJSProperty("value", words);
 });
 
 test("a pick on an older version leaves the words it replaces in the field", async ({

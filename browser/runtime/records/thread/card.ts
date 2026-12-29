@@ -57,7 +57,12 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { invalidate, invalidation, readAtom } from "../../base/state-atom.js";
+import {
+  type AtomRead,
+  invalidate,
+  invalidation,
+  readAtom,
+} from "../../base/state-atom.js";
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
@@ -214,17 +219,17 @@ export type DrawnThread = Pick<ThreadReading, "resolved" | "resolvedBy" | "leadi
  *  drawn the thread, before the card fits its answer: it lands the reader where its
  *  opening, a send or a press on its news asked (`drawn`); and what a press of the
  *  thread's resolution takes of the view (`resolving`): the card it resolves or reopens,
- *  and where the view takes the user once the thread has resolved or reopened, which the press reads as it
- *  comes, holding the view's height. The view draws the thread's reply box in its
+ *  and where the view takes the user once the thread has resolved outside a walk, which
+ *  the press reads as it comes, holding the view's height. The view draws the thread's reply box in its
  *  field, apart from the card. */
 export class PanelThread extends Context.Service<
   PanelThread,
   Readonly<{
     drawn: (key: string) => void;
-    resolving: (
-      key: string,
-      reopen: boolean,
-    ) => { node: HTMLElement | null; landing: Landing | null };
+    resolving: (reopen: boolean) => {
+      node: HTMLElement | null;
+      landing: Landing | null;
+    };
   }>
 >()("leaf/PanelThread") {}
 
@@ -772,9 +777,9 @@ const AlreadyResolved = Command.make(
 );
 /** Resolves or reopens the thread as `press`, a press of its resolution on the surface
  *  `press.surface`, means (`ResolutionPress`): it shows what every place of the thread
- *  holds, then resolves or reopens it, and takes the user where the surface takes them
- *  (`landing`), as the floating panel's view does (thread.ts), else into the thread's
- *  card `node` (folding.ts, `changeResolution`). */
+ *  holds, then resolves or reopens it, and takes the user on in their walk (folding.ts,
+ *  `changeResolution`), else where the surface takes them (`landing`), as the floating
+ *  panel's view does (thread.ts), else into the thread's card `node`. */
 function pressResolution(
   {
     key,
@@ -784,6 +789,7 @@ function pressResolution(
   }: Readonly<{ key: string; id: string; reopen: boolean; surface: string }>,
   { node, landing }: { node: HTMLElement | null; landing: Landing | null },
   commands: ThreadCommands["resolution"],
+  read: AtomRead,
 ) {
   showHeld(key);
   const floats = surface === FLOATING;
@@ -820,6 +826,7 @@ function pressResolution(
     key,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
+    read,
     ...commands,
   });
 }
@@ -828,11 +835,11 @@ function pressResolution(
  *  which stands apart from its card. It means what it drew, even where a newer reading
  *  has yet to draw, and where the thread already stands as the press means it sends
  *  nothing (actions.js, `setResolved`). It shows what every place of the thread holds,
- *  then resolves or reopens it. Reopening lands in the thread's reply box; resolving leaves the user
- *  where they stand, and a seat whose closed Resolved disclosure the thread folds into
- *  puts them on its summary and brings it into view (inline.ts, `HandOn`). The panel's
- *  view first holds its height and reads where it takes the user once the thread has
- *  resolved or reopened (`PanelThread`, `resolving`): the next thread, or back. */
+ *  then resolves or reopens it. Reopening lands in the thread's reply box. Resolving goes
+ *  on to the next stop of the walk the user is in (folding.ts). Outside one it leaves them
+ *  where they stand, except that a seat whose closed Resolved disclosure the thread folds
+ *  into puts them on its summary and brings it into view (inline.ts, `HandOn`), and the
+ *  panel's view, which first holds its height, goes back (`PanelThread`, `resolving`). */
 export class ResolutionPress extends Command.Service<ResolutionPress>()(
   "ThreadCard.resolution",
   {
@@ -849,6 +856,7 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
 export const threadResolution = ResolutionPress.toLayer(
   Effect.gen(function* () {
     const { commands } = yield* ThreadActions;
+    const registry = yield* AtomRegistry.AtomRegistry;
     return (press) =>
       Effect.gen(function* () {
         const panel =
@@ -857,11 +865,12 @@ export const threadResolution = ResolutionPress.toLayer(
             : null;
         yield* pressResolution(
           press,
-          panel?.resolving(press.key, press.reopen) ?? {
+          panel?.resolving(press.reopen) ?? {
             node: yield* cardNode,
             landing: null,
           },
           commands.resolution,
+          (atom) => registry.get(atom),
         );
       });
   }),

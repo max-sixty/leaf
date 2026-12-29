@@ -280,20 +280,21 @@ async function play(
 
     const stillFocused = await editor.evaluate((field) => field.matches(":focus"));
     if (!stillFocused) {
-      // Focus may leave an lf-draft only on Tab (never Shift+Tab or any other key),
-      // and words must stay unchanged.
-      check(gesture === "Tab", "left the field", `focus left on ${gesture}`);
+      // Focus leaves an lf-draft only on Tab or Shift+Tab, and the words stay as they
+      // were.
+      const back = { Tab: "Shift+Tab", "Shift+Tab": "Tab" }[gesture as string];
+      if (!back) throw new FuzzFailure("left the field", `focus left on ${gesture}`);
       const leftVal = await value();
       check(
         leftVal === was,
-        "Tab changed words while leaving",
+        `${gesture} changed words while leaving`,
         `was ${JSON.stringify(was)}, left ${JSON.stringify(leftVal)}`,
       );
-      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press(back);
       await rendered(page);
       check(
         await editor.evaluate((field) => field.matches(":focus")),
-        "Shift+Tab did not return to field",
+        `${back} did not return to the field`,
         "",
       );
       continue;

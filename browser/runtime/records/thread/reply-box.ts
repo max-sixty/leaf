@@ -274,7 +274,8 @@ const ReplyBoxNoDeps = Html.component({
           props: field,
           onEmit: {
             Edited: ({ value }) => ReplyBoxMessage.Edited({ value }),
-            RequestedSend: ({ raw, lands }) => ReplyBoxMessage.Sending({ raw, lands }),
+            RequestedSend: ({ text, lands }) =>
+              ReplyBoxMessage.Sending({ raw: text, lands }),
             PressedKey: ({ command }) => ReplyBoxMessage.Pressed({ command }),
             PressedRest: () => ReplyBoxMessage.PressedRest(),
             PressedStop: ({ destination }) =>

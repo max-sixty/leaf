@@ -1,5 +1,5 @@
 # Leaf's two conversation forks, replayed on short constructed conversations
-# (`dev/leaf_dev/fork_eval.py`). A case names its fork, the page the session holds
+# (`dev/ts/commands/_eval/fork.ts`). A case names its fork, the page the session holds
 # (a source under evals/, with `log` events admitted as its history), the
 # conversation (a `from` item stands for a named one, and `found` for the line the
 # arm's turn-end check queues for that finding), and how its answer is scored. `{page}` and
@@ -37,8 +37,8 @@ rubrics:
       line rather than one unbroken block. An ask whose text holds an `lf-options` group
       is a choice the user presses: its words and options ask it together, each option
       titled by what choosing it does, and an option marked recommended only where the
-      agent advised it, by the `recommended` attribute, which draws its chip, rather
-      than in its own words or a chip written by hand. Its words hold the question, the
+      agent advised it, by `class="lf-recommended"` on its name, which draws its chip, rather
+      than in its own words or a chip of its own making. Its words hold the question, the
       facts it rests on that the passage doesn't show and any advice, and leave what
       each option does or costs to that option's card: words that also go through the
       options, as a list of them or a sentence for each, say again what the cards say,

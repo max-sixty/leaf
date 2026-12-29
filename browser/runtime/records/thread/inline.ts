@@ -18,8 +18,8 @@
    Where a thread stands follows what its card shows of it (`Shown`), so a settling the
    card holds back behind its notice moves nothing until it shows. Each card is a bound
    child, so moving between the open threads and the disclosure keeps its node, Model
-   and reply box (`Component.childMany`). A thread the user was in that folds into the
-   closed disclosure, as it settles or as they stop writing in it, leaves them on its
+   and reply box (`Component.childMany`). A thread the user is still in as it folds into
+   the closed disclosure, as it settles or as they stop writing in it, leaves them on its
    summary, whether the move kept them on the hidden thread or dropped them to the body,
    and the seat brings the summary into view where they saw the thread as it folded; a
    user on the summary as its only thread reopens goes on to that thread (`HandOn`).

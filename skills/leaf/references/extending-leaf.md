@@ -82,8 +82,8 @@ and CSS.
 ### Checking before handoff
 
 `leaf package check PACKAGE --render` draws each example and presses its controls, but
-it refuses what the presses record. So try whatever appears only after an answer
-yourself, on a served copy of a page. Fix its `css-` and `js-` advice too.
+it refuses what the presses record. So try whatever appears only after an answer with
+`leaf page try`, on a page that uses the widget. Fix its `css-` and `js-` advice too.
 
 ## Widget components and lifecycle
 
@@ -364,8 +364,8 @@ scope on the field.
 `keys.badge(element, id)` shows the key. For a field a library makes in a Mount, set
 `keys.field`'s attributes on it. In an editor of existing content, `Mod+s` saves.
 
-Those keys work once the user has focused or clicked in that part, until they focus or
-click elsewhere. Where the widget is the page's one tool, use `at: "host"` and write
+Those keys work once the user has focused or clicked in that part, until they do so
+elsewhere. Where the widget is the page's one tool, use `at: "host"` and write
 `<lf-name autofocus tabindex="-1">`, so that they work as the page opens and after a press
 on the widget's own words.
 
@@ -385,7 +385,7 @@ parent to another, such as a card between columns, keeps it only as a bound chil
 `focusDestination(element, cause)`. When a press removes the control that had focus, or
 a script closes a popover, send focus somewhere the user expects, such as the opener
 with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popover`
-class. A widget that steps through stops, such as a diff's changes, keeps `WalkStop` on
+class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
 the current one, with `step` raised at each landing.
 
 ## Scrolling, sizing, and motion

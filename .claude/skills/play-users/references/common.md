@@ -37,7 +37,7 @@ window laptop screenshot --type jpeg --filename <picture>
 
 Act only as a hand would, by pointer, keyboard and touch. A value set, a scroll or a
 press made by code inside the page can cause faults that nobody would meet. In a script of
-your own, call `stand_for_person(context)` (`dev/leaf_dev/browser.py`) before the first
+your own, add `dev/leaf_dev/person.js` to the context as an init script before the first
 page opens, or Leaf treats the browser as an agent's.
 
 ## Push what you find

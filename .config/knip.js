@@ -37,9 +37,8 @@ export default {
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
     "tests/fixtures/**/*.js",
-    // The in-page modules, whose exports `inPage` and `leaf_dev`'s Python call by name
-    // (dev/leaf_dev/in_page/__init__.py).
-    "{tests,dev/leaf_dev}/in_page/*.js",
+    // The in-page modules, whose exports `inPage` calls by name (dev/in_page/AGENTS.md).
+    "{tests,dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/served-records.ts",
@@ -58,11 +57,9 @@ export default {
     "dev/ts/main.ts",
     "dev/ts/panel-paint.ts",
     "dev/ts/drawn-parts.ts",
-    "dev/ts/lib/arm-records.ts",
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
     "evals/control-legibility/views.ts",
-    "dev/ts/server-bridge.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",

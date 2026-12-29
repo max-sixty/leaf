@@ -4,6 +4,7 @@ import { Effect, Layer } from "effect";
 import { CliConfig, Command, GlobalFlag } from "effect/cli";
 import { preprocessCommandArgs } from "../../server/platform/cli-presenter.ts";
 import { runMain } from "../../server/platform/run-main.ts";
+import { separateForwarded } from "./lib/cli.ts";
 
 type LeafDevCommand = Command.Command<
   string,
@@ -17,7 +18,7 @@ const args = process.argv.slice(2);
 const command: LeafDevCommand = (await import(`./commands/${args[0]}.ts`)).default;
 const root = Command.make("leaf-dev").pipe(Command.withSubcommands([command]));
 Command.runWith(root, { version: "" })(
-  preprocessCommandArgs(root, root, [root.name], args),
+  separateForwarded(root, preprocessCommandArgs(root, root, [root.name], args)),
 ).pipe(
   Effect.provide(
     Layer.merge(BunServices.layer, CliConfig.layer({ builtIns: [GlobalFlag.Help] })),

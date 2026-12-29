@@ -28,7 +28,7 @@ import {
   titledElement,
   titlingHeading,
 } from "/runtime/readings/addressable-names.js";
-import { tagWord } from "/runtime/lib/element-word.js";
+import { addressableWord, tagWord } from "/runtime/lib/element-word.js";
 import { registry } from "/runtime/state/registry.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -442,4 +442,12 @@ test("a thread's place on a section no Source holds follows the page as it draws
 test("tagWord names a widget's kind by its tag alone", () => {
   assert.equal(tagWord("lf-suggestion"), "suggestion");
   assert.equal(tagWord("lf-text-document"), "text document");
+});
+
+test("addressableWord calls an atomic code <pre> code alike in DOM and Source", () => {
+  assert.equal(
+    alike('<pre id="it"><code>const x = 1;</code></pre>', addressableWord),
+    "code",
+  );
+  assert.equal(alike('<pre id="it">plain block</pre>', addressableWord), "block");
 });

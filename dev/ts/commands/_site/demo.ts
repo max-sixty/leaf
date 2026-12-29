@@ -45,7 +45,7 @@ import { renderedRevision } from "../../../../server/render/console.ts";
 import { waitUntilReady } from "../../../../server/render/probes.ts";
 import { type HeldServerState } from "../../../../server/render/readiness.ts";
 import { StateHome } from "../../../../server/storage/state-home.ts";
-import type * as QuotesMod from "../../../leaf_dev/in_page/quotes.ts";
+import type * as QuotesMod from "../../../in_page/quotes.ts";
 import {
   inPage,
   launchHeadlessShell,
@@ -107,7 +107,7 @@ const revisedDemoSource = (original: string): string => {
   return original.replace(pattern, DEMO_REVISED);
 };
 
-const quotesInPage = inPage<typeof QuotesMod>("dev/leaf_dev/in_page/quotes.js");
+const quotesInPage = inPage<typeof QuotesMod>("dev/in_page/quotes.js");
 
 const revisionEqualsFn = (expected: string): boolean =>
   document.querySelector<HTMLMetaElement>('meta[name="lf-revision"][data-lf-runtime]')

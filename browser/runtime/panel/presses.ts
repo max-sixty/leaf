@@ -201,7 +201,7 @@ const actsOf = (
     // Open latest on `.lf-fp-peek`, which leaves the view standing in the panel and the
     // words in its field as they are.
     PressedReady: showLatest,
-    // A pip at the field's end jumps to its stop; the list may have moved since the frame
+    // A pip at the field's start jumps to its stop; the list may have moved since the frame
     // that drew the pip.
     PressedWalkStop: ({ destination }) => {
       const walk = fieldWalk(get, walkPosition);

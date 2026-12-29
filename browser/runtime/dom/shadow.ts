@@ -1,7 +1,8 @@
 /* This module owns declared shadow roots and the shadow.css rules they render under. */
+import { elementsIn } from "../base/elements-in.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { isStage, liveStages } from "./arrivals.js";
-import { isElement, openRoot } from "../lib/shadow-tree.js";
+import { openRoot } from "../lib/shadow-tree.js";
 import { registry } from "../state/registry.js";
 
 // The open shadow roots under some root that hold the page's own words, from what the
@@ -48,9 +49,7 @@ export const declaredRoot = (host: Element) => {
 const shadowRootsIn = (root: Document | DocumentFragment | Element): ShadowRoot[] =>
   root.nodeType === root.DOCUMENT_NODE
     ? liveStages().filter((stage) => declaredIn(root, stage))
-    : [...(isElement(root) ? [root] : []), ...root.querySelectorAll("*")].flatMap(
-        (host) => declaredRoot(host) ?? [],
-      );
+    : elementsIn(root, "*").flatMap((host) => declaredRoot(host) ?? []);
 // Whether `stage` is one of the roots `shadowRootsIn(root)` lists.
 export const declaredIn = (
   root: Document | DocumentFragment | Element,

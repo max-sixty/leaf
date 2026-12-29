@@ -8,9 +8,10 @@ import { tooltip } from "../lib/tooltip.js";
 
 /** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
  *  marks"): what it is (`mark`), one waiting on the user, an open thread whose turn is
- *  the agent's or no one's, a draft the user hasn't sent, a settled thread a draft
- *  keeps on the walk, or a stop with no standing, as a search's match has (`plain`);
- *  whether it holds news the user hasn't read; and whether the agent works on it now. */
+ *  the agent's or no one's, a draft the user hasn't sent, a resolved thread that still
+ *  stands on the page, as while it holds a draft (`settled`), or a stop with no standing,
+ *  as a search's match has (`plain`); whether it holds news the user hasn't read; and
+ *  whether the agent works on it now. */
 const StopMarkSchema = Schema.Struct({
   mark: Schema.Literals(["user", "thread", "draft", "settled", "plain"]),
   unread: Schema.Boolean,
@@ -18,15 +19,27 @@ const StopMarkSchema = Schema.Struct({
   label: Schema.optional(InlineSchema),
 });
 
+/** A stop that has just left the walk (walk-position.ts, `stopsLeft`): its key, its mark,
+ *  whether the user was at it, and the key of the stop it stood ahead of, which may have
+ *  left too, or null for the last. */
+const LeftStopSchema = Schema.Struct({
+  key: Schema.String,
+  stop: StopMarkSchema,
+  current: Schema.Boolean,
+  before: Schema.NullOr(Schema.String),
+});
+
 /** A walk's stops as a pip each, in the list's order, the one the user is at (`at`,
  *  from 0, or -1 when standing before stepping), the walk's words for a reader who can't
- *  see them (`label`), the walk's key (`walk`), and each clickable pip's destination. */
+ *  see them (`label`), the walk's key (`walk`), each clickable pip's destination, and the
+ *  stops dropping out from among them (`left`). */
 export const WalkStopsSchema = Schema.Struct({
   walk: Schema.String,
   stops: Schema.Array(StopMarkSchema),
   at: Schema.Number,
   label: Schema.String,
   destinations: Schema.optional(Schema.Array(Schema.String)),
+  left: Schema.optional(Schema.Array(LeftStopSchema)),
 });
 
 
@@ -73,6 +86,14 @@ const stopBar =      (h             , stop          , current         ) =>
         : null,
     );
 
+// A stop that has left, as the pip it was, which drops out (floating-panel.css).
+const leftBar =      (h             , { key, stop, current }          ) =>
+  h.span
+    .key(`left:${key}`)
+    .class("lf-stop-left")
+    .attr("aria-hidden", "true")
+    .children(stopBar(h, { ...stop, unread: false, working: false }, current));
+
 /** A walk's stops as pips (`WalkStops`), drawn in `slot="start"` ahead of the field's
  *  placeholder words, each marked for the theme to colour (floating-panel.css), the one
  *  the user is at among them, with news's one dot on a stop holding unread news. The pips
@@ -89,7 +110,7 @@ const stopBar =      (h             , stop          , current         ) =>
  *  shows, where words past some count would show a walk two ways. */
 export const StopPips =      (
   h             ,
-  { walk, stops, at, label, destinations }           ,
+  { walk, stops, at, label, destinations, left = [] }           ,
   onPress                              ,
 ) => {
   const strip = h.span
@@ -126,16 +147,20 @@ export const StopPips =      (
       ]);
   }
   if (destinations) {
+    const leftAhead = (of               )                                    =>
+      left
+        .filter(({ before }) => before === of)
+        .flatMap((gone) => [...leftAhead(gone.key), leftBar(h, gone)]);
     return strip
       .attr("data-lf-interactive", "")
       .attr("role", "group")
       .attr("style", `--lf-stops: ${stops.length}`)
-      .children(
-        destinations.map((destination, index) => {
+      .children([
+        ...destinations.flatMap((destination, index) => {
           const stop = stops[index] ;
           const prefix = `${index + 1} of ${stops.length}`;
           const title = stop.label ? joinInline([prefix, stop.label], " · ") : prefix;
-          return tooltip(
+          const pip = tooltip(
             h,
             h.button
               .attrs(selectableAttributes("button", "lf-stop-press", "inline"))
@@ -149,8 +174,10 @@ export const StopPips =      (
               .children(stopBar(h, stop, index === at)),
             { key: destination, name: drawInline(h, title) },
           );
+          return [...leftAhead(destination), pip];
         }),
-      );
+        ...leftAhead(null),
+      ]);
   }
   return strip
     .attr("role", "img")
@@ -167,6 +194,7 @@ export const walkStops = (walk
 
 
 
+
  )            =>
   Object.freeze({
     walk: walk.kind,
@@ -174,4 +202,5 @@ export const walkStops = (walk
     at: walk.position - 1,
     label: walk.text,
     ...(walk.destinations && { destinations: walk.destinations }),
+    ...(walk.left?.length && { left: walk.left }),
   });

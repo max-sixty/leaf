@@ -470,7 +470,7 @@ const KeepWords = Command.make(
 const unsent = ({ group, verb }: Field) => {
   const kept = draft(group, verb).read();
   return {
-    text: kept?.text.trim() ?? "",
+    text: kept?.text.trim() ? kept.text : "",
     ...(kept?.attempt && { attempt: kept.attempt }),
   };
 };

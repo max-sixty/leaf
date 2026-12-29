@@ -29,7 +29,7 @@
 // watch reads the drafts this document writes there and what the server answers it,
 // as they pass and before the page reads them, as a store of the same kind: words this
 // document wrote that the server holds no longer, under a draft another document
-// changed or sent, are that edit's to have put away. A write arriving after
+// changed or sent, whole or in part, are that edit's to have put away. A write arriving after
 // they left is later input, which redeems nothing. A close watcher's close or a same-document
 // history traversal, such as Android's back gesture makes, puts words away only where the
 // page's storage still holds them, as Leaf's drafts do for kept words and for saved ones
@@ -275,13 +275,14 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
   const holds = (value, words) =>
     value === words || Boolean(value?.includes(JSON.stringify(words)));
   // Leaf's drafts, read off what passes between this document and the page's server:
-  // the words this document last wrote of each draft, the attempts it wrote them as,
+  // the words this document last wrote of each draft, those it wrote as each attempt,
   // the words of each write still out, by the write's place among the draft's writes,
   // and what the server said it holds of each in an answer asked for after this
   // document's last write of it, null for none, with the store and its version then.
   /** @type {Map<string, string | null>} */
   const draftsWritten = new Map();
-  const attemptsWritten = new Set();
+  /** @type {Map<string, string | null>} */
+  const attemptsWritten = new Map();
   /** @type {Map<string, number>} */
   const writesOf = new Map();
   /** @type {Map<string, Map<number, string | null>>} */
@@ -322,7 +323,7 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
         place = (writesOf.get(context) ?? 0) + 1;
         writesOf.set(context, place);
         asked.set(context, place);
-        attemptsWritten.add(written.record.attempt);
+        attemptsWritten.set(written.record.attempt, written.record.text ?? null);
         draftsWritten.set(context, written.record.text ?? null);
         draftsOut.set(
           context,
@@ -430,7 +431,10 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
     for (const [context, mine] of draftsWritten) {
       if (mine !== words || !draftsHeld.has(context)) continue;
       const now = draftsHeld.get(context);
-      if (now === null || (now.text !== words && !attemptsWritten.has(now.attempt)))
+      if (
+        now === null ||
+        (now.text !== words && attemptsWritten.get(now.attempt) !== now.text)
+      )
         return true;
     }
     try {

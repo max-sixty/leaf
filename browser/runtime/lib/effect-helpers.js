@@ -25,6 +25,11 @@ import { cancelRender, nextRender } from "./frame-pass.js";
 export const strictRef =    (guard                                ) =>
   Schema.declare(guard).pipe(Schema.overrideToEquivalence(Equivalence.strictEqual));
 
+/** Strict-reference schema for opaque non-null objects passed through components and
+ *  Mounts. */
+export const objectRef =                   () =>
+  strictRef   ((value)             => typeof value === "object" && value !== null);
+
 /** Strict-reference schema for callback props and Mount/Command args. */
 export const callbackRef =                                          () =>
   strictRef   ((value)             => typeof value === "function");

@@ -2,7 +2,7 @@
  *  keys type and send. */
 import axe from "axe-core";
 import type { Locator, Page } from "playwright/test";
-import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
+import type * as RaisedErrors from "../../../../dev/in_page/raised_errors.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as NavigationCommenting from "../../../in_page/navigation_commenting.ts";
 import {
@@ -64,9 +64,7 @@ const scrollingInPage = inPage<{
     frames: number,
   ) => Promise<readonly { scrolled: number; read: null }[]>;
 }>("tests/in_page/scrolling.js");
-const raisedErrors = inPage<typeof RaisedErrors>(
-  "dev/leaf_dev/in_page/raised_errors.js",
-);
+const raisedErrors = inPage<typeof RaisedErrors>("dev/in_page/raised_errors.js");
 
 const GESTURE_FRAMES = 24;
 const ROOM_IN_THE_MARGIN = [1440, 900] as const;

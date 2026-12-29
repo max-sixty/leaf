@@ -40,6 +40,7 @@ import {
 } from "../records/served-readings";
 import { VerbSpecSchema } from "../source/registry";
 import type { JsonSchemaObject } from "../source/schema";
+import { DraftPartsSchema } from "./drafts-store";
 
 const AnyObject = Schema.Record(Schema.String, Schema.Unknown);
 const NonNegInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
@@ -680,12 +681,13 @@ const ServedDraft = named(
   Schema.Struct({
     attempt: Schema.String,
     text: Schema.String,
+    parts: Schema.optionalKey(DraftPartsSchema),
     payload: Schema.optionalKey(AnyObject),
     held: Schema.optionalKey(Schema.String),
     heldAttempt: Schema.optionalKey(Schema.String),
     version: NonNegInt,
   }),
-  "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words and what its send depends on beside them, with the store's version at that write.",
+  "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words, which generations it was joined from (`browser/runtime/lib/draft-parts.ts`) and what its send depends on beside them, with the store's version at that write.",
 );
 
 named(

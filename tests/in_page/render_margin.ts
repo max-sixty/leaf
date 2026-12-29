@@ -1,7 +1,7 @@
 /* What tests/e2e/browser/render-margin.spec.ts does inside the page: where the reader stands
    across a pass of the margin, which it says it laid out with `marginLaidOut`
    (annotations/page-geometry.ts). */
-import { nextPass } from "../../dev/leaf_dev/in_page/layout_passes.js";
+import { nextPass } from "../../dev/in_page/layout_passes.js";
 
 const frame = () => new Promise((done) => requestAnimationFrame(done));
 

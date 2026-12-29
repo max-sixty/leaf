@@ -60,7 +60,6 @@ import type { ServedReading } from "../serving/served-state";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
-import { requireLayerRecord } from "../records/source-checks";
 import { withPageTransaction } from "../records/transaction";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
@@ -85,6 +84,7 @@ import {
   orLayerUnavailable,
   payloadProvenance,
   readLayerPackages,
+  requireLayerRecord,
   userInstructions,
 } from "../source/layer";
 import { checkLayer } from "../source/layer-sheets";

@@ -49,7 +49,7 @@ import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
 import type { SourceDocument } from "../source/html";
-import { readPageCandidate } from "../source/layer";
+import { requirePageCandidate } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import {
   type LoadedRevision,
@@ -111,12 +111,7 @@ const resolveArtifact = Effect.fnUntraced(function* (
       return loaded.artifact;
     }
   }
-  const candidate = yield* readPageCandidate(pageDir);
-  if (candidate === null) {
-    return yield* new RefusedError({
-      reason: `no layer.json in ${pageDir}; run \`leaf page init ${pageDir}\` first`,
-    });
-  }
+  const candidate = yield* requirePageCandidate(pageDir);
   return yield* captureCandidateArtifact(pageDir, document, candidate);
 });
 

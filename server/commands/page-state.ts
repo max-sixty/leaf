@@ -78,11 +78,10 @@ import {
   threadNames,
   threadWidgets,
 } from "../records/threads";
-import { requireLayerRecord } from "../records/source-checks";
 import { type StoredData, dataErrors, dataRefused, readData } from "../source/data";
 import { type GrantedFileEntry, grantedFiles } from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
-import type { LayerRecord } from "../source/layer";
+import { type LayerRecord, requireLayerRecord } from "../source/layer";
 import {
   type ComposedRegistry,
   elementDeclaration,

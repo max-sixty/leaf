@@ -43,6 +43,7 @@ import {
   spliceText,
 } from "../serving/delivery";
 import { jsonScript } from "../serving/document-markers";
+import { parseByteRange } from "../serving/http-policy";
 import {
   type ExecutingArtifact,
   ServingRuntime,
@@ -777,16 +778,14 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (options:
     }
     if (resource === undefined) return null;
     const kind = embeddedType(resource);
-    const rangeMatch =
-      rangeHeader !== undefined ? /^bytes=(\d+)-$/.exec(rangeHeader.trim()) : null;
-    if (rangeMatch !== null) {
-      const start = Number.parseInt(rangeMatch[1]!, 10);
-      const size = resource.data.byteLength;
+    const size = resource.data.byteLength;
+    const range = parseByteRange(rangeHeader, size);
+    if (typeof range === "object") {
       return {
         status: 206,
         contentType: kind,
-        body: resource.data.subarray(start),
-        headers: { "Content-Range": `bytes ${start}-${size - 1}/${size}` },
+        body: resource.data.subarray(range.start, range.end),
+        headers: { "Content-Range": `bytes ${range.start}-${range.end - 1}/${size}` },
       };
     }
     return { status: 200, contentType: kind, body: resource.data };

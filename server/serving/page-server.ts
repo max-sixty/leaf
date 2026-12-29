@@ -32,7 +32,7 @@ import type { FileLock } from "../platform/file-lock";
 import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
-import { requireLayerRecord } from "../records/source-checks";
+import { requireLayerRecord } from "../source/layer";
 import { SAMPLE_ROOTS_RE, SAMPLE_ROUTE_RE } from "../source/page-paths";
 import {
   type RevisionCache,

@@ -2832,6 +2832,8 @@ input[data-lf-voice="leaf"]::placeholder {
   box-sizing: border-box;
   max-inline-size: calc(38px + 66ch);
   padding: 13px 26px 17px 12px;
+  --lf-ring-at: var(--lf-focus-ring-inset);
+  scroll-margin-inline: 0;
 }
 .lf-code-note > :dir(rtl) {
   direction: rtl;

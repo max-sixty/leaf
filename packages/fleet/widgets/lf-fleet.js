@@ -595,6 +595,10 @@ const SaveLaunchPrompt = Command.make(
     }),
 );
 
+const isoNow = Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
+  Effect.map((ms) => new Date(ms).toISOString()),
+);
+
 /* Reads the launch the draft holds, to be sent as that generation of it. Empty fields are
  * left to the agent. A send from the fields with no prompt written takes the user to the
  * prompt. */
@@ -602,7 +606,7 @@ const ReadLaunch = Command.make(
   "Fleet.readLaunch",
   { args: { widget: Schema.String } },
   ({ widget }) =>
-    Effect.sync(() => {
+    Effect.gen(function* () {
       const generation = draft(widget, "launch").read();
       if (!generation?.text.trim()) return FleetMessage.PromptWanted();
       const values = launchFields(generation.payload);
@@ -610,9 +614,10 @@ const ReadLaunch = Command.make(
         const value = values[name]?.trim();
         return value ? [[name, value]         ] : [];
       });
+      const asked = yield* isoNow;
       return FleetMessage.LaunchReady({
         attempt: generation.attempt,
-        asked: new Date().toISOString(),
+        asked,
         prompt: generation.text,
         fields: Object.fromEntries(fields),
       });
@@ -624,8 +629,8 @@ const DateRequest = Command.make(
   "Fleet.dateRequest",
   { args: { subject: Schema.String, ...RequestFields } },
   ({ subject, verb, detail, says }) =>
-    Effect.sync(() => {
-      const asked = new Date().toISOString();
+    Effect.gen(function* () {
+      const asked = yield* isoNow;
       const request = `${subject}@${asked}`;
       return FleetMessage.RequestReady({ request, asked, verb, detail, says });
     }),

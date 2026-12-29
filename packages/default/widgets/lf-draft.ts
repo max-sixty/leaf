@@ -407,8 +407,7 @@ const HostDraft = Mount.makeStream(
         let standing: (() => void) | null = null;
         let folding: Animation | null = null;
         const edit = draft(args.id, "edit");
-        const controller = new AbortController();
-        const { signal } = controller;
+        const signal = yield* Effect.abortSignal;
         const bodyOf = () => host.querySelector<HTMLElement>(":scope > .lf-draft-body");
         const arming = restArming(() => host, {
           arm: () => send(DraftMessage.KeptTools()),
@@ -615,7 +614,6 @@ const HostDraft = Mount.makeStream(
         };
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
-            controller.abort();
             stopPresses();
             arming.reset();
             standing?.();

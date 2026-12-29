@@ -3086,7 +3086,7 @@ const userLeaves = (path        ) =>
   );
 
 const attempt =    (work                                     ) =>
-  Effect.tryPromise({ try: work, catch: (error) => error });
+  Effect.tryPromise({ try: work, catch: describeFailure });
 
 // A file's rows drawn by Pierre while the file is wanted and its rows of its current
 // text and expansion state are missing, in a Subscription named by that text
@@ -3111,11 +3111,11 @@ const renderOne = (
           ),
           Effect.match({
             onSuccess: (rendering) => DiffMessage.RenderedFile({ path, rendering }),
-            onFailure: (error) =>
+            onFailure: (message) =>
               DiffMessage.FailedRenderFile({
                 path,
                 fileKey,
-                message: describeFailure(error),
+                message,
               }),
           }),
         ),

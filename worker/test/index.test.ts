@@ -14,16 +14,20 @@ const stay = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("cloudflare:workers", () => ({
   DurableObject: class {
-    constructor(
-      public ctx: unknown,
-      public env: unknown,
-    ) {}
+    ctx: unknown;
+    env: unknown;
+    constructor(ctx: unknown, env: unknown) {
+      this.ctx = ctx;
+      this.env = env;
+    }
   },
   WorkerEntrypoint: class {
-    constructor(
-      public ctx: unknown,
-      public env: unknown,
-    ) {}
+    ctx: unknown;
+    env: unknown;
+    constructor(ctx: unknown, env: unknown) {
+      this.ctx = ctx;
+      this.env = env;
+    }
   },
 }));
 
@@ -187,7 +191,7 @@ async function carriedAnswer(document: Response): Promise<CarriedAnswer> {
       html,
     );
   expect(element).not.toBeNull();
-  return JSON.parse(element![1]) as CarriedAnswer;
+  return JSON.parse(element![1]!) as CarriedAnswer;
 }
 
 // The headers of a state answer that the runtime reads (`admitResponse`), by their
@@ -211,7 +215,7 @@ function expectDelivered(reading: ServedState, requested: number) {
 
 const UPLOADED = "2026-01-01T00:00:00Z";
 const activeMarker = (root: string, scope = SCOPE) =>
-  copyCookies("0".repeat(32), true, root, scope, null)[1].split(";", 1)[0];
+  copyCookies("0".repeat(32), true, root, scope, null)[1]!.split(";", 1)[0]!;
 const containerId = (sessionId: string) => `${SCOPE}:${sessionId}`;
 
 function environment(overrides: Partial<Env> = {}): Env {
@@ -354,7 +358,7 @@ describe("product-site delivery", () => {
       ["OPTIONS", `${sample}/api/event`],
       ["POST", `${sample}/api/samples`],
       ["GET", `${sample}/api/samples/${"07".repeat(16)}/api/state`],
-    ];
+    ] as const;
     for (const [method, path] of paths) {
       // A different browser's optional cookie must not reassign the capability.
       for (const cookie of [null, `__Host-leaf-page=${"08".repeat(16)}`]) {
@@ -624,7 +628,7 @@ describe("product-site delivery", () => {
             {
               monotonic_ms: 123,
               visibility: "visible",
-              observed_at: entries[0].observed_at,
+              observed_at: entries[0]!.observed_at,
               sequence: 1,
               type: "sample",
               phase: "failed",
@@ -644,7 +648,7 @@ describe("product-site delivery", () => {
             {
               monotonic_ms: 123,
               visibility: "visible",
-              observed_at: entries[1].observed_at,
+              observed_at: entries[1]!.observed_at,
               sequence: 1,
               type: "click",
               target: ["button"],
@@ -841,12 +845,12 @@ describe("product-site delivery", () => {
         executionContext(),
       );
       expect(response.status).toBe(204);
-      const batch = logged.mock.calls[0][0] as { entries: unknown[] };
+      const batch = logged.mock.calls[0]![0] as { entries: unknown[] };
       expect(batch.entries).toStrictEqual([
         {
           monotonic_ms: 123,
           visibility: "visible",
-          observed_at: entries[0].observed_at,
+          observed_at: entries[0]!.observed_at,
           sequence: 1,
           type: "sample",
           phase: "admission",
@@ -862,7 +866,7 @@ describe("product-site delivery", () => {
         {
           monotonic_ms: 123,
           visibility: "visible",
-          observed_at: entries[1].observed_at,
+          observed_at: entries[1]!.observed_at,
           sequence: 2,
           type: "sample",
           phase: "failed",
@@ -880,7 +884,7 @@ describe("product-site delivery", () => {
         {
           monotonic_ms: 123,
           visibility: "visible",
-          observed_at: entries[2].observed_at,
+          observed_at: entries[2]!.observed_at,
           sequence: 3,
           type: "sample",
           phase: "retired",
@@ -894,14 +898,14 @@ describe("product-site delivery", () => {
         {
           monotonic_ms: 123,
           visibility: "visible",
-          observed_at: entries[3].observed_at,
+          observed_at: entries[3]!.observed_at,
           sequence: 4,
           type: "sample",
         },
         {
           monotonic_ms: 123,
           visibility: "visible",
-          observed_at: entries[4].observed_at,
+          observed_at: entries[4]!.observed_at,
           sequence: 5,
           type: "sample",
           phase: "recovering",
@@ -912,7 +916,7 @@ describe("product-site delivery", () => {
         {
           monotonic_ms: 123,
           visibility: "visible",
-          observed_at: entries[5].observed_at,
+          observed_at: entries[5]!.observed_at,
           sequence: 6,
           type: "sample",
           phase: "retrying",
@@ -920,7 +924,7 @@ describe("product-site delivery", () => {
           error: { name: "AuthoredSampleError" },
         },
       ]);
-      const emitted = JSON.stringify(logged.mock.calls[0][0]);
+      const emitted = JSON.stringify(logged.mock.calls[0]![0]);
       expect(emitted).not.toContain("secret");
       expect(emitted).not.toContain("04".repeat(16));
       expect(emitted).not.toContain("06".repeat(32));
@@ -1029,7 +1033,7 @@ describe("product-site delivery", () => {
       );
       expect(accepted.status).toBe(204);
       expect(logged).toHaveBeenCalledOnce();
-      expect(logged.mock.calls[0][0]).toStrictEqual({
+      expect(logged.mock.calls[0]![0]).toStrictEqual({
         component: "leaf-interaction",
         event: "client_batch",
         reference: "964433995543",
@@ -1100,7 +1104,7 @@ describe("product-site delivery", () => {
           },
         ],
       });
-      expect(JSON.stringify(logged.mock.calls[0][0])).not.toContain("secret");
+      expect(JSON.stringify(logged.mock.calls[0]![0])).not.toContain("secret");
       expect(getByName).not.toHaveBeenCalled();
 
       const invalid = await worker.fetch(
@@ -1479,7 +1483,7 @@ describe("product-site delivery", () => {
     expect(answer.headers).toEqual(leafHeaders(state));
     expect(answer.headers).toMatchObject({
       "leaf-session": "passive",
-      "leaf-session-reference": sessionReference(minted![1]),
+      "leaf-session-reference": sessionReference(minted![1]!),
     });
     expect(undated(answer.body)).toEqual(undated(await state.json<ServedState>()));
     expectDelivered(answer.body, requested);
@@ -1534,7 +1538,7 @@ describe("product-site delivery", () => {
       executionContext(),
     );
 
-    expect(assetFetch.mock.calls[0][0].url).toBe(
+    expect(assetFetch.mock.calls[0]![0].url).toBe(
       "https://leaf.page/examples/triage-board/runtime/host/state-feed.js",
     );
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
@@ -2119,7 +2123,7 @@ describe("product-site delivery", () => {
     const cookie = document.headers.get("Set-Cookie")!;
     const reference = document.headers.get("Leaf-Session-Reference");
     expect(reference).toMatch(/^\d{12}$/);
-    const sessionId = /__Host-leaf-page=([0-9a-f]{32})/.exec(cookie)![1];
+    const sessionId = /__Host-leaf-page=([0-9a-f]{32})/.exec(cookie)![1]!;
     const upload = () =>
       worker.fetch(
         new Request("https://leaf.page/examples/triage-board/api/media", {
@@ -2162,7 +2166,7 @@ describe("product-site delivery", () => {
       );
 
       expect(response.status).toBe(200);
-      expect(vi.mocked(env.ASSETS.fetch).mock.calls[1][0]).toMatchObject({
+      expect(vi.mocked(env.ASSETS.fetch).mock.calls[1]![0]).toMatchObject({
         url: "https://leaf.page/_leaf/state/examples--triage-board--r1.json",
       });
       expect(getByName).not.toHaveBeenCalled();
@@ -2322,7 +2326,7 @@ describe("page faults", () => {
       expect(response.headers.get("Set-Cookie")).toBeNull();
       expect(containerFetch).not.toHaveBeenCalled();
       expect(logged).toHaveBeenCalledOnce();
-      const record = logged.mock.calls[0][0];
+      const record = logged.mock.calls[0]![0];
       expect(record).toMatchObject({
         component: "leaf-page-error",
         event: "browser_page_error",
@@ -2768,7 +2772,7 @@ describe("website page agent", () => {
           "draft",
           '{"context":"new","expect":[],"record":{"attempt":"a1","text":"Bread"}}',
         ],
-      ]) {
+      ] as const) {
         forwardedContainerFetch.mockClear();
         forwardedContainerFetch
           .mockRejectedValueOnce(new Error(lost))
@@ -2781,7 +2785,7 @@ describe("website page agent", () => {
         );
         expect(sent.status).toBe(204);
         expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
-        const resent = forwardedContainerFetch.mock.calls[1][0] as Request;
+        const resent = forwardedContainerFetch.mock.calls[1]![0] as Request;
         expect(await resent.text()).toBe(body);
         expect(log).toHaveBeenLastCalledWith({
           component: "leaf-container",
@@ -3031,7 +3035,7 @@ describe("website page agent", () => {
         ["news", "GET"],
         ["state", "GET"],
         ["reader", "POST"],
-      ]) {
+      ] as const) {
         await session.fetch(new Request(`${page}/api/${path}`, { method }));
         expect(await storage.getAlarm()).toBe(10 * minute);
       }
@@ -3406,11 +3410,11 @@ describe("website page agent", () => {
         "records.json",
         digest,
       ]);
-      expect(JSON.parse(new TextDecoder().decode(entries[0].data!))).toEqual({
+      expect(JSON.parse(new TextDecoder().decode(entries[0]!.data!))).toEqual({
         records: { "/examples/triage-board": publication.record },
         drafts: { "/examples/triage-board": drafts },
       });
-      expect(new TextDecoder().decode(entries[1].data!)).toBe("private saved bytes");
+      expect(new TextDecoder().decode(entries[1]!.data!)).toBe("private saved bytes");
       expect(idFromString.mock.calls.every(([id]) => id === "trusted-owner")).toBe(
         true,
       );
@@ -3445,7 +3449,7 @@ describe("website page agent", () => {
         expect(write.status).toBe(409);
       }
       const held = await snapshot();
-      expect(JSON.parse(new TextDecoder().decode(held[0].data!)).drafts).toEqual({
+      expect(JSON.parse(new TextDecoder().decode(held[0]!.data!)).drafts).toEqual({
         "/examples/triage-board": drafts,
       });
     } finally {
@@ -3500,7 +3504,7 @@ describe("website page agent", () => {
     expect(env.MODEL_RATE_LIMITER.limit).toHaveBeenCalledWith({
       key: "user-container",
     });
-    const forwarded = upstream.mock.calls[0][0];
+    const forwarded = upstream.mock.calls[0]![0];
     expect(forwarded.headers.get("Authorization")).toBe("Bearer test-key");
     expect(stay).toHaveBeenCalledOnce();
     vi.unstubAllGlobals();
@@ -3517,7 +3521,7 @@ describe("website page agent", () => {
           })
         ).status;
       expect(await status({ service_tier: null })).toBe(200);
-      expect(await upstream.mock.calls[0][0].json()).toMatchObject({
+      expect(await upstream.mock.calls[0]![0].json()).toMatchObject({
         model: HOSTED_MODEL,
         input: [{ type: "additional_tools" }, { type: "message" }],
       });
@@ -3844,14 +3848,14 @@ describe("website page agent", () => {
       expect(waitUntil).toHaveBeenCalledOnce();
 
       resolveAgentStart(Response.json({ status: "started", thread: "codex-thread" }));
-      await waitUntil.mock.calls[0][0];
+      await waitUntil.mock.calls[0]![0];
       expect(env.WEBSITE_EVENTS.writeDataPoint).toHaveBeenCalledWith({
         indexes: [eventId],
         blobs: [route, _kind, "comment", null, RELEASE, sessionReference],
         doubles: [1, 1],
       });
 
-      const startRequest = containerFetch.mock.calls[1][0];
+      const startRequest = containerFetch.mock.calls[1]![0];
       expect(await startRequest.json()).toEqual({ event: eventId });
       expect(JSON.stringify([...startRequest.headers])).not.toContain("test-key");
     },
@@ -3895,9 +3899,9 @@ describe("website page agent", () => {
         needs_reply: true,
       }),
     );
-    await waitUntil.mock.calls[0][0];
+    await waitUntil.mock.calls[0]![0];
 
-    expect(await containerFetch.mock.calls[1][0].json()).toEqual({ event: eventId });
+    expect(await containerFetch.mock.calls[1]![0].json()).toEqual({ event: eventId });
   });
 
   it("does not dispatch work after Leaf says the accepted event is settled", async () => {
@@ -3930,7 +3934,7 @@ describe("website page agent", () => {
       executionContext(waitUntil),
     );
 
-    await waitUntil.mock.calls[0][0];
+    await waitUntil.mock.calls[0]![0];
     expect(containerFetch).toHaveBeenCalledOnce();
   });
 
@@ -3971,13 +3975,13 @@ describe("website page agent", () => {
       environment({ SOURCE_AGENT_RATE_LIMITER: { limit: deny } as RateLimit }),
       executionContext(waitUntil),
     );
-    await waitUntil.mock.calls[0][0];
+    await waitUntil.mock.calls[0]![0];
 
     expect(deny).toHaveBeenCalledWith({ key: "203.0.113.2" });
-    expect(containerFetch.mock.calls[1][0].url).toBe(
+    expect(containerFetch.mock.calls[1]![0].url).toBe(
       "http://container/examples/triage-board/_leaf/agent/fail",
     );
-    expect(await containerFetch.mock.calls[1][0].json()).toEqual({
+    expect(await containerFetch.mock.calls[1]![0].json()).toEqual({
       event: eventId,
       failure: "rate_limited",
     });
@@ -4020,7 +4024,7 @@ describe("website page agent", () => {
       environment(),
       executionContext(waitUntil),
     );
-    await waitUntil.mock.calls[0][0];
+    await waitUntil.mock.calls[0]![0];
     expect(response.status).toBe(200);
     return { asked, event: eventId };
   }

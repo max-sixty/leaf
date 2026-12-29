@@ -198,6 +198,7 @@ export function unreachableWords() {
   /** @param {Element | null} el */
   const widget = (el) => {
     for (let a = el; a; a = a.parentElement) if (a.tagName.startsWith("LF-")) return a;
+    return null;
   };
   // The anchor pass's own rule: the nearest element that answers wins.
   const speaks = (/** @type {Element} */ el) =>

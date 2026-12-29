@@ -2202,7 +2202,10 @@ test("card scrollbar room matches fitting vs scrolling transcripts without oscil
                   flips += 1;
                   lastBar = bar;
                 }
-                if (frames--) return requestAnimationFrame(step);
+                if (frames--) {
+                  requestAnimationFrame(step);
+                  return;
+                }
                 list.scrollLeft = list.scrollWidth;
                 done({
                   flips,

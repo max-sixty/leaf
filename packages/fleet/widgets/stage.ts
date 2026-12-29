@@ -72,8 +72,7 @@ export function makeStageMount<Msg>(callbacks: {
     (container: HTMLElement, initial: StageArgsValue, changes) =>
       Stream.callback<Msg>((queue) =>
         Effect.gen(function* () {
-          const controller = new AbortController();
-          const { signal } = controller;
+          const signal = yield* Effect.abortSignal;
           let lastFocusSeq = initial.focusSeq;
           let shownKey: string | null = null;
           let steppedFromPage = false;
@@ -192,7 +191,6 @@ export function makeStageMount<Msg>(callbacks: {
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
               stopLocation();
-              controller.abort();
               pool.dispose();
             }),
           );

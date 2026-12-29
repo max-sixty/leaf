@@ -122,12 +122,14 @@ const makeCodex = (task: CodexTask, { leaf }: Isolation) => {
       yield* pressEscape;
       const before = task.trace.length;
       yield* task.request("thread/compact/start", { threadId: session });
-      return Effect.gen(function* () {
-        const records = task.trace.slice(before);
-        const at = records.findIndex(({ type }) => type === "compacted");
-        yield* checkFlag(at !== -1, "the task did not compact");
-        return records.slice(at);
-      });
+      return {
+        read: Effect.gen(function* () {
+          const records = task.trace.slice(before);
+          const at = records.findIndex(({ type }) => type === "compacted");
+          yield* checkFlag(at !== -1, "the task did not compact");
+          return records.slice(at);
+        }),
+      };
     }),
     listening: leaf.adapterIsLive(session),
     afterBetween: Effect.fnUntraced(function* (name) {
@@ -228,7 +230,7 @@ const runSteps = Effect.fn("journey.codex.steps")(function* (
   yield* task.say(RESUME_TURN);
   yield* codex.awaitCommand(SLEEP, "the turn to interrupt did not start its command");
   yield* codex.pressEscape!;
-  const sendResume = yield* user.write("resume");
+  const { send: sendResume } = yield* user.write("resume");
   const beforeResume = task.started.length;
   const resumed = yield* task.startTurn({
     input: [],

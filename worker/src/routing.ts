@@ -72,13 +72,13 @@ export function pageRoute(
   { pages, routes }: SiteManifest,
 ): PageRoute | null {
   let match: PageRoute | null = null;
-  for (const root of Object.keys(pages)) {
+  for (const [root, page] of Object.entries(pages)) {
     if (match && root.length <= match.root.length) continue;
     const prefix = root === "/" ? "" : root;
     if (pathname !== root && !pathname.startsWith(`${prefix}/`)) continue;
     const inside = pathname.slice(prefix.length + 1);
     const resource = inside ? pageResource(routes, inside) : "document";
-    if (resource) match = { ...pages[root], root, inside, resource };
+    if (resource) match = { ...page, root, inside, resource };
   }
   return match;
 }

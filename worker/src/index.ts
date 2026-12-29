@@ -372,7 +372,7 @@ export class VisitorSession extends DurableObject<Env> {
       });
       const attemptStart = Effect.gen(function* () {
         container.start({
-          image: container.images.leaf,
+          image: container.images.leaf!,
           instance: CONTAINER_INSTANCE,
           enableInternet: false,
           env: CONTAINER_ENV,
@@ -1315,7 +1315,7 @@ export default {
           publisher = other;
         }
       }
-      const published = publisher.pages[route.root];
+      const published = publisher.pages[route.root]!;
       stampDelivery(response.headers, published, publisher);
       // A tab reloading at the address of a version only the visitor's own copy had.
       if (

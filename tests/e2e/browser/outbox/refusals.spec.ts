@@ -313,9 +313,15 @@ test("a refusal does not overlay an accepted attempt already in the log", async 
 
   let reads: "hold" | "refuse" | "pass" = "hold";
   const prompted = Promise.withResolvers<Route>();
-  await page.route("**/api/state*", (route) => {
-    if (reads === "pass") return route.continue();
-    if (reads === "refuse") return refuse(route);
+  await page.route("**/api/state*", async (route) => {
+    if (reads === "pass") {
+      await route.continue();
+      return;
+    }
+    if (reads === "refuse") {
+      await refuse(route);
+      return;
+    }
     reads = "refuse";
     prompted.resolve(route);
   });

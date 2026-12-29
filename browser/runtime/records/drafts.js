@@ -707,6 +707,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
           const apart = new Set(records.map(({ attempt }) => attempt));
           const keepsSaved = going || registry.get(missedAtom) || store !== heard.store;
           if (pending || (keepsSaved && draftHoldsWork(ctx))) records.push(record);
+          const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
           for (const [i, each] of records.entries()) {
             const entry              = {
               ctx,
@@ -722,7 +723,7 @@ export class Drafts extends Context.Service                       ()("leaf/Draft
               ].filter((attempt) => !apart.has(attempt)),
               store,
               version,
-              at: kept.get(each.attempt)?.at ?? Date.now() + i,
+              at: kept.get(each.attempt)?.at ?? now + i,
             };
             // Another tab may have kept what became of the same saved words since.
             const stale = !entry.pending && !entry.sent && !kept.has(each.attempt);

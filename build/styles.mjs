@@ -428,6 +428,6 @@ function weightless(selector) {
  * @param {any} rule */
 function revived(rule) {
   return JSON.parse(
-    JSON.stringify(rule, (key, value) => (value === null ? undefined : value)),
+    JSON.stringify(rule, (_key, value) => (value === null ? undefined : value)),
   );
 }

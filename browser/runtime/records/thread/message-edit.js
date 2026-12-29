@@ -441,7 +441,10 @@ const rewriteBase = (id        , base        ) => {
 export function openedRewrite(id        , said        , base        ) {
   const ctx = rewriteContext(id);
   const kept = loadDraft(ctx);
-  if (kept && !draftHasContent(ctx)) return clearDraft(ctx);
+  if (kept && !draftHasContent(ctx)) {
+    clearDraft(ctx);
+    return;
+  }
   const over = rewriteBase(id, base);
   if (!kept || over === base) return;
   if (!over.startsWith(PENDING))

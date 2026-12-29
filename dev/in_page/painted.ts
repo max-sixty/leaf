@@ -188,7 +188,10 @@ type Watch = { goals: Goal[]; document: string; ledger: Checks.TrafficLedger };
         // after the paint instead, a reading the server's answer brought between
         // the two would count before any frame had shown it.
         const rendering = watched();
-        if (!rendering) return (sampling = false);
+        if (!rendering) {
+          sampling = false;
+          return;
+        }
         const painting = new Set(
           rendering.goals
             .filter((goal) => goal.at === null && holds(goal))
@@ -216,7 +219,10 @@ type Watch = { goals: Goal[]; document: string; ledger: Checks.TrafficLedger };
         // The first task after the frame, once it has painted.
         channel.port1.onmessage = () => {
           const watch = watched();
-          if (!watch) return (sampling = false);
+          if (!watch) {
+            sampling = false;
+            return;
+          }
           const at = laidOut ?? (painting.size ? mark() : clock());
           for (const goal of watch.goals)
             if (goal.at === null && painting.has(goal.name)) goal.at = at;

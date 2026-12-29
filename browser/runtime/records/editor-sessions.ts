@@ -533,9 +533,10 @@ export class EditorSessions extends Context.Service<
       // the picture loads again.
       const decoded = (urls: readonly string[]) =>
         Effect.acquireRelease(
-          Effect.promise(() =>
-            Promise.all(
-              urls.map((url) => {
+          Effect.forEach(
+            urls,
+            (url) =>
+              Effect.promise(() => {
                 const picture = document.createElement("img");
                 picture.src = url;
                 return picture
@@ -543,7 +544,7 @@ export class EditorSessions extends Context.Service<
                   .catch(() => {})
                   .then(() => picture);
               }),
-            ),
+            { concurrency: "unbounded" },
           ),
           (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );

@@ -42,8 +42,10 @@ const declaredWidgets = Effect.fn("logs.declaredWidgets")(function* () {
   return widgets;
 });
 
-const declaredLeafCommands = Effect.promise(() =>
-  Promise.all(Object.values(subcommandLoaders).map((load) => load())),
+const declaredLeafCommands = Effect.forEach(
+  Object.values(subcommandLoaders),
+  (load) => Effect.promise(async () => await load()),
+  { concurrency: "unbounded" },
 ).pipe(
   Effect.map((commands) =>
     commands

@@ -871,7 +871,7 @@ describe("steps, comments, forks, and chart", () => {
               : makeHttpEnd("http://127.0.0.1:1/?t=token", pageDir, () => Effect.void);
           const end = {
             ...userEnd,
-            write: () => Effect.succeed(Effect.sync(() => sending)),
+            write: () => Effect.succeed({ send: Effect.sync(() => sending) }),
           };
           const nowS = yield* clockS;
           const user = makeUser(end, "v", nowS - 6, { pageDir, terminal });
@@ -1046,13 +1046,13 @@ describe("steps, comments, forks, and chart", () => {
         const end = {
           ...makeHttpEnd("http://127.0.0.1:1/?t=t", pageDir, () => Effect.void),
           write: (name: string) =>
-            Effect.succeed(
-              Effect.sync(() => {
+            Effect.succeed({
+              send: Effect.sync(() => {
                 const profile = new AgentProfile();
                 profile.eventId = name === "mid-turn" ? "c1" : "c2";
                 return profile;
               }),
-            ),
+            }),
         };
         const user = makeUser(end, "v", yield* clockS, { pageDir, terminal });
         yield* user.comment("mid-turn");

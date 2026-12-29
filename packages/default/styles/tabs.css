@@ -423,11 +423,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       & > .lf-tabbar-chevron {
         inline-size: 14px;
         block-size: 14px;
-        transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
-      }
-      &[aria-expanded="true"] > .lf-tabbar-chevron {
-        rotate: 180deg;
-        color: var(--lf-ink);
       }
     }
     @container (width < 30rem) {

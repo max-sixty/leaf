@@ -783,7 +783,7 @@ export const ServedTask = named(
       ),
       gates: doc(
         Strings,
-        "On an own task: the widget question ids it explicitly gates out of Questions while open (`tasks`).",
+        "On an own task: the ids of the questions it keeps out of Questions while open (`tasks`).",
       ),
       steps: doc(
         Strings,

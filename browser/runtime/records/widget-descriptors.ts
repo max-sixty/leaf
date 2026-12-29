@@ -9,9 +9,9 @@
    which a reading changes only as the page adopts it, so one the page refuses leaves
    no descriptor behind. A message's markup is bound when each wording is prepared,
    before the thread mounts it, so a module connecting there finds its widget at once. */
-import { runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { holdsFor } from "../lib/declared-fact.js";
-import { declaredElements } from "../state/registry.js";
+import { declaredElements, registry } from "../state/registry.js";
 import { inPage } from "../readings/passages.js";
 import { selectPart } from "../state/semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
@@ -30,7 +30,7 @@ const attributesOf = (element: Element) =>
 // to one set of cases.
 const quotedBy = (element: Element) => {
   for (let node = element.parentElement; node; node = node.parentElement) {
-    const rule = runtime.registry[node.localName]?.exhibit;
+    const rule = registry[node.localName]?.exhibit;
     if (rule && holdsFor(attributesOf(node), rule)) return true;
   }
   return false;
@@ -40,13 +40,13 @@ export function stageWidgetDescriptors(
   root: Document | Element | DocumentFragment = document,
   documentContext: WidgetDescriptor["document"] = {
     kind: "page",
-    revision: runtime.currentRevision,
+    revision: readAtom(runtimeAtoms.revision),
   },
 ): Map<string, WidgetDescriptor> {
   const captured = new Map<string, WidgetDescriptor>();
   for (const element of declaredElements(root)) {
     if (!element.id) continue;
-    const declaration = structuredClone(runtime.registry[element.localName]);
+    const declaration = structuredClone(registry[element.localName]);
     captured.set(element.id, {
       id: element.id,
       tag: element.localName,

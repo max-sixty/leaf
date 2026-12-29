@@ -52,7 +52,6 @@ export type HostOperation =
     }
   | { readonly op: "events"; readonly pageDir: string; readonly env: HostSessionEnv }
   | { readonly op: "stop"; readonly url: string }
-  | { readonly op: "setClock"; readonly timeMs: number | null }
   | {
       readonly op: "postReply";
       readonly pageDir: string;
@@ -76,6 +75,7 @@ export type HostOperation =
       readonly op: "pickUp";
       readonly pageDir: string;
       readonly eventIds: readonly string[];
+      readonly failure?: string | undefined;
       readonly env: HostSessionEnv;
     }
   | {

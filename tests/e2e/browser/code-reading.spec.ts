@@ -5,7 +5,6 @@ import {
   openDevtools,
   openPanelThread,
   overPlainHttp,
-  postUserEvent,
   saveSource,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -129,7 +128,7 @@ for (const surface of ["panel", "margin"] as const) {
     serve,
   }) => {
     const served = await serve(PANEL_PAGE);
-    const root = await postUserEvent(served.baseUrl, {
+    const root = await served.postEvent({
       kind: "comment",
       revision: 1,
       text: "Which command?",

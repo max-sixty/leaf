@@ -16,17 +16,6 @@ const MOUNTS_QUESTION = `
 </lf-options></lf-group>
 `;
 
-export const UNDO_PAGE = leafPage(
-  "undo",
-  `
-<h1 id="h">Undo</h1>
-<lf-draft id="note-cli"><pre>
-First line of the note.
-
-Second paragraph of the note.
-</pre></lf-draft>${MOUNTS_QUESTION}`,
-);
-
 const filler = (id: string, count: number, words: number) =>
   Array.from(
     { length: count },

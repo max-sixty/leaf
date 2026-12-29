@@ -17,7 +17,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { boxOf } from "./helpers.ts";
+import { boxOf } from "../../harness/actions.ts";
 
 const RACE = `<h1>Race</h1>
 <lf-timeline id="race" label="The race">

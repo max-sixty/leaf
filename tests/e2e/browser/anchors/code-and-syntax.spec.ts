@@ -3,7 +3,7 @@
  *  code colouring. */
 import type { Page } from "playwright/test";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
-import { reviseSource } from "../../harness/actions.ts";
+import { expectOpenThreads, reviseSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -18,8 +18,6 @@ import {
 import {
   CODE_PAGE,
   DIFF_PAGE,
-  escapeHtml,
-  expectOpenThreads,
   focusInPage,
   pageWordsInPage,
   readSyntaxHighlights,
@@ -27,6 +25,7 @@ import {
   strandedQuotes,
   waitForDiffRendered,
 } from "./helpers.ts";
+import { escapeHtml } from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
 

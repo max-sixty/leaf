@@ -5,9 +5,8 @@ import { openPanelThread } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
-import { openPage } from "../../harness/waits.ts";
+import { expectNear, openPage } from "../../harness/waits.ts";
 import { CODE_PAGE } from "../anchors/helpers.ts";
-import { expectNear } from "../margin/helpers.ts";
 
 test.use({ watchShifts: false });
 

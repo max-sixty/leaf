@@ -34,8 +34,7 @@ import {
   resized,
   scrollSettled,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { pageWidgets } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 

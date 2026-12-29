@@ -6,7 +6,15 @@ import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as RenderFloatingPanel from "../../../in_page/render_floating_panel.ts";
-import { openThreads, writeField } from "../../harness/actions.ts";
+import {
+  anchoredComment,
+  commentNote,
+  marginControl,
+  openThreads,
+  painted,
+  writeField,
+} from "../../harness/actions.ts";
+import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
@@ -24,23 +32,16 @@ import {
   resized,
   roundTrip,
   scrollSettled,
+  waitForPendingMark,
   waitForRevision,
 } from "../../harness/waits.ts";
+import { executableRevision } from "../projection/helpers.ts";
 import {
-  executableRevision,
-  painted,
-  suggestionControl,
-} from "../projection/helpers.ts";
-import {
-  anchoredComment,
-  commentNote,
   goToPassage,
   KEPT_IN_VIEW,
   pageAtRest,
   READING_REGIONS_PAGE,
   wheelTo,
-  WT_MERGE_HTML,
-  WT_MERGE_OPTIONS,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -205,14 +206,6 @@ function readStepBelow(page: Page): Promise<number> {
       document.querySelector("[data-read-step]")!.getBoundingClientRect().top - band
     );
   });
-}
-
-async function waitForPendingMark(page: Page): Promise<void> {
-  await page.waitForFunction(
-    () =>
-      (CSS.highlights.get("lf-pending")?.size ?? 0) > 0 ||
-      document.querySelector("[data-lf-mark~=pending]") !== null,
-  );
 }
 
 async function leftStartBelow(
@@ -1025,7 +1018,7 @@ test("a passage read in a flowing pane returns after the panes scroll alone", as
   page,
   serve,
 }) => {
-  const served = await serve(WT_MERGE_HTML, WT_MERGE_OPTIONS);
+  const served = await serveExample(serve, "wt-merge");
   await openPage(page, served.url);
   await resized(page, 390, 800);
   await rendered(page);
@@ -1954,7 +1947,7 @@ test("a choice inside a proposal survives its undo", async ({
   await expect(old).toBeVisible();
   await page.locator("#route-river").click();
   await roundTrip(page);
-  await suggestionControl(page, "nested-change", "accept").click();
+  await marginControl(page, "suggestion:nested-change", "accept").click();
   await roundTrip(page);
   await expect(page.locator("#nested-change")).toHaveAttribute(
     "data-lf-state",
@@ -1962,7 +1955,7 @@ test("a choice inside a proposal survives its undo", async ({
   );
   await expect(old).toBeHidden();
 
-  await suggestionControl(page, "nested-change", "undo").click();
+  await marginControl(page, "suggestion:nested-change", "undo").click();
   await roundTrip(page);
 
   await expect(page.locator("#nested-change")).not.toHaveAttribute(

@@ -14,6 +14,7 @@ import { changeBar, changeBars } from "../../harness/change-bars.ts";
 import {
   compareWith,
   openPage,
+  PANEL,
   panelSettled,
   rendered,
   resized,
@@ -26,8 +27,6 @@ import {
 import { REPLY_HOST_PAGE } from "../projection/helpers.ts";
 
 test.use({ watchShifts: false });
-
-const PANEL = ".lf-floating-panel";
 
 const THREAD_DIFF_PAGE = leafPage(
   "thread-diff",

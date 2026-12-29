@@ -2,7 +2,13 @@ import type { Page } from "playwright/test";
 import type * as WidgetsPressedControls from "../../in_page/widgets_pressed_controls.ts";
 import { expect } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { evaluateProbe, holdRoutes, rendered, roundTrip } from "../harness/waits.ts";
+import {
+  evaluateProbe,
+  holdRoutes,
+  pastADoublePress,
+  rendered,
+  roundTrip,
+} from "../harness/waits.ts";
 
 const widgetsPressedControls = inPage<typeof WidgetsPressedControls>(
   "tests/in_page/widgets_pressed_controls.js",
@@ -12,12 +18,6 @@ const widgetsPressedControls = inPage<typeof WidgetsPressedControls>(
 const CONTROL =
   'button, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], ' +
   '[role="option"], [role="tab"]';
-
-async function pastADoublePress(page: Page): Promise<void> {
-  const at = await page.evaluate(() => performance.now());
-  const h = await page.waitForFunction((t: number) => performance.now() - t > 700, at);
-  await h.dispose();
-}
 
 /** Mark every visible, enabled control inside `within` (or a margin entry drawn for one),
  *  shadow trees included, returning `<tag>#<id> "<words>"` per index. */

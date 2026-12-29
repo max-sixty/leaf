@@ -5,6 +5,7 @@ import path from "node:path";
 import type { Locator } from "playwright/test";
 import type * as PageWords from "../../../in_page/page_words.ts";
 import {
+  boxOf,
   openPanelThread,
   reviseSource,
   textField,
@@ -22,8 +23,7 @@ import {
   waitForRevision,
   wordBox,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { boxOf, pageWidgets } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   anchorsInPage,
   COMMENT_FIELD,

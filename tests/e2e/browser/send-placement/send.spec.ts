@@ -2,23 +2,31 @@
  *  line breaks, the page scrolling in the same task, and a phone's thread. */
 import { type Browser, chromium, type Locator, type Page } from "playwright/test";
 import type * as AnchoredBox from "../../../in_page/anchored_box.ts";
-import { selectionField } from "../../harness/actions.ts";
+import {
+  type Edges,
+  type EditorRootsWindow,
+  readEdges,
+  selectionField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  expectNear,
+  type HeldMotionWindow,
   holdMatching,
-  paneScrollBehavior,
+  holdMotion,
+  openNewPage,
   panelSettled,
+  paneScrollBehavior,
   rendered,
   resized,
   sending,
   wordBox,
 } from "../../harness/waits.ts";
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
-import { type Edges, expectNear, openNewPage, readEdges } from "../margin/helpers.ts";
-import { cardAtRest, holdMotion } from "../threads/support.ts";
+import { cardAtRest } from "../threads/support.ts";
 import {
   BOX,
   boxEdges,
@@ -40,8 +48,6 @@ import {
 } from "./helpers.ts";
 
 const anchoredBox = inPage<typeof AnchoredBox>("tests/in_page/anchored_box.js");
-
-type HeldMotion = Window & { __lfHeld: Animation[] };
 
 test("a sent card grows inside its reading region", async ({ browser, serve }) => {
   const served = await serve(
@@ -219,7 +225,7 @@ for (const { side, width, height, at } of [
     expect((await placement.call("expansion", card)).sameAnim).toBe(true);
 
     await page.evaluate((ms) => {
-      for (const motion of (window as unknown as HeldMotion).__lfHeld)
+      for (const motion of (window as HeldMotionWindow).__lfHeld!)
         motion.currentTime = ms;
     }, start.duration * 0.5);
     const mid = await expansion();
@@ -230,7 +236,7 @@ for (const { side, width, height, at } of [
     expectNear(mid.bodyTop, start.bodyTop, 0.75, { start, mid });
 
     await page.evaluate(() => {
-      for (const motion of (window as unknown as HeldMotion).__lfHeld.splice(0))
+      for (const motion of (window as HeldMotionWindow).__lfHeld!.splice(0))
         motion.finish();
     });
     await rendered(page);
@@ -505,8 +511,7 @@ interface Growth {
   readonly sent: SendFrame[];
   grew: boolean;
 }
-interface GrowthWindow extends Window {
-  marginEditorRoots: WeakMap<Element, ShadowRoot>;
+interface GrowthWindow extends EditorRootsWindow {
   lfGrowth?: Growth;
 }
 
@@ -546,7 +551,7 @@ async function recordGrowth(page: Page, send: () => Promise<void>) {
     const w = window as unknown as GrowthWindow;
     const bar = document.querySelector(".lf-anchored-comment-box")!;
     const style = getComputedStyle(bar);
-    const editor = w.marginEditorRoots.get(bar.querySelector(".lf-response-control")!)!;
+    const editor = w.editorRoots!.get(bar.querySelector(".lf-response-control")!)!;
     const growth: Growth = (w.lfGrowth = {
       typed: {
         words: wordsIn(editor.querySelectorAll(".cm-line")),

@@ -5,6 +5,7 @@ import path from "node:path";
 import type { Browser, Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import {
+  boxOf,
   expectCommentNotes,
   panelField,
   textField,
@@ -23,6 +24,8 @@ import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   availableCommands,
+  expectKeyFaces,
+  expectNear,
   holdRoutes,
   observeLiveRegion,
   openPage,
@@ -36,20 +39,13 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { expectNear } from "../margin/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   activeDigitBindings,
   expectQuestionsAnswered,
   QUESTIONS_IN_ORDER,
 } from "../projection/helpers.ts";
-import {
-  boxOf,
-  expectAcceptAll,
-  expectKeyFaces,
-  pageWidgets,
-  QUESTION_WITH_CONTEXT_PAGE,
-} from "./helpers.ts";
+import { expectAcceptAll, QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

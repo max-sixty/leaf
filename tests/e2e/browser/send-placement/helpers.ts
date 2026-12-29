@@ -2,7 +2,13 @@
  *  its comment becomes stand. */
 import type { Browser, BrowserContextOptions, Locator, Page } from "playwright/test";
 import type * as SendPlacement from "../../../in_page/render_send_placement.ts";
-import { selectionField } from "../../harness/actions.ts";
+import {
+  EDITOR_ROOTS,
+  type EditorRootsWindow,
+  type Edges,
+  readEdges,
+  selectionField,
+} from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
@@ -13,8 +19,6 @@ import {
   select,
   wordBox,
 } from "../../harness/waits.ts";
-import { MARGIN_EDITOR_ROOTS } from "../drafts/helpers.ts";
-import { type Edges, readEdges } from "../margin/helpers.ts";
 
 export const placement = inPage<typeof SendPlacement>(
   "tests/in_page/render_send_placement.js",
@@ -70,7 +74,7 @@ export async function openSized(
     reducedMotion: "reduce",
     ...options,
   });
-  await context.addInitScript(MARGIN_EDITOR_ROOTS);
+  await context.addInitScript(EDITOR_ROOTS);
   return openPage(await context.newPage(), served.url);
 }
 
@@ -192,10 +196,8 @@ interface DrawnLine {
 /** The lines `node`'s words stand on, or those of the editor it hosts. */
 export const linesOf = (node: Locator): Promise<DrawnLine[]> =>
   node.evaluate((el) => {
-    const { marginEditorRoots } = window as Window & {
-      marginEditorRoots?: WeakMap<Element, ShadowRoot>;
-    };
-    const root = marginEditorRoots?.get(el)?.querySelector(".cm-content") ?? el;
+    const { editorRoots } = window as EditorRootsWindow;
+    const root = editorRoots?.get(el)?.querySelector(".cm-content") ?? el;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const lines: { words: string[]; top: number; box: DOMRect }[] = [];
     while (walker.nextNode()) {

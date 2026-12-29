@@ -2,7 +2,6 @@
 import type { Page } from "playwright/test";
 import type * as RenderPages from "../../../in_page/render_pages.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { samplePng } from "../../harness/rings.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, resized } from "../../harness/waits.ts";
 
@@ -97,17 +96,3 @@ export const ringFocus = (page: Page, id: string): Promise<void> =>
     node.tabIndex = -1;
     node.focus({ focusVisible: true } as FocusOptions);
   }, id);
-
-/** The pixels of a screenshot in `[left, top, right, bottom)`, row by row, and the whole
- *  screenshot's size. */
-export function crop(
-  page: Page,
-  png: Uint8Array,
-  [left, top, right, bottom]: readonly [number, number, number, number],
-): ReturnType<typeof samplePng> {
-  const points: [number, number][] = [];
-  for (let y = top; y < bottom; y += 1) {
-    for (let x = left; x < right; x += 1) points.push([x, y]);
-  }
-  return samplePng(page, png, points);
-}

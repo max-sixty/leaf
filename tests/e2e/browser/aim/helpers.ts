@@ -1,6 +1,4 @@
 /** Shared pages, readings and gestures for the modifier-aim and Design mode specs. */
-import fs from "node:fs";
-import path from "node:path";
 import { expect, type Locator, type Page } from "playwright/test";
 import type * as AnchoredBox from "../../../in_page/anchored_box.ts";
 import type * as Anchors from "../../../in_page/anchors.ts";
@@ -8,10 +6,15 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as RenderAim from "../../../in_page/render_aim.ts";
 import type * as ShownWindow from "../../../in_page/shown_window.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { type Rgb, samplePng } from "../../harness/rings.ts";
+import { type Rgb, sampleRect } from "../../harness/rings.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
-import { openPage, rendered, resized, select } from "../../harness/waits.ts";
+import {
+  expectDesignMode,
+  openPage,
+  rendered,
+  resized,
+  select,
+} from "../../harness/waits.ts";
 
 export const renderAim = inPage<typeof RenderAim>("tests/in_page/render_aim.js");
 export const anchorsInPage = inPage<typeof Anchors>("tests/in_page/anchors.js");
@@ -53,14 +56,6 @@ export const draftMarkId = (page: Page) => markedId(page, "[data-lf-mark~=pendin
 
 export const releaseFocus = (page: Page) => focusInPage.call("releaseFocus", page);
 
-export async function expectDesignMode(page: Page, on = true): Promise<void> {
-  if (on) await expect(page.locator(LEGEND_BOX).first()).toBeAttached();
-  else await expect(page.locator(LEGEND_BOX)).toHaveCount(0);
-}
-
-/** The ✕ in the panel's row that ends the mode standing. */
-export const modeExit = (page: Page) => page.locator(".lf-fp-row > .lf-fp-exit");
-
 /** Serve `html`, open version 1 and size the window. */
 export async function openSource(
   page: Page,
@@ -73,30 +68,6 @@ export async function openSource(
   await openPage(page, served.url);
   await resized(page, width, height);
   return served;
-}
-
-/** The release-notes example and the pictures it names. */
-export async function openReleaseNotes(
-  page: Page,
-  serve: ServeFixture,
-  width: number,
-  height: number,
-): Promise<void> {
-  const html = fs.readFileSync(
-    path.join(REPO_ROOT, "examples", "release-notes.html"),
-    "utf8",
-  );
-  const media = [...new Set(html.match(/media\/[\w.-]+/g))];
-  const served = await serve(html, {
-    files: Object.fromEntries(
-      media.map((name) => [
-        name,
-        fs.readFileSync(path.join(exampleMediaDir(), path.basename(name))),
-      ]),
-    ),
-  });
-  await openPage(page, served.url);
-  await resized(page, width, height);
 }
 
 export const altClick = (
@@ -169,31 +140,6 @@ export async function scrollIntoView(page: Page, target: Locator): Promise<void>
   await rendered(page);
 }
 
-/** One DOM write `tests/write_watch.js` heard, by the step of the scroll it came in. */
-export interface ScrollWrite {
-  readonly step: number | null;
-  readonly key: string;
-  readonly type: string;
-  readonly attribute: string | null;
-  readonly target: readonly string[];
-  /** The numbers of the nodes a child-list write added or removed. */
-  readonly nodes?: readonly number[];
-}
-
-type WriteWindow = Window & {
-  lfWrites?: ScrollWrite[] | null;
-  lfWriteStep?: number | null;
-};
-
-/** The writes heard since the record was last started, ending it. */
-export const takeWrites = (page: Page): Promise<ScrollWrite[]> =>
-  page.evaluate(() => {
-    const win = window as WriteWindow;
-    const writes = win.lfWrites ?? [];
-    win.lfWrites = null;
-    return writes;
-  });
-
 /** Read every pixel of a whole-pixel `clip` of the window, row by row. */
 export async function regionPixels(
   page: Page,
@@ -204,11 +150,14 @@ export async function regionPixels(
     readonly height: number;
   },
 ): Promise<readonly Rgb[]> {
-  const points = Array.from(
-    { length: clip.width * clip.height },
-    (_, i) => [i % clip.width, Math.floor(i / clip.width)] as const,
-  );
-  return (await samplePng(page, await page.screenshot({ clip }), points)).pixels;
+  return (
+    await sampleRect(page, await page.screenshot({ clip }), [
+      0,
+      0,
+      clip.width,
+      clip.height,
+    ])
+  ).pixels;
 }
 
 export const SELECT_HINT = ".lf-select-mode-hint";

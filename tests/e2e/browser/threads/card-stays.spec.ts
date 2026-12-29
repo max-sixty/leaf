@@ -1,9 +1,16 @@
 /** An answer arrives in the card the user has open, wherever it places the thread. */
 import type { Locator, Page } from "playwright/test";
-import { saveSource, textField, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  saveSource,
+  textField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   rendered,
   scrollSettled,
@@ -12,15 +19,7 @@ import {
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
 import { wheelStep } from "../margin/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  cardAtRest,
-  expectClose,
-  marginCard,
-  markerFor,
-  openMarginCard,
-} from "./support.ts";
+import { cardAtRest, marginCard, markerFor, openMarginCard } from "./support.ts";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -100,8 +99,8 @@ test(
     await expect(card.getByText("Twice a week.")).toBeInViewport({ ratio: 1 });
     await expect(textField(card, { name: "Reply", exact: true })).toBeInViewport();
     const after = (await card.boundingBox())!;
-    expectClose(after.x, before.card.x, 1);
-    expectClose(after.y, before.card.y, 1);
+    expectNear(after.x, before.card.x, 1);
+    expectNear(after.y, before.card.y, 1);
     expect(await scrollTop(page)).toBe(before.scroll);
     await expect(focus).toBeFocused();
 
@@ -111,7 +110,7 @@ test(
       await wheelStep(page, 60);
       await scrollSettled(page);
       await rendered(page);
-      expectClose((await top(card)) - (await top(page.locator("#intro"))), gap, 1);
+      expectNear((await top(card)) - (await top(page.locator("#intro"))), gap, 1);
     });
 
     await test.step("closing it leaves the page where it was", async () => {

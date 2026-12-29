@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import {
+  appendAgentReply,
   pastePngFromClipboard,
   storedDrafts,
   textField,
@@ -28,7 +29,6 @@ import {
 } from "../harness/waits.ts";
 import { takeBrowserErrors } from "../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "./on-screen-keyboard.ts";
-import { appendAgentReply } from "./threads/support.ts";
 
 const FLEET = leafPage(
   "Fleet",

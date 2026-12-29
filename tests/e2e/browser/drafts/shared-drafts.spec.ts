@@ -12,12 +12,18 @@ import {
   type Route,
 } from "playwright/test";
 import {
+  appendComment,
+  draftsOnServer,
   openDevtools,
   openPanelThread,
   openThreads,
   pageComment,
   panelField,
+  pressKeys,
+  setVisibility,
+  storedDraft,
   storedDrafts,
+  storedDraftText,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -27,6 +33,7 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   draftControl,
+  expectPanelSays,
   holdMatching,
   holdRoutes,
   openPage,
@@ -36,9 +43,9 @@ import {
   refuse,
   resized,
   roundTrip,
+  sending,
   told,
   waitUntilReady,
-  sending,
 } from "../../harness/waits.ts";
 import {
   consumeBrowserErrors,
@@ -47,25 +54,19 @@ import {
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
-import { appendComment, SEATED_QUESTION_PAGE } from "../threads/support.ts";
+import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
   cancelDraft,
   chooseCommentTarget,
   composeWith,
   cutOff,
-  draftsOnServer,
-  expectPanelSays,
   heardDraft,
   heardDraftSettled,
-  hideAndShow,
-  press,
   readCaret,
   restarting,
   seatedReply,
   setCaret,
-  storedDraft,
-  storedDraftText,
   unlinkDrafts,
   untilDraftSettled,
   writeDraftElsewhere,
@@ -199,7 +200,7 @@ async function deafen(page: Page): Promise<() => Promise<void>> {
     firstRefused.resolve();
     await refuse(route);
   });
-  await hideAndShow(page);
+  await setVisibility(page, "hidden", "visible");
   await firstRefused.promise;
   return async () => {
     if (!page.isClosed()) await disposable.dispose().catch(() => {});
@@ -1214,7 +1215,7 @@ for (const end of ["sent", "discarded"] as const) {
 
     await cut.dispose();
     await hearAgain();
-    await hideAndShow(page);
+    await setVisibility(page, "hidden", "visible");
     expect(await storedDraft(page, draft)).toBeNull();
     if (end === "sent")
       await expect(await pageComment(page)).toHaveJSProperty("value", "");
@@ -1335,7 +1336,7 @@ test("writing place syncs across tabs without clobbering carets", async ({
 
   await second.bringToFront();
   await heardDraft(second, commentCtx, "Alpha beta gamma");
-  await press(second, "g", "i");
+  await pressKeys(second, "g", "i");
   const secondBox = second.locator(BOX);
   await expect(secondBox).toBeFocused();
   expect(await readCaret(secondBox)).toEqual([4, 4]);
@@ -1345,7 +1346,7 @@ test("writing place syncs across tabs without clobbering carets", async ({
   await second.keyboard.press("ArrowLeft");
   const reopened = await openPage(await context.newPage(), served.url);
   await reopened.locator("h1").click();
-  await press(reopened, "g", "i");
+  await pressKeys(reopened, "g", "i");
   const reopenedBox = reopened.locator(BOX);
   await expect(reopenedBox).toBeFocused();
   await expect(reopenedBox).toHaveJSProperty("value", "Alpha beta gamma");
@@ -1362,7 +1363,7 @@ test("writing place syncs across tabs without clobbering carets", async ({
   await second.bringToFront();
   await heardDraftSettled(second, "widget:edit:draft-ops");
   await second.locator("h1").click();
-  await press(second, "g", "i");
+  await pressKeys(second, "g", "i");
   await expect(secondBox).toBeFocused();
   expect(await readCaret(secondBox)).toEqual([4, 4]);
   await expect(second.locator("#draft-ops leaf-text")).toHaveCount(0);
@@ -1772,7 +1773,7 @@ test("a letter typed on one device outlasts an edit another took back offline", 
   await expect(typing).toBeFocused();
   await sending(phone, "the save", () => phone.keyboard.press("Escape"));
   await expect(letter).toHaveText("Typed on the phone.");
-  await press(laptop, "g", "i");
+  await pressKeys(laptop, "g", "i");
   await expect(laptop.locator("#draft-ops leaf-text")).toHaveJSProperty(
     "value",
     "Taken back on the laptop.",

@@ -4,12 +4,19 @@ import type { Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginOpeningThreads from "../../../in_page/margin_opening_threads.ts";
 import {
+  appendAgentReply,
+  appendComment,
+  commentNote,
+  commentOn,
   openQuestions,
   openThreads,
   PANEL_THREAD,
   panelField,
+  readEdges,
   textField,
+  ticked,
   undo,
+  userComment,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -20,8 +27,12 @@ import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   compareWith,
+  expectNear,
+  expectNearObject,
   marginsLaidOut,
+  openNewPage,
   openPage,
+  PANEL,
   panelSettled,
   pressVisible,
   rendered,
@@ -33,31 +44,20 @@ import {
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
 import { fieldPress } from "../drafts/helpers.ts";
-import { commentNote, PANEL, userComment } from "../navigation/helpers.ts";
-import { executableRevision, ticked } from "../projection/helpers.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  cardAtRest,
-  markerFor,
-} from "../threads/support.ts";
+import { executableRevision } from "../projection/helpers.ts";
+import { cardAtRest, markerFor } from "../threads/support.ts";
 import {
   ACTION_ON_QUESTION,
   ACTION_PAGE,
   COMMENT_ON_QUESTION,
   COMMENT_ON_SUGGESTION,
-  commentOn,
-  expectBoxNear,
-  expectNear,
   LONG_THREAD,
   LONG_THREAD_PAGE,
   LONG_THREAD_ROOT,
-  openNewPage,
   openPageMap,
   PARAGRAPH_ON_QUESTION,
   putCardAway,
   readCardOutline,
-  readEdges,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -1322,7 +1322,7 @@ test("a new anchored comment keeps the user's thread view across widths", async 
         "Check the January failure mode.",
       ]);
       const expectPassageStayed = async () => {
-        expectBoxNear(
+        expectNearObject(
           (await page.locator("#mounts-p").boundingBox())!,
           passageBefore,
           1,

@@ -17,15 +17,25 @@ import {
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
-import { textField, writeField } from "../../harness/actions.ts";
+import {
+  commentOn,
+  type Edges,
+  readEdges,
+  rectsMeet,
+  textField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
+  expectNear,
   marginsLaidOut,
+  openNewPage,
   openPage,
+  PANEL,
   panelControl,
   paneScrollBehavior,
   pressVisible,
@@ -36,13 +46,7 @@ import {
 } from "../../harness/waits.ts";
 import {
   claimPage,
-  commentOn,
   contributions,
-  type Edges,
-  expectNear,
-  openNewPage,
-  readEdges,
-  rectsMeet,
   rowFor,
   scrollInstant,
   wheelStep,
@@ -54,7 +58,6 @@ const renderedWords = inPage<typeof RenderedWords>("tests/in_page/rendered_words
 const pinReadingInPage = inPage<typeof PinReading>("dev/in_page/pin_reading.js");
 
 const CHROME_ROOT = ".lf-chrome";
-const PANEL = ".lf-floating-panel";
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
 
 const paintedWords = (page: Page, selector: string) =>

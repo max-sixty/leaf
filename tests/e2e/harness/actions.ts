@@ -3,48 +3,49 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import zlib from "node:zlib";
 import {
   type Browser,
   type BrowserContext,
   type CDPSession,
   expect,
+  type Frame,
   type FrameLocator,
   type Locator,
   type Page,
   test,
 } from "playwright/test";
+import type * as Clock from "../../../dev/in_page/clock.ts";
 import type * as ThreadsInPanel from "../../../dev/in_page/threads_in_panel.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as TabDrafts from "../../in_page/tab_drafts.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import { inPage } from "./in-page.ts";
+import { PANEL } from "./panel.ts";
+import { authenticatedUrl, type ServedPage } from "./serve.ts";
 import { PROBE_POLL_MS } from "./session.ts";
 import {
   allowClipboard,
+  goToVersions,
   oneFrame,
+  panelControl,
   panelSettled,
   panelTab,
   panelView,
+  pressVisible,
   refuse,
   scrollSettled,
   sending,
   told,
 } from "./waits.ts";
 
-const PANEL = ".lf-floating-panel";
-
 export const PANEL_THREAD = panelView("thread");
 
+const clockInPage = inPage<typeof Clock>("dev/in_page/clock.js");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const tabDraftsInPage = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
-
-export interface AdmittedEvent {
-  readonly id: string;
-  readonly kind: string;
-  readonly [key: string]: unknown;
-}
 
 /** Write `html` to `served.pageDir/index.html` and wait for `page` to adopt it. */
 export async function saveSource(
@@ -63,11 +64,7 @@ export async function reviseSource(
   html: string,
 ): Promise<number> {
   fs.writeFileSync(path.join(served.pageDir, "index.html"), html, "utf8");
-  const parsed = new URL(served.baseUrl);
-  const stateUrl = new URL("api/state", parsed);
-  const token = parsed.searchParams.get("t");
-  if (token !== null) stateUrl.searchParams.set("t", token);
-  const response = await fetch(stateUrl);
+  const response = await fetch(authenticatedUrl(served.baseUrl, "api/state"));
   if (!response.ok) throw new Error(`GET /api/state failed (${response.status})`);
   const body = (await response.json()) as {
     active?: { revision?: number } | null;
@@ -108,34 +105,6 @@ export async function overPlainHttp(
     }
   });
   return { context, host, url: localUrl.replace("127.0.0.1", host) };
-}
-
-/** Admit a user event through the served page's `/api/event` endpoint without going
- *  through browser page routes or the traffic watcher. */
-export async function postUserEvent(
-  baseUrl: string,
-  event: Readonly<Record<string, unknown>>,
-): Promise<AdmittedEvent> {
-  const parsed = new URL(baseUrl);
-  const endpoint = new URL("/api/event", parsed.origin);
-  const token = parsed.searchParams.get("t");
-  if (token !== null) endpoint.searchParams.set("t", token);
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(event),
-  });
-  const body = (await response.json()) as {
-    ok?: boolean;
-    error?: string;
-    event?: AdmittedEvent;
-  };
-  if (!response.ok || !body.ok || !body.event) {
-    throw new Error(
-      `POST /api/event failed (${response.status}): ${body.error ?? JSON.stringify(body)}`,
-    );
-  }
-  return body.event;
 }
 
 /** The editor standing in the floating panel's field (page comment or thread reply). */
@@ -276,9 +245,14 @@ export async function pageComment(page: Page): Promise<Locator> {
   return box;
 }
 
-/** Triple-click the start of the first rendered text line inside `selector`. */
-export async function selectWords(page: Page, selector: string): Promise<void> {
-  const locator = page.locator(selector);
+/** Triple-click the start of the first rendered text line inside `selector` (or its `nth` match). */
+export async function selectWords(
+  page: Page,
+  selector: string,
+  nth?: number,
+): Promise<void> {
+  const locator =
+    nth === undefined ? page.locator(selector) : page.locator(selector).nth(nth);
   await locator.scrollIntoViewIfNeeded();
   const [x, y] = await locator.evaluate((element): [number, number] => {
     const range = element.ownerDocument.createRange();
@@ -359,11 +333,18 @@ export async function undo(page: Page): Promise<void> {
   await sending(page, "the withdrawal", () => page.keyboard.press("ControlOrMeta+z"));
 }
 
-/** Wait until this tab has sent all pending drafts, then read `/api/drafts` from the server. */
-export async function storedDrafts(
+interface DraftRecord {
+  readonly text?: string;
+  readonly attempt?: string;
+  readonly held?: string;
+  readonly [key: string]: unknown;
+}
+
+/** Read `/api/drafts` directly from the server without waiting for this tab's pending
+ *  writes to drain (use `storedDrafts` / `storedDraft` for settled reads). */
+export async function draftsOnServer(
   page: Page,
-): Promise<Readonly<Record<string, { readonly text?: string } | undefined>>> {
-  await tabDraftsInPage.waitFor("allSent", page);
+): Promise<Readonly<Record<string, DraftRecord | undefined>>> {
   const origin = new URL(page.url()).origin;
   const response = await page.request.get(`${origin}/api/drafts`);
   try {
@@ -373,13 +354,33 @@ export async function storedDrafts(
       );
     }
     const body = (await response.json()) as {
-      drafts: Readonly<Record<string, { readonly text?: string } | undefined>>;
+      drafts: Readonly<Record<string, DraftRecord | undefined>>;
     };
     return body.drafts;
   } finally {
     await response.dispose();
   }
 }
+
+/** Wait until this tab has sent all pending drafts, then read `/api/drafts` from the server. */
+export async function storedDrafts(
+  page: Page,
+): Promise<Readonly<Record<string, DraftRecord | undefined>>> {
+  await tabDraftsInPage.waitFor("allSent", page);
+  return draftsOnServer(page);
+}
+
+export async function storedDraft(
+  page: Page,
+  context: string,
+): Promise<DraftRecord | null> {
+  return (await storedDrafts(page))[context] ?? null;
+}
+
+export const storedDraftText = async (
+  page: Page,
+  context: string,
+): Promise<string | null> => (await storedDraft(page, context))?.text ?? null;
 
 /** Dispatch one real Chromium CDP touch event with zero or more touch points. */
 export async function dispatchTouch(
@@ -503,4 +504,359 @@ export function hintCodeAt(page: Page, selector: string): Promise<string> {
     if (!code) throw new Error("missing nearest hint code");
     return code;
   }, selector);
+}
+
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface Edges {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+export async function boxOf(locator: Locator): Promise<Box> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error(`${locator} has no bounding box`);
+  return box;
+}
+
+export const readEdges = (locator: Locator): Promise<Edges> =>
+  locator.evaluate((el) => el.getBoundingClientRect().toJSON() as Edges);
+
+export const rectsMeet = (a: Edges, b: Edges): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+export function userComment(
+  text: string,
+  anchor?: Readonly<Record<string, unknown>>,
+  extra?: Readonly<Record<string, unknown>>,
+) {
+  return {
+    kind: "comment" as const,
+    author: "user" as const,
+    revision: 1,
+    text,
+    ...(anchor !== undefined ? { anchor } : {}),
+    ...extra,
+  };
+}
+
+export const commentOn = (
+  element: string,
+  text = "A comment on this.",
+  quote?: string,
+) => userComment(text, quote ? { element, quote } : { element });
+
+export const anchoredComment = (element: string, quote: string, id?: string) =>
+  userComment(
+    "About this bit.",
+    { element, quote },
+    id === undefined ? undefined : { id },
+  );
+
+export function appendComment(
+  served: ServedPage,
+  text: string,
+  extra?: Readonly<Record<string, unknown>>,
+): string {
+  const author = extra?.["author"] === "agent" ? "agent" : "user";
+  return served.appendEvent({
+    kind: "comment",
+    author,
+    ...(author === "agent" ? { agent: "Claude" } : {}),
+    revision: 1,
+    text,
+    ...extra,
+  }).id;
+}
+
+export const appendUserReply = (
+  served: ServedPage,
+  parent: string,
+  text: string,
+  extra?: Readonly<Record<string, unknown>>,
+) =>
+  served.appendEvent({
+    kind: "reply",
+    author: "user",
+    parent,
+    revision: 1,
+    text,
+    ...extra,
+  });
+
+export function appendAgentReply(
+  served: ServedPage,
+  parent: string,
+  text: string,
+  extra?: Readonly<Record<string, unknown>> & { readonly markup?: string },
+) {
+  const { markup, ...rest } = extra ?? {};
+  return served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    parent,
+    revision: 1,
+    text: markup ? `${text}\n\n${markup}` : text,
+    ...rest,
+  });
+}
+
+export const EXPORT_BUNDLE_RE =
+  /(?<=<script type="application\/gzip" data-lf-export>)[^<]*(?=<\/script>)/;
+
+/** Decode the gzipped JSON bundle embedded in a `--runtime` exported page. */
+export function exportBundle<T = { document: string }>(exportedHtml: string): T {
+  const packed = EXPORT_BUNDLE_RE.exec(exportedHtml);
+  expect(packed?.[0]).toBeTruthy();
+  return JSON.parse(
+    zlib.gunzipSync(Buffer.from(packed![0], "base64")).toString("utf8"),
+  ) as T;
+}
+
+/** Wait for the runtime's shared clock to tick once. */
+export async function ticked(target: Page | Frame): Promise<void> {
+  await clockInPage.call("awaitTick", target);
+  await clockInPage.waitFor("hasTicked", target, { polling: PROBE_POLL_MS });
+}
+
+export const blurActive = (page: Page): Promise<void> =>
+  page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+
+export async function pressKeys(page: Page, ...keys: readonly string[]): Promise<void> {
+  for (const key of keys) await page.keyboard.press(key);
+}
+
+export const selectionText = (page: Page): Promise<string> =>
+  page.evaluate(() => getSelection()?.toString() ?? "");
+
+/** Whitespace-flattened text painted by a CSS Custom Highlight `name`. */
+export async function painted(page: Page, name: string): Promise<string> {
+  const raw = await page.evaluate((highlightName: string) => {
+    const h = CSS.highlights.get(highlightName);
+    if (!h) return "";
+    return [...h]
+      .map((r) => {
+        if (r instanceof Range) return r.toString();
+        const live = document.createRange();
+        live.setStart(r.startContainer, r.startOffset);
+        live.setEnd(r.endContainer, r.endOffset);
+        return live.toString();
+      })
+      .join("");
+  }, name);
+  return raw.trim().split(/\s+/).filter(Boolean).join(" ");
+}
+
+/** Init script capturing every `leaf-text` closed shadow root in `window.editorRoots`. */
+export const EDITOR_ROOTS = `
+window.editorRoots = new WeakMap();
+const __lfAttachShadow = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(options) {
+  const root = __lfAttachShadow.call(this, options);
+  if (this.localName === 'leaf-text') window.editorRoots.set(this, root);
+  return root;
+};`;
+
+export interface EditorRootsWindow extends Window {
+  editorRoots?: WeakMap<Element, ShadowRoot>;
+}
+
+/** Transition `document.visibilityState` through each state in `states`, dispatching
+ *  `visibilitychange` after each. */
+export const setVisibility = (
+  page: Page,
+  ...states: readonly ("hidden" | "visible")[]
+): Promise<void> =>
+  page.evaluate((values) => {
+    for (const value of values) {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => value,
+      });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }
+  }, states);
+
+export async function dispatchPaste(
+  field: Locator,
+  png: Uint8Array,
+  count = 1,
+): Promise<void> {
+  await field.evaluate(
+    (target, { encoded, n }: { encoded: string; n: number }) => {
+      const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+      const transfer = new DataTransfer();
+      for (let i = 0; i < n; i += 1) {
+        transfer.items.add(new File([bytes], `pasted-${i}.png`, { type: "image/png" }));
+      }
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(paste, "clipboardData", { value: transfer });
+      target.dispatchEvent(paste);
+    },
+    { encoded: Buffer.from(png).toString("base64"), n: count },
+  );
+}
+
+export async function pasteImage(
+  field: Locator,
+  png: Uint8Array,
+  count = 1,
+): Promise<void> {
+  const done = field
+    .page()
+    .waitForResponse((response) => response.url().endsWith("/api/media"));
+  await dispatchPaste(field, png, count);
+  await done;
+  await expect(field).not.toHaveAttribute("aria-busy", "true");
+}
+
+/** Computed CSS `cursor` at `(x, y)`, piercing open shadow roots. */
+export const cursorAt = (page: Page, x: number, y: number): Promise<string> =>
+  page.evaluate(
+    ([px, py]) => {
+      let at: Element | null = document.elementFromPoint(px, py);
+      while (at?.shadowRoot) {
+        const inner = at.shadowRoot.elementFromPoint(px, py);
+        if (!inner || inner === at) break;
+        at = inner;
+      }
+      if (!at) throw new Error(`no element at (${px}, ${py})`);
+      return getComputedStyle(at).cursor;
+    },
+    [x, y] as const,
+  );
+
+export type Point = readonly [number, number];
+
+export const DEFAULT_STROKE: readonly [Point, Point, Point] = [
+  [0.22, 0.62],
+  [0.5, 0.25],
+  [0.78, 0.62],
+];
+
+/** Enter Draw mode at the stroke's start, then draw `points` (fractional coords) across `target`. */
+export async function drawOver(
+  page: Page,
+  target: Locator,
+  points: readonly Point[] = DEFAULT_STROKE,
+  steps = 8,
+): Promise<Point> {
+  await target.scrollIntoViewIfNeeded();
+  const box = await boxOf(target);
+  const pts = points.map(
+    ([fx, fy]) =>
+      [
+        Math.round(box.x + box.width * fx),
+        Math.round(box.y + box.height * fy),
+      ] as const,
+  );
+  const [start, ...rest] = pts;
+  await page.mouse.move(...start!);
+  await page.keyboard.press("w");
+  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
+  expect(await cursorAt(page, ...start!)).toBe("crosshair");
+  await expect(page.locator("[data-lf-aimed]")).toHaveCount(0);
+  await page.mouse.down();
+  for (const pt of rest) await page.mouse.move(...pt, { steps });
+  await page.mouse.up();
+  return start!;
+}
+
+/** Enter the screenshot tool through the Leaf menu and wait for it to dim the page and
+ *  for the panel to fold to its row. */
+export async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
+  if (nested) {
+    await goToVersions(page);
+    await page.keyboard.press("Escape");
+  }
+  await pressVisible(
+    page,
+    await panelControl(page, "command:capture.area.open", "annotate"),
+  );
+  const surface = page.getByRole("region", { name: "Capture area", exact: true });
+  await expect(surface).toBeVisible();
+  await expect(surface.locator(".lf-region-selection")).toBeHidden();
+  await panelSettled(page, false);
+  return surface;
+}
+
+/** Center coordinates of CSS Custom Highlight `name` at `index`, asserting it is on screen. */
+export async function markPoint(page: Page, name: string, index = 0): Promise<Point> {
+  const box = await page.evaluate(
+    ([highlightName, at]: readonly [string, number]) => {
+      const range = [...(CSS.highlights.get(highlightName) ?? [])][at] as
+        | Range
+        | undefined;
+      if (!range) throw new Error(`missing highlight ${highlightName}[${at}]`);
+      const rect = range.getClientRects()[0];
+      if (!rect) throw new Error(`empty highlight rect ${highlightName}[${at}]`);
+      return {
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+        w: innerWidth,
+        h: innerHeight,
+      };
+    },
+    [name, index] as const,
+  );
+  expect(
+    box.x >= 0 && box.x < box.w && box.y >= 0 && box.y < box.h,
+    `the ${name} mark at index ${index} is offscreen at (${box.x}, ${box.y})`,
+  ).toBe(true);
+  return [box.x, box.y];
+}
+
+/** Expand the Done group inside the open Questions panel view and return its items. */
+export async function showDone(page: Page): Promise<Locator> {
+  const view = page.locator(panelView("work-list"));
+  const done = '[data-lf-walk-key^="group:done:"]';
+  const heading = view.locator(done);
+  if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
+  await panelSettled(page, true, "work-list");
+  return view.locator(`.lf-rows-head:has(> ${done}) ~ .lf-fp-work-item`);
+}
+
+/** Locate the first `.lf-mark-note` referenced by `aria-details` on or inside `holder`. */
+export async function commentNote(page: Page, holder: string): Promise<Locator> {
+  let index = -1;
+  await expect
+    .poll(async () => {
+      index = await page.evaluate((sel: string) => {
+        const root = document.querySelector(sel);
+        const els = root ? [root, ...root.querySelectorAll("*")] : [];
+        const first = els
+          .flatMap(
+            (el) =>
+              (el as Element & { ariaDetailsElements?: Element[] | null })
+                .ariaDetailsElements ?? [],
+          )
+          .find((n) => n.matches(".lf-mark-note"));
+        return first
+          ? [...document.querySelectorAll(".lf-mark-note")].indexOf(first)
+          : -1;
+      }, holder);
+      return index;
+    })
+    .toBeGreaterThanOrEqual(0);
+  return page.locator(".lf-mark-note").nth(index);
+}
+
+/** Locate a margin entry control by owner (`suggestion:<id>`, etc.) and optional key. */
+export function marginControl(
+  scope: Page | Frame | Locator,
+  owner: string,
+  key?: string,
+  options?: { readonly visible?: boolean },
+): Locator {
+  const base = `[data-lf-margin-entry-owner="${owner}"]`;
+  const sel = key === undefined ? base : `${base}[data-lf-margin-entry-key="${key}"]`;
+  return scope.locator(`${sel}${options?.visible === false ? "" : ":visible"}`);
 }

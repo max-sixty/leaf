@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as WidgetsLifecycleAndControls from "../../../in_page/widgets_lifecycle_and_controls.ts";
-import { openDevtools, panelField } from "../../harness/actions.ts";
+import { boxOf, openDevtools, panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { CHIP_PAGE } from "../../harness/pages.ts";
@@ -20,8 +20,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { boxOf, pageWidgets } from "./helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 

@@ -1,6 +1,6 @@
 /** The real-browser smoke gate that every pull request and scheduled run keeps. */
 import path from "node:path";
-import { undo } from "../harness/actions.ts";
+import { EDITOR_ROOTS, undo } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
@@ -16,21 +16,19 @@ import {
   scrollSettled,
 } from "../harness/waits.ts";
 import { renderRevision } from "../browser/check/helpers.ts";
-import { MARGIN_EDITOR_ROOTS } from "../browser/drafts/helpers.ts";
 import {
   caretTruthfulProbe,
   draftBoxes,
   draftBoxParityDiffs,
 } from "../browser/drafts/probes.ts";
 import { claimPage } from "../browser/margin/helpers.ts";
-import { serveShipReview } from "../browser/navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../browser/projection/helpers.ts";
 
 test("a shipped page passes the real-browser gate", async ({
   watchedBrowser,
   serve,
 }) => {
-  const served = await serveShipReview(serve);
+  const served = await serve.authored("ship-review");
   const { findings, complete } = await renderRevision(
     watchedBrowser.unwatched,
     served.url,
@@ -49,13 +47,13 @@ test("a page opens on the runtime's separate modules, as a checkout serves it", 
     files.add(file);
     return route.fulfill({ path: path.join(REPO_ROOT, "browser", file) });
   });
-  await openPage(page, (await serveShipReview(serve)).url);
+  await openPage(page, (await serve.authored("ship-review")).url);
   await expectQuestionsAnswered(page, "1/3");
   expect(files).toContain("runtime/document-root.js");
 });
 
 test("ship-review questions are directly answerable", async ({ page, serve }) => {
-  const served = await serveShipReview(serve);
+  const served = await serve.authored("ship-review");
   await openPage(page, served.url);
 
   await expectQuestionsAnswered(page, "1/3");
@@ -297,7 +295,7 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
       '<h1>Draft smoke</h1><lf-draft id="notes"><pre></pre></lf-draft>',
     ),
   );
-  await page.addInitScript(MARGIN_EDITOR_ROOTS);
+  await page.addInitScript(EDITOR_ROOTS);
   await openPage(page, served.url);
   const draft = page.locator("#notes");
   const editor = draft.locator("leaf-text");

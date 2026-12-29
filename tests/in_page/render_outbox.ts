@@ -1,18 +1,8 @@
 /* What the specs in tests/e2e/browser/outbox/ run inside the page: gestures a widget
    issues through Leaf (check-api.ts, `dispatchWidget`), and what the page reads as it
    applies their answers. */
-import {
-  NOTICE_MS,
-  dispatchWidget,
-  readApplication,
-  watchSemantic,
-} from "/runtime/check-api.js";
+import { dispatchWidget, readApplication, watchSemantic } from "/runtime/check-api.js";
 import { applicationPresented } from "./widget_preparation.js";
-
-/** How long a notice stands before it goes (transport/notifications.ts). */
-export function noticeMs(): number {
-  return NOTICE_MS;
-}
 
 type Presentation = { presented: boolean; shown: boolean };
 let rejection: Presentation | null = null;

@@ -1,7 +1,12 @@
 /** An answer to the user's own message arrives where they can read it: in the page clear
  *  of Leaf's toolbar, and in the floating panel within its view. */
 import type { Locator, Page } from "playwright/test";
-import { pageComment, selectionField, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  pageComment,
+  selectionField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import {
@@ -14,7 +19,7 @@ import {
 } from "../../harness/waits.ts";
 import { clearOfThePanel } from "../drafts/helpers.ts";
 import { wheelStep } from "../margin/helpers.ts";
-import { appendAgentReply, byEvent, longDiffThread } from "./support.ts";
+import { byEvent, longDiffThread } from "./support.ts";
 
 test.use({ viewport: { width: 1280, height: 800 } });
 

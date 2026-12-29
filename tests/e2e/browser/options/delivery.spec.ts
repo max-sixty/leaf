@@ -11,7 +11,7 @@ import {
   SAMPLE_TEXT,
   SETTLED_PAGE,
 } from "../../harness/pages.ts";
-import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServedPage, startWork } from "../../harness/serve.ts";
 import {
   holdMatching,
   openPage,
@@ -21,9 +21,9 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { claimPage, recordPickup } from "../margin/helpers.ts";
-import { pageWidgets, SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { claimPage } from "../margin/helpers.ts";
+import { SHADOW_VISUAL_REGISTRY } from "../widgets/helpers.ts";
 import { loggedActions, loggedValues } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -138,9 +138,7 @@ async function takeIn(
   const sent = events
     .filter((event) => event.kind === kind && event["author"] === "user")
     .map((event) => event["id"] as string);
-  await recordPickup(
-    page,
-    served,
+  await served.pickUp(
     sent.filter((id) => !taken.has(id)),
     failure,
   );
@@ -355,22 +353,6 @@ test("a send waits for the send before it, whose answer cannot undo a newer pick
   );
 });
 
-/** Open a task on `subject` and start it with `line`, returning the task's id. */
-async function startWork(
-  served: ServedPage,
-  env: NodeJS.ProcessEnv,
-  subject: string,
-  line: string,
-): Promise<string> {
-  const opened = await runLeaf(
-    ["task", "create", served.pageDir, subject, "--title", line],
-    env,
-  );
-  const { id } = JSON.parse(opened.trim().split("\n").at(-1)!) as { id: string };
-  await runLeaf(["task", "status", served.pageDir, id, "running", "--text", line], env);
-  return id;
-}
-
 test("agent work inside an option does not turn its margin entry into a pick", async ({
   isolatedSession,
   page,
@@ -396,7 +378,9 @@ test("agent work inside an option does not turn its margin entry into a pick", a
   );
   await openPage(page, served.url);
   await claimPage(served.pageDir, isolatedSession.env);
-  await startWork(served, isolatedSession.env, "mount-work", "checking the mount");
+  await startWork(served.pageDir, "checking the mount", isolatedSession.env, {
+    subject: "mount-work",
+  });
   await told(page);
   const work = page.locator('[data-lf-margin-for="mount-work"] > .lf-margin-marker');
   await expect(work).toHaveAttribute("data-lf-kinds", "activity");
@@ -434,10 +418,10 @@ test("work in a declared shadow tree keeps its button and leaves with its task",
   await openPage(page, served.url);
   await claimPage(served.pageDir, isolatedSession.env);
   const task = await startWork(
-    served,
-    isolatedSession.env,
-    "shadow-card",
+    served.pageDir,
     "checking the shard",
+    isolatedSession.env,
+    { subject: "shadow-card" },
   );
   await told(page);
   const work = page.locator('[data-lf-margin-for="shadow-card"] > .lf-margin-marker');

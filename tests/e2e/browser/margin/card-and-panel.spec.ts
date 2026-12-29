@@ -2,6 +2,8 @@
  *  and shows again: where it is drawn, and what the user in it keeps hold of. */
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import {
+  appendComment,
+  commentOn,
   dispatchTouch,
   openPanelThread,
   PANEL_THREAD,
@@ -11,7 +13,9 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   marginsLaidOut,
+  openNewPage,
   openPage,
+  PANEL,
   panelSettled,
   rendered,
   resized,
@@ -19,12 +23,10 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { appendComment } from "../threads/support.ts";
-import { commentOn, openNewPage, rowFor } from "./helpers.ts";
+import { rowFor } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
-const PANEL = ".lf-floating-panel";
 const CARD = ".lf-margin-preview";
 const FOLDED_PAGE = leafPage(
   "a passage in a section that folds",

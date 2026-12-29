@@ -1,10 +1,17 @@
 /** Moving to and between threads by keyboard and pointer: the walks that reach a
  *  thread and the history they leave, and leaving or re-entering a reply. */
 import type { Locator, Page } from "playwright/test";
-import { openPanelThread, PANEL_THREAD, selectWords } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  openPanelThread,
+  PANEL_THREAD,
+  selectWords,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
+  expectNear,
   openPage,
   panelSettled,
   putPreviewAway,
@@ -14,12 +21,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import {
-  appendAgentReply,
-  cardAtRest,
-  appendComment,
   appendEdit,
   byEvent,
-  expectClose,
+  cardAtRest,
   marginCard,
   markerFor,
   optionsGroup,
@@ -172,7 +176,7 @@ test("back reopens the thread its departure put away across every departure rout
       await page.goBack();
       await expect(leftBy).toBeFocused();
       if (left === "page thread's link" || left === "passage thread's link") {
-        expectClose(await thread.evaluate((v) => v.scrollTop), readTo, 2);
+        expectNear(await thread.evaluate((v) => v.scrollTop), readTo, 2);
       }
       await expect(
         page.locator(left === "card's link" ? PANEL_THREAD : ".lf-margin-preview"),
@@ -307,7 +311,7 @@ test("back reopens a card where the user had read it to, including a folded summ
     await cardAtRest(page);
     await scrollSettled(page);
     await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-    expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
+    expectNear(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
   });
 
   await test.step("scrolled to a folded summary", async () => {
@@ -359,7 +363,7 @@ test("back reopens a card where the user had read it to, including a folded summ
     await cardAtRest(page);
     await scrollSettled(page);
     await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
-    expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
+    expectNear(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
   });
 });
 

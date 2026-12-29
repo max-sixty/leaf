@@ -9,11 +9,10 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { LONG_PAGE, runLeaf, startWork } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import { openPage, refuse, resized, sending, told } from "../../harness/waits.ts";
 import { headOf } from "../floating-panel/helpers.ts";
-import { recordPickup } from "../margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -23,31 +22,6 @@ interface LeafAnimateWindow extends Window {
   __lfLeaf?: string[];
   __lfTabMarkWidth?: number | null;
   __lfTabMarkImage?: HTMLImageElement;
-}
-
-async function startPageTask(
-  pageDir: string,
-  line: string,
-  env: NodeJS.ProcessEnv,
-): Promise<string> {
-  const created = JSON.parse(
-    await runLeaf(
-      [
-        "task",
-        "create",
-        pageDir,
-        "page",
-        "--title",
-        line,
-        "--status",
-        "running",
-        "--text",
-        line,
-      ],
-      env,
-    ),
-  ) as { id: string };
-  return created.id;
 }
 
 async function waitForTabTone(page: Page, want: string, why: string): Promise<string> {
@@ -121,7 +95,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   });
 
   const perk = "translateY(-3px) scale(1.14)";
-  await startPageTask(served.pageDir, "Writing the page", isolatedSession.env);
+  await startWork(served.pageDir, "Writing the page", isolatedSession.env);
   await told(page);
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   await page.waitForFunction(
@@ -161,7 +135,7 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
     }),
   });
   await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
-  const taskId = await startPageTask(
+  const taskId = await startWork(
     served.pageDir,
     "Writing the page",
     isolatedSession.env,
@@ -292,7 +266,7 @@ test("a message's status line follows its own work in place until the answer", a
     node.dataset["identityProbe"] = "kept";
   });
 
-  await recordPickup(page, served, [held]);
+  await served.pickUp([held]);
   await told(page);
   await expect(line).toHaveText("Delivered");
   starts(held, "reading the traces");
@@ -398,7 +372,7 @@ test("the icon dates what the agent says by the server's clock", async ({
   await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
   // The user's clock runs an hour fast.
   await page.clock.setFixedTime(Date.now() + 60 * 60_000);
-  await startPageTask(served.pageDir, "Writing the page", isolatedSession.env);
+  await startWork(served.pageDir, "Writing the page", isolatedSession.env);
   await told(page);
   const icon = page.locator(ICON);
   await expect(icon).toHaveAttribute("aria-label", "Threads · Writing the page");

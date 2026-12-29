@@ -5,10 +5,14 @@ import type * as ControlsCommandRoutes from "../../../in_page/controls_command_r
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { availableCommands, openPage, rendered } from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
-import { expectKeyFaces, goToAddress } from "../navigation/helpers.ts";
-import { pageWidgets } from "../widgets/helpers.ts";
+import {
+  availableCommands,
+  expectKeyFaces,
+  openPage,
+  rendered,
+} from "../../harness/waits.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { goToAddress } from "../navigation/helpers.ts";
 
 test.use({ watchShifts: false });
 

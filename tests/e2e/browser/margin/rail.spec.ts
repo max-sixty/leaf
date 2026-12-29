@@ -1,19 +1,20 @@
 /** Where the margin's rail stands beside the column, when its markers fall to pins, and
  *  how the user reaches it. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginRail from "../../../in_page/margin_rail.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import { undo } from "../../harness/actions.ts";
+import { commentOn, undo } from "../../harness/actions.ts";
+import { serveExample } from "../../harness/examples.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
+  expectNear,
   marginsLaidOut,
+  openNewPage,
   openPage,
   rendered,
   resized,
@@ -24,11 +25,8 @@ import {
   told,
 } from "../../harness/waits.ts";
 import {
-  commentOn,
   contributions,
-  expectNear,
   MARGIN_ENTRY_KEYBOARD_PAGE,
-  openNewPage,
   putCardAway,
   readMainColumn,
   rowFor,
@@ -37,14 +35,6 @@ import {
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginRail = inPage<typeof MarginRail>("tests/in_page/margin_rail.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-
-const TRIAGE_BOARD_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "examples", "triage-board.html"),
-  "utf8",
-);
-const TRIAGE_BOARD_PACKAGES = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "triage-board.layer.json"), "utf8"),
-) as string[];
 
 function readMarkerCoords(page: Page) {
   return page.evaluate(() =>
@@ -276,10 +266,7 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     page,
     serve,
   }) => {
-    const served = await serve(TRIAGE_BOARD_HTML, {
-      packages: TRIAGE_BOARD_PACKAGES,
-      reading: false,
-    });
+    const served = await serveExample(serve, "triage-board");
     await openPage(page, served.baseUrl);
     await marginsLaidOut(page);
     const column = await readMainColumn(page);

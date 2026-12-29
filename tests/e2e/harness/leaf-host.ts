@@ -59,6 +59,14 @@ export interface LeafHost {
     eventId: string,
     env: NodeJS.ProcessEnv,
   ): Promise<string>;
+  /** Record that the claiming session took `eventIds` in (or failed to) through
+   *  `Delivery.recordPickup`. */
+  pickUp(
+    pageDir: string,
+    eventIds: readonly string[],
+    env: NodeJS.ProcessEnv,
+    failure?: string,
+  ): Promise<void>;
   prepareAuthored(
     source: string,
     pageDir: string,
@@ -173,6 +181,15 @@ export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
         eventId,
         env,
       }),
+    async pickUp(pageDir, eventIds, env, failure) {
+      await ask(`recording pickup on ${pageDir}`, {
+        op: "pickUp",
+        pageDir,
+        eventIds,
+        ...(failure !== undefined ? { failure } : {}),
+        env,
+      });
+    },
     async prepareAuthored(source, pageDir, env) {
       return Number(
         await ask(`preparing ${source}`, {

@@ -1,12 +1,11 @@
 /** Selectors and gestures the reaction specs share. */
 import type { Locator, Page } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
-import { hintCodeAt } from "../../harness/actions.ts";
+import { boxOf, hintCodeAt } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import type { ServedPage } from "../../harness/serve.ts";
 import { select } from "../../harness/waits.ts";
-import { boxOf } from "../widgets/helpers.ts";
 
 export const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 

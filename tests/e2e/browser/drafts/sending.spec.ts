@@ -7,13 +7,18 @@ import type { Locator, Page, Route } from "playwright/test";
 import type * as Posts from "../../../in_page/posts.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
+  appendComment,
   openPanelThread,
   openThreads,
   pageComment,
   PANEL_THREAD,
   panelField,
+  pasteImage,
+  pressKeys,
   selectWords,
+  storedDraft,
   storedDrafts,
+  storedDraftText,
   textField,
   undo,
   writeField,
@@ -23,15 +28,16 @@ import { inPage } from "../../harness/in-page.ts";
 import { JOURNEY_V1, NOTED_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import {
   addTestWidgetPackage,
+  EXAMPLE_PACKAGES,
   leafPage,
   LONG_PAGE,
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   draftControl,
+  expectPanelSays,
   holdMatching,
   openPage,
   panelMenu,
@@ -44,10 +50,10 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
-  appendComment,
   PANEL_REPLY,
   panelThread,
   SEATED_QUESTION_PAGE,
+  seedPanelThreads,
 } from "../threads/support.ts";
 import {
   anchoredCommentBoxQuote,
@@ -55,21 +61,15 @@ import {
   composeWith,
   draftTexts,
   expectErrorWaitsInMenu,
-  expectPanelSays,
   FIELD_SEND,
   fieldPress,
   openSeatBox,
   panelSays,
-  pasteImage,
   pendingText,
-  press,
   readCaret,
   restarting,
   SAMPLE_PNG,
-  seedPanelThreads,
   setCaret,
-  storedDraft,
-  storedDraftText,
   tabDrafts,
   untilDraftSettled,
 } from "./helpers.ts";
@@ -94,10 +94,6 @@ const WIDGET_WORDS_PAGE = leafPage(
     '<lf-options id="pick"><lf-option id="pick-a">Ship it</lf-option>' +
     '<lf-option id="pick-b">Hold it</lf-option></lf-options></lf-group>',
 );
-
-const EXAMPLE_PACKAGES = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
-) as readonly string[];
 
 async function openWithHeldEvents(page: Page, url: string) {
   const held = await holdMatching(page, () => true);
@@ -393,7 +389,7 @@ test("a refused selection comment leaves the words on their passage", async ({
     words,
     "ControlOrMeta+Enter",
   );
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(page.locator('leaf-text[name="reply"]:focus')).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await refuseRoute(page, route);
@@ -406,7 +402,7 @@ test("a refused selection comment leaves the words on their passage", async ({
   await expect(fieldPress(page).locator("kbd")).toHaveText(["g", "i"]);
 
   await page.locator("h1").click();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(page.locator(".lf-anchored-comment-box-draft leaf-text")).toBeFocused();
   await expect(
     page.locator(".lf-anchored-comment-box-draft leaf-text"),
@@ -521,7 +517,7 @@ test("resume writing comes back to refused words at their end", async ({
   await expect(box).toHaveJSProperty("value", words);
   await page.keyboard.press("Escape");
   await page.locator("body").focus();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(box).toBeFocused();
   expect(await readCaret(box)).toEqual([words.length, words.length]);
   await consumeBrowserErrors(page, httpErrorConsole(400));
@@ -633,7 +629,7 @@ for (const [sentLabel, replySent] of [
       await expect(cover).toContainText("Comment not saved — refused before append");
       await page.keyboard.press("Escape");
       await expect(box).not.toBeFocused();
-      await press(page, "g", "i");
+      await pressKeys(page, "g", "i");
       await expect(box).toBeFocused();
       await expect(box).toHaveJSProperty("value", parent);
       await expect(cover).toBeHidden();
@@ -890,7 +886,7 @@ test("a reply held by a twice-refused comment is the one last written", async ({
   await refuseRoute(page, firstRoute);
   expect((await storedDraft(page, "general"))?.held).toBe("Child 1");
 
-  await press(page, "Escape", "g", "i");
+  await pressKeys(page, "Escape", "g", "i");
   await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
   await page.keyboard.press("Enter");
   const secondRoute = await held.next();
@@ -978,7 +974,7 @@ test("a refused anchored comment's reply comes back with its resend", async ({
   await expectPanelSays(page, "Reply kept — it comes back once its comment is saved");
 
   await page.locator("h1").click();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   const field = page.locator(BOX);
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", parent);
@@ -1005,7 +1001,7 @@ test("a reply kept under a refused comment stands in Drafts once the comment is 
   await refuseRoute(page, route);
   await expectPanelSays(page, "Reply kept — it comes back once its comment is saved");
   await page.locator("h1").click();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   const field = page.locator(BOX);
   await expect(field).toHaveJSProperty("value", "Refused.");
 
@@ -1495,7 +1491,7 @@ test("taking back a message puts its words back in its box", async ({
   await expect(box).toHaveJSProperty("value", `${comment}\n\n${reply}`);
   expect(await draftTexts(page)).toEqual([`${comment}\n\n${reply}`]);
   await page.locator("body").focus();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(box).toBeFocused();
 });
 
@@ -1527,7 +1523,7 @@ for (const gesture of ["comment", "rewrite"] as const) {
     await undo(page);
     if (gesture === "rewrite") await undo(page);
     await page.locator("body").focus();
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     const box = page.locator(gesture === "comment" ? BOX : ".lf-msg-editor leaf-text");
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", words);
@@ -1577,7 +1573,7 @@ for (const widget of ["lf-draft", "lf-options"] as const) {
     }
     expect(await draftTexts(page)).toEqual([words]);
     await page.locator("body").focus();
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expect(box).toBeFocused();
     await expect(box).toHaveJSProperty("value", words);
   });

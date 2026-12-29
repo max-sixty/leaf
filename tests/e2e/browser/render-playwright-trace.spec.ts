@@ -2,13 +2,16 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Page, Route } from "playwright/test";
-import { centre } from "../harness/actions.ts";
+import { boxOf, centre } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { currentLocationRing, ringFaults, ringsDrawn } from "../harness/rings.ts";
 import { runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   evaluateProbe,
+  expectNear,
+  expectNearObject,
   holdMatching,
+  openNewPage,
   openPage,
   PREVIEW,
   previewParts,
@@ -29,9 +32,7 @@ import {
   imageView,
   loc,
   momentRow,
-  nearObj,
   nodeTarget,
-  openView,
   part,
   press,
   radio,
@@ -48,8 +49,6 @@ import {
   waitTreeStill,
   WORDS,
 } from "./playwright-trace.ts";
-import { expectClose } from "./threads/support.ts";
-import { boxOf } from "./widgets/helpers.ts";
 
 const HIDDEN_STYLE =
   "<style>#tab{display:none}#show:checked~#tab{display:block}</style>";
@@ -97,7 +96,7 @@ test("trace bookmarks leave the image allocation", async ({ browser, serve }) =>
   const marks = Array.from({ length: 5 }, (_, i) => bookmark(`Result ${i}`, target));
   const body = `${compared(trace("before", marks), trace("after", marks))}<p>End of the comparison.</p>`;
   const { served } = await tracePage(serve, body, { sources: { recording: rec } });
-  const user = await openView(browser, served.url, {
+  const user = await openNewPage(browser, served.url, {
     viewport: { width: 1280, height: 900 },
   });
   const widget = user.locator("#before");
@@ -125,12 +124,12 @@ test("trace bookmarks leave the image allocation", async ({ browser, serve }) =>
     await user.mouse.click(x, y);
     await expect(user.locator(`#${label.toLowerCase()}`)).toBeVisible();
     await rendered(user);
-    nearObj(await geo(), before);
+    expectNearObject(await geo(), before);
   }
   await radio(user, "After").press("ArrowLeft");
   await expect(widget).toBeVisible();
   await rendered(user);
-  nearObj(await geo(), before);
+  expectNearObject(await geo(), before);
 });
 
 for (const [label, width, height] of [
@@ -181,7 +180,7 @@ test(
       trace("wide", moments, "wide") + trace("tall", moments, "tall"),
       { sources: { wide: rec, tall } },
     );
-    const page = await openView(browser, served.url, {
+    const page = await openNewPage(browser, served.url, {
       viewport: { width: 390, height: 844 },
       hasTouch: true,
     });
@@ -203,7 +202,7 @@ test(
         boxOf(listed),
         boxOf(picture),
       ]);
-      expectClose(picBox.height, canvasBox.height, 3);
+      expectNear(picBox.height, canvasBox.height, 3);
       let shown = await picture.getAttribute("data-lf-datum");
       expect(shown).not.toBeNull();
       for (const row of [2, 4, 0, 2]) {
@@ -232,7 +231,7 @@ test(
       await page.touchscreen.tap(tx, ty);
       await expect(option).toHaveAttribute("aria-checked", "true");
       await rendered(page);
-      nearObj(await boxOf(chooser), stands);
+      expectNearObject(await boxOf(chooser), stands);
     }
   },
 );
@@ -382,7 +381,7 @@ test("trace tree remembers each checkpoint's scroll and keeps a browser-opened m
       bookmark("Saved element", nodeTarget(rec, action)),
     ]) + notes;
   const { served } = await tracePage(serve, body, { sources: { recording: rec } });
-  const user = await openView(browser, served.url, {
+  const user = await openNewPage(browser, served.url, {
     viewport: { width: 1280, height: 500 },
     reducedMotion: "reduce",
   });
@@ -426,7 +425,7 @@ test("trace tree remembers each checkpoint's scroll and keeps a browser-opened m
     await expect(loc(widget, "phase")).toHaveText("After checkpoint");
     await summary.click();
     await expect(tree).toHaveAttribute("open", "");
-    expectClose(await waitTreeStill(user), place, 1);
+    expectNear(await waitTreeStill(user), place, 1);
     await summary.click();
     await expect(tree).not.toHaveAttribute("open", "");
     await rendered(user);
@@ -455,8 +454,8 @@ test("trace tree remembers each checkpoint's scroll and keeps a browser-opened m
         .getBoundingClientRect();
       return [top, bottom] as const;
     });
-    expectClose(row[0], revealed[0], 1);
-    expectClose(row[1], revealed[1], 1);
+    expectNear(row[0], revealed[0], 1);
+    expectNear(row[1], revealed[1], 1);
   });
 });
 
@@ -514,7 +513,7 @@ test(
     const after = await players.evaluateAll(heights);
     expect(before).toHaveLength(2);
     expect(after).toHaveLength(2);
-    for (let i = 0; i < 2; i += 1) expectClose(after[i]!, before[i]!, 0.5);
+    for (let i = 0; i < 2; i += 1) expectNear(after[i]!, before[i]!, 0.5);
   },
 );
 
@@ -606,7 +605,7 @@ test("a comparison pairs moments and shares the image's view", async ({
   await expect(loc(after, "phase")).toHaveAttribute("data-lf-datum", targets[1]!);
   await expect(momentRow(after, "Settled")).toHaveAttribute("aria-current", "true");
   await waitUntilReady(page);
-  nearObj(await imageView(after), inspected);
+  expectNearObject(await imageView(after), inspected);
   await expect(loc(before, "position")).toHaveText(
     said(rec, stopTime(rec, clicks[0]!.phases["after"]!)),
   );
@@ -619,7 +618,7 @@ test("a comparison pairs moments and shares the image's view", async ({
   await press(after, "First capture");
   await switchRadio(page, "Before");
   await waitUntilReady(page);
-  nearObj(await imageView(before), inspected);
+  expectNearObject(await imageView(before), inspected);
   await expect(loc(before, "phase")).toHaveAttribute("data-lf-datum", targets[0]!);
   await press(before, "First capture");
   await page.clock.install({ time: 0 });
@@ -868,9 +867,9 @@ test("trace comparison shows each wrapped recording in one place", async ({
   await expect(page.locator("#paired-after")).toBeVisible();
   await waitUntilReady(page);
   const [afterTop, afterFoot] = await shown();
-  expectClose(foot, 0, 0.01);
-  expectClose(afterTop, top, 0.01);
-  expectClose(afterFoot, 0, 0.01);
+  expectNear(foot, 0, 0.01);
+  expectNear(afterTop, top, 0.01);
+  expectNear(afterFoot, 0, 0.01);
 
   await resized(page, 320, 520);
   await page.locator("#paired-after .lf-trace-bookmark").click();
@@ -891,7 +890,7 @@ test("trace render check restores the zoomed time window", async ({
   browser,
   serve,
 }) => {
-  const user = await openView(browser, (await serveGallery(serve)).url, {
+  const user = await openNewPage(browser, (await serveGallery(serve)).url, {
     viewport: { width: 480, height: 520 },
   });
   const widget = user.locator("lf-trace");
@@ -1081,7 +1080,7 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   await momentRow(widget, "Last filmstrip image").click();
   await expect(picture).toHaveAttribute("data-lf-datum", target);
   await rendered(page);
-  nearObj(await imageView(widget), view);
+  expectNearObject(await imageView(widget), view);
   const shown = await page.evaluate(() => {
     const win = window as FrameWin;
     win.watching = false;

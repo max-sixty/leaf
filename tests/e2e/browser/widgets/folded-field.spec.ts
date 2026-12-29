@@ -5,19 +5,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
-import { storedDrafts } from "../../harness/actions.ts";
+import { pressKeys, storedDrafts, storedDraftText } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { holdRoutes, openPage, waitUntilReady } from "../../harness/waits.ts";
-import { panelMenuAt } from "../floating-panel/helpers.ts";
 import {
   expectPanelSays,
-  fieldPress,
-  press,
-  readCaret,
-  storedDraftText,
-} from "../drafts/helpers.ts";
+  holdRoutes,
+  openPage,
+  panelMenuAt,
+  waitUntilReady,
+} from "../../harness/waits.ts";
+import { fieldPress, readCaret } from "../drafts/helpers.ts";
 
 const DRAFT = "widget:answer:ask";
 const WORDS = "Because the old one leaks";
@@ -104,7 +103,7 @@ test("resume writing brings a shut form's words to the page's comment", async ({
   await halfTyped(page, serve, isolatedSession.dir, "shut");
   await reloaded(page);
   await expectPanelSays(page, "Draft kept");
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await inComment(page);
 });
 
@@ -158,7 +157,7 @@ test("resume writing with the form open goes to its field", async ({
 }) => {
   await halfTyped(page, serve, isolatedSession.dir, "shut");
   await page.locator("h1").click();
-  await press(page, "g", "i");
+  await pressKeys(page, "g", "i");
   await expect(field(page)).toBeFocused();
   expect(await storedDraftText(page, DRAFT)).toBe(WORDS);
 });
@@ -210,7 +209,7 @@ test("undo of a discard brings the words to the page's comment where the form ha
   await halfTyped(page, serve, isolatedSession.dir, "shut");
   await page.locator("#ask button", { hasText: "Discard" }).click();
   await expect(field(page)).toHaveCount(0);
-  await press(page, "ControlOrMeta+z");
+  await pressKeys(page, "ControlOrMeta+z");
   await inComment(page);
 });
 
@@ -225,7 +224,7 @@ test("resume writing pressed before the widget has drawn leaves its words there"
     await held;
     await expect(page.locator("#ask[inert]")).toHaveCount(1);
     await expect(comment(page)).toBeVisible();
-    await press(page, "g", "i");
+    await pressKeys(page, "g", "i");
     await expectPanelSays(page, "Draft kept");
     expect(Object.keys(await storedDrafts(page))).toEqual([DRAFT]);
   });

@@ -1,7 +1,13 @@
 /** Where a thread in the panel stands on a phone: at the end of the window its words
  *  aren't in, with the keyboard up and without it. */
 import type { Browser, Locator, Page } from "playwright/test";
-import { selectionField, writeField } from "../../harness/actions.ts";
+import {
+  appendAgentReply,
+  appendComment,
+  appendUserReply,
+  selectionField,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import {
   leafPage,
@@ -11,6 +17,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   openPage,
+  PANEL,
   panelControl,
   panelSettled,
   rendered,
@@ -20,27 +27,19 @@ import {
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
-import {
-  appendAgentReply,
-  appendComment,
-  appendUserReply,
-  byEvent,
-  panelThread,
-} from "./support.ts";
+import { byEvent, panelThread } from "./support.ts";
 
 const HEIGHT = 844;
-const PHONE = {
-  viewport: { width: 390, height: HEIGHT },
-  hasTouch: true,
-  isMobile: true,
-};
 const KEYBOARD = 340;
-const PANEL = ".lf-floating-panel";
 const REPLY = `${PANEL} .lf-thread-reply leaf-text`;
 const CLOSE = ".lf-fp-head .lf-fp-close";
 
 async function openPhone(browser: Browser, url: string): Promise<Page> {
-  const page = await browser.newPage(PHONE);
+  const page = await browser.newPage({
+    viewport: { width: 390, height: HEIGHT },
+    hasTouch: true,
+    isMobile: true,
+  });
   await page.addInitScript(OVERLAID_KEYBOARD);
   return openPage(page, url);
 }

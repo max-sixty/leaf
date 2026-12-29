@@ -4,6 +4,7 @@ import type { Locator, Page } from "playwright/test";
 import { swipe } from "../../browser/controls/touch.ts";
 import { seatedReply } from "../../browser/drafts/helpers.ts";
 import {
+  boxOf,
   openDevtools,
   openPanelThread,
   openQuestions,
@@ -11,7 +12,7 @@ import {
   textField,
 } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
-import { panelSettled, resized, scrollSettled } from "../../harness/waits.ts";
+import { PANEL, panelSettled, resized, scrollSettled } from "../../harness/waits.ts";
 import { type PlaceWindow, SCROLL, settle } from "./measure.ts";
 import { ASKS, type PageName } from "./pages.ts";
 
@@ -117,12 +118,6 @@ export async function scrollTo(
 async function scrollToEnd(page: Page): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await scrollSettled(page);
-}
-
-export async function boxOf(node: Locator) {
-  const box = await node.boundingBox();
-  if (!box) throw new Error(`${node} has no box`);
-  return box;
 }
 
 /** A point over the page's left edge, on no control and no words. */
@@ -755,7 +750,6 @@ async function standInThread(
 }
 
 const CARD = ".lf-margin-preview:not([hidden])";
-const PANEL = ".lf-floating-panel";
 
 type FloatingThread = "told" | "asked" | "quoted";
 

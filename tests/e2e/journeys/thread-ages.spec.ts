@@ -1,8 +1,8 @@
 import { claimPage } from "../browser/margin/helpers.ts";
-import { ticked } from "../browser/projection/helpers.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, refuse, rendered, resized } from "../harness/waits.ts";
+import { ticked } from "../harness/actions.ts";
 
 test("a message's age grows with the days and moves nothing else in its thread", async ({
   isolatedSession,

@@ -62,7 +62,8 @@
    A spatial element reads the room past the measure declared by `space`:
 
    - `wide` takes the shared capped width (`--lf-wide`) from the prose's start edge;
-   - `available` takes all room the page can give it;
+   - `available` takes all room the page can give it, or the part it can draw in
+     (`--lf-natural-width`);
    - `content` is as wide as what it holds, as a plain code block is, from the column's
      width up to `--lf-wide`.
 

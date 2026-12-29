@@ -198,7 +198,9 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
           })();
 
           const latestRun: T3RunSnapshot | null =
-            run !== null && typeof run.run_id === "string" && typeof run.status === "string"
+            run !== null &&
+            typeof run.run_id === "string" &&
+            typeof run.status === "string"
               ? {
                   id: run.run_id,
                   status: run.status,
@@ -385,7 +387,7 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
 
     const ownsChild = (
       threadId: string,
-      childName: EnvironmentHarnessName,
+      _childName: EnvironmentHarnessName,
       childSession: string,
       childPid: number | undefined,
     ): Effect.Effect<boolean> =>
@@ -393,12 +395,6 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         const { stateDir } = yield* resolveEnvLocation(threadId);
         if (yield* threadOwnsNativeSession(threadId, childSession, stateDir)) {
           return true;
-        }
-        // T3 Code launches Claude Code with CLAUDE_CODE_ENTRYPOINT=t3-code (alongside
-        // CLAUDECODE=1); a nested standalone `claude` CLI overrides the entrypoint.
-        if (childName === "claude-code") {
-          const entrypoint = yield* readEnv("CLAUDE_CODE_ENTRYPOINT");
-          if (entrypoint === "t3-code") return true;
         }
         if (childPid !== undefined) {
           const serverPid = yield* Cache.get(serverPidCache, stateDir);
@@ -436,7 +432,10 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
           .updateState(harness.session, (cur) =>
             cur.t3CliPath === location.cliPath
               ? Effect.succeed([undefined, undefined] as const)
-              : Effect.succeed([{ ...cur, t3CliPath: location.cliPath }, undefined] as const),
+              : Effect.succeed([
+                  { ...cur, t3CliPath: location.cliPath },
+                  undefined,
+                ] as const),
           )
           .pipe(Effect.ignore);
       }

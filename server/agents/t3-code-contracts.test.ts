@@ -96,10 +96,7 @@ const initT3Fixture = (
 
     const cliPath = p.join(binDir, "t3");
     if (options?.cliBody !== null && options?.cliBody !== undefined) {
-      yield* fs.writeFileString(
-        cliPath,
-        `#!${process.execPath}\n${options.cliBody}\n`,
-      );
+      yield* fs.writeFileString(cliPath, `#!${process.execPath}\n${options.cliBody}\n`);
       yield* fs.chmod(cliPath, 0o755);
     }
 
@@ -119,7 +116,12 @@ const initT3Fixture = (
     } satisfies T3FixtureHandle;
   });
 
-const makePage = (dir: string, fs: FileSystem.FileSystem, p: Path.Path, name = "page") =>
+const makePage = (
+  dir: string,
+  fs: FileSystem.FileSystem,
+  p: Path.Path,
+  name = "page",
+) =>
   Effect.gen(function* () {
     const pageDir = yield* canonicalPath(p.join(dir, name));
     yield* cmdInit(pageDir);
@@ -138,13 +140,13 @@ describe("agents/t3-code contracts", () => {
           t3.withDb((db) => {
             db.run(
               "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
-              ["thr-1", "Main thread"],
+              ["thread-1", "Main thread"],
             );
             db.run(
               "INSERT INTO orchestration_v2_projection_provider_threads (provider_thread_id, thread_id, payload_json) VALUES (?, ?, ?)",
               [
                 "pt-codex",
-                "thr-1",
+                "thread-1",
                 JSON.stringify({ nativeThreadRef: { nativeId: "cx-owned" } }),
               ],
             );
@@ -154,7 +156,7 @@ describe("agents/t3-code contracts", () => {
           const baseEnv = {
             XDG_STATE_HOME: stateHome,
             T3CODE_HOME: t3.baseDir,
-            T3CODE_THREAD_ID: "thr-1",
+            T3CODE_THREAD_ID: "thread-1",
           };
 
           // Bare T3CODE_THREAD_ID -> t3-code
@@ -163,7 +165,7 @@ describe("agents/t3-code contracts", () => {
           );
           assert.deepStrictEqual(bare, {
             name: "t3-code",
-            session: "thr-1",
+            session: "thread-1",
             agent: "T3 Code",
           });
           assert.strictEqual(T3_CODE_SPEC.defaultAgent, "T3 Code");
@@ -174,7 +176,7 @@ describe("agents/t3-code contracts", () => {
           );
           assert.strictEqual(named?.agent, "Gemini");
 
-          // Co-present Codex session owned by thr-1 -> t3-code wins
+          // Co-present Codex session owned by thread-1 -> t3-code wins
           const ownedCodex = yield* Harnesses.use((h) => h.fromEnv).pipe(
             Effect.provide(
               makeAgentTestLayer({
@@ -184,9 +186,9 @@ describe("agents/t3-code contracts", () => {
             ),
           );
           assert.strictEqual(ownedCodex?.name, "t3-code");
-          assert.strictEqual(ownedCodex?.session, "thr-1");
+          assert.strictEqual(ownedCodex?.session, "thread-1");
 
-          // Nested standalone Codex CLI NOT owned by thr-1 -> codex wins.
+          // Nested standalone Codex CLI NOT owned by thread-1 -> codex wins.
           // Put T3's server at pid 7000 above codex (7001) in the process tree.
           yield* fs.writeFileString(
             p.join(t3.stateDir, "server-runtime.json"),
@@ -234,35 +236,75 @@ describe("agents/t3-code contracts", () => {
             JSON.stringify({ pid: process.pid }),
           );
 
-          // T3-launched Claude Code (`CLAUDE_CODE_ENTRYPOINT=t3-code`, alongside real `CLAUDECODE=1`) -> t3-code wins
+          // T3-launched Claude Code (direct child of T3 server PID) -> t3-code wins
+          yield* fs.writeFileString(
+            p.join(t3.stateDir, "server-runtime.json"),
+            JSON.stringify({ pid: 7000 }),
+          );
+          const claudeTreeProc = (claudePpid: number) =>
+            Layer.succeed(
+              ProcessInfo,
+              ProcessInfo.of({
+                pidAlive: (pid) =>
+                  Effect.succeed(pid === process.pid || pid === 7010 || pid === 7000),
+                processInfo: (pid) =>
+                  Effect.succeed(
+                    pid === 7010
+                      ? { ppid: claudePpid, name: "claude" }
+                      : pid === process.pid
+                        ? { ppid: 7010, name: "bun" }
+                        : undefined,
+                  ),
+                processArgv: () => Effect.succeed(undefined),
+                ancestry: () =>
+                  Effect.succeed([
+                    { pid: process.pid, name: "bun" },
+                    { pid: 7010, name: "claude" },
+                    ...(claudePpid !== 7000 ? [{ pid: claudePpid, name: "sh" }] : []),
+                    { pid: 7000, name: "t3" },
+                  ]),
+              }),
+            );
           const ownedClaude = yield* Harnesses.use((h) => h.fromEnv).pipe(
             Effect.provide(
-              makeAgentTestLayer({
-                ...baseEnv,
-                CLAUDE_CODE_SESSION_ID: "cc-owned",
-                CLAUDE_PID: String(process.pid),
-                CLAUDECODE: "1",
-                CLAUDE_CODE_ENTRYPOINT: "t3-code",
-              }),
+              makeAgentTestLayer(
+                {
+                  ...baseEnv,
+                  CLAUDE_CODE_SESSION_ID: "cc-owned",
+                  CLAUDE_PID: "7010",
+                  CLAUDECODE: "1",
+                  CLAUDE_CODE_ENTRYPOINT: "t3-code",
+                },
+                { proc: claudeTreeProc(7000) },
+              ),
             ),
           );
           assert.strictEqual(ownedClaude?.name, "t3-code");
-          assert.strictEqual(ownedClaude?.session, "thr-1");
+          assert.strictEqual(ownedClaude?.session, "thread-1");
 
-          // Nested standalone `claude` launched inside a T3 shell (`CLAUDE_CODE_ENTRYPOINT=cli`, not in provider_threads) -> claude-code wins
+          // Nested standalone `claude` launched inside a T3 shell inherits
+          // CLAUDE_CODE_ENTRYPOINT=t3-code unchanged, but is not in provider_threads
+          // and its parent is the shell (not serverPid) -> claude-code wins.
           const nestedClaude = yield* Harnesses.use((h) => h.fromEnv).pipe(
             Effect.provide(
-              makeAgentTestLayer({
-                ...baseEnv,
-                CLAUDE_CODE_SESSION_ID: "cc-nested",
-                CLAUDE_PID: String(process.pid),
-                CLAUDECODE: "1",
-                CLAUDE_CODE_ENTRYPOINT: "cli",
-              }),
+              makeAgentTestLayer(
+                {
+                  ...baseEnv,
+                  CLAUDE_CODE_SESSION_ID: "cc-nested",
+                  CLAUDE_PID: "7010",
+                  CLAUDECODE: "1",
+                  CLAUDE_CODE_ENTRYPOINT: "t3-code",
+                },
+                { proc: claudeTreeProc(7002) },
+              ),
             ),
           );
           assert.strictEqual(nestedClaude?.name, "claude-code");
           assert.strictEqual(nestedClaude?.session, "cc-nested");
+          yield* fs.writeFileString(
+            p.join(t3.stateDir, "server-runtime.json"),
+            JSON.stringify({ pid: process.pid }),
+          );
         }),
       ),
   );
@@ -276,15 +318,15 @@ describe("agents/t3-code contracts", () => {
           t3.withDb((db) => {
             db.run(
               "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
-              ["thr-live", "Ship T3 Support"],
+              ["thread-live", "Ship T3 Support"],
             );
             db.run(
               "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, ?, NULL)",
-              ["thr-arch", "Old", "2026-12-24T00:00:00Z"],
+              ["thread-arch", "Old", "2026-12-24T00:00:00Z"],
             );
             db.run(
               "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, ?)",
-              ["thr-del", "Gone", "2026-12-24T00:00:00Z"],
+              ["thread-del", "Gone", "2026-12-24T00:00:00Z"],
             );
           });
 
@@ -296,21 +338,21 @@ describe("agents/t3-code contracts", () => {
             const sessions = yield* Sessions;
             const liveHarness = {
               name: "t3-code" as const,
-              session: "thr-live",
+              session: "thread-live",
               agent: "T3 Code",
             };
             const owner = yield* harnesses.owner(liveHarness);
             assert.deepStrictEqual(owner, { kind: "t3-code", stateDir: t3.stateDir });
 
             // Bundled `<baseDir>/bin/t3` needs no persisted `t3CliPath` in SessionState.
-            const savedState = yield* sessions.readState("thr-live");
+            const savedState = yield* sessions.readState("thread-live");
             assert.isUndefined(savedState?.t3CliPath);
 
             // sessionName reads thread title from statev2.sqlite
-            const lifecycle = yield* sessions.ensure("thr-live", owner);
+            const lifecycle = yield* sessions.ensure("thread-live", owner);
             const title = yield* harnesses.sessionName(
               {
-                id: "thr-live",
+                id: "thread-live",
                 generation: lifecycle.generation,
                 harness: "t3-code",
               },
@@ -319,7 +361,7 @@ describe("agents/t3-code contracts", () => {
             assert.strictEqual(title, "Ship T3 Support");
 
             // Archived, deleted, and missing threads are refused cleanly
-            for (const badId of ["thr-arch", "thr-del", "thr-none"]) {
+            for (const badId of ["thread-arch", "thread-del", "thread-none"]) {
               const exit = yield* Effect.exit(
                 harnesses.owner({
                   name: "t3-code",
@@ -334,7 +376,7 @@ describe("agents/t3-code contracts", () => {
               makeAgentTestLayer({
                 XDG_STATE_HOME: stateHome,
                 T3CODE_CLI_PATH: t3.cliPath,
-                T3CODE_THREAD_ID: "thr-live",
+                T3CODE_THREAD_ID: "thread-live",
                 VITE_DEV_SERVER_URL: "http://localhost:5173",
               }),
             ),
@@ -349,10 +391,10 @@ describe("agents/t3-code contracts", () => {
             const sessions = yield* Sessions;
             yield* harnesses.owner({
               name: "t3-code",
-              session: "thr-live",
+              session: "thread-live",
               agent: "T3 Code",
             });
-            const saved = yield* sessions.readState("thr-live");
+            const saved = yield* sessions.readState("thread-live");
             assert.strictEqual(saved?.t3CliPath, customCli);
           }).pipe(
             Effect.provide(
@@ -360,7 +402,7 @@ describe("agents/t3-code contracts", () => {
                 XDG_STATE_HOME: stateHome,
                 T3CODE_HOME: t3.baseDir,
                 T3CODE_CLI_PATH: customCli,
-                T3CODE_THREAD_ID: "thr-live",
+                T3CODE_THREAD_ID: "thread-live",
               }),
             ),
           );
@@ -382,11 +424,11 @@ process.exit(0);
           devFixture.withDb((db) => {
             db.run(
               "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
-              ["thr-dev", "Dev Thread"],
+              ["thread-dev", "Dev Thread"],
             );
             db.run(
               "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, requested_at, completed_at) VALUES (?, ?, 1, 'completed', '2026-12-24T12:00:00.000Z', '2026-12-24T12:01:00.000Z')",
-              ["run-dev-1", "thr-dev"],
+              ["run-dev-1", "thread-dev"],
             );
           });
           yield* Effect.gen(function* () {
@@ -394,7 +436,7 @@ process.exit(0);
             const sessions = yield* Sessions;
             const devHarness = {
               name: "t3-code" as const,
-              session: "thr-dev",
+              session: "thread-dev",
               agent: "T3 Code",
             };
             const devOwner = yield* harnesses.owner(devHarness);
@@ -402,7 +444,7 @@ process.exit(0);
               kind: "t3-code",
               stateDir: devFixture.stateDir,
             });
-            yield* sessions.ensure("thr-dev", devOwner);
+            yield* sessions.ensure("thread-dev", devOwner);
             const sent = yield* harnesses.nudge(devHarness, () => "dev wake", {
               title: "Leaf: new input",
             });
@@ -412,14 +454,16 @@ process.exit(0);
               makeAgentTestLayer({
                 XDG_STATE_HOME: stateHome,
                 T3CODE_HOME: devFixture.baseDir,
-                T3CODE_THREAD_ID: "thr-dev",
+                T3CODE_THREAD_ID: "thread-dev",
               }),
             ),
           );
-          const devCalls = JSON.parse(
-            (yield* fs.readFileString(devLog)).trim(),
-          ) as { args: string[]; devUrl: string | null; t3Home: string | null };
-          assert.deepStrictEqual(devCalls.args, ["thread", "send", "thr-dev", "-"]);
+          const devCalls = JSON.parse((yield* fs.readFileString(devLog)).trim()) as {
+            args: string[];
+            devUrl: string | null;
+            t3Home: string | null;
+          };
+          assert.deepStrictEqual(devCalls.args, ["thread", "send", "thread-dev", "-"]);
           assert.isNotNull(devCalls.devUrl);
           assert.isNull(devCalls.t3Home);
         }),
@@ -438,11 +482,11 @@ process.exit(0);
           t3.withDb((db) => {
             db.run(
               "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
-              ["thr-lt", "Turn State"],
+              ["thread-lt", "Turn State"],
             );
             db.run(
               "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, requested_at, completed_at) VALUES (?, ?, 1, 'running', '2026-12-24T12:00:00.000Z', NULL)",
-              ["run-1", "thr-lt"],
+              ["run-1", "thread-lt"],
             );
           });
 
@@ -451,18 +495,18 @@ process.exit(0);
             XDG_STATE_HOME: stateHome,
             T3CODE_HOME: t3.baseDir,
             T3CODE_CLI_PATH: t3.cliPath,
-            T3CODE_THREAD_ID: "thr-lt",
+            T3CODE_THREAD_ID: "thread-lt",
           };
           const harness = {
             name: "t3-code" as const,
-            session: "thr-lt",
+            session: "thread-lt",
             agent: "T3 Code",
           };
 
           yield* Effect.gen(function* () {
             const harnesses = yield* Harnesses;
             const owner = yield* harnesses.owner(harness);
-            yield* Sessions.use((s) => s.ensure("thr-lt", owner));
+            yield* Sessions.use((s) => s.ensure("thread-lt", owner));
 
             assert.isTrue(yield* harnesses.inputWakes(harness));
             assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
@@ -474,7 +518,7 @@ process.exit(0);
             t3.withDb((db) => {
               db.run(
                 "INSERT INTO orchestration_v2_projection_runtime_requests (request_id, thread_id, status, created_at) VALUES (?, ?, 'pending', '2026-12-24T12:01:00.000Z')",
-                ["req-1", "thr-lt"],
+                ["req-1", "thread-lt"],
               );
             });
             yield* TestClock.adjust("2 seconds");
@@ -530,23 +574,31 @@ process.exit(0);
           t3.withDb((db) => {
             db.run(
               "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
-              ["thr-e2e", "E2E Thread"],
+              ["thread-e2e", "E2E Thread"],
             );
             db.run(
               "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, requested_at, completed_at) VALUES (?, ?, 1, 'running', '2026-12-24T12:00:00.000Z', NULL)",
-              ["run-1", "thr-e2e"],
+              ["run-1", "thread-e2e"],
             );
           });
 
           const readCalls = Effect.gen(function* () {
             const exists = yield* fs.exists(logFile);
-            if (!exists) return [] as Array<{ args: string[]; stdin: string; leaked: string[] }>;
+            if (!exists)
+              return [] as Array<{ args: string[]; stdin: string; leaked: string[] }>;
             const raw = yield* fs.readFileString(logFile);
             return raw
               .trim()
               .split("\n")
               .filter((line) => line.length > 0)
-              .map((line) => JSON.parse(line) as { args: string[]; stdin: string; leaked: string[] });
+              .map(
+                (line) =>
+                  JSON.parse(line) as {
+                    args: string[];
+                    stdin: string;
+                    leaked: string[];
+                  },
+              );
           });
 
           const stateHome = p.join(dir, "state");
@@ -554,7 +606,7 @@ process.exit(0);
             XDG_STATE_HOME: stateHome,
             T3CODE_HOME: t3.baseDir,
             T3CODE_CLI_PATH: t3.cliPath,
-            T3CODE_THREAD_ID: "thr-e2e",
+            T3CODE_THREAD_ID: "thread-e2e",
           };
 
           yield* Effect.gen(function* () {
@@ -572,7 +624,7 @@ process.exit(0);
             // Turn 1 claims the page: Claims.prepare reconciles Turn 1's real run_id.
             const prepared = yield* claims.prepare(harness, pageDir, dir);
             yield* claims.publish(pageDir, prepared);
-            const lc1 = yield* sessions.readLifecycle("thr-e2e");
+            const lc1 = yield* sessions.readLifecycle("thread-e2e");
             assert.strictEqual(lc1?.turn.kind, "open");
             assert.strictEqual(lc1?.turn.kind === "open" ? lc1.turn.id : null, "run-1");
 
@@ -598,7 +650,7 @@ process.exit(0);
               );
               db.run(
                 "INSERT INTO orchestration_v2_projection_runtime_requests (request_id, thread_id, status, created_at) VALUES (?, ?, 'pending', 'not-a-timestamp')",
-                ["req-dialog", "thr-e2e"],
+                ["req-dialog", "thread-e2e"],
               );
             });
             const directNudge = yield* harnesses.nudge(
@@ -639,7 +691,7 @@ process.exit(0);
               "send",
               "--base-dir",
               t3.baseDir,
-              "thr-e2e",
+              "thread-e2e",
               "-",
             ]);
             assert.deepStrictEqual(call1.leaked, []);
@@ -658,14 +710,14 @@ process.exit(0);
             t3.withDb((db) => {
               db.run(
                 "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, requested_at, completed_at) VALUES (?, ?, 2, 'running', ?, NULL)",
-                ["run-2", "thr-e2e", run2Start],
+                ["run-2", "thread-e2e", run2Start],
               );
             });
             const readRes = yield* delivery.cmdDeliveryRead(deliveryId1);
             assert.strictEqual(readRes.id, deliveryId1);
             assert.strictEqual(readRes.batches.length, 1);
 
-            const lc2 = yield* sessions.readLifecycle("thr-e2e");
+            const lc2 = yield* sessions.readLifecycle("thread-e2e");
             assert.strictEqual(lc2?.turn.kind, "open");
             assert.strictEqual(lc2?.turn.kind === "open" ? lc2.turn.id : null, "run-2");
             assert.isAbove(acknowledged(yield* readEvents(pageDir)), 0);
@@ -699,7 +751,9 @@ process.exit(0);
               }),
             );
             assert.include(calls2[1]!.stdin, "Second comment for turn 3");
-            const idMatch2 = /leaf delivery read ([a-zA-Z0-9_-]+)/.exec(calls2[1]!.stdin);
+            const idMatch2 = /leaf delivery read ([a-zA-Z0-9_-]+)/.exec(
+              calls2[1]!.stdin,
+            );
             assert.isNotNull(idMatch2);
             assert.notStrictEqual(idMatch2![1], deliveryId1);
 
@@ -709,7 +763,7 @@ process.exit(0);
             t3.withDb((db) => {
               db.run(
                 "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, requested_at, completed_at) VALUES (?, ?, 3, 'completed', '2098-12-31T23:59:00.000Z', ?)",
-                ["run-3", "thr-e2e", futureDone],
+                ["run-3", "thread-e2e", futureDone],
               );
             });
             const liveIdle3 = yield* eventually(
@@ -766,11 +820,11 @@ process.exit(0);
           t3.withDb((db) => {
             db.run(
               "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
-              ["thr-fail", "Fail Thread"],
+              ["thread-fail", "Fail Thread"],
             );
             db.run(
               "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, requested_at, completed_at) VALUES (?, ?, 1, 'completed', '2026-12-24T12:00:00.000Z', '2026-12-24T12:01:00.000Z')",
-              ["run-1", "thr-fail"],
+              ["run-1", "thread-fail"],
             );
           });
 
@@ -779,7 +833,7 @@ process.exit(0);
             XDG_STATE_HOME: stateHome,
             T3CODE_HOME: t3.baseDir,
             T3CODE_CLI_PATH: t3.cliPath,
-            T3CODE_THREAD_ID: "thr-fail",
+            T3CODE_THREAD_ID: "thread-fail",
           };
 
           const pageDir = yield* Effect.gen(function* () {
@@ -804,9 +858,12 @@ process.exit(0);
           assert.isDefined(failedObs);
           assert.strictEqual(failedObs?.["harness"], "t3-code");
           assert.strictEqual(failedObs?.["returncode"], 2);
-          assert.include(String(failedObs?.["detail"] ?? ""), "No running T3 Code server");
+          assert.include(
+            String(failedObs?.["detail"] ?? ""),
+            "No running T3 Code server",
+          );
 
-          const state = yield* Sessions.use((s) => s.readState("thr-fail")).pipe(
+          const state = yield* Sessions.use((s) => s.readState("thread-fail")).pipe(
             Effect.provide(makeAgentTestLayer(env)),
           );
           const backoff = state?.nudgeBackoff?.[pageKeyOfCanonical(pageDir)];

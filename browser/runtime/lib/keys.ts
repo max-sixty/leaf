@@ -1,8 +1,10 @@
 /* The keys a control answers, read from the control: whether a key is the input method's
    instead, what activates a button, the press a control claims for itself, platform
-   modifier detection, passive modifier observation, and the arrows that step back and
-   ahead along a row of controls in its text direction. */
+   modifier detection, passive modifier observation, the arrows that step back and ahead
+   along a row of controls in its text direction, and the arrow-walk rows for a vertical
+   list. */
 import { type Html, ListNavigation } from "/vendor/effect-ui.js";
+import { capitalized } from "./words.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -49,6 +51,38 @@ export const plainClick = ({ button, alt, ctrl, meta, shift }: Html.PointerPaylo
 // other work has written to the document before it.
 export const rowArrows = (node: Element) =>
   ListNavigation.arrowKeys("horizontal", node.matches(":dir(rtl)"));
+
+const WALK_STEPS = [
+  ["ArrowUp", "previous"],
+  ["ArrowDown", "next"],
+  ["Home", "first"],
+  ["End", "last"],
+] as const;
+
+// The four vertical-walk entries (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a list:
+// each step's dotted id (`${id}.next`), key, title (`Next ${noun}`), and whether a held
+// key repeats. Callers map these to their own row shape (`DrawnKeys` or `KeyRow`).
+export const walkStepRows = (id: string, noun: string) =>
+  WALK_STEPS.map(([key, step]) => ({
+    id: `${id}.${step}`,
+    keys: [key],
+    title: `${capitalized(step)} ${noun.toLowerCase()}`,
+    repeat: key.startsWith("Arrow"),
+  }));
+
+// Vertical-walk `DrawnKeys` rows for a widget list: `id` names the dotted command ids
+// (`${id}.next`), `noun` completes each title (`Next ${noun}`), and `message` builds
+// the view's message for each binding.
+export const rowWalkKeys = <Msg>(
+  id: string,
+  noun: string,
+  message: (binding: string) => Msg,
+) =>
+  walkStepRows(id, noun).map((row) => ({
+    ...row,
+    travels: true as const,
+    message: message(row.keys[0]!),
+  }));
 
 // Observe whether a modifier state holds without claiming keys: reads keydown and keyup
 // passively in capture (before a focused field stops keys at its host) and clears when

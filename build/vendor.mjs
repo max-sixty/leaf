@@ -1241,7 +1241,7 @@ export async function serverVendorOutputs(
 ) {
   // Loaded here because Bun never frees a test file's page once a module it imports has
   // loaded this native parser, and the runtime tests' preload imports this module.
-  const { parseSync } = await import("oxc-parser");
+  const { parseSync, Visitor } = await import("oxc-parser");
   const traced = await build({
     absWorkingDir: directory,
     entryPoints: entries.map((entry) => path.join(directory, entry)),
@@ -1268,27 +1268,45 @@ export async function serverVendorOutputs(
     if (!/\.(?:[cm]?[jt]s|tsx|jsx)$/.test(relInput)) continue;
     const absInput = path.resolve(directory, relInput);
     const sourceText = await readFile(absInput, "utf8");
-    const { module: inputFacts, errors: inputErrors } = parseSync(relInput, sourceText);
+    const { program: inputProgram, errors: inputErrors } = parseSync(
+      relInput,
+      sourceText,
+    );
     if (inputErrors.length) throw new Error(`${relInput}: ${inputErrors[0].message}`);
-    for (const imp of inputFacts.dynamicImports) {
-      const raw = sourceText
-        .slice(imp.moduleRequest.start, imp.moduleRequest.end)
-        .trim();
-      // A file the user names, which no bundle could hold.
-      if (raw.startsWith("pathToFileURL(")) continue;
-      const literal = /^(["'])([^"']+)\1$/.exec(raw);
-      if (!literal)
-        throw new Error(
-          `${relInput}: server/vendor forbids non-literal dynamic import(${raw})`,
-        );
-      const spec = literal[2];
-      if (spec.startsWith("./") || spec.startsWith("../")) continue;
-      if (!allowedDynamicImports.has(spec))
-        throw new Error(
-          `${relInput}: server/vendor forbids dynamic import(${raw}); only literal relative imports and approved vendor specifiers are allowed`,
-        );
-      lazySpecs.add(spec);
-    }
+    new Visitor({
+      ImportExpression(node) {
+        const src = node.source;
+        const target =
+          src.type === "MemberExpression" &&
+          !src.computed &&
+          src.property.type === "Identifier" &&
+          src.property.name === "href"
+            ? src.object
+            : src;
+        // A file the user names, which no bundle could hold.
+        if (
+          target.type === "CallExpression" &&
+          target.callee.type === "Identifier" &&
+          target.callee.name === "pathToFileURL"
+        ) {
+          return;
+        }
+        const raw = sourceText.slice(src.start, src.end).trim();
+        if (src.type !== "Literal" || typeof src.value !== "string") {
+          throw new Error(
+            `${relInput}: server/vendor forbids non-literal dynamic import(${raw})`,
+          );
+        }
+        const spec = src.value;
+        if (spec.startsWith("./") || spec.startsWith("../")) return;
+        if (!allowedDynamicImports.has(spec)) {
+          throw new Error(
+            `${relInput}: server/vendor forbids dynamic import(${raw}); only literal relative imports and approved vendor specifiers are allowed`,
+          );
+        }
+        lazySpecs.add(spec);
+      },
+    }).visit(inputProgram);
   }
 
   /** @type {Map<string, Set<string>>} */

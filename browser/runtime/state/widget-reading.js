@@ -2,6 +2,7 @@
    its element (`widgetState`), the Undo each of its units offers (`undoCandidates`), and
    that `state` as the application's current reading holds it (`widgetStateWith`); and what its decision in force takes off the page
    (`settlementOf`). */
+import { immutable } from "../base/snapshot.js";
 
 
 import { applicationState, selectPart } from "./semantic-state.js";
@@ -14,14 +15,6 @@ import { SUGGESTION } from "../lib/suggestion.js";
 
 
 
-
-export const immutable =    (value   )    => {
-  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
-    for (const child of Object.values(value)) immutable(child);
-    Object.freeze(value);
-  }
-  return value;
-};
 
 // Each unit of a verb whose action in force the user may take back, with the Undo
 // candidate that takes it back.
@@ -87,7 +80,7 @@ const selections
 // The captured widgets, of the page's markup and of messages'
 // (records/widget-descriptors.js), which change with each revision and each message
 // whose markup is captured; and each widget's folded state.
-const descriptorsAtom = selectPart((root) => root.document.descriptors).atom;
+export const descriptorsAtom = selectPart((root) => root.document.descriptors).atom;
 export const foldedWidgetsAtom = selectPart((root) => root.effective.widgets).atom;
 
 // The `state` of widget `id` as the application's current reading holds it, which the

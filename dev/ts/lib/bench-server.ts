@@ -17,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer } from "effect";
+import { type Program, parseSync, Visitor } from "oxc-parser";
 import { Delivery } from "../../../server/agents/delivery.ts";
 import { LiveAgentsLayer } from "../../../server/agents/live-layer.ts";
 import { cmdPageState } from "../../../server/commands/page-state.ts";
@@ -543,69 +544,203 @@ interface BlockSample {
   readonly hottest: Readonly<Record<string, number>>;
 }
 
-const makeNameResolver = () => {
-  const transpiler = new Bun.Transpiler({ loader: "ts" });
+interface AstFunctionNode {
+  readonly name: string;
+  readonly line: number;
+  readonly children: Array<AstFunctionNode>;
+}
+
+interface CoverageFunctionLike {
+  readonly ranges: ReadonlyArray<{
+    readonly startOffset: number;
+    readonly endOffset: number;
+  }>;
+}
+
+interface CovTreeNode {
+  readonly start: number;
+  readonly end: number;
+  readonly children: Array<CovTreeNode>;
+}
+
+const lineNumberAt = (source: string, offset: number): number => {
+  let line = 1;
+  const limit = Math.min(offset, source.length);
+  for (let i = 0; i < limit; i++) {
+    if (source.charCodeAt(i) === 10) line++;
+  }
+  return line;
+};
+
+const isHoistedClass = (stmt: Program["body"][number]): boolean => {
+  const decl =
+    stmt.type === "ClassDeclaration"
+      ? stmt
+      : (stmt.type === "ExportNamedDeclaration" ||
+            stmt.type === "ExportDefaultDeclaration") &&
+          stmt.declaration?.type === "ClassDeclaration"
+        ? stmt.declaration
+        : null;
+  return decl !== null && decl.superClass === null;
+};
+
+const buildAstFunctionTree = (filePath: string, source: string): AstFunctionNode => {
+  const { program } = parseSync(filePath, source, { sourceType: "module" });
+  const root: AstFunctionNode = { name: "", line: 1, children: [] };
+  const fnStack: Array<AstFunctionNode> = [root];
+  const pendingNames: Array<string | undefined> = [undefined];
+
+  const enterFn = (node: {
+    readonly id?: { readonly name: string } | null;
+    readonly body?: unknown;
+    readonly start: number;
+  }) => {
+    if (!node.body) return;
+    const entry: AstFunctionNode = {
+      name: node.id?.name ?? pendingNames.at(-1) ?? "",
+      line: lineNumberAt(source, node.start),
+      children: [],
+    };
+    fnStack.at(-1)!.children.push(entry);
+    fnStack.push(entry);
+    pendingNames.push(undefined);
+  };
+  const exitFn = (node: { readonly body?: unknown }) => {
+    if (!node.body) return;
+    fnStack.pop();
+    pendingNames.pop();
+  };
+
+  const pushKey = (n: {
+    readonly computed?: boolean;
+    readonly key: { readonly type: string; readonly name?: unknown };
+  }) => {
+    pendingNames.push(
+      !n.computed && n.key.type === "Identifier" && typeof n.key.name === "string"
+        ? n.key.name
+        : undefined,
+    );
+  };
+  const pushAnon = () => {
+    pendingNames.push(undefined);
+  };
+  const pop = () => {
+    pendingNames.pop();
+  };
+
+  const visitor = new Visitor({
+    VariableDeclarator(n) {
+      pendingNames.push(n.id.type === "Identifier" ? n.id.name : undefined);
+    },
+    "VariableDeclarator:exit": pop,
+    MethodDefinition: pushKey,
+    "MethodDefinition:exit": pop,
+    PropertyDefinition: pushKey,
+    "PropertyDefinition:exit": pop,
+    Property: pushKey,
+    "Property:exit": pop,
+    AssignmentExpression(n) {
+      pendingNames.push(n.left.type === "Identifier" ? n.left.name : undefined);
+    },
+    "AssignmentExpression:exit": pop,
+    ObjectExpression: pushAnon,
+    "ObjectExpression:exit": pop,
+    ArrayExpression: pushAnon,
+    "ArrayExpression:exit": pop,
+    FunctionDeclaration: enterFn,
+    "FunctionDeclaration:exit": exitFn,
+    FunctionExpression: enterFn,
+    "FunctionExpression:exit": exitFn,
+    ArrowFunctionExpression: enterFn,
+    "ArrowFunctionExpression:exit": exitFn,
+  });
+
+  // Bun hoists top-level `class` declarations without `extends` ahead of other
+  // statements in its compiled module output, shifting their coverage spans first.
+  program.body = [
+    ...program.body.filter(isHoistedClass),
+    ...program.body.filter((stmt) => !isHoistedClass(stmt)),
+  ];
+  visitor.visit(program);
+  return root;
+};
+
+const buildCoverageTree = (
+  functions: ReadonlyArray<CoverageFunctionLike>,
+): CovTreeNode | null => {
+  const items: Array<CovTreeNode> = functions
+    .filter((fn) => fn.ranges.length > 0)
+    .map((fn) => ({
+      start: fn.ranges[0]!.startOffset,
+      end: fn.ranges[0]!.endOffset,
+      children: [],
+    }))
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  if (items.length === 0) return null;
+  const root = items[0]!;
+  const stack: Array<CovTreeNode> = [root];
+  for (let i = 1; i < items.length; i++) {
+    const item = items[i]!;
+    while (stack.length > 1 && item.start >= stack.at(-1)!.end) stack.pop();
+    stack.at(-1)!.children.push(item);
+    stack.push(item);
+  }
+  return root;
+};
+
+/**
+ * Pair Bun's V8 coverage function ranges with source AST function declarations by
+ * matching their containment trees in order, avoiding transpiler offset drift.
+ */
+export const makeNameResolver = () => {
   const cache = new Map<
     string,
-    { readonly base: string; readonly source: string; readonly js: string }
+    { readonly base: string; readonly astRoot: AstFunctionNode }
   >();
-  const resolved = new Map<string, string>();
 
   const load = (url: string) => {
     let entry = cache.get(url);
     if (entry === undefined) {
       const filePath = fileURLToPath(url);
       const source = fs.readFileSync(filePath, "utf8");
-      const js = filePath.endsWith(".ts") ? transpiler.transformSync(source) : source;
-      entry = { base: path.basename(filePath), source, js };
+      entry = {
+        base: path.basename(filePath),
+        astRoot: buildAstFunctionTree(filePath, source),
+      };
       cache.set(url, entry);
     }
     return entry;
   };
 
-  return (url: string, rawName: string, offset: number): string => {
-    const key = `${url}#${offset}`;
-    const prior = resolved.get(key);
-    if (prior !== undefined) return prior;
-    const { base, source, js } = load(url);
-    let name = rawName;
-    if (!name) {
-      const window = js.slice(Math.max(0, offset - 120), offset + 20);
-      const decl =
-        /(?:(?:const|let|var|function)\s+([A-Za-z_$][\w$]*)\s*(?:=|\()|(?:^|[\n;{]\s*)(?:async\s+)?([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{)/g;
-      for (const match of window.matchAll(decl)) {
-        const candidate = match[1] ?? match[2];
-        if (
-          candidate !== undefined &&
-          candidate !== "if" &&
-          candidate !== "for" &&
-          candidate !== "while" &&
-          candidate !== "switch" &&
-          candidate !== "catch"
-        ) {
-          name = candidate;
-        }
+  return (
+    url: string,
+    functions: ReadonlyArray<CoverageFunctionLike>,
+  ): ReadonlyMap<number, string> => {
+    const { base, astRoot } = load(url);
+    const labels = new Map<number, string>();
+    const covRoot = buildCoverageTree(functions);
+    if (covRoot === null) return labels;
+    labels.set(covRoot.start, `(anon) ${base}:1`);
+    const pair = (covNode: CovTreeNode, astNode: AstFunctionNode): void => {
+      if (covNode.children.length === 0) return;
+      if (covNode.children.length !== astNode.children.length) return;
+      for (let i = 0; i < covNode.children.length; i++) {
+        const covChild = covNode.children[i]!;
+        const astChild = astNode.children[i]!;
+        labels.set(
+          covChild.start,
+          `${astChild.name || "(anon)"} ${base}:${astChild.line}`,
+        );
+        pair(covChild, astChild);
       }
-    }
-    let at = `@${offset}`;
-    if (name) {
-      const pattern = new RegExp(
-        `(?:\\b(?:const|let|var|function)\\s+${name}\\b|^\\s*(?:(?:public|private|protected|readonly|static|async)\\s+)*${name}\\s*\\()`,
-        "m",
-      );
-      const found = pattern.exec(source);
-      if (found !== null) {
-        at = String(source.slice(0, found.index).split("\n").length);
-      }
-    }
-    const label = `${name || "(anon)"} ${base}:${at}`;
-    resolved.set(key, label);
-    return label;
+    };
+    pair(covRoot, astRoot);
+    return labels;
   };
 };
 
 export const runCountMode = (plan: BenchPlan, coverage: CoverageSession) => {
-  const nameOf = makeNameResolver();
+  const resolveScript = makeNameResolver();
   const countBlocks: Runner<BlockSample> = (effect) =>
     Effect.gen(function* () {
       // Drain prior coverage counters so this span counts only `effect`.
@@ -616,6 +751,7 @@ export const runCountMode = (plan: BenchPlan, coverage: CoverageSession) => {
       const hottest: Record<string, number> = {};
       for (const script of scripts) {
         if (!script.url.startsWith("file://") || SELF_URLS.has(script.url)) continue;
+        let labels: ReadonlyMap<number, string> | undefined;
         for (const fn of script.functions) {
           let most = 0;
           for (const range of fn.ranges) {
@@ -623,11 +759,11 @@ export const runCountMode = (plan: BenchPlan, coverage: CoverageSession) => {
             if (range.count > most) most = range.count;
           }
           if (most >= plan.keptFloor && fn.ranges.length > 0) {
-            const label = nameOf(
-              script.url,
-              fn.functionName,
-              fn.ranges[0]!.startOffset,
-            );
+            labels ??= resolveScript(script.url, script.functions);
+            const start = fn.ranges[0]!.startOffset;
+            const label =
+              labels.get(start) ??
+              `(anon) ${path.basename(fileURLToPath(script.url))}:@${start}`;
             hottest[label] = (hottest[label] ?? 0) + most;
           }
         }

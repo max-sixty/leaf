@@ -100,8 +100,7 @@ const ELSE = "Something else";
 
 /** The verb a pick records: the answer itself, or where the group takes several, a mark
  *  that waits for Done to send it. Both record `selected`, so a mark reads as a pick does
- *  and a revision takes a dropped option out of either. Once Done has sent the answer, each
- *  mark sends the whole of it again (`pick`), so the agent has what the user sees. */
+ *  and a revision takes a dropped option out of either. */
 const pickVerb = ({ multiple }                       ) =>
   multiple ? "mark" : "choose";
 
@@ -132,14 +131,20 @@ const ownName = (words        )         =>
 const available = (state                         )          =>
   Boolean(state?.choose?.available);
 
-/** Whether the answer sent says what the user's picks say. The two differ only once an
- *  undo has taken back a send and left its mark, and then Done is live to send it. */
-const doneStands = (props              , asking         )          => {
+/** Whether the user has sent an answer, not taken back, to the question as it stands. */
+const answeredIn = ({ state }              , { asking }            )          => {
+  const sent = state?.choose;
+  return (
+    !asking && Boolean(sent && "action" in sent && sent.action && sent.detail.value)
+  );
+};
+/** Whether that answer says what the user's picks say. */
+const doneStands = (props              , facts            )          => {
   const sent = picksAt(props.state, "choose");
   const now = picksOf(props);
   const same = (key             ) =>
     JSON.stringify(sent?.[key].toSorted()) === JSON.stringify(now?.[key].toSorted());
-  return !asking && sent !== null && same("value") && same("words");
+  return answeredIn(props, facts) && same("value") && same("words");
 };
 
 const isSourceOption = (node            )                        =>
@@ -245,6 +250,8 @@ const OptionsProps = Schema.Struct({
 const OptionsModel = Schema.Struct({
   // Whether a settled group stands open, persisted in `Kept`.
   open: Schema.Boolean,
+  // Whether the last pick took back the answer Done sent.
+  reopened: Schema.Boolean,
 });
 
 const UnsentWords = { text: Schema.String, attempt: Schema.optional(Schema.String) };
@@ -582,29 +589,31 @@ const namesOf = (options                        , { value, words }       ) =>
   ].join(", ") || "No options selected";
 
 /** Records a pick: `says` names the change where it marks one of several, and an answer
- *  says itself. Where the group's answer has been sent, a mark sends it again as it now
- *  stands. A single choice left with nothing clears the answer. */
+ *  says itself. A mark that changes picks Done has sent takes the answer back first, so
+ *  the question is open until Done sends the new picks, at each undo too. A single choice
+ *  left with nothing clears the answer. */
 const pick = (
   props              ,
-  { asking }            ,
+  facts            ,
   options                        ,
   picks       ,
   says        ,
   attempt         ,
 ) => {
-  if (groupConfig(props).multiple) {
-    const sent = !asking && picksAt(props.state, "choose") !== null;
+  if (groupConfig(props).multiple)
     return [
+      ...(answeredIn(props, facts) ? [takeBack()] : []),
       record("mark", picks, says, attempt),
-      ...(sent ? [record("choose", picks, namesOf(options, picks))] : []),
     ];
-  }
   return [
     picks.value.length || picks.words.length
       ? record("choose", picks, namesOf(options, picks), attempt)
       : record("choose", { value: null, words: [] }, says),
   ];
 };
+/** Takes the group's answer back, and leaves its marks. */
+const takeBack = () =>
+  record("choose", { value: null, words: [] }, "Took back the answer");
 
 /** What the user has picked, with `text` joining it as an answer in their own words. */
 const pickedWith = (props              , facts            , text         )        => {
@@ -682,7 +691,7 @@ export const Options = Html.component({
     },
   },
 }).make({
-  init: ($) => ({ open: $.props.kept?.settledOpen === true }),
+  init: ($) => ({ open: $.props.kept?.settledOpen === true, reopened: false }),
   update: {
     ReachedField: ($) =>
       available($.props.state)
@@ -736,7 +745,7 @@ export const Options = Html.component({
           : `Chose “${option.name}”`;
       const own = ownWords($.props);
       if (config.multiple || !own.length)
-        return $.run(
+        return $.evolve({ reopened: answeredIn($.props, $.reads.facts) }).run(
           ...pick($.props, $.reads.facts, options, { value: next, words: own }, says),
         );
       return $.run(StandOnPick.make({ id }).pipe(Command.asNoop)).run(
@@ -744,11 +753,12 @@ export const Options = Html.component({
       );
     },
     // The second click of a double-click selected a word, so the first was on its way to
-    // the word too, and the pick it made goes back.
+    // the word too, and the pick it made goes back, with the answer it took back.
     ReachedForWords: ($) => {
       const { multiple } = groupConfig($.props);
-      const sent = !$.reads.facts.asking && picksAt($.props.state, "choose") !== null;
-      const verbs = multiple ? [...(sent ? ["choose"] : []), "mark"] : ["choose"];
+      const verbs = multiple
+        ? ["mark", ...($.model.reopened ? ["choose"] : [])]
+        : ["choose"];
       return $.run(
         ...verbs.map((verb) => TakeBack.make({ verb }).pipe(Command.asNoop)),
       );
@@ -771,8 +781,8 @@ export const Options = Html.component({
     PressedDone: ($) => {
       if (!available($.props.state)) return $.model;
       return $.run(
-        doneStands($.props, $.reads.facts.asking)
-          ? record("choose", { value: null, words: [] }, "Took back the answer")
+        doneStands($.props, $.reads.facts)
+          ? takeBack()
           : ReadUnsent.make(fieldOf(groupConfig($.props))),
       );
     },
@@ -832,7 +842,7 @@ export const Options = Html.component({
     // marked since and not sent.
     const answer = answerOf(state);
     const settledOn = new Set(pickedIds(props, options, answer));
-    const done = doneStands(props, asking);
+    const done = doneStands(props, h.reads.facts);
     const canChoose = available(state);
     // The one answer a question keeps as it is asked again waits to be confirmed.
     const confirms = asking && !multiple;

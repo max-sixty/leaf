@@ -5,9 +5,9 @@
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
  * leave a user partway down the list with nothing true to press. Done closes the question
  * whatever rows they leave, since a page may ask only about the rows they care about, and
- * the line under the table still counts those. After Done, each row the user answers or
- * clears sends the answers again as they now stand, and clearing the last takes them back,
- * so the agent has what the table shows. No control answers several rows at once.
+ * the line under the table still counts those. A row the user answers or clears after Done
+ * takes the answers back first, so the question is open until Done sends them as they now
+ * stand, at each undo too. No control answers several rows at once.
  *
  * A row counts whether or not it shows. An answer given before a filter or a fold hid its
  * row is still the user's, so Done sends it. The line under the table counts the hidden
@@ -88,21 +88,6 @@ const words = (node: SourceElement) =>
     }),
   );
 
-/** What `list`'s rulings come to, for the line under the table and the answer Done sends. */
-const count = (list: readonly Row[], answers: readonly string[]) => ({
-  answered: list.filter(({ ruling }) => ruling),
-  left: list.filter(({ ruling }) => !ruling),
-  changed: list.filter(
-    ({ recommended, ruling }) => recommended && ruling && ruling !== recommended,
-  ),
-  /** The user's answers counted in the author's words: "26 Delete, 6 Keep". */
-  tally: answers
-    .map((answer) => [list.filter(({ ruling }) => ruling === answer).length, answer])
-    .filter(([number]) => number)
-    .map((counted) => counted.join(" "))
-    .join(", "),
-});
-
 function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const problems: string[] = [];
   const answers = (widget.attrs?.answers ?? "").split(",").map((each) => each.trim());
@@ -145,11 +130,20 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     table,
     rows,
     list,
-    ...count(list, answers),
+    answered: list.filter(({ ruling }) => ruling),
+    left: list.filter(({ ruling }) => !ruling),
+    changed: list.filter(
+      ({ recommended, ruling }) => recommended && ruling && ruling !== recommended,
+    ),
+    /** The user's answers counted in the author's words: "26 Delete, 6 Keep". */
+    tally: answers
+      .map((answer) => [list.filter(({ ruling }) => ruling === answer).length, answer])
+      .filter(([count]) => count)
+      .map((counted) => counted.join(" "))
+      .join(", "),
     /** Whether Done has sent an answer that the user hasn't taken back. */
     sent: sent !== null,
-    /** Whether that answer says each answer the rows show, as it does until an undo takes
-     *  back a send and leaves its row. */
+    /** Whether that answer says each answer the rows show. */
     done:
       sent !== null &&
       list.every(
@@ -255,40 +249,25 @@ const Attend = Mount.makeStream(
 const live = ({ exhibit, state }: TableProps) =>
   !exhibit && Boolean(state?.answer?.available);
 
-/** Sends the rows' answers, or with none left takes back those sent. */
-const send = (list: readonly Row[], answers: readonly string[]) => {
-  const { answered, changed, left, tally } = count(list, answers);
-  return RecordAction.make({
+const takeBack = () =>
+  RecordAction.make({
     verb: "done",
-    detail: answered.length
-      ? {
-          answered: Object.fromEntries(answered.map(({ id, ruling }) => [id, ruling])),
-          changed: changed.map(({ id }) => id),
-          left: Object.fromEntries(
-            left.map(({ id, recommended }) => [id, recommended || null]),
-          ),
-        }
-      : { value: null },
-    says: tally || "Took back the answers",
+    detail: { value: null },
+    says: "Took back the answers",
   }).pipe(Command.asNoop);
-};
 
-// Gives the row `answer`, or clears the one it has, and sends it where Done has sent the rest.
-const rule = (props: TableProps, row: Row, answer: string | null) => {
-  if (!live(props)) return [];
-  const { list, answers, sent } = read(props);
-  const now = list.map((each) =>
-    each.id === row.id ? { ...each, ruling: answer ?? "" } : each,
-  );
-  return [
-    RecordAction.make({
-      verb: "answer",
-      detail: { row: row.id, answer },
-      says: `${answer ?? "Cleared"}: ${row.name}`,
-    }).pipe(Command.asNoop),
-    ...(sent ? [send(now, answers)] : []),
-  ];
-};
+// Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
+const rule = (props: TableProps, row: Row, answer: string | null) =>
+  live(props)
+    ? [
+        ...(read(props).sent ? [takeBack()] : []),
+        RecordAction.make({
+          verb: "answer",
+          detail: { row: row.id, answer },
+          says: `${answer ?? "Cleared"}: ${row.name}`,
+        }).pipe(Command.asNoop),
+      ]
+    : [];
 
 const rowKeys = (answers: readonly string[]): DrawnKeys<TableMessage> => ({
   title: "In the table",
@@ -354,9 +333,25 @@ const Table = Html.component({
     },
     Walked: ($, { binding }) => $.run(Walk.make({ binding }).pipe(Command.asNoop)),
     PressedDone: ($) => {
-      const { answers, list, answered, sent, done } = read($.props);
-      if (!live($.props) || !(answered.length || sent)) return $.model;
-      return $.run(send(done ? [] : list, answers));
+      const { answered, changed, left, tally, done } = read($.props);
+      if (!live($.props) || !answered.length) return $.model;
+      return $.run(
+        done
+          ? takeBack()
+          : RecordAction.make({
+              verb: "done",
+              detail: {
+                answered: Object.fromEntries(
+                  answered.map(({ id, ruling }) => [id, ruling]),
+                ),
+                changed: changed.map(({ id }) => id),
+                left: Object.fromEntries(
+                  left.map(({ id, recommended }) => [id, recommended || null]),
+                ),
+              },
+              says: tally,
+            }).pipe(Command.asNoop),
+      );
     },
   },
   view: (h, { at, hidden }) => {
@@ -369,7 +364,6 @@ const Table = Html.component({
       answered,
       left,
       changed,
-      sent,
       done,
       tally,
       problems,
@@ -511,7 +505,7 @@ const Table = Html.component({
                     .attr("aria-pressed", done ? "true" : "false")
                     .attr(
                       "aria-disabled",
-                      takes && (answered.length > 0 || sent) ? undefined : "true",
+                      takes && answered.length > 0 ? undefined : "true",
                     )
                     .on("click", TableMessage.PressedDone())
                     .children("Done"),

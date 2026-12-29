@@ -733,7 +733,7 @@ describe("records/workflows — pure folds & ordering", () => {
       ["older", "waiting", null, true],
     );
 
-    // Case 3: newer waiting + unrelated thread card-move running (task=null) -> newer waiting stays untouched.
+    // Case 3: newer waiting + a card moved in its thread and running -> the thread's task is the move's.
     const boardLayer: ComposedRegistry = { ...defaultLayer, ...TASK_BOARD };
     const view = createMemoryPageView({
       document: parseSourceDocument(BASE_PAGE),

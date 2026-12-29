@@ -133,22 +133,6 @@ const pageActionClocks = (
   return { coordSeq, reopenedSeq, settledSeq };
 };
 
-/**
- * Whether a press the agent owes on the page was made since the latest `done` there, or
- * brought back since from one the agent knew of.
- */
-const pageActionUnsettled = (
-  source: EventMap["action"],
-  reopenedSeq: ReadonlyMap<string, number>,
-  settledSeq: ReadonlyMap<string, number>,
-): boolean => {
-  const coordinate = coordinateKey(eventCoordinate(source));
-  return (
-    Math.max(source.seq, reopenedSeq.get(coordinate) ?? 0) >
-    (settledSeq.get(coordinate) ?? 0)
-  );
-};
-
 const handedOver = (params: {
   readonly threads: ReadonlyMap<string, FoldedThread>;
   readonly threadReading: ThreadMarkupReading | null;
@@ -323,16 +307,22 @@ const handedOver = (params: {
     for (const { event: source, spec } of doc?.projection.actions.values() ?? []) {
       if (source.kind !== "action" || source.author !== "user") continue;
       const item = widgetQuestions.get(source.widget);
-      const answer = item !== undefined && answered(item) && item.answer?.event?.id;
-      if (spec.task !== true && source.id !== answer) continue;
+      const answers =
+        item !== undefined && answered(item) && item.answer?.event?.id === source.id;
+      if (spec.task !== true && !answers) continue;
       if (doc !== page) {
         const threadId = threadReading?.threadByWidget.get(source.widget);
         getOrInsert(inThread, threadId, () => []).push(source);
-      } else if (pageActionUnsettled(source, reopenedSeq, settledSeq)) {
-        const gaveUp = deliveries.get(source.id)?.get("failed");
-        const changed = coordSeq.get(coordinateKey(eventCoordinate(source))) ?? 0;
-        addBatch([source], null, gaveUp && gaveUp.seq >= changed ? gaveUp : null);
+        continue;
       }
+      // Settled by a `done` there since it was made. An answer an undo brought back over
+      // one the agent knew of is owed again, but work it has done stays done.
+      const coordinate = coordinateKey(eventCoordinate(source));
+      const since = Math.max(source.seq, (answers && reopenedSeq.get(coordinate)) || 0);
+      if (since <= (settledSeq.get(coordinate) ?? 0)) continue;
+      const gaveUp = deliveries.get(source.id)?.get("failed");
+      const changed = coordSeq.get(coordinate) ?? 0;
+      addBatch([source], null, gaveUp && gaveUp.seq >= changed ? gaveUp : null);
     }
   }
 

@@ -236,7 +236,7 @@ import { isQuiet } from "../lib/question.js";
 import { registry } from "../state/registry.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { stateCoordinate } from "../state/projection/model.js";
-import { widgetStateWith } from "../state/widget-reading.js";
+import { standingActs, widgetStateWith } from "../state/widget-reading.js";
 import { agentName } from "../state/semantic-state.js";
 import { hasSource } from "../state/work/source.js";
 import { readWork } from "./work/place.js";
@@ -512,20 +512,16 @@ function settleActionWords(
 ) {
   const { ctx, sent, wrote, widget, verb } = words;
   const { meaning } = event;
-  const state = widgetStateWith(readAtom, widget);
-  const standingAt = (each        ) => {
-    const at = state[each];
-    return at && "units" in at ? at.units[unitIn(event) ?? ""] : at;
-  };
-  const standing = standingAt(verb);
+  const at = widgetStateWith(readAtom, widget)[verb];
+  const standing = at && "units" in at ? at.units[unitIn(event) ?? ""] : at;
   const { record } = (meaning?.state ?? {})
 
    ;
   const over = record?.kind === "body" ? (standing?.value          ) : null;
-  const saidBy = (at                               ) =>
-    at?.detail ? declaredWords({ detail: at.detail, meaning }) : [];
-  const held = saidBy(standing);
-  const shown = Object.keys(state).flatMap((each) => saidBy(standingAt(each)));
+  const saidBy = ({ detail }                                               ) =>
+    declaredWords({ detail, meaning });
+  const held = standing?.detail ? saidBy({ detail: standing.detail }) : [];
+  const shown = standingActs(readAtom, widget, unitIn(event)).flatMap(saidBy);
   if (!wrote.length && sent)
     return giveBackWords(sent.ctx, sent.text, sent.payload                      );
   const lost = wrote.filter((said) => !shown.includes(said));

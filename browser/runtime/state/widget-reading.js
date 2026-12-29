@@ -105,6 +105,14 @@ export const widgetStateWith = (get          , id        )              => {
   return widgetState(get(selection.atom));
 };
 
+/** What the user last recorded with each verb of widget `id` that has something standing,
+ *  for `unit` where the verb keeps a state for each. */
+export const standingActs = (get          , id        , unit         ) =>
+  Object.values(widgetStateWith(get, id)).flatMap((held) => {
+    const at = held && "units" in held ? held.units[unit ?? ""] : held;
+    return at?.detail ? [at] : [];
+  });
+
 /** What the decision in force on the widget drawn from `source` did (`settlementIn`). */
 export const settlementOf = (
   get          ,

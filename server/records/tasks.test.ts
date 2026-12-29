@@ -1494,6 +1494,25 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           const log = [...bEvents, ...first.success];
           assert.isTrue(Result.isSuccess(settle("e2", "done", log)));
           assert.isTrue(Result.isFailure(settle("e1", "done", log)));
+
+          // Work done stays done where the user takes back a later press that Claude read.
+          const later = [
+            {
+              ...bEvents[0]!,
+              id: "e3",
+              detail: { unit: "c-a", value: "todo", rank: "i" },
+            },
+            {
+              kind: "pickup",
+              id: "p3",
+              author: "agent",
+              phase: "opened",
+              events: ["e3"],
+            },
+            { kind: "undo", id: "u3", author: "user", undoes: "e3" },
+          ].map((event, at) => ({ ...event, seq: log.length + at + 1 }) as EventRecord);
+          assert.isTrue(Result.isSuccess(settle("e3", "done", [...log, later[0]!])));
+          assert.isTrue(Result.isFailure(settle("e1", "done", [...log, ...later])));
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

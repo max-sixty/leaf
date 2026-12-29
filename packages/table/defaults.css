@@ -53,7 +53,8 @@ lf-table > table > tbody > tr:where(:not([data-lf-row])) > th {
   padding-block-start: var(--lf-sp-3);
 }
 /* The room over the names holds each answer's key, whatever padding the page gives its
- * cells. Names a page sets in two sizes share a baseline rather than a top. */
+ * cells. A theme sets the author's names smaller than the answers', so they share a
+ * baseline rather than a top. */
 lf-table > table > thead > tr > th {
   padding-block-start: 20px !important;
   vertical-align: baseline;
@@ -98,7 +99,6 @@ th.lf-table-answer {
   padding: 20px var(--lf-sp-1) 8px;
   border-block-end-color: var(--lf-border);
   color: var(--lf-muted);
-  font: var(--lf-font-compact);
   font-weight: 600;
   white-space: nowrap;
 }

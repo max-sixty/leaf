@@ -3,7 +3,7 @@
    where lines end and what stands between words, which HTML leaves to styles. */
 import { TurndownService } from "/vendor/turndown.esm.js";
 import { EditorView } from "/vendor/codemirror.esm.js";
-import { codeAt, item, lineParts, reading } from "./field-editor-reading.js";
+import { inFence, item, lineParts, reading } from "./field-editor-reading.js";
 import type { EditorState } from "@codemirror/state";
 import type { Placement } from "./field-editor-reading.js";
 
@@ -119,7 +119,11 @@ export function pastedMarkdown(state: EditorState, html: string, plain: string) 
   const { from, to } = state.selection.main;
   const inCode = ({ token, from: start, to: end }: Placement) =>
     token.type === "code_inline" && start < from && from < end;
-  if (state.readOnly || codeAt(state, from) || state.field(reading).placed.some(inCode))
+  if (
+    state.readOnly ||
+    inFence(state, from) ||
+    state.field(reading).placed.some(inCode)
+  )
     return null;
   const { containers, markers } = lineParts(state, state.doc.lineAt(from));
   const alone =

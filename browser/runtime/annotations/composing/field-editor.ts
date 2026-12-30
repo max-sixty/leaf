@@ -25,7 +25,6 @@ import {
   EditorView,
   history,
   historyKeymap,
-  insertNewline,
   invertedEffects,
   isolateHistory,
   keymap,
@@ -35,7 +34,7 @@ import {
   Transaction,
 } from "/vendor/codemirror.esm.js";
 import { differing } from "../../lib/text-alignment.js";
-import { continueBlocks, leaveCode, newLine } from "./field-editor-blocks.js";
+import { newLine } from "./field-editor-blocks.js";
 import { lineSteps, rowEdge } from "./field-editor-motion.js";
 import { pastes } from "./field-editor-paste.js";
 import { livePreview } from "./field-editor-preview.js";
@@ -153,21 +152,10 @@ const fieldExtensions = (field: FieldConfiguration) => [
   pastes,
   keymap.of([
     { key: "Shift-Enter", run: (view) => view.state.readOnly },
-    // Return begins a line, and in a list the next item, where Shift+Enter begins a line
-    // of the same item. Where the owner reserves Return, as a box that sends with it
-    // does, Shift+Enter begins both. Either leaves an open code block
-    // (`leaveCode`).
-    {
-      key: "Enter",
-      run: (view) => field.returned() && (leaveCode(view) || newLine(view)),
-    },
-    {
-      key: "Shift-Enter",
-      run: (view) =>
-        leaveCode(view) ||
-        continueBlocks(view, field.returned() ? false : undefined) ||
-        insertNewline(view),
-    },
+    // Return and Shift+Enter do the same, except where the owner reserves Return, as a box
+    // that sends with it does.
+    { key: "Enter", run: (view) => field.returned() && newLine(view) },
+    { key: "Shift-Enter", run: newLine },
     // One press takes one character, a space of a line's indent included.
     {
       key: "Backspace",

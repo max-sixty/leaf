@@ -2,10 +2,9 @@
  *
  * This module owns the shared scroll, resize, `lf-layout`, and `document.body` size doors,
  * and says what the page's paint and floating chrome follow: what stands in the window
- * moved, by a scroll or by layout (`pageMoved`), layout moved it (`pageLaidOut`), and the
- * room for floating chrome changed (`roomChanged`). The margin's layout says here that it
- * has laid out its rows (`marginLaidOut`), so code that never loads the margin can follow
- * it.
+ * moved, by a scroll or by layout (`pageMoved`), layout moved it (`pageLaidOut`,
+ * readings/target-paint-geometry.js), and the room for floating chrome changed
+ * (`roomChanged`).
  *
  * CSS owns the reading column, notes and wide content; JavaScript reads their
  * boxes to position annotations and shared headers without rearranging the document.
@@ -33,13 +32,11 @@ import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { DocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
+import { pageLaidOut } from "../readings/target-paint-geometry.js";
 
 export const pageMoved = invalidation();
-export const pageLaidOut = invalidation();
 /** The usable reading boundary changed shape (`refreshLayout`). */
 export const roomChanged = invalidation();
-/** The margin has laid out its rows (annotation-overlay/margin-layout.js). */
-export const marginLaidOut = invalidation();
 
 const pageScrolled = () => {
   invalidate(pageMoved);

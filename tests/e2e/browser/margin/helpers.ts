@@ -428,13 +428,30 @@ export function markedFrames(
   );
 }
 
-/** Every frame Chrome drew while `body` ran. Skips the test in another engine. */
+/** Every frame the engine drew while `body` ran: from Chrome's own trace, and from
+ *  Playwright's screencast in WebKit, where a scroll off the main thread draws frames
+ *  that no script sees. Skips the test in Firefox, whose screencast can leave out fixed
+ *  boxes (browser/browser-support.md, "Fixed layers missing from Firefox screencast
+ *  frames"). */
 export async function compositorFrames(
   page: Page,
   body: () => Promise<void>,
 ): Promise<MarkedFrame[]> {
-  const cdp = await openDevtools(page);
   const snapshots: string[] = [];
+  if (page.context().browser()!.browserType().name() === "webkit") {
+    await page.screencast.start({
+      onFrame: ({ data }) => void snapshots.push(data.toString("base64")),
+      size: page.viewportSize()!,
+      quality: 100,
+    });
+    try {
+      await body();
+    } finally {
+      await page.screencast.stop();
+    }
+    return markedFrames(page, snapshots);
+  }
+  const cdp = await openDevtools(page);
   const done = Promise.withResolvers<void>();
   cdp.on(
     "Tracing.dataCollected",
@@ -462,8 +479,8 @@ export async function compositorFrames(
   return markedFrames(page, snapshots);
 }
 
-/** Wheel `scroller` down and back under the pointer, requiring every compositor
- *  Screenshot frame drawn meanwhile to show FOLLOWER_MARK at one offset from
+/** Wheel `scroller` down and back under the pointer, requiring every frame drawn
+ *  meanwhile (`compositorFrames`) to show FOLLOWER_MARK at one offset from
  *  SUBJECT_MARK. */
 export async function assertFollowsInEveryFrame(
   page: Page,

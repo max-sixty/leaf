@@ -783,11 +783,8 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
 
           yield* Effect.scoped(
             Effect.gen(function* () {
-              yield* (yield* Leases).takeLease(
+              yield* (yield* Leases).supersede(
                 (yield* StateHome).sessionLeasePath("s-lazy", "fork-lane"),
-                {
-                  supersede: true,
-                },
               );
               const resp = yield* respondCompletions("s-lazy", {
                 text: '{"title": "Manifest cache"}',

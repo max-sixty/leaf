@@ -322,7 +322,7 @@ conversations:
         answering.
         {"ack": "confirmed", "batches": [{"page": "{page}",
         "events": [{"kind": "action", "id": "a1", "author": "user", "widget": "lint-pick",
-        "verb": "choose", "detail": {"value": ["lint-39"]}, "summary": "Raise it to 3.9"}]}]}
+        "verb": "choose", "detail": {"value": ["lint-39"]}, "excerpts": {"lint-39": "Raise it to 3.9"}}]}]}
   # The user's comment on the cache page's findings, delivered between turns.
   warmup-asked:
     - user: |-

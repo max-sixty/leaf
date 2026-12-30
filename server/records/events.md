@@ -126,7 +126,7 @@ An anchor on something other than authored words uses other fields:
   agent. It identifies nothing: the thread stands by the fields above. Both its fields
   are read as the user begins the comment, cut at 500 characters. `label` is what the
   page calls the item or part, such as “The copper box”, which their comment box shows.
-  `summary` is an item's words, where they quoted none. It leaves out hidden words and what
+  `excerpt` is an item's words, where they quoted none. It leaves out hidden words and what
   a widget inside draws, and is left off where the user can edit the words in place. A
   draft returned to keeps `shown`, so it can be older than the `source_revision` beside
   it.
@@ -432,7 +432,7 @@ A thread closes and opens again by these rules:
   `no_reply` don't.
 
 When a harness gives up on an input it writes a `failure` code, on a reply in the thread
-or, for an answer on a page widget, on a `failed` delivery (`failAnswer`). The input then
+or, for an answer on a page widget, on a `failed` `delivery` event (`failAnswer`). The input then
 waits on the user. Only the harness writes `failure`.
 
 An agent's message waits on the user only where it asks a question:

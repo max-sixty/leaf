@@ -2113,9 +2113,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             const ownTask = yield* cmdTaskCreate(page, "page", "Land the fix");
             yield* sessions.closeTurn("s1");
             supersedeLease = Effect.scoped(
-              leases.takeLease(home.sessionLeasePath("s1", "wait"), {
-                supersede: true,
-              }),
+              leases.supersede(home.sessionLeasePath("s1", "wait")),
             ).pipe(Effect.asVoid, Effect.ignore);
             const woke = yield* watchOnce("claude-code", "Stop");
             assert.isNotNull(woke);
@@ -3045,85 +3043,33 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
   );
 
   it.live(
-    "hook handoff commits its pickup under the session lock before session end",
+    "hook handoff skips delivery when the session ended before receive commits",
     () =>
       withTempEnv("leaf-hc-endlock-", ({ at, stateHome }) =>
         Effect.gen(function* () {
           let sessionsRef: Sessions["Service"] | undefined;
-          let fileLockRef: FileLock["Service"] | undefined;
-          let homeRef: StateHome["Service"] | undefined;
-          let endFiber: Fiber.Fiber<void, unknown> | undefined;
           let ended = false;
-          let inReceive = false;
           yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
-            const fileLock = yield* FileLock;
-            const home = yield* StateHome;
             sessionsRef = sessions;
-            fileLockRef = fileLock;
-            homeRef = home;
             const page = yield* initPage(at("page"));
             const event = yield* say(page, "Please answer");
             const out = yield* cc("UserPromptSubmit");
-            assert.isDefined(inlinedOf(hookContext(out)));
-            assert.isDefined(endFiber);
-            yield* Fiber.join(endFiber!);
             assert.isTrue(ended);
-            assert.isTrue(yield* handed(page, event.id));
+            assert.isUndefined(inlineDelivery(hookContext(out)));
+            assert.isFalse(yield* handed(page, event.id));
           }).pipe(
             inSession(stateHome, {
               wrapDelivery: (real) => ({
                 ...real,
                 receiveHeld: (payload, sid, expected, opts) =>
-                  Effect.sync(() => {
-                    inReceive = true;
-                  }).pipe(
-                    Effect.andThen(real.receiveHeld(payload, sid, expected, opts)),
-                    Effect.ensuring(
-                      Effect.sync(() => {
-                        inReceive = false;
-                      }),
-                    ),
-                  ),
-              }),
-              wrapFileLock: (real) => ({
-                ...real,
-                withLock: (filePath, use, opts) =>
-                  real.withLock(
-                    filePath,
-                    (lock) =>
-                      Effect.gen(function* () {
-                        if (
-                          inReceive &&
-                          !endFiber &&
-                          sessionsRef &&
-                          fileLockRef &&
-                          homeRef &&
-                          filePath === homeRef.sessionLockPath("s1")
-                        ) {
-                          const started = yield* Deferred.make<void>();
-                          endFiber = yield* Effect.forkDetach(
-                            Effect.gen(function* () {
-                              yield* Deferred.succeed(started, undefined);
-                              yield* sessionsRef!.endSession("s1");
-                              ended = true;
-                            }),
-                          );
-                          yield* Deferred.await(started);
-                          assert.isTrue(
-                            yield* fileLockRef.probeHeld(homeRef.sessionLockPath("s1")),
-                          );
-                          assert.isFalse(ended);
-                          const lc = yield* sessionsRef
-                            .readLifecycle("s1")
-                            .pipe(Effect.orDie);
-                          assert.isNotNull(lc);
-                          assert.isNull(lc!.endedAt);
-                        }
-                        return yield* use(lock);
-                      }),
-                    opts,
-                  ),
+                  Effect.gen(function* () {
+                    if (!ended && sessionsRef) {
+                      yield* sessionsRef.endSession("s1").pipe(Effect.orDie);
+                      ended = true;
+                    }
+                    return yield* real.receiveHeld(payload, sid, expected, opts);
+                  }),
               }),
             }),
           );
@@ -3835,6 +3781,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               yield* vendoredAtProtocol(page);
               const bytes = yield* fs.readFile(p.join(page, LAYER_FILE));
               const harness = yield* (yield* Harnesses).fromEnv;
+              servingTouched = false;
               const err = yield* renewLayer(page, harness).pipe(Effect.flip);
               assert.instanceOf(err, RefusedError);
               assert.isFalse(
@@ -3860,7 +3807,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           }
 
           let acquireCalls = 0;
-          let dirLocks = 0;
+          let logLocks = 0;
           let twoRenewPage = "";
           let firstAcquired: Deferred.Deferred<void> | undefined;
           let secondWaiting: Deferred.Deferred<void> | undefined;
@@ -3881,7 +3828,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               Fiber.join(secondFiber),
             ]);
             assert.deepStrictEqual([first, second], [null, null]);
-            assert.strictEqual(dirLocks, 1);
+            assert.strictEqual(logLocks, 1);
             assert.isNull(yield* writeRefusal(page));
           }).pipe(
             inSession(stateHome, {
@@ -3889,13 +3836,16 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               wrapFileLock: (real) => ({
                 ...real,
                 withLock: (filePath, use, opts) => {
-                  if (opts?.directory && filePath === twoRenewPage) dirLocks += 1;
+                  if (filePath === p.join(twoRenewPage, EVENTS_FILE)) logLocks += 1;
                   return real.withLock(filePath, use, opts);
                 },
               }),
               wrapLeases: (real) => ({
                 ...real,
                 acquireServing: (dirPath, opts) => {
+                  if (dirPath !== twoRenewPage) {
+                    return real.acquireServing(dirPath, opts);
+                  }
                   acquireCalls += 1;
                   const callNum = acquireCalls;
                   if (callNum === 1) {
@@ -3941,7 +3891,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
                 ...real,
                 withLock: (filePath, use, opts) =>
                   Effect.gen(function* () {
-                    if (!raced && opts?.directory && filePath === racePage) {
+                    if (!raced && filePath === p.join(racePage, EVENTS_FILE)) {
                       raced = true;
                       yield* fs
                         .writeFileString(p.join(racePage, LAYER_FILE), newerStampJson)

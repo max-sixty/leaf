@@ -1002,7 +1002,6 @@ export interface DeliveryService {
     sessionId: string | null,
     confirm: boolean,
     body: (events: ReadonlyArray<EventRecord>) => Effect.Effect<A, E, R>,
-    options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<A, E | DeliveryRefusedError | DeliveryWriteError, R>;
   readonly receiveOne: (
     txn: PageTransactionHandle,
@@ -1013,7 +1012,6 @@ export interface DeliveryService {
       readonly confirm?: boolean | undefined;
       readonly unseen?: boolean | undefined;
       readonly reads?: boolean | undefined;
-      readonly deadline?: Duration.Input | undefined;
     },
   ) => Effect.Effect<
     DeliveryBatch | DeliveryBatchRecord,
@@ -1089,7 +1087,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
     Delivery,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const fileLock = yield* FileLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -1610,27 +1607,25 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
           yield* withFsPathLock(
             withPageTransaction(canonical, {}, (txn) =>
-              fileLock.withLock(home.sessionLockPath(harness.session), () =>
-                Effect.gen(function* () {
-                  const current = yield* claims.read(canonical);
-                  if (current === null) return;
-                  if (!(yield* claims.namesSession(current.claim, harness.session))) {
-                    return;
-                  }
-                  const handed = new Set<string>();
-                  for (const pickup of selectPickups(txn.events, { phase: "opened" })) {
-                    if (pickup.session !== harness.session) continue;
-                    for (const id of pickup.events) handed.add(id);
-                  }
-                  const unhanded = txn.events.filter(
-                    (e) => e.seq > txn.cursor && entered.has(e.id) && !handed.has(e.id),
-                  );
-                  if (unhanded.length > 0) {
-                    yield* recordPickup(txn, unhanded, { session: harness.session });
-                  }
-                  yield* receivePassed(txn, entered);
-                }),
-              ),
+              Effect.gen(function* () {
+                const current = yield* claims.read(canonical);
+                if (current === null) return;
+                if (!(yield* claims.namesSession(current.claim, harness.session))) {
+                  return;
+                }
+                const handed = new Set<string>();
+                for (const pickup of selectPickups(txn.events, { phase: "opened" })) {
+                  if (pickup.session !== harness.session) continue;
+                  for (const id of pickup.events) handed.add(id);
+                }
+                const unhanded = txn.events.filter(
+                  (e) => e.seq > txn.cursor && entered.has(e.id) && !handed.has(e.id),
+                );
+                if (unhanded.length > 0) {
+                  yield* recordPickup(txn, unhanded, { session: harness.session });
+                }
+                yield* receivePassed(txn, entered);
+              }),
             ),
           ).pipe(
             Effect.catchTags({
@@ -1647,9 +1642,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         sessionId,
         confirm,
         body,
-        options,
-      ) => {
-        const inner = Effect.gen(function* () {
+      ) =>
+        Effect.gen(function* () {
           const allowed = yield* claims.mayReceive(txn.pageDir, sessionId);
           if (!allowed) {
             return yield* new DeliveryRefusedError({
@@ -1697,13 +1691,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
           return result;
         });
-
-        return sessionId !== null
-          ? fileLock.withLock(home.sessionLockPath(sessionId), () => inner, {
-              deadline: options?.deadline,
-            })
-          : inner;
-      };
 
       const receiveOne: DeliveryService["receiveOne"] = Effect.fn(
         "Delivery.receiveOne",
@@ -1773,7 +1760,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               const ids = new Set(eventsToPickup.map((e) => e.id));
               return [outBatch, ids] as const;
             }),
-          { deadline: options?.deadline },
         );
 
         if (reads) {
@@ -1888,7 +1874,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               receiveOne(txn, batch, sessionId, {
                 expected,
                 confirm: options?.confirm ?? true,
-                deadline,
               }),
             ),
           ).pipe(

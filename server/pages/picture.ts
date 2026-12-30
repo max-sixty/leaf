@@ -16,11 +16,7 @@ import {
 } from "effect";
 import type { HttpServerError } from "effect/http";
 import type { Presence } from "../agents/presence";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../platform/file-lock";
+import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
@@ -129,7 +125,6 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
   PageRouteServices | ServingRuntime | Presence | StateHome | PictureBrowser
 > {
   const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
   const browser = yield* PictureBrowser;
   const canonicalDir = yield* canonicalPath(pageDir);
 
@@ -153,23 +148,16 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
       ? comment.anchor.element
       : undefined;
 
-  const snapshot = yield* fileLock.withLock(
+  const loaded = yield* loadRevision(canonicalDir, revision, events);
+  const snapshot = yield* capturePageSnapshot(
     canonicalDir,
-    () =>
-      Effect.gen(function* () {
-        const loaded = yield* loadRevision(canonicalDir, revision, events);
-        return yield* capturePageSnapshot(
-          canonicalDir,
-          loaded.reading.document,
-          revision,
-          {
-            url: "/",
-            log: events.filter((ev) => ev.seq <= comment.seq),
-            events,
-          },
-        );
-      }),
-    { directory: true },
+    loaded.reading.document,
+    revision,
+    {
+      url: "/",
+      log: events.filter((ev) => ev.seq <= comment.seq),
+      events,
+    },
   );
 
   const file = yield* Effect.scoped(

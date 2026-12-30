@@ -187,9 +187,9 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
         }
         if (nowMs - orphanedAtMs >= orphanGraceMs) {
           const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
-          // Hold `serving.lock` into the server's Scope once orphan status is confirmed,
+          // Hold `serving.lock` in the server's Scope once orphan status is confirmed,
           // so no start reads the server as running before it stops naming itself.
-          const lockScope = yield* Scope.make();
+          const lockScope = yield* Scope.fork(scope);
           const acquired = yield* fileLock
             .acquire(servingLockPath, { deadline: "0 millis" })
             .pipe(
@@ -209,7 +209,6 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
               return (yield* needed) ? null : ("orphaned" as const);
             }).pipe(Effect.onError(() => Scope.close(lockScope, Exit.void)));
             if (decision === "orphaned") {
-              yield* Scope.addFinalizer(scope, Scope.close(lockScope, Exit.void));
               return "orphaned" as const;
             }
             yield* Scope.close(lockScope, Exit.void);

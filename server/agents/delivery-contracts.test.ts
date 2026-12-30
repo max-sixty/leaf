@@ -1851,7 +1851,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             };
             const expNames = { "flag-first": "Flag first" };
             assert.deepStrictEqual(vBatch.events[0]!["names"], expNames);
-            assert.deepStrictEqual(vBatch.events[1]!["summaries"], {
+            assert.deepStrictEqual(vBatch.events[1]!["excerpts"], {
               "flag-first":
                 "effort: low risk: med Reworded choice Ship behind the flag, reworded.",
             });
@@ -1859,10 +1859,10 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             const inForce = (
               (yield* cmdPageState(p.pageDir)) as WholePageState
             ).state.find((e) => e["seq"] === choseV1.seq)!;
-            for (const key of ["subject", "threads", "summaries", "names"] as const)
+            for (const key of ["subject", "threads", "excerpts", "names"] as const)
               assert.deepStrictEqual(inForce[key], vBatch.events[0]![key]);
             const uEv = (yield* p.freeze([yield* p.undo(choseV1.id)])).batch.events[0]!;
-            assert.deepStrictEqual(uEv["summaries"], expSays);
+            assert.deepStrictEqual(uEv["excerpts"], expSays);
             assert.deepStrictEqual(uEv["names"], expNames);
           }),
       ),
@@ -2258,7 +2258,7 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
                 box: [640, 120],
                 viewport: [1200, 900],
                 scheme: "light",
-                summary: "Rollout Plan",
+                excerpt: "Rollout Plan",
               },
             });
             const viewC = yield* p.comment("Looks clean.", {
@@ -2281,10 +2281,10 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
                 secAbout["excerpt"]!.endsWith("…"),
             );
             assert.isAtMost(secAbout["excerpt"]!.length, 400);
-            assert.isUndefined(evById.get(secC.id)!["summaries"]);
+            assert.isUndefined(evById.get(secC.id)!["excerpts"]);
             assert.isUndefined(thById.get(quotedC.id)!["about"]);
             assert.isUndefined(thById.get(drawnC.id)!["about"]);
-            assert.isUndefined(evById.get(viewC.id)!["summaries"]);
+            assert.isUndefined(evById.get(viewC.id)!["excerpts"]);
             assert.deepStrictEqual(evById.get(viewC.id)!["names"], {
               "long-sec": "Rollout Plan",
             });
@@ -2647,7 +2647,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           assert.deepStrictEqual(edit["detail"], {
             value: "Pay by 15 January.",
           });
-          assert.isUndefined(edit["summaries"]);
+          assert.isUndefined(edit["excerpts"]);
           assert.isUndefined(edit["names"]);
           assert.isUndefined(edit["answer"]);
           assert.notInclude(JSON.stringify(edit), "8 January");

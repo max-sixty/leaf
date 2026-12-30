@@ -1026,8 +1026,10 @@ describe("agents/stop-guard", () => {
             const pCx = yield* initPage(path.join(dir, `cx-${history}`), BASE_PAGE);
             yield* claimSession(pCx, { id: sid, harness: "codex" });
             yield* sessions.promptTurn(sid, "active");
-            const waitL = yield* holdLease(home.sessionLeasePath(sid, "wait"));
-            const adapterL = yield* holdLease(home.sessionLeasePath(sid, "adapter"));
+            const waitL = yield* holdLease(home.sessionLeasePath(sid, "wait"), {
+              path: "/leaf",
+              protocol: KERNEL_PROTOCOL,
+            });
 
             let latest = yield* appendComment(pCx, "why here?");
             if (history === "newest-in-thread")
@@ -1096,7 +1098,6 @@ describe("agents/stop-guard", () => {
               yield* hook("codex", "Stop", sid, { turn_id: "active" }),
               "",
             );
-            yield* adapterL.release;
             yield* waitL.release;
           }).pipe(Effect.provide(makeAgentTestLayer(envFor("codex", stateHome, sid))));
         }

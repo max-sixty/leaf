@@ -208,7 +208,7 @@ export const widgetFacts = (
       words = splitParagraphs(nowText).filter((p) => changed.has(p));
     }
     facts = {
-      summaries: {},
+      excerpts: {},
       names: elementNames(reading, [event.widget]),
       words,
     };

@@ -138,8 +138,8 @@
    ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
    between revisions, is ordered the same way, and no clock decides. Inside a freshly
    reopened, untouched editor for that same draft, or one emptied just now by a widget's
-   send or by a message's that left the user in it (`keepsWriter`), ⌘Z is undo's rather
-   than the box's (`untouchedBoxes`), so clicking back into a box whose words just
+   send or by a message's that left the user in it (`keepsWriter`), or the reply box of a
+   thread that message started, ⌘Z is undo's rather than the box's (`untouchedBoxes`), so clicking back into a box whose words just
    vanished and pressing ⌘Z brings them back. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
@@ -748,22 +748,24 @@ const nextAtom = Atom.make((get)                             => {
 // each by the scope its own element names, with the gesture ⌘Z there takes back.
 const untouchedBoxes = (get          )                             => {
   const event = get(nextAtom);
-  const message = event !== null && MESSAGE_KINDS.has(event.kind);
-  const ctx = !event
-    ? null
-    : event.kind === "discard"
-      ? event.ctx
-      : message
-        ? writtenIn(get, event)?.ctx
-        : wordsBox(get, event);
   const of = event?.attempt;
-  if (!ctx || of === undefined) return [];
-  const reading = get(draftAtom(ctx));
-  if (reading && !reading.sending) return [];
-  return readEditorsForContext(get, ctx).flatMap(({ input }) => {
-    if (message && !keepsWriter(get, input)) return [];
-    const [scope] = input?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
-    return scope ? [{ scope, of }] : [];
+  if (!event || of === undefined) return [];
+  const message = MESSAGE_KINDS.has(event.kind);
+  const written = event.kind !== "discard" && message ? writtenIn(get, event) : null;
+  const boxes =
+    event.kind === "discard"
+      ? [event.ctx]
+      : message
+        ? [written?.ctx, written?.under]
+        : [wordsBox(get, event)];
+  return boxes.flatMap((ctx) => {
+    const reading = ctx ? get(draftAtom(ctx)) : null;
+    if (!ctx || (reading && !reading.sending)) return [];
+    return readEditorsForContext(get, ctx).flatMap(({ input }) => {
+      if (message && !keepsWriter(get, input)) return [];
+      const [scope] = input?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
+      return scope ? [{ scope, of }] : [];
+    });
   });
 };
 

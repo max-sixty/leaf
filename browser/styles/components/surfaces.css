@@ -637,6 +637,17 @@ summary {
   margin-inline-end: calc(-1 * var(--lf-thread-pad));
   margin-block-end: calc(-1 * var(--lf-thread-pad));
 }
+/* In a box read from its end, as a chat is, a package reader's thread keeps its reply box
+   at the foot while the user reads further up. A widget's seat there leaves its cards'
+   boxes in the flow, among the rows they are about. */
+[data-lf-scrollable="end"]
+  .lf-page-thread:not([data-lf-thread-surface] .lf-page-thread)
+  .lf-thread-reply {
+  position: sticky;
+  inset-block-end: 0;
+  padding-block-end: var(--lf-sp-2);
+  background: var(--lf-ground);
+}
 .lf-page-thread::after {
   border-radius: inherit;
 }
@@ -695,6 +706,10 @@ summary {
   --lf-card-line: calc(var(--lf-msg-head-height) + var(--lf-transcript-edge-room));
 }
 .lf-thread-transcript {
+  /* A message's ground runs to the sides of its thread, as in a package's reader, where
+     no surface says otherwise. */
+  --lf-transcript-start: calc(var(--lf-thread-text-inset) + var(--lf-sp-1));
+  --lf-transcript-end: var(--lf-sp-1);
   min-width: 0;
   padding-inline-start: var(--lf-thread-text-inset);
   padding-inline-end: 0;

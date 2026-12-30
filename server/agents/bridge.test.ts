@@ -50,12 +50,14 @@ const waitUntil = (
   );
 
 /** Run `work` as the test clock passes, since its files and processes take real time. */
-const asTimePasses = <A, E, R>(work: Effect.Effect<A, E, R>) =>
-  TestClock.adjust("1 second").pipe(
-    Effect.andThen(TestClock.withLive(Effect.sleep("1 millis"))),
-    Effect.forever,
-    Effect.raceFirst(work),
-  );
+const asTimePasses =
+  (step: "100 millis" | "1 second" = "1 second") =>
+  <A, E, R>(work: Effect.Effect<A, E, R>) =>
+    TestClock.adjust(step).pipe(
+      Effect.andThen(TestClock.withLive(Effect.sleep("1 millis"))),
+      Effect.forever,
+      Effect.raceFirst(work),
+    );
 
 const key = "claude-code";
 const here = { kind: "pid", pid: process.pid } as const;
@@ -706,7 +708,7 @@ await Effect.runPromise(
                 return Effect.succeed(7);
               },
             }),
-            asTimePasses,
+            asTimePasses("100 millis"),
           );
         assert.isTrue(yield* fileLock.probeHeld(lock));
         for (const args of [["--version"], ["--help"], ["--root", "--", "x"]]) {
@@ -721,6 +723,24 @@ await Effect.runPromise(
         assert.isAbove(polls, 51);
       }),
     ),
+  );
+
+  it.effect(
+    "refuses when bridge.lock is held but the bridge never publishes its address",
+    () =>
+      inDirectory(makeLayer, () =>
+        Effect.gen(function* () {
+          const home = yield* StateHome;
+          const fileLock = yield* FileLock;
+          const bridge = yield* SandboxBridge;
+          yield* bridge.ensureSession(key, "stuck", here);
+          assert.isTrue(yield* fileLock.probeHeld(home.bridgePath(key, "lock")));
+          const code = yield* runBridgeClient(["--version"], key).pipe(
+            asTimePasses("1 second"),
+          );
+          assert.strictEqual(code, 1);
+        }),
+      ),
   );
 
   /** Serve with `sweep` in place of the sweep for live sessions, until the bridge ends. */
@@ -740,7 +760,7 @@ await Effect.runPromise(
         ...bridge,
         hasLiveSessions: sweep,
       })),
-      asTimePasses,
+      asTimePasses("1 second"),
       Effect.exit,
     );
   });

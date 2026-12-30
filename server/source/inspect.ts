@@ -7,7 +7,6 @@
  */
 import { Effect, Result } from "effect";
 import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
-import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { type CssCounts, type CssFinding, analyzeCss } from "./css";
 import {
@@ -278,15 +277,12 @@ const inspectArtifact = (
 };
 
 /**
- * Inspect saved page source, or an explicitly named captured revision, under
- * the page directory lock.
+ * Inspect saved page source, or an explicitly named captured revision.
  */
 export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
   pageDir: string,
   revision?: number,
 ) {
-  const lock = yield* FileLock;
-
   const readSaved = Effect.gen(function* () {
     const read = yield* readIndexHtml(pageDir);
     if (read._tag === "missing") {
@@ -311,27 +307,12 @@ export const inspectPage = Effect.fn("inspect.inspectPage")(function* (
       return { artifact, packages, ...reading };
     });
 
-  return yield* lock
-    .withLock(
-      pageDir,
-      () =>
-        Effect.gen(function* () {
-          const source =
-            revision === undefined ? yield* readSaved : yield* readCaptured(revision);
-          return inspectArtifact(
-            source,
-            yield* composeLayerFiles(source.packages).pipe(orLayerUnavailable),
-            yield* readPublicModules(),
-            revision ?? null,
-          );
-        }),
-      { directory: true },
-    )
-    .pipe(
-      Effect.catchTags({
-        FileLockError: (err) => Effect.fail(new RefusedError({ reason: err.message })),
-        LockTimeoutError: (err) =>
-          Effect.fail(new RefusedError({ reason: err.message })),
-      }),
-    );
+  const source =
+    revision === undefined ? yield* readSaved : yield* readCaptured(revision);
+  return inspectArtifact(
+    source,
+    yield* composeLayerFiles(source.packages).pipe(orLayerUnavailable),
+    yield* readPublicModules(),
+    revision ?? null,
+  );
 });

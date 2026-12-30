@@ -18,8 +18,9 @@
 import { BunHttpServer } from "@effect/platform-bun";
 import {
   Cause,
+  Clock,
   Context,
-  type Duration,
+  Duration,
   Effect,
   FileSystem,
   Layer,
@@ -60,6 +61,7 @@ import {
   writeFdLine,
   writeRawFd,
 } from "../platform/fs-ops";
+import { LIFECYCLE_WAIT_TIMEOUT } from "../platform/leases";
 import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import {
@@ -67,6 +69,7 @@ import {
   randomBase64Url,
   readEnv,
   readStdinBytes,
+  shellQuote,
   timingSafeEqualString,
 } from "../platform/util";
 import { pluginRoot } from "../storage/files";
@@ -513,6 +516,7 @@ export class SandboxBridge extends Context.Service<
               }
               return lease;
             }),
+          { deadline: LIFECYCLE_WAIT_TIMEOUT },
         );
       });
 
@@ -711,8 +715,10 @@ export const runBridgeServe = (
 
       const serverScope = yield* Scope.Scope;
       const handle = yield* fileLock
-        .withLock(home.bridgePath(bridgeKey, "sessions.lock"), () =>
-          bridge.startServer({ bridgeKey }).pipe(Scope.provide(serverScope)),
+        .withLock(
+          home.bridgePath(bridgeKey, "sessions.lock"),
+          () => bridge.startServer({ bridgeKey }).pipe(Scope.provide(serverScope)),
+          { deadline: LIFECYCLE_WAIT_TIMEOUT },
         )
         .pipe(
           Effect.onError((cause) =>
@@ -736,19 +742,25 @@ export const runBridgeServe = (
           continue;
         }
         const shouldRetire = yield* fileLock
-          .withLock(home.bridgePath(bridgeKey, "sessions.lock"), () =>
-            Effect.gen(function* () {
-              if (
-                (yield* handle.activeCount) > 0 ||
-                (yield* bridge.hasLiveSessions(bridgeKey))
-              ) {
-                return false;
-              }
-              yield* releaseLeaseFd;
-              return true;
-            }),
+          .withLock(
+            home.bridgePath(bridgeKey, "sessions.lock"),
+            () =>
+              Effect.gen(function* () {
+                if (
+                  (yield* handle.activeCount) > 0 ||
+                  (yield* bridge.hasLiveSessions(bridgeKey))
+                ) {
+                  return false;
+                }
+                yield* releaseLeaseFd;
+                return true;
+              }),
+            { deadline: LIFECYCLE_WAIT_TIMEOUT },
           )
-          .pipe(Effect.orElseSucceed(() => true));
+          .pipe(
+            Effect.catchTag("LockTimeoutError", () => Effect.succeed(false)),
+            Effect.orElseSucceed(() => true),
+          );
         if (shouldRetire) break;
       }
     }),
@@ -808,6 +820,8 @@ export const runBridgeClient = (
     const docsPath = pathService.join(rootDir, "skills/leaf/references/harnesses.md");
 
     let refusals = 0;
+    const deadlineMs =
+      (yield* Clock.currentTimeMillis) + Duration.toMillis(LIFECYCLE_WAIT_TIMEOUT);
     while (true) {
       if (!(yield* fileLock.probeHeld(lockPath))) {
         yield* writeFdLine(
@@ -852,6 +866,13 @@ export const runBridgeClient = (
           ).pipe(Effect.ignore);
           return 1;
         }
+      } else if ((yield* Clock.currentTimeMillis) >= deadlineMs) {
+        yield* writeFdLine(
+          2,
+          "leaf: Leaf's bridge has not published its address " +
+            `(${lockPath} is held; inspect it with \`lsof ${shellQuote(lockPath)}\`)`,
+        ).pipe(Effect.ignore);
+        return 1;
       }
 
       yield* Effect.sleep(BRIDGE_POLL_INTERVAL);

@@ -66,6 +66,20 @@ export function fragmentKey(fragment: string): { id: string; key: string } | nul
 export const fragmentOf = (id: string, key: string | null = null) =>
   `#${encodeURIComponent(id)}${key === null ? "" : `:${key.replaceAll("%", "%25")}`}`;
 
+// A `#thread=<id>` fragment names a thread, or one of its messages, rather than a place
+// on the page (records/thread/address.js, `follow`).
+const THREAD_FRAGMENT = "#thread=";
+
+/** The thread or message id a fragment spells as `#thread=<id>`, or null. */
+export const fragmentThread = (fragment: string) =>
+  (fragment.startsWith(THREAD_FRAGMENT) &&
+    decoded(fragment.slice(THREAD_FRAGMENT.length))) ||
+  null;
+
+/** The fragment naming the thread or message `id`. */
+export const threadFragment = (id: string) =>
+  `${THREAD_FRAGMENT}${encodeURIComponent(id)}`;
+
 /** This page's URL with the fragment naming `element`, or the part of it `key` names. */
 export const fragmentUrl = (element: Element, key: string | null = null) =>
   new URL(fragmentOf(element.id, key), location.href).href;

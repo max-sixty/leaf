@@ -1289,7 +1289,7 @@ test("news preserves session activation without rebroadcasting", async ({
   expect(await sitePage.call("sessionIsActive", page)).toBe(true);
 });
 
-test("a sample keeps progress storage and presents uploaded media across reset", async ({
+test("a sample keeps ephemeral storage and presents uploaded media across reset", async ({
   browser,
   serve,
 }) => {

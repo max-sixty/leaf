@@ -2640,7 +2640,7 @@ describe("what a live page's server answers", () => {
               root: "figure",
               path: [{ tag: "svg", index: 0, siblings: 1 }],
             },
-            summary: "to reap every process … before exporting",
+            excerpt: "to reap every process … before exporting",
             viewport: [1280, 720],
             scheme: "dark",
           };

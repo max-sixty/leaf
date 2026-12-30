@@ -15,6 +15,7 @@ import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../server/agents/hook-transport.ts";
 import { titleEvent } from "../../../server/agents/thread-titles.ts";
 import { FileLock } from "../../../server/platform/file-lock.ts";
+import { KERNEL_PROTOCOL } from "../../../server/platform/leases.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { type EventRecord, readEvents } from "../../../server/records/events.ts";
 import { readObservations } from "../../../server/records/observations.ts";
@@ -1815,14 +1816,14 @@ exec "${process.execPath}" -e '
     expect(childEnv["CLAUDE_CODE_MESSAGING_TOKEN"]).toBeUndefined();
   });
 
-  it("reports a JSON-formatted held adapter lease as live", async () => {
+  it("reports a JSON-formatted held adapter lease as live and ignores plain wait leases", async () => {
     const state = makeTempDir("leaf-adapter-lease-");
     const sessionId = "codex-json-lease-test";
     const leasePath = path.join(
       state,
       "leaf",
       "sessions",
-      `${sessionKey(sessionId)}.adapter`,
+      `${sessionKey(sessionId)}.wait`,
     );
     fs.mkdirSync(path.dirname(leasePath), { recursive: true });
     await runEffect(
@@ -1830,13 +1831,27 @@ exec "${process.execPath}" -e '
         Effect.gen(function* () {
           const leaf = yield* makeLeafState({ XDG_STATE_HOME: state }, state);
           expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
+          // Plain numeric wait lease (standalone watch) is not an adapter.
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const locks = yield* FileLock;
+              yield* locks.supersede(leasePath, String(KERNEL_PROTOCOL));
+              expect(yield* leaf.waitIsLive(sessionId)).toBe(true);
+              expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
+            }).pipe(Effect.provide(FileLock.layer)),
+          );
           yield* Effect.scoped(
             Effect.gen(function* () {
               const locks = yield* FileLock;
               yield* locks.supersede(
                 leasePath,
-                JSON.stringify({ pid: process.pid, host: "127.0.0.1" }),
+                JSON.stringify({
+                  pid: process.pid,
+                  host: "127.0.0.1",
+                  protocol: KERNEL_PROTOCOL,
+                }),
               );
+              expect(yield* leaf.waitIsLive(sessionId)).toBe(true);
               expect(yield* leaf.adapterIsLive(sessionId)).toBe(true);
             }).pipe(Effect.provide(FileLock.layer)),
           );

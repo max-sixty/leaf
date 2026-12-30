@@ -27,7 +27,7 @@ import {
 import { threadTurn } from "../records/thread/workflow.js";
 import type { StopMark } from "../records/walk-pips.js";
 import type { Stop, Walk } from "../records/walks.js";
-import { isNews } from "../lib/thread-readings.js";
+import { isNews } from "../shared/thread-readings.js";
 import { panelRow } from "./panel-state.js";
 import {
   AnchorTravel,

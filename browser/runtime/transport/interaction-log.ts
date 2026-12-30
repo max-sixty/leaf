@@ -32,6 +32,10 @@ export type InteractionLogService = Readonly<{
 // Bound the tab's diagnostic backlog during an outage. Repeated observations
 // yield first; the remaining sequence gaps make any loss visible to a reader.
 const MAX_PENDING_ENTRIES = 512;
+// Over 400 ms, since the log starts this timer as a finger lands, and Safari on an
+// iPhone holds the tap's click until any shorter one has run (browser/browser-support.md,
+// "A tap's click waits for short timers").
+const FLUSH_MS = 500;
 const repetitive = new Set([
   // Timings of deferred imports and heartbeat requests are observations too;
   // their arrival must never evict the user's input from a congested backlog.
@@ -325,7 +329,7 @@ export class InteractionLog extends Context.Service<
         runFlush(
           Effect.gen(function* () {
             while (queue.length > 0) {
-              yield* Effect.sleep(250);
+              yield* Effect.sleep(FLUSH_MS);
               if (!queue.length) break;
               yield* flushOnce().pipe(
                 Effect.retry(Schedule.spaced(2000)),

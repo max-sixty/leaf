@@ -4,7 +4,7 @@
    export into a markdown index. The module loader, exercised by browser tests, owns
    whether a package's imports actually exist.
 
-   The library of shared web code (browser/runtime/lib/) is not part of that surface:
+   The public library (browser/runtime/lib/) is not part of that surface:
    each module documents itself, and the references name only its directory. */
 
 import assert from "node:assert/strict";

@@ -7,7 +7,7 @@
 
 import { elementsIn } from "../base/elements-in.js";
 import { immutable } from "../base/snapshot.js";
-import { retiredSlot, SUGGESTION } from "../lib/suggestion.js";
+import { retiredSlot, SUGGESTION } from "../shared/suggestion.js";
 import { isElementName } from "./registry-contract.js";
 
 

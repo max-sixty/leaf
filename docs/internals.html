@@ -7270,8 +7270,8 @@ flowchart LR
                   its component issues. It calls one of Leaf’s functions, or writes one
                   of Leaf’s elements in what it draws, only where it needs one, and
                   <code>lf-verdict</code>, below, needs neither. Its
-                  <code>buttonAttributes</code> comes from Leaf’s library of shared web
-                  code, which is outside the interface.
+                  <code>buttonAttributes</code> comes from Leaf’s public library
+                  (<code>/runtime/lib/controls.js</code>).
                 </figcaption>
               </figure>
             </section>
@@ -7479,10 +7479,10 @@ export default defineWidget("lf-verdict", Verdict);
                     out. <code>effect-widget.js</code> exports all four.</lf-note
                   >
                   <lf-note at="8"
-                    ><code>buttonAttributes</code> comes from Leaf’s library of shared
-                    web code. It gives a button the attributes of a press in Leaf’s
-                    answer role, so the button wears the face Leaf gives the answers a
-                    question offers.</lf-note
+                    ><code>buttonAttributes</code> comes from Leaf’s public library. It
+                    gives a button the attributes of a press in Leaf’s answer role, so
+                    the button wears the face Leaf gives the answers a question
+                    offers.</lf-note
                   >
                   <lf-note at="9"
                     ><code>symbolSvg</code> draws Leaf’s receipt ticks from
@@ -7608,8 +7608,7 @@ export default defineWidget("lf-verdict", Verdict);
               <h2>Needs and their forms</h2>
               <p id="interface-forms-lede" class="gist">
                 Every capability a package gets from Leaf falls into one of nine forms
-                below. Standard HTML, CSS, browser APIs, and Leaf’s stateless web
-                library sit outside the interface.
+                below. Standard HTML, CSS, and browser APIs sit outside the interface.
               </p>
               <table id="interface-forms-table" class="site-compact gist">
                 <thead>
@@ -7698,7 +7697,7 @@ export default defineWidget("lf-verdict", Verdict);
                       <lf-gloss class="note-cue"
                         >Controls<span popover
                           >Native controls like <code>&lt;button&gt;</code> take the
-                          theme automatically; Leaf’s shared library builds Leaf-styled
+                          theme automatically; Leaf’s public library builds Leaf-styled
                           controls.</span
                         ></lf-gloss
                       >
@@ -7807,8 +7806,8 @@ export default defineWidget("lf-verdict", Verdict);
               </p>
               <ol id="interface-growth-questions">
                 <li id="growth-need">
-                  <strong>Does the widget need Leaf for this?</strong> HTML, CSS, the
-                  browser’s APIs and Leaf’s library add nothing to the interface.
+                  <strong>Does the widget need Leaf for this?</strong> HTML, CSS, and
+                  the browser’s APIs add nothing to the interface.
                 </li>
                 <li id="growth-outside">
                   <strong>Can Leaf do it without the widget’s help?</strong> Work Leaf

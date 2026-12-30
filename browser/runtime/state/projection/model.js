@@ -5,7 +5,7 @@
    state, or delivery state. Authored snapshots have the same shape captured by
    records/projection/authored.js: a map from widget id to `{state, specs}`. */
 
-import { givesAnswer } from "../../lib/question.js";
+import { givesAnswer } from "../../shared/question.js";
 import { byRank } from "../../lib/rank.js";
 
 

@@ -877,8 +877,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     flex: 1;
     font: var(--lf-font-title);
   }
-  /* Close's ✕, rather than its box, ends where the dialog's words end, as in the
-     floating panel's head (controls.css, `--lf-symbol-inset`). */
+  /* A symbol's face hangs above and below the title's line, which alone sets the head's
+     height, so the title stands as far from the dialog's top as from its side. Close's ✕,
+     rather than its box, ends where the dialog's words end, as in the floating panel's
+     head (controls.css, `--lf-symbol-inset`). */
+  .lf-dialog-head > .lf-symbol-action {
+    margin-block: calc(-1 * var(--lf-symbol-inset));
+  }
   .lf-dialog-head > .lf-symbol-action:nth-last-child(1 of .lf-symbol-action) {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
@@ -924,12 +929,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
   }
-  .lf-about-report {
-    flex: none;
-    margin: 0;
-    font: var(--lf-font-code);
-    white-space: pre-wrap;
-  }
   .lf-about-acts {
     display: flex;
     flex-wrap: wrap;
@@ -946,20 +945,18 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-about-acts a::after {
     position: static;
   }
-  .lf-about-rows {
+  .lf-about-body dl.lf-facts {
     margin: 0;
-    padding-top: var(--lf-sp-3);
-    border-top: 1px solid var(--lf-border);
   }
-  .lf-about-rows dd {
+  .lf-about-body dd {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
-  .lf-about-rows .lf-symbol-action {
+  .lf-about-body dd > .lf-symbol-action {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
-  .lf-about-rows small {
+  .lf-about-body dd > small {
     grid-column: 1 / -1;
     color: var(--lf-muted);
     font: var(--lf-font-small);

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as TestClock from "effect/testing/TestClock";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import "./boot.mjs";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 
 import {
   newsMoment,
@@ -435,37 +438,58 @@ test("a reading's news gives the icon one moment, its most pressing", () => {
   assert.equal(newsMoment([content, failed]), "new-question");
 });
 
-test("a notice of the user's own command, and an error about no field, each give the icon a moment", async (t) => {
-  const { getService } = await import("/runtime/base/document-context.js");
-  const { Notifications, gestureAtom } =
-    await import("/runtime/transport/notifications.js");
-  const { readAtom } = await import("/runtime/base/state-atom.js");
-  const { Errors } = await import("/runtime/transport/errors.js");
-  const { notice } = getService(Notifications);
-  const { dismissErrors, raiseError } = getService(Errors);
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(() => window.happyDOM.cancelAsync());
-  const moments = [];
-  const step = (run) => {
-    const before = readAtom(gestureAtom).beat;
-    run();
-    const after = readAtom(gestureAtom);
-    if (after.beat !== before) moments.push(after.moment);
-  };
-  // The user's own command, and the same words again.
-  step(() => notice("No search to repeat"));
-  step(() => notice("No search to repeat"));
-  // News is its producer's moment to give, as it arrives, not the seat's when it shows.
-  step(() => notice("Updated to v2", { background: true }));
-  step(() => t.mock.timers.tick(4000));
-  step(() => t.mock.timers.tick(4000));
-  // An error the panel says shakes the icon; one standing at a box of its own
-  // doesn't.
-  step(() => raiseError("Wait for the current change to finish before undoing"));
-  step(() => raiseError("Not sent", { subject: document.createElement("textarea") }));
-  dismissErrors();
-  assert.deepEqual(moments, ["notice", "notice", "error"]);
-});
+effectTest(
+  "a notice of the user's own command, and an error about no field, each give the icon a moment",
+  () =>
+    Effect.gen(function* () {
+      const { getService } = yield* Effect.promise(
+        () => import("/runtime/base/document-context.js"),
+      );
+      const { Notifications, gestureAtom } = yield* Effect.promise(
+        () => import("/runtime/transport/notifications.js"),
+      );
+      const { readAtom } = yield* Effect.promise(
+        () => import("/runtime/base/state-atom.js"),
+      );
+      const { Errors } = yield* Effect.promise(
+        () => import("/runtime/transport/errors.js"),
+      );
+      yield* provideDocumentTestLayer(
+        Errors.layer.pipe(Layer.provideMerge(Notifications.layer(() => false))),
+      );
+      const { notice } = getService(Notifications);
+      const { dismissErrors, raiseError } = getService(Errors);
+      const moments = [];
+      const step = (run) =>
+        Effect.gen(function* () {
+          const before = readAtom(gestureAtom).beat;
+          yield* run;
+          const after = readAtom(gestureAtom);
+          if (after.beat !== before) moments.push(after.moment);
+        });
+      // The user's own command, and the same words again.
+      yield* step(Effect.sync(() => notice("No search to repeat")));
+      yield* step(Effect.sync(() => notice("No search to repeat")));
+      // News is its producer's moment to give, as it arrives, not the seat's when it shows.
+      yield* step(Effect.sync(() => notice("Updated to v2", { background: true })));
+      yield* step(TestClock.adjust(4000));
+      yield* step(TestClock.adjust(4000));
+      // An error the panel says shakes the icon; one standing at a box of its own
+      // doesn't.
+      yield* step(
+        Effect.sync(() =>
+          raiseError("Wait for the current change to finish before undoing"),
+        ),
+      );
+      yield* step(
+        Effect.sync(() =>
+          raiseError("Not sent", { subject: document.createElement("textarea") }),
+        ),
+      );
+      dismissErrors();
+      assert.deepEqual(moments, ["notice", "notice", "error"]);
+    }),
+);
 
 test("a message is heard by its agent's name and its first line of words", () => {
   const heard = (text) =>

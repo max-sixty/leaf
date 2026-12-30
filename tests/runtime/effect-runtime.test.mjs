@@ -2,8 +2,6 @@
    `AtomRegistry` wired into `mountChrome` (`UiAtom.share`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
-import * as Clock from "effect/Clock";
 import * as TestClock from "effect/testing/TestClock";
 import {
   Atom,
@@ -48,7 +46,7 @@ import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { mountTree } from "./mount-tree.mjs";
-import { effectTest, storyTest } from "./effect-test.mjs";
+import { effectTest, provideDocumentTestLayer, storyTest } from "./effect-test.mjs";
 import { handsBusy, userInputsLayer } from "/runtime/dom/user-inputs.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
@@ -509,6 +507,7 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
   const doc = document.implementation.createHTMLDocument("schedulers");
   class ProbeService extends Context.Service()("test/ProbeService") {}
   const events = [];
+  const serviceRan = Promise.withResolvers();
   let serviceMode = "";
   const probeLayer = Layer.effect(
     ProbeService,
@@ -519,7 +518,12 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
         run: () =>
           runFork(
             Effect.yieldNow.pipe(
-              Effect.andThen(Effect.sync(() => events.push("service"))),
+              Effect.andThen(
+                Effect.sync(() => {
+                  events.push("service");
+                  serviceRan.resolve();
+                }),
+              ),
             ),
           ),
       };
@@ -531,7 +535,7 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
   await Promise.resolve();
   assert.equal(serviceMode, "async");
   assert.deepEqual(events, []);
-  await setImmediate();
+  await serviceRan.promise;
   assert.deepEqual(events, ["service"]);
 
   let uiMode = "";
@@ -571,67 +575,68 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
   assert.deepEqual(events, ["service", "ui"]);
 });
 
-test("sinceSeenLayer ignores a window blur into a same-page frame before the next task", async (t) => {
-  completeReadingReturn(readingReturn());
-  let windowFocused = true;
-  const priorHasFocus = Object.getOwnPropertyDescriptor(document, "hasFocus");
-  document.hasFocus = () => windowFocused;
-  const handedOn = tabValue("lf-seen-handoff");
-  documentRuntime.registry.set(handedOn, undefined);
-  t.after(() => {
-    documentRuntime.registry.set(handedOn, undefined);
-    if (priorHasFocus) Object.defineProperty(document, "hasFocus", priorHasFocus);
-    else delete (/** @type {any} */ (document).hasFocus);
-  });
+effectTest(
+  "sinceSeenLayer ignores a window blur into a same-page frame before the next task",
+  (t) =>
+    Effect.gen(function* () {
+      completeReadingReturn(readingReturn());
+      let windowFocused = true;
+      const priorHasFocus = Object.getOwnPropertyDescriptor(document, "hasFocus");
+      document.hasFocus = () => windowFocused;
+      const handedOn = tabValue("lf-seen-handoff");
+      documentRuntime.registry.set(handedOn, undefined);
+      t.after(() => {
+        documentRuntime.registry.set(handedOn, undefined);
+        if (priorHasFocus) Object.defineProperty(document, "hasFocus", priorHasFocus);
+        else delete (/** @type {any} */ (document).hasFocus);
+      });
 
-  const seenMarks = [];
-  t.after(
-    provideDocumentLayer(
-      document,
-      sinceSeenLayer({
-        markSeen: (rev) => seenMarks.push(rev),
-        versionsShown: () => false,
-        sayLeftDraft: Effect.void,
-      }).pipe(
-        Layer.provide(
-          Layer.succeed(DocumentConfig, {
-            ...readDocumentConfig(document),
-            liveRoot: true,
-          }),
+      const seenMarks = [];
+      yield* provideDocumentTestLayer(
+        sinceSeenLayer({
+          markSeen: (rev) => seenMarks.push(rev),
+          versionsShown: () => false,
+          sayLeftDraft: Effect.void,
+        }).pipe(
+          Layer.provide(
+            Layer.succeed(DocumentConfig, {
+              ...readDocumentConfig(document),
+              liveRoot: true,
+            }),
+          ),
         ),
-      ),
-    ),
-  );
-  applicationState.identify(1);
-  applicationState.captureDocument({
-    ...applicationState.peek().document,
-    revision: 1,
-    registry: {},
-    authored: new Map(),
-    descriptors: new Map(),
-  });
-  applicationState.adopt(servedState({ taken: 1 }));
+      );
+      applicationState.identify(1);
+      applicationState.captureDocument({
+        ...applicationState.peek().document,
+        revision: 1,
+        registry: {},
+        authored: new Map(),
+        descriptors: new Map(),
+      });
+      applicationState.adopt(servedState({ taken: 1 }));
 
-  // Blurring into an in-page frame leaves focus on this window after the blur microtask;
-  // `runBlur` must yield a full task rather than calling `leave()` on a microtask.
-  windowFocused = false;
-  window.dispatchEvent(new window.Event("blur"));
-  queueMicrotask(() => {
-    windowFocused = true;
-  });
-  await Promise.resolve();
-  await Promise.resolve();
-  await setImmediate();
-  assert.deepEqual(seenMarks, []);
-  assert.equal(documentRuntime.registry.get(handedOn), undefined);
+      // Blurring into an in-page frame leaves focus on this window after the blur microtask;
+      // `runBlur` must yield a full task rather than calling `leave()` on a microtask.
+      windowFocused = false;
+      window.dispatchEvent(new window.Event("blur"));
+      queueMicrotask(() => {
+        windowFocused = true;
+      });
+      yield* Effect.promise(() => Promise.resolve());
+      yield* Effect.promise(() => Promise.resolve());
+      yield* Effect.yieldNow;
+      assert.deepEqual(seenMarks, []);
+      assert.equal(documentRuntime.registry.get(handedOn), undefined);
 
-  // A blur whose focus stays outside the page records `leave()` after the yield.
-  windowFocused = false;
-  window.dispatchEvent(new window.Event("blur"));
-  await setImmediate();
-  assert.deepEqual(seenMarks, [1]);
-  assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
-});
+      // A blur whose focus stays outside the page records `leave()` after the yield.
+      windowFocused = false;
+      window.dispatchEvent(new window.Event("blur"));
+      yield* Effect.yieldNow;
+      assert.deepEqual(seenMarks, [1]);
+      assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
+    }),
+);
 
 // The icon confirms that Questions emptied for its own time: a moment that says
 // nothing of Questions neither ends that nor starts it over, and something new for the
@@ -640,17 +645,7 @@ effectTest(
   "the check for an emptied Questions stands its own time through other moments",
   (t) =>
     Effect.gen(function* () {
-      const clock = yield* Clock.Clock;
-      const testScheduler = yield* Scheduler.Scheduler;
-      t.after(
-        provideDocumentLayer(
-          document,
-          Layer.merge(
-            Layer.succeed(Clock.Clock, clock),
-            Layer.succeed(Scheduler.Scheduler, testScheduler),
-          ),
-        ),
-      );
+      yield* provideDocumentTestLayer();
       const say = getService(Notifications);
       const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
       t.after(stop);

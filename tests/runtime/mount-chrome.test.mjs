@@ -6,7 +6,8 @@
    reported; and how the document's root mounts, draws and closes (document-root.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
+import * as TestClock from "effect/testing/TestClock";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 import {
   Atom,
   AtomRegistry,
@@ -845,135 +846,129 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   assert.throws(() => getService(ProbeRootService), /Service not found/);
 });
 
-test("readerLayer posts on open/focus/resize, skips webdriver, and aborts listeners on scope close", async (t) => {
-  const canonical = document.createElement("link");
-  canonical.rel = "canonical";
-  canonical.dataset.lfRuntime = "";
-  canonical.href = "https://leaf.test/pages/reader-scope/";
-  document.head.append(canonical);
-  t.after(() => canonical.remove());
+effectTest(
+  "readerLayer posts on open/focus/resize, skips webdriver, and aborts listeners on scope close",
+  (t) =>
+    Effect.gen(function* () {
+      const canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      canonical.dataset.lfRuntime = "";
+      canonical.href = "https://leaf.test/pages/reader-scope/";
+      document.head.append(canonical);
+      t.after(() => canonical.remove());
 
-  const { readerLayer } = await import("/runtime/panel/reader.js");
-  const { DocumentConfig, readDocumentConfig } =
-    await import("/runtime/state/context.js");
-  let width = 1024;
-  const height = 768;
-  let webdriver = false;
-  const priorCw = Object.getOwnPropertyDescriptor(
-    document.documentElement,
-    "clientWidth",
-  );
-  const priorCh = Object.getOwnPropertyDescriptor(
-    document.documentElement,
-    "clientHeight",
-  );
-  const priorWebdriver = Object.getOwnPropertyDescriptor(navigator, "webdriver");
-  Object.defineProperty(document.documentElement, "clientWidth", {
-    configurable: true,
-    get: () => width,
-  });
-  Object.defineProperty(document.documentElement, "clientHeight", {
-    configurable: true,
-    get: () => height,
-  });
-  Object.defineProperty(navigator, "webdriver", {
-    configurable: true,
-    get: () => webdriver,
-  });
+      const { readerLayer } = yield* Effect.promise(
+        () => import("/runtime/panel/reader.js"),
+      );
+      const { DocumentConfig, readDocumentConfig } = yield* Effect.promise(
+        () => import("/runtime/state/context.js"),
+      );
+      let width = 1024;
+      const height = 768;
+      let webdriver = false;
+      const priorCw = Object.getOwnPropertyDescriptor(
+        document.documentElement,
+        "clientWidth",
+      );
+      const priorCh = Object.getOwnPropertyDescriptor(
+        document.documentElement,
+        "clientHeight",
+      );
+      const priorWebdriver = Object.getOwnPropertyDescriptor(navigator, "webdriver");
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        get: () => width,
+      });
+      Object.defineProperty(document.documentElement, "clientHeight", {
+        configurable: true,
+        get: () => height,
+      });
+      Object.defineProperty(navigator, "webdriver", {
+        configurable: true,
+        get: () => webdriver,
+      });
 
-  const posted = [];
-  const priorFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    posted.push({ url: String(url), init });
-    return new Response(null, { status: 204 });
-  };
-  const restore = provideDocumentLayer(document, coreServicesLayer);
-  const viewScope = Scope.makeUnsafe();
-  const driverScope = Scope.makeUnsafe();
-  t.mock.timers.reset();
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(async () => {
-    t.mock.timers.reset();
-    if (priorCw)
-      Object.defineProperty(document.documentElement, "clientWidth", priorCw);
-    else delete (/** @type {any} */ (document.documentElement).clientWidth);
-    if (priorCh)
-      Object.defineProperty(document.documentElement, "clientHeight", priorCh);
-    else delete (/** @type {any} */ (document.documentElement).clientHeight);
-    if (priorWebdriver) Object.defineProperty(navigator, "webdriver", priorWebdriver);
-    else delete (/** @type {any} */ (navigator).webdriver);
-    globalThis.fetch = priorFetch;
-    await Effect.runPromise(Scope.close(viewScope, Exit.void)).catch(() => {});
-    await Effect.runPromise(Scope.close(driverScope, Exit.void)).catch(() => {});
-    restore();
-  });
+      const posted = [];
+      const priorFetch = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        posted.push({ url: String(url), init });
+        return new Response(null, { status: 204 });
+      };
+      const viewScope = yield* Scope.make();
+      const driverScope = yield* Scope.make();
+      t.after(() => {
+        if (priorCw)
+          Object.defineProperty(document.documentElement, "clientWidth", priorCw);
+        else delete (/** @type {any} */ (document.documentElement).clientWidth);
+        if (priorCh)
+          Object.defineProperty(document.documentElement, "clientHeight", priorCh);
+        else delete (/** @type {any} */ (document.documentElement).clientHeight);
+        if (priorWebdriver)
+          Object.defineProperty(navigator, "webdriver", priorWebdriver);
+        else delete (/** @type {any} */ (navigator).webdriver);
+        globalThis.fetch = priorFetch;
+      });
+      yield* provideDocumentTestLayer(coreServicesLayer);
 
-  const build = (scope) =>
-    Effect.runPromise(
-      Layer.buildWithScope(
-        readerLayer.pipe(
-          Layer.provide(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
-          Layer.provide(Layer.succeedContext(documentContextFor(document))),
-        ),
-        scope,
-      ),
-    );
-  const readerPosts = () => posted.filter((call) => call.url.endsWith("/api/reader"));
+      const build = (scope) =>
+        Layer.buildWithScope(
+          readerLayer.pipe(
+            Layer.provide(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
+            Layer.provide(Layer.succeedContext(documentContextFor(document))),
+          ),
+          scope,
+        );
+      const readerPosts = () =>
+        posted.filter((call) => call.url.endsWith("/api/reader"));
 
-  // A script-driven browser sends nothing.
-  webdriver = true;
-  await build(driverScope);
-  t.mock.timers.tick(500);
-  await setImmediate();
-  window.dispatchEvent(new window.Event("focus"));
-  t.mock.timers.tick(500);
-  await setImmediate();
-  assert.equal(readerPosts().length, 0);
-  await Effect.runPromise(Scope.close(driverScope, Exit.void));
+      // A script-driven browser sends nothing.
+      webdriver = true;
+      yield* build(driverScope);
+      yield* TestClock.adjust(500);
+      window.dispatchEvent(new window.Event("focus"));
+      yield* TestClock.adjust(500);
+      assert.equal(readerPosts().length, 0);
+      yield* Scope.close(driverScope, Exit.void);
 
-  // A human browser posts on mount, resize, and focus, skips zero-sized viewports,
-  // and stops when its scope closes.
-  webdriver = false;
-  await build(viewScope);
-  t.mock.timers.tick(300);
-  await setImmediate();
-  assert.equal(readerPosts().length, 1);
-  assert.deepEqual(JSON.parse(readerPosts()[0].init.body).viewport, {
-    width: 1024,
-    height: 768,
-  });
+      // A human browser posts on mount, resize, and focus, skips zero-sized viewports,
+      // and stops when its scope closes.
+      webdriver = false;
+      yield* build(viewScope);
+      yield* TestClock.adjust(300);
+      assert.equal(readerPosts().length, 1);
+      assert.deepEqual(JSON.parse(readerPosts()[0].init.body).viewport, {
+        width: 1024,
+        height: 768,
+      });
 
-  // Unallocated zero-width viewports (e.g. a sample inside a closed disclosure) send nothing.
-  width = 0;
-  window.dispatchEvent(new window.Event("resize"));
-  t.mock.timers.tick(300);
-  await setImmediate();
-  assert.equal(readerPosts().length, 1);
+      // Unallocated zero-width viewports (e.g. a sample inside a closed disclosure) send nothing.
+      width = 0;
+      window.dispatchEvent(new window.Event("resize"));
+      yield* TestClock.adjust(300);
+      assert.equal(readerPosts().length, 1);
 
-  width = 1440;
-  window.dispatchEvent(new window.Event("resize"));
-  t.mock.timers.tick(300);
-  await setImmediate();
-  assert.equal(readerPosts().length, 2);
-  assert.deepEqual(JSON.parse(readerPosts()[1].init.body).viewport, {
-    width: 1440,
-    height: 768,
-  });
+      width = 1440;
+      window.dispatchEvent(new window.Event("resize"));
+      yield* TestClock.adjust(300);
+      assert.equal(readerPosts().length, 2);
+      assert.deepEqual(JSON.parse(readerPosts()[1].init.body).viewport, {
+        width: 1440,
+        height: 768,
+      });
 
-  window.dispatchEvent(new window.Event("focus"));
-  t.mock.timers.tick(300);
-  await setImmediate();
-  assert.equal(readerPosts().length, 3);
+      window.dispatchEvent(new window.Event("focus"));
+      yield* TestClock.adjust(300);
+      assert.equal(readerPosts().length, 3);
 
-  await Effect.runPromise(Scope.close(viewScope, Exit.void));
-  document.dispatchEvent(new window.Event("visibilitychange"));
-  window.dispatchEvent(new window.Event("focus"));
-  width = 800;
-  window.dispatchEvent(new window.Event("resize"));
-  t.mock.timers.tick(20_000);
-  await setImmediate();
-  assert.equal(readerPosts().length, 3);
-});
+      yield* Scope.close(viewScope, Exit.void);
+      document.dispatchEvent(new window.Event("visibilitychange"));
+      window.dispatchEvent(new window.Event("focus"));
+      width = 800;
+      window.dispatchEvent(new window.Event("resize"));
+      yield* TestClock.adjust(20_000);
+      assert.equal(readerPosts().length, 3);
+    }),
+);
 
 test("deferred document-entry work rejects after root close without creating an orphan entry or crossing into a later root", async (t) => {
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");

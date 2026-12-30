@@ -790,6 +790,7 @@ test(
         const main = document.querySelector("main")!;
         const mainRect = main.getBoundingClientRect();
         const mainStyle = getComputedStyle(main);
+        const proseLeft = mainRect.left + parseFloat(mainStyle.paddingLeft);
         const proseRight = mainRect.right - parseFloat(mainStyle.paddingRight);
         const rail = parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue("--lf-rail"),
@@ -800,6 +801,7 @@ test(
             .querySelector(".lf-dial-control")!
             .getBoundingClientRect()
             .toJSON(),
+          proseLeft,
           proseRight,
           rail,
         };
@@ -819,6 +821,21 @@ test(
     expect(narrow.bar.right).toBeLessThanOrEqual(narrow.proseRight + 1);
 
     await resized(page, 1440, 900);
+    // A long code line runs into the margin, so the bar leaves it.
+    await page.evaluate(() => {
+      const code = document.createElement("pre");
+      code.textContent = "word ".repeat(60);
+      document.querySelector("#impact")!.append(code);
+    });
+    await rendered(page);
+    expect((await boxOf(page.locator("#impact pre"))).width).toBeGreaterThan(
+      docked.bar.left - docked.proseLeft,
+    );
+    expect((await readGeometry()).position).toBe("sticky");
+    await page.locator("#impact pre").evaluate((code) => code.remove());
+    await rendered(page);
+    expect((await readGeometry()).position).toBe("fixed");
+
     await page.evaluate(() => {
       document.body.setAttribute("data-rail", "none");
     });

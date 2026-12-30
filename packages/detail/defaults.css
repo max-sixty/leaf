@@ -41,14 +41,15 @@ html[data-lf-interactive] lf-dial[inert]::before {
 }
 /* Where the page leaves the margin empty, the bar stands in it instead and covers
    nothing. 88rem is where it clears the comment rail beside a column of the default
-   `--lf-col`. A block with a `space` takes the margin for itself, and so does a page with
+   `--lf-col`. A block that may run past the column takes the margin for itself: one with
+   a `space`, or a flow's own code block or table (layouts.css). So does a page with
    `data-rail="none"`. An export shows every tab at once, so docked bars would stack. */
 @media screen and (pointer: fine) {
   @container (width >= 88rem) {
     @container style(--lf-allocates-space: 1) {
       html[data-lf-interactive]
         body:not([data-rail="none"])
-        lf-dial:not(:has([data-lf-space])) {
+        lf-dial:not(:has([data-lf-space], [data-lf-flow] > :is(pre, table))) {
         --lf-dial-bar-h: 0px;
         &[inert]::before {
           display: none;

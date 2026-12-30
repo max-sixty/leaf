@@ -20,37 +20,35 @@ const remember = (ev: PointerEvent) => {
   if (ev.type === "pointermove" && ev.clientX === x && ev.clientY === y) return;
   last = { x: ev.clientX, y: ev.clientY, source: ev.pointerId, rests: true };
 };
-if (typeof document !== "undefined") {
-  document.addEventListener("pointermove", remember, { capture: true });
-  // A finger can arrive already down, with no preceding pointermove. The press is its
-  // position too, and for a tap it is the only statement of it.
-  document.addEventListener("pointerdown", remember, { capture: true });
-  // A mouse that left the window stands over nothing in it, as `:hover` says once it
-  // goes: the browser sends `pointerout` with nothing to relate it to. A finger's out,
-  // after every lift, keeps its tap's position. A pointer the browser takes over, as it
-  // does to scroll with a finger or a pen, ends in `pointercancel` rather than a press,
-  // and what stood under the point it set off from has moved away, so where that
-  // pointer gave the position, the user stands over nothing here, as with a mouse that
-  // left. Another pointer's cancel, such as a finger's while a mouse moves, leaves the
-  // position its own pointer gave.
-  document.addEventListener(
-    "pointerout",
-    (ev) => {
-      if (ev.relatedTarget) return;
-      const { source, rests, ...at } = last;
-      const gone = ev.pointerType === "mouse" ? nowhere : at;
-      last = { ...gone, source, rests: rests && ev.pointerId !== source };
-    },
-    { capture: true },
-  );
-  document.addEventListener(
-    "pointercancel",
-    (ev) => {
-      if (ev.pointerId === last.source) last = { ...last, ...nowhere };
-    },
-    { capture: true },
-  );
-}
+document.addEventListener("pointermove", remember, { capture: true });
+// A finger can arrive already down, with no preceding pointermove. The press is its
+// position too, and for a tap it is the only statement of it.
+document.addEventListener("pointerdown", remember, { capture: true });
+// A mouse that left the window stands over nothing in it, as `:hover` says once it
+// goes: the browser sends `pointerout` with nothing to relate it to. A finger's out,
+// after every lift, keeps its tap's position. A pointer the browser takes over, as it
+// does to scroll with a finger or a pen, ends in `pointercancel` rather than a press,
+// and what stood under the point it set off from has moved away, so where that
+// pointer gave the position, the user stands over nothing here, as with a mouse that
+// left. Another pointer's cancel, such as a finger's while a mouse moves, leaves the
+// position its own pointer gave.
+document.addEventListener(
+  "pointerout",
+  (ev) => {
+    if (ev.relatedTarget) return;
+    const { source, rests, ...at } = last;
+    const gone = ev.pointerType === "mouse" ? nowhere : at;
+    last = { ...gone, source, rests: rests && ev.pointerId !== source };
+  },
+  { capture: true },
+);
+document.addEventListener(
+  "pointercancel",
+  (ev) => {
+    if (ev.pointerId === last.source) last = { ...last, ...nowhere };
+  },
+  { capture: true },
+);
 
 // Where the pointer stands, or -1 on each axis where it stands over nothing here.
 export const pointerAt = () => ({ x: last.x, y: last.y });
@@ -60,15 +58,7 @@ export const pointerRestsAt = () => (last.rests ? pointerAt() : nowhere);
 
 // Whether the user's primary pointer is a finger, as the theme's `(pointer: coarse)`
 // rules ask it: the query itself, so a surface that follows a change can listen on it.
-export const coarsePointer: EventTarget & { readonly matches: boolean } =
-  typeof matchMedia === "function"
-    ? matchMedia("(pointer: coarse)")
-    : {
-        matches: false,
-        addEventListener() {},
-        removeEventListener() {},
-        dispatchEvent: () => false,
-      };
+export const coarsePointer = matchMedia("(pointer: coarse)");
 
 // Whether a press event was made by the keyboard rather than by the pointer, asked of
 // the event itself. A `click` with no click count is Enter or Space on the control, or

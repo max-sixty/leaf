@@ -11,18 +11,17 @@
 import { applicationState } from "./semantic-state.js";
 
 
-const doc = typeof document !== "undefined" ? document : null;
-const servedRevisionText = doc?.querySelector                 (
+const servedRevisionText = document.querySelector                 (
   'meta[name="lf-revision"][data-lf-runtime]',
 )?.content;
 export const servedRevision = servedRevisionText
   ? parseInt(servedRevisionText, 10)
   : null;
-const servedStampMarker = doc?.querySelector                 (
+const servedStampMarker = document.querySelector                 (
   'meta[name="lf-version"][data-lf-runtime]',
 );
 
-export const servedReloadDigest = doc?.querySelector                 (
+export const servedReloadDigest = document.querySelector                 (
   'meta[name="lf-reload-digest"][data-lf-runtime]',
 )?.content;
 

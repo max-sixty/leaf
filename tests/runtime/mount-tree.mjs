@@ -9,7 +9,6 @@ import {
   Effect,
   Exit,
   Html,
-  Layer,
   Schema,
   Scope,
   UiAtom,
@@ -18,8 +17,7 @@ import { seatLayer } from "/runtime/host/widget-seat.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes } from "/runtime/readings/authored-tree.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
-import { afterDraw, withKeyboard } from "./chrome-root.mjs";
-import { documentContextFor } from "/runtime/base/document-context.js";
+import { afterDraw, contextWithLayer, withKeyboard } from "./chrome-root.mjs";
 import { TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { settled } from "./timing.mjs";
 
@@ -38,11 +36,9 @@ export const drawSettled = async () => {
  *  optional Effect `layer` merged over `documentContextFor(doc)` for the tree's scope.
  *  @param {Element} container
  *  @param {readonly any[]} nodes
- *  @param {boolean | { keys?: boolean, layer?: any }} [options]
+ *  @param {{ keys?: boolean, layer?: any }} [options]
  */
-export function mountTree(container, nodes, options = false) {
-  const { keys = false, layer } =
-    typeof options === "boolean" ? { keys: options, layer: undefined } : options;
+export function mountTree(container, nodes, { keys = false, layer } = {}) {
   const sourceAtom = Atom.make(nodes);
   const TreeSource = UiAtom.share(sourceAtom, { name: "TreeSource" });
   const AuthoredTree = Html.component({
@@ -56,40 +52,26 @@ export function mountTree(container, nodes, options = false) {
     view: (h) => contents(h, drawNodes(h, h.reads.nodes)),
   });
   const scope = Scope.makeUnsafe();
-  const base = documentContextFor(container.ownerDocument);
-  let registry;
   container.replaceChildren();
-  try {
-    const context = layer
-      ? Effect.runSync(
-          Layer.buildWithScope(
-            layer.pipe(Layer.provideMerge(Layer.succeedContext(base))),
-            scope,
-          ),
-        )
-      : base;
-    registry = Context.get(context, AtomRegistry.AtomRegistry);
-    Effect.runSync(
-      // The tree hosts the keys the document's root hosts, so a widget reports its keys as
-      // it would on a page.
-      mountRoot(
-        Component.provide(
-          keys
-            ? withKeyboard(Component.provide(AuthoredTree, seatLayer))
-            : Component.provide(AuthoredTree, seatLayer),
-          [TooltipDismissal],
-        ),
-        {},
-        container,
-        {
-          key: `tree-${++trees}`,
-        },
-      ).pipe(Effect.provideContext(context), Scope.provide(scope)),
-    );
-  } catch (error) {
-    void Effect.runFork(Scope.close(scope, Exit.void));
-    throw error;
-  }
+  const context = contextWithLayer(container.ownerDocument, layer, scope);
+  const registry = Context.get(context, AtomRegistry.AtomRegistry);
+  Effect.runSync(
+    // The tree hosts the keys the document's root hosts, so a widget reports its keys as
+    // it would on a page.
+    mountRoot(
+      Component.provide(
+        keys
+          ? withKeyboard(Component.provide(AuthoredTree, seatLayer))
+          : Component.provide(AuthoredTree, seatLayer),
+        [TooltipDismissal],
+      ),
+      {},
+      container,
+      {
+        key: `tree-${++trees}`,
+      },
+    ).pipe(Effect.provideContext(context), Scope.provide(scope)),
+  );
   return {
     /** @param {readonly any[]} next */
     revise: (next) => {

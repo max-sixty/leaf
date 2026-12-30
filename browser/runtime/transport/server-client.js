@@ -70,13 +70,11 @@ import {
   Atom,
   AtomRegistry,
 
-  Clock,
   Context,
   Effect,
   Latch,
   Layer,
   Queue,
-  Scheduler,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
@@ -313,7 +311,7 @@ const parsedJson =    (
     });
   });
 
-const encoder = new TextEncoder();
+const encoder = new window.TextEncoder();
 // Below the 64 KiB limit, so a message too long for it goes out as an ordinary
 // request; a gesture's body is far smaller.
 const KEEPALIVE_BYTES = 60_000;
@@ -509,12 +507,10 @@ export class ServerClient extends Context.Service                               
         )                                 ;
         return arrival?.type === "reload" ? Math.max(0, 10_000 - performance.now()) : 0;
       }
-      const effectClock = yield* Clock.Clock;
-      const effectScheduler = yield* Scheduler.Scheduler;
+      const layerContext = yield* Effect.context       ();
       const rested = Atom.make(
         Effect.suspend(() => Effect.sleep(sinceReload())).pipe(
-          Effect.provideService(Clock.Clock, effectClock),
-          Effect.provideService(Scheduler.Scheduler, effectScheduler),
+          Effect.provideContext(layerContext),
         ),
       );
 

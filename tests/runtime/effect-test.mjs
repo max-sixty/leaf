@@ -18,17 +18,24 @@ export function effectTest(name, body, { layer, ...options } = {}) {
   );
 }
 
-/** Run a scoped synchronous `Story.make(component, props)` block and return its result. */
-export const storyTest = (component, props, body) =>
+const syncRunner = (make, name) => (component, props, body) =>
   Effect.gen(function* () {
-    return body(yield* Story.make(component, props));
+    const result = body(yield* make(component, props));
+    if (
+      Effect.isEffect(result) ||
+      (result != null && typeof result.then === "function")
+    )
+      throw new TypeError(
+        `${name} body must be synchronous (use effectTest or playTest for Effects/Promises)`,
+      );
+    return result;
   }).pipe(Effect.scoped, Effect.runSync);
 
-/** Run a scoped synchronous `HtmlScene.make(component, props)` block and return its result. */
-export const sceneTest = (component, props, body) =>
-  Effect.gen(function* () {
-    return body(yield* HtmlScene.make(component, props));
-  }).pipe(Effect.scoped, Effect.runSync);
+/** Run a scoped synchronous `Story.make(component, props)` block. */
+export const storyTest = syncRunner(Story.make, "storyTest");
+
+/** Run a scoped synchronous `HtmlScene.make(component, props)` block. */
+export const sceneTest = syncRunner(HtmlScene.make, "sceneTest");
 
 /** Run a scoped `HtmlPlay.make(component, props)` Effect over `TestHost` + `TestClock` +
  *  `AtomRegistry` (plus optional `layer` built on top of the host scheduler). */

@@ -447,7 +447,7 @@ function reportUnheardIn(root                       ) {
   };
   for (const type of BUBBLED) root.addEventListener(type, report, { capture: true });
 }
-if (typeof document !== "undefined") reportUnheardIn(document);
+reportUnheardIn(document);
 
 // Every scroll in the page, a stage's included: `scroll` and `scrollend` are not
 // composed, so a scroller inside a shadow stage reaches no listener outside it. Each
@@ -622,7 +622,7 @@ export function hearScrollsIn(root                       ) {
   root.addEventListener("scroll", heard, SCROLL);
   root.addEventListener("scrollend", heard, SCROLL);
 }
-if (typeof document !== "undefined") hearScrollsIn(document);
+hearScrollsIn(document);
 // Hear the scrollers of every shadow tree `node` is drawn in: the trees holding it, and
 // those whose slots it is drawn through, which scroll it though its own root is the
 // document. A hint map hears the trees of every member it could show, those out of view

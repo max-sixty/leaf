@@ -79,19 +79,14 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
         Effect.provideService(Scheduler.Scheduler, scheduler),
       ),
     );
-    const failures = Logger.make(({ logLevel, message, cause, fiber }) => {
+    const failures = Logger.make(({ logLevel, message, cause }) => {
       if (logLevel !== "Error" && logLevel !== "Fatal") return;
       if (cause.reasons.length && Cause.hasInterruptsOnly(cause)) return;
       const label = (Array.isArray(message) ? message : [message])
         .map(String)
         .join(" ");
       const reason = cause.reasons.length ? Cause.squash(cause) : label;
-      const fiberScheduler = fiber.getRef(Scheduler.Scheduler);
-      const dispatcher =
-        fiberScheduler.executionMode === "sync"
-          ? asyncDispatcher
-          : fiber.currentDispatcher;
-      dispatcher.scheduleTask(() => {
+      asyncDispatcher.scheduleTask(() => {
         if (!reportedFailure(reason))
           Queue.offerUnsafe(faults, {
             label: label || "runtime fiber failed",
@@ -146,23 +141,5 @@ export const unhandledKeyedRunner =
 /** UI rendering and Component Command scheduler kept strictly on Effect UI roots. */
 export const syncScheduler: Scheduler.Scheduler = new Scheduler.MixedScheduler("sync");
 
-const headlessDocument = {} as Document;
-const currentDocumentRuntime = () =>
-  documentRuntimeFor(typeof document !== "undefined" ? document : headlessDocument);
-
-/** The current page document's shared Effect runtime, resolved lazily so DOM-less
- *  modules and tests can import the runtime graph without `document`. */
-export const documentRuntime: DocumentRuntime = {
-  get registry() {
-    return currentDocumentRuntime().registry;
-  },
-  get reactivity() {
-    return currentDocumentRuntime().reactivity;
-  },
-  get context() {
-    return currentDocumentRuntime().context;
-  },
-  get layer() {
-    return currentDocumentRuntime().layer;
-  },
-};
+/** The current page document's shared Effect runtime. */
+export const documentRuntime = documentRuntimeFor(document);

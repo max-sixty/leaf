@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
+import * as Clock from "effect/Clock";
 import * as TestClock from "effect/testing/TestClock";
 import {
   Atom,
   AtomRegistry,
-  Clock,
   Command,
   Component,
   Context,
@@ -48,7 +48,7 @@ import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { mountTree } from "./mount-tree.mjs";
-import { effectTest } from "./effect-test.mjs";
+import { effectTest, storyTest } from "./effect-test.mjs";
 import { handsBusy, userInputsLayer } from "/runtime/dom/user-inputs.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
@@ -675,25 +675,49 @@ effectTest(
     }),
 );
 
-effectTest("handsBusy clears on Effect TestClock after 2.5 seconds of quiet", () =>
-  Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const stop = registry.mount(Atom.make(handsBusy));
-    yield* Effect.addFinalizer(() => Effect.sync(stop));
-    assert.equal(registry.get(Atom.make(handsBusy)), false);
-    window.dispatchEvent(new window.Event("pointermove"));
-    // Untrusted synthetic events do not count; a trusted or leaf-text input does.
-    const field = document.createElement("leaf-text");
-    document.body.append(field);
-    yield* Effect.addFinalizer(() => Effect.sync(() => field.remove()));
-    field.dispatchEvent(new window.Event("input", { bubbles: true, composed: true }));
-    assert.equal(registry.get(Atom.make(handsBusy)), true);
-    yield* TestClock.adjust(2499);
-    assert.equal(registry.get(Atom.make(handsBusy)), true);
-    yield* TestClock.adjust(1);
-    assert.equal(registry.get(Atom.make(handsBusy)), false);
-  }).pipe(Effect.provide(userInputsLayer.pipe(Layer.provideMerge(AtomRegistry.layer)))),
+effectTest(
+  "handsBusy clears on Effect TestClock after 2.5 seconds of quiet and on teardown",
+  () =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const busy = Atom.make(handsBusy);
+      const stop = registry.mount(busy);
+      yield* Effect.addFinalizer(() => Effect.sync(stop));
+      const field = document.createElement("leaf-text");
+      document.body.append(field);
+      yield* Effect.addFinalizer(() => Effect.sync(() => field.remove()));
+      const scope = yield* Scope.make();
+      yield* Layer.buildWithScope(userInputsLayer, scope);
+      assert.equal(registry.get(busy), false);
+      field.dispatchEvent(new window.Event("input", { bubbles: true, composed: true }));
+      assert.equal(registry.get(busy), true);
+      yield* TestClock.adjust(2499);
+      assert.equal(registry.get(busy), true);
+      yield* TestClock.adjust(1);
+      assert.equal(registry.get(busy), false);
+
+      // Closing within 2.5 s of an input clears `handsBusy` so a remount starts quiet.
+      field.dispatchEvent(new window.Event("input", { bubbles: true, composed: true }));
+      assert.equal(registry.get(busy), true);
+      yield* Scope.close(scope, Exit.void);
+      assert.equal(registry.get(busy), false);
+    }).pipe(Effect.provide(AtomRegistry.layer)),
 );
+
+test("storyTest refuses an unrun Effect or Promise body", () => {
+  const Empty = Html.component({
+    name: "Empty",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => h.span,
+  });
+  assert.throws(() => storyTest(Empty, {}, () => Effect.void), /must be synchronous/);
+  assert.throws(() => storyTest(Empty, {}, async () => {}), /must be synchronous/);
+});
 
 test("mountChrome and mountTree accept an optional layer merged over the document context", async (t) => {
   class LabelService extends Context.Service()("test/LabelService") {}

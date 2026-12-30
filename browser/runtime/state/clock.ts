@@ -1,17 +1,8 @@
 // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
-import {
-  Atom,
-  AtomRegistry,
-  Clock as EffectClock,
-  Context,
-  Effect,
-  Layer,
-  Schema,
-  UiAtom,
-} from "/vendor/effect-ui.js";
-import { type AtomRead, stateOf } from "../base/state-atom.js";
+import { Atom, Context, Effect, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import type { ServedState } from "../../types/contract.js";
 
 // The calibrated server time in epoch milliseconds, as every atom reading of the clock
@@ -19,7 +10,7 @@ import type { ServedState } from "../../types/contract.js";
 // whole second, since a reading made before the server's time arrived answers against
 // the wrong clock. Off
 // Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
-const clockAtom = Atom.make(Date.now()).pipe(Atom.keepAlive);
+const clock = createStateAtom(Date.now());
 
 export type ServerClockService = Readonly<{
   saidNow: () => string;
@@ -31,15 +22,13 @@ export type ServerClockService = Readonly<{
   activityTransitionDue: (state: ServedState | null) => boolean;
 }>;
 
-function createServerClock(
-  effectClock: EffectClock.Clock,
-  registry: AtomRegistry.AtomRegistry,
-): ServerClockService {
+function createServerClock(effectClock: {
+  readonly currentTimeMillisUnsafe: () => number;
+}): ServerClockService {
   let skew = 0;
   let hasSkew = false;
   // The skew the clock was last set against.
   let notifiedSkew = 0;
-  const clock = stateOf(clockAtom, { registry });
   const nowMillis = () => effectClock.currentTimeMillisUnsafe();
   const wallNow = () => nowMillis() + skew;
   clock.set(wallNow());
@@ -85,18 +74,14 @@ export class ServerClock extends Context.Service<ServerClock, ServerClockService
 ) {
   static readonly layer = Layer.effect(
     ServerClock,
-    Effect.gen(function* () {
-      const effectClock = yield* EffectClock.Clock;
-      const registry = yield* AtomRegistry.AtomRegistry;
-      return createServerClock(effectClock, registry);
-    }),
+    Effect.clockWith((effectClock) => Effect.succeed(createServerClock(effectClock))),
   );
 }
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
  *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or
  *  `Atom.make` rather than subscribing a component directly to raw milliseconds. */
-export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clockAtom, {
+export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clock.atom, {
   name: "Clock",
 });
 // How long ago a server timestamp was, rounded to its nearest unit. `ago` formats for a
@@ -125,7 +110,7 @@ export const agoAt = (ts: string | null | undefined, now: number) =>
 const ageAtoms = Atom.family((key: `${"ago" | "short"} ${string}`) => {
   const compact = key.startsWith("short");
   const ts = key.slice(key.indexOf(" ") + 1);
-  return Atom.make((get) => formatAge(ts, get(clockAtom), compact));
+  return Atom.make((get) => formatAge(ts, get(clock.atom), compact));
 });
 /** The words of each moment's age as `ago` reads them, for a view that draws one, keyed
  *  `ago <moment>` (age.js). */
@@ -187,7 +172,7 @@ const dayWords = (at: Date, today: number) => {
 };
 type Said = { day: string; time: string };
 // The reader's day, which a tick moves once a day.
-const todayAtom = Atom.make((get) => dayOf(new Date(get(clockAtom))));
+const todayAtom = Atom.make((get) => dayOf(new Date(get(clock.atom))));
 // Whether a timestamp names a moment, which is what a message says when it was said by.
 export const namesMoment = (ts: string | null | undefined): ts is string =>
   Boolean(ts) && !Number.isNaN(new Date(ts ?? "").getTime());
@@ -201,7 +186,7 @@ export const namesMoment = (ts: string | null | undefined): ts is string =>
 export const Said = UiAtom.family(
   Atom.family((ts: string) => {
     const at = new Date(ts);
-    const recent = Atom.make((get) => recentWords(at, get(clockAtom)));
+    const recent = Atom.make((get) => recentWords(at, get(clock.atom)));
     return Atom.make((get): Said => {
       const time = get(recent);
       return time

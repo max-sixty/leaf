@@ -1,15 +1,7 @@
 /* Compiled from icon-gestures.ts by build/typescript.mjs; edit that file. */ /* The icon's gestures: a brief keyframe motion on its mark as
    `transport/notifications.js` says a moment, and the check it wears once Questions
    empties. */
-import {
-  AsyncResult,
-  Atom,
-  Clock,
-  Context,
-  Effect,
-  Option,
-  Scheduler,
-} from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, Effect, Option } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { drawnPanelIcon } from "./panel-nodes.js";
 import { playMotion } from "../dom/motion.js";
@@ -127,17 +119,9 @@ const questionTurnAtom = Atom.make((get)                     => {
 const CLEARED_MS = 1200;
 const clearingAtom = Atom.make((get) => {
   if (get(questionTurnAtom)?.moment !== "questions-empty") return Effect.succeed(false);
-  const context =
-    typeof document !== "undefined"
-      ? documentContextFor(document)
-      : documentRuntime.context;
   return Effect.sleep(CLEARED_MS).pipe(
     Effect.as(false),
-    Effect.provideService(Clock.Clock, Context.get(context, Clock.Clock)),
-    Effect.provideService(
-      Scheduler.Scheduler,
-      Context.get(context, Scheduler.Scheduler),
-    ),
+    Effect.provideContext(documentContextFor(document)),
   );
 });
 /** Whether Questions emptied within `CLEARED_MS`, and nothing new has come to it since. */

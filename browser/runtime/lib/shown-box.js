@@ -18,16 +18,13 @@ import { paper } from "./paper.js";
 // node of a pass over the page left every later write as slow as the page was large,
 // half a millisecond each at 1,024 sections of the bench's asks page. The range lets go
 // of the node once read, so it holds nothing a page has removed.
-const ranges = new WeakMap                 ();
+const contents = document.createRange();
 function readContents   (node      , read                     )    {
-  const doc = node.ownerDocument ?? document;
-  let contents = ranges.get(doc);
-  if (!contents) ranges.set(doc, (contents = doc.createRange()));
   contents.selectNodeContents(node);
   try {
     return read(contents);
   } finally {
-    contents.setStart(doc, 0);
+    contents.setStart(document, 0);
     contents.collapse(true);
   }
 }
@@ -161,47 +158,38 @@ export function elementBox(el         ) {
 // the screen may lay the box out at the size paper did.
 const measurements                               = new WeakMap();
 const onPaper               = new Set();
+paper.addEventListener("change", () => {
+  if (paper.matches) return;
+  for (const el of onPaper) unmeasured.observe(el);
+  onPaper.clear();
+});
 const drawn = (el         ) => {
   if (paper.matches || skipped(el)) return false;
   const box = elementBox(el);
   return Boolean(box.width || box.height);
 };
-const observers = new WeakMap                        ();
-function unmeasuredObserver()                 {
-  let observer = observers.get(window);
-  if (!observer) {
-    observer = sizeObserver((entries) => {
-      const taking = [];
-      for (const { target } of entries) {
-        if (paper.matches) {
-          observer .unobserve(target);
-          onPaper.add(target);
-          continue;
-        }
-        if (!drawn(target)) continue;
-        observer .unobserve(target);
-        const take = measurements.get(target);
-        if (take) taking.push(take);
-        measurements.delete(target);
-      }
-      // Every one released before any of them is taken: a measurement writes room its own
-      // widget spends, which resizes it, and a widget still observed when that happens is a
-      // second delivery inside the round that wrote it.
-      for (const take of taking) take();
-    });
-    paper.addEventListener("change", () => {
-      if (paper.matches) return;
-      for (const el of onPaper) observer .observe(el);
-      onPaper.clear();
-    });
-    observers.set(window, observer);
+const unmeasured = sizeObserver((entries) => {
+  const taking = [];
+  for (const { target } of entries) {
+    if (paper.matches) {
+      unmeasured.unobserve(target);
+      onPaper.add(target);
+      continue;
+    }
+    if (!drawn(target)) continue;
+    unmeasured.unobserve(target);
+    const take = measurements.get(target);
+    if (take) taking.push(take);
+    measurements.delete(target);
   }
-  return observer;
-}
+  // Every one released before any of them is taken: a measurement writes room its own
+  // widget spends, which resizes it, and a widget still observed when that happens is a
+  // second delivery inside the round that wrote it.
+  for (const take of taking) take();
+});
 /** Run `take` once `el` shows a box on screen: at once where it does, and otherwise the
  * first time it does. A later call for the same element replaces a `take` still waiting. */
 export function measure(el         , take            ) {
-  const unmeasured = unmeasuredObserver();
   // The box it shows as, not this element's own rect: a `display: contents` wrapper
   // draws no box of its own and never will, and its contents are what the measurement
   // is about. Asked the narrow way it would wait forever, holding the take and the

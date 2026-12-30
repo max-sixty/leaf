@@ -307,8 +307,7 @@ export function watchLayerChanges(listener: () => void) {
 // host without Leaf cannot supply opening order: require containment in every open
 // modal there, so an unobserved layer never becomes evidence that a child was shown.
 const NATIVE_LAYERS = Symbol.for("leaf.nativeLayers");
-if (typeof document !== "undefined")
-  Object.defineProperty(document, NATIVE_LAYERS, { value: nativeLayers });
+Object.defineProperty(document, NATIVE_LAYERS, { value: nativeLayers });
 /** Whether the topmost modal holds `node`, where one stands, so the user can reach it. */
 export function nativeModalAdmits(node: Element) {
   const owner: Document & { [NATIVE_LAYERS]?: () => NativeLayer[] } =

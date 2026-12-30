@@ -3,16 +3,12 @@
    the browser test's (tests/e2e/browser/controls/previews.spec.ts). */
 import assert from "node:assert/strict";
 import * as TestClock from "effect/testing/TestClock";
-import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect } from "/vendor/effect-ui.js";
 import "./boot.mjs";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { agoAt, ServerClock } from "/runtime/state/clock.js";
 import { effectTest } from "./effect-test.mjs";
 
 const NOW = Date.parse("2026-11-24T18:05:00Z");
-const serverClockLayer = ServerClock.layer.pipe(
-  Layer.provide(Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry)),
-);
 const tick = (serverClock) =>
   serverClock.tickClock((message) => {
     throw new Error(String(message));
@@ -68,7 +64,7 @@ effectTest(
         assert.equal(shows(), "");
       }
     }),
-  { layer: serverClockLayer },
+  { layer: ServerClock.layer },
 );
 
 effectTest(
@@ -90,5 +86,5 @@ effectTest(
       holder.append(age);
       assert.equal(shows(), "5m ago");
     }),
-  { layer: serverClockLayer },
+  { layer: ServerClock.layer },
 );

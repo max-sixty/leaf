@@ -38,11 +38,11 @@ const paintRootHeaders = () => {
   else removeRuntimeRootStyle(root, "--lf-root-headers");
 };
 const syncRootHeaders = () => afterScript(paintRootHeaders);
+const sizes = sizeObserver(syncRootHeaders);
 
 // Reserve each marked header's height in document landings while it stands marked.
 // Independent headers add their heights.
 export function watchRootHeaders() {
-  const sizes = sizeObserver(syncRootHeaders);
   watchArrivals(`[${ROOT_HEADER}]`, [ROOT_HEADER], {
     arrive(header) {
       // Offered again as what stands beside it changes, which changes nothing here.

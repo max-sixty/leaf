@@ -109,7 +109,7 @@ export function watchFrame(frame         , callback               ) {
 // A cross-origin ancestor's frame element reads null and ends the walk; checking
 // `location.ancestorOrigins` first avoids WebKit's cross-origin console error.
 const owners                                  = [];
-if (!inSample && typeof window !== "undefined")
+if (!inSample)
   for (
     let containingView         = window, depth = 0;
     location.ancestorOrigins?.[depth] === globalThis.origin &&

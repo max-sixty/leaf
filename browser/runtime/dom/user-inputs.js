@@ -98,6 +98,9 @@ export const userInputsLayer = Layer.effectDiscard(
     const runRest = yield* FiberHandle.makeRuntime                    ().pipe(
       Effect.map(unhandledRunner),
     );
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => registry.set(handsRestedAtom, registry.get(handsMovedAtom))),
+    );
     const count = (away         ) =>
       registry.update(userInputsAtom, (inputs) => ({
         count: inputs.count + 1,

@@ -2562,13 +2562,26 @@ test("a space parts New from a thread's title, and a folded group's title from i
     title: "The band",
   });
   await served.appendEvent({ kind: "resolve", author: "user", thread: closed });
+  const agent = { author: "agent", agent: "Claude" } as const;
+  await served.appendEvent({
+    ...agent,
+    kind: "task",
+    id: "hall",
+    subject: { kind: "page" },
+    title: "Call the hall",
+  });
+  await served.appendEvent({
+    ...agent,
+    kind: "task_status",
+    item: "hall",
+    state: "done",
+  });
   await openPage(page, served.url);
   await openThreads(page);
   const threads = page.locator(panelView("threads"));
   await expect(threads.locator(".lf-fp-thread")).toHaveText("New Booking");
   await expect(threads.locator(".lf-fp-settled")).toHaveText("Resolved 1");
 
-  await page.locator("#storage-stop").click();
   const lists = await openQuestions(page);
   await panelTabButton(page, "Tasks").click();
   await expect(lists.locator(".lf-fp-settled")).toHaveText("Done 1");

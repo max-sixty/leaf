@@ -109,9 +109,10 @@ async function expectWalkCyclesCards(page: Page, view: Locator, count: number) {
 }
 
 /** The agent does the work the user's last answer gave it. */
-async function finishAnswer(served: ServedPage) {
+async function finishAnswer(page: Page, served: ServedPage) {
   const answer = (await served.readEvents()).findLast(({ kind }) => kind === "action")!;
   await served.run(["task", "status", served.pageDir, answer.id, "done"]);
+  await told(page);
 }
 
 const SHIP_CHOICE_TEXT =
@@ -227,7 +228,7 @@ test("Questions lists what waits on the user, and Tasks each answer once, open u
     "Answered: Signed tokens",
   );
   await expect(picked).not.toHaveAttribute("data-lf-state", "done");
-  await finishAnswer(served);
+  await finishAnswer(page, served);
   await expect(picked).toHaveAttribute("data-lf-state", "done");
   await expect(page.locator(".lf-fp-settled")).toHaveCount(0);
   await openQuestions(page);
@@ -361,7 +362,7 @@ test("a completed question persists, and its line says its current answer", asyn
   await page.reload({ waitUntil: "load" });
   await waitUntilReady(page);
   await expectQuestionsAnswered(page, "1/1");
-  await finishAnswer(served);
+  await finishAnswer(page, served);
 
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+a");
@@ -1035,7 +1036,7 @@ for (const route of ["its words", "Enter"] as const)
     await expect(page.locator("#ship-wait")).toHaveAttribute("selected", "");
     await openQuestions(page);
     await showTasks(page);
-    await expect(card.locator(".lf-fp-work-said")).toHaveText("Answered: Wait a week");
+    await expect(card.locator(".lf-fp-said")).toHaveText("Answered: Wait a week");
   });
 
 test("a choice asked in a thread answers on its card", async ({ page, serve }) => {

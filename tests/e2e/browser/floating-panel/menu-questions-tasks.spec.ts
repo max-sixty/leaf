@@ -594,7 +594,7 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
     await expect(keys).toHaveAttribute("aria-label", "g then V");
 
     const ends = await menu
-      .locator(".lf-binding-sequence:visible")
+      .locator(".lf-fp-end > .lf-binding-sequence:visible")
       .evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().right));
     expect(ends.length).toBeGreaterThanOrEqual(2);
     expect(Math.max(...ends) - Math.min(...ends)).toBeLessThanOrEqual(0.5);

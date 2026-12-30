@@ -15,7 +15,6 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { errorName, leafAgentLog } from "./agent";
-import { CODEX_MODEL } from "../../server/agents/inference/codex-model";
 import { HOSTED_MODEL } from "../server/constants";
 import { createParser } from "eventsource-parser";
 import { EventSourceParserStream } from "eventsource-parser/stream";
@@ -63,10 +62,9 @@ const isRateLimitError = Schema.is(
   }),
 );
 
-// A request that costs its tokens at a hosted model's standard rate and nothing else:
+// A request that costs its tokens at the hosted model's standard rate and nothing else:
 // it leaves unset each field that changes the rate or outlives the connection, and its
 // tools are ones Codex runs, since OpenAI bills the tools it runs itself.
-const HOSTED_MODELS = [HOSTED_MODEL, CODEX_MODEL] as const;
 const unset = Schema.optionalKey(Schema.Null);
 const codexTools = Schema.optionalKey(
   Schema.Array(
@@ -80,7 +78,7 @@ const codexTools = Schema.optionalKey(
 );
 const isHostedRequest = Schema.is(
   Schema.Struct({
-    model: Schema.Literals(HOSTED_MODELS),
+    model: Schema.Literal(HOSTED_MODEL),
     service_tier: unset,
     background: unset,
     prompt_cache_options: unset,
@@ -258,12 +256,9 @@ export async function proxyModelRequest(
   }
   const asked = jsonValue(await readBoundedText(request, MAX_REQUEST_BYTES));
   if (!isHostedRequest(asked)) {
-    return new Response(
-      `the website forwards only ${HOSTED_MODELS.join(" and ")} requests`,
-      {
-        status: 403,
-      },
-    );
+    return new Response(`the website forwards only ${HOSTED_MODEL} requests`, {
+      status: 403,
+    });
   }
   const started = Date.now();
   const modelRequest = modelRequestFields(request, containerId);

@@ -32,7 +32,6 @@ vi.mock("cloudflare:workers", () => ({
 }));
 
 import { SAMPLE_POLICY } from "../../server/serving/http-policy";
-import { CODEX_MODEL } from "../../server/agents/inference/codex-model";
 import { HOSTED_MODEL } from "../server/constants";
 import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
 import { COPY_KEPT, copyCookies, sessionReference } from "../src/routing";
@@ -3515,7 +3514,7 @@ describe("website page agent", () => {
     vi.unstubAllGlobals();
   });
 
-  it("forwards only the hosted models' requests, at their standard rate", async () => {
+  it("forwards only the hosted model's requests, at its standard rate", async () => {
     const upstream = vi.fn(async (_request: Request) => new Response("ok"));
     vi.stubGlobal("fetch", upstream);
     try {
@@ -3530,7 +3529,6 @@ describe("website page agent", () => {
         model: HOSTED_MODEL,
         input: [{ type: "additional_tools" }, { type: "message" }],
       });
-      expect(await status({ model: CODEX_MODEL })).toBe(200);
       upstream.mockClear();
       const billedTool = [{ type: "image_generation" }];
       for (const fields of [

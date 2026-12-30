@@ -2,6 +2,7 @@
  * Constants shared between leaf.page's Cloudflare Worker (`worker/src/`) and the
  * Bun container adapter (`worker/server/`).
  */
+import { CODEX_MODEL } from "../../server/agents/inference/codex-model";
 
 /** Manifest written by `leaf-dev site build`, relative to the site root. */
 export const SITE_MANIFEST = "_leaf/site.json";
@@ -15,6 +16,5 @@ export const WEBSITE_AGENT = "Agent";
 /** HTTP port the website container server listens on inside the container. */
 export const PORT = 8080;
 
-/** The model that answers a visitor. A smaller one often says it made a change that the
- * page doesn't show. Thread titles run on Leaf's own `CODEX_MODEL`. */
-export const HOSTED_MODEL = "gpt-6.2-sol";
+/** The model the hosted website runs and pays for (turns and thread titles). */
+export const HOSTED_MODEL = CODEX_MODEL;

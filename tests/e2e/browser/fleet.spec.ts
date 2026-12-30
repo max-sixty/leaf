@@ -2213,6 +2213,30 @@ test.describe("the summary", () => {
     await expect(said("did it merge?")).toBeVisible();
   });
 
+  test("resolving Main leaves the user in it, and the next question starts another", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, box, said, talk } = summaryOf(page);
+    const ask = async (words: string) => {
+      await page.keyboard.press("a");
+      await writeField(box, words);
+      await sending(page, "the message", () => page.keyboard.press("Enter"));
+    };
+    await ask("did it merge?");
+    await view.getByRole("button", { name: "Resolve" }).click();
+    await expect(view.getByRole("button", { name: "Reopen" })).toBeFocused();
+    await expect(said("did it merge?")).toBeVisible();
+
+    await ask("which bracket fits?");
+    await expect(talk("Main")).toHaveAttribute("aria-current", "true");
+    await expect(said("which bracket fits?")).toBeVisible();
+    await expect(said("did it merge?")).toHaveCount(0);
+  });
+
   test("a resolved thread leaves the list once the user has read it and gone", async ({
     page,
     serve,

@@ -232,26 +232,32 @@ export const Messages = Html.component({
     // held back.
     Arrived: ($) => {
       const { shown } = $.model;
-      const { ready, talks } = $.reads.talks;
+      const { ready, main, talks } = $.reads.talks;
       const gone =
         ready &&
         shown !== MAIN &&
         shown !== NEW &&
         !talks.some(({ key }) => key === shown);
       const step = $.evolve({
-        shown: gone ? NEW : shown,
+        shown: !gone ? shown : main ? NEW : MAIN,
         release: $.model.release + 1,
       });
       return gone ? step.run(StayInBox.make({})) : step;
     },
     Settled: ($) => $.evolve({ opened: [] }),
     ToggledResolved: ($) => $.evolve({ resolved: !$.model.resolved }),
-    LaidOut: ($, { token }) => $.evolve({ ready: Math.max($.model.ready, token) }),
+    // The view opens on Main, and then holds its thread, so resolving that leaves the user
+    // in it.
+    LaidOut: ($, { token }) =>
+      $.evolve({
+        shown: shownTalk($.reads.talks, $.model.shown)?.key ?? $.model.shown,
+        ready: Math.max($.model.ready, token),
+      }),
     Reached: ($, { token, thread }) => {
       const { asked } = $.model;
       const step = $.evolve({
         asked: false,
-        shown: thread === $.reads.talks.main?.key ? MAIN : thread,
+        shown: thread,
         opened: (was) => [...was, thread],
         ready: Math.max($.model.ready, token),
       })
@@ -276,11 +282,16 @@ export const Messages = Html.component({
     const rows = listed.filter(stands);
     const settled = listed.filter((talk) => !stands(talk)).reverse();
 
-    const row = (key: string, name: string, talk: Talk | undefined) =>
+    const row = (
+      key: string,
+      name: string,
+      talk: Talk | undefined,
+      current = talk === open,
+    ) =>
       h.li.key(key).children(
         h.button
           .attrs(buttonAttributes("row", "lf-fleet-talk"))
-          .attr("aria-current", key === shown ? "true" : undefined)
+          .attr("aria-current", current ? "true" : undefined)
           .attr("data-lf-unread", talk?.unread ? "" : undefined)
           .attr("data-lf-resolved", talk && !talk.open ? "" : undefined)
           .on("click", Message.Picked({ shown: key }))
@@ -345,7 +356,7 @@ export const Messages = Html.component({
                   }),
                 ),
                 h.ul.class("lf-rows").children(
-                  row(MAIN, "Main", main),
+                  row(MAIN, "Main", main, open ? open === main : shown === MAIN),
                   rows.map((talk) => row(talk.key, talk.name, talk)),
                   model.resolved
                     ? settled.map((talk) => row(talk.key, talk.name, talk))

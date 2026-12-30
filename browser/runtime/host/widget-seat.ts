@@ -1075,15 +1075,13 @@ const SeatInner = Html.component({
       // What the widget's try is judged by leaves out its `root`, which moves with what
       // the seat says of the try.
       const props = widgetPropsOf(ext, h.reads.kept);
-      const key = `${node.tag}:${model.attempt}`;
       const onFailure = () => SeatInnerMsg.Failed({ props });
       return Rooted(h, {
-        key,
+        key: `${node.tag}:${model.attempt}`,
         onFailure,
         fallback: (result) => drawFailure(Cause.squash(result.cause)),
         slots: {
           widget: Widget(h, {
-            key,
             props: { ...props, root },
             onFailure,
             fallback: (result) =>
@@ -1104,7 +1102,7 @@ const SeatInner = Html.component({
 });
 
 const canRenderNow = (reports: readonly PresentationReport[]) =>
-  widgetDrawn(reports) && reports.includes("root") && busyReports(reports).length === 0;
+  widgetDrawn(reports) && busyReports(reports).length === 0;
 
 // Where the seat stands with what its widget's place reports, what the widget says of
 // itself and its data, and whether it is marked rendered.

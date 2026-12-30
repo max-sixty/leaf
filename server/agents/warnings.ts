@@ -5,6 +5,7 @@
  * check before its reply.
  */
 import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
 import {
   type RefusedError,
   type StructuredFinding,
@@ -284,7 +285,11 @@ export const revisionWarnings = Effect.fn("advice.revisionWarnings")(function* (
 ): Effect.fn.Return<
   ReadonlyArray<StructuredFinding>,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache | PageServices
+  | FileSystem.FileSystem
+  | Path.Path
+  | ChildProcessSpawner.ChildProcessSpawner
+  | RevisionCache
+  | PageServices
 > {
   const fresh = checked.revision.candidate > after;
   const threads = [

@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { activateSource } from "../records/activation";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
@@ -961,6 +962,32 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         assert.strictEqual(cachedProv.commit, commit);
         assert.strictEqual(cachedProv.dirty, false);
         assert.isString(cachedProv.installed);
+
+        // 5. Uses injected ChildProcessSpawner and falls back cleanly when git spawn fails.
+        const gitRepo = pathService.join(tmp, "git-failing-spawn");
+        yield* fs.makeDirectory(pathService.join(gitRepo, ".git"), { recursive: true });
+        const spawned: Array<string> = [];
+        const failingSpawner = ChildProcessSpawner.make((command) => {
+          if (command._tag === "StandardCommand") spawned.push(command.command);
+          return Effect.fail(
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "ChildProcess",
+              method: "spawn",
+              pathOrDescriptor: "git",
+            }),
+          );
+        });
+        assert.deepStrictEqual(
+          yield* installProvenance({ root: gitRepo }).pipe(
+            Effect.provideService(
+              ChildProcessSpawner.ChildProcessSpawner,
+              failingSpawner,
+            ),
+          ),
+          {},
+        );
+        assert.deepStrictEqual(spawned, ["git"]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

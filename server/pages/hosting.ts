@@ -25,9 +25,9 @@ import { Delivery } from "../agents/delivery";
 import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
 import {
   ANSWER_INSTRUCTION,
+  makeObservedSpawner,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "../agents/harnesses/types";
-import { Inference } from "../agents/inference/index";
 import { agentFindings, formatUnanswered } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import type { PageClaim, ResolvedClaim } from "../agents/schemas";
@@ -57,14 +57,17 @@ import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { ServedReading } from "../serving/served-state";
+import { pressCommand } from "./packages";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
+import { acceptEvent, type RunScript } from "../serving/event-endpoint";
 import { startHandoffPass } from "../serving/handoff";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
 import {
+  type PageRouteServices,
   type PageServerHandle,
   judgePage,
   startPageServer,
@@ -79,7 +82,6 @@ import {
   pageOrigin,
   pageUrl,
 } from "../serving/service-record";
-import { WakeNotifier } from "../serving/services";
 import {
   isRunningLeaf,
   orLayerUnavailable,
@@ -93,6 +95,7 @@ import { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
   canonicalPath,
+  launcher,
   lstatIfExists,
   pluginRoot,
 } from "../storage/files";
@@ -686,20 +689,14 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     ManagedServerHandle,
     RefusedError | RecordCorruptError | LockedRecordError,
     | Scope.Scope
+    | PageRouteServices
     | ServingRuntime
-    | RevisionCache
     | Presence
-    | WakeNotifier
     | ChildProcessSpawner.ChildProcessSpawner
-    | Inference
-    | PageServices
     | Claims
     | Sessions
     | Harnesses
     | Delivery
-    | FileSystem.FileSystem
-    | Path.Path
-    | FileLock
     | StateHome
   > {
     const scope = yield* Scope.Scope;
@@ -713,6 +710,44 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const canonicalDir = yield* canonicalPath(pageDir);
     const token = yield* pageServices.hostKey;
     const runtimeInfo = yield* installProvenance({ includePath: true });
+
+    const { spawnObserved } = yield* makeObservedSpawner(
+      yield* ChildProcessSpawner.ChildProcessSpawner,
+    );
+    const pressDeps = yield* Effect.context<
+      | FileSystem.FileSystem
+      | Path.Path
+      | FileLock
+      | RevisionCache
+      | WakeNotifier
+      | ChildProcessSpawner.ChildProcessSpawner
+    >();
+    const runScript: RunScript = (run, id) => {
+      // The agent hears of a script that failed as it does of the page's other faults, and
+      // sees to the press itself.
+      const failed = (how: string) => {
+        const text = `<${run.tag}> ran ${run.script} for the user's press ${id}, which failed: ${how}`;
+        return acceptEvent(canonicalDir, { kind: "error", text }).pipe(
+          Effect.provideContext(pressDeps),
+          Effect.asVoid,
+        );
+      };
+      return pressCommand(canonicalDir, run, id).pipe(
+        Effect.flatMap(({ program, args }) =>
+          Effect.flatMap(launcher(), (leaf) =>
+            spawnObserved(program, args, {
+              env: { ...SCRUBBED_IDENTITY_OVERLAY, LEAF_BIN: leaf },
+              onFailure: (code, detail) => failed(`exit ${code}. ${detail}`.trim()),
+            }),
+          ),
+        ),
+        Effect.flatMap((started) =>
+          started ? Effect.void : failed(`${run.script} couldn't be started`),
+        ),
+        Effect.catch((error) => failed(errorMessage(error))),
+        Effect.provideContext(pressDeps),
+      );
+    };
 
     yield* judgePage(canonicalDir);
     // Hold `server.lock`, listening socket, handoff pass, and listing publisher in
@@ -734,6 +769,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       bindHost: serviceOptions.bind,
       port: requestedPort,
       token,
+      runScript,
     }).pipe(
       Scope.provide(listening),
       Effect.mapError((err) =>
@@ -1274,17 +1310,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
   ): Effect.fn.Return<
     PageServerHandle,
     RefusedError | PlatformError.PlatformError,
-    | Scope.Scope
-    | ServingRuntime
-    | RevisionCache
-    | Presence
-    | WakeNotifier
-    | Inference
-    | PageServices
-    | FileSystem.FileSystem
-    | Path.Path
-    | FileLock
-    | StateHome
+    Scope.Scope | PageRouteServices | ServingRuntime | Presence | StateHome
   > {
     if (options?.host !== undefined && options.host.length > 0) {
       return yield* new RefusedError({

@@ -1254,7 +1254,7 @@ export const makeUndo = Effect.gen(function* () {
   }
   const undoLast = Effect.gen(function* () {
     if (replaced(readAtom))
-      notify("Undo failed: this has changed since", { holds: true });
+      notify("Undo failed: it’s too late to undo this", { holds: true });
     const event = available(readAtom) ? readAtom(nextAtom) : null;
     if (!event) return;
     if (event.kind === "discard")

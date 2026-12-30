@@ -10,7 +10,9 @@ import {
   Clock,
   Context,
   Deferred,
+  Duration,
   Effect,
+  Exit,
   Layer,
   Option,
   Scope,
@@ -209,9 +211,8 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
       "Leaf-Release": manifest.release,
     } as const;
 
-    const pageHolders = yield* Cache.make({
-      capacity: Object.keys(manifest.pages).length + 1,
-      lookup: (pageDir: string): Effect.Effect<BoundPageHolder, PageSourceError> =>
+    const pageHolders = yield* Cache.makeWith(
+      (pageDir: string): Effect.Effect<BoundPageHolder, PageSourceError> =>
         Effect.gen(function* () {
           yield* requireLayerRecord(pageDir).pipe(withServices);
           const preview = yield* pageServices
@@ -229,12 +230,12 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           ).pipe(withServices, Effect.provideService(Scope.Scope, scope));
           return { pageDir, source, liveSamples };
         }),
-    });
-
-    const bindPage = (pageDir: string) =>
-      Cache.get(pageHolders, pageDir).pipe(
-        Effect.tapError(() => Cache.invalidate(pageHolders, pageDir)),
-      );
+      {
+        capacity: Object.keys(manifest.pages).length + 1,
+        timeToLive: (exit) =>
+          Exit.isFailure(exit) ? Duration.zero : Duration.infinity,
+      },
+    );
 
     const serveReleasedResource = Effect.fnUntraced(function* (
       holder: BoundPageHolder,
@@ -309,7 +310,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
           });
 
         return yield* Effect.gen(function* () {
-          const holder = yield* bindPage(pageDir);
+          const holder = yield* Cache.get(pageHolders, pageDir);
           boundHolder = holder;
 
           if (released !== null) {

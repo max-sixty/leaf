@@ -1509,7 +1509,7 @@ const WAKE_LINE_CASES: ReadonlyArray<
 
 describe("delivery contracts — waking lines, descriptions, reactions & successfulReplies", () => {
   it.live(
-    "quotes long comments whole, draft edits/paragraph-diffs/removals, fleet launches, edits, and two-tab picks",
+    "quotes long comments whole, draft edits/paragraph-diffs/removals, Fleet requests, edits, and two-tab picks",
     () =>
       withPage(
         {
@@ -1591,7 +1591,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               "",
             );
 
-            // Two-tab picks (rev 2 then rev 1), edited comment, and multi-launch fleet.
+            // Two-tab picks (rev 2 then rev 1), edited comment, and two Fleet requests.
             yield* p.ackThrough((yield* readEvents(p.pageDir)).at(-1)!.seq);
             yield* (yield* Thread).postReply(
               p.pageDir,
@@ -1625,13 +1625,18 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             for (const request of ["r1", "r2"]) {
               yield* p.act(
                 "fleet",
-                "launch",
-                { request, asked: "2026-01-01T10:00:00Z", prompt: "Tidy" },
+                "close",
+                {
+                  request,
+                  asked: "2026-01-01T10:00:00Z",
+                  page_key: "tidy",
+                  title: "Tidy",
+                },
                 { revision: 2 },
               );
             }
             const fleetLine = yield* p.wakingSuffix;
-            assert.strictEqual(fleetLine.split('"verb":"launch"').length - 1, 2);
+            assert.strictEqual(fleetLine.split('"verb":"close"').length - 1, 2);
             assert.include(fleetLine, '"request":"r1"');
           }),
       ),
@@ -2450,7 +2455,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
           [["e1", "e2"], [], ["e4"], [], ["e4"]],
         );
 
-        // 2. A fleet launch leaves parked words to tell.
+        // 2. A Fleet request leaves parked words to tell.
         const parked = { entry: "start", as: "Water the beans" };
         assert.deepStrictEqual(
           quietAfter(
@@ -2460,11 +2465,12 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
               {
                 kind: "action",
                 widget: "fleet",
-                verb: "launch",
+                verb: "close",
                 detail: {
                   request: "r1",
                   asked: "2026-01-01T00:00:00Z",
-                  prompt: "Prune",
+                  page_key: "prune",
+                  title: "Prune",
                 },
               },
             ],

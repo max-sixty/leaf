@@ -393,14 +393,15 @@
               <tr id="timing-closed">
                 <th scope="row">Closed</th>
                 <td>
-                  Waits. The page’s server stops when its session closes. A tab left
-                  open still shows the page. What you do there waits in that tab until
-                  the server is back, so keep the tab open until then, or you may lose
-                  it. Resume the session, and in Codex, Pi or Antigravity send it any
-                  prompt: Leaf serves the page at the same address. Claude Code in a
-                  terminal then takes up by itself what it hadn’t seen. Your next prompt
-                  hands over whatever is still unanswered. Another session can also take
-                  the page over.
+                  Starts a Claude Code session again in the background, where
+                  <code>claude --resume</code> joins it. In Antigravity’s app, waits
+                  until you open the app. With other agents, the page’s server stops
+                  when its session closes. A tab left open still shows the page. What
+                  you do there waits in that tab until the server is back, so keep the
+                  tab open until then, or you may lose it. Resume the session and send
+                  it any prompt: Leaf serves the page at the same address, and hands
+                  over whatever is still unanswered. Another session can also take the
+                  page over.
                 </td>
               </tr>
             </tbody>
@@ -556,10 +557,11 @@
           The bridge and the tool server run the agent’s <code>leaf</code> commands
           outside its sandbox. Closing the browser tab ends none of these. A chat in the
           Claude or Codex desktop app keeps its page’s server until you archive or
-          delete the chat, even after you quit the app. One in Antigravity’s app keeps
-          it too, but once you quit the app, only while a tab has the page open and for
-          an hour after. A Claude Code background job keeps it until you delete the job.
-          In a terminal, a Codex session ends about a minute after you quit Codex.
+          delete the chat, even after you quit the app. A Claude Code background job
+          keeps it until you delete the job. When you quit Claude Code in a terminal, or
+          Antigravity’s app, a page stays up while a tab has it open and for an hour
+          after. In a terminal, a Codex session ends about a minute after you quit
+          Codex.
         </p>
         <details id="machine-more">
           <summary>Restarts, timings and the other commands Leaf runs</summary>

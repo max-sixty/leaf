@@ -1314,8 +1314,9 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
     field(page).evaluate((host) => {
       const root = (window as EditorRootsWindow).editorRoots!.get(host)!;
       const box = root.querySelector(".cm-content")!.getBoundingClientRect();
-      return [...root.querySelectorAll(".cm-line:has(.lf-md-marker)")].map((line) => {
-        const mark = line.querySelector(".lf-md-marker")!;
+      const marks = ":is(.lf-md-marker, .lf-md-mark)";
+      return [...root.querySelectorAll(`.cm-line:has(${marks})`)].map((line) => {
+        const mark = line.querySelector(marks)!;
         const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
         const texts: Text[] = [];
         while (walk.nextNode()) {
@@ -1376,7 +1377,7 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
   await pressKeys(page, "ControlOrMeta+Home", "ArrowDown", "Home");
   const near = await readDrafted();
   expect([near[0]!.marker, near[0]!.source]).toEqual([null, true]);
-  expect(near[0]!.words).toBe(away[0]!.words);
+  expect(near[0]!.words).toBeLessThan(away[0]!.words);
 
   await pressKeys(page, "ControlOrMeta+Enter");
   const sent = viewOf(page, "thread").locator(".lf-msg-text");

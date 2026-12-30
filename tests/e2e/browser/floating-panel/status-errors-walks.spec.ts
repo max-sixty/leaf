@@ -578,8 +578,7 @@ test("errors stand in the field until edited and wait in Errors", async ({
   await expect(dot).toBeVisible();
 });
 
-test("an error copies as About this page's report of it alone", async ({
-  browserName,
+test("an error copies with the page details, alone of the errors", async ({
   context,
   page,
   serve,
@@ -598,10 +597,11 @@ test("an error copies as About this page's report of it alone", async ({
         .getByRole("button", { name: /^Copy with page details: Copy failed/ }),
     )
   ).split("\n");
-  expect(copied.map((line) => line.split(" ")[0])).toEqual([
+  expect(copied.map((line) => line.split(/:| at/)[0])).toEqual([
     "Leaf",
-    { chromium: "Chrome", firefox: "Firefox", webkit: "Safari" }[browserName],
+    "Browser",
     "Page",
+    "Packages",
     "Error",
   ]);
   expect(copied.at(-1)).toMatch(/^Error at \d\d:\d\d: Copy failed$/);

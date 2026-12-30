@@ -17,7 +17,7 @@ import {
   Schema,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import type { Claims } from "../agents/claims";
+import { Claims } from "../agents/claims";
 import type { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { agentFindings, loggedHere, readPageWork } from "../agents/page-ops";
@@ -368,6 +368,7 @@ export const WholePageStateSchema = Schema.Struct({
   agent: Schema.String,
   session_alive: Schema.NullOr(Schema.Boolean),
   claim_session: Schema.NullOr(Schema.String),
+  harness: Schema.NullOr(Schema.String),
   session_name: Schema.NullOr(Schema.String),
   session_cwd: Schema.NullOr(Schema.String),
   turn: Schema.NullOr(Schema.String),
@@ -894,8 +895,9 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
 ): Effect.fn.Return<
   WholePageState,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache
+  FileSystem.FileSystem | Path.Path | RevisionCache | Claims
 > {
+  const claim = yield* (yield* Claims).read(ctx.pageDir);
   const compacted = includeFinished
     ? {
         questions: ctx.allQuestions,
@@ -941,6 +943,7 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
     agent: ctx.present.agent,
     session_alive: ctx.present.session_alive,
     claim_session: ctx.present.claim_session,
+    harness: claim?.claim.harness ?? null,
     session_name: ctx.present.session_name,
     session_cwd: ctx.present.session_cwd,
     turn: ctx.present.turn,

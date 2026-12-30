@@ -73,10 +73,12 @@
  * its figure, with a new meaning, after the user answered the page's last question.
  * An entry where only unread threads wait stands in the Unread band (`urgencyRank`).
  *
- * What the user asks of Fleet's agent stands in the rail from the press until the thread
+ * What the user asks of Fleet stands in the rail from the press until the thread
  * that answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over
  * a notice, which is gone before an answer that takes the agent a minute). A new session
- * has nowhere else to show, so its request is a row, in a band that leads the rail. The
+ * has nowhere else to show, so its request is a row, in a band that leads the rail. That
+ * row goes on standing for the session it started, until the session's own page takes its
+ * place or the session no longer runs. The
  * end of a session, the close of one of its pages or a page from one is about a row
  * already there (`about`), which says how the request stands, so the list stays where it
  * is as the user asks, as they leave the sidebar and as the agent answers (the
@@ -210,10 +212,11 @@ const HARNESS_NAMES                                                    = {
 
 
 
-/** What the user asked of Fleet's agent, as its row says it: the agent's `line` once it
- *  has answered (null until then), and the `thread` holding the answer. `about` is the
- *  page or session it was asked of, by `page_key` or `sessionKey`, and null for a new
- *  session. */
+/** What the user asked of Fleet, as its row says it: the `line` once it is answered (null
+ *  until then), and the `thread` holding the answer. `about` is the page or session it was
+ *  asked of, by `page_key` or `sessionKey`, and null for a new session, whose `session`
+ *  is the one it started. */
+
 
 
 
@@ -811,7 +814,11 @@ export function buildRailSections(
   });
   const unpaged = sessionsWithoutPage(
     options.sessions,
-    [options.agent, ...entries.map((entry) => entry.session)],
+    [
+      options.agent,
+      ...entries.map((entry) => entry.session),
+      ...options.requests.map((request) => request.session),
+    ],
     options.search,
   );
   add("sessions", "Sessions without a page", {
@@ -842,10 +849,10 @@ export const sessionKey = ({
  *  the session's name, where it runs or its directory. Each harness lists its sessions
  *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
  *  beside one that never opened a page. */
-function sessionsWithoutPage(
+export function sessionsWithoutPage(
   sessions                         ,
   holding                            ,
-  search        ,
+  search = "",
 )                          {
   const needle = search.trim().toLowerCase();
   return sessions.filter(
@@ -926,12 +933,13 @@ const REQUEST_KINDS
   }),
 };
 
-/** The user's requests whose answer stands unresolved or is still to come, newest
- *  first. */
+/** The user's requests whose answer stands unresolved or is still to come, and those that
+ *  started a session among `unpaged`, the running ones that hold no page, newest first. */
 export function fleetRequests(
   state                         ,
   data                                     ,
   threads                ,
+  unpaged                          = [],
 )                          {
   const requests = Object.entries(REQUEST_KINDS).flatMap(
     ([verb, kind])                          => {
@@ -940,7 +948,9 @@ export function fleetRequests(
       return Object.entries(reading.units).flatMap(([id, { detail }]) => {
         const answer = data?.answers[id];
         const thread = answer && threads[answer.thread];
-        if (thread?.resolved) return [];
+        const session = answer?.session ?? null;
+        if (thread?.resolved && !unpaged.some((one) => one.session === session))
+          return [];
         return [
           {
             id,
@@ -950,6 +960,7 @@ export function fleetRequests(
             line: answer?.line ?? null,
             failed: answer?.failed ?? false,
             thread: thread ? answer.thread : null,
+            session,
             onUser: thread?.onUser ?? false,
             unread: thread?.unread ?? false,
           },
@@ -995,11 +1006,7 @@ export function waitingTitle(pages                      )                {
 }
 
 /** A question as the summary shows it (`summary.ts`): where a Sweep would stop for it,
- *  with its session's name, and the choices that answer it there. */
-
-
-
-
+ *  and the choices that answer it there. */
 
 
 
@@ -1030,14 +1037,13 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap((entry) =>
-        sweepStops([entry], {}).map(({ pageTitle: _, ...stop }) => {
+        sweepStops([entry], {}).map((stop) => {
           const listed = entry.pages
             .find(({ page_key }) => page_key === stop.pageKey)
             ?.questions.find(({ id }) => id === stop.item);
           return {
             ...stop,
             key: `${stop.pageKey}:${stop.item ?? "awaiting_user"}`,
-            session: entry.title,
             offer: listed?.offer ?? null,
             left: false,
           };

@@ -911,7 +911,7 @@ test(
     await expect(shown("second")).toHaveText("Write to us.");
 
     const said = page.locator(".lf-live");
-    const why = "Undo failed: this has changed since";
+    const why = "Undo failed: it’s too late to undo this";
     // In a field with typing to undo, the press is the browser's.
     const note = page.locator("#note");
     await note.click();

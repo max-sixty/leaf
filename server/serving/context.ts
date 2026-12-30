@@ -7,6 +7,7 @@ import { Context, type Deferred, Effect, Predicate, Result, Schema } from "effec
 import { type Headers, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { homeDir } from "../platform/fs-ops";
 import { RefusedError, errorMessage } from "../platform/refusals";
+import type { RunScript } from "./event-endpoint";
 import type { PageSource, PageSourceError } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
@@ -27,6 +28,9 @@ export interface PageRequestContext {
   readonly serverId: string;
   readonly token: string;
   readonly shutdownSignal: Deferred.Deferred<void>;
+  /** Runs the scripts of the page's packages, on the server of a page the user keeps. A
+   *  preview, a sample, a copy and a hosted page have none, so a press there runs none. */
+  readonly runScript?: RunScript | undefined;
   /** Says that a browser is still there, for a response that outlasts its request. */
   readonly noteRequest?: Effect.Effect<void> | undefined;
   readonly noteEventFindings: ((codes: ReadonlyArray<string>) => void) | undefined;

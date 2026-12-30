@@ -127,10 +127,12 @@ const makeFakeSpawner = (
     command: string,
     args: ReadonlyArray<string>,
   ) => Effect.Effect<SpawnResponse>,
+  real?: ChildProcessSpawner.ChildProcessSpawner["Service"],
 ) =>
   ChildProcessSpawner.make((cmd) => {
     if (cmd._tag !== "StandardCommand")
       return Effect.die(new Error(`unexpected command tag ${cmd._tag}`));
+    if (real !== undefined && cmd.command === "git") return real.spawn(cmd);
     return Effect.gen(function* () {
       const strArgs = cmd.args.map((a) =>
         typeof a === "string" ? a : Redacted.value(a),
@@ -189,10 +191,12 @@ const makeCodexLayer = (
       : {}),
     ...(options?.onSpawn !== undefined
       ? {
-          spawner: Layer.succeed(
+          spawner: Layer.effect(
             ChildProcessSpawner.ChildProcessSpawner,
-            makeFakeSpawner(options.onSpawn),
-          ),
+            Effect.map(ChildProcessSpawner.ChildProcessSpawner, (real) =>
+              makeFakeSpawner(options.onSpawn!, real),
+            ),
+          ).pipe(Layer.provide(BunServices.layer)),
         }
       : {}),
   });

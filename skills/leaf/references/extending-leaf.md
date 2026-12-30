@@ -177,7 +177,11 @@ or `check` on the picked answer with `symbolSvg` from `/runtime/lib/symbols.js` 
 
 **Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
 of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
-task on you. Leaf saves any other press and gives you the last with your next delivery.
+task on you. `"runs": "start.ts"` on a verb: the page's server runs that script of the
+package at once, with the page's directory and the event's id, and you hear only if it
+fails (`$verbs`). Use it for what code can do without you, and have the script show the
+result, such as with `leaf data set`. Leaf saves any other press and gives you the last
+with your next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
 presses. To clear one, record `{ value: null }`, also before a pick after Done. Where the
 verb has an `attribute` record, another page, such as Fleet, can offer each member by its

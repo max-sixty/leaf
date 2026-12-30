@@ -125,7 +125,9 @@
   }
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
-    font: var(--lf-font-file-title);
+    font: var(--lf-font-small);
+    font-weight: 600;
+    font-family: var(--lf-mono);
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
@@ -438,7 +440,8 @@
   /* The path is evidence — a file's name in the file's own face — so it takes the
      code's font rather than its row's. */
   .lf-diff-path {
-    font: var(--lf-font-code);
+    font: var(--lf-font-small);
+    font-family: var(--lf-mono);
     overflow-wrap: anywhere;
   }
   .lf-diff-metadata > .lf-diff-stat {
@@ -626,7 +629,7 @@
   .lf-diff-thread-outlet {
     min-width: 0;
     white-space: normal;
-    font: var(--lf-font-message);
+    font: var(--lf-font-ui);
     contain: inline-size;
   }
   .lf-diff-thread-outlet:not(.lf-diff-file-thread-outlet, :focus-within) {

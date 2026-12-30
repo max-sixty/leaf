@@ -547,7 +547,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     color: var(--lf-muted);
   }
   .lf-media-viewer-title {
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
   }
   .lf-media-viewer-sep {
@@ -608,7 +609,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-media-viewer-details-caption > strong {
     display: block;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
   }
   .lf-media-viewer-details-caption > p {
@@ -640,7 +642,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     border-block-start: 1px solid var(--lf-rule);
   }
   .lf-media-viewer-format {
-    font: var(--lf-font-code);
+    font: var(--lf-font-small);
+    font-family: var(--lf-mono);
     color: var(--lf-muted);
   }
   /* The stage's content box is the image's fit area, which PhotoSwipe's padding reads
@@ -875,7 +878,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-dialog-title {
     flex: 1;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
   }
   /* A symbol's face hangs above and below the title's line, which alone sets the head's
      height, so the title stands as far from the dialog's top as from its side. Close's ✕,
@@ -1163,7 +1167,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     background: var(--lf-card);
     color: var(--lf-ink);
     box-shadow: var(--lf-raise-2);
-    font: var(--lf-font-widget);
+    font: var(--lf-font-ui);
     pointer-events: auto;
     & p {
       margin: 0;

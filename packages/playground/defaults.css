@@ -239,7 +239,8 @@ lf-playground[controls] {
     inline-size: 100%;
     margin-block-end: calc(var(--lf-sp-1) - var(--lf-sp-2));
     color: var(--lf-playground-heading);
-    font: var(--lf-font-heading);
+    font: var(--lf-font-small);
+    font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
@@ -336,7 +337,8 @@ lf-playground[controls="rail"] {
       margin: 0 0 var(--lf-sp-1);
       padding: 0;
       color: var(--lf-muted);
-      font: var(--lf-font-heading);
+      font: var(--lf-font-small);
+      font-weight: 600;
       letter-spacing: 0.06em;
       text-transform: uppercase;
     }
@@ -355,7 +357,8 @@ lf-playground[controls="rail"] {
     display: inline-grid;
     grid-template-columns: minmax(0, auto);
     gap: 3px;
-    font: var(--lf-font-status);
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
   :where(label:has(> input[type="range"])) {
     flex: 1 1 11rem;
@@ -372,7 +375,8 @@ lf-playground[controls="rail"] {
     box-sizing: border-box;
     margin: 0;
     color: var(--lf-ink);
-    font: var(--lf-font-status);
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
   /* Words that hold an element, such as an `<output>`, run on as text over the field. A
    * grid would break the line at each side of it. */
@@ -528,7 +532,7 @@ lf-playground[controls="rail"] {
 .lf-playground-said > output {
   display: block;
   margin-block-start: var(--lf-sp-1);
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
 
   & output {
     font: inherit;

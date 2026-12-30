@@ -417,7 +417,8 @@ lf-trace-bookmark {
   padding: var(--lf-sp-1) var(--lf-sp-2);
   background: var(--lf-ground);
   color: var(--lf-accent);
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   pointer-events: none;
 }
 .lf-trace-input-point {
@@ -540,7 +541,8 @@ lf-trace-bookmark {
 .lf-trace-node-path {
   display: block;
   color: var(--lf-muted);
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
 }
 .lf-trace-metadata :is(p, h3) {
   margin-block: var(--lf-sp-2) 0;
@@ -550,7 +552,8 @@ lf-trace-bookmark {
 }
 .lf-trace-metadata > .lf-trace-phase {
   margin-block-start: var(--lf-sp-1);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 .lf-trace-error {
   color: var(--lf-danger);
@@ -667,7 +670,8 @@ lf-trace-compare lf-trace::before {
   content: attr(source);
   margin-block-end: var(--lf-sp-2);
   break-after: avoid;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lf-muted);

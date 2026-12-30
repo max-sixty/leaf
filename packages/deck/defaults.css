@@ -89,9 +89,9 @@ lf-deck {
   block-size: 2px;
   background: var(--lf-rule);
   transition:
-    block-size var(--lf-motion-mark) var(--lf-motion-ease),
-    background-color var(--lf-motion-mark) var(--lf-motion-ease),
-    transform var(--lf-motion-mark) var(--lf-motion-ease);
+    block-size var(--lf-motion-disclosure) ease-out,
+    background-color var(--lf-motion-disclosure) ease-out,
+    transform var(--lf-motion-disclosure) ease-out;
 }
 .lf-deck-pip[data-lf-state="waiting"] > .lf-deck-pip-mark::before {
   block-size: 7px;
@@ -109,7 +109,7 @@ lf-deck {
 .lf-deck-pip-mark::after {
   block-size: 2px;
   background: transparent;
-  transition: background-color var(--lf-motion-mark) var(--lf-motion-ease);
+  transition: background-color var(--lf-motion-disclosure) ease-out;
 }
 .lf-deck-pip[aria-current="step"] > .lf-deck-pip-mark::after {
   background: var(--lf-ink);
@@ -286,8 +286,8 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       display: block;
       z-index: 1;
       transition:
-        translate var(--lf-motion-fold) var(--lf-motion-ease),
-        rotate var(--lf-motion-fold) var(--lf-motion-ease);
+        translate var(--lf-motion-fold) ease-out,
+        rotate var(--lf-motion-fold) ease-out;
     }
 
     :scope:is(lf-deck) > .lf-deck-end:not([hidden]) {
@@ -320,9 +320,9 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
     :scope:is(lf-deck)[data-lf-deck-dir] > [data-lf-view],
     :scope:is(lf-deck)[data-lf-deck-dir] > .lf-deck-end {
       transition:
-        translate var(--lf-motion-fold) var(--lf-motion-ease),
-        rotate var(--lf-motion-fold) var(--lf-motion-ease),
-        opacity var(--lf-motion-fold) var(--lf-motion-ease),
+        translate var(--lf-motion-fold) ease-out,
+        rotate var(--lf-motion-fold) ease-out,
+        opacity var(--lf-motion-fold) ease-out,
         display var(--lf-motion-fold) allow-discrete;
     }
     :scope:is(lf-deck)[data-lf-deck-dir] > [data-lf-view][hidden],
@@ -357,19 +357,17 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       rotate: calc(var(--lf-deck-dir) * -1deg);
       box-shadow: var(--lf-raise-1);
       transition:
-        translate var(--lf-motion-fold) var(--lf-motion-ease)
-          var(--lf-motion-disclosure),
-        rotate var(--lf-motion-fold) var(--lf-motion-ease) var(--lf-motion-disclosure),
+        translate var(--lf-motion-fold) ease-out var(--lf-motion-disclosure),
+        rotate var(--lf-motion-fold) ease-out var(--lf-motion-disclosure),
         opacity var(--lf-motion-disclosure) ease-out var(--lf-motion-disclosure),
         display calc(var(--lf-motion-disclosure) + var(--lf-motion-fold)) allow-discrete;
     }
     :scope:is(lf-deck)[data-lf-deck-answered] > [data-lf-view]:not([hidden]),
     :scope:is(lf-deck)[data-lf-deck-answered] > .lf-deck-end:not([hidden]) {
       transition:
-        scale var(--lf-motion-fold) var(--lf-motion-ease) var(--lf-motion-disclosure),
-        translate var(--lf-motion-fold) var(--lf-motion-ease)
-          var(--lf-motion-disclosure),
-        opacity var(--lf-motion-mark) ease-out var(--lf-motion-mark);
+        scale var(--lf-motion-fold) ease-out var(--lf-motion-disclosure),
+        translate var(--lf-motion-fold) ease-out var(--lf-motion-disclosure),
+        opacity var(--lf-motion-disclosure) ease-out var(--lf-motion-disclosure);
       @starting-style {
         opacity: 0;
         scale: 0.98;

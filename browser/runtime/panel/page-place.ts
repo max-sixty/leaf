@@ -41,7 +41,7 @@ const shownBefore: Atom.Atom<Element | null> = Atom.make((get): Element | null =
     : shownFocus(get);
 });
 const placeBeforeAtom = Atom.make((get): WorkingPlace | null => {
-  const held = get(pagePlace.atom)?.held;
+  const held = get(pagePlace.atom)?.held ?? null;
   return held && { ...held, shown: get(shownBefore) === held.focus?.deref() };
 });
 export const placeBefore = () => readAtom(placeBeforeAtom);

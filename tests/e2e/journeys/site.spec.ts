@@ -223,7 +223,7 @@ async function saidNews(
   await route.fulfill({
     headers: { ...baseHeaders, ...headers },
     contentType: "text/event-stream",
-    body: `event: update\ndata: ${data}\n\n`,
+    body: `event: freshness\ndata: ${data}\n\n`,
   });
 }
 

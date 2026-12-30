@@ -81,7 +81,7 @@ import {
 } from "./security";
 import {
   ServedEventResponse,
-  ServedUpdateEvent,
+  ServedFreshnessEvent,
   ServedPagesEvent,
   ServedState,
   ServedDelta,
@@ -1714,7 +1714,7 @@ it.layer(ProcessContractsLayer, {
           { Cookie: c.cookie },
           c.send,
         );
-        decodeStrict(ServedUpdateEvent, newsSnap["update"]);
+        decodeStrict(ServedFreshnessEvent, newsSnap["freshness"]);
         decodeStrict(ServedPagesEvent, newsSnap["pages"]);
 
         // Selective two-source data tail patch (only changed `builds`, not `notes`).
@@ -2034,7 +2034,7 @@ it.layer(ProcessContractsLayer, {
 
         const newsReading = () =>
           readNewsSnapshot(`${c.base}/api/stream`, { Cookie: c.cookie }, c.send).pipe(
-            Effect.map((s) => (s["update"] as { reading: string }).reading),
+            Effect.map((s) => (s["freshness"] as { reading: string }).reading),
           );
         const beforeNews = yield* newsReading();
         const basisKey = (suppressed["browser"] as { basis: { key: string } }).basis
@@ -2772,7 +2772,7 @@ it.layer(ProcessContractsLayer, {
           const f = yield* sse.nextEvent();
           opened[f.event] = JSON.parse(f.data);
         }
-        const initialReading = String(opened["update"]!["reading"]);
+        const initialReading = String(opened["freshness"]!["reading"]);
         expect((yield* c.json<{ reading: string }>("/api/state")).reading).toBe(
           initialReading,
         );
@@ -2816,7 +2816,7 @@ it.layer(ProcessContractsLayer, {
             );
             while (afterHoldReading === initialReading) {
               afterHoldReading = (
-                JSON.parse((yield* sse.nextEvent("update")).data) as {
+                JSON.parse((yield* sse.nextEvent("freshness")).data) as {
                   reading: string;
                 }
               ).reading;
@@ -2833,7 +2833,7 @@ it.layer(ProcessContractsLayer, {
         let currentReading = afterHoldReading;
         while (currentReading !== r2State.reading) {
           currentReading = (
-            JSON.parse((yield* sse.nextEvent("update")).data) as { reading: string }
+            JSON.parse((yield* sse.nextEvent("freshness")).data) as { reading: string }
           ).reading;
         }
 
@@ -3021,7 +3021,7 @@ it.layer(ProcessContractsLayer, {
         expect([
           previewState.reading,
           previewState.data.sources.images.value.images[0]!.url,
-        ]).toEqual([yield* snap.source.newsToken, m2!.path]);
+        ]).toEqual([yield* snap.source.freshnessToken, m2!.path]);
         expect(
           previewState.browser.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
@@ -3035,7 +3035,7 @@ it.layer(ProcessContractsLayer, {
           expect((yield* pc.get(path)).status, path).toBe(200);
         }
         const sseText = yield* pc.text("/api/stream");
-        expect(sseText).toContain(`"reading":"${yield* snap.source.newsToken}"`);
+        expect(sseText).toContain(`"reading":"${yield* snap.source.freshnessToken}"`);
         expect(sseText).toContain('"version":0');
 
         // 2. Preview from checkSource artifact serves validated page/app.js after later edit.

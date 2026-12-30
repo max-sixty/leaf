@@ -459,7 +459,7 @@ export class InteractionLog extends Context.Service<
           if (!(resource instanceof PerformanceResourceTiming)) continue;
           if (resource.name.startsWith(url)) continue;
           const resourceUrl = new URL(resource.name);
-          // The news stream and view heartbeats are transport housekeeping; failures
+          // The freshness stream and view heartbeats are transport housekeeping; failures
           // are explained by the server diagnostic. Logging each request would turn
           // quiet clocks into a diagnostic feedback loop.
           if (HOUSEKEEPING_PATHS.has(pagePathFor(root, resourceUrl.pathname))) continue;

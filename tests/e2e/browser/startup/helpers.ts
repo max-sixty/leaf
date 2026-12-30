@@ -68,14 +68,14 @@ export async function readFirstNews(
       const blocks = buffer.split("\n\n");
       buffer = blocks.pop() ?? "";
       for (const block of blocks) {
-        const dataLine = block.includes("event: update")
+        const dataLine = block.includes("event: freshness")
           ? block.split("\n").find((line) => line.startsWith("data: "))
           : undefined;
         if (dataLine)
           return JSON.parse(dataLine.slice(6)) as { reading: string; drafts: string };
       }
     }
-    throw new Error("news stream ended before emitting a news event");
+    throw new Error("stream ended before emitting a freshness event");
   } finally {
     controller.abort();
     await reader.cancel().catch(() => {});

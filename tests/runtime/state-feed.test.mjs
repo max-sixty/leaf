@@ -142,7 +142,7 @@ function newsServer(current) {
   const streams = [];
   const event = (name, data) =>
     encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
-  const news = (reading) => event("update", { reading, drafts: DRAFTS });
+  const news = (reading) => event("freshness", { reading, drafts: DRAFTS });
   return {
     streams,
     open(url, init) {

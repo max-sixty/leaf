@@ -530,20 +530,21 @@ export class PageStore {
       }
       const body = self.body(decodeChunksJson(response.chunks));
       if (drafts !== null) {
-        // A captured page's update stream says its one reading and ends
+        // A captured page's freshness stream says its one reading and ends
         // (`server/serving/sse.ts`), so the tab hears it and asks again a tick later.
         const said: Sse.Event[] = [];
         Sse.makeParser((each) => {
           if (each._tag === "Event") said.push(each);
         }).feed(yield* Effect.promise(() => new Response(body).text()));
-        const event = said.find((each) => each.event === "update");
-        if (event === undefined) throw new Error("a saved stream had no update event");
-        const update = {
+        const event = said.find((each) => each.event === "freshness");
+        if (event === undefined)
+          throw new Error("a saved stream had no freshness event");
+        const freshness = {
           ...decodeJsonObject(event.data),
           drafts: { store: drafts.store, version: drafts.version },
         };
         return new Response(
-          Sse.encoder.write({ ...event, data: JSON.stringify(update) }),
+          Sse.encoder.write({ ...event, data: JSON.stringify(freshness) }),
           { headers },
         );
       }

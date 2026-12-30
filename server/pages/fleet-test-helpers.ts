@@ -326,7 +326,7 @@ if (args[0] === "page" && args[1] === "list") {
     }
     if (url.pathname === "/api/stream" && url.searchParams.get("pages") === "1") {
       const body =
-        ": open\n\nevent: update\ndata: {}\n\n" +
+        ": open\n\nevent: freshness\ndata: {}\n\n" +
         listings
           .map(
             (pages, i) =>

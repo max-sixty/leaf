@@ -884,7 +884,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
                 Stream.runForEach((frame) => Queue.offer(received, frame)),
                 Effect.forkScoped,
               );
-            expect((yield* Queue.take(received)).event).toBe("update");
+            expect((yield* Queue.take(received)).event).toBe("freshness");
             yield* source.notifyDrafts({ store: "s1", version: 1 });
             yield* waitForDrafts(received, { store: "s1", version: 1 });
           }),

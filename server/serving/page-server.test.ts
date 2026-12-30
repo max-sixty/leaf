@@ -847,7 +847,7 @@ it.layer(PageServerTestLayer, {
 
         // Initial news + pages frames arrive immediately
         const first = yield* sse.nextEvent();
-        expect(first.event).toBe("update");
+        expect(first.event).toBe("freshness");
         const initialPages = yield* sse.nextEvent();
         expect(initialPages.event).toBe("pages");
         const firstPayload = JSON.parse(first.data) as {
@@ -873,8 +873,8 @@ it.layer(PageServerTestLayer, {
           }),
         );
         expect(postRes.status).toBe(200);
-        const afterPost = yield* sse.nextEvent("update");
-        expect(afterPost.event).toBe("update");
+        const afterPost = yield* sse.nextEvent("freshness");
+        expect(afterPost.event).toBe("freshness");
         expect(JSON.parse(afterPost.data).reading).not.toBe(firstPayload.reading);
 
         // B) Cross-process append directly to events.jsonl -> SSE wake via hot-file watcher
@@ -888,8 +888,8 @@ it.layer(PageServerTestLayer, {
             text: "Written by another process",
           }),
         );
-        const afterCross = yield* sse.nextEvent("update");
-        expect(afterCross.event).toBe("update");
+        const afterCross = yield* sse.nextEvent("freshness");
+        expect(afterCross.event).toBe("freshness");
         expect(JSON.parse(afterCross.data).reading).not.toBe(
           JSON.parse(afterPost.data).reading,
         );
@@ -900,8 +900,8 @@ it.layer(PageServerTestLayer, {
           expect: [],
           record: { attempt: "sse-draft-1", text: "Typing..." },
         });
-        const afterDraft = yield* sse.nextEvent("update");
-        expect(afterDraft.event).toBe("update");
+        const afterDraft = yield* sse.nextEvent("freshness");
+        expect(afterDraft.event).toBe("freshness");
         expect(JSON.parse(afterDraft.data).drafts.version).toBeGreaterThan(
           firstPayload.drafts.version,
         );
@@ -1435,7 +1435,7 @@ it.layer(PageServerTestLayer, {
         );
         expect(newsRes.status).toBe(200);
         const newsText = yield* Effect.promise(() => newsRes.text());
-        expect(newsText).toContain("event: update");
+        expect(newsText).toContain("event: freshness");
         expect(newsText).toContain("event: pages");
 
         // POST /api/event kind:"error" -> 204
@@ -1565,7 +1565,7 @@ it.layer(PageServerTestLayer, {
           `${server.origin}${server.pageRoot}/api/stream`,
           { Cookie: cookieHeader },
         );
-        const aFirst = JSON.parse((yield* tabA.nextEvent("update")).data) as {
+        const aFirst = JSON.parse((yield* tabA.nextEvent("freshness")).data) as {
           reading: string;
         };
 
@@ -1575,7 +1575,7 @@ it.layer(PageServerTestLayer, {
           `${server.origin}${server.pageRoot}/api/stream`,
           { Cookie: cookieHeader },
         );
-        const bFirst = JSON.parse((yield* tabB.nextEvent("update")).data) as {
+        const bFirst = JSON.parse((yield* tabB.nextEvent("freshness")).data) as {
           reading: string;
         };
         expect(bFirst.reading).not.toBe(aFirst.reading);
@@ -1583,7 +1583,7 @@ it.layer(PageServerTestLayer, {
         const hears = (tab: typeof tabA, reading: string) =>
           Effect.gen(function* () {
             while (true) {
-              const frame = yield* tab.nextEvent("update", 60_000);
+              const frame = yield* tab.nextEvent("freshness", 60_000);
               if ((JSON.parse(frame.data) as { reading: string }).reading === reading) {
                 return;
               }
@@ -1594,7 +1594,7 @@ it.layer(PageServerTestLayer, {
 
         // 2. An edit to the bound file is itself news, told to both tabs.
         yield* fs.writeFileString(notePath, "# Version 3 (edited outside pageDir)\n");
-        const expected = yield* server.source.newsToken;
+        const expected = yield* server.source.freshnessToken;
         expect(expected).not.toBe(bFirst.reading);
         yield* hears(tabA, expected);
         yield* hears(tabB, expected);
@@ -1609,7 +1609,7 @@ it.layer(PageServerTestLayer, {
           );
           let heard = "";
           while (!heard.startsWith(reading)) {
-            const frame = yield* tabA.nextEvent("update", 60_000);
+            const frame = yield* tabA.nextEvent("freshness", 60_000);
             heard = (JSON.parse(frame.data) as { reading: string }).reading;
           }
         }
@@ -1635,7 +1635,7 @@ it.layer(PageServerTestLayer, {
           const expected = yield* reading;
           let told = "";
           while (!told.startsWith(expected)) {
-            const frame = yield* tab.nextEvent("update", 60_000);
+            const frame = yield* tab.nextEvent("freshness", 60_000);
             told = (JSON.parse(frame.data) as { reading: string }).reading;
           }
         });
@@ -1688,13 +1688,13 @@ it.layer(PageServerTestLayer, {
         }),
       );
       expect(yield* shown).toBe("as set");
-      const first = (yield* tab.nextEvent("update")).data;
+      const first = (yield* tab.nextEvent("freshness")).data;
 
       const file = pathService.join(pageDir, "data", "feed.json");
       const saved = yield* fs.readFileString(file);
       yield* fs.writeFileString(file, saved.replace("as set", "by hand"));
       let told = first;
-      while (told === first) told = (yield* tab.nextEvent("update", 60_000)).data;
+      while (told === first) told = (yield* tab.nextEvent("freshness", 60_000)).data;
       expect(yield* shown).toBe("by hand");
     }),
   );
@@ -1717,12 +1717,12 @@ it.layer(PageServerTestLayer, {
         let tab = yield* openTab;
         // A reading taken while a folder is gone fails, which breaks the stream off
         // (`sse.ts`), so reopen it as a tab does.
-        const nextNews = Effect.suspend(() => tab.nextEvent("update", 60_000)).pipe(
+        const nextNews = Effect.suspend(() => tab.nextEvent("freshness", 60_000)).pipe(
           Effect.catchDefect((defect) =>
             (defect as { code?: unknown }).code === "ECONNRESET"
               ? Effect.gen(function* () {
                   tab = yield* openTab;
-                  return yield* tab.nextEvent("update", 60_000);
+                  return yield* tab.nextEvent("freshness", 60_000);
                 })
               : Effect.die(defect),
           ),

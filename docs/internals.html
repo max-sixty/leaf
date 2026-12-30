@@ -345,8 +345,9 @@ sequenceDiagram
                 The runtime
                 <a href="#browser-updates">draws the pick before the request leaves</a>,
                 and a refusal returns the widget to the server's state. Other tabs hear
-                of the change through their <a href="#browser-freshness">news</a> and
-                read <code>GET /api/state</code>.
+                of the change through their
+                <a href="#browser-freshness">freshness stream</a> and read
+                <code>GET /api/state</code>.
               </figcaption>
             </figure>
             <p id="browser-and-server-reading">
@@ -6733,8 +6734,8 @@ flowchart TD
                 <pre>
 flowchart TD
   accTitle: What brings each reading to the tab
-  accDescr: The page's server writes to one held update stream whenever the page's reading changes, and a changed reading triggers a state request. While a widget reads other live pages, the same stream carries their list.
-  Stream["Follow updates, held open&lt;br/&gt;GET /api/stream"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
+  accDescr: The page's server writes to one held stream whenever the page's reading changes, and a changed reading triggers a state request. While a widget reads other live pages, the same stream carries their list.
+  Stream["Follow page freshness, held open&lt;br/&gt;GET /api/stream"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
   Reader["A widget reads&lt;br/&gt;other live pages"] --&gt;|the stream asks for them| Pages["The list on the same stream&lt;br/&gt;GET /api/stream?pages=1"]
 </pre>
               </lf-diagram>

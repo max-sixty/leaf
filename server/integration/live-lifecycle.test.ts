@@ -370,7 +370,7 @@ describe("integration/live-lifecycle", () => {
             );
             const initialFrame = yield* sse.nextFrame();
             assert.isNotNull(initialFrame);
-            assert.strictEqual(initialFrame!.event, "update");
+            assert.strictEqual(initialFrame!.event, "freshness");
             const initialReading = (
               JSON.parse(initialFrame!.data) as { readonly reading: string }
             ).reading;
@@ -534,7 +534,7 @@ describe("integration/live-lifecycle", () => {
             let readingBeforeReply = initialReading;
             const postCommentFrame = yield* sse.nextFrame();
             assert.isNotNull(postCommentFrame);
-            if (postCommentFrame!.event === "update") {
+            if (postCommentFrame!.event === "freshness") {
               readingBeforeReply = (
                 JSON.parse(postCommentFrame!.data) as { readonly reading: string }
               ).reading;
@@ -560,7 +560,7 @@ describe("integration/live-lifecycle", () => {
             for (let attempt = 0; attempt < 20; attempt++) {
               const frame = yield* sse.nextFrame();
               assert.isNotNull(frame);
-              if (frame!.event !== "update") continue;
+              if (frame!.event !== "freshness") continue;
               const reading = (JSON.parse(frame!.data) as { readonly reading: string })
                 .reading;
               if (reading === readingBeforeReply) continue;

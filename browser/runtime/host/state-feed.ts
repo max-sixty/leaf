@@ -1,7 +1,7 @@
-/* The page's ear: the state reads, the news stream that says when to ask, the clock
+/* The page's state feed: state reads, the freshness stream that says when to ask, the clock
    whose tick moves what the page says by the time, and how the server answered the
-   latest read. The news also names the store and version of the user's drafts, which
-   the ear hands to records/drafts.js (`hearDrafts`) and never compares with the page's
+   latest read. The stream also names the store and version of the user's drafts, which
+   the feed hands to records/drafts.js (`hearDrafts`) and never compares with the page's
    own reading.
 
    The page's first answer is the one its document carries (`documentRead`), which the
@@ -12,7 +12,7 @@
 
    A failed fetch leaves the reading the page holds standing, and fixed status chrome
    reports the loss (`reach`). A request in
-   flight waits for its answer, however slow, until the news stream fails
+   flight waits for its answer, however slow, until the freshness stream fails
    (transport/server-client.js, `whileAnswering`). A successful response with malformed
    state is no lost request. A live server's error is no state either, but the status
    names it as the server's fault. Parsing or rendering errors pass to the recovery
@@ -58,7 +58,7 @@ import type { CompletedState, StateResponse } from "../transport/server-client.j
 import { StateApplication, type ViewMissing } from "./state-application.js";
 import { Versions } from "../features/version.js";
 import { hearPages, pagesFollowedAtom } from "./live-pages.js";
-import type { ServedPagesEvent, ServedUpdateEvent } from "../../types/contract.js";
+import type { ServedFreshnessEvent, ServedPagesEvent } from "../../types/contract.js";
 
 const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
 
@@ -403,7 +403,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               message: `stream returned HTTP ${response.status}`,
             });
         });
-      // What the page does with the updates its stream brings: the page's own reading
+      // What the page does with the freshness events its stream brings: the page's own reading
       // and the user's drafts, or the machine's other live pages.
       const hear = (event: Sse.Event) =>
         Effect.try({
@@ -413,7 +413,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               hearPages(pages);
               return;
             }
-            const { reading: named, drafts: draftsUpdate }: ServedUpdateEvent =
+            const { reading: named, drafts: draftsUpdate }: ServedFreshnessEvent =
               JSON.parse(event.data);
             // The user's drafts, followed on their own.
             drafts.hearDrafts(draftsUpdate);
@@ -578,12 +578,12 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
 // what the agent is doing.
 const TICK_MS = 2000;
 
-// How often a hidden page, which holds no news stream, asks for state, so its title can
+// How often a hidden page, which holds no freshness stream, asks for state, so its title can
 // say that a question waits. Chrome runs a page's timers once a minute at most from five
 // minutes after it was hidden.
 const HIDDEN_LOOK_MS = 30_000;
 
-// How long the news stream may say nothing, not even the comment line its server says
+// How long the freshness stream may say nothing, not even the comment line its server says
 // at each look that finds nothing new, every two seconds (server/serving/sse.ts),
 // before the page counts it lost. A dead server's connection ends at once; this catches
 // a server that hangs and a network that drops the connection without a word.

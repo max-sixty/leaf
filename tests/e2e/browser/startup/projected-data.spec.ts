@@ -789,7 +789,7 @@ test("a stale response cannot rewind timestamp aging", async ({ page, serve }) =
     if (asked.length > 0) agreed += 1;
     const reading = asked.length > 0 ? stale.reading : "crossed-state-reading";
     return route.fulfill({
-      body: `event: update\ndata: ${JSON.stringify({ reading, drafts })}\n\n`,
+      body: `event: freshness\ndata: ${JSON.stringify({ reading, drafts })}\n\n`,
       contentType: "text/event-stream",
     });
   });

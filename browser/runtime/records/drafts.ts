@@ -87,7 +87,7 @@ import type {
   ServedDraft,
   ServedDraftWriteResponse,
   ServedDraftsResponse,
-  ServedUpdateEvent,
+  ServedFreshnessEvent,
 } from "../../types/contract.js";
 import { CaretSchema, type Caret } from "../base/held-place.js";
 import type { Anchor, DraftDrawing } from "../../types/domain.js";
@@ -114,7 +114,7 @@ type SettledDraft = {
 type DraftRecord = ActiveDraft | SettledDraft;
 type DraftsReading = ServedDraftsResponse;
 type DraftWriteResponse = ServedDraftWriteResponse;
-type DraftsUpdate = ServedUpdateEvent["drafts"];
+type DraftsUpdate = ServedFreshnessEvent["drafts"];
 type DraftCopy = {
   record: DraftRecord;
   pending: { attempt: string | null; payload?: DraftPayload | undefined } | null;

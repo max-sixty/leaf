@@ -1,7 +1,7 @@
 /* The page sets the recording's scope and spacing. The stage aims to fit the reading
  * band, its image taking what the controls leave. */
 lf-trace {
-  --lf-trace-control-row: max(var(--lf-line), var(--lf-aim-floor));
+  --lf-trace-control-row: max(var(--lf-control-height), var(--lf-aim-floor));
   --lf-trace-stage: max(320px, 100dvh - var(--lf-top) - 2 * var(--lf-landing-room));
   --lf-trace-metadata: 14rem;
   --lf-block-frame: 1;
@@ -642,13 +642,16 @@ lf-trace-compare > [data-lf-view],
 lf-trace-compare[inert][aria-busy] > * {
   --lf-top: calc(
     var(--lf-trace-compare-top) +
-      var(--lf-trace-compare-head-h, var(--lf-line) + 6px + 2 * var(--lf-sp-1) + 1px)
+      var(
+        --lf-trace-compare-head-h,
+        var(--lf-control-height) + 6px + 2 * var(--lf-sp-1) + 1px
+      )
   );
 }
 @media screen {
   lf-trace-compare[inert][aria-busy]::before {
     content: "";
-    block-size: calc(var(--lf-line) + 6px + 2 * var(--lf-sp-1) + 1px);
+    block-size: calc(var(--lf-control-height) + 6px + 2 * var(--lf-sp-1) + 1px);
   }
 }
 .lf-trace-compare-controls {

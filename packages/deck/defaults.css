@@ -1,5 +1,5 @@
 lf-deck {
-  --lf-deck-bar-h: calc(var(--lf-line) + var(--lf-sp-3));
+  --lf-deck-bar-h: calc(var(--lf-control-height) + var(--lf-sp-3));
   --lf-deck-edge: 6px;
   display: block;
   position: relative;

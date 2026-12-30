@@ -807,7 +807,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * across document and shadow trees, and is drawn only here: a press's ink, ground,
  * frame and lift, keyed by its role's class and the attributes it declares, its states
  * and the variants control-faces.js names. A package places a control and may set its
- * type and density, the line a word or an answer stands (`--lf-line`) and a symbol's
+ * type and density, the line a word or an answer stands (`--lf-control-height`) and a symbol's
  * face (`--lf-symbol-action-face`), but restates none of its face, so a surface's own
  * presses, the floating panel's included, stand beside its neighbours' alike
  * (`test_a_press_wears_its_role_s_face_alone`). The response face wears the response
@@ -838,7 +838,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * library's stands one line tall and the browser centres a button's lines. A commit
  * keeps the centred label, and a control that needs one line or centres a short label
  * in reserved width declares it locally. The block
- * padding stands one line of words a line tall (`--lf-line`), less the 1px border, and
+ * padding stands one line of words a line tall (`--lf-control-height`), less the 1px border, and
  * a finger's floor is the button's reach (surfaces.css), so a rule restating the
  * padding restates the line with it. A
  * finger leaves the last control it tapped matching :hover until the next tap
@@ -866,8 +866,8 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 :where(.lf-btn) {
   display: inline-block;
-  padding-block-start: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
-  padding-block-end: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-block-start: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
+  padding-block-end: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
   padding-inline-start: var(--lf-control-pad);
   padding-inline-end: var(--lf-control-pad);
   white-space: inherit;
@@ -1316,13 +1316,13 @@ input[data-lf-voice="leaf"]::placeholder {
    and the chosen one wears the user's green wash and edge, as the page marks its chosen
    option (lf-options), with a green check before its words, or the widget's `.lf-picked`
    mark when it draws one. It stands exactly a line tall
-   (`--lf-line`), so the words an answer leaves in its place move nothing beside it, and
+   (`--lf-control-height`), so the words an answer leaves in its place move nothing beside it, and
    at least as wide as the floor, so the reach of an answer as short as "A" lies over no
    answer beside it. Its words wrap rather than running past their surface's edge. */
 :where(.lf-answer) {
   box-sizing: border-box;
   min-width: var(--lf-aim-floor);
-  padding: max(0px, (var(--lf-line) - 1lh) / 2 - 1px) 11px;
+  padding: max(0px, (var(--lf-control-height) - 1lh) / 2 - 1px) 11px;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   background: transparent;
@@ -1839,7 +1839,7 @@ input[data-lf-voice="leaf"]::placeholder {
    picker without replacing or moving the field. */
 .lf-response-face {
   box-sizing: border-box;
-  min-height: var(--lf-line);
+  min-height: var(--lf-control-height);
   color: var(--lf-ink-2);
   font-weight: 400;
   line-height: inherit;
@@ -2009,7 +2009,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* A single-line field or select a widget offers is Web Awesome's native text field or
    select design (3.16), drawn in Leaf's tokens: the field's frame a line tall
-   (`--lf-line`), so a row of them beside .lf-btn reads as one set of controls. It
+   (`--lf-control-height`), so a row of them beside .lf-btn reads as one set of controls. It
    stands on the card ground Leaf's search fields take, at its own width (a select's
    widest option, a text field's `size`), since it sits in a row beside presses, where
    the library's fills its form's width, and a line tall wherever a surface sets its
@@ -2034,7 +2034,7 @@ input[data-lf-voice="leaf"]::placeholder {
 ),
 :where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])),
 :where(textarea.lf-ui) {
-  height: var(--lf-line);
+  height: var(--lf-control-height);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -2192,14 +2192,14 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Leaf's search field: a light-DOM frame holding a native `<input type="search">`, a
    Clear mark when non-empty, and any trailing reading such as a match count. The frame
    wears the field's border, ground and focus band (`data-lf-focus-face`, element-marks.css)
-   so the editor and its trailing controls share one line (`--lf-line`) and one ring. */
+   so the editor and its trailing controls share one line (`--lf-control-height`) and one ring. */
 .lf-search-field {
   display: flex;
   align-items: center;
   box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: var(--lf-line);
+  min-block-size: var(--lf-control-height);
   padding-inline-start: var(--lf-control-pad);
   padding-inline-end: var(--lf-control-pad);
   gap: var(--lf-sp-1);
@@ -2213,7 +2213,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-search-field > .lf-search-input {
   flex: 1 1 auto;
   min-inline-size: 0;
-  min-block-size: calc(var(--lf-line) - 2px);
+  min-block-size: calc(var(--lf-control-height) - 2px);
   padding: 0;
   margin: 0;
   border: 0;
@@ -2329,7 +2329,7 @@ input[data-lf-voice="leaf"]::placeholder {
     justify-content: center;
     gap: var(--lf-sp-1);
     min-inline-size: var(--lf-aim-floor);
-    min-block-size: var(--lf-line);
+    min-block-size: var(--lf-control-height);
     padding: 4px var(--lf-control-pad);
     border: 1px solid transparent;
     background: var(--lf-radio-track);

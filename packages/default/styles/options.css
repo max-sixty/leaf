@@ -113,7 +113,7 @@ lf-option {
       margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
     }
     &[multiple] {
-      padding-block-end: calc(var(--lf-option-gap) + var(--lf-line));
+      padding-block-end: calc(var(--lf-option-gap) + var(--lf-control-height));
     }
   }
 }

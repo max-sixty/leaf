@@ -3,7 +3,7 @@
 lf-dial {
   display: block;
   --lf-dial-top: var(--lf-top);
-  --lf-dial-bar-h: calc(var(--lf-line) + 6px + 2 * var(--lf-sp-1));
+  --lf-dial-bar-h: calc(var(--lf-control-height) + 6px + 2 * var(--lf-sp-1));
 }
 /* The bar is a sticky header, so what it governs sticks below it, such as a table's
    column names. */

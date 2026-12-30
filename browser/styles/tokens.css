@@ -124,12 +124,12 @@
      over the page, and Leaf's landings stop above it (`--lf-landing-foot`, base.css). A page
      that is not live draws no chrome (below).
 
-     The row is its one line (`--lf-line`) and the panel's padding around it
+     The row is its one line (`--lf-control-height`) and the panel's padding around it
      (`--lf-thread-pad`). The icon, each mark and press beside the field, and the field's
      first line of words are each a line tall, and the row stands them all on its foot,
      so every one of them is centred on the line the words are written on
      (floating-panel.css, `.lf-fp-row`). */
-  --lf-floating-row: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+  --lf-floating-row: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
   --lf-floating-gap: 14px;
   --lf-head-room: var(--lf-safe-top);
   --lf-foot-room: calc(
@@ -293,20 +293,20 @@
   /* How far a word's, field's or select's words stand in from its frame: an em of the
      control's own type, so a smaller control keeps its proportions. */
   --lf-control-pad: 1em;
-  /* The line: the face of a one-line control, a button, field, picker or transport.
-     Controls that take turns in a place or stand side by side in it are each a line
+  /* The height of a one-line control: a button, field, picker or transport.
+     Controls that take turns in a place or stand side by side in it are each this
      tall, so none of them sizes it. Each reads the token in its own rule, so a place
      that sets it sets it for all it seats. A finger's floor is a control's reach
-     (surfaces.css), not a taller line; a finger's line is taller only because its typed
+     (surfaces.css), not a taller control; a finger's control is taller only because its typed
      words are (`--lf-entry-floor`). */
-  --lf-line: 32px;
+  --lf-control-height: 32px;
   /* A view chooser's height: its words a line tall in the radio group's 2px padding and
      1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first
      paint, before its radios draw. */
-  --lf-chooser: calc(var(--lf-line) + 2 * (2px + 1px));
+  --lf-chooser: calc(var(--lf-control-height) + 2 * (2px + 1px));
   /* How far a line-tall control's reach stands past its face on each side: the room a
      place keeps around such a control where something else takes presses. */
-  --lf-reach-room: max(0px, (var(--lf-aim-floor) - var(--lf-line)) / 2);
+  --lf-reach-room: max(0px, (var(--lf-aim-floor) - var(--lf-control-height)) / 2);
   /* Row gap for wrapping interactive bars of line-tall controls so adjacent rows'
      vertical touch reaches never overlap (matches `--lf-sp-1` on fine pointers). */
   --lf-wrap-row-gap: max(var(--lf-sp-1), 2 * var(--lf-reach-room));
@@ -1022,7 +1022,7 @@ html:not([data-lf-live]) {
   :root {
     --lf-aim-floor: 44px;
     --lf-entry-floor: 16px;
-    --lf-line: 34px;
+    --lf-control-height: 34px;
     --lf-thread-pad: 7px;
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);
   }

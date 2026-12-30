@@ -381,7 +381,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
        (response.css). The editor's frame reserves the last message's half-gap and this
        row beneath the words, so a box that fills the window becomes a card of the same
        height. */
-    --lf-comment-reply-row: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+    --lf-comment-reply-row: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
     --lf-comment-frame-bottom: calc(
       var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
     );

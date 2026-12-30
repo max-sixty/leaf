@@ -469,6 +469,38 @@ lf-playground[controls="rail"] {
   }
 }
 
+/* Captions in a `controls` playground span the preview with their summary inline; stop
+ * inside non-caption children and rendered widgets so mockups stay intact. */
+@scope (lf-playground[controls]) to (
+  form,
+  [data-lf-gen],
+  [data-lf-rendered],
+  figure > :not(figcaption) *
+) {
+  :where(figure > figcaption) {
+    max-inline-size: none;
+  }
+  :where(figure > figcaption > strong) {
+    color: var(--lf-ink);
+    font-weight: 600;
+  }
+  :where(figure > figcaption > :not(p) + p) {
+    display: inline;
+    margin: 0 0 0 var(--lf-sp-1);
+    font: var(--lf-font-small);
+  }
+  :where(figure > figcaption > :not(p) + p)::before {
+    content: "— ";
+    color: var(--lf-border);
+  }
+  :where(figure > small) {
+    display: block;
+    margin-block-start: var(--lf-sp-1);
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+}
+
 /* The words the agent gets, by the button that opens them. */
 .lf-playground-said:popover-open {
   position: fixed;

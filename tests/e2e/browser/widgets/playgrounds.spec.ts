@@ -7606,3 +7606,95 @@ test("a press on a playground's control leaves the user in its sample", async ({
   await page.locator("#ring-thin").click();
   await expect(page.getByRole("radio", { name: "Thin", exact: true })).toBeFocused();
 });
+
+test("annotated playground figures keep captions inline above examples and leave nested mockups alone", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openDoc(
+    serve,
+    page,
+    "annotated playground",
+    `
+<style>
+  .demo-box { background: var(--lf-card); padding: var(--lf-sp-2); border-radius: var(--lf-r); }
+  #fig-hidden { display: none; }
+</style>
+<h1>Annotated playground</h1>
+<lf-playground id="ann-pg" settled controls="top" data-width="available">
+  <form id="ann-form">
+    <fieldset id="tone"><legend>Tone</legend>
+      <label><input type="radio" name="tone" value="calm" checked> Calm</label>
+      <label><input type="radio" name="tone" value="bold"> Bold</label>
+    </fieldset>
+  </form>
+  <figure id="fig-hidden"><figcaption><strong>Hidden A</strong></figcaption><div class="demo-box">A</div></figure>
+  <figure id="fig-wide">
+    <figcaption id="cap-wide">
+      <strong id="cap-title">Answer spanner</strong>
+      <span class="lf-tag">Proposed</span>
+      <p id="cap-desc">Spans the full playground width inline beside the title and tag without stopping at the 720px reading measure.</p>
+    </figcaption>
+    <div class="demo-box" id="box-wide">
+      <figure id="nested-fig">
+        <figcaption><strong>Inner mockup</strong><p id="nested-desc">Stays block inside the mocked preview.</p></figcaption>
+        <div>Mocked content</div>
+      </figure>
+    </div>
+    <small id="trailing-note">Trailing note stays muted outside the card.</small>
+  </figure>
+  <figure id="fig-copy">
+    <figcaption><strong>Copy sample</strong></figcaption>
+    <h3>Heading in example</h3>
+    <p id="example-para">A paragraph inside a prose comparison keeps body size.</p>
+  </figure>
+</lf-playground>`,
+  );
+
+  const readings = await page.evaluate(() => {
+    const form = document.getElementById("ann-form")!;
+    const cap = document.getElementById("cap-wide")!;
+    const title = document.getElementById("cap-title")!;
+    const desc = document.getElementById("cap-desc")!;
+    const box = document.getElementById("box-wide")!;
+    const nestedDesc = document.getElementById("nested-desc")!;
+    const trailing = document.getElementById("trailing-note")!;
+    const examplePara = document.getElementById("example-para")!;
+    return {
+      capWidth: Math.round(cap.getBoundingClientRect().width),
+      gapBelowForm: Math.round(
+        cap.getBoundingClientRect().top - form.getBoundingClientRect().bottom,
+      ),
+      gapAboveBox: Math.round(
+        box.getBoundingClientRect().top - cap.getBoundingClientRect().bottom,
+      ),
+      sameFirstLine:
+        Math.abs(
+          title.getBoundingClientRect().top - desc.getBoundingClientRect().top,
+        ) <= 6,
+      nestedDescDisplay: getComputedStyle(nestedDesc).display,
+      trailingDisplay: getComputedStyle(trailing).display,
+      trailingFontSize: parseFloat(getComputedStyle(trailing).fontSize),
+      exampleParaFontSize: parseFloat(getComputedStyle(examplePara).fontSize),
+    };
+  });
+
+  expect(readings.capWidth).toBeGreaterThan(800);
+  expect(readings.gapBelowForm).toBeGreaterThan(0);
+  expect(readings.gapAboveBox).toBeGreaterThan(0);
+  expect(readings.sameFirstLine).toBe(true);
+  expect(readings.nestedDescDisplay).toBe("block");
+  expect(readings.trailingDisplay).toBe("block");
+  expect(readings.exampleParaFontSize).toBeGreaterThan(readings.trailingFontSize);
+
+  // On a narrow viewport where the sole form moves to the bottom deck, the first visible
+  // example still stands clear of the playground's top edge.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const phoneTopGap = await page.evaluate(() => {
+    const pg = document.getElementById("ann-pg")!;
+    const cap = document.getElementById("cap-wide")!;
+    return Math.round(cap.getBoundingClientRect().top - pg.getBoundingClientRect().top);
+  });
+  expect(phoneTopGap).toBeGreaterThan(0);
+});

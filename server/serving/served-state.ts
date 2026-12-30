@@ -218,7 +218,7 @@ const ServedBrowser = named(
         through_seq: Schema.Int,
         key: Schema.optionalKey(Schema.String),
       }),
-      "The log position the reading was taken through, and, in an answer a page server sent, `key`, the reading's name, which a request sends back in `Leaf-Held-Basis` to be answered with only what changed since (`Tail`).",
+      "The log position the reading was taken through, and, in an answer a page server sent, `key`, the reading's name, which a request sends back in `Leaf-State-Key` to be answered with only what changed since (`Delta`).",
     ),
     history: doc(
       Schema.Array(ServedHistoryRow),
@@ -307,7 +307,7 @@ const ServedReading = named(
         version: Schema.String,
         sources: Schema.optionalKey(Schema.Record(Schema.String, DataSourceEntry)),
       }),
-      "The page's data sources, each with its value (`data.readData`). A whole answer to a tab that names this `version` in `Leaf-Data-Version` leaves out `sources`, which the tab restores from the reading it holds; a `Tail` carries only the sources that changed.",
+      "The page's data sources, each with its value (`data.readData`). A whole answer to a tab that names this `version` in `Leaf-Data-Version` leaves out `sources`, which the tab restores from the reading it holds; a `Delta` carries only the sources that changed.",
     ),
     files: doc(
       Schema.Record(Schema.String, Schema.Struct({ label: Schema.String })),
@@ -339,7 +339,7 @@ const ServedReading = named(
     live_turn: doc(
       Schema.NullOr(
         Schema.Struct({
-          state: Schema.Literals(["busy", "terminal", "idle"]),
+          state: Schema.Literals(["busy", "awaiting_user", "idle"]),
           since: Schema.String,
         }),
       ),
@@ -451,7 +451,7 @@ export const ServedState = Schema.Struct({
   ),
   reading: doc(
     Schema.String,
-    "The token of the page's own facts this answer read (`page-inputs.joinReading`), which the `reading` a news answer names is compared with. No other page moves it.",
+    "The token of the page's own facts this answer read (`page-inputs.joinFingerprint`), which the `reading` a news answer names is compared with. No other page moves it.",
   ),
   release: Schema.optionalKey(
     doc(Schema.String, "The leaf.page release that served the page."),
@@ -460,11 +460,11 @@ export const ServedState = Schema.Struct({
   identifier: "State",
   title: "Served state",
   description:
-    "The response `GET /api/state` serves a page's runtime, which a served document carries as its first answer (`data-lf-first-answer`, `assets.serveDocument`), the POST /api/event response carries as `state`, and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served-page.buildServedReading` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Tail` instead.",
+    "The response `GET /api/state` serves a page's runtime, which a served document carries as its initial state (`data-lf-initial-state`, `assets.serveDocument`), the POST /api/event response carries as `state`, and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served-page.buildServedReading` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Delta` instead.",
 });
 export type ServedState = typeof ServedState.Type;
 
-// --- Tail patches, endpoint responses, drafts, and neighbor listings ---
+// --- Delta patches, endpoint responses, drafts, and neighbor listings ---
 
 type ServedChange =
   | { readonly at: ReadonlyArray<string>; readonly value: unknown }
@@ -510,11 +510,11 @@ const ServedChange: Schema.Codec<ServedChange> = named(
       "The list at `at`, whose items are each named by its `id` (`by` `id`), its event's `id` (`event`) or itself, a string (`self`), changed: `items` holds its new items whole, `changed` pairs the name of each item it held that is now otherwise with the changes from that item to what it is now, `dropped` names those it no longer holds, and `after` pairs each item that is new or moved, in the list's order, with the name of the item now before it, or null for the first. Every other item keeps its place.",
     ),
   ]),
-  "One change a `Tail` makes to the reading it starts from, at `at`, a path of keys through its objects from the root of what it changes: the reading, or for a change inside a list's item, that item (`tail.ts`).",
+  "One change a `Delta` makes to the reading it starts from, at `at`, a path of keys through its objects from the root of what it changes: the reading, or for a change inside a list's item, that item (`delta.ts`).",
 );
 
-export const ServedTail = named(
-  "Tail",
+export const ServedDelta = named(
+  "Delta",
   Schema.Struct({
     since: doc(
       Schema.Struct({ key: Schema.String }),
@@ -529,9 +529,9 @@ export const ServedTail = named(
       "The events a whole answer's `events` holds that were logged after that reading's `through_seq`.",
     ),
   }),
-  "What a page server sends a tab in place of a reading when the tab's request names, in `Leaf-Held-Basis`, the `browser.basis.key` of a reading it holds and the server still remembers that reading (`tail.ts`). The browser applies `patch` to the reading `since` names and completes the whole answer from it (`completeState` in `transport/server-client.js`).",
+  "What a page server sends a tab in place of a reading when the tab's request names, in `Leaf-State-Key`, the `browser.basis.key` of a reading it holds and the server still remembers that reading (`delta.ts`). The browser applies `patch` to the reading `since` names and completes the whole answer from it (`completeState` in `transport/server-client.js`).",
 );
-export type ServedTail = typeof ServedTail.Type;
+export type ServedDelta = typeof ServedDelta.Type;
 
 const ServedFinding = named(
   "Finding",
@@ -544,7 +544,7 @@ const ServedFinding = named(
   "What a refusal refused on (`refusals.findingToJson`, less its words). The browser shows the refusal's `error` instead.",
 );
 
-const StateOrTail = Schema.Union([ServedState, ServedTail]);
+const StateOrDelta = Schema.Union([ServedState, ServedDelta]);
 
 export const ServedEventResponse = named(
   "EventResponse",
@@ -557,7 +557,7 @@ export const ServedEventResponse = named(
           Schema.Boolean,
           "Whether a turn starts for the event: it owes the agent an answer, or its verb asks the agent to act (`event-endpoint.withState`).",
         ),
-        state: StateOrTail,
+        state: StateOrDelta,
       }),
       "Accepted, with the event the log holds for it and the page's state, which holds the event's receipt (`event-endpoint.withState`).",
     ),
@@ -570,7 +570,7 @@ export const ServedEventResponse = named(
         attempt: Schema.optionalKey(Schema.Unknown).annotateKey({
           description: "The posted `attempt`, echoed as it came.",
         }),
-        state: Schema.optionalKey(StateOrTail),
+        state: Schema.optionalKey(StateOrDelta),
       }),
       "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`page-server.ts`) carries none.",
     ),
@@ -719,7 +719,7 @@ named(
 export const ServedPagesEvent = named(
   "PagesEvent",
   Schema.Struct({ reading: Schema.String, pages: Schema.Array(ServedLivePage) }),
-  "The data of a `pages` event on the stream `GET /api/news?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesReading`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
+  "The data of a `pages` event on the stream `GET /api/news?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
 );
 
 named(

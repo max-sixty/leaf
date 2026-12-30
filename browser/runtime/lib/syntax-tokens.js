@@ -2,7 +2,7 @@
    its shared CSS Custom Highlight handles, the line cuts a caller builds from what it
    returns, and the column a line's wrapped rows hang from. It reads nothing Leaf
    composes into a page, and a failure is the caller's to report. Leaf colours the
-   page's own blocks itself (`dressCode` in the package API), and `langForPath` there
+   page's own blocks itself (`highlightCode` in the package API), and `langForPath` there
    names the language a file path means, by the page's composed `$languages` table. */
 import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
 

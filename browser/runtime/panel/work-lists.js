@@ -12,7 +12,7 @@
    opens to its message, which the first of them stands open on. Tasks holds the agent's
    work: what stopped or failed, with its reason, then what runs, what is ahead, and Done,
    for both lists. A goal there opens to its steps, whose questions go to their places. */
-import { isTask } from "../lib/work-standing.js";
+import { isTask } from "../lib/work-status.js";
 import { shownView } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
@@ -32,7 +32,7 @@ import { agentSays, inlineWords, runOf,               } from "../base/voice.js";
 import { focused, pressLed } from "../dom/focus.js";
 import { inlineText,             } from "../lib/inline.js";
 import { closestAcross } from "../lib/shadow-tree.js";
-import { stepStanding,                   } from "../lib/standing-mark.js";
+import { stepStatus,                 } from "../lib/status-mark.js";
 import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -170,12 +170,12 @@ const saysItself = ({ outcome, steps }          ) => outcome !== null || !steps.
 // or run.
 const speaker = (goal          , steps                     ) => {
   if (goal.outcome !== null) return undefined;
-  const asks = stepStanding(goal) === "user";
+  const asks = stepStatus(goal) === "user";
   return steps
     .map(voiceOf)
     .filter((step) =>
       asks
-        ? stepStanding(step) === "user"
+        ? stepStatus(step) === "user"
         : isTask(step.lead) && saysItself(step) && [0, 1, 2].includes(rankOf(step)),
     )
     .toSorted((one, other) => rankOf(one) - rankOf(other))[0];
@@ -206,11 +206,11 @@ const stepAt = (get          , record                 ) =>
   get(planIndexAtom).get(record.id)?.step ?? owed(get, planStep(record));
 
 const wentWrong = (step          ) =>
-  saysItself(step) && ["stalled", "failed"].includes(stepStanding(step));
+  saysItself(step) && ["stalled", "failed"].includes(stepStatus(step));
 
 // What a step's mark reads as to assistive tech, which hears no mark: how it ended,
 // whose turn its question is, or the word its task says on every other surface.
-const wordOf = ({ outcome, lead }          , standing              , agent        ) =>
+const wordOf = ({ outcome, lead }          , standing            , agent        ) =>
   outcome
     ? capitalized(outcome)
     : standing === "user"
@@ -378,7 +378,7 @@ export const createWorkLists = Effect.gen(function* () {
       const { speaks } = step;
       return speaks
         ? parted([
-            wentWrong(speaks) ? [wordOf(speaks, stepStanding(speaks), agent)] : [],
+            wentWrong(speaks) ? [wordOf(speaks, stepStatus(speaks), agent)] : [],
             [inlineWords(workListTitleWith(get, speaks.record))],
           ])
         : [];
@@ -491,7 +491,7 @@ export const createWorkLists = Effect.gen(function* () {
     const goal = steps.length > 0;
     const tells = handoff ?? item;
     const speaks = voiceOf(step);
-    const standing = stepStanding(speaks);
+    const standing = stepStatus(speaks);
     const since =
       goal && step.open
         ? null

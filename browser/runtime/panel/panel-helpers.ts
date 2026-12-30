@@ -27,7 +27,7 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { Exposure, type ReadTracking } from "../records/thread/read.js";
@@ -228,7 +228,7 @@ export const BandedGroups = <Msg, T, R = never>(
         folds
           ? h.button
               .ref(PanelRowRef.at(`group:${group.key}`))
-              .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
+              .attrs(buttonAttributes("row", "lf-fp-settled lf-disclosure-marker"))
               .attrs(
                 walkRow(`group:${group.key}`, options?.stop === `group:${group.key}`),
               )

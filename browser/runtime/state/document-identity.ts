@@ -21,8 +21,8 @@ const servedStampMarker = document.querySelector<HTMLMetaElement>(
   'meta[name="lf-version"][data-lf-runtime]',
 );
 
-export const servedExecutable = document.querySelector<HTMLMetaElement>(
-  'meta[name="lf-executable"][data-lf-runtime]',
+export const servedReloadDigest = document.querySelector<HTMLMetaElement>(
+  'meta[name="lf-reload-digest"][data-lf-runtime]',
 )?.content;
 
 export function initializeServedDocument(

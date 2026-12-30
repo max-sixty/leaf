@@ -13,8 +13,8 @@ export const SOURCE_TEMPLATE_OPEN = '<template id="lf-source">';
 export const SOURCE_TEMPLATE_CLOSE = "</template>";
 
 /** Opening tag of the head `<script>` carrying a document's first state answer. */
-export const FIRST_ANSWER_OPEN =
-  '<script type="application/json" data-lf-first-answer data-lf-runtime>';
+export const INITIAL_STATE_OPEN =
+  '<script type="application/json" data-lf-initial-state data-lf-runtime>';
 
 /** Serialize `value` as JSON safe to embed inside an HTML `<script>` element. */
 export const jsonScript = (value: unknown): string =>

@@ -1,4 +1,4 @@
-/* The page's own code, drawn by the language each `<code>` names
+/* Compiled from code-highlighting.ts by build/typescript.mjs; edit that file. */ /* The page's own code, drawn by the language each `<code>` names
    (syntax-tokens.js, `codeLanguage`): a block coloured by its grammar (syntax.js), a
    formula typeset (formulas.js), and every block's lines boxed so their wrapped rows
    hang from each line's indent (code-lines.js). One pass, which whatever places markup
@@ -12,7 +12,7 @@ import {
   Context,
   Effect,
   FiberHandle,
-  type Scope,
+
   Stream,
 } from "/vendor/effect-ui.js";
 import { boxLines } from "./code-lines.js";
@@ -23,9 +23,9 @@ import { typesetFormulas } from "./formulas.js";
  *  off the colouring the dressing painted there: a Mount that dresses its own nodes
  *  releases it as its scope closes, since the colouring outlives the nodes it paints
  *  until released. A page script may leave it unreleased. */
-export const dressCode = (
-  root: Document | DocumentFragment | Element,
-): Promise<() => void> => {
+export const highlightCode = (
+  root                                       ,
+)                      => {
   boxLines(root);
   return Promise.all([highlightBlocks(root), typesetFormulas(root)]).then(
     () => () => clearHighlights(root),
@@ -36,19 +36,19 @@ export const dressCode = (
  *  rendering until the work ends: the presentation of the widget whose seat stands
  *  nearest in the tree that drew it, or the page's where none does
  *  (host/presentation-claims.ts). */
-export class FinishDrawing extends Context.Service<
-  FinishDrawing,
-  <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>
->()("leaf/FinishDrawing") {}
+export class FinishDrawing extends Context.Service
+
+
+ ()("leaf/FinishDrawing") {}
 
 /** The body of a Mount that dresses `element` each time a draw changes its markup, after
  *  `place` has put the new markup there. A later draw's dressing takes the place of one
  *  still under way. */
-export const dressEach = <Args>(
-  element: Element,
-  changes: Stream.Stream<Args>,
-  place: (args: Args) => void = () => {},
-): Effect.Effect<Component.Noop, never, FinishDrawing | Scope.Scope> =>
+export const dressEach =       (
+  element         ,
+  changes                     ,
+  place                       = () => {},
+)                                                                    =>
   Effect.gen(function* () {
     const finish = yield* FinishDrawing;
     const dressing = yield* FiberHandle.make();
@@ -57,7 +57,7 @@ export const dressEach = <Args>(
       place(args);
       return FiberHandle.run(
         dressing,
-        finish(Effect.promise(() => dressCode(element))),
+        finish(Effect.promise(() => highlightCode(element))),
       );
     });
     return Component.noop;

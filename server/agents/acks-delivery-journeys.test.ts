@@ -108,7 +108,7 @@ describe("agents/acks-delivery-journeys", () => {
           assert.deepStrictEqual([pickups.length, pickups[0]!["phase"]], [1, "opened"]);
           const { work } = yield* presence.readWork(pg, evs);
           assert.deepStrictEqual(
-            [work.answers[0]!.state, work.answers[0]!.taken_in],
+            [work.answers[0]!.state, work.answers[0]!.delivered],
             ["waiting", true],
           );
         }

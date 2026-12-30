@@ -58,7 +58,7 @@ const FEATURE_GALLERY = path.join(
 );
 
 const FIRST_ANSWER_RE =
-  /(<script[^>]*data-lf-first-answer[^>]*>)([\s\S]*?)(<\/script>)/;
+  /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/;
 const NOSCRIPT_TAIL_RE =
   /(?<=<\/template>)<noscript data-lf-runtime>[\s\S]*<\/noscript>$/;
 

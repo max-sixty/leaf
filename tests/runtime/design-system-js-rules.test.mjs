@@ -31,12 +31,12 @@ test("press-role admits dressed presses and refuses undressed templates, DOM but
     { html\`<button class=\${\`\${actionClass("word", "lf-x")} lf-ui\`}>\`; }
     { selectableAttributes("button", "lf-x", "row"); }
     { selectableAttributes("tab", "own-face"); }
-    { const ok = h.button.attrs(pressAttributes("word", "lf-go")).children("Go"); }
-    { const branched = (flag ? h.button.onMount(x) : h.button).attrs(pressAttributes("inline")); }
+    { const ok = h.button.attrs(buttonAttributes("word", "lf-go")).children("Go"); }
+    { const branched = (flag ? h.button.onMount(x) : h.button).attrs(buttonAttributes("inline")); }
     { const M = Mount.make("M", {}, (btn) => { offerActionElement(btn, "symbol"); }); const mounted = h.button.onMount(M()); }
     { const mouse = event.button === 0; }
-    { const typedFirst = h.button.disabled(busy).attrs(pressAttributes("word", "lf-go")).children("Go"); }
-    { const roleAfterTyped = h.div.attrs(pressAttributes("word", "lf-go")).hidden(false).attr("role", "button"); }
+    { const typedFirst = h.button.disabled(busy).attrs(buttonAttributes("word", "lf-go")).children("Go"); }
+    { const roleAfterTyped = h.div.attrs(buttonAttributes("word", "lf-go")).hidden(false).attr("role", "button"); }
     { ref.button.addEventListener("click", go); }
     { const part = dialog.trigger(h.button).children("Help"); }
     { const facedPart = dialog.trigger(h.button).class(actionClass("word", "lf-x")); }

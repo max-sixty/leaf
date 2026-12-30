@@ -187,7 +187,7 @@ function commentDestination(get          , threads      , now = false)          
             travel: false,
           }));
         if (!at) return;
-        comment.standDown();
+        comment.dismiss();
         landInThread(at);
       },
     };

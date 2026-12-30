@@ -3,7 +3,7 @@
  * a frozen preview or publication (`capturePageSnapshot`) both provide.
  *
  * `makeLivePageSource` holds a scoped `HeldActivation` ref, `RevisionCache`,
- * `TailStore`, `openWatchFeed`-driven change buses, and `RcRef`-managed
+ * `DeltaStore`, `openWatchFeed`-driven change buses, and `RcRef`-managed
  * `SubscriptionRef` SSE broadcasters that run only while tabs are connected.
  */
 import {
@@ -66,19 +66,23 @@ import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,
   compactActivity,
-  pagesReading,
+  pagesFingerprint,
   questionRows,
   unreadThreadHeaders,
 } from "./listing-publisher";
 import { browserWords } from "./context";
-import { joinReading, openWatchFeed, unleasedPageReadingMeta } from "./page-inputs";
+import {
+  joinFingerprint,
+  openWatchFeed,
+  unleasedPageFingerprintMeta,
+} from "./page-inputs";
 import {
   type ExecutingArtifact,
   type ServingResource,
   ServingRuntime,
 } from "./runtime";
 import { buildServedReading, neededRevisions, servedView } from "./served-page";
-import { makeTailStore } from "./tail";
+import { makeDeltaStore } from "./delta";
 
 export type PageSourceError =
   | RefusedError
@@ -146,7 +150,7 @@ export interface PageSource {
   readonly formatStateDelivery: (
     state: Readonly<Record<string, unknown>>,
     options?: {
-      readonly heldBasis?: string | undefined;
+      readonly stateKey?: string | undefined;
       readonly heldDataVersion?: string | undefined;
     },
   ) => Effect.Effect<Readonly<Record<string, unknown>>>;
@@ -249,7 +253,7 @@ export const frozenNews =
     ]);
 
 const pagesJson = (listed: ReadonlyArray<Readonly<Record<string, unknown>>>): string =>
-  JSON.stringify({ reading: pagesReading(listed), pages: listed });
+  JSON.stringify({ reading: pagesFingerprint(listed), pages: listed });
 
 const EMPTY_PAGES_JSON = pagesJson([]);
 
@@ -310,7 +314,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const producer = yield* runtime.producer;
 
   const heldRef = yield* SynchronizedRef.make<HeldActivation | null>(null);
-  const tailStore = makeTailStore();
+  const tailStore = makeDeltaStore();
   const pageChangeBus = yield* PubSub.sliding<void>(1);
   const draftsBus = yield* PubSub.sliding<void>(1);
   const dataTurn = yield* Semaphore.make(1);
@@ -318,7 +322,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const loadEvents = provideAll(readEvents(canonicalDir));
   const loadDrafts = provideAll(readDrafts(canonicalDir));
-  const filesMeta = unleasedPageReadingMeta(canonicalDir, { canonical: true });
+  const filesMeta = unleasedPageFingerprintMeta(canonicalDir, { canonical: true });
   type FilesMeta = Effect.Success<typeof filesMeta>;
   const lastFilesRef = yield* Ref.make<FilesMeta | null>(null);
 
@@ -350,7 +354,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     Effect.gen(function* () {
       const files = yield* keepFiles(yield* filesMeta);
       const pres = yield* presence.presenceReading(canonicalDir, files);
-      return joinReading(files, pres);
+      return joinFingerprint(files, pres);
     }),
   );
 
@@ -362,7 +366,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       const last = yield* Ref.get(lastFilesRef);
       if (last === null || last.binds) return yield* newsToken;
       const pres = yield* presence.presenceReading(canonicalDir, last.reading);
-      return joinReading(last.reading, pres);
+      return joinFingerprint(last.reading, pres);
     }),
   );
 
@@ -619,7 +623,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           sourceError,
           viewRevision: base.shown,
         });
-        const stateReading = joinReading(base.files, presenceFingerprint(base.present));
+        const stateReading = joinFingerprint(
+          base.files,
+          presenceFingerprint(base.present),
+        );
         return {
           layer: { ...layerInfo, producer },
           ...reading,

@@ -276,7 +276,7 @@ type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: str
 // The color the word Leaf wears for where the agent's side of a page stands
 // (server/records/activity.ts), in Claude Code's theme. The band stands in the session's
 // own window, which shows whether the session works, so it says of each page only where
-// the page's own work stands: at work on it, warning when the agent is away or updates wait on an unheld
+// the page's own work stands: at work on it, warning when the agent is away or updates wait on an unclaimed
 // page (`reclaim`), and muted otherwise where no session holds the page.
 function toneOf({ presence, state, intervention }: Leaf["activity"]) {
   if (state === "running") return "suggestion";

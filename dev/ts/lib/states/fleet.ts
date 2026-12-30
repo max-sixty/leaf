@@ -157,7 +157,7 @@ export async function fleetRowMarks(
   const pages = [
     fleetRow(origin, "baffles", "Fit the squirrel baffles", "Claude", 2, 1, {
       activity: {
-        step: { kind: "terminal", since: null },
+        step: { kind: "awaiting_user", since: null },
       },
     }),
     importer,

@@ -44,7 +44,7 @@ export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
-export { shadowStage } from "./shadow-stage.js";
+export { mountShadowRoot } from "./shadow-root.js";
 export { focusDestination } from "./dom/focus.js";
 export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
@@ -81,9 +81,9 @@ export function holdPlace(
   return holdReadingPlace(column, standIn, getService(Margin).flushLayout);
 }
 // Hearing each move of the user's current location with its cause
-// (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
+// (`onLocationChange`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
-export { onCurrentLocation } from "./dom/focus.js";
+export { onLocationChange } from "./dom/focus.js";
 // `shownFocus(get)`: the element that shows the user's keyboard focus, or none, which a
 // widget can't ask of a frame it draws, since a frame matches no focus pseudo-class
 // once its document holds focus.
@@ -130,7 +130,7 @@ export function PresentCopy({
     noun,
   });
 }
-export { dressCode } from "./readings/code-dressing.js";
+export { highlightCode } from "./readings/code-highlighting.js";
 export { readHistory } from "./state/semantic-state.js";
 export { readLivePages } from "./host/live-pages.js";
 export { aimedAt } from "./dom/widget-elements.js";

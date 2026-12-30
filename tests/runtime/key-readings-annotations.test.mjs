@@ -18,7 +18,7 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { PageNavigation } from "/runtime/records/app-services.js";
 import { Draw, DrawKeys } from "/runtime/annotations/composing/drawing.js";
-import { PageModes, pageModeStands } from "/runtime/dom/page-modes.js";
+import { PageModes, isPageModeActive } from "/runtime/dom/page-modes.js";
 import {
   CaptureArea,
   captureAreaCommands,
@@ -100,14 +100,14 @@ test("Draw mode's door, its keys and its Escape follow the mode and anchoring", 
     ["draw.mode.enter", "probe.undo", null],
   );
   assert.equal(await keys.press("w"), true);
-  assert.equal(pageModeStands(read, "draw"), true);
+  assert.equal(isPageModeActive(read, "draw"), true);
   // With no stroke to take back, the mode keeps `z` from the page's undo.
   assert.deepEqual(
     [keys.runs("w"), keys.runs("z"), keys.closes()],
     ["draw.mode.exit", null, "draw.mode.exit"],
   );
   assert.equal(await keys.press("Escape"), true);
-  assert.equal(pageModeStands(read, "draw"), false);
+  assert.equal(isPageModeActive(read, "draw"), false);
   assert.deepEqual(
     [keys.runs("w"), keys.runs("z"), keys.closes()],
     ["draw.mode.enter", "probe.undo", null],

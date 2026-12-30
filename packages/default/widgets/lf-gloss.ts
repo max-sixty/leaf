@@ -42,7 +42,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { aimedAt } from "/runtime/widget-api.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { drawInline, inlineText, type Inline } from "/runtime/lib/inline.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
@@ -241,7 +241,7 @@ export const Gloss = Html.component({
           tooltip(
             h,
             h.button
-              .attrs(pressAttributes("proxy", MARK))
+              .attrs(buttonAttributes("proxy", MARK))
               .attr("data-lf-focus-face", "control")
               .attr("aria-label", `Explain “${inlineText(phrase)}”`)
               .attr("aria-expanded", open ? "true" : "false")

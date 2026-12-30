@@ -277,7 +277,7 @@ test("a markdown preview draws the file's HTML and the pictures beside it", asyn
   const guide = preview.getByRole("link", { name: "Guide" });
   await expect(guide).toHaveAttribute("target", "_blank");
   const href = await guide.evaluate((l) => (l as HTMLAnchorElement).href);
-  expect(href).toContain("/api/files/readme/beside?path=docs%2Fguide.md");
+  expect(href).toContain("/api/files/readme/relative?path=docs%2Fguide.md");
   const opened = await page.request.get(href);
   expect(opened.ok()).toBe(true);
   expect(await opened.text()).toBe("# Guide\n");

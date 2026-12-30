@@ -30,7 +30,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
-import { authorWrote } from "../base/ui-marks.js";
+import { isAuthoredNode } from "../base/ui-marks.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy } from "./geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
@@ -88,7 +88,7 @@ export function reachReadingScroller(el         , holds         ) {
   else owePaint([el]);
 }
 
-// A composition change, such as a view holder switching, puts each reading region's place
+// A composition change, such as a view switcher switching, puts each reading region's place
 // back only when the change ends (readings/reading-regions.js, `preserveReadingRegions`), so a
 // cue painted while it runs reads a scroll the restore is about to move, and paints
 // again after it. A body under an owner whose change is open waits for that end.
@@ -395,7 +395,8 @@ watchArrivals(
     arrive(el) {
       if (surfaces.get(el)?.marked) return;
       const block =
-        sidewaysBlock(el.localName, (name) => el.getAttribute(name)) && authorWrote(el);
+        sidewaysBlock(el.localName, (name) => el.getAttribute(name)) &&
+        isAuthoredNode(el);
       if (!block && !el.matches(SCROLL_SURFACE)) return;
       if (block) el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
       surfaceOf(el).marked = true;

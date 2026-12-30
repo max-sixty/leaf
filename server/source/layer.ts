@@ -140,7 +140,7 @@ const parseLayerFormat = (formatValue: unknown): number | null => {
  * Read `<pageDir>/layer.json`.
  *
  * Returns `null` when absent or carrying no `leaf-layer/<protocol>` format.
- * Checks protocol before any other field (`newer-layer` / `foreign-layer`), and
+ * Checks protocol before any other field (`newer-protocol` / `older-protocol`), and
  * refuses corrupt JSON or non-unique / malformed `packages` with `layer-unavailable`.
  */
 export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
@@ -180,12 +180,12 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
     const root = yield* pluginRoot();
     const finding =
       recorded > KERNEL_PROTOCOL
-        ? registryFinding("newer-layer", {
+        ? registryFinding("newer-protocol", {
             page: pageDir,
             leaf: root,
             protocol: KERNEL_PROTOCOL,
           })
-        : registryFinding("foreign-layer", {
+        : registryFinding("older-protocol", {
             page: pageDir,
             leaf: root,
             protocol: KERNEL_PROTOCOL,
@@ -317,7 +317,7 @@ const resolvePayloadRoot = Effect.fnUntraced(function* (explicitRoot?: string) {
  * `archived.txt` / install timestamp for non-git installs, or Git metadata for
  * checkouts).
  */
-export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
+export const installProvenance = Effect.fn("layer.installProvenance")(
   function* (options?: {
     readonly includePath?: boolean | undefined;
     readonly root?: string | undefined;
@@ -509,7 +509,7 @@ export const isRunningLeaf = Effect.fn("layer.isRunningLeaf")(function* (
   if (typeof recorded.path !== "string") return false;
   const root = yield* resolvePayloadRoot(payloadRoot);
   if (recorded.path !== root) return false;
-  const { commit, installed } = yield* payloadProvenance({
+  const { commit, installed } = yield* installProvenance({
     root,
     identityOnly: true,
   });

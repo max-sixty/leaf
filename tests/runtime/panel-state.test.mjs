@@ -32,7 +32,7 @@ import { drawnNow, record } from "/runtime/records/thread/destination.js";
 
 // No thread is drawn.
 const NO_READING = { drawn: null, handedOn: null, primary: true };
-// The reading of the thread `key` drawn at `at`, and the panel as the primary reader.
+// The reading of the thread `key` drawn at `at`, and the panel as the primary thread view.
 const drawnAt = (key, at = "primary") => ({ key, id: key, at, placed: false });
 const primaryReading = (key) => ({
   drawn: drawnAt(key),

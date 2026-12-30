@@ -83,7 +83,7 @@ import { WakeNotifier } from "../serving/services";
 import {
   isRunningLeaf,
   orLayerUnavailable,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   requireLayerRecord,
   userInstructions,
@@ -449,7 +449,7 @@ export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
     });
   }
   const refusal = yield* writeRefusal(canonicalDir);
-  if (refusal !== null && refusal.code === "newer-layer") {
+  if (refusal !== null && refusal.code === "newer-protocol") {
     return yield* new RefusedError({
       reason: refusal.text,
       findings: [refusal],
@@ -712,7 +712,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     >();
     const canonicalDir = yield* canonicalPath(pageDir);
     const token = yield* pageServices.hostKey;
-    const runtimeInfo = yield* payloadProvenance({ includePath: true });
+    const runtimeInfo = yield* installProvenance({ includePath: true });
 
     yield* judgePage(canonicalDir);
     // Hold `server.lock`, listening socket, handover pass, and listing publisher in

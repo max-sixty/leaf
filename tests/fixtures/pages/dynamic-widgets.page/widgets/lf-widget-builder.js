@@ -23,7 +23,7 @@ import {
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { dressCode } from "/runtime/widget-api.js";
+import { highlightCode } from "/runtime/widget-api.js";
 import { stagePreview, stageLeafPreview } from "../preview.js";
 import * as catalog from "../catalog.js";
 
@@ -252,7 +252,7 @@ const BindBuilderForm = Mount.makeStream(
 // releases the dressing as the listing goes.
 const DressListing = Mount.make("DressWidgetBuilderListing", {}, (code) =>
   Effect.acquireRelease(
-    Effect.promise(() => dressCode(code)),
+    Effect.promise(() => highlightCode(code)),
     (release) => Effect.sync(release),
   ).pipe(Effect.as(Component.noop)),
 );

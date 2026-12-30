@@ -454,7 +454,7 @@ const runtimeLayers = [
       "widget-api.js",
       "effect-widget.js",
       "threads.js",
-      "shadow-stage.js",
+      "shadow-root.js",
       "age.js",
       "document-root.js",
       "page-startup.js",
@@ -640,7 +640,7 @@ export const currentLocationReadsRule = {
           context.report({ node, message: CURRENT_LOCATION_READ_MESSAGE });
       },
       // `scope.contains(focused(get))`, in either reading, stops at a shadow root and misses
-      // a node slotted into the scope, where `currentLocationIn(get, scope)` climbs as
+      // a node slotted into the scope, where `isLocationWithin(get, scope)` climbs as
       // rendered.
       CallExpression(node) {
         const { callee, arguments: args } = node;
@@ -657,7 +657,7 @@ export const currentLocationReadsRule = {
           context.report({
             node,
             message:
-              "Ask whether the user’s current location is in a scope with currentLocationIn(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
+              "Ask whether the user’s current location is in a scope with isLocationWithin(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
           });
       },
     };

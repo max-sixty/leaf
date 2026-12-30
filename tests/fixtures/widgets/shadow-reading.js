@@ -7,7 +7,7 @@ import {
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageReading = Mount.make(
   "test/ShadowReadingStage",
@@ -18,7 +18,7 @@ const StageReading = Mount.make(
       if (!(host instanceof HTMLElement)) return Component.noop;
       const paragraph = document.createElement("p");
       paragraph.textContent = initial.words;
-      shadowStage(host, [paragraph]);
+      mountShadowRoot(host, [paragraph]);
       return Component.noop;
     }),
 );

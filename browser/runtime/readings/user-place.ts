@@ -130,9 +130,9 @@ import {
   under,
   upFrom,
 } from "../lib/shadow-tree.js";
-import { authorWrote, inChrome } from "../base/ui-marks.js";
+import { isAuthoredNode, inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onLocationChange } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
@@ -149,7 +149,7 @@ import { scrollLimit } from "../lib/scroll-range.js";
 import { SetByLeaf } from "../lib/widget-events.js";
 
 // The box a control stands at, where a rule names one, as a hidden stand-in stands where
-// what it stands for is (features/details-shelf.js). The first rule matching the node that
+// what it stands for is (features/aria-details-host.js). The first rule matching the node that
 // names a box decides.
 const standing: (readonly [string, (node: Element) => Element | null])[] = [];
 export const standsAt = (selector: string, at: (node: Element) => Element | null) =>
@@ -260,7 +260,7 @@ export const placeInputLayer = Layer.effectDiscard(
       const settings =
         event.type === "click" ? SETTINGS : "input[type='range'], select";
       const press = pressAt(at);
-      if (press?.control?.matches(settings) && authorWrote(press.box))
+      if (press?.control?.matches(settings) && isAuthoredNode(press.box))
         hold(focusBox(press.box) ?? press.box);
     };
     for (const type of ["click", "input"]) window.addEventListener(type, set, capture);
@@ -284,7 +284,7 @@ export const placeInputLayer = Layer.effectDiscard(
       capture,
     );
     yield* Effect.acquireRelease(
-      Effect.sync(() => onCurrentLocation((node) => node && named())),
+      Effect.sync(() => onLocationChange((node) => node && named())),
       (stop) => Effect.sync(stop),
     );
   }),

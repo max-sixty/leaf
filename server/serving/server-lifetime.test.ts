@@ -56,7 +56,7 @@ import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
 import { readObservations } from "../records/observations";
 import { LiveServingLayer } from "../serving-layer";
-import { LAYER_FILE, payloadProvenance } from "../source/layer";
+import { LAYER_FILE, installProvenance } from "../source/layer";
 import { OBSERVATIONS_FILE, canonicalPath } from "../storage/files";
 import { noteServerFault, recordServerExit, watchServiceLifetime } from "./lifetime";
 import { pageListingPath, startListingPublisher } from "./listing-publisher";
@@ -334,7 +334,7 @@ describe("serving/server-lifetime contracts", () => {
           }).pipe(Effect.ensuring(cmdStop(racePage).pipe(Effect.ignore)));
 
           // 5. Failed change inside withRestartingServer brings persistent server back at same URL,
-          //    and preserves its own error even if revival fails on a newer-layer page.
+          //    and preserves its own error even if revival fails on a newer-protocol page.
           const failPage = yield* initPage(p.join(dir, "failed-change"));
           const started = yield* startPage(failPage, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
@@ -494,7 +494,7 @@ describe("serving/server-lifetime contracts", () => {
               const lease = yield* fileLock.acquire(lockPath);
               yield* fsOps.writeLeaseFd(lease.fd, "srv-moved");
 
-              const currentRuntime = yield* payloadProvenance({ includePath: true });
+              const currentRuntime = yield* installProvenance({ includePath: true });
               const spyLeases = Leases.of({
                 ...leases,
                 acquireServing: (pg, opts) =>

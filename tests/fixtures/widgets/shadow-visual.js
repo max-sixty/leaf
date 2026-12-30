@@ -7,7 +7,7 @@ import {
   drawRoot,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const ShadowVisualMount = Mount.make(
   "test/ShadowVisual",
@@ -31,7 +31,7 @@ const ShadowVisualMount = Mount.make(
           },
         },
       });
-      shadowStage(host, [svg]);
+      mountShadowRoot(host, [svg]);
       return Effect.acquireRelease(Effect.succeed(Component.noop), () =>
         Effect.sync(release),
       );

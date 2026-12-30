@@ -73,7 +73,7 @@ export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAc
 }) {}
 
 /** Take back the widget's latest standing action of `verb` (or its `unit`). */
-export class TakeBack extends Command.Service<TakeBack>()("leaf/TakeBack", {
+export class UndoAction extends Command.Service<UndoAction>()("leaf/UndoAction", {
   args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
   success: Delivery,
 }) {}
@@ -240,7 +240,7 @@ export class SaveFile extends Command.Service<SaveFile>()("leaf/SaveFile", {
 /** Every service a widget may ask of Leaf. */
 export type LeafServices =
   | RecordAction
-  | TakeBack
+  | UndoAction
   | Navigate
   | Announce
   | OpenThread
@@ -558,7 +558,7 @@ export const leafServicesLayer = (
         };
       }),
     ),
-    TakeBack.toLayer(
+    UndoAction.toLayer(
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
         return (args) =>

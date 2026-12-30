@@ -5,7 +5,11 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Result } from "effect";
-import type { ServedReading, ServedState, ServedTail } from "../browser/types/contract";
+import type {
+  ServedReading,
+  ServedState,
+  ServedDelta,
+} from "../browser/types/contract";
 import { type PagePresence, presenceFingerprint } from "../server/agents/presence";
 import type { RefusedError } from "../server/platform/refusals";
 import { FOLD_NOW, foldPage } from "../server/records/fold-test-helpers";
@@ -14,8 +18,8 @@ import {
   leafPage,
   loadComposedRegistry,
 } from "../server/records/test-helpers";
-import { joinReading } from "../server/serving/page-inputs";
-import { makeTailStore } from "../server/serving/tail";
+import { joinFingerprint } from "../server/serving/page-inputs";
+import { makeDeltaStore } from "../server/serving/delta";
 import {
   type DataSourceEntry,
   type StoredData,
@@ -272,21 +276,21 @@ const stateDefinitionCases = () =>
 
 const build = Effect.gen(function* () {
   const defaultLayer = yield* Effect.promise(() => loadComposedRegistry([]));
-  const tailStore = makeTailStore();
+  const tailStore = makeDeltaStore();
 
   const servedReading = (
     documents: string | Readonly<Record<number, string>>,
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
     options: FoldOptions = {},
-  ): Effect.Effect<ServedReading | ServedTail, RefusedError> =>
+  ): Effect.Effect<ServedReading | ServedDelta, RefusedError> =>
     Effect.gen(function* () {
       const { reading } = yield* Effect.fromResult(
         fold(defaultLayer, documents, events, options),
       );
       return tailStore.formatDelivery(
         reading as unknown as Readonly<Record<string, unknown>>,
-        { heldBasis: options.held },
-      ) as unknown as ServedReading | ServedTail;
+        { stateKey: options.held },
+      ) as unknown as ServedReading | ServedDelta;
     });
 
   const gestureCases = Effect.gen(function* () {
@@ -323,7 +327,7 @@ const build = Effect.gen(function* () {
           producer: {},
         },
         ...reading,
-        reading: joinReading(`fold-${eventCount}`, presenceFingerprint(presence)),
+        reading: joinFingerprint(`fold-${eventCount}`, presenceFingerprint(presence)),
       };
       return tailStore.formatDelivery(
         state as unknown as Readonly<Record<string, unknown>>,
@@ -386,7 +390,7 @@ const build = Effect.gen(function* () {
         Object.entries(documents).filter(([rev]) => Number(rev) <= maxRev),
       );
 
-    const states: Array<ServedReading | ServedTail> = [];
+    const states: Array<ServedReading | ServedDelta> = [];
     for (const [through, revision] of [
       [0, 1],
       [1, 1],

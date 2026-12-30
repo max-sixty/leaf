@@ -1,6 +1,6 @@
 /* Compiled from work-list-view.ts by build/typescript.mjs; edit that file. */ /* Questions and Tasks, the floating panel's Work-list views (`panel/panel.js`): a line for
    each question, task and goal. In Tasks its mark says where it stands
-   (lib/standing-mark.ts), as a plan on the page draws it, and the mark of a goal that
+   (lib/status-mark.ts), as a plan on the page draws it, and the mark of a goal that
    waits on a question is the way there. A line opens in place: a goal to the lines of
    its steps, any other to its own words and controls. A widget's question is answered at
    the widget, which its line goes to: a line with answer buttons of its own would need
@@ -34,11 +34,11 @@ import {
 
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
-import { actionPress, pressAttributes } from "../lib/controls.js";
+import { actionPress, buttonAttributes } from "../lib/controls.js";
 import { drawInline, inlineText } from "../lib/inline.js";
 import { clockTime } from "../lib/clock-time.js";
 import { tooltip } from "../lib/tooltip.js";
-import { standingSvg } from "../lib/standing-mark.js";
+import { statusSvg } from "../lib/status-mark.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
 import { BandedGroups, PanelAge, PanelRowRef, walkRow } from "./panel-helpers.js";
 
@@ -294,7 +294,7 @@ const lineView =      (
         h,
         h.button
           .ref(PanelRowRef.at(`line:${key}`))
-          .attrs(pressAttributes("row", "lf-fp-work-line"))
+          .attrs(buttonAttributes("row", "lf-fp-work-line"))
           .attrs(walkRow(`line:${key}`, stop === `line:${key}`))
           // A line that goes to the page is heard as a link, one that opens as expandable.
           .attr("role", goes ? "link" : undefined)
@@ -311,7 +311,7 @@ const lineView =      (
                   .class("lf-row-lead lf-fp-work-mark")
                   .attr("role", "img")
                   .attr("aria-label", word)
-                  .children(standingSvg(h, line.standing)),
+                  .children(statusSvg(h, line.standing)),
             line.walked ? main.onMount(WalkedCard()) : main,
             end ? h.span.class("lf-row-end").children(end) : null,
           ),

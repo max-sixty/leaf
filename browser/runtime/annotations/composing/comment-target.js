@@ -76,7 +76,7 @@ function groupHolding(get          , node         ) {
   return answering ? null : group;
 }
 
-function heldTarget(get          ) {
+function activeCommentTarget(get          ) {
   const ringed = shownFocus(get);
   const held = ringed ?? focused(get);
   if (!held || held === document.body) return null;
@@ -112,4 +112,4 @@ function heldTarget(get          ) {
 }
 
 /** The target a comment or reaction at current focus acts on, read through `get`. */
-export const commentTarget = (get          ) => captured(heldTarget(get));
+export const commentTarget = (get          ) => captured(activeCommentTarget(get));

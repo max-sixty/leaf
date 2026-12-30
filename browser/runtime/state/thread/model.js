@@ -195,7 +195,7 @@ export const newestFirst =    (items              , at                     ) =>
 //
 // A gesture taken back before the log had it leaves in the press. What taking back a logged
 // message leaves depends on what else the log holds, such as whether an answer stands on it
-// (`standingWithdrawn`, server/records/threads.ts), so it stands in its place, marked
+// (`retainedWithdrawn`, server/records/threads.ts), so it stands in its place, marked
 // `withdrawing`, and the server's reading decides what it becomes.
 //
 // The fold draws only what a gesture settles by itself. Whose turn a served thread is

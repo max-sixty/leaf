@@ -6,12 +6,12 @@
    Each owner a publication leaves behind holds its region of the presentation from the
    publication's step until it has drawn what it now reads, as a seat does
    (host/widget-seat.js, `makeSeatLayer`) and a package's reader until its view has
-   laid out the threads it tells it of (threads.js, `PrimaryReader`). */
+   laid out the threads it tells it of (threads.js, `PrimaryThreadView`). */
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
-import { isUnheld } from "./unheld.js";
+import { isUnclaimed } from "./unclaimed.js";
 
 export const applicationState = createSemanticApplication({
   registry: documentRuntime.registry,
@@ -42,7 +42,7 @@ export const agentName = (get: AtomRead) => get(agentAtom);
 // has arrived, and once the session that claimed it has ended.
 const pageClaimedPart = selectPart(
   ({ authoritative }) =>
-    authoritative?.claim_session != null && !isUnheld(authoritative),
+    authoritative?.claim_session != null && !isUnclaimed(authoritative),
 );
 export const pageClaimedAtom = pageClaimedPart.atom;
 // How the server answered the page's latest read.
@@ -68,7 +68,7 @@ export const whenApplicationPresented = () => presentation.whenPresented();
 export const applicationPresented = () => presentation.presented();
 /** The regions of the page whose presentation work stands. A reader outside the page
  *  whose wait for presentation ran out names them. */
-export const presentationStanding = () => presentation.read();
+export const renderReadiness = () => presentation.read();
 export const whenWidgetsPresented = (widgets: readonly string[]) =>
   presentation.whenPresented(widgets.map((widget) => widgetRegion(widget)));
 export const whenApplicationRegionsPresented = presentation.whenPresented;

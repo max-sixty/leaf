@@ -1,5 +1,5 @@
-/* A widget's shadow stage: the open shadow root a `shadow` widget's Mount has a
-   third-party library draw into (`shadowStage`), which Leaf dresses and watches as one
+/* Compiled from shadow-root.ts by build/typescript.mjs; edit that file. */ /* A widget's shadow stage: the open shadow root a `shadow` widget's Mount has a
+   third-party library draw into (`mountShadowRoot`), which Leaf dresses and watches as one
    of its own. Retained nodes stay connected; authored light children are removed after
    the renderer has read them. WebKit unloads shadow iframes on replaceChildren(), so
    children leave individually. Each stage hears the native layers that open in it, whose
@@ -23,10 +23,10 @@ import { hearLayers } from "./dom/layer-stack.js";
 import { shadowRules } from "./dom/shadow.js";
 import { watchPassageRoot } from "./readings/passages.js";
 
-const styles = new WeakMap<ShadowRoot, HTMLStyleElement>();
+const styles = new WeakMap                              ();
 // The page's theme, shared marks and watches on `root`, and the theme node, which
 // staging places first.
-function dress(root: ShadowRoot) {
+function dress(root            ) {
   if (root.adoptedStyleSheets.at(-1) !== marksSheet) {
     const others = root.adoptedStyleSheets.filter((sheet) => sheet !== marksSheet);
     root.adoptedStyleSheets = [...others, marksSheet];
@@ -42,7 +42,7 @@ function dress(root: ShadowRoot) {
   return style;
 }
 
-export function shadowStage(host: Element, nodes: Iterable<Node>) {
+export function mountShadowRoot(host         , nodes                ) {
   const root = host.shadowRoot ?? stageFor(host);
   watchArrivalsIn(root);
   // Keep retained nodes connected, preserving their focus and widget lifecycle.
@@ -51,7 +51,7 @@ export function shadowStage(host: Element, nodes: Iterable<Node>) {
   return root;
 }
 
-function stageFor(host: Element) {
+function stageFor(host         ) {
   const root = host.attachShadow({ mode: "open" });
   hearLayers(root);
   return root;

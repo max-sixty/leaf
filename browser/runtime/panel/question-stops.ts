@@ -3,7 +3,7 @@
    the list and the walk share, so successive presses of `q` reach successive rows.
 
    Experimental: change these freely. */
-import { isTask } from "../lib/work-standing.js";
+import { isTask } from "../lib/work-status.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
 import type { AtomRead } from "../base/state-atom.js";

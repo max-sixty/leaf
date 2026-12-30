@@ -355,7 +355,7 @@ import {
 } from "../transport/notifications.js";
 import {
   lastPlace,
-  onCurrentLocation,
+  onLocationChange,
   PRESS_FOCUSES,
   documentHoldsKeysAtom,
 } from "../dom/focus.js";
@@ -621,7 +621,7 @@ const panelCore = Effect.gen(function* () {
   }
   // Where the user goes, while the box stands (`bind`).
   const followLocation = (read          ) =>
-    onCurrentLocation((node) => {
+    onLocationChange((node) => {
       // Entering the editable page comment field stands the row for writing, and puts
       // away a view over it, so bare `Comment…` stands alone over the page (matching
       // `g C`). A row the user keeps unfolded stands for writing only while they are in

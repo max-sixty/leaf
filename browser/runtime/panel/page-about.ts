@@ -24,7 +24,7 @@ import { handBack } from "../readings/let-go.js";
 import { layoutWindow } from "../dom/geometry.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.js";
+import { actionPress, offerAttributes, buttonAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
 import { elementRef, noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
@@ -346,7 +346,7 @@ export const AboutPage = Html.component({
         h.pre.class("lf-about-report").children(h.props.opening.report),
         h.div.class("lf-about-acts").children(
           h.button
-            .attrs(pressAttributes("commit"))
+            .attrs(buttonAttributes("commit"))
             .onMount(PresentCopy({ value: h.props.opening.report, noun: "report" }))
             .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy report"),
           h.a

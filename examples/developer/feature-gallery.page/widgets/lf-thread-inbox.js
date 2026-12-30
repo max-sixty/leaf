@@ -1,7 +1,7 @@
 /* A headless conversation inbox: renders threads and turns itself using only
  * `/runtime/threads.js` (`readThreads`, `OpenThread`, and all five `ThreadAction`
  * verbs: `start`, `reply`, `edit`, `resolve`, `react`), without registering a
- * `PrimaryReader` or `ThreadCards`.
+ * `PrimaryThreadView` or `ThreadCards`.
  *
  * Start, reply, and inline edit live in child components so typing never rebuilds
  * the thread list or sibling turns. Reply drafts are keyed by thread so switching
@@ -34,7 +34,7 @@ import {
   HoldReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 
@@ -117,7 +117,7 @@ export const StartBox = Html.component({
           .prop("value", model.draft)
           .on("input", ({ value }) => StartBoxMessage.Typed({ text: value })),
         h.button
-          .attrs(pressAttributes("word", "", "Start"))
+          .attrs(buttonAttributes("word", "", "Start"))
           .attr("type", "submit")
           .attr("disabled", h.props.commentable ? undefined : "")
           .children("Start"),
@@ -189,7 +189,7 @@ export const ReplyBox = Html.component({
           .prop("value", draft)
           .on("input", ({ value }) => ReplyBoxMessage.Typed({ thread, text: value })),
         h.button
-          .attrs(pressAttributes("word", "", "Reply"))
+          .attrs(buttonAttributes("word", "", "Reply"))
           .attr("type", "submit")
           .attr("disabled", commentable ? undefined : "")
           .children("Reply"),
@@ -345,11 +345,11 @@ export const TurnRow = Html.component({
                 .on("input", ({ value }) => TurnRowMessage.TypedEdit({ text: value })),
               h.div.class("edit-actions").children(
                 h.button
-                  .attrs(pressAttributes("word", "", "Save"))
+                  .attrs(buttonAttributes("word", "", "Save"))
                   .attr("type", "submit")
                   .children("Save"),
                 h.button
-                  .attrs(pressAttributes("word", "", "Cancel"))
+                  .attrs(buttonAttributes("word", "", "Cancel"))
                   .attr("type", "button")
                   .on("click", TurnRowMessage.CancelledEdit())
                   .children("Cancel"),
@@ -364,14 +364,14 @@ export const TurnRow = Html.component({
           ? h.button
               .key("edit")
               .ref(EditButtonRef)
-              .attrs(pressAttributes("word", "", "Edit"))
+              .attrs(buttonAttributes("word", "", "Edit"))
               .on("click", TurnRowMessage.BeganEdit())
               .children("Edit")
           : null,
         turn.reactions.map((choice) =>
           h.button
             .key(`react:${choice.emoji}`)
-            .attrs(pressAttributes("word", "", `React ${choice.emoji}`))
+            .attrs(buttonAttributes("word", "", `React ${choice.emoji}`))
             .attr("aria-label", `React ${choice.emoji}`)
             .attr("aria-pressed", String(choice.inForce))
             .attr("disabled", commentable ? undefined : "")
@@ -386,7 +386,7 @@ export const TurnRow = Html.component({
         ),
         h.button
           .key("jump")
-          .attrs(pressAttributes("word", "", "Jump"))
+          .attrs(buttonAttributes("word", "", "Jump"))
           .on("click", TurnRowMessage.Jumped())
           .children("Jump"),
       ),
@@ -507,7 +507,7 @@ export const ThreadInbox = Html.component({
               holding
                 ? h.button
                     .key("show-updates")
-                    .attrs(pressAttributes("word", "", "Show updates"))
+                    .attrs(buttonAttributes("word", "", "Show updates"))
                     .on("click", InboxMessage.RequestedUpdates())
                     .children("Show updates")
                 : null,
@@ -529,7 +529,7 @@ export const ThreadInbox = Html.component({
                         .attrs(offerAttributes("li"))
                         .children(
                           h.button
-                            .attrs(pressAttributes("word", "", thread.title))
+                            .attrs(buttonAttributes("word", "", thread.title))
                             .attr(
                               "aria-current",
                               selected?.key === thread.key ? "true" : undefined,
@@ -564,7 +564,7 @@ export const ThreadInbox = Html.component({
                       h.strong.children(selected.title),
                       h.div.attrs(offerAttributes("div", "detail-actions")).children(
                         h.button
-                          .attrs(pressAttributes("word", "", "Open in Leaf"))
+                          .attrs(buttonAttributes("word", "", "Open in Leaf"))
                           .on(
                             "click",
                             InboxMessage.OpenedThread({ thread: selected.key }),
@@ -572,7 +572,7 @@ export const ThreadInbox = Html.component({
                           .children("Open in Leaf"),
                         h.button
                           .attrs(
-                            pressAttributes(
+                            buttonAttributes(
                               "word",
                               "",
                               selected.resolved ? "Reopen" : "Resolve",

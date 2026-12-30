@@ -1,5 +1,5 @@
 /* Compiled from late-stage.ts by build/typescript.mjs; edit that file. */ /* A widget that moves its authored children into its declared shadow tree only when
- * asked: its element's `stage()` stages them (`shadowStage`). */
+ * asked: its element's `stage()` stages them (`mountShadowRoot`). */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -7,7 +7,7 @@ import {
   drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const AttachStage = Mount.make(
   "test/LateStageAttach",
@@ -18,7 +18,7 @@ const AttachStage = Mount.make(
       if (host) {
         Object.assign(host, {
           stage: () => {
-            shadowStage(host, [...node.childNodes]);
+            mountShadowRoot(host, [...node.childNodes]);
           },
         });
       }

@@ -1,4 +1,4 @@
-/* Compiled from held.ts by build/typescript.mjs; edit that file. */ /* What a finger last held, which the floating panel's field offers to comment on, as it
+/* Compiled from long-press.ts by build/typescript.mjs; edit that file. */ /* What a finger last held, which the floating panel's field offers to comment on, as it
  * offers words the finger selected (page-selection.ts, `offeredWords`).
  *
  * It takes pictures alone, a chart or a drawing among them, whole or by the part under the
@@ -26,10 +26,10 @@ import { elementFromPointAcross, leafSurface } from "../../readings/passages.js"
 import { box } from "./box.js";
 
 const held = createStateAtom                  (null);
-export const heldTarget = Atom.make((get) =>
+export const longPressTarget = Atom.make((get) =>
   get(box.atom).on ? null : get(held.atom),
 );
-export const letHeldGo = () => held.set(null);
+export const clearLongPressTarget = () => held.set(null);
 
 const HOLD_MS = 500;
 // An icon in a control is how the control looks. A photo in a link is still a picture.
@@ -56,13 +56,13 @@ export const heldLayer = Layer.effectDiscard(
     };
     // A finger that moves on, however long it rested, was scrolling or sliding.
     const movedOn = () => {
-      if (from) letHeldGo();
+      if (from) clearLongPressTarget();
       lift();
     };
     listen("pointerdown", (event) => {
       lift();
       if (leafSurface(eventSource(event))) return;
-      letHeldGo();
+      clearLongPressTarget();
       if (!coarsePointer.matches || event.pointerType !== "touch" || !event.isPrimary)
         return;
       if (!onPicture(event)) return;

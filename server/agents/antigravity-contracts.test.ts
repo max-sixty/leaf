@@ -19,7 +19,7 @@ import { readObservations } from "../records/observations";
 import { appendComment, appendEvent } from "../records/test-helpers";
 import { keyCookieSpecs } from "../serving/security";
 import { PageServices } from "../serving/service-record";
-import { isRunningLeaf, payloadProvenance, provenanceLabel } from "../source/layer";
+import { isRunningLeaf, installProvenance, provenanceLabel } from "../source/layer";
 import { canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 import { Delivery, pointedDeliveryId } from "./delivery";
@@ -1199,7 +1199,7 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
             p.join(plugin, "server", "source", "archived.txt"),
             "$Format:%H %cI$\n",
           );
-          const prov = yield* payloadProvenance({ includePath: true, root: plugin });
+          const prov = yield* installProvenance({ includePath: true, root: plugin });
           assert.isUndefined(prov.commit);
           assert.strictEqual(provenanceLabel(prov), `installed ${prov.installed}`);
           // An update in place keeps the path, so only `installed` tells the copies apart.

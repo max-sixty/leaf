@@ -297,11 +297,11 @@ export const anchoredElement = (
     : null;
 };
 
-const standingAnchor = (thread: FoldedThread): ServedAnchor | null =>
+const currentAnchor = (thread: FoldedThread): ServedAnchor | null =>
   thread.anchor ?? thread.root.anchor ?? null;
 
 export const aboutElement = (thread: FoldedThread): string | null =>
-  anchoredElement(standingAnchor(thread));
+  anchoredElement(currentAnchor(thread));
 
 export const threadElement = (thread: FoldedThread): DescribedElement | null => {
   const named = aboutElement(thread);
@@ -313,7 +313,7 @@ export const threadElement = (thread: FoldedThread): DescribedElement | null => 
 export const anchorContext = (
   thread: FoldedThread,
 ): Readonly<Record<string, string>> | null => {
-  const about = standingAnchor(thread);
+  const about = currentAnchor(thread);
   if (
     about === null ||
     ["quote", "datum", "part", "name"].some((key) => Object.hasOwn(about, key))

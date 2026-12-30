@@ -56,7 +56,7 @@ import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress, buttonAttributes } from "../../lib/controls.js";
 import { contents, noop } from "../../lib/effect-helpers.js";
 import { actionSvg } from "../../lib/symbols.js";
 import { inlineText } from "../../lib/inline.js";
@@ -232,7 +232,7 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
  *  (document-root.js, `ChromeRoot`). The chrome does it rather than the box, since a box
  *  put away from a widget's outlet is drawn afresh at its home, and a view hears no change
  *  to what it read as it was first drawn. */
-export const BoxStands = UiAtom.share(
+export const IsBoxOpen = UiAtom.share(
   Atom.make((get) => get(box.atom).on !== null),
   { name: "AnchoredCommentBox.stands", schema: Schema.Boolean },
 );
@@ -274,7 +274,7 @@ type Face = { action?: string; glyph?: string; label: string };
 // their symbol (symbols.js, `ACTIONS`); its label is its accessible name and tooltip.
 const responsePress = (h: H, cls: string, { action, glyph, label }: Face) =>
   h.button
-    .attrs(pressAttributes("response", `${cls} lf-response-action`))
+    .attrs(buttonAttributes("response", `${cls} lf-response-action`))
     .attr("data-lf-behavior", "action")
     .attr("aria-label", label)
     .attr("title", label)

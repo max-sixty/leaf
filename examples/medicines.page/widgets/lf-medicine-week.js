@@ -180,8 +180,8 @@ const Model = Schema.Struct({
 
 const Well = Html.ref("lf-medicine-week/Well", "button");
 
-const SaveWords = Command.make(
-  "SaveWords",
+const SaveDraft = Command.make(
+  "SaveDraft",
   { args: { id: Schema.String, text: Schema.String } },
   ({ id, text }) =>
     Effect.sync(() => {
@@ -515,14 +515,14 @@ const Week = Html.component({
             ...(answer === "other" && q.subject ? { about } : {}),
             words: `${q.medicine.name}${tonight ? ", for tonight only" : ""}: on ${fullDate(when)}, ${who} said ${[told ? `“${told.button}”` : "", note && !same ? `“${note}”` : ""].filter(Boolean).join(", and ")}.${told ? "" : ` It fits none of the page’s choices, so ${!q.subject ? "the place stays open" : about.length ? `these wait: ${about.join(", ")}` : "every medicine in the box waits"}.`}`,
           }),
-          SaveWords.make({ id: draftOf($.props, question), text: "" }),
+          SaveDraft.make({ id: draftOf($.props, question), text: "" }),
           StayAtBench.make({ id: at }),
         );
       return last ? after.run(ShowBox.make({ id: $.props.id })) : after;
     },
     Typed: ($, { question, value }) =>
       $.evolve({ words: { ...$.model.words, [question]: value } }).run(
-        SaveWords.make({ id: draftOf($.props, question), text: value }),
+        SaveDraft.make({ id: draftOf($.props, question), text: value }),
       ),
     Counting: ($, { box, value }) =>
       keepCounting($, { ...$.model.counting, [box]: value }),

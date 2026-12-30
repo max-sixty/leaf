@@ -115,7 +115,7 @@
 body [data-lf-over-item] {
   cursor: pointer !important;
 }
-/* A finger held on a picture offers it to comment on (composing/held.ts). Safari would open
+/* A finger held on a picture offers it to comment on (composing/long-press.ts). Safari would open
    its menu for the picture, or select the words nearest it, which would be offered
    instead. A drawing's own words stay the phone's to select. To save a picture, the
    user takes the picture viewer's Open original link. */
@@ -232,8 +232,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* The details shelf stands after the whole page, so a proxy on it focused while it
      stood in flow would scroll the page to the chrome's end; fixed, focus moves nothing
-     but the scroll that brings what the proxy stands for into view (features/details-shelf.js). */
-  .lf-details-shelf {
+     but the scroll that brings what the proxy stands for into view (features/aria-details-host.js). */
+  .lf-aria-details-host {
     position: fixed;
     top: 0;
     left: 0;

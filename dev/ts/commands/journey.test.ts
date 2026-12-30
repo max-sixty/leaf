@@ -275,7 +275,7 @@ describe("release activation & board matching", () => {
       document: doc,
       revision: 1,
       version: null,
-      executable: "leaf",
+      reloadDigest: "leaf",
       resources: new Map(),
       registry: kernelRegistry(),
       delivery: {
@@ -1418,7 +1418,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     write("busy", 2);
     expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("busy");
     write("waiting", 3);
-    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("terminal");
+    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("awaiting_user");
   });
 
   it("detects Stop hook deliveries (inline and pointer) and turn-end after delivery", () => {

@@ -152,7 +152,7 @@ import { ThreadDestinations, AnchorTravel } from "../records/app-services.js";
 
 // An earlier visible element in the same tree pointing at `target` through
 // `aria-details` (a source line above its docked note, or prose above a footnote).
-// Also inspects `ariaDetailsElements`, because `details-shelf.ts` reflects the
+// Also inspects `ariaDetailsElements`, because `aria-details-host.ts` reflects the
 // relation there when shelving runtime notes beside an authored `aria-details`,
 // leaving the content attribute empty.
 function detailSubject(target         )                 {
@@ -436,7 +436,7 @@ const arrive = Effect.fnUntraced(function* (
 /** One navigation at a time, for as long as the scope it is made in stands. Each runs
  *  its route in one `FiberHandle`, whose next run interrupts it (`navigate`), so a
  *  superseded route stops at the wait it stands in and ends what it opened there, as a
- *  primary reader's open (records/thread/destination.js, `PrimaryRequest`). Interrupting
+ *  primary thread view's open (records/thread/destination.js, `PrimaryRequest`). Interrupting
  *  a wait undoes no step already taken in the DOM, so only the latest navigation's
  *  intent may still commit a handover, focus or history step; it stands once the route
  *  has landed, for what the route hands on, until a newer navigation starts. While a

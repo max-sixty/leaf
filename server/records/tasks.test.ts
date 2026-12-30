@@ -62,7 +62,7 @@ import { admitEvents, createMemoryPageView } from "./admission";
 import { type EventRecord, readEvents, readPageLog } from "./events";
 import { checkSource } from "./source-checks";
 import { cmdStamp } from "./stamping";
-import { answered, isOpen } from "./standing";
+import { answered, isOpen } from "./work-status";
 import { TaskReading, answerRef } from "./tasks";
 import { leafPage } from "./test-helpers";
 import { withPageTransaction } from "./transaction";
@@ -1220,7 +1220,7 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
 
 describe("task state machine, starts, handovers, and lock-ordered claims", () => {
   it.live(
-    "enforces full task status state machine, CLI flags, update-status/unowed-update rules, and coalesced page batches",
+    "enforces full task status state machine, CLI flags, update-status/not-pending-update rules, and coalesced page batches",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
@@ -1373,7 +1373,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           "task_status",
         );
 
-        // Page widget presses: superseded -> `unowed-update`, non-done -> `update-status` naming `done`, done settles once.
+        // Page widget presses: superseded -> `not-pending-update`, non-done -> `update-status` naming `done`, done settles once.
         yield* p.writeHtml(PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">'));
         yield* p.stamp("Ask for a pick");
         const firstPick = yield* p.choose("plan-choice", ["flag-first"], 2);
@@ -1381,7 +1381,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, firstPick.id, "done"],
-          "unowed-update",
+          "not-pending-update",
         );
         for (const bad of [
           ["later"],
@@ -1404,7 +1404,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, secondPick.id, "done"],
-          "unowed-update",
+          "not-pending-update",
         );
 
         // `reply --task --later` -> `on_hold` -> delivery `on_hold` -> `running` clears `on_hold` -> `done`.
@@ -1532,7 +1532,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, "nope", "running", "--text", "reading traces"],
-          "unowed-start",
+          "not-pending-start",
         );
 
         const ownId = (yield* p.taskCreate("page", "Add a glossary")).id;
@@ -1564,7 +1564,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         const afterHo = yield* p.state();
         assert.notInclude(["running", "stalled"], String(afterHo.activity["state"]));
         assert.deepStrictEqual(
-          afterHo.workflows.map((w) => [w.state, w.taken_in]),
+          afterHo.workflows.map((w) => [w.state, w.delivered]),
           [["waiting", false]],
         );
         assert.deepStrictEqual(
@@ -1580,7 +1580,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         const c2 = yield* p.reply("c1", "and this?", { id: "c2" });
         const beforePickup = yield* p.served();
         assert.deepStrictEqual(
-          beforePickup.workflows.map((w) => [w.input, w.state, w.taken_in]),
+          beforePickup.workflows.map((w) => [w.input, w.state, w.delivered]),
           [
             ["c1", "running", true],
             ["c2", "waiting", false],
@@ -1598,7 +1598,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           ),
         ).pipe(Effect.provide(p.layerFor()));
         assert.deepStrictEqual(
-          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
           [
             ["c1", "running", true],
             ["c2", "waiting", true],
@@ -1689,7 +1689,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
 
         const pick2 = yield* wPage.choose("choice", ["backfill-first"]);
         assert.deepStrictEqual(
-          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
           [[pick2.id, "waiting", false]],
         );
 
@@ -1968,7 +1968,10 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
             if (Result.isFailure(outcome)) {
               assert.strictEqual(outcome.failure._tag, "RefusedError");
               if (outcome.failure._tag === "RefusedError") {
-                assert.strictEqual(outcome.failure.findings![0]!.code, "unowed-start");
+                assert.strictEqual(
+                  outcome.failure.findings![0]!.code,
+                  "not-pending-start",
+                );
               }
             }
             assert.strictEqual(last.kind, "resolve");

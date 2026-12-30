@@ -47,7 +47,7 @@ import { ringBox } from "../dom/focus-box.js";
 import {
   focused,
   documentHoldsKeysAtom,
-  onCurrentLocation,
+  onLocationChange,
   shownFocusAtom,
   visibleFocus,
 } from "../dom/focus.js";
@@ -101,7 +101,7 @@ import { inkStands } from "./composing/drawing-ink.js";
 import { standingReactions } from "./margin-reactions.js";
 import { Margin } from "./overlay.js";
 import { clicksPage } from "./composing/page-selection.js";
-import { designStands, designTarget } from "./design-mode.js";
+import { isDesignModeActive, designTarget } from "./design-mode.js";
 import { registered } from "../lib/effect-helpers.js";
 
 
@@ -660,7 +660,7 @@ export const commentMarksLayer = Layer.effectDiscard(
         signal,
       });
       const stops = [
-        onCurrentLocation(ask),
+        onLocationChange(ask),
         registry.subscribe(shownFocusAtom, ask),
         registry.subscribe(documentHoldsKeysAtom, ask),
         registry.subscribe(markReadingAtom, ask),
@@ -696,7 +696,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     const comment = yield* CommentBox;
     const click = (event            ) => {
       if (!clicksPage(event)) return;
-      if (designStands()) {
+      if (isDesignModeActive()) {
         const target = designTarget(eventSource(event), margin);
         if (target) comment.commentOn(target);
         return;

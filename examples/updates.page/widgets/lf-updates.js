@@ -25,7 +25,7 @@ import {
   InputReading,
   Kept,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
   WidgetReveal,
   withKeys,
@@ -422,7 +422,7 @@ const Updates = Html.component({
     },
     TookBack: ($) =>
       $.run(
-        TakeBack.make({ verb: "hand" }).pipe(Command.asNoop),
+        UndoAction.make({ verb: "hand" }).pipe(Command.asNoop),
         HtmlCommand.focus(Order, noop),
       ),
     Travelled: ($, { id, key }) => {

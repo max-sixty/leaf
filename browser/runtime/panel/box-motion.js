@@ -9,7 +9,7 @@
      unfolds the box, widens it, opens another view, changes what the open list shows by
      the user's choice or grows the height the view holds (`shape`), the box reads where
      it stands; after the draw commits it plays from there to where it stands now. A view
-     arriving in another's place plays once it stands (panel-state.js, `viewStands`),
+     arriving in another's place plays once it stands (panel-state.js, `isViewOpen`),
      fading in as the box moves to it, but for the one a send shows (`sendShows`), whose
      turn arrives by itself. At rest the box stands at `height: auto`, so typing lands in
      one frame, and an input ends any height motion under way while the box goes on to
@@ -43,13 +43,13 @@ import {
   panelNow,
   panelRow,
   panelTop,
-  viewStands,
+  isViewOpen,
 } from "./panel-state.js";
 import { threadPlaceAtom } from "./thread-place.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onLocationChange } from "../dom/focus.js";
 import { afterPress, pressing } from "../dom/press.js";
 import {
   announceRoom,
@@ -437,7 +437,7 @@ export function standBox({ host, card, restBox, field }            , read       
   }
 
   // The motion a draw owes plays as the draw commits, but for one from a view another
-  // has replaced, which plays once the view arriving stands (`viewStands`) and has drawn
+  // has replaced, which plays once the view arriving stands (`isViewOpen`) and has drawn
   // what it holds, in the frame that first shows it: a thread's card draws its messages
   // in draws its own mount starts after the one that puts the view up. The draws between
   // play none. The view fades in as the box moves to it, but for the one a send shows
@@ -454,7 +454,7 @@ export function standBox({ host, card, restBox, field }            , read       
     arrival ||= nextRender(() => {
       arrival = 0;
       const owed = pending;
-      if (!owed || !viewStands(read)) return;
+      if (!owed || !isViewOpen(read)) return;
       pending = null;
       playHeight(owed.kind);
       const arrived = owed.opening !== panelNow().opening;
@@ -681,7 +681,7 @@ export function standBox({ host, card, restBox, field }            , read       
     } else if (pressing()) afterPress(() => followCaret(focused(read)));
     else held.set(null);
   };
-  const unhear = onCurrentLocation((node, cause) => {
+  const unhear = onLocationChange((node, cause) => {
     if (cause !== "drop") followCaret(node);
   });
 
@@ -700,7 +700,7 @@ export function standBox({ host, card, restBox, field }            , read       
   function holdRoom() {
     const at = panelTop();
     if (!at || at.thread || heldHeight() !== null || refitting) return;
-    const view = viewStands(read) && listArrived(at.view) ? shownView() : null;
+    const view = isViewOpen(read) && listArrived(at.view) ? shownView() : null;
     if (!view) return;
     const { width, height } = elementBorderFrame(view);
     heldWidth = width;

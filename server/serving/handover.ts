@@ -50,7 +50,7 @@ import {
 } from "../records/render-reading";
 import { RevisionCache, loadRevision, revisionWritten } from "../source/revisions";
 import { pluginRoot } from "../storage/files";
-import { sourceReading } from "./page-inputs";
+import { sourceFingerprint } from "./page-inputs";
 import { WakeNotifier } from "./services";
 
 const HANDOVER_PASS_ENV = "LEAF_RENDER_PASS";
@@ -312,7 +312,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
     let settledSource: string | null = null;
 
     const look: Effect.Effect<number | null, HandoverError> = Effect.gen(function* () {
-      const sourceToken = yield* sourceReading(options.pageDir);
+      const sourceToken = yield* sourceFingerprint(options.pageDir);
       if (sourceToken === settledSource) return null;
       const events = yield* readEvents(options.pageDir);
       const [present, turn] = yield* presence.claimantReading(options.pageDir, events);

@@ -2,13 +2,13 @@
  * `[data-stage]`, rather than on its host. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageProbe = Mount.make("StageProbe", {}, (node: HTMLElement) =>
   Effect.sync(() => {
     const p = document.createElement("p");
     p.textContent = "Good words";
-    shadowStage(node, [p]);
+    mountShadowRoot(node, [p]);
     return Component.noop;
   }),
 );

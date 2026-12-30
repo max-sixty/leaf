@@ -38,7 +38,7 @@ import {
   InputReading,
   Kept,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
   WidgetReveal,
   withKeys,
@@ -894,7 +894,7 @@ const Correspondence = Html.component({
     },
     TookBack: ($) =>
       $.run(
-        TakeBack.make({ verb: "hand", unit: $.model.at }).pipe(Command.asNoop),
+        UndoAction.make({ verb: "hand", unit: $.model.at }).pipe(Command.asNoop),
         HtmlCommand.focus(Main, noop, { preventScroll: true }),
       ),
     Kept: ($) => {

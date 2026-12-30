@@ -158,9 +158,9 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
   await setImmediate();
   assert.equal(gates.length, 2);
   gates[1].resolve(undefined);
-  const [firstAnswer, secondAnswer] = await Promise.all([first.answer, second.answer]);
+  const [initialState, secondAnswer] = await Promise.all([first.answer, second.answer]);
   assert.equal(maxInFlight, 1);
-  assert.equal(firstAnswer.attempt, first.event.attempt);
+  assert.equal(initialState.attempt, first.event.attempt);
   assert.equal(secondAnswer.attempt, second.event.attempt);
 });
 

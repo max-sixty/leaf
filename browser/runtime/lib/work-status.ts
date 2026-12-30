@@ -1,4 +1,4 @@
-/* Standing vocabulary for questions and tasks, read alike by the server and the browser. */
+/* Work status vocabulary for questions and tasks, read alike by the server and the browser. */
 import type { ServedOutcome, ServedQuestion } from "../../types/contract.js";
 
 /** Whether a work record is a task on the agent's side rather than a question. */
@@ -7,11 +7,11 @@ export const isTask = <T extends { readonly source: { readonly kind: string } }>
 ): record is T & { readonly source: { readonly kind: "update" | "task" } } =>
   record.source.kind === "update" || record.source.kind === "task";
 
-/** The standing of something open on `actor`, before anyone is seen at work on it. */
+/** The status of something open on `actor`, before anyone is seen at work on it. */
 export const on = (actor: ServedQuestion["next_actor"]) =>
   ({ next_actor: actor, state: "waiting", reason: null, outcome: null }) as const;
 
-/** The standing of something that ended with `outcome`. */
+/** The status of something that ended with `outcome`. */
 export const ended = (outcome: NonNullable<ServedOutcome>) =>
   ({ next_actor: null, state: "ended", reason: null, outcome }) as const;
 

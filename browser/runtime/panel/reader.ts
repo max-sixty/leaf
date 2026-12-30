@@ -2,7 +2,7 @@
    scheme, and user agent. The server stamps `viewed` and replaces `reader.json`
    atomically so `page check --render` matches the reader's window, engine and
    scheme and `page state` reads `viewed`. Only a page a person sees reports
-   (transport/person-reading.js), so an agent's check never overwrites the reader's
+   (transport/user-attention.js), so an agent's check never overwrites the reader's
    snapshot, and a visitor to leaf.page starts no container merely by looking. Nothing
    here changes page state, layout, or the event log. */
 import {
@@ -17,7 +17,7 @@ import { unhandledRunner } from "../base/effect-runtime.js";
 import { onFrameVisibility } from "../base/frame-visibility.js";
 import { layoutWindow } from "../dom/geometry.js";
 import { DocumentConfig } from "../state/context.js";
-import { personSeesPage } from "../transport/person-reading.js";
+import { isUserViewing } from "../transport/user-attention.js";
 import { ServerClient } from "../transport/server-client.js";
 import type { ApiReaderRequest } from "../../types/contract.js";
 
@@ -34,7 +34,7 @@ export const readerLayer = Layer.effectDiscard(
     const runHttpFork = yield* FiberSet.makeRuntime().pipe(Effect.map(unhandledRunner));
 
     function report() {
-      if (!personSeesPage(serverClient)) return;
+      if (!isUserViewing(serverClient)) return;
       const { right: width, bottom: height } = layoutWindow();
       if (width <= 0 || height <= 0) return;
       const body: ApiReaderRequest = {
@@ -58,7 +58,7 @@ export const readerLayer = Layer.effectDiscard(
     }
 
     const onVisibility = () => {
-      if (personSeesPage(serverClient)) schedule();
+      if (isUserViewing(serverClient)) schedule();
       else runPending(Effect.void);
     };
 

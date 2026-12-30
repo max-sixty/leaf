@@ -19,7 +19,7 @@ import { standingReactions } from "../margin-reactions.js";
 // passage, the comment box's or the reactions' anchor needs its complete authored scope
 // kept, since preserving a paragraph alone can still leave its durable quote ambiguous.
 // An editor of the page the user is writing in needs kept whole, as the one unit a carry
-// keeps or moves their words by (records/carry.js, `keepTyped`). Each fact that can end a
+// keeps or moves their words by (records/form-preservation.js, `keepTyped`). Each fact that can end a
 // hold is read through `get`, so a reading of this one reads again as any of them moves.
 export function midComposition(
   get: AtomRead,

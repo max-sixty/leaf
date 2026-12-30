@@ -3,7 +3,7 @@
 import { invalidate } from "../base/state-atom.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { drawnMarkBox, inkedBox, watchCovers } from "../dom/geometry.js";
-import { layoutPx } from "../lib/keeps.js";
+import { layoutPx } from "../lib/dom-diff.js";
 import {
   drawStands,
   pageLaidOut,

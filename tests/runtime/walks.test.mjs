@@ -8,7 +8,7 @@ import "./boot.mjs";
 import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { letGo } from "/runtime/readings/let-go.js";
+import { blurToReading } from "/runtime/readings/focus-return.js";
 import { currentLocationLayer, focusDestination } from "/runtime/dom/focus.js";
 import { pressLayer } from "/runtime/dom/press.js";
 import { createChangeWalk } from "/runtime/panel/change-walk.js";
@@ -249,7 +249,7 @@ test("a thread with no place on the page is where the next press starts until th
     const { kind, thread } = walkOrigin();
     return kind === "at" ? thread : null;
   };
-  letGo();
+  blurToReading();
   assert.equal(parkedAt(), "g2");
   // An arrival that doesn't land leaves the user there.
   const missed = walks.step({ ...walk, near: ({ thread }) => thread && "b" }, 1);
@@ -259,7 +259,7 @@ test("a thread with no place on the page is where the next press starts until th
   assert.equal(parkedAt(), "g2");
   // So does a surface of Leaf's they pass through on the way.
   inSurface();
-  letGo();
+  blurToReading();
   assert.equal(parkedAt(), "g2");
   // Losing sight of what they were reading, a press on the page, or arriving anywhere on
   // it, ends it.
@@ -267,13 +267,13 @@ test("a thread with no place on the page is where the next press starts until th
   assert.equal(parkedAt(), null);
   drawAt(document.body, 100);
   focusDestination(view, "move");
-  letGo();
+  blurToReading();
   pressPage();
   assert.equal(parkedAt(), null);
   focusDestination(view, "move");
-  letGo();
+  blurToReading();
   stand("a");
-  letGo();
+  blurToReading();
   assert.notEqual(parkedAt(), "g2");
 });
 
@@ -297,11 +297,11 @@ test("a place let go of is where the next press starts while the window shows it
   const a = document.getElementById("a");
   drawAt(a, 100);
   stand("a");
-  letGo();
+  blurToReading();
   const parked = () => (walkOrigin().kind === "at" ? walkOrigin().place : null);
   assert.equal(parked(), a);
   inSurface();
-  letGo();
+  blurToReading();
   assert.equal(parked(), a);
   drawAt(a, -500);
   assert.equal(parked(), null);
@@ -313,9 +313,9 @@ test("a surface closing while a step is under way leaves the walk going on", asy
   walks.step(walk, 1);
   // The card the user stood in, then a surface of Leaf's that shows no thread.
   inSurface("g2");
-  letGo();
+  blurToReading();
   inSurface();
-  letGo();
+  blurToReading();
   const second = walks.step(walk, 1);
   assert.deepEqual(headings(arrivals), ["b", "c"]);
   arrivals[1].ends(false);
@@ -326,7 +326,7 @@ test("a surface closing while a step is under way leaves the walk going on", asy
   arrivals[2].ends(true);
   assert.equal(await third, true);
   assert.deepEqual(landed, ["c"]);
-  letGo();
+  blurToReading();
   assert.notEqual(walkOrigin().thread, "g2");
 });
 

@@ -41,7 +41,7 @@ import {
   visualParts,
 } from "/runtime/state/visual-parts.js";
 import { focusDestination } from "/runtime/dom/focus.js";
-import { handBack } from "/runtime/readings/let-go.js";
+import { returnFocus } from "/runtime/readings/focus-return.js";
 
 // A page widget as travel names it.
 const widgetOf = (/** @type {Element} */ element) => ({
@@ -321,7 +321,7 @@ test("a visual settles on its part as focus is placed there, and at no other tim
   assert.deepEqual(state.settled, []);
   // A hand-back that passes the plot by, which can't take focus now, leaves it as it was.
   element.inert = true;
-  handBack(destination, elsewhere);
+  returnFocus(destination, elsewhere);
   assert.equal(document.activeElement, elsewhere);
   assert.deepEqual(state.settled, []);
   // Nor does placing focus on it while it can't take focus, as travel to a chart inside

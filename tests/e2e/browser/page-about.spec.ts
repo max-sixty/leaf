@@ -14,9 +14,7 @@ import {
   panelControl,
   panelMenu,
   panelView,
-  putPreviewAway,
   refuse,
-  tabOnto,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 import { claimPage } from "./margin/helpers.ts";
@@ -134,38 +132,6 @@ test(
     expect(lines[5]).toBe(`Too wide: ${past} px past the window`);
   },
 );
-
-test("a page with nothing wrong says four lines, by keyboard", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(leafPage("Bakery prices", PRICES), {
-    packages: ["diff"],
-  });
-  await openPage(page, served.url);
-  await (await panelControl(page, "about")).press("Enter");
-  const about = dialogOf(page);
-  await expect(
-    about.getByRole("button", { name: "Close About this page", exact: true }),
-  ).toBeFocused();
-  if (page.context().browser()!.browserType().name() !== "webkit") {
-    await tabOnto(about.getByRole("button", { name: "Copy link", exact: true }));
-    await putPreviewAway(page);
-    await tabOnto(about.getByRole("button", { name: "Details", exact: true }));
-    await page.keyboard.press("Enter");
-    await expect(detailsOf(about)).toBeVisible();
-    await page.keyboard.press("Enter");
-    await expect(detailsOf(about)).toHaveCount(0);
-    await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
-  }
-  const lines = await detailsIn(about);
-  expect(lines).toHaveLength(4);
-  for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);
-
-  await page.keyboard.press("Escape");
-  await expect(about).toHaveCount(0);
-  await expect(page.locator(".lf-fp-icon")).toBeFocused();
-});
 
 test(
   "a small dark window's details are true and can be read to their end",

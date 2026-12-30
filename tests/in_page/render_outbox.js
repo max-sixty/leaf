@@ -35,13 +35,12 @@ export function rejectionPresentation()                      {
 
 // A gesture a widget issues as an action of its own.
 
-const sent                           = [];
 
 /** Have `board` move each card of `moves`, a card's id, the column it goes to and its
  *  rank there, in one task, as its own drag issues the move; each names `attempt`
- *  where given. Whether Leaf took each move to send, for each in order; `moved` waits
- *  for their answers. With `placed` the board has already put each card in its column,
- *  as a drag leaves it before the move is sent. */
+ *  where given. Returns whether Leaf took each move to send, for each in order. With
+ *  `placed` the board has already put each card in its column, as a drag leaves it
+ *  before the move is sent. */
 export function move(
   board         ,
   moves                                               ,
@@ -61,21 +60,8 @@ export function move(
       detail: { unit, value, rank },
     };
     if (attempt !== null) command.attempt = attempt;
-    const taken = dispatchWidget(board, command);
-    if (taken)
-      sent.push(
-        taken.delivery.then((event) =>
-          event?.kind === "action" ? String(event.detail?.unit ?? "") : null,
-        ),
-      );
-    return taken !== null;
+    return dispatchWidget(board, command) !== null;
   });
-}
-
-/** The card each move `move` took to send was admitted as moving, in order, once every
- *  answer has come; null for one the server refused. */
-export function moved()                             {
-  return Promise.all(sent);
 }
 
 /** The reading the page has accepted from its server, and the one its document says

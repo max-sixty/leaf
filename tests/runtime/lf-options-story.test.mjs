@@ -3,9 +3,14 @@
    no page, element or Leaf behind them. The drawing on a page is the browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept, RecordAction, UndoAction } from "/runtime/effect-widget.js";
+import { Locator, Story, TestHost } from "effect/ui/testing";
+import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
+import {
+  Kept,
+  RecordAction,
+  UndoAction,
+  WidgetOutput,
+} from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
   Options,
@@ -14,6 +19,7 @@ import {
   ReadUnsent,
   StandOnPick,
 } from "../../packages/default/widgets/lf-options.js";
+import { playTest } from "./effect-test.mjs";
 
 /** @param {string} id @param {string} label @param {string} [value] */
 const optionNode = (id, label, value) => ({
@@ -270,6 +276,13 @@ test("an asked pick answers with the option holding its value, and an empty one 
       .expectExact(chose(["hold"], "Hold it"))
       .resolve(RecordAction, Component.noop),
   );
+  // A value two options share does not say which to pick, so `--choose` ignores it.
+  tell(
+    {
+      children: [optionNode("now", "Now", "next"), optionNode("soon", "Soon", "next")],
+    },
+    (s) => s.send({ _tag: "Asked", value: "next", words: "Next" }).expectNone(),
+  );
 });
 
 const read = ReadUnsent.make({ group: GROUP, verb: "mark" });
@@ -394,3 +407,104 @@ test("the field's key puts the user in it", () =>
       .expectExact(ReachField.make())
       .resolve(ReachField, Component.noop);
   }));
+
+test("Options draws Done pressed state, settled collapse, and single-vs-multiple choice output", () => {
+  const Harness = Html.component({
+    name: "OptionsHarness",
+    props: Schema.Struct({
+      attrs: Schema.Record(Schema.String, Schema.String),
+      state: Schema.Any,
+    }),
+    model: Schema.Struct({
+      attrs: Schema.Record(Schema.String, Schema.String),
+      state: Schema.Any,
+      choice: Schema.Any,
+    }),
+    message: Schema.Union([
+      Schema.Struct({ _tag: Schema.Literal("Got"), choice: Schema.Any }),
+      Schema.Struct({
+        _tag: Schema.Literal("Set"),
+        attrs: Schema.Record(Schema.String, Schema.String),
+        state: Schema.Any,
+      }),
+    ]),
+  }).make({
+    init: ({ props }) => ({ attrs: props.attrs, state: props.state, choice: null }),
+    update: ($, msg) =>
+      msg._tag === "Got"
+        ? $.evolve({ choice: () => msg.choice })
+        : $.evolve({ attrs: () => msg.attrs, state: () => msg.state }),
+    view: (h, model) =>
+      WidgetOutput(h, {
+        key: "scope",
+        props: {},
+        onEmit: ({ reports }) => ({ _tag: "Got", choice: reports[0]?.choice ?? null }),
+        view: () =>
+          Options(h, {
+            key: "opts",
+            props: makeProps({
+              attrs: model.attrs,
+              children: [
+                optionNode("ship", "Ship it", "next"),
+                optionNode("hold", "Hold it", "later"),
+              ],
+              state: model.state,
+            }),
+          }),
+      }),
+  });
+
+  return playTest(
+    Harness,
+    {
+      attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+      state: marked(["ship"]),
+    },
+    (play) =>
+      Effect.gen(function* () {
+        yield* TestHost.settle;
+        // Done aria-pressed tracks whether the sent answer matches the marked picks,
+        // and choice output carries the unique value when one option is picked.
+        const done = Locator.attr("class", /\blf-done\b/);
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "false");
+        assert.equal(play.root.model().choice?.value, "next");
+
+        play.root.send({
+          _tag: "Set",
+          attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+          state: marked(["ship"], [], sent(["ship"])),
+        });
+        yield* TestHost.settle;
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "true");
+
+        // Picking a second option with a different value clears the sent answer and
+        // reports "" as the choice value (placing any bound board card in undecided).
+        play.root.send({
+          _tag: "Set",
+          attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+          state: marked(["ship", "hold"], [], takenBack),
+        });
+        yield* TestHost.settle;
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "false");
+        assert.equal(play.root.model().choice?.value, "");
+
+        // Settled withholds options (`hidden="until-found"`) until opened.
+        play.root.send({
+          _tag: "Set",
+          attrs: { id: "ship-or-hold", settled: "", "no-other": "" },
+          state: reading(["ship"]),
+        });
+        yield* TestHost.settle;
+        yield* play
+          .expect(Locator.attr("id", "ship"))
+          .toHaveAttribute("hidden", "until-found");
+        yield* play
+          .expect(Locator.attr("id", "hold"))
+          .toHaveAttribute("hidden", "until-found");
+        yield* play.click(Locator.attr("class", /\blf-settled\b/));
+        yield* TestHost.settle;
+        yield* play.expect(Locator.attr("id", "ship")).toHaveAttribute("hidden", false);
+        yield* play.expect(Locator.attr("id", "hold")).toHaveAttribute("hidden", false);
+      }),
+  );
+});

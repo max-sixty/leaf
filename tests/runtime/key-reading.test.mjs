@@ -401,3 +401,156 @@ test("the page's controls list the rows a finger reaches, the nearer first, once
     },
   ]);
 });
+
+test("nested scopes assign each key where its press lands and drop masked browser rows and composite labels", () => {
+  const outer = around(
+    "outer",
+    [
+      row("test.outer", ["x", "y"]),
+      row("test.outer.note", ["z"], { does: "browser" }),
+      row("test.shared", ["F8"]),
+    ],
+    { title: "In the outer box" },
+  );
+  const inner = around(
+    "inner",
+    [
+      row("test.inner", ["x", "z"]),
+      row("test.shared", ["F9"], { does: "unavailable" }),
+    ],
+    { title: "In the outer box" },
+  );
+  const reading = read(at(["inner", "outer"]), [outer, inner]);
+  assert.deepEqual(runs(reading), {
+    x: "test.inner",
+    y: "test.outer",
+    z: "test.inner",
+    F8: "test.shared",
+  });
+  assert.deepEqual(
+    reading.commands.map(
+      (/** @type {any} */ { at: { scope, command }, keys, section }) => [
+        scope,
+        command,
+        keys,
+        section,
+      ],
+    ),
+    [
+      ["inner", "test.inner", ["x", "z"], "In the outer box"],
+      ["outer", "test.outer", ["y"], "In the outer box"],
+      ["outer", "test.shared", ["F8"], "In the outer box"],
+    ],
+  );
+
+  // Masking one key of a composite label drops the label and leaves only the live key.
+  const arrowsOuter = around("arrows-outer", [
+    row("test.arrows", ["ArrowLeft", "ArrowRight"], {
+      label: "← →",
+      does: "browser",
+    }),
+    row("test.seven", ["F7"]),
+    row("test.eight", ["F8"], { does: "unavailable" }),
+  ]);
+  const arrowsInner = around("arrows-inner", [row("test.left", ["ArrowLeft"])]);
+  const arrows = read(at(["arrows-inner", "arrows-outer"]), [arrowsOuter, arrowsInner]);
+  assert.deepEqual(
+    arrows.commands.map((/** @type {any} */ { at: { command }, keys, label }) => [
+      command,
+      keys,
+      label,
+    ]),
+    [
+      ["test.left", ["ArrowLeft"], null],
+      ["test.arrows", ["ArrowRight"], null],
+      ["test.seven", ["F7"], null],
+    ],
+  );
+
+  // A composite label also drops when quick shortcuts turn off one of the keys it names.
+  const labelled = around("labelled", [
+    row("test.labelled", ["z", "F9"], { label: "z / F9" }),
+  ]);
+  assert.deepEqual(
+    read(at(["labelled"]), [labelled], true).commands.map(
+      (/** @type {any} */ { keys, label }) => [keys, label],
+    ),
+    [[["z", "F9"], "z / F9"]],
+  );
+  assert.deepEqual(
+    read(at(["labelled"]), [labelled], false).commands.map(
+      (/** @type {any} */ { keys, label }) => [keys, label],
+    ),
+    [[["F9"], null]],
+  );
+});
+
+test("masked same-id commands show no outer key, typing strips door keys, and ? follows typing and quick shortcuts", () => {
+  // Inner declares test.press with no key while outer declares it on F8: F8 runs outer,
+  // and the listed row belongs to inner with no keycap.
+  const outerPress = around("outer-press", [row("test.press", ["F8"])]);
+  const innerPress = around("inner-press", [row("test.press", [])]);
+  const pressReading = read(at(["inner-press", "outer-press"]), [
+    outerPress,
+    innerPress,
+  ]);
+  assert.deepEqual(
+    pressReading.bindings.map((/** @type {any} */ { binding, to }) => [
+      binding,
+      to.scope,
+      to.command,
+    ]),
+    [["F8", "outer-press", "test.press"]],
+  );
+  assert.deepEqual(
+    pressReading.commands.map((/** @type {any} */ { at: { scope, command }, keys }) => [
+      scope,
+      command,
+      keys,
+    ]),
+    [["inner-press", "test.press", []]],
+  );
+
+  // While typing, Go-to door `g` is withheld, so destinations list without `g`.
+  const goTo = page(
+    row("navigation.go-to.open", ["g"]),
+    row("navigation.page-map", [], {
+      through: { command: "navigation.go-to.open", binding: "Shift+p" },
+    }),
+    row("navigation.panel.threads", [], {
+      through: { command: "navigation.go-to.open", binding: "Shift+t" },
+    }),
+  );
+  assert.deepEqual(
+    read(at([null], TYPING), [goTo]).commands.map(
+      (/** @type {any} */ { at: { command }, through }) => [command, through],
+    ),
+    [
+      ["navigation.page-map", []],
+      ["navigation.panel.threads", []],
+    ],
+  );
+
+  // Inside the command reference, `?` types in the search field, is withheld on rows when
+  // quick shortcuts are off, and binds on rows when quick shortcuts are on.
+  const reference = around(
+    "command-reference",
+    [
+      row("command.reference.search", ["?"]),
+      row("command.reference.close", ["Escape"]),
+    ],
+    { claims: "all" },
+  );
+  assert.equal(
+    runs(read(at([null, "command-reference"], TYPING), [reference], true))["?"],
+    undefined,
+  );
+  assert.equal(
+    runs(read(at([null, "command-reference"], BUTTON), [reference], false))["?"],
+    undefined,
+  );
+  assert.equal(
+    runs(read(at([null, "command-reference"], BUTTON), [reference], true))["?"],
+    "command.reference.search",
+  );
+});

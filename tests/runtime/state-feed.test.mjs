@@ -1207,3 +1207,53 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
   assert.equal(readAtom(runtimeAtoms.reading), "recovered");
   assert.equal(applicationState.peek().reach.reach, "reached");
 });
+
+test("a failed state read retries once per clock tick and recovers once the server answers", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  const run = heldTimers(t);
+  let news = "initial";
+  const server = newsServer(() => news);
+  let fail = true;
+  let reads = 0;
+  serve(t, async (url, init) => {
+    const path = new URL(url).pathname;
+    if (path === "/api/news") return server.open(url, init);
+    assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+    reads += 1;
+    if (fail) throw new TypeError("Failed to fetch");
+    return Response.json(state("missed"));
+  });
+
+  startFeed(
+    t,
+    {
+      stateInHand: () => readAtom(runtimeAtoms.state),
+      receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+    },
+    { state: state("initial"), fault: null },
+  );
+  await settle();
+  assert.equal(reads, 0);
+
+  // News arrives while /api/state is unreachable: marks reach unreachable.
+  server.say((news = "missed"));
+  await settle();
+  assert.equal(reads, 1);
+  assert.equal(applicationState.peek().reach.reach, "unreachable");
+
+  // Each 2000ms clock tick asks for /api/state once, never multiplying retries.
+  run(2000);
+  await settle();
+  assert.equal(reads, 2);
+  run(2000);
+  await settle();
+  assert.equal(reads, 3);
+
+  // Once the server answers again, the next tick catches up and restores reach.
+  fail = false;
+  run(2000);
+  await settle();
+  assert.equal(reads, 4);
+  assert.equal(readAtom(runtimeAtoms.reading), "missed");
+  assert.equal(applicationState.peek().reach.reach, "reached");
+});

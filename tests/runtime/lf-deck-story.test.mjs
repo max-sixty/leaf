@@ -91,6 +91,8 @@ const opensOn = (activeView, first) =>
 test("A deck opens on the card its activeView names, answered or not, and else moves to the first card that waits", () => {
   assert.equal(opensOn("card-1", 1), at(1));
   assert.equal(opensOn(null, 0), at(2));
+  // Naming the deck itself names no card, so it still moves to the first waiting card.
+  assert.equal(opensOn("deck", 0), at(2));
 });
 
 test("Forward and Back step through cards in authored order", () =>
@@ -386,3 +388,121 @@ test("Deck Jump and Review move between cards and Summary with matching directio
     s.send(Msg.Jump({ card: 1 }));
     assertMoved(s, 1, "step");
   }));
+
+test("A full pass skips ahead, reviews remaining cards, steps back from Summary, and reviews from the start", () =>
+  Effect.gen(function* () {
+    const done = (id) => ({
+      waitingIds: [],
+      mark: "done",
+      held: [{ id, state: "ended", next_actor: null, answered: true }],
+    });
+    const s = yield* Story.make(Deck, {
+      id: "deck",
+      children: makeCards(3),
+      activeView: null,
+      readonly: false,
+    });
+    s.shared(
+      DeckReading,
+      readingOf([waiting("store"), waiting("beta"), waiting("notes")]),
+    );
+    s.resolve(s.pending[0].command, Msg.ReadingChanged());
+    assert.equal(s.model.open, at(0));
+
+    // Answer card 0 -> advances to card 1; Forward skips card 1 to card 2.
+    s.shared(
+      DeckReading,
+      readingOf([done("store"), waiting("beta"), waiting("notes")]),
+    );
+    assertMoved(s, 1, "answer");
+    s.send(Msg.Forward());
+    assertMoved(s, 2, "step");
+
+    // Answer card 2 -> no waiting card after it, so lands on Summary (`open === null`).
+    s.shared(DeckReading, readingOf([done("store"), waiting("beta"), done("notes")]));
+    assertMoved(s, null, "answer");
+
+    // Review jumps to remaining waiting card 1; Back/Forward walk authored order.
+    s.send(Msg.Review());
+    assertMoved(s, 1, "step");
+    s.send(Msg.Back());
+    assertMoved(s, 0, "back");
+    s.send(Msg.Forward());
+    assertMoved(s, 1, "step");
+    s.send(Msg.Forward());
+    assertMoved(s, 2, "step");
+    s.send(Msg.Back());
+    assertMoved(s, 1, "back");
+
+    // Answer card 1 -> Summary; Review from all-answered deck opens card 0; Back from
+    // Summary steps back through answered cards (2 then 1).
+    s.shared(DeckReading, readingOf([done("store"), done("beta"), done("notes")]));
+    assertMoved(s, null, "answer");
+    s.send(Msg.Back());
+    const backToLast = assertMoved(s, 2, "back");
+    s.send(Msg.FocusReady({ id: backToLast }));
+    assert.equal(s.pending[0].command.name, "leaf/Navigate");
+    assert.deepEqual(s.pending[0].command.args, { to: { work: "notes" } });
+    s.resolve(s.pending[0].command, undefined);
+    s.send(Msg.Back());
+    assertMoved(s, 1, "back");
+
+    s.send(Msg.Jump({ card: null }));
+    assertMoved(s, null, "step");
+    s.send(Msg.Review());
+    assertMoved(s, 0, "step");
+    s.send(Msg.Forward());
+    assertMoved(s, 1, "step");
+    s.send(Msg.Forward());
+    assertMoved(s, 2, "step");
+    s.send(Msg.Forward());
+    assertMoved(s, null, "step");
+    s.expectNone();
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("A revision that reorders or removes cards keeps the reader on their card or its successor", () => {
+  const named = (...keys) =>
+    keys.map((key) => ({
+      tag: "section",
+      key,
+      attrs: { id: key },
+      children: [],
+      view: true,
+    }));
+  const cases = [
+    ["reordered", "notes", ["store", "notes", "beta"], false],
+    ["removed", "beta", ["store", "docs", "notes"], true],
+    ["removed-in-its-place", "beta", ["store", "notes", "docs"], true],
+    ["removed-last", "docs", ["store", "beta", "notes"], true],
+  ];
+  for (const [label, on, revised, moved] of cases) {
+    Effect.gen(function* () {
+      const initial = ["store", "beta", "notes", "docs"];
+      const baseProps = {
+        id: "deck",
+        children: named(...initial),
+        activeView: null,
+        readonly: false,
+      };
+      const s = yield* Story.make(Deck, baseProps);
+      s.shared(DeckReading, readingOf(initial.map((id) => waiting(id))));
+      s.resolve(s.pending[0].command, Msg.ReadingChanged());
+      s.send(Msg.Jump({ card: initial.indexOf(on) }));
+      assert.equal(s.model.open, on, label);
+
+      s.props({ ...baseProps, children: named(...revised) });
+      assert.equal(s.model.open, "notes", label);
+      if (moved) {
+        const [{ command }] = s.pending;
+        assert.equal(command.name, "ShowDeckCards", label);
+        assert.deepEqual(
+          command.args,
+          { next: revised.indexOf("notes"), route: "waiting" },
+          label,
+        );
+        s.resolve(command, Component.noop);
+      }
+      s.expectNone();
+    }).pipe(Effect.scoped, Effect.runSync);
+  }
+});

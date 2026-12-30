@@ -2,7 +2,9 @@
 
    Comments (`c`) and reactions (`e`) follow visible focus (`shownFocus`), so an unringed
    click on a control never secretly targets that control's enclosing element: a visible
-   ring is the promise that `c` and `e` act there. An unringed click targets only what
+   ring is the promise that `c` and `e` act there, as words the user selected inside the
+   focused element are, where they are none a comment can quote. An unringed click
+   targets only what
    visibly marks itself on click: an open Change card (`removedTarget`), a widget's active
    visual part (such as a clicked chart point via `lfParts.at`), or a clicked datum node
    itself (such as a diff line carrying `DATUM`). Pointer and focus share aimTargetAt,
@@ -49,6 +51,7 @@ import type { AtomRead } from "../../base/state-atom.js";
 import { DATUM, followFiling, followLayout } from "../../readings/passages.js";
 import { selectedPanel } from "../../lib/controls.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
+import { selectionAtom } from "../../dom/native-selection.js";
 import { questionPlace, readWork } from "../../records/work/place.js";
 import { QUESTION_CONTROL } from "../../records/questions/view-elements.js";
 import { questionNodeHere } from "../../features/question-view.js";
@@ -76,10 +79,24 @@ function groupHolding(get: AtomRead, node: Element) {
   return answering ? null : group;
 }
 
+// Whether words the user selected lie within `held`, which marks it as a ring does, even
+// where a comment can't quote them, as the user's own answer a widget draws.
+function selectsWithin(get: AtomRead, held: Element) {
+  get(selectionAtom);
+  const selection = getSelection();
+  return Boolean(
+    selection &&
+    !selection.isCollapsed &&
+    under(selection.anchorNode, held) &&
+    under(selection.focusNode, held),
+  );
+}
+
 function activeCommentTarget(get: AtomRead) {
   const ringed = shownFocus(get);
   const held = ringed ?? focused(get);
   if (!held || held === document.body) return null;
+  const marked = ringed !== null || selectsWithin(get, held);
   // Each draw of its parts a widget says on or inside the node, for a part only the
   // widget names, and the page's filings, which say which element round it is one a
   // comment can name.
@@ -89,7 +106,7 @@ function activeCommentTarget(get: AtomRead) {
   if (inChrome(held) && heldThread(get)) return null;
   const place = placeOf(get, held);
   if (!place || inChrome(place)) return null;
-  if (!ringed) {
+  if (!marked) {
     if (place !== held)
       return (
         removedTarget(get, held, place) ??

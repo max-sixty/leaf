@@ -19,6 +19,11 @@ import { motion } from "/runtime/widget-api.js";
 
 
 
+
+
+
+
+
 const NOWHERE         = new Map();
 
 // What glides: each row and each band's or goal's head, named by `data-lf-glide`.
@@ -26,17 +31,28 @@ const rowsIn = (rail             ) => [
   ...rail.querySelectorAll             ("[data-lf-glide]"),
 ];
 
-// Each row's top within the list's content, so the list's own scroll moves none. A
-// rail out of sight, as a hidden sidebar is, holds no places.
+// Each element's top within the list's content (`layout`), so the list's own scroll
+// moves none. A sticky head pins on screen as the list scrolls, so measure its
+// non-sticky parent for `layout` and keep its screen offset relative to the list to
+// skip gliding heads that stay pinned in place. A rail out of sight holds no places.
 function placesIn(rail             )         {
   const list = rail.querySelector             (".lf-fleet-list") ?? rail;
   if (!list.checkVisibility()) return NOWHERE;
-  const top = list.getBoundingClientRect().top - list.scrollTop;
+  const listTop = list.getBoundingClientRect().top;
+  const origin = listTop - list.scrollTop;
   return new Map(
-    rowsIn(rail).map((row) => [
-      row.dataset.lfGlide ?? "",
-      row.getBoundingClientRect().top - top,
-    ]),
+    rowsIn(rail).map((row) => {
+      const sticky = getComputedStyle(row).position === "sticky";
+      const measured = sticky && row.parentElement ? row.parentElement : row;
+      return [
+        row.dataset.lfGlide ?? "",
+        {
+          layout: measured.getBoundingClientRect().top - origin,
+          screen: row.getBoundingClientRect().top - listTop,
+          sticky,
+        },
+      ];
+    }),
   );
 }
 
@@ -46,10 +62,15 @@ function glided(rail             , before        )         {
     const key = row.dataset.lfGlide ?? "";
     const from = before.get(key);
     const to = after.get(key);
-    if (from === undefined || to === undefined || Math.abs(from - to) < 1) continue;
+    if (!from || !to) continue;
+    if (from.sticky && to.sticky && Math.abs(from.screen - to.screen) < 1) continue;
+    if (Math.abs(from.layout - to.layout) < 1) continue;
     motion(
       row,
-      [{ transform: `translateY(${from - to}px)` }, { transform: "none" }],
+      [
+        { transform: `translateY(${from.layout - to.layout}px)` },
+        { transform: "none" },
+      ],
       motionTime("--lf-motion-mark", row),
     );
   }

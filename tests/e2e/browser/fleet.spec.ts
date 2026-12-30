@@ -1218,7 +1218,8 @@ test("a Sweep puts the user on each question it names, and keeps the loaded page
 
   // From another page's row, the Sweep goes into the page it names, still loaded...
   await page.keyboard.press("k");
-  await expect(shownRow(page)).toHaveText("Summary");
+  await expect(shownRow(page)).toContainText("Summary");
+  await expect(shownRow(page).locator(".lf-fleet-summary-count")).toHaveText("2");
   await page.keyboard.press("k");
   await expect(shownRow(page).last()).toContainText("Sweep the floor");
   await page.keyboard.press("s");

@@ -17,7 +17,12 @@ import { Component, Effect, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { motion } from "/runtime/widget-api.js";
 
-type Places = ReadonlyMap<string, number>;
+type Place = Readonly<{
+  readonly layout: number;
+  readonly screen: number;
+  readonly sticky: boolean;
+}>;
+type Places = ReadonlyMap<string, Place>;
 
 const NOWHERE: Places = new Map();
 
@@ -26,17 +31,28 @@ const rowsIn = (rail: HTMLElement) => [
   ...rail.querySelectorAll<HTMLElement>("[data-lf-glide]"),
 ];
 
-// Each row's top within the list's content, so the list's own scroll moves none. A
-// rail out of sight, as a hidden sidebar is, holds no places.
+// Each element's top within the list's content (`layout`), so the list's own scroll
+// moves none. A sticky head pins on screen as the list scrolls, so measure its
+// non-sticky parent for `layout` and keep its screen offset relative to the list to
+// skip gliding heads that stay pinned in place. A rail out of sight holds no places.
 function placesIn(rail: HTMLElement): Places {
   const list = rail.querySelector<HTMLElement>(".lf-fleet-list") ?? rail;
   if (!list.checkVisibility()) return NOWHERE;
-  const top = list.getBoundingClientRect().top - list.scrollTop;
+  const listTop = list.getBoundingClientRect().top;
+  const origin = listTop - list.scrollTop;
   return new Map(
-    rowsIn(rail).map((row) => [
-      row.dataset.lfGlide ?? "",
-      row.getBoundingClientRect().top - top,
-    ]),
+    rowsIn(rail).map((row) => {
+      const sticky = getComputedStyle(row).position === "sticky";
+      const measured = sticky && row.parentElement ? row.parentElement : row;
+      return [
+        row.dataset.lfGlide ?? "",
+        {
+          layout: measured.getBoundingClientRect().top - origin,
+          screen: row.getBoundingClientRect().top - listTop,
+          sticky,
+        },
+      ];
+    }),
   );
 }
 
@@ -46,10 +62,15 @@ function glided(rail: HTMLElement, before: Places): Places {
     const key = row.dataset.lfGlide ?? "";
     const from = before.get(key);
     const to = after.get(key);
-    if (from === undefined || to === undefined || Math.abs(from - to) < 1) continue;
+    if (!from || !to) continue;
+    if (from.sticky && to.sticky && Math.abs(from.screen - to.screen) < 1) continue;
+    if (Math.abs(from.layout - to.layout) < 1) continue;
     motion(
       row,
-      [{ transform: `translateY(${from - to}px)` }, { transform: "none" }],
+      [
+        { transform: `translateY(${from.layout - to.layout}px)` },
+        { transform: "none" },
+      ],
       motionTime("--lf-motion-mark", row),
     );
   }

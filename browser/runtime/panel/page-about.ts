@@ -329,9 +329,7 @@ export const AboutPage = Html.component({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
     Dismissed: ($) =>
-      $.model.closing
-        ? $.model
-        : $.set({ closing: true }).run(DismissAbout.make({})),
+      $.model.closing ? $.model : $.set({ closing: true }).run(DismissAbout.make({})),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, { closing }) => {
@@ -355,15 +353,17 @@ export const AboutPage = Html.component({
       dialogHead(h, "About this page", (press) =>
         press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
       ),
-      h.div.class("lf-about-body").children(
-        rows.length ? factsView(h, rows) : null,
-        h.details.children(
-          h.summary
-            .attrs(offerAttributes("summary", "lf-disclosure-marker"))
-            .children("Details"),
-          factsView(h, details),
+      h.div
+        .class("lf-about-body")
+        .children(
+          rows.length ? factsView(h, rows) : null,
+          h.details.children(
+            h.summary
+              .attrs(offerAttributes("summary", "lf-disclosure-marker"))
+              .children("Details"),
+            factsView(h, details),
+          ),
         ),
-      ),
       h.div.class("lf-dialog-foot").children(
         h.button
           .attrs(buttonAttributes("word"))

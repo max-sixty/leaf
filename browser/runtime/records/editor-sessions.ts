@@ -119,7 +119,8 @@ export type Blank = Readonly<{ text: string; payload?: DraftPayload | undefined 
 /** A field presenting a session: the field, what its box holds while its draft holds
  *  nothing (`blank`), and how it changes its draft's pictures from `from` to `to`, with
  *  the press of Send kept while they uploaded (`send`), which lands the user on its
- *  thread where they have done nothing since (`lands`). */
+ *  thread where they have done nothing since (`lands`), and, for an upload landing, the
+ *  object URL each landed path stood at in its shelf (`stoodAt`). */
 export type SessionField = Readonly<{
   field: InputField;
   blank: Blank;
@@ -127,6 +128,7 @@ export type SessionField = Readonly<{
     from: readonly string[],
     to: readonly string[],
     send: Readonly<{ alternate: boolean; lands: boolean }> | null,
+    stoodAt?: Readonly<Record<string, string>>,
   ) => void;
 }>;
 type DictationPhase = ReturnType<typeof createDictation>["phase"];
@@ -223,8 +225,9 @@ type Session = {
   keeps: number;
   // The uploads running in it, in the order they were pasted: each with its pictures
   // (`SessionReading`), whether the user has taken its paste back, which its landing
-  // then leaves alone, and when it ends, which the next waits for before it lands, so
-  // the pictures stand in the draft in the order they were pasted.
+  // then leaves alone, when it ends, which the next waits for before it lands, so the
+  // pictures stand in the draft in the order they were pasted, and how it hears that
+  // the field it landed in has its pictures on the draft or has gone (`settled`).
   uploads: Upload[];
   // The press of Send kept until the last of its uploads lands, with how many inputs the
   // user had made by then (dom/user-inputs.js, `entryInputCount`).
@@ -240,6 +243,7 @@ type Upload = {
   pictures: readonly string[];
   takenBack: boolean;
   readonly ended: Promise<void>;
+  settled: (() => void) | null;
 };
 
 export type EditorSessionsService = Readonly<{
@@ -451,6 +455,7 @@ export class EditorSessions extends Context.Service<
                     session.released = false;
                   }
                   if (handsOn) invalidate(presentedFields);
+                  for (const upload of session.uploads) upload.settled?.();
                   stopUnshown(session);
                 }),
             ),
@@ -561,10 +566,12 @@ export class EditorSessions extends Context.Service<
           (pictures) => Effect.sync(() => void nextRender(() => pictures)),
         );
       // An upload holds the page's rendering until its pictures are on the draft
-      // (base/rendering.js). A picture shows from the pasted file, and then from the
-      // page's media, only once it has decoded, since one decoding after its tile draws
-      // grows the tile and moves the shelf without input. The paste's own preparation
-      // ends as the pictures show, so that draw is the paste's.
+      // (base/rendering.js). A picture shows from the pasted file only once it has
+      // decoded, since one decoding after its tile draws grows the tile and moves the
+      // shelf without input. It lands from the page's media once that has decoded too,
+      // so the tile's own element, which keeps its picture as its source changes
+      // (comment-field.js, `shelf`), takes the new one at once. The paste's own
+      // preparation ends as the pictures show, so that draw is the paste's.
       const upload = (
         key: SessionKey,
         making: Effect.Effect<readonly Blob[], string>,
@@ -577,6 +584,7 @@ export class EditorSessions extends Context.Service<
                 pictures: [],
                 takenBack: false,
                 ended: ending.promise,
+                settled: null,
               };
               const before = session.uploads.at(-1)?.ended;
               yield* Effect.acquireRelease(
@@ -604,6 +612,7 @@ export class EditorSessions extends Context.Service<
               // nobody pressed, leaves it for the uploads still running.
               yield* registered(() =>
                 registry.subscribe(generation, () => {
+                  pending.settled?.();
                   if (activeDraftRecord(key)?.text === session.landedDraft) return;
                   session.landedDraft = null;
                   takeBack();
@@ -651,6 +660,11 @@ export class EditorSessions extends Context.Service<
               const paths = outcomes.flatMap((outcome) =>
                 Exit.isSuccess(outcome) ? [outcome.value] : [],
               );
+              const stoodAt = Object.fromEntries(
+                outcomes.flatMap((outcome, index) =>
+                  Exit.isSuccess(outcome) ? [[outcome.value, files[index]!]] : [],
+                ),
+              );
               const refusals = outcomes.flatMap((outcome, index) => {
                 if (Exit.isSuccess(outcome)) return [];
                 const image = images[index];
@@ -680,7 +694,14 @@ export class EditorSessions extends Context.Service<
               );
               const send = later ? null : session.send;
               session.landedDraft = writeAttachedMedia(held.text, to);
-              if (field)
+              // A field lands the pictures through its owner, who saves the draft
+              // (extending-leaf.md, `WidgetField`). The upload goes on until the draft
+              // holds them or the field goes, so its pictures stand among the uploading
+              // ones until the shelf draws them as landed, and the next upload reads a
+              // draft that holds them.
+              if (field) {
+                const settled = Promise.withResolvers<void>();
+                pending.settled = settled.resolve;
                 field.putMedia(
                   from,
                   to,
@@ -688,8 +709,10 @@ export class EditorSessions extends Context.Service<
                     alternate: send.alternate,
                     lands: send.inputs === entryInputCount(),
                   },
+                  stoodAt,
                 );
-              else saveDraft(key, session.landedDraft, held.payload);
+                yield* Effect.promise(() => settled.promise);
+              } else saveDraft(key, session.landedDraft, held.payload);
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );

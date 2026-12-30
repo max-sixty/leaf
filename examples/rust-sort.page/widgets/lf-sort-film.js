@@ -29,6 +29,7 @@ import { afterPresentation, frameFor } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   INPUTS,
   LINES,
@@ -220,8 +221,8 @@ const SeekStrip = Mount.makeStream("SeekStrip", {}, (strip) =>
   ),
 );
 
-const PublishFrame = Mount.make(
-  "PublishSortFrame",
+const DeclareMoment = Mount.make(
+  "DeclareSortMoment",
   {
     args: {
       moment: Schema.String,
@@ -240,11 +241,7 @@ const PublishFrame = Mount.make(
       });
       yield* Effect.addFinalizer(() => Effect.sync(undeclare));
       yield* Stream.runForEach(Stream.drop(changes, 1), () =>
-        Effect.sync(() => {
-          drawing.dispatchEvent(
-            new CustomEvent("lf-layout", { bubbles: true, composed: true }),
-          );
-        }),
+        Effect.sync(() => layoutChanged(drawing)),
       );
       return Component.noop;
     }),
@@ -390,7 +387,7 @@ export const SortFilm = Html.component({
               .onMount(WatchStage({ autoplay: model.autoplay }))
               .children(
                 drawSort(h, fr, film.n, model.width, SortMessage.Paused()).onMount(
-                  PublishFrame({ moment: id, width: model.width }),
+                  DeclareMoment({ moment: id, width: model.width }),
                 ),
               ),
             h.div.class("sort-controls").children(

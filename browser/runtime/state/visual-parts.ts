@@ -33,7 +33,8 @@
  * pointer is between its marks, so a press there comments on the whole chart.
  *
  * A visual that draws its parts over time (a timeline, an animation, a stepper) does not
- * hold every declared part at every moment. Its `lfParts` names `reveal(id)`, which
+ * hold every declared part at every moment. An Effect widget answers `Leaf` `Show` trips
+ * (reporting `shown`), while a plain-HTML visual names `lfParts.reveal(id)`, which
  * synchronously settles the visual on a state whose inventory holds that part,
  * including cancelling a pending replacement of an already visible destination. A
  * visual that finds its parts draws only those its state holds, as a chart draws no
@@ -55,6 +56,7 @@
 import { describeFailure } from "../lib/exception.js";
 import { labelWords } from "../lib/text-format.js";
 import { under, upFrom } from "../lib/composed-tree.js";
+import { answersShows } from "../base/ui-marks.js";
 import { registry } from "./registry.js";
 
 export type VisualPart = {
@@ -104,12 +106,11 @@ const prefixesOf = (source: Element): readonly string[] | undefined =>
 export const admitsVisualPart = (source: Element, id: string) =>
   Boolean(prefixesOf(source)?.some((prefix) => id !== prefix && id.startsWith(prefix)));
 
-/** Whether `source`'s `lfParts` itself reveals or finds absent parts (`reveal` or `find`).
- *  Full check including Effect widgets on `Leaf` `Show`: `readings/widget-reveals.ts`,
- *  `drawsAbsentParts`. */
-export const hasVisualPartReveal = (source: Element) => {
+/** Whether a part absent from the current state may still be drawn: on request, or
+ * once the visual can. */
+export const drawsAbsentParts = (source: Element) => {
   const parts = partsOf(source);
-  return Boolean(parts?.reveal || parts?.find);
+  return Boolean(parts?.reveal || parts?.find || answersShows(source));
 };
 
 /** Settle the requested part, even while old pixels await a replacement. */

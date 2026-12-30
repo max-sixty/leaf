@@ -33,6 +33,7 @@ declare global {
         | Readonly<{
             data: Readonly<Record<string, unknown>>;
             standIn: import("../runtime/state/widget-output.js").StandIn | undefined;
+            shows: boolean;
             refusal?:
               | import("effect/reactivity").Atom.Writable<string | null>
               | undefined;

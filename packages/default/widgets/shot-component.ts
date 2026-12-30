@@ -190,7 +190,6 @@ const Message = UiSchema.TaggedEnum({
   DividerPressed: {},
   SliderClicked: {},
   PictureRevealed: { trip: Schema.Number, part: Schema.String },
-  PictureShown: { trip: Schema.Number, part: Schema.String },
 });
 type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
@@ -389,8 +388,8 @@ export const shotQueries = Layer.suspend(() => {
 const partOf = (side: typeof Side.Type) => `image:${side}`;
 // Since the stage can keep its box while the frames in it move, says so when its
 // captures or the reader's inspection change.
-const OfferPictures = Mount.make(
-  "OfferShotPictures",
+const AnnounceShotLayout = Mount.make(
+  "AnnounceShotLayout",
   {
     args: {
       source: SourceGeometry,
@@ -663,19 +662,17 @@ export const Shot = Html.component({
     },
     PictureRevealed: ($, { trip, part }) => {
       const side = sides.find((side) => partOf(side) === part);
-      if (!side) return $.evolve({ shown: { id: trip, at: null } });
+      const told = $.evolve({ shown: { id: trip, at: side ? part : null } });
       const { view, position } = choicesOf($.props, $.reads.kept);
-      if (showsPicture({ view, position }, side))
-        return $.evolve({ shown: { id: trip, at: part } });
-      return $.run(
+      if (!side || showsPicture({ view, position }, side)) return told;
+      return told.run(
         keepChoices(
           $.props,
           $.reads.kept,
           view === "slider" ? { position: 100 - position } : { view: "pair" },
-        ).pipe(Command.as(Message.PictureShown({ trip, part }))),
+        ),
       );
     },
-    PictureShown: ($, { trip, part }) => $.evolve({ shown: { id: trip, at: part } }),
   },
   view: (h, inspected) => {
     // The options popover, named by an id no other shot gives its own.
@@ -826,7 +823,7 @@ export const Shot = Html.component({
                   "aria-description": shown.reading?.description,
                 })
                 .onMount(
-                  OfferPictures({
+                  AnnounceShotLayout({
                     source,
                     view: model.view,
                     scale: model.scale,

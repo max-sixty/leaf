@@ -38,12 +38,14 @@ import {
   ADDRESS,
   inUi,
   inChrome,
+  answersShows,
   isWidgetTag,
   standInsFor,
   widgetDataOf,
 } from "../base/ui-marks.js";
 import {
   admitsVisualPart,
+  drawsAbsentParts,
   focusedVisualPart,
   revealVisualPart,
   visualPart,
@@ -84,13 +86,7 @@ import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import {
-  answersShows,
-  askWidget,
-  drawsAbsentParts,
-  type Shown,
-  type TravelledWidget,
-} from "./widget-reveals.js";
+import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
@@ -305,10 +301,12 @@ export const addressedFocus = (source: Element, key: string) =>
   visualPartFocus(source, key) ?? addressedElement(source, key);
 
 // Travel's half of that key space: ask the widget to draw what a key addresses before
-// anything reads it. A visual part drawn only in another state is drawn now, as
-// a visual's `lfParts.reveal` promises; any other place is asked of the widget, and the
-// trip is awaited (readings/widget-reveals.js), after which `addressedElement` finds the
-// place under the address the widget drew it under.
+// anything reads it. An Effect widget reporting `shown` on `Leaf` is asked through
+// `askWidget` even when the part is already drawn (for instance to pause playback); a
+// plain-HTML visual draws its part synchronously through `lfParts.reveal`. Any other
+// place is asked of the widget, and the trip is awaited (readings/widget-reveals.js),
+// after which `addressedElement` finds the place under the address the widget drew it
+// under.
 // Every travel to a part of a widget asks this, for a thread's anchor (`revealAnchor`)
 // and a module's `Navigate` alike, so neither route reaches a part the other
 // cannot. It opens what hides the widget first (dom/widget-elements.js, `reveal`): a
@@ -325,7 +323,7 @@ export function revealAddressed(
   mayReveal: () => boolean,
 ): Promise<void> | null {
   reveal(source, mayReveal);
-  if (!answersShows(widget) && revealVisualPart(source, key)) return null;
+  if (!answersShows(source) && revealVisualPart(source, key)) return null;
   const release = holdRendering();
   return askWidget(widget, key).then((at) => {
     release();

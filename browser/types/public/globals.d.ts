@@ -15,6 +15,7 @@ declare global {
             widget?: Readonly<{
                 data: Readonly<Record<string, unknown>>;
                 standIn: import("./runtime/_internal/browser/runtime/state/widget-output.js").StandIn | undefined;
+                shows: boolean;
                 refusal?: import("./deps/effect/dist/reactivity/index.js").Atom.Writable<string | null> | undefined;
             }> | undefined;
         }>;

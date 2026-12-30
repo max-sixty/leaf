@@ -571,16 +571,21 @@ const HostState = Schema.Struct({
   holds: Schema.Array(Schema.String),
   failure: Schema.NullOr(FailureBeside),
   keyScope: Schema.NullOr(Schema.String),
+  shows: Schema.Boolean,
 });
 type HostState = typeof HostState.Type;
-const EMPTY_HOST: HostState = { holds: [], failure: null, keyScope: null };
+const EMPTY_HOST: HostState = {
+  holds: [],
+  failure: null,
+  keyScope: null,
+  shows: false,
+};
 
 const collectHost = (reports: readonly LeafReport[]): HostState => ({
-  holds: reports.flatMap(({ busy }) =>
-    typeof busy === "string" ? [busy] : busy ? ["widget"] : [],
-  ),
+  holds: reports.flatMap(({ busy }) => (busy ? [busy] : [])),
   failure: reports.find(({ failure }) => failure)?.failure ?? null,
   keyScope: reports.flatMap(({ keyScope }) => keyScope ?? []).join(" ") || null,
+  shows: reports.some((report) => "shown" in report),
 });
 
 const WidgetHostLeafEvent = UiSchema.TaggedEnum({
@@ -630,8 +635,7 @@ const WidgetHostLeaf = Html.component({
   update: {
     Moved: ($) => {
       const { phase, widget, hasOutputs } = $.props;
-      const { trip, invokes, shows: wasShowing } = $.reads.trips;
-      const shows = $.collected.some((report) => "shown" in report);
+      const { trip, invokes } = $.reads.trips;
       const show = showing(trip, $.collected);
       const answer = $.collected.find(({ shown }) => shown && shown.id === trip?.id);
       const at = answer?.shown?.at;
@@ -653,7 +657,6 @@ const WidgetHostLeaf = Html.component({
               }),
             ]
           : []),
-        ...(shows !== wasShowing ? [TripsFamily.set(widget, { shows })] : []),
         ...(ended === undefined ? [] : [TripsFamily.set(widget, { end: ended, at })]),
       );
     },
@@ -1391,6 +1394,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
         widget: {
           data: ext.data,
           standIn: ext.standIn,
+          shows: model.host.shows,
           refusal: dataRefusal(widgetHostAt(node, drawing)),
         },
         quiet: ext.quietWords,

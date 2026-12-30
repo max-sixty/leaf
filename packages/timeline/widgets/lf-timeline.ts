@@ -22,14 +22,13 @@
  * pointer or by Enter and Space. What Leaf adds
  * it reads from outside: the keys the view gives with the step they read
  * (`timelineKeys`), the step a key reached as words for a listener, and the
- * events as visual parts (`lfParts`), which the chart declares once it is in the
- * document, and again after each draw that moves the layout (`DeclareTimeline`).
+ * events as visual parts (`lfParts`), which the chart declares once on mount
+ * (`DeclareTimeline`), announcing layout changes after each redraw.
  *
  * Labels are laid out against the ruler's width and the labels' font, which the
  * ruler reports as it connects and whenever its width or the page's fonts change
  * (`MeasureRuler`); stepping changes states and the playhead, never geometry. */
 import {
-  Command,
   Component,
   Effect,
   Html,
@@ -320,7 +319,6 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   PressedStepControl: { step: Schema.Number },
   PickedStep: { step: Schema.Number },
   RevealedEvent: { trip: Schema.Number, key: Schema.String },
-  EventShown: { trip: Schema.Number, key: Schema.String },
   FocusedStep: { step: Schema.Number },
   BlurredStep: { step: Schema.Number },
   MeasuredRuler: { width: Schema.Number, font: Schema.String },
@@ -544,20 +542,12 @@ export const Timeline = Html.component({
     PressedStepControl: ($, { step }) => selectStep($, step, true),
     PickedStep: ($, { step }) => selectStep($, step, false),
     RevealedEvent: ($, { trip, key }) => {
-      const reading = readTimeline($.props);
-      const event = key.startsWith("event:")
-        ? reading.events.find((each) => each.id === key.slice("event:".length))
-        : undefined;
-      if (!event) return $.evolve({ shown: { id: trip, at: null } });
-      const time = reading.steps[event.step]?.time ?? null;
-      if (time === $.reads.time) return $.evolve({ shown: { id: trip, at: key } });
-      return $.run(
-        TimelineKept.set($.props, time).pipe(
-          Command.as(TimelineMessage.EventShown({ trip, key })),
-        ),
+      const event = readTimeline($.props).events.find(({ id }) => `event:${id}` === key);
+      return $.combine(
+        ($) => $.evolve({ shown: { id: trip, at: event ? key : null } }),
+        ($) => (event ? selectStep($, event.step, false) : $),
       );
     },
-    EventShown: ($, { trip, key }) => $.evolve({ shown: { id: trip, at: key } }),
   },
   view: (h, model) => {
     const reading = readTimeline(h.props);

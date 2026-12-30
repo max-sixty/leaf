@@ -743,7 +743,7 @@ ended with the error `network`. Real speech was never transcribed in a test (Oct
 
 NVDA starts reading a page aloud as soon as the browser reports it loaded. Leaf's page
 has no words yet then, since they arrive in the source template and are drawn by
-script (`server/serving/delivery.ts`, `#lf-source`), so NVDA reads the address and
+script (`server/serving/delivery.ts`, `#lf-scripts`), so NVDA reads the address and
 stops. It does the same on a plain page that shows its words a second after loading,
 and `aria-busy` on that page until its words were drawn didn't change it. Leaf leaves
 this as it is. Heard with NVDA 2026.3 in Chrome on December 26, 2026. Recheck on that

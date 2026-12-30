@@ -71,7 +71,6 @@ export const warmWidgetModules = (scope: Scope) =>
 
 export type InitialSource = {
   readonly source: HTMLElement;
-  readonly fragment: DocumentFragment;
   readonly scripts: readonly ExtractedScript[];
 };
 

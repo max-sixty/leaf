@@ -134,6 +134,7 @@ import {
   type InputDeclaration,
 } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
+import { FRAME_LOAD_ATTRS, FRAME_TAGS } from "../shared/html-elements.js";
 import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {
@@ -683,12 +684,8 @@ const standInSource = (
 // A widget Leaf seats, which its own seat draws.
 const seated = (node: SourceElement) => !node.opaque && upgrades(node.tag);
 
-// The elements that show another document inside them, and the attributes that give
-// them one: its address, its markup, and the name a link or form loads one into it by.
-const FRAMES = new Set(["iframe", "object", "embed"]);
-const LOADS = ["src", "srcdoc", "data", "name"];
 // A frame's start tag in serialized markup, whose tags are lowercase.
-const FRAME_TAG = new RegExp(`<(?:${[...FRAMES].join("|")})[\\s/>]`);
+const FRAME_TAG = new RegExp(`<(?:${[...FRAME_TAGS].join("|")})[\\s/>]`);
 
 // Markup Leaf holds as a string, each frame in it standing without its document, in the
 // shadow roots it declares too.
@@ -697,9 +694,9 @@ const markupUnloaded = (markup: string) => {
   const scratch = document.createElement("template");
   scratch.innerHTML = markup;
   const unload = (root: DocumentFragment) => {
-    for (const element of root.querySelectorAll([...FRAMES, "template"].join(", ")))
+    for (const element of root.querySelectorAll([...FRAME_TAGS, "template"].join(", ")))
       if (element instanceof HTMLTemplateElement) unload(element.content);
-      else for (const name of LOADS) element.removeAttribute(name);
+      else for (const name of FRAME_LOAD_ATTRS) element.removeAttribute(name);
   };
   unload(scratch.content);
   return scratch.innerHTML;
@@ -718,11 +715,14 @@ const markupUnloaded = (markup: string) => {
 // draw.
 const unloaded = (node: SourceElement): SourceElement => {
   const loads =
-    FRAMES.has(node.tag) && LOADS.some((name) => Object.hasOwn(node.attrs, name));
+    FRAME_TAGS.has(node.tag) &&
+    FRAME_LOAD_ATTRS.some((name) => Object.hasOwn(node.attrs, name));
   const markup = node.markup && markupUnloaded(node.markup);
   const shadow = node.shadow && markupUnloaded(node.shadow.markup);
   if (!loads && markup === node.markup && shadow === node.shadow?.markup) return node;
-  const attrs = Object.entries(node.attrs).filter(([name]) => !LOADS.includes(name));
+  const attrs = Object.entries(node.attrs).filter(
+    ([name]) => !(FRAME_LOAD_ATTRS as readonly string[]).includes(name),
+  );
   return {
     ...node,
     attrs: loads ? Object.freeze(Object.fromEntries(attrs)) : node.attrs,

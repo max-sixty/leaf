@@ -171,7 +171,7 @@ export async function deliverDocumentAnswer(
   const html = await document.text();
   const opening = html.indexOf(INITIAL_STATE_OPEN);
   // A document can carry none, and the author's own markup can hold such an element.
-  const headEnd = html.toLowerCase().indexOf("</head>");
+  const headEnd = html.search(/<\/head>/i);
   if (opening === -1 || (headEnd !== -1 && opening > headEnd)) return delivered(html);
   const start = opening + INITIAL_STATE_OPEN.length;
   const end = html.indexOf("</script>", start);

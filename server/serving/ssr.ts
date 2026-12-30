@@ -5,13 +5,14 @@
  *
  * Maps the already-parsed `scan.bodyElement` directly (no second HTML parse), reusing
  * `delivery.ts`'s URL/CSS/JS rebase callbacks and the browser runtime's pure helpers
- * (`page-paint.ts`, `declared-marks.ts`, `block-attributes.ts`). Uses zero-marker `bare`
- * server implementations for `leaf/Seat`, `leaf/Icon`, `AskingGroup`, and
- * `leaf/ReadingRegions`, plus `leaf/FirstMarkup` for non-`<template>` markup blocks and
- * a single empty `leaf/Chrome` slot so browser-only chrome stays off the server.
+ * (`page-paint.ts`, `declared-marks.ts`, `block-attributes.ts`, `html-elements.ts`).
+ * Uses zero-marker `bare` server implementations for `leaf/Seat`, `leaf/Icon`,
+ * `AskingGroup`, and `leaf/ReadingRegions`, plus `leaf/FirstMarkup` for non-`<template>`
+ * markup blocks and a single empty `leaf/Chrome` slot so browser-only chrome stays off
+ * the server.
  */
-import { Effect, Layer, Schema } from "effect";
-import { Component, Feature, Head, type Renderer } from "effect/ui";
+import { Effect, Schema } from "effect";
+import { Head, type Renderer } from "effect/ui";
 import { Html, HtmlHead, HtmlServer } from "effect/ui/html";
 import * as parse5 from "parse5";
 import {
@@ -27,6 +28,13 @@ import {
   type MarkableElement,
 } from "../../browser/runtime/readings/declared-marks";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import {
+  DRAWING_TAGS,
+  FRAME_LOAD_ATTRS,
+  FRAME_TAGS,
+  SSR_FRAME_ATTR_PREFIX,
+  opensElsewhereUrl,
+} from "../../browser/runtime/shared/html-elements";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { marks as kernelMarks } from "../../browser/runtime/state/kernel-facts";
 import { labelWords } from "../../browser/runtime/lib/words";
@@ -38,6 +46,7 @@ import {
   isHtmlTemplate,
   isHtmlText,
   isPlainTextScriptAttrs,
+  preBody,
   type HtmlElement,
   type HtmlNode,
 } from "../source/html";
@@ -49,17 +58,7 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 const PAGE_ORIGIN = "https://page.invalid";
 const MATH_CLASS_RE = /\blanguage-math\b/;
 const SHADOW_MODE_RE = /^(open|closed)$/i;
-// Mirrors `DRAWING_TAGS` in `browser/runtime/lib/shown-box.ts` (which touches `document`).
-const DRAWING_TAGS = new Set([
-  "audio",
-  "canvas",
-  "embed",
-  "iframe",
-  "img",
-  "object",
-  "svg",
-  "video",
-]);
+const DRAWING_TAG_SET = new Set(DRAWING_TAGS);
 
 export interface AuthoredRootMeta {
   readonly lang: string | null;
@@ -85,8 +84,7 @@ export interface SsrResult {
 interface SsrElement {
   readonly tag: string;
   readonly key: string;
-  readonly attrs: Readonly<Record<string, string>>;
-  marks?: Readonly<Record<string, string>> | undefined;
+  attrs: Readonly<Record<string, string>>;
   readonly children: readonly SsrNode[];
   readonly markup?: string | undefined;
   readonly opaque: boolean;
@@ -95,6 +93,8 @@ interface SsrElement {
   readonly code?: true | undefined;
   view: boolean;
   readonly ns: string | undefined;
+  kind: "seat" | "icon" | "plain";
+  isGroup: boolean;
 }
 type SsrNode = SsrElement | string;
 
@@ -115,31 +115,13 @@ const hasDeclaredWidgetDescendant = (
   return false;
 };
 
-const matchesSimpleSelector = (
-  selector: string,
-  tag: string,
-  attrs: Readonly<Record<string, string>>,
-): boolean => {
-  const parts = selector
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return parts.some((part) => {
-    const notMatch = /^:not\(([^)]+)\)$/.exec(part);
-    if (notMatch !== null) {
-      return !matchesSimpleSelector(notMatch[1]!, tag, attrs);
-    }
-    return part === tag;
-  });
-};
-
-const opensElsewhere = (href: string): boolean => {
-  const url = URL.parse(href, `${PAGE_ORIGIN}/`);
-  return (
-    url !== null &&
-    (url.protocol === "http:" || url.protocol === "https:") &&
-    url.origin !== PAGE_ORIGIN
-  );
+const matchesViewMember = (selector: string, tag: string): boolean => {
+  const trimmed = selector.trim();
+  const notMatch = /^:not\(([^)]+)\)$/.exec(trimmed);
+  if (notMatch !== null) {
+    return !notMatch[1]!.split(",").some((part) => part.trim() === tag);
+  }
+  return trimmed.split(",").some((part) => part.trim() === tag);
 };
 
 const rawAttrsOf = (element: HtmlElement): Record<string, string> => {
@@ -151,19 +133,6 @@ const rawAttrsOf = (element: HtmlElement): Record<string, string> => {
     attrs[name === "xlink:href" ? "href" : name] = value;
   }
   return attrs;
-};
-
-const firstDataBody = (element: HtmlElement): string | undefined => {
-  for (const child of element.childNodes) {
-    if (!isHtmlElement(child)) continue;
-    if (
-      child.tagName === "pre" ||
-      (child.tagName === "script" && isPlainTextScriptAttrs(elementAttrs(child)))
-    ) {
-      return dataBodyText(child);
-    }
-  }
-  return undefined;
 };
 
 const toParse5Node = (node: SsrNode): parse5.DefaultTreeAdapterTypes.ChildNode => {
@@ -210,7 +179,7 @@ const nodeText = (node: SsrNode): string => {
 const showsWords = (node: SsrNode): boolean =>
   typeof node === "string"
     ? /\S/.test(node)
-    : !DRAWING_TAGS.has(node.tag) &&
+    : !DRAWING_TAG_SET.has(node.tag) &&
       (node.markup === undefined
         ? node.children.some(showsWords)
         : /\S/.test(nodeText(node)));
@@ -219,6 +188,7 @@ const mapBodyTree = (
   bodyElement: HtmlElement,
   movedHeadScripts: readonly string[],
   registry: RegistryObject,
+  isSample: boolean,
   rebase: SsrRebase,
 ): { readonly nodes: readonly SsrNode[]; readonly scriptsHtml: string } => {
   const declarations = Object.fromEntries(
@@ -265,10 +235,10 @@ const mapBodyTree = (
         opaque: false,
         hasShadow: false,
         holdsMarkup: true,
-        view:
-          parentMembers !== undefined &&
-          matchesSimpleSelector(parentMembers, "pre", {}),
+        view: parentMembers !== undefined && matchesViewMember(parentMembers, "pre"),
         ns: undefined,
+        kind: "plain",
+        isGroup: false,
       };
     }
 
@@ -303,6 +273,8 @@ const mapBodyTree = (
     }
 
     const opaque = isOpaqueTag(tag, ns, declarations);
+    const isShadowTemplate =
+      tag === "template" && SHADOW_MODE_RE.test(attrs["shadowrootmode"] ?? "");
     const hasShadow = node.childNodes.some(
       (child) =>
         isHtmlElement(child) &&
@@ -323,33 +295,41 @@ const mapBodyTree = (
       typeof entry?.views?.members === "string" ? entry.views.members : undefined;
     const markdownWords =
       !ns && !insideTemplate && entry?.content === "markdown"
-        ? firstDataBody(node)
+        ? preBody(node)
         : undefined;
     const childKeyOf = keyOf && !holdsMarkup && !opaque ? keyOf : null;
     const childList = isHtmlTemplate(node) ? node.content.childNodes : node.childNodes;
     const children: SsrNode[] = [];
     for (const child of childList) {
-      if (
+      // Emit declarative shadow `<template>` so the parser attaches its root before
+      // boot, without advancing `keySeq` (matching `extractShadow` on the client).
+      const declaresRoot =
         !opaque &&
         isHtmlElement(child) &&
         child.tagName === "template" &&
-        SHADOW_MODE_RE.test(elementAttrs(child)["shadowrootmode"] ?? "")
-      ) {
-        continue;
-      }
+        SHADOW_MODE_RE.test(elementAttrs(child)["shadowrootmode"] ?? "");
       const mapped = walkNode(
         child,
-        childKeyOf,
+        declaresRoot ? null : childKeyOf,
         tag,
         viewsMembers,
         markdownWords,
-        insideTemplate || tag === "template",
+        // Declarative shadow scripts execute on parse, so treat them as live scripts.
+        insideTemplate || (tag === "template" && !isShadowTemplate),
       );
       if (mapped !== null) children.push(mapped);
     }
 
-    const markup =
-      holdsMarkup && !opaque && !hasShadow && tag !== "template"
+    const markup = opaque
+      ? serializeSsrChildren(
+          children.filter(
+            (child) =>
+              typeof child === "string" ||
+              child.tag !== "template" ||
+              !SHADOW_MODE_RE.test(child.attrs["shadowrootmode"] ?? ""),
+          ),
+        )
+      : holdsMarkup && !hasShadow && tag !== "template"
         ? serializeSsrChildren(children)
         : undefined;
 
@@ -363,9 +343,10 @@ const mapBodyTree = (
       hasShadow,
       holdsMarkup,
       ...(code ? { code: true as const } : {}),
-      view:
-        parentMembers !== undefined && matchesSimpleSelector(parentMembers, tag, attrs),
+      view: parentMembers !== undefined && matchesViewMember(parentMembers, tag),
       ns,
+      kind: "plain",
+      isGroup: false,
     };
   };
 
@@ -388,6 +369,8 @@ const mapBodyTree = (
       holdsMarkup: false,
       view: false,
       ns: undefined,
+      kind: "plain",
+      isGroup: false,
     };
   };
 
@@ -403,14 +386,19 @@ const mapBodyTree = (
     "page",
   );
 
-  const annotate = (node: SsrElement, paneBody: boolean): void => {
+  const annotate = (
+    node: SsrElement,
+    paneBody: boolean,
+    underLoading: boolean,
+    hideMember: boolean,
+  ): void => {
     const marks: Record<string, string> = {
       ...(declaredMarks.get(node as MarkableElement) ?? {}),
     };
     if (
       node.tag === "a" &&
       Object.hasOwn(node.attrs, "href") &&
-      opensElsewhere(node.attrs.href!)
+      opensElsewhereUrl(node.attrs.href!, `${PAGE_ORIGIN}/`, PAGE_ORIGIN)
     ) {
       marks[RUNTIME_PROJECTED_ATTRIBUTE.target] = "_blank";
       if (!node.ns && showsWords(node)) marks[RUNTIME_PAINT_ATTRIBUTE.external] = "";
@@ -419,8 +407,43 @@ const mapBodyTree = (
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
     if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
     else if (scrolls(node, marks)) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
-    node.marks = Object.keys(marks).length > 0 ? marks : undefined;
+
+    const merged: Record<string, string> = {
+      ...marks,
+      ...(node.view ? { [PAGE_PAINT_ATTRIBUTE.viewMember]: "" } : {}),
+      ...node.attrs,
+    };
+    const kind: SsrElement["kind"] =
+      !node.opaque && upgraded(registry, node.tag)
+        ? "seat"
+        : !node.opaque && node.tag === "lf-icon"
+          ? "icon"
+          : "plain";
+    node.kind = kind;
+    node.isGroup =
+      merged[kernelMarks["reading-role"]!.attribute] === "group" &&
+      Boolean(merged["id"]);
+
+    const baseAttrs = blockAttributesFor(node, merged, isSample);
+    const nextAttrs: Record<string, string> = {
+      ...baseAttrs,
+      // Match `SeatLoading` (`browser/runtime/host/widget-seat.ts`): emit `inert`,
+      // `aria-busy="true"`, and `hidden` on direct view members after the first.
+      ...(kind === "seat" ? { inert: "", "aria-busy": "true" } : {}),
+      ...(hideMember ? { hidden: "" } : {}),
+    };
+    if (underLoading && FRAME_TAGS.has(node.tag)) {
+      for (const name of FRAME_LOAD_ATTRS) {
+        if (!Object.hasOwn(nextAttrs, name)) continue;
+        nextAttrs[`${SSR_FRAME_ATTR_PREFIX}${name}`] = nextAttrs[name]!;
+        delete nextAttrs[name];
+      }
+    }
+    node.attrs = nextAttrs;
+
     let foundPaneBody = false;
+    let firstView = true;
+    const childUnderLoading = underLoading || kind === "seat";
     for (const child of node.children) {
       if (typeof child === "string") continue;
       let markBody = false;
@@ -433,12 +456,17 @@ const mapBodyTree = (
         foundPaneBody = true;
         markBody = true;
       }
-      annotate(child, markBody);
+      let hideChild = false;
+      if (kind === "seat" && child.view) {
+        hideChild = !firstView;
+        firstView = false;
+      }
+      annotate(child, markBody, childUnderLoading, hideChild);
     }
   };
 
   for (const node of nodes) {
-    if (typeof node !== "string") annotate(node, false);
+    if (typeof node !== "string") annotate(node, false, false, false);
   }
 
   const allScripts = [...movedHeadScripts, ...bodyScripts];
@@ -449,29 +477,7 @@ const mapBodyTree = (
   return { nodes, scriptsHtml };
 };
 
-// Placeholder Features with exact client names so HtmlHydrate keeps `bare` paths aligned.
-const NodeProps = Schema.Struct({
-  node: Schema.Any,
-  attrs: Schema.Any,
-  isSample: Schema.Boolean,
-  registry: Schema.Any,
-});
-
-class ServerSeat extends Feature.Service<ServerSeat>()("leaf/Seat", {
-  props: NodeProps,
-}) {}
-class ServerIcon extends Feature.Service<ServerIcon>()("leaf/Icon", {
-  props: NodeProps,
-}) {}
-class ServerChrome extends Feature.Service<ServerChrome>()("leaf/Chrome", {
-  props: Schema.Struct({}),
-}) {}
-
-const mergedAttrs = (node: SsrElement): Record<string, string> => ({
-  ...(node.marks ?? {}),
-  ...(node.view ? { [PAGE_PAINT_ATTRIBUTE.viewMember]: "" } : {}),
-  ...node.attrs,
-});
+const NodeProps = Schema.Struct({ node: Schema.Any });
 
 const drawMarkupChildrenSsr = (
   h: Html.H<never>,
@@ -489,98 +495,53 @@ const drawMarkupChildrenSsr = (
 const drawChildNodesSsr = (
   h: Html.H<never>,
   children: readonly SsrNode[],
-  isSample: boolean,
-  registry: RegistryObject,
-  hideExtraViews: boolean,
-): readonly unknown[] => {
-  let firstView = true;
-  return children.map((child) => {
+): readonly unknown[] =>
+  children.map((child) => {
     if (typeof child === "string") return child;
-    if (hideExtraViews && child.view) {
-      const isOpen = firstView;
-      firstView = false;
-      if (!isOpen) {
-        return drawElementSsr(
-          h,
-          { ...child, attrs: { ...child.attrs, hidden: "" } },
-          isSample,
-          registry,
-        );
-      }
+    // Emit declarative shadow `<template>` with no keys or component markers.
+    if (
+      child.tag === "template" &&
+      SHADOW_MODE_RE.test(child.attrs["shadowrootmode"] ?? "")
+    ) {
+      return drawMarkupChildrenSsr(h, [child])[0];
     }
-    return drawElementSsr(h, child, isSample, registry);
+    return drawElementSsr(h, child);
   });
-};
 
-const drawPlainSsr = (
-  h: Html.H<never>,
-  node: SsrElement,
-  isSample: boolean,
-  registry: RegistryObject,
-  loading = false,
-): unknown => {
-  const baseAttrs = blockAttributesFor(node, mergedAttrs(node), isSample);
-  const attrs = loading ? { ...baseAttrs, inert: "", "aria-busy": "true" } : baseAttrs;
+const drawPlainSsr = (h: Html.H<never>, node: SsrElement): unknown => {
   if (node.markup !== undefined) {
     return SsrFirstMarkup(h, {
       key: node.key,
-      props: { markup: node.markup, node, attrs, isSample, registry },
+      props: { markup: node.markup, node },
     });
   }
   if (node.opaque || node.hasShadow) {
     return SsrReadingRegions(h, {
       key: node.key,
-      props: { node, attrs, isSample, registry },
+      props: { node },
     });
   }
-  const el = h.el(node.tag).key(node.key).attrs(attrs);
+  const el = h.el(node.tag).key(node.key).attrs(node.attrs);
   const childViews = node.holdsMarkup
     ? drawMarkupChildrenSsr(h, node.children)
-    : drawChildNodesSsr(h, node.children, isSample, registry, loading);
+    : drawChildNodesSsr(h, node.children);
   return el.children(...(childViews as never[]));
 };
 
-const drawResolvedSsr = (
-  h: Html.H<never>,
-  node: SsrElement,
-  isSample: boolean,
-  registry: RegistryObject,
-): unknown => {
-  const attrs = mergedAttrs(node);
-  if (!node.opaque && upgraded(registry, node.tag)) {
-    return ServerSeat.render(h, {
-      key: node.key,
-      props: { node, attrs, isSample, registry },
-      fallback: () => drawPlainSsr(h, node, isSample, registry) as never,
-    });
+const drawResolvedSsr = (h: Html.H<never>, node: SsrElement): unknown => {
+  if (node.kind === "seat") {
+    return SsrSeatImpl(h, { key: node.key, props: { node } });
   }
-  if (!node.opaque && node.tag === "lf-icon") {
-    return ServerIcon.render(h, {
-      key: node.key,
-      props: { node, attrs, isSample, registry },
-      fallback: () => drawPlainSsr(h, node, isSample, registry) as never,
-    });
+  if (node.kind === "icon") {
+    return SsrIconImpl(h, { key: node.key, props: { node } });
   }
-  return drawPlainSsr(h, node, isSample, registry);
+  return drawPlainSsr(h, node);
 };
 
-const drawElementSsr = (
-  h: Html.H<never>,
-  node: SsrElement,
-  isSample: boolean,
-  registry: RegistryObject,
-): unknown => {
-  const attrs = mergedAttrs(node);
-  const isGroup =
-    attrs[kernelMarks["reading-role"]!.attribute] === "group" && Boolean(attrs["id"]);
-  if (isGroup) {
-    return SsrAskingGroup(h, {
-      key: node.key,
-      props: { node, attrs, isSample, registry },
-    });
-  }
-  return drawResolvedSsr(h, node, isSample, registry);
-};
+const drawElementSsr = (h: Html.H<never>, node: SsrElement): unknown =>
+  node.isGroup
+    ? SsrAskingGroup(h, { key: node.key, props: { node } })
+    : drawResolvedSsr(h, node);
 
 const SsrAskingGroup = Html.component({
   name: "AskingGroup",
@@ -590,24 +551,12 @@ const SsrAskingGroup = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    drawResolvedSsr(
-      h,
-      h.props.node as SsrElement,
-      h.props.isSample,
-      h.props.registry as RegistryObject,
-    ) as never,
+  view: (h) => drawResolvedSsr(h, h.props.node as SsrElement) as never,
 });
 
 const SsrFirstMarkup = Html.component({
   name: "leaf/FirstMarkup",
-  props: Schema.Struct({
-    markup: Schema.String,
-    node: Schema.Any,
-    attrs: Schema.Any,
-    isSample: Schema.Boolean,
-    registry: Schema.Any,
-  }),
+  props: Schema.Struct({ markup: Schema.String, node: Schema.Any }),
   model: Schema.String,
   message: Schema.Never,
 }).make({
@@ -616,12 +565,7 @@ const SsrFirstMarkup = Html.component({
   view: (h) =>
     SsrReadingRegions(h, {
       key: (h.props.node as SsrElement).key,
-      props: {
-        node: h.props.node,
-        attrs: h.props.attrs,
-        isSample: h.props.isSample,
-        registry: h.props.registry,
-      },
+      props: { node: h.props.node },
     }) as never,
 });
 
@@ -635,23 +579,14 @@ const SsrReadingRegions = Html.component({
   update: {},
   view: (h) => {
     const node = h.props.node as SsrElement;
-    const isSample = h.props.isSample;
-    const registry = h.props.registry as RegistryObject;
-    const attrs = h.props.attrs as Record<string, string>;
     const el = h
       .el(node.tag)
-      .key(node.holdsMarkup ? `${node.key}/markup` : node.key)
-      .attrs(attrs);
+      .key(node.markup !== undefined ? `${node.key}/markup` : node.key)
+      .attrs(node.attrs);
     const childViews =
       node.holdsMarkup || node.opaque
         ? drawMarkupChildrenSsr(h, node.children)
-        : drawChildNodesSsr(
-            h,
-            node.children,
-            isSample,
-            registry,
-            attrs["inert"] === "" && attrs["aria-busy"] === "true",
-          );
+        : drawChildNodesSsr(h, node.children);
     return el.children(...(childViews as never[])) as never;
   },
 });
@@ -664,16 +599,7 @@ const SsrSeatImpl = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    // Match `SeatLoading` (`browser/runtime/host/widget-seat.ts`): emit `inert`,
-    // `aria-busy="true"`, and `hidden` on direct view members after the first.
-    drawPlainSsr(
-      h,
-      h.props.node as SsrElement,
-      h.props.isSample,
-      h.props.registry as RegistryObject,
-      true,
-    ) as never,
+  view: (h) => drawPlainSsr(h, h.props.node as SsrElement) as never,
 });
 
 const SsrIconImpl = Html.component({
@@ -684,13 +610,7 @@ const SsrIconImpl = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) =>
-    drawPlainSsr(
-      h,
-      h.props.node as SsrElement,
-      h.props.isSample,
-      h.props.registry as RegistryObject,
-    ) as never,
+  view: (h) => drawPlainSsr(h, h.props.node as SsrElement) as never,
 });
 
 const Contents = Html.component({
@@ -724,12 +644,6 @@ const AuthoredSchema = Schema.Struct({
   title: Schema.String,
 });
 
-const serverLayers = Layer.mergeAll(
-  ServerSeat.toLayer(SsrSeatImpl),
-  ServerIcon.toLayer(SsrIconImpl),
-  ServerChrome.toLayer(SsrChromeImpl),
-);
-
 /**
  * Render `bodyElement` with Effect `HtmlServer.renderToHtml` using the exact root name
  * (`leaf/Document`), key (`document`), and initial Model shape the browser expects.
@@ -748,6 +662,7 @@ export const renderDocumentBody = (options: {
     bodyElement,
     movedHeadScripts,
     registry,
+    isSample,
     rebase,
   );
   const normalizedAuthored: AuthoredRootMeta = {
@@ -757,53 +672,44 @@ export const renderDocumentBody = (options: {
   };
 
   // Capture nodes outside props so `state` doesn't serialize the whole AST twice.
-  const ServerLeafDocument = Component.provide(
-    Html.component({
-      name: "leaf/Document",
-      props: Schema.Struct({
-        authored: AuthoredSchema,
-        waiting: Schema.Finite,
-        sample: Schema.Null,
-      }),
-      model: Schema.Struct({
-        authored: AuthoredSchema,
-        waiting: Schema.Finite,
-        sample: Schema.Null,
-      }),
-      message: Schema.Never,
-    }).make({
-      init: ({ props }) => ({
-        authored: props.authored,
-        waiting: props.waiting,
-        sample: props.sample,
-      }),
-      // Save initial props so `HtmlHydrate` fires `LeafDocument`'s `onPropsChange`
-      // when client `waiting` or `sample` differs from `0` / `null`.
-      onPropsChange: () => undefined,
-      update: {},
-      head: ({ model }) => [
-        Head.title(model.authored.title),
-        ...(model.authored.lang === null ? [] : [HtmlHead.lang(model.authored.lang)]),
-        ...(model.authored.dir === null
-          ? []
-          : [HtmlHead.dir(model.authored.dir as "ltr" | "rtl")]),
-      ],
-      view: (h) =>
-        contents(h, [
-          ...nodes.map((node) =>
-            typeof node === "string"
-              ? node
-              : drawElementSsr(h, node, isSample, registry),
-          ),
-          ServerChrome.render(h, {
-            key: "chrome",
-            props: {},
-            fallback: () => contents(h, []) as never,
-          }),
-        ]) as never,
+  const ServerLeafDocument = Html.component({
+    name: "leaf/Document",
+    props: Schema.Struct({
+      authored: AuthoredSchema,
+      waiting: Schema.Finite,
+      sample: Schema.Null,
     }),
-    serverLayers,
-  );
+    model: Schema.Struct({
+      authored: AuthoredSchema,
+      waiting: Schema.Finite,
+      sample: Schema.Null,
+    }),
+    message: Schema.Never,
+  }).make({
+    init: ({ props }) => ({
+      authored: props.authored,
+      waiting: props.waiting,
+      sample: props.sample,
+    }),
+    // Save initial props so `HtmlHydrate` fires `LeafDocument`'s `onPropsChange`
+    // when client `waiting` or `sample` differs from `0` / `null`.
+    onPropsChange: () => undefined,
+    update: {},
+    head: ({ model }) => [
+      Head.title(model.authored.title),
+      ...(model.authored.lang === null ? [] : [HtmlHead.lang(model.authored.lang)]),
+      ...(model.authored.dir === null
+        ? []
+        : [HtmlHead.dir(model.authored.dir as "ltr" | "rtl")]),
+    ],
+    view: (h) =>
+      contents(h, [
+        ...nodes.map((node) =>
+          typeof node === "string" ? node : drawElementSsr(h, node),
+        ),
+        SsrChromeImpl(h, { key: "chrome", props: {} }),
+      ]) as never,
+  });
 
   const rendered = Effect.runSync(
     HtmlServer.renderToHtml(

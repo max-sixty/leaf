@@ -148,6 +148,11 @@
         root.toggleAttribute("data-lf-interactive", false);
         for (const member of document.querySelectorAll("[data-lf-view]"))
           member.removeAttribute("hidden");
+        for (const seat of document.querySelectorAll('[inert][aria-busy="true"]')) {
+          if (!seat.localName.includes("-")) continue;
+          seat.removeAttribute("inert");
+          seat.removeAttribute("aria-busy");
+        }
       }
       if (!first) return;
       root.dataset.lfStartupError = reason;

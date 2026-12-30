@@ -660,9 +660,7 @@ type TreeProvided = AuthoredRequirements | Component.Shared.Any;
  *  publishing the complete context once with the root's own Layers (`rootLayers`). There
  *  it first runs `first`, which applies the page's first state answer, so the root's
  *  first draw shows the reading rather than the author's starting values. Once the root
- *  has drawn, it removes what the body held as parsed (the source template, and where an
- *  early fault revealed it, the locked copy of the authored content and the notice of
- *  the fault), then builds
+ *  has hydrated, it removes `#lf-scripts` (leaving adopted SSR nodes in place), then builds
  *  `startup` in the same scope and context, the page's startup over the page the root
  *  drew (page-startup.js), and reloads if the root fails. `rootLayer` supplies the rest
  *  of what the root requires (`RootRequirements`), so a page whose application leaves

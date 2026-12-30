@@ -176,7 +176,7 @@ function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
   return new Response(
     "<!doctype html><html><head>" +
       `<script type="application/json" data-lf-initial-state data-lf-runtime>${json}</script>` +
-      `</head><body><template id="lf-source">${AUTHORED_ANSWER}</template></body></html>`,
+      `</head><body>${AUTHORED_ANSWER}</body></html>`,
     { headers: { "Content-Type": "text/html; charset=utf-8", ...headers } },
   );
 }
@@ -1783,7 +1783,7 @@ describe("product-site delivery", () => {
       servedDocument({ status: 200, headers, body }).text();
     const html = body
       ? await carrying(named)
-      : `<!doctype html><head><title>Before</title></head><body><template id="lf-source">${AUTHORED_ANSWER}</template>`;
+      : `<!doctype html><head><title>Before</title></head><body>${AUTHORED_ANSWER}`;
     getByName.mockReturnValue({
       fetch: async () =>
         new Response(html, { headers: { "Content-Type": "text/html", ...named } }),

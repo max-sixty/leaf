@@ -2,7 +2,7 @@
    document's root (`document-root.ts`), test trees (`tests/runtime/mount-tree.mjs`), and
    agent thread messages (`records/thread/messages.ts`).
 
-   The source. Authored HTML (`<template id="lf-source">.content` on boot, or detached
+   The source. Authored HTML (the captured SSR `<body>` on boot, or detached
    `Element.setHTMLUnsafe` for revisions and messages) is walked into frozen
    `SourceElement` / string trees marked with `Equal.byReferenceUnsafe`, so unchanged
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
@@ -60,7 +60,7 @@ import { strictRef } from "../lib/effect-helpers.js";
 import { isShadowRoot } from "../shared/shadow-host.js";
 import { builtIn, treesUnder } from "../shared/shadow-tree.js";
 import { isExecutableScript } from "../shared/script-kind.js";
-import { DRAWING_TAGS } from "../lib/shown-box.js";
+import { DRAWING_TAGS } from "../shared/html-elements.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
 import { questionScope } from "../state/work/source.js";
@@ -169,7 +169,7 @@ export const freshKey = () => `~${++keys}`;
 
 /** The markup in `root` with every shadow root in it, its own included, written as the
  *  template that declares it, which `innerHTML` leaves out. */
-const markupOf = (root: Element | ShadowRoot): string =>
+export const markupOf = (root: Element | ShadowRoot): string =>
   root.getHTML({ shadowRoots: treesUnder(root).filter(isShadowRoot) });
 
 /** The child of `element` that declares its shadow root. */
@@ -229,7 +229,7 @@ type MutableSource = {
   view?: true | undefined;
 };
 
-/** Walk DOM `nodes` (e.g. `<template id="lf-source">.content` or a detached
+/** Walk DOM `nodes` (e.g. the captured SSR `<body>` or a detached
  *  `setHTMLUnsafe` element) into immutable, marked `SourceNode[]`. */
 export function walkSource(
   root: ParentNode | Iterable<Node>,
@@ -572,15 +572,25 @@ const OpaqueMount = Mount.make(
       element,
       Stream.concat(Stream.make(markup), Stream.never),
       (markup) => {
-        element.setHTMLUnsafe(markup);
-        const template = shadowTemplate(element);
-        if (!template) return;
-        template.remove();
-        const root = attachDeclared(element, declaredFlags(template));
-        if (!root) return;
-        // Its content rather than its markup, which leaves out the roots declared in it.
-        root.append(template.content);
-        listening = hearLayers(root);
+        if (markupOf(element) === markup) {
+          if (element.shadowRoot) listening = hearLayers(element.shadowRoot);
+          return;
+        }
+        const scratch = element.ownerDocument.createElement(element.localName);
+        scratch.setHTMLUnsafe(markup);
+        const template = shadowTemplate(scratch);
+        if (template) {
+          template.remove();
+          const root = attachDeclared(element, declaredFlags(template));
+          if (root) {
+            // Its content rather than its markup, which leaves out the roots declared in it.
+            root.replaceChildren(template.content);
+            listening = hearLayers(root);
+          }
+        }
+        if (element.innerHTML !== scratch.innerHTML) {
+          element.replaceChildren(...scratch.childNodes);
+        }
       },
     ).pipe(Effect.ensuring(Effect.sync(() => listening())));
   },
@@ -606,11 +616,16 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
-/** The markup an element holds whole, drawn as elements. */
-const drawMarkup = (h: Html.H<never>, markup: string): never => {
+/** The markup an element holds whole, drawn as elements (omitting top-level declarative
+ *  shadow templates already attached to an opaque host by the HTML parser). */
+const drawMarkup = (
+  h: Html.H<never>,
+  markup: string,
+  skipShadowTemplate = false,
+): never => {
   const parsed = document.createElement("template");
   parsed.innerHTML = markup;
-  const draw = (parent: ParentNode): unknown[] =>
+  const draw = (parent: ParentNode, top: boolean): unknown[] =>
     [...parent.childNodes].flatMap<unknown>((node) => {
       if (node instanceof Text) return [node.data];
       if (!(node instanceof Element)) return [];
@@ -618,14 +633,21 @@ const drawMarkup = (h: Html.H<never>, markup: string): never => {
       // A script made as an element runs, and the page runs its own already
       // (`extractExecutableScripts`).
       if (node.localName === "script" && isExecutableScript(attrs)) return [];
+      if (
+        skipShadowTemplate &&
+        top &&
+        node.localName === "template" &&
+        /^(open|closed)$/i.test(attrs.shadowrootmode ?? "")
+      )
+        return [];
       const element = h.el(node.localName).attrs(attrs);
       return [
         node.localName === "template"
           ? element.prop("innerHTML", node.innerHTML)
-          : element.children(draw(node) as never),
+          : element.children(draw(node, false) as never),
       ];
     });
-  return draw(parsed.content) as never;
+  return draw(parsed.content, true) as never;
 };
 
 const drawText = (h: Html.H<never>, text: string) =>
@@ -844,7 +866,7 @@ const drawAttributed = (
       .attrs(attrs),
     node,
   );
-  if (markup !== undefined && !node.opaque && !node.shadow && node.tag !== "template")
+  if (markup !== undefined && !node.shadow && node.tag !== "template")
     return FirstMarkup(h, {
       key: node.key,
       props: { markup },
@@ -852,10 +874,12 @@ const drawAttributed = (
         ReadingRegions(h, {
           key: node.key,
           view: (regions) => {
-            const block = element.children(drawMarkup(h, first));
+            const block = element.children(drawMarkup(h, first, Boolean(node.opaque)));
             return (
               region === undefined ? block : regions.region(block, region)
-            ).onMount(CodeBlock({ markup }) as never) as never;
+            ).onMount(
+              (node.opaque ? OpaqueMount({ markup }) : CodeBlock({ markup })) as never,
+            ) as never;
           },
         }) as never,
     });

@@ -273,7 +273,7 @@
       return (what, node) =>
         !booted && what === "children" && node === document.body && (booted = true);
     })(),
-    // On a plain host page (without Leaf's `#lf-source` body mount), each portable
+    // On a plain host page (without Leaf's SSR state script), each portable
     // `lf-*` custom element performs the same one-time Effect UI mount directly into
     // `<tag>`, replacing parsed children with Effect UI's own nodes (effect-widget.js).
     (() => {
@@ -282,7 +282,9 @@
         if (
           what !== "children" ||
           !node.localName?.startsWith("lf-") ||
-          node.ownerDocument.getElementById("lf-source") !== null ||
+          node.ownerDocument.querySelector(
+            "script[data-lf-eui-state][data-lf-runtime]",
+          ) !== null ||
           upgraded.has(node)
         )
           return false;

@@ -8,6 +8,7 @@ import {
   leavesUndrawn,
   skipped,
 } from "../shared/shadow-tree.js";
+import { DRAWING_TAGS } from "../shared/html-elements.js";
 import { sizeObserver } from "./frame-pass.js";
 import { hasArea, union } from "./rect.js";
 import { paper } from "./paper.js";
@@ -82,16 +83,6 @@ function contentsBox(node: Element) {
 // as words (readings/formulas.js). Every reader of a native picture asks this, and the
 // words inside one, as an SVG's labels or a canvas's fallback, are the picture's rather
 // than the page's.
-export const DRAWING_TAGS = [
-  "audio",
-  "canvas",
-  "embed",
-  "iframe",
-  "img",
-  "object",
-  "svg",
-  "video",
-];
 export const DRAWING = DRAWING_TAGS.join(",");
 // Whether an element draws something to see: a drawing, or a widget, which is a custom
 // element. Every widget counts, whether or not it declares a picture (`visual`), since

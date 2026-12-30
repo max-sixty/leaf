@@ -379,6 +379,53 @@ interface DocumentScan {
   readonly hasViewportMeta: boolean;
 }
 
+const sourceMissingRef = (
+  tag: string,
+  attrs: Readonly<Record<string, string>>,
+  rebase: (reference: string) => string | undefined,
+): boolean =>
+  tag === "source" &&
+  (["src", "srcset"] as const).some(
+    (attrName) =>
+      attrName in attrs &&
+      rewriteAttributeReferences(tag, attrName, attrs[attrName]!, rebase) === undefined,
+  );
+
+const rebaseElementAttr = (
+  tag: string,
+  name: string,
+  value: string,
+  address: Address,
+  rebase: (reference: string) => string | undefined,
+): string | undefined => {
+  if (name === "style") {
+    return rebaseCss(value, "/index.html", address, true);
+  }
+  if (tag === "script" && name === "src") {
+    return rebase(value);
+  }
+  if (tag === "template" && name === "shadowrootmode") {
+    const lower = value.toLowerCase();
+    return lower === "open" || lower === "closed" ? "open" : value;
+  }
+  return rewriteAttributeReferences(tag, name, value, rebase);
+};
+
+const sliceWithEdits = (
+  source: string,
+  edits: ReadonlyArray<TextEdit>,
+  start: number,
+  end: number,
+): string => {
+  const innerEdits: Array<TextEdit> = [];
+  for (const [eStart, eEnd, repl] of edits) {
+    if (eStart >= start && eEnd <= end) {
+      innerEdits.push([eStart - start, eEnd - start, repl]);
+    }
+  }
+  return spliceText(source.slice(start, end), innerEdits);
+};
+
 const scanDocument = (
   doc: SourceDocument,
   address: Address,
@@ -508,32 +555,14 @@ const scanDocument = (
           edits.push([at, at, ' crossorigin="anonymous"']);
         }
 
-        if (
-          tag === "source" &&
-          (["src", "srcset"] as const).some(
-            (attrName) =>
-              attrName in attrs &&
-              rewriteAttributeReferences(tag, attrName, attrs[attrName]!, rebase) ===
-                undefined,
-          )
-        ) {
+        if (sourceMissingRef(tag, attrs, rebase)) {
           edits.push([loc.startTag.startOffset, loc.startTag.endOffset, ""]);
           continue;
         }
 
         const attrLocs = loc.attrs ?? {};
         for (const [name, value] of Object.entries(attrs)) {
-          let delivered: string | undefined;
-          if (name === "style") {
-            delivered = rebaseCss(value, "/index.html", address, true);
-          } else if (tag === "script" && name === "src") {
-            delivered = rebase(value);
-          } else if (tag === "template" && name === "shadowrootmode") {
-            const lower = value.toLowerCase();
-            delivered = lower === "open" || lower === "closed" ? "open" : value;
-          } else {
-            delivered = rewriteAttributeReferences(tag, name, value, rebase);
-          }
+          const delivered = rebaseElementAttr(tag, name, value, address, rebase);
           if (delivered !== value) {
             const attrSpan = attrLocs[name.toLowerCase()] ?? attrLocs[name];
             if (attrSpan !== undefined) {
@@ -808,13 +837,7 @@ export const composeDocument = (options: {
   const movedStrings: Array<string> = [];
   const finalEdits: Array<TextEdit> = [];
   for (const [mStart, mEnd] of scan.movedHeadScripts) {
-    const innerEdits: Array<TextEdit> = [];
-    for (const [eStart, eEnd, repl] of scan.edits) {
-      if (eStart >= mStart && eEnd <= mEnd) {
-        innerEdits.push([eStart - mStart, eEnd - mStart, repl]);
-      }
-    }
-    movedStrings.push(spliceText(doc.html.slice(mStart, mEnd), innerEdits));
+    movedStrings.push(sliceWithEdits(doc.html, scan.edits, mStart, mEnd));
     finalEdits.push([mStart, mEnd, ""]);
   }
   for (const edit of scan.edits) {
@@ -895,13 +918,7 @@ export const composeDocument = (options: {
   if (hasRuntime && scan.bodyTag !== undefined && scan.bodyElement !== undefined) {
     const bodyStart = scan.bodyTag[1];
     headEdits = finalEdits.filter(([start]) => start < bodyStart);
-    const bodyEndStart = scan.bodyElement.sourceCodeLocation?.endTag?.startOffset;
-    if (bodyEndStart !== undefined) {
-      bodySuffix = doc.html.slice(bodyEndStart);
-    } else {
-      const htmlClose = doc.html.toLowerCase().lastIndexOf("</html>");
-      bodySuffix = htmlClose >= bodyStart ? doc.html.slice(htmlClose) : "";
-    }
+    bodySuffix = "</body></html>";
     ssr = renderDocumentBody({
       bodyElement: scan.bodyElement,
       movedHeadScripts: movedStrings,
@@ -914,48 +931,23 @@ export const composeDocument = (options: {
       isSample,
       rebase: {
         attrs: (tag, attrs) => {
-          if (
-            tag === "source" &&
-            (["src", "srcset"] as const).some(
-              (attrName) =>
-                attrName in attrs &&
-                rewriteAttributeReferences(
-                  tag,
-                  attrName,
-                  attrs[attrName]!,
-                  rebaseRef,
-                ) === undefined,
-            )
-          ) {
-            return null;
-          }
+          if (sourceMissingRef(tag, attrs, rebaseRef)) return null;
           const out: Record<string, string> = {};
           for (const [name, value] of Object.entries(attrs)) {
-            let delivered: string | undefined;
-            if (name === "style") {
-              delivered = rebaseCss(value, "/index.html", delivery.address, true);
-            } else if (tag === "script" && name === "src") {
-              delivered = rebaseRef(value);
-            } else if (tag === "template" && name === "shadowrootmode") {
-              const lower = value.toLowerCase();
-              delivered = lower === "open" || lower === "closed" ? "open" : value;
-            } else {
-              delivered = rewriteAttributeReferences(tag, name, value, rebaseRef);
-            }
+            const delivered = rebaseElementAttr(
+              tag,
+              name,
+              value,
+              delivery.address,
+              rebaseRef,
+            );
             if (delivered !== undefined) out[name] = delivered;
           }
           return out;
         },
         css: rebaseCssBody,
-        sliceWithEdits: (start, end) => {
-          const innerEdits: Array<TextEdit> = [];
-          for (const [eStart, eEnd, repl] of scan.edits) {
-            if (eStart >= start && eEnd <= end) {
-              innerEdits.push([eStart - start, eEnd - start, repl]);
-            }
-          }
-          return spliceText(doc.html.slice(start, end), innerEdits);
-        },
+        sliceWithEdits: (start, end) =>
+          sliceWithEdits(doc.html, scan.edits, start, end),
       },
     });
   }

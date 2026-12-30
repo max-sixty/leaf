@@ -4,7 +4,7 @@
    source the root has drawn as each draw commits (`SourceDrawn`), and running
    authored scripts into `<head>` once the page it drew stands.
 
-   Walks `<template id="lf-source">.content` or detached revision HTML into immutable
+   Walks the captured SSR `<body>` or detached revision HTML into immutable
    `SourceNode[]` (`buildPageSource`), matches incoming `SourceNode[]` directly against
    the live tree (records/source-revision.js, `reviseSource`), and runs extracted
    `<head>` scripts with `async = false` while holding `pageReadiness`, the one wait
@@ -63,15 +63,10 @@ export const markdownBody = (element: Element, key: string): SourceElement | nul
 
 /** Walk a page body container (hydrated `<body>` clone or detached revision
  *  container) into marked `SourceNode[]`. */
-export function buildPageSource(
-  root: ParentNode,
-  options?: { readonly deterministicKeys?: boolean },
-): readonly SourceNode[] {
-  let seq = 0;
+export function buildPageSource(root: ParentNode): readonly SourceNode[] {
   return walkSource(root, {
     scope: PAGE_OUTPUT_SCOPE,
     transformElement: markdownBody,
-    ...(options?.deterministicKeys ? { keyOf: () => `~${++seq}` } : {}),
   });
 }
 

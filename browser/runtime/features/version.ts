@@ -91,7 +91,13 @@ import { UserInputs } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
 import { keeps } from "../lib/keeps.js";
 import { counted } from "../lib/words.js";
-import { extractExecutableScripts } from "../readings/authored-tree.js";
+import { extractExecutableScripts, markupOf } from "../readings/authored-tree.js";
+import { isPagePaint } from "../readings/declared-marks.js";
+import {
+  FRAME_LOAD_ATTRS,
+  FRAME_TAGS,
+  SSR_FRAME_ATTR_PREFIX,
+} from "../shared/html-elements.js";
 import {
   authoredRootAtom,
   authoredRootOf,
@@ -190,21 +196,48 @@ const PAGE_SHEET =
 
 export type InitialDocument = ReturnType<typeof captureInitialDocument>;
 
-// Remove SSR `SeatLoading` attributes (`server/serving/ssr.ts`, `SsrSeatImpl`) so
-// `buildPageSource` and version comparisons see only authored attributes.
+// Remove SSR `SeatLoading` and Leaf-painted attributes (`server/serving/ssr.ts`) and
+// restore parked frame attributes so `buildPageSource` and version comparisons see only
+// authored markup. `class` is skipped because `PAGE_PAINT_ATTRIBUTE` names it for
+// replay signatures, while authored classes remain part of the markup.
 const stripSsrLoading = (root: ParentNode): void => {
-  for (const el of root.querySelectorAll('[inert][aria-busy="true"]')) {
-    if (!el.localName.includes("-")) continue;
-    el.removeAttribute("inert");
-    el.removeAttribute("aria-busy");
-    for (const child of el.children) {
-      if (child.hasAttribute("data-lf-view")) child.removeAttribute("hidden");
+  for (const el of root.querySelectorAll("*")) {
+    if (FRAME_TAGS.has(el.localName)) {
+      for (const name of FRAME_LOAD_ATTRS) {
+        const parked = `${SSR_FRAME_ATTR_PREFIX}${name}`;
+        if (!el.hasAttribute(parked)) continue;
+        el.setAttribute(name, el.getAttribute(parked)!);
+        el.removeAttribute(parked);
+      }
+    }
+    if (
+      el.localName.includes("-") &&
+      el.hasAttribute("inert") &&
+      el.getAttribute("aria-busy") === "true"
+    ) {
+      el.removeAttribute("inert");
+      el.removeAttribute("aria-busy");
+      for (const child of el.children) {
+        if (child.hasAttribute("data-lf-view")) child.removeAttribute("hidden");
+      }
+    }
+    if (el.hasAttribute("data-lf-lent-reach-stop")) {
+      el.removeAttribute("tabindex");
+      if (el.getAttribute("aria-keyshortcuts") === "Enter") {
+        el.removeAttribute("aria-keyshortcuts");
+      }
+    }
+    for (const name of el.getAttributeNames()) {
+      if (name !== "class" && isPagePaint(name)) el.removeAttribute(name);
+    }
+    if ("content" in el && el.localName === "template") {
+      stripSsrLoading((el as HTMLTemplateElement).content);
     }
   }
 };
 
 /** The page as delivery wrote it, cloned from the SSR `<body>` (minus `#lf-scripts`,
- *  hydration comments, and SSR `SeatLoading` attributes) before boot hydrates it
+ *  hydration comments, and SSR paint/loading attributes) before boot hydrates it
  *  (leaf.js). */
 export function captureInitialDocument() {
   const body = pageDocument();
@@ -224,13 +257,10 @@ export function captureInitialDocument() {
       copy.style.removeProperty(property);
   }
   const scripts = scriptsTpl ? extractExecutableScripts(scriptsTpl.content) : [];
-  const fragment = document.createDocumentFragment();
   for (const child of body.childNodes) {
     if (child === scriptsTpl || child.nodeType === Node.COMMENT_NODE) continue;
-    fragment.append(child.cloneNode(true));
+    source.append(inert.importNode(child, true));
   }
-  stripSsrLoading(fragment);
-  source.append(inert.importNode(fragment, true));
   // Preserve any declarative shadow roots already attached inside the live SSR body.
   const liveEls = [...body.querySelectorAll("*")].filter(
     (el) => el !== scriptsTpl && !scriptsTpl?.contains(el),
@@ -245,16 +275,16 @@ export function captureInitialDocument() {
     if (root.delegatesFocus) declared.setAttribute("shadowrootdelegatesfocus", "");
     if (root.clonable) declared.setAttribute("shadowrootclonable", "");
     if (root.serializable) declared.setAttribute("shadowrootserializable", "");
-    declared.innerHTML = root.innerHTML;
+    declared.innerHTML = markupOf(root);
     copy.prepend(declared);
   }
+  stripSsrLoading(source);
   inert.head.replaceChildren(
     ...[...document.head.children].map((node) => inert.importNode(node, true)),
   );
   return {
     authoredHeadNodes: new Set([...document.head.children].filter(versionedHeadNode)),
     source,
-    fragment,
     scripts,
   };
 }

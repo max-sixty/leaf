@@ -587,7 +587,7 @@ async function pressPanelTarget(
  *  box but the growing card still clips it, so a press there lands on the page beneath. */
 export async function panelTab(
   page: Page,
-  name: "Menu" | "Questions" | "Threads",
+  name: "Menu" | "Questions" | "Tasks" | "Threads",
   options?: PressOptions,
 ): Promise<Locator> {
   await openPanel(page, (control) => pressPanelTarget(page, control, options));

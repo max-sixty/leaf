@@ -6,7 +6,7 @@
   font-weight: 500;
 }
 /* A seat's resolved threads stand under one disclosure (records/thread/inline.js), whose
-   threads are page threads like any other. Its summary is one line at the aim floor,
+   threads are page threads like any other. Its summary is one line at the target minimum,
    so a notice of what its threads hold back says so without growing it. */
 .lf-resolved-threads {
   position: relative;
@@ -935,7 +935,7 @@ input[data-lf-voice="leaf"]::placeholder {
   text-align: start;
 }
 /* A native radio or checkbox and its label form one compact target. The mark
- * carries selection; the label supplies the aim floor and focus ring without
+ * carries selection; the label supplies the target minimum and focus ring without
  * a second frame or selected fill. The target owns its ring room inside its box,
  * padded by it, so a choice at a clipped toolbar edge keeps all four sides, and so
  * does every mark on it. A list that sets its marks on a heading's edge hangs each
@@ -1882,7 +1882,7 @@ input[data-lf-voice="leaf"]::placeholder {
    marks the toolbar. The symbol says the meaning (symbols.js): `subtract` folds, `cross`
    removes. The focus ring lies on the mark's edge, which on a corner is where its
    ground's ring stands and in a toolbar is the toolbar's own edge, so it stays off the
-   words beside it either way. The reach is the aim floor on both axes (surfaces.css). */
+   words beside it either way. The reach is the target minimum on both axes (surfaces.css). */
 :where(button).lf-mark-action {
   position: relative;
   display: grid;
@@ -2530,12 +2530,6 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: var(--lf-accent);
   }
 }
-/* The one a list's search has chosen, as in the Leaf menu's strip of tools, which Enter
-   there presses. */
-.lf-inline-action[data-lf-control][aria-selected="true"] {
-  background-color: var(--lf-accent-tint);
-  border-color: var(--lf-accent);
-}
 /* The row face: one row of a list or menu, such as the floating panel's Threads, menu
    and Versions, the command reference, the Page Map, a timeline's steps and a
    recording's moments. Its words are what the reader scans, so they
@@ -2592,6 +2586,18 @@ input[data-lf-voice="leaf"]::placeholder {
    list's other bands do. */
 .lf-row[data-lf-band] {
   color: inherit;
+}
+/* Rows joined side by side in one bar, as the Leaf menu's tools are, stand a hairline
+   apart, on every line the bar takes. The bar clips the hairlines at its own edges. */
+[data-lf-joined] > .lf-row {
+  margin-block-start: -1px;
+  margin-inline-start: -1px;
+  border-block-start-width: 1px;
+  border-block-start-style: solid;
+  border-block-start-color: var(--lf-rule);
+  border-inline-start-width: 1px;
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--lf-rule);
 }
 .lf-row[role="tab"] {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
@@ -2693,7 +2699,7 @@ input[data-lf-voice="leaf"]::placeholder {
    end (`.lf-row-end`: a status, a time, a key, an arrow). The lead is muted and centred
    on the name's first line, its numbers ending together; the end is muted, in the small font
    as every qualifier in the chrome is, on the first line's baseline. Every row has the same padding, at least 30px
-   tall, and reaches the aim floor under a finger. A row takes this layout by naming its
+   tall, and reaches the target minimum under a finger. A row takes this layout by naming its
    main part, so a way back or a command in the reference keeps its own; one that offers
    nothing, such as a Page Map status, lays out as a row with `.lf-row-plain`.
 

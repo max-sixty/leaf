@@ -22,7 +22,7 @@
   ) {
     z-index: var(--lf-z-margin-raised);
   }
-  /* The beacon (writing-beacon.js) wears a thread entry's face at the aim floor, with an
+  /* The beacon (writing-beacon.js) wears a thread entry's face at the target minimum, with an
      arrowhead inside it on the side toward the comment box. It stands in the box's
      column, inside the window, and in from the edge it points at by what the page shows
      there: at the head below a page's sticky tab strip, at the foot above what the
@@ -226,7 +226,7 @@
      offsets. Only the pictures take presses, so the padding over page text takes
      none. Under the field, the marks on the pictures' top corners face it, so the
      pictures stand clear of the box's carry band (`.lf-surface-grip`) below it by the
-     marks' reach, which a finger's aim floor makes wider than the gap. So a press on
+     marks' reach, which a finger's target minimum makes wider than the gap. So a press on
      the band, or a finger's tap at the field's foot that Chromium moves onto it, is the
      band's, and a press across a mark's reach is the mark's. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])

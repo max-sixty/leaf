@@ -18,7 +18,7 @@ lf-playground {
  * (`mask-composite: exclude`) so `::after` keeps their 44px touch reach on coarse
  * pointers and an unselected pill never attaches to the previous pill's corner. The
  * submit button uses `::before` + `::after` for its ringed edited face, extending
- * `::after` to the aim floor on touch. */
+ * `::after` to the target minimum on touch. */
 [data-lf-playground-sent] {
   --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
   --lf-playground-badge: 16px;

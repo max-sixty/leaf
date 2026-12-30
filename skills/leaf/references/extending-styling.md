@@ -106,7 +106,7 @@ theme's rules for bare elements, such as `h2`, `button` or `table`, in the scope
 controls and messages, and on what the author wrote inside a widget. In a widget's rule,
 name the widget's tag and its own parts, or it restyles what the author wrote there.
 
-- A box with a background surface of its own sets `--lf-surface` to that colour, so that
+- A box with a background of its own sets `--lf-surface` to that colour, so that
   Leaf's controls in it match.
 - `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
   the first and last blocks in it. The author's first block keeps its top margin where a

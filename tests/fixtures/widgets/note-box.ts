@@ -1,10 +1,17 @@
 /* A package's own widget whose verb declares the words it records (a body record): a
- * box kept in the draft Leaf keeps for that verb (`draft`), and Save recording the verb
+ * box kept in the draft Leaf keeps for that verb (`Draft`), and Save recording the verb
  * with the draft's generation (`RecordAction`). It holds no code for undo. */
-import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { draft } from "/runtime/widget-api.js";
+import {
+  AtomRegistry,
+  Component,
+  Effect,
+  Html,
+  Mount,
+  Schema,
+} from "/vendor/effect-ui.js";
 import {
   defineWidget,
+  Draft,
   drawRoot,
   RecordAction,
   widgetProps,
@@ -16,17 +23,19 @@ const NoteBox = Mount.make(
   (box: HTMLElement, { id }) =>
     Effect.gen(function* () {
       const record = yield* RecordAction;
+      const registry = yield* AtomRegistry.AtomRegistry;
       // A press runs the recording with the services this Mount runs with.
       const services =
         yield* Effect.context<Effect.Services<ReturnType<typeof record>>>();
-      const words = draft(id, "write");
+      const key = { id, verb: "write" };
+      const atom = Draft.family(key);
       const field = box.querySelector("textarea");
       const save = box.querySelector("button");
       if (!field || !save) return Component.noop;
-      field.value = words.read()?.text ?? "";
-      field.addEventListener("input", () => words.save(field.value));
+      field.value = registry.get(atom)?.text ?? "";
+      field.addEventListener("input", () => registry.set(atom, field.value));
       save.addEventListener("click", () => {
-        const generation = words.read();
+        const generation = registry.get(atom);
         if (generation)
           void Effect.runPromiseWith(services)(
             record({
@@ -36,8 +45,9 @@ const NoteBox = Mount.make(
             }),
           );
       });
-      const stop = words.watch((value) => (field.value = value ?? ""), {
-        input: field,
+      yield* Draft.register(key, { input: field });
+      const stop = registry.subscribe(atom, (next) => {
+        field.value = next?.text ?? "";
       });
       yield* Effect.addFinalizer(() => Effect.sync(stop));
       return Component.noop;

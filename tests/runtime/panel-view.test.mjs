@@ -56,7 +56,6 @@ import {
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
-import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/box.js";
 import { PanelSeat } from "/runtime/panel/icon.js";
 import { settled } from "./timing.mjs";
@@ -443,6 +442,7 @@ test("emits dock, tab, search, work list, and thread head events", () => {
           },
         ],
         finding: null,
+        shareRoot: null,
         closeUnoffered: false,
       },
     }),
@@ -583,27 +583,14 @@ test("renders Menu and Threads views inline and emits their events directly", as
               opens: true,
               press: { _tag: "PressedErrors" },
             },
-            {
-              key: "copy:path",
-              label: "Page path",
-              copies: { words: "/tmp/page", name: "Page path" },
-            },
           ]),
         },
       },
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "5", route: "menu" }));
-      s.expectMount(
-        WatchCopy({
-          value: "/tmp/page",
-          noun: "Page path",
-        }),
-      );
       s.click(Locator.attr("data-lf-row", "errors"));
       assert.deepEqual(settlePresses(s), [["PressedErrors", {}]]);
-      s.mounted(WatchCopy, "copied");
-      assert.deepEqual(settlePresses(s), [["Copied", {}]]);
     },
   );
   scene(
@@ -1033,6 +1020,7 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
           },
         ],
         finding: null,
+        shareRoot: null,
         closeUnoffered: false,
       },
     }),
@@ -1158,6 +1146,7 @@ test("story: Threads' search lands in its field as it opens where Threads stands
   const find = (pressed) => ({
     tabs: [],
     finding: pressed,
+    shareRoot: null,
     closeUnoffered: false,
   });
   const threads = threadsStage("t-find", [["t-first", "First"]]);

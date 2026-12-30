@@ -115,9 +115,8 @@ export const pressesOn = ({
           const entry = pageControls().find((candidate) => candidate.key === key);
           if (entry) nav.putAwayThen(() => entry.press?.(placeBefore(), binding));
         },
-        // A copy row copied, which puts the panel away; or the clipboard refused it, after
-        // which About this page offers the words to copy by hand.
-        Copied: () => nav.putAwayThen(() => {}),
+        // The browser refused to copy the page's link, which About this page then offers to
+        // copy by hand.
         CopyRefused: () => nav.putAwayThen(openAbout),
         PressedFindCommands: ({ query }) =>
           nav.putAwayThen(() =>

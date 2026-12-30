@@ -467,7 +467,7 @@ button.lf-inline-action,
   min-width: var(--lf-target-min);
   min-height: var(--lf-face-floor, var(--lf-target-min));
 }
-/* A control a line tall or shorter meets the aim floor with a reach: a box of its own
+/* A control a line tall or shorter meets the target minimum with a reach: a box of its own
    that paints nothing, standing out from its face to the floor on each axis the face
    is shorter, so a finger's floor grows no place the control stands in. The reach lies
    in the room a place keeps around its controls: at least the control's own reach
@@ -1522,7 +1522,7 @@ button.lf-thread-news {
    disclosure arrow stands the arrow's usual gap before its words, so the words keep
    the quote's edge whether or not the label takes a press, and its ring and reach take
    in the arrow, which a panel's narrower inset stands just past the rule. Its
-   reach (the aim floor, above) lies inside the scroller holding the thread, as the
+   reach (the target minimum, above) lies inside the scroller holding the thread, as the
    panel's view, which clips what passes its 8px top padding, so under a finger a label
    that can take the press stands low enough for the reach above it. */
 .lf-quote-label[data-lf-opens] {

@@ -1,7 +1,7 @@
 /* Response composition owns the shared field, actions and attachment shelf.
  * Presentation owners allocate and position this control, in the document or a
  * declared shadow tree; they do not restate its typography, focus or face. */
-/* A symbol's hit box is its face (controls.css, `.lf-symbol-action`), or the aim floor
+/* A symbol's hit box is its face (controls.css, `.lf-symbol-action`), or the target minimum
    where that is larger: the box is that wide, and its reach stands out to it above and
    below (surfaces.css). It is stated again on each field and action, so a context that
    sizes its action (lf-diff's file presses) resizes its hit box with it. */
@@ -232,7 +232,7 @@ leaf-composition-field,
    pointer or focus, since the user is reaching for it. When the row leaves the corner
    free, Send fades back in over a disclosure's time (`--lf-motion-disclosure`), which
    the user asked be short enough to go unnoticed. Words can stand above
-   Send here, so Send is one line tall and its disc a square of that line (`--lf-field-row`, the aim floor
+   Send here, so Send is one line tall and its disc a square of that line (`--lf-field-row`, the target minimum
    at least), centred on the last row and clear of the row above, whether or not the
    corner is free. Dictate, which stands there until the first word, and Other responses
    beside it take the same line and square. They read that line as the field's own, so a
@@ -439,7 +439,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     )
     calc(-1 * var(--lf-media-room)) calc(-1 * var(--lf-media-room));
 }
-/* A mark's reach, the aim floor around it, runs from the item's top corner into the
+/* A mark's reach, the target minimum around it, runs from the item's top corner into the
    item. The item stands at least that tall, with its picture at its top, so under a
    picture shorter than the reach it still ends at the item's foot, clear of the field
    below the shelf. */

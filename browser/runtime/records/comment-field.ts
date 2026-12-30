@@ -109,6 +109,7 @@ import {
   isQuoteAlone,
   widgetDraft,
 } from "./drafts.js";
+import { Draft } from "./draft-delivery.js";
 import { StopPips, WalkStopsSchema } from "./walk-pips.js";
 import {
   editorsForContext,
@@ -1618,49 +1619,94 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
       keys.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
     );
 
-/** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
- *  in the draft it names for them (records/drafts.js, `widgetDraft`), so a package
- *  names no draft of its own (widget-api.js), and a send of a box holding only space
- *  says it holds nothing. It wears a comment box's border and ring, which
- *  `framed: false` leaves to a box the package draws round it. */
-export const WidgetField = <M>(
-  h: Html.H<M>,
-  {
-    key,
-    props: { widget, verb, unit, framed = true, ...props },
-    onEmit,
-  }: {
-    key: string;
-    props: Pick<CommentFieldProps, "name" | "label" | "hint" | "sends"> &
-      Partial<Pick<CommentFieldProps, "refusesMedia" | "busy" | "cornerAtRest">> & {
-        widget: string;
-        verb: string;
-        unit?: string;
-        framed?: boolean;
-      };
-    onEmit: {
-      Edited: (event: Extract<FieldEvent, { _tag: "Edited" }>) => M | undefined;
-      RequestedSend: (
-        event: Extract<FieldEvent, { _tag: "RequestedSend" }>,
-      ) => M | undefined;
-    };
+const WidgetFieldProps = Schema.Struct({
+  widget: Schema.String,
+  verb: Schema.String,
+  unit: Schema.optional(Schema.String),
+  framed: Schema.optional(Schema.Boolean),
+  name: Schema.String,
+  label: Schema.String,
+  hint: Schema.String,
+  sends: Schema.String,
+  refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
+  busy: Schema.optional(Schema.Boolean),
+  cornerAtRest: Schema.optional(Schema.Boolean),
+});
+
+const WidgetFieldMessage = UiSchema.TaggedEnum({
+  Edited: { value: Schema.String },
+  RequestedSend: { text: Schema.String },
+});
+
+const WidgetFieldEvents = UiSchema.TaggedEnum({
+  RequestedSend: {
+    text: Schema.String,
+    attempt: Schema.optional(Schema.String),
   },
-) => {
-  const draft = widgetDraft(widget, verb, unit);
-  return CommentField(h, {
-    key: `${key}:${draft}`,
-    props: {
-      ...props,
-      draft,
-      content: "text",
-      ring: framed ? "box" : "surface",
-      shelf: "under",
+});
+
+/** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
+ *  in the verb's `Draft` (`widgetDraft`), saving edits automatically and reporting the
+ *  draft's `attempt` on `RequestedSend`, so a package neither names a draft nor writes a
+ *  save Command of its own. A send of a box holding only space says it holds nothing. It
+ *  wears a comment box's border and ring, which `framed: false` leaves to a box the
+ *  package draws round it. */
+export const WidgetField = Html.component({
+  name: "WidgetField",
+  props: WidgetFieldProps,
+  model: Schema.Null,
+  message: WidgetFieldMessage,
+  events: WidgetFieldEvents,
+  reads: {
+    draft: {
+      provider: Draft,
+      select: (_model, props) => ({
+        id: props.widget,
+        verb: props.verb,
+        unit: props.unit,
+      }),
     },
-    onEmit: (event) =>
-      event._tag === "Edited"
-        ? onEmit.Edited(event)
-        : event._tag === "RequestedSend"
-          ? onEmit.RequestedSend(event)
-          : undefined,
-  });
-};
+  },
+}).make({
+  init: () => null,
+  update: {
+    Edited: ($, { value }) =>
+      !value && $.reads.draft === null
+        ? $.model
+        : $.run(
+            Draft.set(
+              { id: $.props.widget, verb: $.props.verb, unit: $.props.unit },
+              value,
+            ),
+          ),
+    RequestedSend: ($, { text }) => {
+      const attempt = $.reads.draft?.attempt;
+      return $.emit(
+        WidgetFieldEvents.RequestedSend({
+          text,
+          ...(attempt !== undefined && { attempt }),
+        }),
+      );
+    },
+  },
+  view: (h) => {
+    const { widget, verb, unit, framed = true, ...props } = h.props;
+    const draft = widgetDraft(widget, verb, unit);
+    return CommentField(h, {
+      key: draft,
+      props: {
+        ...props,
+        draft,
+        content: "text",
+        ring: framed ? "box" : "surface",
+        shelf: "under",
+      },
+      onEmit: (event) =>
+        event._tag === "Edited"
+          ? WidgetFieldMessage.Edited({ value: event.value })
+          : event._tag === "RequestedSend"
+            ? WidgetFieldMessage.RequestedSend({ text: event.text })
+            : undefined,
+    });
+  },
+});

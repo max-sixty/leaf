@@ -29,6 +29,7 @@ import {
   drawSource,
   InputReading,
   Kept,
+  Focus,
   RecordAction,
   UndoAction,
   widgetProps,
@@ -39,7 +40,6 @@ import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
-import { focusDestination } from "/runtime/widget-api.js";
 import {
   agreement,
   alike,
@@ -320,7 +320,7 @@ const Fresh = Mount.makeStream(
       const now = host.ownerDocument.activeElement;
       if (lead && (now === host.ownerDocument.body || widget.contains(now)))
         // A paper arrives with the keys already on it, which needs no ring.
-        if (lead.matches("input")) focusDestination(lead, "move");
+        if (lead.matches("input")) Focus.to(lead, "move");
         else lead.focus({ preventScroll: true, focusVisible: false });
     };
     return Stream.merge(
@@ -342,7 +342,7 @@ const Fresh = Mount.makeStream(
           nextRender(() => {
             const lead = host.querySelector("[data-start]:not(input)");
             if (lead && !signal.aborted && doc.activeElement === doc.body)
-              focusDestination(lead, "return");
+              Focus.to(lead, "return");
           });
         doc.addEventListener("click", hold, { signal });
         doc.addEventListener("focusout", hold, { signal });
@@ -1613,7 +1613,7 @@ function turn(h, { flag, was, waits }) {
 /** Which paper a duplicate is of, where the page can't tell. */
 const Lead = Mount.makeStream("lf-screening/Lead", {}, (host) =>
   listenEvents(() => {
-    nextRender(() => focusDestination(host, "move"));
+    nextRender(() => Focus.to(host, "move"));
   }),
 );
 function which(h, { soughtTwin }, row, all) {

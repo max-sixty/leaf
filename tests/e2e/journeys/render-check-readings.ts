@@ -1117,7 +1117,7 @@ async function aimSelectors(page: Page): Promise<string> {
     }
     return [...selectors];
   });
-  expect(matched, `${matched.length} rules state the aim floor`).toHaveLength(1);
+  expect(matched, `${matched.length} rules state the target minimum`).toHaveLength(1);
   return matched[0]!;
 }
 

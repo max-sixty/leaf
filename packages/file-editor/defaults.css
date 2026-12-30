@@ -89,7 +89,7 @@ lf-file-editor {
     min-block-size: max(1lh, var(--lf-target-min) - 2 * var(--lf-file-editor-head-pad));
     white-space: nowrap;
   }
-  /* A status control stands in the slot's line, so it takes no block aim floor of its
+  /* A status control stands in the slot's line, so it takes no block target minimum of its
    * own, which would grow the header as a failure or a conflict arrived: Retry is a
    * symbol a line of the status tall, and the conflict an inline press in the
    * warning's tone (controls.css). Its press spans the header's whole height instead,

@@ -151,7 +151,7 @@
   );
   --lf-landing-room: 12px;
   /* A list's band, the heading that opens each group of its rows (controls.css,
-     `.lf-rows-group`): a thread head's height, and the aim floor under a finger, since
+     `.lf-rows-group`): a thread head's height, and the target minimum under a finger, since
      a band that folds its group is a press with no room for a reach, and a list's bands
      share one height. */
   --lf-rows-band: max(var(--lf-msg-head-height), var(--lf-target-min));
@@ -418,7 +418,7 @@
   /* The ladder, body at --lf-text-base. Prose in Charter at 17px averages about 7.4px a
      character in Chromium on macOS, and a full line of the 720px column (--lf-col)
      holds about 93 of them.
-     The numbered rungs are the prose's hierarchy;
+     The rungs from `--lf-text-xs` to `--lf-text-2xl` are the prose's hierarchy;
      --lf-text-label is the shared compact heading between its two smallest rungs, and
      Leaf's interface sets its words in them through its fonts (`--lf-font-*`, below). Every
      font size in Leaf's sheets names a token declared in this file or scales the size it

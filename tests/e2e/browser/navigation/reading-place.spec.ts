@@ -25,7 +25,6 @@ import {
   panelControl,
   panelSettled,
   panelView,
-  pressVisible,
   rendered,
   resized,
   scrollSettled,
@@ -523,8 +522,6 @@ const ALIGN_CURRENT_PAGE = leafPage(
     '<textarea id="native" aria-label="Native editor">Editor words</textarea>' +
     '<a href="#align-heading">A Go-to destination</a><div style="height:1400px"></div>',
 );
-
-const ALIGN_ROW = "command:reading.align.top";
 
 const DIFF_PAGE = leafPage(
   "diff",
@@ -2483,7 +2480,7 @@ ${context}
     await expectAligned(page, "#nested-reading", "#inspection");
   });
 
-  test("align from touch menu reserves z and stays in empty threads without following page caret", async ({
+  test("align reserves z in Go to and stays in empty threads without following page caret", async ({
     browser,
     serve,
   }) => {
@@ -2513,35 +2510,13 @@ ${context}
       await panelSettled(page, false);
     });
 
-    await test.step("touch menu Align reserves z in Go to and preserves selection", async () => {
-      await page.keyboard.press("q");
-      await page.locator("#align-yes").getByRole("checkbox").focus();
-      await expect(page.locator("#align-yes").getByRole("checkbox")).toBeFocused();
-      await page.evaluate(() => window.scrollBy(0, -160));
-      const control = await panelControl(page, ALIGN_ROW);
-      await expect(control).toBeEnabled();
-      await pressVisible(page, control, { touch: true });
-      await expectAligned(page, "#align-ask", null, false);
-
+    await test.step("Go to gives no destination the letter z", async () => {
       await page.locator("#align-heading").focus();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();
       const codes = await allChipCodes(page);
       expect(codes.length).toBeGreaterThan(0);
       expect(codes.every((c) => !c.includes("z"))).toBe(true);
-      await page.keyboard.press("Escape");
-
-      const point = await wordPoint(page.locator("#remembered"), "amber");
-      await page.mouse.dblclick(point.x, point.y);
-      await rememberSelection(page, -80);
-      await pressVisible(page, await panelControl(page, ALIGN_ROW), {
-        touch: true,
-      });
-      await expectAligned(page, "#remembered");
-      await expectSelectionKept(page);
-      await page.locator("#native").focus();
-      await page.keyboard.type("gz");
-      await expect(page.locator("#native")).toHaveValue("gzEditor words");
     });
   });
 
@@ -2569,7 +2544,7 @@ ${context}
       return s.focusOffset;
     });
     expect(held).toBeGreaterThan(0);
-    const control = await panelControl(page, ALIGN_ROW);
+    const control = await panelControl(page, "command:page.search.open");
     const stamp = await served.publish(
       2,
       source.replace("The amber passage keeps ", "Amber "),
@@ -2583,7 +2558,9 @@ ${context}
       }),
     ).toBeLessThan(held);
     await control.click();
-    await expectAligned(page, "#remembered");
+    await expect(
+      page.getByRole("searchbox", { name: "Search page text" }),
+    ).toBeFocused();
   });
 
   test("align in the panel stays there without travel", async ({ page, serve }) => {

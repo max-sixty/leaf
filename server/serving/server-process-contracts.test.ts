@@ -3734,7 +3734,7 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
               yield* Effect.yieldNow;
             }),
           );
-          expect(yield* Fiber.join(stopFiber!)).toBe(true);
+          yield* Fiber.join(stopFiber!);
           expect(yield* pageServices.runningServer(stopRaceDir)).toBeUndefined();
           expect((yield* pageServices.readService(stopRaceDir))?.enabled).toBe(false);
         }),

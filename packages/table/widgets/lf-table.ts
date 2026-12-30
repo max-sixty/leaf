@@ -365,7 +365,7 @@ const Table = Html.component({
       [...list.filter(({ id }) => id === at), ...left, ...list].find(shows) ?? list[0];
 
     // One answer on one row: a mark whose press covers its whole cell.
-    const mark = (row: Row, answer: string) => {
+    const mark = (keys: WidgetKeys, row: Row, answer: string) => {
       const recommended = row.recommended === answer;
       const picked = row.ruling === answer;
       return h.td
@@ -387,6 +387,9 @@ const Table = Html.component({
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
               picked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null,
+              takes && row === stop && recommended && !row.ruling
+                ? keys.badge(h.kbd, "table.agree")
+                : null,
               h.span
                 .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
                 .children(answer),
@@ -400,18 +403,7 @@ const Table = Html.component({
         .class("lf-table-answer")
         .attr("scope", "col")
         .attr("data-lf-gen", "1")
-        .children(
-          // What the ring of a recommended answer means, and the key that agrees with it,
-          // said once where the header stays in view.
-          index === 0 && list.some(({ recommended }) => recommended)
-            ? h.span
-                .class("lf-table-key lf-recommended")
-                .attr("aria-hidden", "true")
-                .children(keys.badge(h.kbd, "table.agree"))
-            : null,
-          answer,
-          keys.badge(h.kbd, `table.answer-${index + 1}`),
-        );
+        .children(answer, keys.badge(h.kbd, `table.answer-${index + 1}`));
 
     // One of the author's rows, then what the answers' columns hold on it: a mark each,
     // their names, or nothing, as on a row that names a group.
@@ -449,7 +441,7 @@ const Table = Html.component({
                 }),
           ),
           ...(row
-            ? answers.map((answer) => mark(row, answer))
+            ? answers.map((answer) => mark(keys, row, answer))
             : node === head
               ? answers.map((answer, index) => nameOf(keys, answer, index))
               : [
@@ -512,6 +504,12 @@ const Table = Html.component({
                   "hidden",
                 ),
               ),
+              list.some(({ recommended }) => recommended)
+                ? h.span
+                    .class("lf-table-key")
+                    .attr("aria-hidden", "true")
+                    .children("recommended")
+                : null,
             ),
           ),
         ),

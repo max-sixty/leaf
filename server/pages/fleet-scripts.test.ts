@@ -779,6 +779,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
         ephemeral: false,
         model: "gpt-5",
       });
+      assert.include(JSON.stringify(rpc[3]!.params), "a Leaf page of your own");
       assert.deepStrictEqual(yield* readExeArgvs(binDir, "open"), [
         ["-g", "-a", `${binDir}/ChatGPT.app`, "codex://threads/thread-1"],
       ]);

@@ -144,8 +144,8 @@ const lastValues = async (served: ServedPage) =>
   (await actions(served)).map((each) => each.detail.values).slice(-1);
 const btn = (scope: Page | Locator, name: string, exact = false) =>
   scope.getByRole("button", { name, exact });
-const onUser = async (page: Page) =>
-  (await workListsInPage.call("workLists", page)).onUser;
+const questions = async (page: Page) =>
+  (await workListsInPage.call("workLists", page)).questions;
 
 type OpenDocOptions = Parameters<typeof leafPage>[2] & Parameters<ServeFixture>[1];
 async function openServed(
@@ -3334,7 +3334,7 @@ test("a page's own form records what the form would send", async ({ page, serve 
   expect((await boxOf(main)).width).toBe(page.viewportSize()!.width);
   expect((await boxOf(form)).width).toBe(300);
   await expect(total).toHaveText("£24");
-  expect(await onUser(page)).toHaveLength(1);
+  expect(await questions(page)).toHaveLength(1);
   const size = await boxOf(team);
 
   // The browser holds back a form with an empty required field, and Cancel sends none.
@@ -3392,7 +3392,7 @@ test("a page's own form records what the form would send", async ({ page, serve 
   expect((await lastAction(served)).detail.values["plan"]).toBe("solo");
   await expect(solo).toHaveAttribute("aria-pressed", "true");
   await expect(team).toHaveAttribute("aria-pressed", "false");
-  expect(await onUser(page)).toEqual([]);
+  expect(await questions(page)).toEqual([]);
   await undo(page);
   await expect(team).toHaveAttribute("aria-pressed", "true");
   await expect(solo).toHaveAttribute("aria-pressed", "false");
@@ -3838,7 +3838,7 @@ test("sent means every field the form has is in the answer", async ({
   await expect(added).toBeChecked();
   await expect(save).toHaveAttribute("title", CHANGED);
   await expect(playground).not.toHaveAttribute(CHOSEN, /.*/);
-  expect(await onUser(page)).toEqual([]);
+  expect(await questions(page)).toEqual([]);
   await sending(page, "all three", () => save.click());
   expect((await choices()).at(-1)).toEqual({
     lid: true,
@@ -4481,10 +4481,10 @@ test("a digit round a form answers it only where it would send nothing they have
     says: { act: "Escalate" },
   });
   await expect(third).toHaveAttribute("aria-pressed", "true");
-  expect(await onUser(page)).toHaveLength(3);
+  expect(await questions(page)).toHaveLength(3);
   await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
   await expect(third).toHaveAttribute("aria-pressed", "false");
-  expect(await onUser(page)).toHaveLength(4);
+  expect(await questions(page)).toHaveLength(4);
 
   // In the form the digit gives the answer beside the settings it goes with.
   await page.getByLabel("Pounds").focus();
@@ -4786,7 +4786,7 @@ test("a settled form with no submit button records its settings and asks nothing
   );
   const served = await openServed(serve, page, source);
   const url = page.url();
-  expect(await onUser(page)).toEqual([]);
+  expect(await questions(page)).toEqual([]);
   await btn(page, "Big team").click();
   await expect(page.locator("#total")).toHaveText("£72");
   await expect
@@ -4806,7 +4806,7 @@ test("a settled form with no submit button records its settings and asks nothing
       message: "the settings were never recorded",
     })
     .toEqual({ email: "ada@example.com" });
-  expect(await onUser(page)).toEqual([]);
+  expect(await questions(page)).toEqual([]);
 });
 
 test("a setting tried is never marked as on its way to the agent", async ({
@@ -5447,7 +5447,7 @@ test("an explorer keeps what the user set as its page reloads", async ({
   const { points: _ignored, ...changed } = settings;
   expect((await tunedValues(served, "first")).at(-1)).toEqual(changed);
   expect((await tunedValues(served, "second")).at(-1)).toEqual({ key: "cart:7" });
-  expect(await onUser(page)).toEqual([]);
+  expect(await questions(page)).toEqual([]);
 });
 
 test("a second form keeps what the user set and the choice leaves it out", async ({

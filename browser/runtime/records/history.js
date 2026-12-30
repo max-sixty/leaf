@@ -288,12 +288,9 @@ import { ServerClient } from "../transport/server-client.js";
 // passage from being silently retargeted by a live Range. The selection's ends are read
 // where the page draws them, anchor first (`drawnEnds`), so the words come back as the
 // user selected them, inside an open shadow tree too, and with the same working end
-// wherever the platform reports which end that is. `shown` says whether focus showed on
-// `focus`, which only the caller knows once focus has left it.
-export function readPlace(
-  focus                 = deepFocus(),
-  shown = visibleFocus() !== null,
-)               {
+// wherever the platform reports which end that is. `shown` is whether focus shows now,
+// which panel/page-place.ts reads afresh for a place focus has since left.
+export function readPlace(focus                 = deepFocus())               {
   const place = placeOf(readAtom, focus);
   const selection = getSelection();
   const held = selection && drawnEnds(selection);
@@ -307,7 +304,7 @@ export function readPlace(
     caret: readCaret(focus),
     ends,
     thread: threadPlaceOf(focus),
-    shown,
+    shown: visibleFocus() !== null,
   };
 }
 

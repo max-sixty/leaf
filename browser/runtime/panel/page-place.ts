@@ -10,8 +10,9 @@
    focus showed on the held place is read the same way, from before they stepped in. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import type { WorkingPlace } from "../base/held-place.js";
 import { readAtom } from "../base/state-atom.js";
-import { focused, onLocationChange, pressLed, shownFocusAtom } from "../dom/focus.js";
+import { focused, onLocationChange, pressLed, shownFocus } from "../dom/focus.js";
 import { locatedIn } from "../dom/keyboard/key-location.js";
 import type { KeyCommand } from "../dom/keyboard/key-reading.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
@@ -20,7 +21,6 @@ import { readPlace } from "../records/history.js";
 import { pagePlace } from "../records/walks.js";
 import { inPanel, PANEL_SCOPE, underPanel } from "./panel-nodes.js";
 
-export const placeBefore = () => pagePlace.peek()?.held ?? null;
 /** What `?` listed where the user stood as they stepped into the panel (the header). */
 export const commandsBefore: Atom.Atom<readonly KeyCommand[]> = Atom.make(
   (get): readonly KeyCommand[] => {
@@ -34,17 +34,19 @@ export const commandsBefore: Atom.Atom<readonly KeyCommand[]> = Atom.make(
 );
 // Where the user's focus last showed outside the panel, or null once they stood there
 // unringed. A step into the panel is heard after focus has left the node it names.
-let shownOutside: Element | null = null;
-const readShown = () => {
-  const at = focused(readAtom);
-  if (at && at !== document.body && !underPanel(at))
-    shownOutside = readAtom(shownFocusAtom);
-};
+const shownBefore: Atom.Atom<Element | null> = Atom.make((get): Element | null => {
+  const at = focused(get);
+  return at === document.body || underPanel(at)
+    ? Option.getOrElse(get.self<Element | null>(), () => null)
+    : shownFocus(get);
+});
+const placeBeforeAtom = Atom.make((get): WorkingPlace | null => {
+  const held = get(pagePlace.atom)?.held;
+  return held && { ...held, shown: get(shownBefore) === held.focus?.deref() };
+});
+export const placeBefore = () => readAtom(placeBeforeAtom);
 const keep = (at?: Element | null) =>
-  pagePlace.set({
-    held: at ? readPlace(at, shownOutside === at) : readPlace(),
-    stands: inPanel,
-  });
+  pagePlace.set({ held: readPlace(at ?? undefined), stands: inPanel });
 
 /** Follows the user stepping into the panel while its box stands. */
 export function followPagePlace() {
@@ -62,8 +64,7 @@ export function followPagePlace() {
     else if (left?.isConnected && !underPanel(left)) keep(left);
   });
   const unfollow = documentRuntime.registry.mount(commandsBefore);
-  readShown();
-  const unshown = documentRuntime.registry.subscribe(shownFocusAtom, readShown);
+  const unshown = documentRuntime.registry.mount(shownBefore);
   return () => {
     unshown();
     unfollow();

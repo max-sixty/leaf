@@ -646,7 +646,11 @@ export const pressRoleRule = {
             textOf(args[0]) === "role" &&
             textOf(args[1]) === "button"
               ? unwrap(node.callee.object)
-              : null;
+              : name === "setAttrIfChanged" &&
+                  textOf(args[1]) === "role" &&
+                  textOf(args[2]) === "button"
+                ? unwrap(args[0])
+                : null;
           const binding =
             receiver?.type === "Identifier"
               ? findDeclaration(receiver.name, receiver)

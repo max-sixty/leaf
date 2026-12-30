@@ -510,15 +510,18 @@ function correction(letter, state, fact, value) {
 const allWritten = ($) => {
   const ids = Object.keys($.reads.edits);
   if (!ids.length) return $;
-  return ids.reduce((next, id) => {
-    const letter = postOf($.props)?.byId.get(id);
-    if (!letter) return next;
-    const { parts, acts } = pendingOf($, letter);
-    return next.run(
-      record("write", { letter: id, ...parts }, `Edited the reply to ${letter.name}`),
-      ...acts,
-    );
-  }, $.run(keep($, "edits", {})));
+  return ids.reduce(
+    (next, id) => {
+      const letter = postOf($.props)?.byId.get(id);
+      if (!letter) return next;
+      const { parts, acts } = pendingOf($, letter);
+      return next.run(
+        record("write", { letter: id, ...parts }, `Edited the reply to ${letter.name}`),
+        ...acts,
+      );
+    },
+    $.run(keep($, "edits", {})),
+  );
 };
 
 function went($, to, focus = true) {
@@ -769,7 +772,9 @@ const Correspondence = Html.component({
     },
     PutBack: ($, { sentence }) => {
       const letter = letterAt($);
-      const reply = replyIn(letter, $.reads.edits, $.props.state).filter(({ on }) => on);
+      const reply = replyIn(letter, $.reads.edits, $.props.state).filter(
+        ({ on }) => on,
+      );
       const last = reply.at(-2) ?? reply.at(-1);
       if (!last) return $;
       const { key, source, sep, text } = last;
@@ -1889,7 +1894,9 @@ function pointView(h, model, letter, point, n, diary, post) {
   const now = answerOf(letter, state, point);
   const said = answered(letter, state, point);
   const hand = handOf(state, letter);
-  const part = replyIn(letter, h.reads.edits, state).find((each) => each.point === point);
+  const part = replyIn(letter, h.reads.edits, state).find(
+    (each) => each.point === point,
+  );
   const title = fill(letter, state, point.head);
   const wide = shapeOf(model).columns > 1;
   const all = hung(letter);

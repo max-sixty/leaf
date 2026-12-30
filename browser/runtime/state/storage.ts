@@ -256,11 +256,7 @@ export const tabKey = (
 ): string | null =>
   !id
     ? null
-    : JSON.stringify([
-        ...(scope && scope !== "page" ? [scope] : []),
-        id,
-        ...names,
-      ]);
+    : JSON.stringify([...(scope && scope !== "page" ? [scope] : []), id, ...names]);
 
 type KeptOwner = Readonly<{
   id?: string | undefined;

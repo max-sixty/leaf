@@ -832,8 +832,7 @@ const Widget = Html.component({
       ].find(({ n }) => n !== issue.n && !settledOn(props, n));
       return left ? opened($, left.n, next) : next;
     },
-    Typed: ($, { n, note }) =>
-      $.run(keep($, "notes", { ...$.reads.notes, [n]: note })),
+    Typed: ($, { n, note }) => $.run(keep($, "notes", { ...$.reads.notes, [n]: note })),
     LeftNote: ($, { n }) => {
       const { [n]: note, ...notes } = $.reads.notes;
       if (note === undefined) return $;

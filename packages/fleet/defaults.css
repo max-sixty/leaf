@@ -39,6 +39,7 @@ lf-fleet {
   color: var(--lf-ink);
   --lf-ground: var(--lf-paper);
   --lf-fleet-count-size: 15px;
+  --lf-fleet-lead: 14px;
   background: var(--lf-ground);
 }
 
@@ -221,18 +222,14 @@ lf-fleet {
     margin-block-start: 10px;
   }
 
-  .lf-fleet-band > .lf-rows-head {
-    align-self: stretch;
-    padding-inline: calc(2 * var(--lf-sp-2) + 3px) calc(2 * var(--lf-sp-2));
-  }
-
+  .lf-fleet-band > .lf-rows-head,
   .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle {
-    /* The row face keeps a 2px transparent border-inline-start for its stripe. */
-    padding-inline: calc(2 * var(--lf-sp-2) + 1px) calc(2 * var(--lf-sp-2));
+    padding-inline: calc(3 * var(--lf-sp-2) + var(--lf-fleet-lead))
+      calc(2 * var(--lf-sp-2));
   }
 
   .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle::before {
-    inset-inline-start: calc(var(--lf-sp-2) / 2 - 2px);
+    inset-inline-start: calc(2 * var(--lf-sp-2) + (var(--lf-fleet-lead) - 0.8em) / 2);
   }
 
   .lf-fleet-band-label {
@@ -304,6 +301,8 @@ lf-fleet {
     display: inline-block;
     inline-size: 7px;
     block-size: 7px;
+    /* Reserve the shared lead column so dots, rings, Summary icon, and chevrons align. */
+    margin-inline: calc((var(--lf-fleet-lead) - 7px) / 2);
     border-radius: 50%;
     box-sizing: border-box;
     flex: none;
@@ -315,7 +314,7 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="running"] {
     inline-size: 9px;
     block-size: 9px;
-    margin-inline: -1px;
+    margin-inline: calc((var(--lf-fleet-lead) - 9px) / 2);
     background: transparent;
     border: 1.5px solid var(--lf-accent);
     border-block-start-color: transparent;
@@ -420,7 +419,7 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding-inline-start: 13px;
+    padding-inline-start: calc(var(--lf-fleet-lead) + var(--lf-sp-2));
     min-inline-size: 0;
     mask-image: var(--lf-fleet-end-mask, none);
   }
@@ -433,7 +432,7 @@ lf-fleet {
   /* A session without a page has no standing to mark, and its lines start where other
    * rows' titles do, after their mark. */
   .lf-fleet-unpaged {
-    padding-inline-start: calc(var(--lf-sp-2) + 13px);
+    padding-inline-start: calc(2 * var(--lf-sp-2) + var(--lf-fleet-lead));
   }
 
   .lf-fleet-sub-text {
@@ -753,9 +752,8 @@ lf-fleet {
 
   .lf-fleet-summary-icon {
     flex: none;
-    inline-size: 14px;
-    block-size: 14px;
-    margin-inline: -2px 0;
+    inline-size: var(--lf-fleet-lead);
+    block-size: var(--lf-fleet-lead);
     color: var(--lf-muted);
   }
 

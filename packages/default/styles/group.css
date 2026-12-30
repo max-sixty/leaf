@@ -1,4 +1,4 @@
-/* lf-group's Thread button (`ThreadMark`, a margin entry's face, `--lf-margin-entry`
+/* lf-group's Thread button (`ThreadMark`, a margin entry's face, 32px or `--lf-aim-floor`
  * square), anchored to the top-right corner of a heading-led group's opening heading,
  * which is padded clear of it on screen. */
 lf-group {

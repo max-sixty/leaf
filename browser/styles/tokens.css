@@ -257,9 +257,9 @@
   --lf-r: 6px;
   /* The least room between a box and its frame's edge that reads as standing clear of
      the edge rather than nearly meeting it (browser/AGENTS.md, "A box inside a frame
-     either meets its edge or stands clear of it"). A seat that stands a box clear of an
-     edge, such as a card's grip or a block's toolbar, reads it. It is a length of its
-     own rather than --lf-sp-1, which a denser layout narrows below it. */
+     either meets its edge or stands clear of it"). Leaf's own seats that stand a box
+     clear of an edge read it. It is a length of its own rather than --lf-sp-1, which
+     a denser layout narrows below it. */
   --lf-clear: 4px;
   /* The compact label every layer draws a small fact in: .lf-tag here and the
      widgets' own badges in packages, and the runtime's outline chip. Its geometry is
@@ -284,8 +284,7 @@
   --lf-aim-floor: 24px;
   /* A choice's mark (controls.css, `.lf-choice`): 1.25em of its label's type, rounded to
      a whole pixel so its ring stays crisp, and the room between it and its words, half
-     that em, so both grow with the words. A row that lines its words up with a choice's,
-     as a screenshot's key does, reads them too. */
+     that em, so both grow with the words. */
   --lf-choice-mark: round(1.25em, 1px);
   --lf-choice-gap: 0.5em;
   /* A count's pill (controls.css, `.lf-badge-count`): its height, and its width at one
@@ -302,8 +301,8 @@
      words are (`--lf-entry-floor`). */
   --lf-line: 32px;
   /* A view chooser's height: its words a line tall in the radio group's 2px padding and
-     1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first paint,
-     before its radios draw, and a widget holding room for one before its module loads reads. */
+     1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first
+     paint, before its radios draw. */
   --lf-chooser: calc(var(--lf-line) + 2 * (2px + 1px));
   /* How far a line-tall control's reach stands past its face on each side: the room a
      place keeps around such a control where something else takes presses. */
@@ -318,9 +317,7 @@
      so the two sizes agree. */
   --lf-entry-floor: 0px;
   /* A margin entry's box: 32px of marker, or the floor where a finger raises it. The
-     rail below is sized from the same length, and a widget's Thread button wears the
-     same face (threads.js, `ThreadMark`), so a package's sheet that keeps room for that
-     button reads it too. */
+     rail below is sized from the same length. */
   --lf-margin-entry: max(32px, var(--lf-aim-floor));
   /* A mark's box (controls.css, `.lf-mark-action`), on a corner or in a toolbar. A seat that
      keeps room around its marks reads it, so it is named rather than written there. */
@@ -947,13 +944,9 @@
   /* A plan's goal, over its steps: a message's words, strong. */
   --lf-font-goal: 600 var(--lf-msg-size) / 1.5 var(--lf-sans);
   /* A keyboard badge's box: the line box, which is a ratio of the font, plus the ring
-     drawn around it (chrome.css dresses one). It is a token for the reason the ring's
-     width is — a box somebody else holds room for has to be read back in a calc, and
-     the option that holds a column for one is in another layer's stylesheet entirely.
-     Written as a number there, the column stayed at the size the chip was when it was
-     measured, and a package redeclaring the ladder grows the chip into whatever the
-     column was holding beside it. The badge centres its key in that box (surfaces.css), so
-     the ratio has this one home. */
+     drawn around it (chrome.css dresses one; surfaces.css centres the key in that box).
+     `packages/default/styles/options.css` (`--lf-option-key-size`) carries the same
+     `1.478` formula so option digits stay centred over their marks if the ratio moves. */
   --lf-key-badge-size: calc(round(var(--lf-t-6) * 1.478 + 2px, 1px));
   /* The interface's fonts. Each is a whole font (weight, size, line height and
      family), and every rule of Leaf's interface, one that selects an `lf-` class or

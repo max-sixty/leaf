@@ -157,7 +157,7 @@ lf-table > table > tbody > tr,
   display: none;
 }
 @media (hover: hover) {
-  /* A ground, since WebKit paints no shadow (`--lf-offer-hover-shadow`) on a table row. */
+  /* A ground, since WebKit paints no inset hover shadow on a table row. */
   lf-table > table > tbody > tr[data-lf-row]:hover {
     background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
   }

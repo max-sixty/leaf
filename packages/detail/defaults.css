@@ -233,7 +233,7 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   box-sizing: border-box;
   block-size: calc(var(--sheet) + 6px);
   border: 1.5px solid var(--lf-accent);
-  border-radius: calc(var(--lf-r) + var(--lf-r) / 2);
+  border-radius: calc(var(--lf-r) * 1.5);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-accent) 14%, transparent);
   pointer-events: none;
   transition:

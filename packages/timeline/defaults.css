@@ -154,13 +154,13 @@ lf-event::before {
   max-inline-size: calc(100% - var(--lf-axis-x));
   overflow: hidden;
   white-space: pre;
+  font: var(--lf-font-status);
   pointer-events: auto;
   cursor: pointer;
 }
 .lf-timeline-words {
   overflow: hidden;
   text-overflow: ellipsis;
-  font: var(--lf-font-status);
 }
 .lf-timeline-label[data-lf-place="flip"] {
   translate: -100% 0;
@@ -168,8 +168,7 @@ lf-event::before {
   border-inline-start: 0;
   border-inline-end: 2px solid var(--lf-timeline-tone);
 }
-.lf-timeline-event[data-lf-state="current"] .lf-timeline-label,
-.lf-timeline-event[data-lf-state="current"] .lf-timeline-words {
+.lf-timeline-event[data-lf-state="current"] .lf-timeline-label {
   font-weight: 600;
 }
 .lf-timeline-mark {

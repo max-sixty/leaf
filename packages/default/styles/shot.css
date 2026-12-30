@@ -46,7 +46,7 @@ lf-shot,
 .lf-shot-toolbar,
 .lf-shotstage {
   /* Its tallest control, the views or the Comment button. */
-  --lf-shot-controls-height: max(calc(var(--lf-line) + 6px), var(--lf-aim-floor));
+  --lf-shot-controls-height: max(var(--lf-line) + 6px, var(--lf-aim-floor));
   --lf-shot-toolbar-height: calc(
     var(--lf-shot-controls-height) + 2 * var(--lf-shot-toolbar-pad)
   );

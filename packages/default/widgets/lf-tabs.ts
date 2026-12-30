@@ -90,8 +90,8 @@ const TabsPanel = Schema.Struct({
   changes: Schema.optional(Schema.Number),
   asked: Schema.optional(
     Schema.Struct({
-      onUser: Schema.Number,
-      onAgent: Schema.Number,
+      awaitingUser: Schema.Number,
+      awaitingAgent: Schema.Number,
       open: Schema.Number,
       total: Schema.Number,
       words: InlineSchema,
@@ -188,8 +188,14 @@ export function rowFacts(
   { asked, questions, face, summary, group, changes }: TabsPanel,
   { side, agent, matches = 0 }: { side: boolean; agent: string; matches?: number },
 ) {
-  const { onUser = 0, onAgent = 0, open = 0, total = 0, words = "" } = asked ?? {};
-  const mine = questions || onUser > 0;
+  const {
+    awaitingUser = 0,
+    awaitingAgent = 0,
+    open = 0,
+    total = 0,
+    words = "",
+  } = asked ?? {};
+  const mine = questions || awaitingUser > 0;
   const answer = total === 1 && !open ? words : "";
   const shown = side && !answer && face === undefined;
   const standing: StatusMark | null = mine
@@ -201,7 +207,7 @@ export function rowFacts(
         : null;
   const status = mine
     ? "Waiting on me"
-    : onAgent
+    : awaitingAgent
       ? `Waiting on ${agent}`
       : open
         ? "Open"
@@ -218,7 +224,7 @@ export function rowFacts(
       changes && counted(changes, "change"),
       matches && counted(matches, "match", "matches"),
       total > 1 && !mine && !open ? `All ${total} answered` : status,
-      mine && !onUser && onAgent && `Waiting on ${agent}`,
+      mine && !awaitingUser && awaitingAgent && `Waiting on ${agent}`,
       total > 1 && (mine || open) && `${total - open} of ${total} answered`,
       face !== undefined && inlineText(answer),
     ]

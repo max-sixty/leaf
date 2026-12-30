@@ -186,9 +186,7 @@ test("an export reveals its widgets and releases readable failure fallback", asy
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage("Exported", VIEW_HOLDERS + INITIAL_DRAWING_PAGE),
-  );
+  const served = await serve(leafPage("Exported", VIEW_HOLDERS + INITIAL_DRAWING_PAGE));
   const exportedPath = path.join(isolatedSession.dir, "exported.html");
   await runLeaf(
     ["page", "export", served.pageDir, "--out", exportedPath, "--runtime"],

@@ -412,10 +412,9 @@ const serving = Effect.fn("bench.serving")(function* (
 ) {
   const { directory } = arms[arm]!;
   const served = path.join(scratch, "page");
-  const serverOpts = traceFile !== undefined ? { traceFile } : undefined;
   if (n === null) {
     const source = yield* armSource(arms, arm, yield* namedSource(name), authored);
-    return yield* serveArmSource(directory, source, served, undefined, serverOpts);
+    return yield* serveArmSource(directory, source, served, undefined, { traceFile });
   }
   const collection = COLLECTIONS[name]!;
   const source = path.join(scratch, "source", "page.html");
@@ -439,7 +438,7 @@ const serving = Effect.fn("bench.serving")(function* (
       "utf8",
     );
   });
-  return yield* serveArmSource(directory, source, served, seed, serverOpts);
+  return yield* serveArmSource(directory, source, served, seed, { traceFile });
 });
 
 /** Measure every round of page `name` at `sizes` (or once for an authored page) across `arms`. */

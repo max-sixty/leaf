@@ -188,11 +188,7 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
     const runtime = yield* ServingRuntime;
     const pageServices = yield* PageServices;
     const fullContext = yield* Effect.context<WebsiteRouteServices | Scope.Scope>();
-    const serviceContext = Context.omit(
-      Scope.Scope,
-      Tracer.ParentSpan,
-      Tracer.Tracer,
-    )(fullContext);
+    const serviceContext = Context.omit(Scope.Scope, Tracer.ParentSpan)(fullContext);
     const withServices = Effect.provideContext(serviceContext);
 
     const canonicalSiteRoot = yield* canonicalPath(options.siteRoot);

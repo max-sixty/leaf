@@ -78,11 +78,7 @@ import {
   PREVIEW_FILE,
 } from "../../../../server/serving/service-record.ts";
 import { WakeNotifier } from "../../../../server/serving/services.ts";
-import {
-  fileTracerLayer,
-  OptInTracerLayer,
-  TRACE_FILE_ENV,
-} from "../../../../server/serving/tracer.ts";
+import { fileTracerLayer, TRACE_FILE_ENV } from "../../../../server/serving/tracer.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { isWithinDir, PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
@@ -301,7 +297,7 @@ export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
     // Build the opt-in tracer BEFORE registering `closeTemporary` so LIFO teardown
     // stops the temporary server first and flushes all completed spans afterward.
     const tracerContext = yield* Layer.build(
-      traceFile !== undefined ? fileTracerLayer(traceFile) : OptInTracerLayer,
+      traceFile !== undefined ? fileTracerLayer(traceFile) : Layer.empty,
     );
     yield* Effect.addFinalizer(() => closeTemporary);
 

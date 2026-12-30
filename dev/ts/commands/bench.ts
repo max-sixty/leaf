@@ -43,8 +43,10 @@
  * CPU time spreads less than elapsed time on a loaded host; `event`, `painted`,
  * `answered` and `shown` are elapsed times stretched by a busy host or efficiency cores
  * (such as `taskpolicy -c utility`). `--profile` records V8 CPU profiles and Chrome
- * traces at the largest size in round 0; profiling slows the page, so read proportions
- * from profiled runs and durations from unprofiled runs.
+ * traces at the largest size in round 0, and `--trace` writes server Effect spans as
+ * Chrome Trace Event JSON (which opens in Perfetto) in the run directory; both slow the
+ * measured paths, so read proportions and spans from profiled/traced runs and durations
+ * from unprofiled, untraced runs.
  *
  * `--browser firefox` measures Playwright's Firefox (CPU only via OS thread CPU time,
  * with no growth column). `--browser firefox --profile` records a Gecko shutdown profile

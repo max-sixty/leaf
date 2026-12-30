@@ -505,7 +505,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const routeContext = Context.omit(
     Scope.Scope,
     Tracer.ParentSpan,
-    Tracer.Tracer,
   )(yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>());
 
   let source: PageSource;

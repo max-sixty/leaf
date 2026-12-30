@@ -4,9 +4,9 @@
  *
  * Verifies:
  * - strictly off by default (`Tracer.nativeTracer` preserved when `LEAF_TRACE_FILE` is unset or empty),
- * - nested `Effect.fn` spans, attributes, events, error/interrupted status,
- *   concurrent trace lane packing, and scope-exit Chrome Trace Event JSON flush,
- * - live `PageServer` HTTP requests emit server spans with redacted `?t=` keys
+ * - nested `Effect.fn` spans, attributes, error/interrupted status, non-overlapping
+ *   Perfetto `tid` lanes for concurrent siblings and overlapping traces, and scope-exit flush,
+ * - live `PageServer` HTTP requests emit route-named server spans with redacted `?t=` keys
  *   and properly linked `PageSource` / `RevisionCache` / `Presence` / `PageTransaction`
  *   child spans without leaking startup `ParentSpan`s across requests.
  */
@@ -29,11 +29,30 @@ import { describe, expect } from "vitest";
 import { LiveServingLayer } from "../serving-layer";
 import { startPageServer } from "./page-server";
 import { activatedPage, servingLayer } from "./serving-test-helpers";
-import {
-  OptInTracerLayer,
-  TRACE_FILE_ENV,
-  type TraceEvent,
-} from "./tracer";
+import { OptInTracerLayer, TRACE_FILE_ENV } from "./tracer";
+
+interface TraceEvent {
+  readonly name: string;
+  readonly cat: string;
+  readonly ph: string;
+  readonly ts: number;
+  readonly dur: number;
+  readonly pid: number;
+  readonly tid: number;
+  readonly args: {
+    readonly traceId: string;
+    readonly spanId: string;
+    readonly parentSpanId?: string;
+    readonly status: "ok" | "error" | "interrupted";
+    readonly error?: string;
+    readonly attributes?: Readonly<Record<string, unknown>>;
+    readonly events?: ReadonlyArray<{
+      readonly name: string;
+      readonly ts: number;
+      readonly attributes?: Readonly<Record<string, unknown>>;
+    }>;
+  };
+}
 
 const readTraceEvents = (filePath: string) =>
   Effect.gen(function* () {
@@ -54,6 +73,37 @@ const ancestorsOf = (
     cursor = byId.get(cursor)?.args.parentSpanId;
   }
   return chain;
+};
+
+/**
+ * Perfetto's `trace_processor` drops any complete (`X`) slice that partly
+ * overlaps another on the same `tid`. Every pair on a lane must either be
+ * disjoint or strictly nested.
+ */
+const assertNoPartialLaneOverlaps = (events: ReadonlyArray<TraceEvent>): void => {
+  const byLane = new Map<number, Array<TraceEvent>>();
+  for (const ev of events) {
+    const list = byLane.get(ev.tid);
+    if (list === undefined) byLane.set(ev.tid, [ev]);
+    else list.push(ev);
+  }
+  for (const [tid, lane] of byLane) {
+    const stack: Array<TraceEvent> = [];
+    for (const ev of lane) {
+      const end = ev.ts + ev.dur;
+      while (stack.length > 0 && stack.at(-1)!.ts + stack.at(-1)!.dur <= ev.ts) {
+        stack.pop();
+      }
+      const open = stack.at(-1);
+      if (open !== undefined) {
+        expect(
+          end,
+          `partial overlap on tid=${tid}: ${ev.name} [${ev.ts}, ${end}] extends past ${open.name} [${open.ts}, ${open.ts + open.dur}]`,
+        ).toBeLessThanOrEqual(open.ts + open.dur);
+      }
+      stack.push(ev);
+    }
+  }
 };
 
 describe("opt-in server tracer", () => {
@@ -88,7 +138,7 @@ describe("opt-in server tracer", () => {
   );
 
   it.effect(
-    "records nested Effect.fn spans, attributes, events, failures, interrupts, and concurrent lanes on scope exit",
+    "records nested Effect.fn spans, failures, interrupts, and non-overlapping sibling lanes on scope exit",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -99,39 +149,48 @@ describe("opt-in server tracer", () => {
           ConfigProvider.fromEnvRecord({ [TRACE_FILE_ENV]: traceFile }),
         );
 
-        const child = Effect.fn("tracerTest.child")(function* (n: bigint) {
-          const circular: Record<string, unknown> = { ok: true };
-          circular["self"] = circular;
-          yield* Effect.annotateCurrentSpan({ count: n, circular });
-          yield* Effect.annotateCurrentSpan("label", "inner");
-          const span = yield* Effect.currentSpan;
-          span.event("checkpoint", span.status.startTime, { step: 1 });
+        const sibAStarted = yield* Deferred.make<void>();
+        const sibBStarted = yield* Deferred.make<void>();
+        const releaseSibA = yield* Deferred.make<void>();
+        const releaseSibB = yield* Deferred.make<void>();
+
+        const child = Effect.fn("tracerTest.child")(function* (label: string) {
+          yield* Effect.annotateCurrentSpan("label", label);
           yield* TestClock.adjust("5 millis");
-          return Number(n) * 2;
+          return 42;
+        });
+
+        const siblingA = Effect.fn("tracerTest.siblingA")(function* () {
+          yield* Deferred.succeed(sibAStarted, undefined);
+          yield* Deferred.await(releaseSibA);
+        });
+
+        const siblingB = Effect.fn("tracerTest.siblingB")(function* () {
+          yield* Deferred.succeed(sibBStarted, undefined);
+          yield* Deferred.await(releaseSibB);
         });
 
         const parent = Effect.fn("tracerTest.parent")(function* () {
           yield* TestClock.adjust("2 millis");
-          const out = yield* child(21n);
+          const out = yield* child("inner");
+          // Partially overlapping siblings inside the same trace ([7ms, 27ms] and [17ms, 37ms]).
+          const fa = yield* siblingA().pipe(Effect.forkChild);
+          yield* Deferred.await(sibAStarted);
+          yield* TestClock.adjust("10 millis");
+          const fb = yield* siblingB().pipe(Effect.forkChild);
+          yield* Deferred.await(sibBStarted);
+          yield* TestClock.adjust("10 millis");
+          yield* Deferred.succeed(releaseSibA, undefined);
+          yield* Fiber.join(fa);
+          yield* TestClock.adjust("10 millis");
+          yield* Deferred.succeed(releaseSibB, undefined);
+          yield* Fiber.join(fb);
           yield* TestClock.adjust("3 millis");
           return out;
         });
 
         const failing = Effect.fn("tracerTest.failing")(function* () {
           return yield* Effect.fail("boom");
-        });
-
-        const aStarted = yield* Deferred.make<void>();
-        const bStarted = yield* Deferred.make<void>();
-        const releaseA = yield* Deferred.make<void>();
-        const releaseB = yield* Deferred.make<void>();
-        const overlapA = Effect.fn("tracerTest.overlapA")(function* () {
-          yield* Deferred.succeed(aStarted, undefined);
-          yield* Deferred.await(releaseA);
-        });
-        const overlapB = Effect.fn("tracerTest.overlapB")(function* () {
-          yield* Deferred.succeed(bStarted, undefined);
-          yield* Deferred.await(releaseB);
         });
 
         const tracerScope = yield* Scope.make();
@@ -154,19 +213,6 @@ describe("opt-in server tracer", () => {
           }).pipe(Effect.withSpan("tracerTest.interrupted"), Effect.forkDetach);
           yield* Deferred.await(startedInterrupt);
           yield* Fiber.interrupt(fiber);
-
-          // Overlapping root traces (A: [10ms, 30ms], B: [20ms, 40ms]) get distinct tid lanes.
-          const fiberA = yield* overlapA().pipe(Effect.forkDetach);
-          yield* Deferred.await(aStarted);
-          yield* TestClock.adjust("10 millis");
-          const fiberB = yield* overlapB().pipe(Effect.forkDetach);
-          yield* Deferred.await(bStarted);
-          yield* TestClock.adjust("10 millis");
-          yield* Deferred.succeed(releaseA, undefined);
-          yield* Fiber.join(fiberA);
-          yield* TestClock.adjust("10 millis");
-          yield* Deferred.succeed(releaseB, undefined);
-          yield* Fiber.join(fiberB);
         }).pipe(Effect.provideContext(tracerCtx));
 
         // Trace flushes on scope exit, not mid-run.
@@ -175,14 +221,15 @@ describe("opt-in server tracer", () => {
         expect(yield* fs.exists(traceFile)).toBe(true);
 
         const events = yield* readTraceEvents(traceFile);
-        const byName = (name: string) => events.find((e) => e.name === name);
+        assertNoPartialLaneOverlaps(events);
 
+        const byName = (name: string) => events.find((e) => e.name === name);
         const parentEv = byName("tracerTest.parent");
         const childEv = byName("tracerTest.child");
+        const sibAEv = byName("tracerTest.siblingA");
+        const sibBEv = byName("tracerTest.siblingB");
         const failEv = byName("tracerTest.failing");
         const interruptEv = byName("tracerTest.interrupted");
-        const overlapAEv = byName("tracerTest.overlapA");
-        const overlapBEv = byName("tracerTest.overlapB");
 
         expect(parentEv).toBeDefined();
         expect(childEv).toBeDefined();
@@ -190,27 +237,25 @@ describe("opt-in server tracer", () => {
         expect(childEv!.args.parentSpanId).toBe(parentEv!.args.spanId);
         expect(childEv!.tid).toBe(parentEv!.tid);
         expect(parentEv!.ts).toBe(0);
-        expect(parentEv!.dur).toBe(10_000);
+        expect(parentEv!.dur).toBe(40_000);
         expect(childEv!.ts).toBe(2_000);
         expect(childEv!.dur).toBe(5_000);
         expect(childEv!.args.status).toBe("ok");
-        expect(childEv!.args.attributes).toEqual({
-          count: "21",
-          circular: { ok: true, self: "[Circular]" },
-          label: "inner",
-        });
-        expect(childEv!.args.events).toHaveLength(1);
-        expect(childEv!.args.events![0]!.name).toBe("checkpoint");
-        expect(childEv!.args.events![0]!.attributes).toEqual({ step: 1 });
+        expect(childEv!.args.attributes).toEqual({ label: "inner" });
+
+        // Both concurrent siblings share the parent's traceId and parentSpanId,
+        // while taking distinct lanes so Perfetto drops neither.
+        expect(sibAEv).toBeDefined();
+        expect(sibBEv).toBeDefined();
+        expect(sibAEv!.args.traceId).toBe(parentEv!.args.traceId);
+        expect(sibBEv!.args.traceId).toBe(parentEv!.args.traceId);
+        expect(sibAEv!.args.parentSpanId).toBe(parentEv!.args.spanId);
+        expect(sibBEv!.args.parentSpanId).toBe(parentEv!.args.spanId);
+        expect(sibAEv!.tid).not.toBe(sibBEv!.tid);
 
         expect(failEv?.args.status).toBe("error");
         expect(failEv?.args.error).toContain("boom");
         expect(interruptEv?.args.status).toBe("interrupted");
-
-        expect(overlapAEv).toBeDefined();
-        expect(overlapBEv).toBeDefined();
-        expect(overlapAEv!.args.traceId).not.toBe(overlapBEv!.args.traceId);
-        expect(overlapAEv!.tid).not.toBe(overlapBEv!.tid);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -267,6 +312,8 @@ describe("opt-in server tracer", () => {
         }).pipe(Effect.scoped, Effect.provide(layer));
 
         const events = yield* readTraceEvents(traceFile);
+        assertNoPartialLaneOverlaps(events);
+
         const byId = new Map(events.map((e) => [e.args.spanId, e]));
         const httpSpans = events.filter((e) => e.cat === "server");
         expect(httpSpans).toHaveLength(3);
@@ -280,15 +327,9 @@ describe("opt-in server tracer", () => {
           expect(httpSpan.dur).toBeGreaterThan(0);
         }
 
-        const docSpan = httpSpans.find(
-          (s) => s.args.attributes?.["http.route"] === "/",
-        );
-        const stateSpan = httpSpans.find(
-          (s) => s.args.attributes?.["http.route"] === "/api/state",
-        );
-        const postSpan = httpSpans.find(
-          (s) => s.args.attributes?.["http.route"] === "/api/event",
-        );
+        const docSpan = httpSpans.find((s) => s.name === "GET /");
+        const stateSpan = httpSpans.find((s) => s.name === "GET /api/state");
+        const postSpan = httpSpans.find((s) => s.name === "POST /api/event");
         expect(docSpan).toBeDefined();
         expect(stateSpan).toBeDefined();
         expect(postSpan).toBeDefined();

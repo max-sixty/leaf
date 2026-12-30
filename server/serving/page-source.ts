@@ -306,10 +306,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const revisionCache = yield* RevisionCache;
   const presence = yield* Presence;
   const provideAll = Effect.provideContext(
-    Context.omit(
-      Tracer.ParentSpan,
-      Tracer.Tracer,
-    )(yield* Effect.context<LivePageSourceDeps>()),
+    Context.omit(Tracer.ParentSpan)(yield* Effect.context<LivePageSourceDeps>()),
   );
 
   const canonicalDir = yield* canonicalPath(pageDir);

@@ -10,6 +10,8 @@ import { pathToFileURL } from "node:url";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Exit } from "effect";
 import { describe, expect, it } from "vitest";
+import { TRACE_FILE_ENV } from "../../../server/serving/tracer.ts";
+import { armEnvironment } from "../lib/arms.ts";
 import { makeNameResolver } from "../lib/bench-server.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { useTempDirs } from "../test-helpers.ts";
@@ -815,10 +817,9 @@ describe("bench server formatting & CLI resolution", () => {
     expect(countsByLabel.get("makeDefault sample.ts:3")).toBe(19);
   });
 
-  it("writes server Effect spans only when benchServer receives a traceDir", async () => {
+  it("writes server Effect spans when benchServer receives a traceDir and scrubs ambient LEAF_TRACE_FILE otherwise", async () => {
     const dir = makeTemp();
     const tracedDir = path.join(dir, "traced");
-    const untracedDir = path.join(dir, "untraced");
 
     await Effect.runPromise(
       benchServer(["widgets"], [8], 1, tracedDir).pipe(
@@ -837,10 +838,11 @@ describe("bench server formatting & CLI resolution", () => {
     expect(trace.traceEvents.some((e) => e.name === "Presence.presence")).toBe(true);
     expect(trace.traceEvents.some((e) => e.args.parentSpanId !== undefined)).toBe(true);
 
-    // Without traceDir, benchServer stays untraced and creates no trace directory/file.
-    await Effect.runPromise(
-      benchServer(["widgets"], [8], 1).pipe(Effect.provide(BunServices.layer)),
+    // Passing `undefined` to `armEnvironment` clears any ambient `LEAF_TRACE_FILE`.
+    const scrubbed = armEnvironment(
+      { [TRACE_FILE_ENV]: undefined },
+      { base: { PATH: "/usr/bin", [TRACE_FILE_ENV]: "/tmp/ambient-trace.json" } },
     );
-    expect(existsSync(untracedDir)).toBe(false);
+    expect(scrubbed[TRACE_FILE_ENV]).toBeUndefined();
   });
 });

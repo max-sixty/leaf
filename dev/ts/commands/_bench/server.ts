@@ -81,7 +81,7 @@ const runTsMode = <T>(
       env: armEnvironment({
         XDG_STATE_HOME: path.join(plan.directory, "state"),
         XDG_CONFIG_HOME: path.join(plan.directory, "config"),
-        ...(traceFile !== undefined ? { [TRACE_FILE_ENV]: traceFile } : {}),
+        [TRACE_FILE_ENV]: traceFile,
       }),
       extendEnv: false,
       stdin: JSON.stringify(plan),

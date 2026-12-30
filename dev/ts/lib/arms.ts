@@ -173,9 +173,7 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
           cwd: REPO_ROOT,
           env: armEnvironment({
             XDG_STATE_HOME: stateDir,
-            ...(options?.traceFile !== undefined
-              ? { [TRACE_FILE_ENV]: options.traceFile }
-              : {}),
+            [TRACE_FILE_ENV]: options?.traceFile,
           }),
           extendEnv: false,
           stdin: "ignore",

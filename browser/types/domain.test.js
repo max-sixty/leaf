@@ -218,10 +218,9 @@ function widgetContractBoundary(Schema, props, StateRef) {
 }
 void widgetContractBoundary;
 
-/** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
+/** @param {typeof import("/vendor/effect-ui.js").Command} Command
+ * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("/vendor/effect-ui.js").Html} Html
- * @param {typeof import("/vendor/effect-ui.js").Command} UiCommand
- * @param {typeof import("/vendor/effect-ui.js").Component} Component
  * @param {typeof import("/vendor/effect-ui.js").UiSchema} UiSchema
  * @param {typeof import("../runtime/effect-widget.js").defineWidget} defineWidget
  * @param {typeof import("../runtime/effect-widget.js").RecordAction} RecordAction
@@ -236,16 +235,15 @@ void widgetContractBoundary;
  *   unknown
  * >} usesUnknown */
 function widgetRequirementsBoundary(
+  Command,
   Schema,
   Html,
-  UiCommand,
-  Component,
   UiSchema,
   defineWidget,
   RecordAction,
   usesUnknown,
 ) {
-  const Msg = UiSchema.TaggedEnum({ Go: {} });
+  const Msg = UiSchema.TaggedEnum({ Go: {}, Settled: { ok: Schema.Boolean } });
   const UsesLeaf = Html.component({
     name: "UsesLeaf",
     model: Schema.Null,
@@ -255,14 +253,24 @@ function widgetRequirementsBoundary(
     update: {
       Go: ($) =>
         $.run(
-          RecordAction.make({ verb: "decide", detail: {} }).pipe(
-            UiCommand.map(() => Component.noop),
+          RecordAction.make({ verb: "decide", detail: {} }),
+          RecordAction.withAdmission({ verb: "decide", detail: {} }).pipe(
+            Command.map((outcome) => {
+              // @ts-expect-error withAdmission yields Delivery, not an arbitrary string.
+              const bad = outcome === "refuzed";
+              return Msg.Settled({
+                ok: outcome === "admitted" && !bad,
+              });
+            }),
           ),
         ),
+      Settled: ($) => $,
     },
     view: (h) => h.span,
   });
   defineWidget("lf-ok", UsesLeaf);
+  // @ts-expect-error withAdmission preserves the exact argument schema.
+  RecordAction.withAdmission({ vreb: "decide", detail: {} });
   // @ts-expect-error defineWidget rejects components requiring unprovided services.
   defineWidget("lf-missing", usesUnknown);
 }

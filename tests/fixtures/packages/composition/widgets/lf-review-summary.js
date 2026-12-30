@@ -1,4 +1,4 @@
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   renderHost,
@@ -31,7 +31,7 @@ const ReviewSummary = Html.component({
               verb: "review",
               detail: { outcome },
               summary: outcome === "pass" ? "Passed review" : "Failed review",
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.model,
   },

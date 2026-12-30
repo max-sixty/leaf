@@ -494,7 +494,7 @@ const OpenItems = Html.component({
             verb,
             detail: verb === "dismiss" ? { value: next } : { finished: next },
             summary: setSummary(dismissed, of),
-          }).pipe(Command.asNoop),
+          }),
         ];
       };
       return $.run(
@@ -516,14 +516,14 @@ const OpenItems = Html.component({
           verb: "act",
           detail: { item, action },
           summary: actSays(action, label),
-        }).pipe(Command.asNoop),
+        }),
         FocusAfter.make({ target: focusNext }).pipe(Command.asNoop),
       );
     },
     UndoAct: ($, { item, focusNext }) => {
       if ($.props.readonly || !$.props.state?.act?.available) return $.model;
       return $.run(
-        UndoAction.make({ verb: "act", unit: item }).pipe(Command.asNoop),
+        UndoAction.make({ verb: "act", unit: item }),
         FocusAfter.make({ target: focusNext }).pipe(Command.asNoop),
       );
     },

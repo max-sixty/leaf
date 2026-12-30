@@ -5,7 +5,6 @@
  * how many readings it has drawn. */
 import {
   Atom,
-  Command,
   Component,
   Effect,
   Html,
@@ -70,12 +69,7 @@ const ThreadFilter = Html.component({
   init: ($) => ({ query: $.props.attrs?.filter ?? "" }),
   update: {
     Filtered: ($, { query }) => $.evolve({ query }),
-    Opened: ($, { thread }) =>
-      $.run(
-        OpenThread.make({ thread, part: "thread" }).pipe(
-          Command.map(() => Component.noop),
-        ),
-      ),
+    Opened: ($, { thread }) => $.run(OpenThread.make({ thread, part: "thread" })),
   },
   view: (h, model) => {
     const shown = h.reads.reading.threads.filter((thread) =>

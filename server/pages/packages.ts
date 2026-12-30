@@ -251,7 +251,7 @@ export const starterElementDeclaration = (tag: string): RegistryObject => {
 
 /** Starter Effect UI widget module written by `package init --widget`. */
 export const starterWidgetModule = (tag: string): string =>
-  `import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+  `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   renderHost,
@@ -275,11 +275,7 @@ const Choice = Html.component({
   init: () => ({}),
   update: {
     Pressed: ($, { value, summary }) =>
-      $.run(
-        RecordAction.make({ verb: "choose", detail: { value }, summary }).pipe(
-          Command.asNoop,
-        ),
-      ),
+      $.run(RecordAction.make({ verb: "choose", detail: { value }, summary })),
   },
   view: (h) => {
     const choose = h.props.state?.choose;

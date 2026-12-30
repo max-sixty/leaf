@@ -13,7 +13,6 @@
  * thread opens it (`Leaf`). */
 import {
   Atom,
-  Command,
   Html,
   HtmlCommand,
   Mount,
@@ -183,12 +182,10 @@ const recordSet = (settings, change = {}) => {
         ]),
       ),
     },
-  }).pipe(Command.asNoop);
+  });
 };
 const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, summary: detail.says.split(/[.:] /)[0] }).pipe(
-    Command.asNoop,
-  );
+  RecordAction.make({ verb, detail, summary: detail.says.split(/[.:] /)[0] });
 const nameOf = ({ street, hood }) => `${street}, ${hood}`;
 
 const chosen = (reading, what) =>
@@ -799,9 +796,9 @@ const Hunt = Html.component({
         HtmlCommand.focus(Head.at("head"), noop),
       ),
     // What was handed over before this still stands.
-    Unsent: ($) => $.run(UndoAction.make({ verb: "handover" }).pipe(Command.asNoop)),
+    Unsent: ($) => $.run(UndoAction.make({ verb: "handover" })),
     Asked: ($, { id }) => $.run(ComposeThread.make({ item: id })),
-    Thread: ($, { id }) => $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
+    Thread: ($, { id }) => $.run(OpenThread.make({ thread: id })),
     Travelled: ($, { id, key }) => {
       if (key === "saturday")
         return goTo($, "saturday", null, { shown: () => ({ id, at: key }) });

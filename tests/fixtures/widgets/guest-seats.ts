@@ -1,6 +1,6 @@
 /* A seating plan with one state for the whole widget: each press moves a guest to the far
  * table, beside those the widget shows there already. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   renderHost,
@@ -31,7 +31,7 @@ const Seats = Html.component({
           verb: "seat",
           detail: { far: [...farGuests($.props.state), guest].sort() },
           summary: `Moved ${guest}`,
-        }).pipe(Command.asNoop),
+        }),
       ),
   },
   view: (h) =>

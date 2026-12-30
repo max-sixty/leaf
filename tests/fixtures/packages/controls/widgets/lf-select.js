@@ -2,7 +2,6 @@
 // `<demo-option>` children, recording `choose` via `RecordAction` and publishing its
 // selected value as its `value` output through `Leaf`.
 import {
-  Command,
   Effect,
   Html,
   Mount,
@@ -166,9 +165,7 @@ const Select = Html.component({
       if ($.props.readonly) return closed;
       if ($.props.state) {
         if (!$.props.state.choose?.available) return closed;
-        return closed.run(
-          RecordAction.make({ verb: "choose", detail: { value } }).pipe(Command.asNoop),
-        );
+        return closed.run(RecordAction.make({ verb: "choose", detail: { value } }));
       }
       return closed.evolve({ localValue: value });
     },

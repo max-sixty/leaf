@@ -851,7 +851,7 @@ const LeaveEditor = Command.make("LeaveDraftEditor", {}, () =>
 const sayWaitForSave = Announce.make({
   words: "Wait for the current edit to finish saving",
   shown: true,
-}).pipe(Command.asNoop);
+});
 
 // Whether a key event's modifiers are the ones that edit a draft at a press.
 const editModifierHeld = (key: Html.KeyPayload) =>
@@ -1188,7 +1188,7 @@ export const Draft = Html.component({
         stood,
       ).run(
         ClearSaved.make(),
-        RecordAction.make({
+        RecordAction.withAdmission({
           verb: "edit",
           detail: { value: text, ...(unmerged.length && { unmerged }) },
           summary: `Edited ${$.reads.name}`,

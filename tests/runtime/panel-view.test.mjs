@@ -7,14 +7,26 @@ import assert from "node:assert/strict";
 import test from "node:test";
 // The services the field's box reads (records/comment-field.js).
 import "./boot.mjs";
-import { Locator, Story } from "effect/ui/testing";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Atom, UiAtom, Component, Effect, Layer } from "/vendor/effect-ui.js";
+import { Locator, Story, TestHost } from "effect/ui/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import {
+  Atom,
+  AtomRegistry,
+  UiAtom,
+  Component,
+  Effect,
+  Exit,
+  Layer,
+  Scope,
+} from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
+import { Notifications } from "/runtime/transport/notifications.js";
+import { EditorSessions } from "/runtime/records/editor-sessions.js";
 import { mountChrome } from "./chrome-root.mjs";
+import { effectTest, playTest } from "./effect-test.mjs";
 import { activeView } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveIcon,
@@ -76,6 +88,33 @@ const PanelViewHere = (atom) =>
     FloatingPanelView(share(atom), shownAnew(atom)),
     Layer.merge(channels, pressesOn(noParts)),
   );
+
+// Services `CommentField` reads when mounted inside `FloatingPanelView`.
+const fieldServices = () =>
+  Layer.mergeAll(
+    Layer.succeed(Errors, getService(Errors)),
+    Layer.succeed(Notifications, getService(Notifications)),
+    Layer.succeed(EditorSessions, getService(EditorSessions)),
+  );
+
+/** Run an `HtmlPlay` over `FloatingPanelView` with reactive `setProps` updates. */
+const playPanel = (initial, body, { presses = pressesOn(noParts) } = {}) => {
+  const propsAtom = Atom.make(initial);
+  const view = Component.provide(
+    FloatingPanelView(share(propsAtom), shownAnew(propsAtom)),
+    Layer.mergeAll(channels, presses, fieldServices()),
+  );
+  return playTest(view, {}, (play) =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const setProps = (next) =>
+        Effect.sync(() => registry.set(propsAtom, next)).pipe(
+          Effect.andThen(TestHost.settle),
+        );
+      yield* body(play, setProps);
+    }),
+  );
+};
 
 /** @param {Partial<import("/runtime/panel/panel-view.js").FloatingPanelProps>} [overrides] */
 const baseProps = ({ stage = null, ...overrides } = {}) => ({
@@ -429,9 +468,8 @@ test("emits dock, tab, search, work list, and thread head events", () => {
   );
 });
 
-test("expanded thread head and row expand controls both use the collapse icon", async () => {
-  const host = document.createElement("div");
-  const initial = Atom.make(
+test("expanded thread head and row expand controls both use the collapse icon", () =>
+  scene(
     baseProps({
       expanded: true,
       head: { backLabel: "Back to Threads", title: "Discussion", quiet: false },
@@ -440,34 +478,27 @@ test("expanded thread head and row expand controls both use the collapse icon", 
         onPage: null,
       }),
     }),
-  );
-  const root = mountChrome(PanelViewHere(initial), host, Atom.make({}), {
-    onEmit: () => {},
-  });
-  try {
-    const headBtn = host.querySelector(".lf-fp-head-expand");
-    const rowBtn = host.querySelector(".lf-fp-expand");
-    assert.equal(headBtn?.getAttribute("aria-label"), "Collapse");
-    assert.equal(
-      headBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
-      "collapse",
-    );
-    assert.equal(rowBtn?.getAttribute("aria-label"), "Less room to write");
-    assert.equal(
-      rowBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
-      "collapse",
-    );
-  } finally {
-    root.close();
-  }
-});
+    (s) => {
+      const headBtn = s.get(Locator.className("lf-fp-head-expand"));
+      const rowBtn = s.get(Locator.className("lf-fp-expand"));
+      assert.equal(headBtn.attrs["aria-label"], "Collapse");
+      assert.equal(
+        Locator.get(headBtn, Locator.tag("svg")).attrs["data-lf-symbol"],
+        "collapse",
+      );
+      assert.equal(rowBtn.attrs["aria-label"], "Less room to write");
+      assert.equal(
+        Locator.get(rowBtn, Locator.tag("svg")).attrs["data-lf-symbol"],
+        "collapse",
+      );
+    },
+  ));
 
-test("mounted single root renders ErrorsList and VersionsList inline and keeps the field's editor", async () => {
-  const host = document.createElement("div");
+test("mounted single root renders ErrorsList and VersionsList inline and keeps the field's editor", () => {
   const errors = getService(Errors);
   errors.raiseError("Network lost");
   const raised = readAtom(errorsAtom).at(-1);
-  const props = createStateAtom(
+  return playPanel(
     baseProps({
       field: pageField,
       stage: {
@@ -495,40 +526,37 @@ test("mounted single root renders ErrorsList and VersionsList inline and keeps t
         },
       },
     }),
-  );
-  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
-  try {
-    const editor = host.querySelector(".lf-fp-editors .lf-fp-box leaf-text");
-    assert.ok(editor);
-    const dismiss = /** @type {HTMLButtonElement | null} */ (
-      host.querySelector(".lf-fp-dismiss")
-    );
-    assert.ok(dismiss);
-    dismiss.click();
-    assert.ok(!readAtom(errorsAtom).some(({ id }) => id === raised.id));
+    (play, setProps) =>
+      Effect.gen(function* () {
+        const editorLocator = Locator.inside(
+          Locator.className("lf-fp-editors"),
+          Locator.inside(Locator.className("lf-fp-box"), Locator.tag("leaf-text")),
+        );
+        const editor = play.root.get(editorLocator);
+        yield* play.click(Locator.className("lf-fp-dismiss"));
+        assert.ok(!readAtom(errorsAtom).some(({ id }) => id === raised.id));
 
-    props.set(
-      baseProps({
-        field: pageField,
-        stage: {
-          openingKey: "2",
-          route: "versions",
-          body: {
-            kind: "versions",
-            props: versionsReading([{ version: 1, comparable: true }], { offered: 1 }),
-          },
-        },
+        yield* setProps(
+          baseProps({
+            field: pageField,
+            stage: {
+              openingKey: "2",
+              route: "versions",
+              body: {
+                kind: "versions",
+                props: versionsReading([{ version: 1, comparable: true }], {
+                  offered: 1,
+                }),
+              },
+            },
+          }),
+        );
+        // The field's editor, with the caret and history it holds, survives the stage's
+        // change intact.
+        assert.equal(play.root.get(editorLocator), editor);
+        yield* play.expect(Locator.className("lf-fp-compare")).toExist();
       }),
-    );
-    await root.committed();
-    // The field's editor, with the caret and history it holds, survives the stage's
-    // change intact.
-    assert.equal(host.querySelector(".lf-fp-editors .lf-fp-box leaf-text"), editor);
-    assert.ok(host.querySelector(".lf-fp-compare"));
-  } finally {
-    root.close();
-    props.dispose();
-  }
+  );
 });
 
 test("renders Menu and Threads views inline and emits their events directly", async () => {
@@ -1221,45 +1249,38 @@ test("mountChrome wires combobox aria-selected, ariaControlsElements and ariaAct
   }
 });
 
-test("mountChrome preserves .lf-fp-editors and the field's editor across stage open and close", async () => {
-  const host = document.createElement("div");
-  const props = createStateAtom(baseProps({ field: pageField, stage: null }));
-  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
-  const editorIn = (seat) => seat?.querySelector(":scope > .lf-fp-box leaf-text");
-  try {
-    const seatBefore = host.querySelector(".lf-fp-editors");
-    assert.ok(seatBefore);
-    const editor = editorIn(seatBefore);
-    assert.ok(editor);
+test("FloatingPanelView preserves .lf-fp-editors and the field's editor across stage open and close", () =>
+  playPanel(baseProps({ field: pageField, stage: null }), (play, setProps) =>
+    Effect.gen(function* () {
+      const seatLocator = Locator.className("lf-fp-editors");
+      const editorIn = (seat) =>
+        Locator.get(
+          seat,
+          Locator.inside(Locator.className("lf-fp-box"), Locator.tag("leaf-text")),
+        );
+      const seatBefore = play.root.get(seatLocator);
+      const editor = editorIn(seatBefore);
 
-    props.set(
-      baseProps({
-        field: pageField,
-        stage: {
-          openingKey: "e-toggle",
-          route: "errors",
-          body: { kind: "errors", props: { rows: [], details: null } },
-        },
-      }),
-    );
-    await root.committed();
-    assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
-    assert.equal(editorIn(seatBefore), editor);
+      yield* setProps(
+        baseProps({
+          field: pageField,
+          stage: {
+            openingKey: "e-toggle",
+            route: "errors",
+            body: { kind: "errors", props: { rows: [], details: null } },
+          },
+        }),
+      );
+      assert.equal(play.root.get(seatLocator), seatBefore);
+      assert.equal(editorIn(seatBefore), editor);
 
-    props.set(baseProps({ field: pageField, stage: null }));
-    await root.committed();
-    assert.equal(host.querySelector(".lf-fp-editors"), seatBefore);
-    assert.equal(editorIn(seatBefore), editor);
-  } finally {
-    root.close();
-    props.dispose();
-  }
-});
+      yield* setProps(baseProps({ field: pageField, stage: null }));
+      assert.equal(play.root.get(seatLocator), seatBefore);
+      assert.equal(editorIn(seatBefore), editor);
+    }),
+  ));
 
-test("drawn data-lf-walk-key markers match panelWalkModel across every view kind, and Tab reaches one of them", async () => {
-  const host = document.createElement("div");
-  const props = createStateAtom(baseProps());
-  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
+test("drawn data-lf-walk-key markers match panelWalkModel across every view kind, and Tab reaches one of them", () => {
   const stages = [
     {
       openingKey: "c-menu",
@@ -1349,39 +1370,41 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
       body: { kind: "errors", props: { rows: [], details: null } },
     },
   ];
-  try {
-    for (const stage of stages) {
-      props.set(baseProps({ stage }));
-      await root.committed();
-      const model = panelWalkModel(stage);
-      const drawnRoving = [...host.querySelectorAll("[data-lf-walk-key]")].map((el) =>
-        el.getAttribute("data-lf-walk-key"),
-      );
-      const drawnStops = [
-        ...host.querySelectorAll("[data-lf-walk-key]:not([data-lf-walk-column])"),
-      ].map((el) => el.getAttribute("data-lf-walk-key"));
-      assert.deepEqual(
-        drawnRoving,
-        model.rovingKeys,
-        `roving mismatch on ${stage.route}`,
-      );
-      assert.deepEqual(drawnStops, model.stops, `stops mismatch on ${stage.route}`);
-      if (model.rovingKeys.length > 0) {
-        const expectedZero = model.defaultAtKey ?? model.rovingKeys[0];
-        const zeroes = [
-          ...host.querySelectorAll('[data-lf-walk-key][tabindex="0"]'),
-        ].map((el) => el.getAttribute("data-lf-walk-key"));
-        assert.deepEqual(zeroes, [expectedZero], `default rove stop on ${stage.route}`);
+  return playPanel(baseProps(), (play, setProps) =>
+    Effect.gen(function* () {
+      for (const stage of stages) {
+        yield* setProps(baseProps({ stage }));
+        const model = panelWalkModel(stage);
+        const keyed = play.root.all(Locator.attr("data-lf-walk-key"));
+        const drawnRoving = keyed.map((el) => el.attrs["data-lf-walk-key"]);
+        const drawnStops = keyed
+          .filter((el) => !("data-lf-walk-column" in el.attrs))
+          .map((el) => el.attrs["data-lf-walk-key"]);
+        assert.deepEqual(
+          drawnRoving,
+          model.rovingKeys,
+          `roving mismatch on ${stage.route}`,
+        );
+        assert.deepEqual(drawnStops, model.stops, `stops mismatch on ${stage.route}`);
+        if (model.rovingKeys.length > 0) {
+          const expectedZero = model.defaultAtKey ?? model.rovingKeys[0];
+          const zeroes = keyed
+            .filter((el) => el.attrs.tabindex === "0")
+            .map((el) => el.attrs["data-lf-walk-key"]);
+          assert.deepEqual(
+            zeroes,
+            [expectedZero],
+            `default rove stop on ${stage.route}`,
+          );
+        }
       }
-    }
-  } finally {
-    root.close();
-    props.dispose();
-  }
+    }),
+  );
 });
 
 // The box measures its view and holds the height it stood at (box-motion.js, `heldHeight`),
-// which is state the view draws: nothing else writes it on the node.
+// which is state the view draws: nothing else writes it on the node. Runs on `mountChrome`
+// so `PresentView`'s Mount also executes and would be caught if it touched `style.height`.
 test("the open view stands at the height the box holds, and at what it fits once let go", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -1408,34 +1431,34 @@ test("the open view stands at the height the box holds, and at what it fits once
   }
 });
 
-test("the page's search takes the field afresh and lands once, and a view drawn again lands no one", async () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const searching = (/** @type {"menu" | "page"} */ scope, query = "") =>
-    baseProps({ searchMode: scope, query, mode: { kind: "search", scope } });
-  const props = createStateAtom(searching("menu", "alpha"));
-  const view = PanelViewHere(props.atom);
-  let root = mountChrome(view, host, Atom.make({}));
-  try {
-    await settled();
-    const search = () =>
-      /** @type {HTMLInputElement | null} */ (host.querySelector("input.lf-fp-search"));
-    assert.equal(search()?.value, "alpha");
-    assert.notEqual(document.activeElement, search());
-    props.set(searching("page"));
-    await settled();
-    assert.equal(document.activeElement, search());
-    assert.equal(search()?.value, "");
-    search()?.blur();
-    root.close();
-    root = mountChrome(view, host, Atom.make({}));
-    await settled();
-    assert.notEqual(document.activeElement, search());
-  } finally {
-    root.close();
-    host.remove();
-  }
-});
+effectTest(
+  "the page's search takes the field afresh and lands once, and a view drawn again lands no one",
+  () => {
+    const searching = (/** @type {"menu" | "page"} */ scope, query = "") =>
+      baseProps({ searchMode: scope, query, mode: { kind: "search", scope } });
+    const propsAtom = Atom.make(searching("menu", "alpha"));
+    const view = PanelViewHere(propsAtom);
+    const search = Locator.className("lf-fp-search");
+    return Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const firstScope = yield* Scope.make();
+      const first = yield* HtmlPlay.make(view, {}).pipe(Scope.provide(firstScope));
+      yield* first.expect(search).toHaveValue("alpha");
+      yield* first.expect(search).toBeFocused(false);
+      registry.set(propsAtom, searching("page"));
+      yield* TestHost.settle;
+      yield* first.expect(search).toBeFocused();
+      // `ClearSearch` clears the DOM input's `.value` property on `SearchRef`.
+      assert.equal(first.root.get(search).value, "");
+      yield* first.blur(search);
+      yield* Scope.close(firstScope, Exit.void);
+
+      const second = yield* HtmlPlay.make(view, {});
+      yield* second.expect(search).toBeFocused(false);
+    });
+  },
+  { layer: AtomRegistry.layer.pipe(Layer.provideMerge(TestHost.layer())) },
+);
 
 // A press of Threads' notice settles the list through the view's `SettleThreads`
 // alone (panel.js), and the view lands on the first row the notice named once the draw
@@ -1501,63 +1524,56 @@ test("each press of Threads' notice settles the list through the panel's host an
   }
 });
 
-test("peek renders waiting revisions and staying errors with clickable presses", async () => {
-  const host = document.createElement("div");
-  document.body.append(host);
+test("peek renders waiting revisions and staying errors with clickable presses", () => {
   const pressed = [];
-  const props = createStateAtom(
+  const peek = Locator.className("lf-fp-peek");
+  const pressButton = Locator.inside(
+    peek,
+    Locator.and(Locator.tag("button"), Locator.className("lf-compose-press")),
+  );
+  const words = Locator.inside(peek, Locator.attr("data-lf-voice"));
+  return playPanel(
     baseProps({
       field: pageField,
       peek: { kind: "ready", words: "A newer page is ready" },
     }),
-  );
-  const view = Component.provide(
-    FloatingPanelView(share(props.atom), shownAnew(props.atom)),
-    Layer.merge(
-      channels,
-      DoPress.toLayer(
+    (play, setProps) =>
+      Effect.gen(function* () {
+        yield* play.expect(peek).toHaveAttributes({
+          "data-lf-shown": "",
+          "data-lf-kind": "ready",
+        });
+        yield* play.expect(peek).toHaveText(/A newer page is ready/);
+        yield* play.click(pressButton);
+        yield* play.click(words);
+        assert.deepEqual(pressed, ["PressedReady", "PressedReady"]);
+
+        yield* setProps(
+          baseProps({
+            field: pageField,
+            peek: {
+              kind: "error",
+              id: 7,
+              words: "Not sent: Chose “North”",
+              action: "show",
+            },
+          }),
+        );
+        yield* play.expect(peek).toHaveAttribute("data-lf-kind", "error");
+        yield* play.expect(peek).toHaveText(/Not sent: Chose “North”/);
+        yield* play.click(pressButton);
+        yield* play.click(words);
+        assert.deepEqual(pressed, [
+          "PressedReady",
+          "PressedReady",
+          "PressedError",
+          "PressedError",
+        ]);
+      }),
+    {
+      presses: DoPress.toLayer(
         Effect.succeed(({ press }) => Effect.sync(() => pressed.push(press._tag))),
       ),
-    ),
+    },
   );
-  const root = mountChrome(view, host, Atom.make({}));
-  try {
-    await settled();
-    const peek = host.querySelector(".lf-fp-peek");
-    assert.equal(peek?.hasAttribute("data-lf-shown"), true);
-    assert.equal(peek?.getAttribute("data-lf-kind"), "ready");
-    assert.match(peek?.textContent ?? "", /A newer page is ready/);
-    peek?.querySelector("button.lf-compose-press")?.click();
-    peek?.querySelector("[data-lf-voice]")?.click();
-    await settled();
-    assert.deepEqual(pressed, ["PressedReady", "PressedReady"]);
-
-    props.set(
-      baseProps({
-        field: pageField,
-        peek: {
-          kind: "error",
-          id: 7,
-          words: "Not sent: Chose “North”",
-          action: "show",
-        },
-      }),
-    );
-    await settled();
-    assert.equal(peek?.getAttribute("data-lf-kind"), "error");
-    assert.match(peek?.textContent ?? "", /Not sent: Chose “North”/);
-    peek?.querySelector("button.lf-compose-press")?.click();
-    peek?.querySelector("[data-lf-voice]")?.click();
-    await settled();
-    assert.deepEqual(pressed, [
-      "PressedReady",
-      "PressedReady",
-      "PressedError",
-      "PressedError",
-    ]);
-  } finally {
-    root.close();
-    props.dispose();
-    host.remove();
-  }
 });

@@ -1000,6 +1000,75 @@ test("blank lines stand outside a list", async () => {
   }
 });
 
+test("a list's inset shows only with its bullet or number", async () => {
+  // Each line's own marker, `|` where it starts and ends.
+  for (const marked of [
+    "|- |milk\n|  - |oat\n|    1. |one\n  more\n|- |eggs",
+    "|1. |nine\n   more\n|2. |ten",
+    "> |- |milk\n> |  - |oat",
+  ]) {
+    const source = marked.replaceAll("|", "");
+    const field = await draftField(source, 0, true);
+    const { doc } = field.view.state;
+    const markers = marked.split("\n").map((text, n) => {
+      const [before, own] = text.split("|");
+      const from = doc.line(n + 1).from + (before ?? "").length;
+      return own === undefined ? null : { from, to: from + own.length };
+    });
+    for (let head = 0; head <= doc.length; head++) {
+      field.view.dispatch({ selection: { anchor: head } });
+      const { boxes, ranges } = previewInfo(field.view.state);
+      markers.forEach((marker, n) => {
+        const { from, to } = doc.line(n + 1);
+        const at = `caret ${head}, line ${n + 1} of ${JSON.stringify(source)}`;
+        const typed = marker !== null && marker.from <= head && head < marker.to;
+        assert.equal(
+          boxes.some(
+            (b) => /\blf-md-item\b/.test(b.cls) && b.from <= to && from <= b.to,
+          ),
+          !typed,
+          at,
+        );
+        if (marker)
+          assert.equal(
+            ranges.find((r) => r.from === marker.from && r.to === marker.to)?.cls,
+            typed ? "lf-md-mark" : "lf-md-marker lf-md-item-marker lf-md-unseen",
+            at,
+          );
+      });
+    }
+  }
+  // Typed below an item, a nested one stands as typed until its marker's space.
+  const field = await draftField("- milk\n");
+  for (const [ch, items] of /** @type {const} */ ([
+    [" ", 0],
+    [" ", 0],
+    ["-", 0],
+    [" ", 2],
+    ["o", 2],
+  ])) {
+    const source = field.type(ch);
+    const { doc } = field.view.state;
+    const { from } = doc.line(doc.lines);
+    const { boxes } = previewInfo(field.view.state);
+    assert.equal(
+      boxes.filter(
+        (b) => /\blf-md-item\b/.test(b.cls) && b.from <= from && from <= b.to,
+      ).length,
+      items,
+      JSON.stringify(source),
+    );
+  }
+  // A blank line of an item's code stays in the code's frame.
+  const code = "- ```\n  a\n  \n  ```";
+  const fence = await draftField(code, code.indexOf("\n  ```"), true);
+  assert.equal(
+    previewInfo(fence.view.state).boxes.filter((b) => /\blf-md-item\b/.test(b.cls))
+      .length,
+    1,
+  );
+});
+
 test("a document typed from empty records as meant, and undoes key by key", async () => {
   const { isolateHistory } = await import("/vendor/codemirror.esm.js");
   const typedDocuments = [

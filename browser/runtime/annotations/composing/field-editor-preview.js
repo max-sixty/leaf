@@ -87,19 +87,17 @@ const unseen = Decoration.mark({
   class: "lf-md-unseen",
   attributes: { "aria-hidden": "true" },
 });
-// A container's marker in its source, a quote's `>` or an item's bullet or number,
-// unseen or shown, and the run of them that opens a line (`decorate`), which holds the
-// room kept at its end.
-const markerFace = (kind                  ) => ({
-  hidden: Decoration.mark({
+// A container's marker in its source, a quote's `>` or an item's bullet or number, and
+// the run of them that opens a line (`decorate`), which holds the room kept at its end.
+const unseenMarker = (kind                  ) =>
+  Decoration.mark({
     class: `lf-md-marker lf-md-${kind}-marker lf-md-unseen`,
     attributes: { "aria-hidden": "true" },
-  }),
-  shown: Decoration.mark({
-    class: `lf-md-marker lf-md-${kind}-marker lf-md-mark`,
-  }),
+  });
+const unseenMarkers = { quote: unseenMarker("quote"), item: unseenMarker("item") };
+const shownQuoteMarker = Decoration.mark({
+  class: "lf-md-marker lf-md-quote-marker lf-md-mark",
 });
-const markerFaces = { quote: markerFace("quote"), item: markerFace("item") };
 const markerRun = Decoration.mark({
   class: "lf-md-markers",
   inclusiveEnd: true,
@@ -159,12 +157,16 @@ const oneRow = line("lf-md-one-row");
 // blockquote and li are, so a nested one stands inside its container with the
 // container's rule and inset beside it, and so does a code block in either. An item
 // wears the marker a message's list draws there: the bullet the platform's style sheet
-// nests, or the item's number in its list; one whose source marker shows wears none.
+// nests, or the item's number in its list. A line stands in its items' boxes only while
+// it shows no marker as typed (`plain`), so its words move as the caret enters one. The
+// maintainer chose that over a `-` standing in the inset of the bullet it replaces.
 // A box takes the lines that start in its range, including one starting at its end,
 // so it ends on its last line's break. CodeMirror carries a box on into a later one
 // that equals it, so each names its level, and a container is ranked outside its
 // contents.
 const BULLETS = ["lf-md-disc", "lf-md-circle", "lf-md-square"];
+// A line that holds nothing yet but an indent and the start of an item's marker.
+const STARTED = /^[ \t]*(?:[-+*]|\d{1,9}[.)]?)?$/;
 const box = (
   from        ,
   to        ,
@@ -360,10 +362,26 @@ function decorate(state             , placed              ) {
 
 
 
-
       = [];
   const held                                                                        =
     [];
+  // The items' boxes, and the lines drawn as typed: one whose item marker the caret is
+  // in, and one the caret is on that so far holds only a marker's start (`STARTED`). Such
+  // a line shows its indent and markers, and stands in its innermost quote, whose level
+  // `plain` holds by the line's start, and in no item inside that.
+  const listed
+
+
+
+
+      = [];
+  const plain = new Map                ();
+  const quoteAt = (at        ) =>
+    Math.max(
+      -1,
+      ...held.filter((c) => c.kind === "quote" && c.from <= at && at < c.to).map((c) => c.level),
+    );
+  const typed = (line        , level        ) => level > (plain.get(line) ?? Infinity);
   // Where the markers end that open the line starting at `line` for the containers
   // outside `level`: a block inside them starts on that line no earlier.
   const after = (line        , level        ) =>
@@ -686,8 +704,8 @@ function decorate(state             , placed              ) {
       // (above). A nested item, read after its parent, takes its own lines.
       const head = state.doc.lineAt(from);
       const [at, end] = placement.markers[0];
-      // The marker's own indent stands in the inset with it, after the markers of the
-      // containers that open the line before it.
+      // The marker's own indent goes with it, after the markers of the containers that
+      // open the line before it.
       const start = Math.max(
         at - trailingIndentation(head.text.slice(0, at - head.from)),
         after(head.from, token.level),
@@ -698,41 +716,59 @@ function decorate(state             , placed              ) {
       );
       const kind =
         number === null ? BULLETS[Math.min(depth, BULLETS.length) - 1] : "lf-md-number";
-      const shown = reveals(state, start, end, false);
-      boxes.push(
-        box(
-          head.from,
-          stop,
-          token.level,
-          shown
-            ? { class: "lf-md-item" }
-            : {
-                class: `lf-md-item lf-md-listed ${kind}`,
-                ...(number !== null && {
-                  style: `counter-set: list-item ${number}`,
-                }),
-              },
-        ),
-      );
+      if (reveals(state, start, end, false)) plain.set(head.from, quoteAt(start));
+      listed.push({
+        from: head.from,
+        to: stop,
+        level: token.level,
+        attributes: {
+          class: `lf-md-item lf-md-listed ${kind}`,
+          ...(number !== null && { style: `counter-set: list-item ${number}` }),
+        },
+      });
       held.push({ from: head.from, to: stop, level: token.level, kind: "item" });
       opening.push({
         from: start,
         to: end,
         kind: "item",
-        shown,
         level: token.level,
         line: head.from,
       });
     }
   }
+  const drawnWhole = (line        ) => whole.some(([a, b]) => line >= a && line < b);
+  for (const { empty, head } of state.selection.ranges) {
+    const { from, to } = state.doc.lineAt(head);
+    if (!empty || drawnWhole(from)) continue;
+    const level = quoteAt(from);
+    if (STARTED.test(state.sliceDoc(after(from, level + 1), to))) plain.set(from, level);
+  }
+  // An item's box, parted round the lines in it drawn as typed.
+  const plainLines = [...plain.keys()].sort((a, b) => a - b);
+  for (const { from, to, level, attributes } of listed) {
+    let start = from;
+    const part = (end        ) => {
+      if (start < end)
+        boxes.push(
+          box(start, end, level, start === from ? attributes : { class: "lf-md-item" }),
+        );
+    };
+    for (const line of plainLines) {
+      if (line < start || line >= to || !typed(line, level)) continue;
+      part(line);
+      start = state.doc.lineAt(line).to + 1;
+    }
+    part(to);
+  }
   // The spaces that lead a line, after its containers' markers, the message drops: an
   // item's indent on its later lines, and the spaces before a heading's words, a
   // quote's marker, or a paragraph's words in either (`showsSpaces`). They stay hidden, never revealed, so the
-  // words don't jump as the caret arrives or leaves. A nested item's own line keeps
-  // its indent in its marker.
+  // words don't jump as the caret arrives or leaves, but on a line drawn as typed. A
+  // nested item's own line keeps its indent in its marker.
   const indents = new Set();
   for (const [from, level] of leads) {
-    if (whole.some(([a, b]) => from >= a && from < b)) continue;
+    if (typed(from, level)) continue;
+    if (drawnWhole(from)) continue;
     const start = after(from, level);
     if (indents.has(start)) continue;
     if (opening.some((m) => m.kind === "item" && m.line === from && m.from === start))
@@ -743,13 +779,17 @@ function decorate(state             , placed              ) {
   }
   // The markers that open a line stand, in order, in the insets of the containers they
   // open, right to left from the line's words, unseen while the caret is away, so
-  // revealing one moves no word. A container the line stands in without a marker, as
+  // revealing a quote's moves no word. A container the line stands in without a marker, as
   // a quote's lazy line and an item's later line do, keeps its inset after the markers
   // of the containers outside it.
   opening.sort((a, b) => a.from - b.from);
 
   const groups                                                       = [];
   for (const marker of opening) {
+    if (marker.kind === "item" && typed(marker.line, marker.level)) {
+      add(marker.from, marker.to, dim);
+      continue;
+    }
     const prior = groups.at(-1);
     if (prior && marker.from === prior.last.to) {
       prior.last = marker;
@@ -758,14 +798,9 @@ function decorate(state             , placed              ) {
   }
   for (const { first, last, markers: run } of groups) {
     runs.push(markerRun.range(first.from, last.to));
-    for (const { from, to, kind, shown } of run) {
-      const faces = markerFaces[kind];
-      out.push(
-        ((shown ?? reveals(state, from, to)) ? faces.shown : faces.hidden).range(
-          from,
-          to,
-        ),
-      );
+    for (const { from, to, kind } of run) {
+      const shown = kind === "quote" && reveals(state, from, to);
+      out.push((shown ? shownQuoteMarker : unseenMarkers[kind]).range(from, to));
     }
     const { line } = first;
     for (const container of held
@@ -773,6 +808,7 @@ function decorate(state             , placed              ) {
         (c) =>
           c.from <= line &&
           line < c.to &&
+          !(c.kind === "item" && typed(line, c.level)) &&
           !opening.some((m) => m.line === line && m.level === c.level),
       )
       .sort((a, b) => a.level - b.level)) {

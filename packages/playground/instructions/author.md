@@ -1,17 +1,17 @@
 Use `lf-playground` for a form, an interactive comparison or a live preview. Put it
 round an ordinary `<form>` and whatever follows its values, in the page's own layout and
-with its own script. `lf-options` suits a choice the reader can judge from still
-pictures and words.
+with its own script. `lf-options` suits a single choice the reader can judge from all
+options shown together as still pictures, drawings or words.
 
 ## Choices and scene
 
 Write what the reader is deciding in a form with a submit button: those are the choices,
 and a press sends them to you. Write how the preview is seen, such as its width, its
-theme or which case it shows, in a second form with no submit button: that is the scene.
-It is recorded, so `leaf page state` has it, and it is never part of the answer. A
-playground that only explores has no submit button at all: mark it `settled`, so that it
-asks nothing. In page state, `scripted` names the settings of either form that your
-script worked out, not the reader.
+theme, which case it shows or whether all candidates appear together, in a second form
+with no submit button: that is the scene. It is recorded, so `leaf page state` has it,
+and it is never part of the answer. A playground that only explores has no submit button
+at all: mark it `settled`, so that it asks nothing. In page state, `scripted` names the
+settings of either form that your script worked out, not the reader.
 
 A preset is a bundle: one button with `command="--set"` that sets several choices
 together, for a whole proposal that no single option gives. In Leaf's layout, give each
@@ -106,9 +106,8 @@ controls and previews in place as values change: a preview that changes height m
 is below it. Show a change to an existing design beside that design. Call the design as
 it stands “Existing”, or by its branch, such as `main`, everywhere the page names it, a
 preset included. Call the one that follows the choices “Proposed”. Offer whole designs as
-`required` radio buttons with none picked, and draw them all at once until one is.
-Picking one enlarges that same preview in place, which keeps what was typed in it. A
-“Show all” preset with an empty value, such as `value="design="`, clears the pick.
+`required` radio buttons with none picked, and draw them all at once. Where picking one
+enlarges it, enlarge that same preview in place, which keeps what was typed in it.
 
 `controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the

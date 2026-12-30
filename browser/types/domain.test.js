@@ -163,8 +163,6 @@ void widgetPropsBoundary;
 
 /** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("/vendor/effect-ui.js").Html} Html
- * @param {typeof import("/vendor/effect-ui.js").Command} UiCommand
- * @param {typeof import("/vendor/effect-ui.js").Component} Component
  * @param {typeof import("/vendor/effect-ui.js").UiSchema} UiSchema
  * @param {typeof import("../runtime/effect-widget.js").defineWidget} defineWidget
  * @param {typeof import("../runtime/effect-widget.js").RecordAction} RecordAction
@@ -181,8 +179,6 @@ void widgetPropsBoundary;
 function widgetRequirementsBoundary(
   Schema,
   Html,
-  UiCommand,
-  Component,
   UiSchema,
   defineWidget,
   RecordAction,
@@ -196,12 +192,7 @@ function widgetRequirementsBoundary(
   }).make({
     init: () => null,
     update: {
-      Go: ($) =>
-        $.run(
-          RecordAction.make({ verb: "decide", detail: {} }).pipe(
-            UiCommand.map(() => Component.noop),
-          ),
-        ),
+      Go: ($) => $.run(RecordAction.make({ verb: "decide", detail: {} })),
     },
     view: (h) => h.span,
   });

@@ -496,7 +496,7 @@ export const RepoFeed = Html.component({
                 text: `How does “${item.title}” in ${item.repo} connect to my work?\n\n${item.url}`,
                 item: id,
               },
-            }).pipe(Command.asNoop),
+            }),
           )
         : $;
     },

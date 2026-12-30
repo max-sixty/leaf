@@ -1576,7 +1576,7 @@ const record = (props: Props, settings: Settings) => {
   const scripted = scriptedIn(settings);
   return [
     Command.interrupt(Pause),
-    RecordAction.make({
+    RecordAction.withDelivery({
       verb: "tune",
       detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
       summary: `Changed ${named(props)}`,
@@ -1879,7 +1879,7 @@ export const Playground = Html.component({
           },
           summary:
             answerIn({ ...values, ...(name && { [name]: value }) }, says) || said,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),

@@ -12,6 +12,7 @@
    Each service runs in the task of the input that asked. */
 import {
   Command,
+  type Component,
   type Context,
   Effect,
   HttpClientError,
@@ -61,29 +62,64 @@ const BoundFile = Schema.Struct({
   revision: Schema.String,
 });
 
-/** Record an action of the widget's `verb`. `attempt` names the generation of the
- *  verb's draft (`Draft` in `effect-widget.js`, or `WidgetField`'s `RequestedSend`)
- *  whose words the action records: Leaf sends it as that generation while the draft still
- *  holds it, and otherwise sends nothing, so words written since stay unsent. The box
- *  reads empty while it is on its way, a refusal gives the words back, the log taking it
- *  settles the draft in every tab, and taking the action back gives back the words its
- *  verb declares, or where it declares none, the draft's, in the tab that sent them. An
- *  action without an attempt gives back those it leaves out of the user's answer. */
-export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
-  args: {
-    verb: Schema.String,
-    detail: Schema.Record(Schema.String, Schema.Unknown),
-    summary: Schema.optional(Schema.String),
-    attempt: Schema.optional(Schema.String),
+// Wrap a `Command.Service` whose implementation returns `Delivery` so `make` is silent
+// by default (`Component.noop`), while `withDelivery` exposes the raw `Delivery`
+// Command for the few widgets that inspect `"admitted" | "refused" | "unrecorded"`.
+function silentByDefault<
+  S extends {
+    readonly make: (...args: any[]) => Command.Issued<any, any, any, "Effect">;
   },
-  success: Delivery,
-}) {}
+>(service: S) {
+  const withDelivery = service.make;
+  const rest: Omit<S, "make"> = service;
+  const make = (
+    ...args: Parameters<S["make"]>
+  ): Command.Mapped<ReturnType<S["make"]>, Component.Noop> =>
+    withDelivery(...args).pipe(Command.asNoop) as Command.Mapped<
+      ReturnType<S["make"]>,
+      Component.Noop
+    >;
+  return Object.assign(rest, { make, withDelivery });
+}
 
-/** Take back the widget's latest standing action of `verb` (or its `unit`). */
-export class UndoAction extends Command.Service<UndoAction>()("leaf/UndoAction", {
-  args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
-  success: Delivery,
-}) {}
+class RecordActionService extends Command.Service<RecordActionService>()(
+  "leaf/RecordAction",
+  {
+    args: {
+      verb: Schema.String,
+      detail: Schema.Record(Schema.String, Schema.Unknown),
+      summary: Schema.optional(Schema.String),
+      attempt: Schema.optional(Schema.String),
+    },
+    success: Delivery,
+  },
+) {}
+
+/** Record an action of the widget's `verb`. `make` is silent by default (`Component.noop`);
+ *  use `withDelivery` when the widget needs the `"admitted" | "refused" | "unrecorded"`
+ *  delivery outcome. `attempt` names the generation of the verb's draft (`Draft` in
+ *  `effect-widget.js`, or `WidgetField`'s `RequestedSend`) whose words the action
+ *  records: Leaf sends it as that generation while the draft still holds it, and
+ *  otherwise sends nothing, so words written since stay unsent. The box reads empty while
+ *  it is on its way, a refusal gives the words back, the log taking it settles the draft
+ *  in every tab, and taking the action back gives back the words its verb declares, or
+ *  where it declares none, the draft's, in the tab that sent them. An action without an
+ *  attempt gives back those it leaves out of the user's answer. */
+export type RecordAction = RecordActionService;
+export const RecordAction = silentByDefault(RecordActionService);
+
+class UndoActionService extends Command.Service<UndoActionService>()(
+  "leaf/UndoAction",
+  {
+    args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
+    success: Delivery,
+  },
+) {}
+
+/** Take back the widget's latest standing action of `verb` (or its `unit`). `make` is
+ *  silent by default; use `withDelivery` to inspect the delivery outcome. */
+export type UndoAction = UndoActionService;
+export const UndoAction = silentByDefault(UndoActionService);
 
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
@@ -170,14 +206,21 @@ const ThreadActionPayload = Schema.Union([
   }),
 ]);
 
-/** Act on the page's threads. The `attempt` of a `start` names the generation of one of
- *  the widget's drafts whose words the comment carries, which Leaf sends as
- *  `RecordAction` does: the box empties, a refusal or an undo gives the words back, and
- *  a draft that no longer holds that generation sends nothing. */
-export class ThreadAction extends Command.Service<ThreadAction>()("leaf/ThreadAction", {
-  args: { action: ThreadActionPayload },
-  success: Delivery,
-}) {}
+class ThreadActionService extends Command.Service<ThreadActionService>()(
+  "leaf/ThreadAction",
+  {
+    args: { action: ThreadActionPayload },
+    success: Delivery,
+  },
+) {}
+
+/** Act on the page's threads. `make` is silent by default; use `withDelivery` to inspect
+ *  the delivery outcome. The `attempt` of a `start` names the generation of one of the
+ *  widget's drafts whose words the comment carries, which Leaf sends as `RecordAction`
+ *  does: the box empties, a refusal or an undo gives the words back, and a draft that no
+ *  longer holds that generation sends nothing. */
+export type ThreadAction = ThreadActionService;
+export const ThreadAction = silentByDefault(ThreadActionService);
 
 export class Generate extends Command.Service<Generate>()("leaf/Generate", {
   args: {

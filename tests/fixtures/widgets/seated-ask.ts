@@ -54,7 +54,7 @@ const SeatedVerdict = Html.component({
   update: {
     PressedSettle: ($) =>
       $.evolve({ optimistic: true }).run(
-        RecordAction.make({ verb: "settle", detail: { answer: "yes" } }).pipe(
+        RecordAction.withDelivery({ verb: "settle", detail: { answer: "yes" } }).pipe(
           Command.map(() => Message.Settled()),
         ),
       ),

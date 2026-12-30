@@ -97,7 +97,7 @@ const LocalWidget = Html.component({
   update: {
     Choose: ($) =>
       $.evolve({ delivery: "pending" }).run(
-        RecordAction.make({ verb: "choose", detail: { value: "chosen" } }).pipe(
+        RecordAction.withDelivery({ verb: "choose", detail: { value: "chosen" } }).pipe(
           Command.map((outcome) => LocalMessage.Delivered({ outcome })),
         ),
       ),

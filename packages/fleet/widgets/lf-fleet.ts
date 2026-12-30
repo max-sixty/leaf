@@ -614,7 +614,7 @@ const recordPark = (entry: RailEntry, as: string | null) =>
     verb: "park",
     detail: { entry: entry.key, as },
     summary: as ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
-  }).pipe(Command.asNoop);
+  });
 
 function resurfacedWords(entries: readonly RailEntry[]): string | null {
   const [only] = entries;
@@ -1998,7 +1998,7 @@ export const Fleet = Html.component({
           verb,
           detail: { request, asked, ...detail },
           summary: says,
-        }).pipe(Command.asNoop),
+        }),
       ),
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });
@@ -2080,7 +2080,7 @@ export const Fleet = Html.component({
         : $.model,
     LaunchReady: ($, { attempt, asked, prompt }) =>
       $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
-        RecordAction.make({
+        RecordAction.withDelivery({
           verb: "launch",
           detail: { request: attempt, asked, prompt },
           summary: "Asked for a new session",

@@ -424,7 +424,7 @@ const act = (verb, detail) =>
     verb,
     detail: { ...detail, at: new Date().toISOString() },
     summary: detail.says,
-  }).pipe(Command.asNoop);
+  });
 const SCREENING_KEPT = {
   desk: Kept.atom({
     key: "desk",
@@ -648,9 +648,8 @@ const Screening = Html.component({
     Aimed: ($, { id }) => ($.model.aimed === id ? $ : $.evolve({ aimed: id })),
     AimedRule: ($, { id }) =>
       $.model.aimedRule === id ? $ : $.evolve({ aimedRule: id }),
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
-    Composed: ($, { item }) => $.run(ComposeThread.make({ item }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
+    Composed: ($, { item }) => $.run(ComposeThread.make({ item })),
     Asked: ($, { what }) => $.evolve({ asking: what }),
     SoughtTwin: ($, { words }) => $.evolve({ soughtTwin: words }),
     Judged: ($, { to, reason, of }) => settle($, to, reason, of),
@@ -664,8 +663,7 @@ const Screening = Html.component({
         row.proposal.to === "out" ? row.proposal.on : "",
       );
     },
-    TookBack: ($, { verb, unit }) =>
-      $.run(UndoAction.make({ verb, unit }).pipe(Command.asNoop)),
+    TookBack: ($, { verb, unit }) => $.run(UndoAction.make({ verb, unit })),
     Pulled: ($, { id }) => {
       const { pulled } = $.reads;
       const next = pulled.includes(id)

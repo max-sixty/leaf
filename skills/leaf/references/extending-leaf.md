@@ -192,7 +192,9 @@ be several takes `multiple`, which stops that.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
-names, which Questions shows after "Answered:".
+names, which Questions shows after "Answered:". `RecordAction.make`, `UndoAction.make`,
+and `ThreadAction.make` are silent by default; call `.withDelivery(…)` (and map with
+`Command.map`) only when the widget reacts to `"admitted" | "refused" | "unrecorded"`.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's `Draft`, so half-typed words save automatically, survive a reload, and carry
@@ -200,7 +202,7 @@ their `attempt` on `RequestedSend`, while its keys, errors, Send, border and rin
 Leaf's. `framed: false` leaves the last two to a box round it. The widget needs an `id`:
 
 ```js
-import { Command, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Schema, UiSchema } from "/vendor/effect-ui.js";
 import { RecordAction } from "/runtime/effect-widget.js";
 import { WidgetField } from "/runtime/widget-api.js";
 
@@ -210,11 +212,7 @@ const Message = UiSchema.TaggedEnum({
 
 const update = {
   Sent: ($, { text, attempt }) =>
-    $.run(
-      RecordAction.make({ verb: "answer", detail: { value: text }, attempt }).pipe(
-        Command.asNoop,
-      ),
-    ),
+    $.run(RecordAction.make({ verb: "answer", detail: { value: text }, attempt })),
 };
 
 const view = (h) =>

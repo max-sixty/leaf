@@ -533,7 +533,7 @@ const record = (
     detail: words.length ? { value, words } : { value },
     summary,
     ...(attempt && { attempt }),
-  }).pipe(Command.asNoop);
+  });
 
 /** The picks as an answer reads: the options' names in the group's order, then the user's
  *  own words. */
@@ -719,9 +719,7 @@ export const Options = Html.component({
       const verbs = multiple
         ? ["mark", ...($.model.reopened ? ["choose"] : [])]
         : ["choose"];
-      return $.run(
-        ...verbs.map((verb) => UndoAction.make({ verb }).pipe(Command.asNoop)),
-      );
+      return $.run(...verbs.map((verb) => UndoAction.make({ verb })));
     },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
     // `--choose`: the pick of the one option carrying `value`, or the empty pick. A

@@ -6,7 +6,7 @@
  * Her rules, corrections, holds and notes are verbs, so they outlast the tab and Undo
  * takes each back. The place and day she is looking at are this tab's (`kept`). A drag
  * shows at each move from the Model (`trial`) and is recorded once, as the hand lets go. */
-import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
@@ -258,7 +258,7 @@ const LOW_WATER_KEPT = {
 
 const keep = ($, name, value) => LOW_WATER_KEPT[name].set($.props, value);
 const record = ($, verb, detail, says) =>
-  $.run(RecordAction.make({ verb, detail, summary: says }).pipe(Command.asNoop));
+  $.run(RecordAction.make({ verb, detail, summary: says }));
 
 const sceneNow = ($) => sceneOf($.props, $.model, atOf($.props, $.reads));
 
@@ -484,7 +484,7 @@ const LowWater = Html.component({
     },
     Reopened: ($) =>
       $.evolve({ again: noteOf($.props, $.reads.typed, sceneNow($)).id }),
-    Opened: ($, { thread }) => $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    Opened: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Travelled: ($, { id, key }) => {
       const scene = sceneNow($);
       const [place, part] = key.split("/");

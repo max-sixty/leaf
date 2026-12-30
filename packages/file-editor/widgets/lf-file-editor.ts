@@ -407,7 +407,7 @@ const keptWords = ({ id, writable, drafts }: Props, bindings: readonly string[])
   return found;
 };
 
-const announce = (words: string) => Announce.make({ words }).pipe(Command.asNoop);
+const announce = (words: string) => Announce.make({ words });
 
 export const WaitForFile = Command.make(
   "WaitForFile",

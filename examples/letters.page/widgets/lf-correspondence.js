@@ -213,7 +213,7 @@ const leftMailById = (post, key) => {
 // ---- Commands ------------------------------------------------------------------------
 
 const record = (verb, detail, says) =>
-  RecordAction.make({ verb, detail, summary: says }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: says });
 const CORRESPONDENCE_KEPT = {
   at: Kept.atom({
     key: "at",
@@ -894,7 +894,7 @@ const Correspondence = Html.component({
             },
             said,
           ),
-          Announce.make({ words: `${said}. Handed over.` }).pipe(Command.asNoop),
+          Announce.make({ words: `${said}. Handed over.` }),
         );
     },
     Restored: ($) => {
@@ -912,9 +912,7 @@ const Correspondence = Html.component({
     },
     TookBack: ($) =>
       $.run(
-        UndoAction.make({ verb: "hand", unit: atOf($.props, $.reads) }).pipe(
-          Command.asNoop,
-        ),
+        UndoAction.make({ verb: "hand", unit: atOf($.props, $.reads) }),
         HtmlCommand.focus(Main, noop, { preventScroll: true }),
       ),
     Kept: ($) => {
@@ -933,8 +931,7 @@ const Correspondence = Html.component({
       const said = `${on ? "Find our history and add to the letters:" : "Leave in the mailbox:"} “${subject}” from ${name}`;
       return $.run(record("bring", { mail, on, said }, said));
     },
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Travelled: ($, { id, key }) => {
       const post = postOf($.props);
       const letter =

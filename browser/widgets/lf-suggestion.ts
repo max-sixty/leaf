@@ -32,7 +32,6 @@
 import {
   Atom,
   type AtomRegistry,
-  Command,
   Effect,
   Html,
   Mount,
@@ -565,13 +564,13 @@ export const Suggestion = Html.component({
           verb: "decide",
           detail: { outcome },
           summary: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
     Undid: ($) => {
       const state = $.props.state;
       if (!outcomeOf(state)) return $.model;
-      return $.run(UndoAction.make({ verb: "decide" }).pipe(Command.asNoop));
+      return $.run(UndoAction.make({ verb: "decide" }));
     },
     Asked: ($, { answer }) =>
       $.evolve({ asked: { answer, count: ($.model.asked?.count ?? 0) + 1 } }),

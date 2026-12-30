@@ -409,7 +409,7 @@ const outgoing = (all) =>
 // ---- What is recorded ----------------------------------------------------------------
 
 const record = (verb, detail, brief, attempt) =>
-  RecordAction.make({ verb, detail, summary: brief, attempt }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: brief, attempt });
 
 const bare = ({ start: _, end: __, why: ___, ...item }) => item;
 function planned($, items) {
@@ -1285,8 +1285,7 @@ const Rehearsal = Html.component({
         Show.make({ id: barId(mark.piece, from) }),
       );
     },
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Rubbed: ($, { id, rubbed }) =>
       $.run(
         markRecord(
@@ -1668,7 +1667,7 @@ const Rehearsal = Html.component({
       const last = $.model.turns.at(-1);
       if (!last) return $;
       return $.evolve({ turns: $.model.turns.slice(0, -1) }).run(
-        UndoAction.make(last).pipe(Command.asNoop),
+        UndoAction.make(last),
         ShowLetter.make({ to: last.unit ?? "" }),
       );
     },

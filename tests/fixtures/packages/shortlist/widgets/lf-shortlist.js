@@ -6,7 +6,6 @@
 // `state`. It reports the list and its picks as its `shortlist` output through
 // `WidgetOutput`.
 import {
-  Command,
   Effect,
   Html,
   Mount,
@@ -149,7 +148,7 @@ const Shortlist = Html.component({
           verb: "pick",
           detail: { candidate: key, picked },
           summary: `${picked ? "Picked" : "Dropped"} ${candidate.name}`,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
   },

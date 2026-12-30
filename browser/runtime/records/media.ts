@@ -79,8 +79,8 @@ import { MESSAGE_BODY, isAuthoredNode, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { handBack } from "../readings/let-go.js";
-import { focused } from "../dom/focus.js";
-import { claimReachStop, releaseReachStop } from "../dom/focus-targets.js";
+import { focusDestination, focused } from "../dom/focus.js";
+import { claimReachStop, placeable, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
 import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { DOCUMENT } from "../dom/keyboard/key-location.js";
@@ -545,7 +545,9 @@ const ReadImage = UiCommand.make(
 /** Return the user to `stood`, else to `land`, as the viewer closes
  *  (records/dialog-opening.js, `handOn`), then, if `comments`, run the page's
  *  `comment.create` at `land`, with it in view, since the page comments on nothing out
- *  of sight. */
+ *  of sight. `c` follows only focus that shows (dom/focus.js, `shownFocus`), so a
+ *  comment lands on `land` as visible focus: after a press the browser would return it
+ *  unringed, and `c` would comment on the page rather than the image. */
 const DismissViewer = UiCommand.make(
   "MediaViewer.dismiss",
   {
@@ -557,7 +559,11 @@ const DismissViewer = UiCommand.make(
   },
   ({ stood, land, comments }) =>
     handOn(readAtom, DialogRef, () => {
-      handBack(stood, land);
+      const shown =
+        comments &&
+        placeable(land) &&
+        focusDestination(land, "return", { visible: true });
+      if (!shown) handBack(stood, land);
       if (!comments) return;
       scrollIntoView(land, { block: "nearest" });
       askKey({ scope: "page", command: "comment.create" });

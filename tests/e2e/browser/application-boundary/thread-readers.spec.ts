@@ -26,6 +26,7 @@ import {
   rendered,
   resized,
   sending,
+  tabOnto,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
@@ -626,6 +627,8 @@ test("a comment on the reader's widget stands in the reader alone", async ({
   await openPage(page, served.url);
   const { workspace, press } = workspaceOf(page);
   await press("Feed");
+  // `c` follows focus that shows, which a click leaves unringed.
+  await tabOnto(workspace.getByRole("button", { name: "Feed", exact: true }));
   await page.keyboard.press("c");
   await page.keyboard.insertText("Which of these is newest?");
   await sending(page, "the comment", () => page.keyboard.press("Enter"));

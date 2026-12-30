@@ -28,7 +28,7 @@ import { readEvents } from "../records/events";
 import { loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { startPageServer } from "./page-server";
-import { ServingRuntime } from "./runtime";
+import { type RuntimeSnapshot, ServingRuntime } from "./runtime";
 import { WakeNotifier, type WakeNotifierService } from "./services";
 
 const noopWake: WakeNotifierService = {
@@ -58,8 +58,28 @@ export const agentsLayer = (env: TestEnv) =>
     Layer.provideMerge(BunServices.layer),
   );
 
+let checkoutRuntimeSnapshot: Promise<RuntimeSnapshot> | undefined;
+
+/**
+ * `ServingRuntime` backed by a once-per-worker snapshot of this checkout's
+ * immutable `browser/` and `packages/` assets, with fresh per-layer caches
+ * bound to the caller's `FileSystem`, `Path`, and `ConfigProvider`.
+ */
+export const SharedServingRuntimeLayer = Layer.effect(
+  ServingRuntime,
+  Effect.flatMap(
+    Effect.promise(
+      () =>
+        (checkoutRuntimeSnapshot ??= Effect.runPromise(
+          ServingRuntime.readSnapshot().pipe(Effect.provide(BunServices.layer)),
+        )),
+    ),
+    (snapshot) => ServingRuntime.fromSnapshot(snapshot),
+  ),
+);
+
 export const servingLayer = (env: TestEnv) =>
-  Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+  Layer.mergeAll(SharedServingRuntimeLayer, NoopWakeLayer).pipe(
     Layer.provideMerge(agentsLayer(env)),
   );
 

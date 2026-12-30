@@ -50,7 +50,7 @@ test("the activity feed words a pick in the document it was made in", async ({
   await openPage(page, served.baseUrl);
   await page.locator("#route-fast .lf-pick").click();
   await roundTrip(page);
-  await page.locator("#feed .lf-activity-news").click();
+  await page.locator("#feed .lf-activity-toggle").click();
   const row = page.locator("#feed .lf-activity-row", { hasText: "chose" });
   await expect(row).toContainText("chose “Fast path” in");
 
@@ -123,7 +123,8 @@ test("activity prints complete history even when closed or held", async ({
   );
   await openPage(page, served.url);
 
-  const control = page.locator("#feed .lf-activity-news");
+  const control = page.locator("#feed .lf-activity-toggle");
+  const news = page.locator("#feed .lf-activity-news");
   await expect(control).toHaveAttribute("aria-expanded", "false");
 
   // A feed reconnected after the media changed reads its current print mode.
@@ -153,7 +154,7 @@ test("activity prints complete history even when closed or held", async ({
     text: "A held record for paper.",
   });
   await told(page);
-  await expect(control).toHaveText("Show 1 new");
+  await expect(news).toHaveText("Show 1 new");
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(1);
 
   await page.emulateMedia({ media: "print" });
@@ -163,16 +164,16 @@ test("activity prints complete history even when closed or held", async ({
   );
 
   await page.emulateMedia({ media: "screen" });
-  await expect(control).toHaveText("Show 1 new");
+  await expect(news).toHaveText("Show 1 new");
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(1);
 
-  await control.click();
+  await news.click();
   const resolution = await served.postEvent({
     kind: "resolve",
     thread: comment.id,
   });
   await told(page);
-  await control.click();
+  await news.click();
 
   const target = page.locator("#feed .lf-activity-row").first().locator("button");
   await control.press("Tab");
@@ -183,7 +184,7 @@ test("activity prints complete history even when closed or held", async ({
     undoes: resolution.id,
   });
   await told(page);
-  await expect(control).toHaveText("Refresh activity");
+  await expect(news).toHaveText("Refresh");
 
   await page.emulateMedia({ media: "print" });
   await expect(page.locator("#feed .lf-activity-row").first()).toHaveAttribute(
@@ -192,7 +193,7 @@ test("activity prints complete history even when closed or held", async ({
   );
 
   await page.emulateMedia({ media: "screen" });
-  await expect(control).toHaveText("Refresh activity");
+  await expect(news).toHaveText("Refresh");
   await expect(target).toBeFocused();
 });
 
@@ -211,7 +212,8 @@ test("activity holds what arrived while away against the rows its tab kept", asy
   );
   await openPage(page, served.baseUrl);
 
-  const control = page.locator("#feed .lf-activity-news");
+  const control = page.locator("#feed .lf-activity-toggle");
+  const news = page.locator("#feed .lf-activity-news");
   const rows = page.locator("#feed .lf-activity-row");
   const first = await served.postEvent({
     revision: 1,
@@ -221,7 +223,8 @@ test("activity holds what arrived while away against the rows its tab kept", asy
   });
   await told(page);
   await control.click();
-  await expect(control).toHaveText("Hide activity");
+  await expect(control).toHaveAttribute("aria-expanded", "true");
+  await expect(news).toHaveCount(0);
   await expect(rows).toHaveCount(2);
 
   // The tab is away while the arrival lands, so only the new document's first answer
@@ -240,8 +243,16 @@ test("activity holds what arrived while away against the rows its tab kept", asy
   );
   await page.goto(served.baseUrl);
   await waitUntilReady(page);
-  await expect(control).toHaveText("Show 1 new");
+  await expect(news).toHaveText("Show 1 new");
   await expect(rows).toHaveCount(2);
+
+  // Closing the feed leaves the arrival held and counted, and opening it shows it.
+  await control.click();
+  await expect(rows.first()).toBeHidden();
+  await expect(news).toHaveText("Show 1 new");
+  await control.click();
+  await expect(rows).toHaveCount(3);
+  await expect(news).toHaveCount(0);
 });
 
 test("activity holds arrivals until the reader reveals them", async ({
@@ -256,9 +267,12 @@ test("activity holds arrivals until the reader reveals them", async ({
   );
   const served = await serve(html);
   await openPage(page, served.baseUrl);
-  const control = page.locator("#feed .lf-activity-news");
+  const control = page.locator("#feed .lf-activity-toggle");
+  const news = page.locator("#feed .lf-activity-news");
   const line = page.locator("#reading");
-  await expect(control).toHaveText("Show activity");
+  await expect(control).toHaveText("Activity");
+  await expect(news).toHaveCount(0);
+  const closed = (await control.boundingBox())!;
   const expectLineSteady = async (baselineY: number) => {
     const current = (await line.boundingBox())!;
     expect(Math.abs(current.y - baselineY)).toBeLessThanOrEqual(0.5);
@@ -273,17 +287,23 @@ test("activity holds arrivals until the reader reveals them", async ({
     text: "First incoming update",
   });
   await told(page);
-  await expect(control).toHaveText("Show activity · 1 new");
+  await expect(news).toHaveText("Show 1 new");
+  expect(await control.boundingBox()).toEqual(closed);
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(1);
   await expectLineSteady(beforeY);
   await expect(page.locator(".lf-margin-marker")).toBeVisible();
 
-  await control.press("Tab");
-  await page.keyboard.press("Shift+Tab");
-  await expect(control).toBeFocused();
-  await control.press("Enter");
+  // Pressing what announces the arrival opens the feed onto it, and hands focus to the
+  // fold as the press goes.
+  await control.focus();
+  await page.keyboard.press("Tab");
+  await expect(news).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(2);
-  await expect(control).toHaveText("Hide activity");
+  await expect(control).toHaveAttribute("aria-expanded", "true");
+  await expect(control).toHaveText("Activity");
+  await expect(news).toHaveCount(0);
+  await expect(control).toBeFocused();
 
   const focusedRow = page
     .locator("#feed .lf-activity-row")
@@ -302,15 +322,15 @@ test("activity holds arrivals until the reader reveals them", async ({
     text: "A second arrival with enough words to visibly grow the feed.",
   });
   await told(page);
-  await expect(control).toHaveText("Show 1 new");
+  await expect(news).toHaveText("Show 1 new");
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(2);
   await expectLineSteady(beforeY);
   expect(await control.boundingBox()).toEqual(trigger);
   await expect(focusedRow).toBeFocused();
 
   await page.keyboard.press("Shift+Tab");
-  await expect(control).toBeFocused();
-  await control.press("Space");
+  await expect(news).toBeFocused();
+  await page.keyboard.press("Space");
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(3);
   await expect(page.locator("#feed .lf-activity-row").first()).toContainText(
     "A second arrival",
@@ -325,7 +345,7 @@ test("activity holds arrivals until the reader reveals them", async ({
     thread: first.id,
   });
   await told(page);
-  await control.click();
+  await news.click();
   beforeY = (await line.boundingBox())!.y;
   await served.postEvent({
     kind: "undo",
@@ -333,9 +353,9 @@ test("activity holds arrivals until the reader reveals them", async ({
     undoes: resolution.id,
   });
   await told(page);
-  await expect(control).toHaveText("Refresh activity");
+  await expect(news).toHaveText("Refresh");
   await expectLineSteady(beforeY);
-  await control.click();
+  await news.click();
   await expect(
     page.locator("#feed .lf-activity-row", { hasText: "Me resolved" }),
   ).toHaveAttribute("data-lf-withdrawn", "");
@@ -349,7 +369,7 @@ test("activity holds arrivals until the reader reveals them", async ({
   );
   await waitForRevision(page, 2);
   await expect(control).toHaveAttribute("aria-expanded", "true");
-  await expect(control).toHaveText("Show 1 new");
+  await expect(news).toHaveText("Show 1 new");
   await expectLineSteady(beforeRevisionY);
 
   // Changing executable inputs replaces the document rather than patching it.
@@ -359,11 +379,11 @@ test("activity holds arrivals until the reader reveals them", async ({
     let remaining = 180;
     function readFrame() {
       const reading = document.getElementById("reading");
-      const news = document.querySelector("#feed .lf-activity-news");
-      if (reading && news) {
+      const toggle = document.querySelector("#feed .lf-activity-toggle");
+      if (reading && toggle) {
         win.activityFrames!.push({
           line: reading.getBoundingClientRect().y,
-          open: news.getAttribute("aria-expanded"),
+          open: toggle.getAttribute("aria-expanded"),
         });
       }
       if (--remaining) requestAnimationFrame(readFrame);
@@ -392,11 +412,11 @@ test("activity holds arrivals until the reader reveals them", async ({
     expect(Math.abs(frame.line - beforeReplacementY)).toBeLessThanOrEqual(0.5);
   }
 
-  // Generated row targets use the same keyed handoff as the notice.
+  // Generated row targets use the same keyed handoff as the toggle.
   const target = page
     .locator("#feed .lf-activity-row button.lf-activity-target")
     .first();
-  await control.press("Tab");
+  await news.press("Tab");
   await expect(target).toBeFocused();
   await served.publish(4, fresh.replace("void 0", "void 1"), "Replace again");
   await waitForRevision(page, 4);
@@ -426,7 +446,7 @@ for (const fresh of [false, true]) {
     await openPage(page, served.baseUrl);
     await page.locator("#route-fast .lf-pick").click();
     await roundTrip(page);
-    await page.locator("#feed .lf-activity-news").click();
+    await page.locator("#feed .lf-activity-toggle").click();
 
     const row = page.locator("#feed .lf-activity-row", { hasText: "chose" });
     const target = row.locator(".lf-activity-target");

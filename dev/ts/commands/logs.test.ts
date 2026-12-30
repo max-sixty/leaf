@@ -15,8 +15,6 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PAGE_CLAIM } from "../../../server/agents/schemas.ts";
-import { PREVIEW } from "../../../server/serving/service-record.ts";
 import { pageKeyOfCanonical } from "../../../server/storage/state-home.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
@@ -823,13 +821,8 @@ describe("logs usage", () => {
     }
     mkdirSync(path.join(stateHome, "leaf/claims"), { recursive: true });
     writeFileSync(
-      path.join(
-        stateHome,
-        "leaf/claims",
-        `${pageKeyOfCanonical(other)}@${PAGE_CLAIM.since}.json`,
-      ),
+      path.join(stateHome, "leaf/claims", `${pageKeyOfCanonical(other)}.json`),
       JSON.stringify({
-        format: PAGE_CLAIM.format,
         page: other,
         ts: "2026-12-20T09:00:00Z",
         id: "sess-1",
@@ -844,7 +837,7 @@ describe("logs usage", () => {
       path.join(kept, "layer.json"),
       JSON.stringify({ format: "leaf-layer/99", packages: ["default"] }),
     );
-    writeFileSync(path.join(preview, `preview@${PREVIEW.since}.json`), "{}");
+    writeFileSync(path.join(preview, "preview.json"), "{}");
 
     const ran = (
       sequence: number,

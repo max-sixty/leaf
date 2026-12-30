@@ -366,7 +366,10 @@ export const renderPage = <T = void>(
       if (unready !== undefined) {
         unsettled.push(unreadyFinding(unready));
       } else {
+        // Leaf's settled reading too: a motion's end can queue the frame that places
+        // what follows the moved box, such as a margin mark, after `pageSettled` holds.
         yield* waitProbe(page, "pageSettled").pipe(
+          Effect.andThen(rendered(page)),
           Effect.catchTag("ProbeTimeoutError", () => Effect.void),
           Effect.catchIf(
             (err): err is PlaywrightOpError =>

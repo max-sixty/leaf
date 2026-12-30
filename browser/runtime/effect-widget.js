@@ -63,6 +63,7 @@ import { registerWidgetMeta,                 } from "./state/widget-output.js";
 
 export {
   Announce,
+  AnswerQuestion,
   FetchFromConnection,
   Generate,
   Navigate,

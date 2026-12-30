@@ -157,7 +157,7 @@ updates that the session holding the page before took and left unanswered.
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step. The address it sends to belongs to
   Antigravity's Language Server process, stored in one `0600` per-PID record
-  (`antigravity/<pid>@1.json`) rather than per-session state. Antigravity Desktop's
+  (`antigravity/<pid>.json`) rather than per-session state. Antigravity Desktop's
   sidecar publishes that record at startup, and any `leaf` command that reads the harness
   environment (`Harnesses.fromEnv`) refreshes it when absent or changed. Hooks receive no
   address, so where none is recorded for the current process (such as `agy` CLI after a
@@ -239,11 +239,10 @@ Pi for its next input (`agent-queue.ts`). A line never wakes an idle session.
 ### Serving again
 
 A session that is resumed finds its pages' servers retired and its claims naming an
-owner that has gone. Resuming it is enough to bring the pages back, unless an update
-moved the shape of its record ("When a record's shape moved"). On Claude Code the start
-hook takes up the generation the session left, now owned by the new process, and starts
-the server of each page the session still means to serve (`reconnect.ts` says which
-those are). It publishes no claim, since the session's own claims count again, and
+owner that has gone. Resuming it is enough to bring the pages back. On Claude Code the
+start hook takes up the generation the session left, now owned by the new process, and
+starts the server of each page the session still means to serve (`reconnect.ts` says
+which those are). It publishes no claim, since the session's own claims count again, and
 opens no turn, so the page reads as held by a session between turns. The hook runs
 beside the resuming session, so nothing waits for the servers. The page's server
 then wakes the session for input that never reached it ("Nudging a session with no
@@ -368,20 +367,7 @@ takes one for it. The refusal comes before the page changes, and names the launc
 the copy the hooks run (`refusePastHooks`). Copies at one protocol share pages freely,
 any copy may change or serve a page no session holds, and a developer preview is exempt.
 Nothing is refused in a session whose hooks have recorded no root, as Antigravity's
-record none before its first claim, or whose hooks' record is at another shape.
-
-**When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
-at the shapes it writes (`../source/layer-registry.md`, "A record at another shape"),
-and nothing carries one over. So whoever changes either shape leaves every live
-session's pages with no holder as the new copy arrives: any session may claim them, and
-a `session` server the new copy runs retires.
-
-- After a change to the lifecycle's shape, that lasts until the session's next prompt,
-  which starts a generation, takes back the pages its claims name and serves them.
-- After a change to the claim's shape, no hook takes a page back. It has no holder until
-  the session, or another, runs `leaf page claim` or `leaf server start` on it, and
-  nothing tells the agent to. What the user writes meanwhile stays in the log and waits
-  for that claim.
+record none before its first claim.
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the
 others, so that a broken launcher is reported once. Each prompt still tries its own
@@ -397,7 +383,7 @@ given that page, or left with no other, refuses with its repair.
 ### A session's files
 
 Everything a session keeps in the state home's `sessions/` carries its key, so its end
-can remove its files at every shape. It leaves a file that some process holds a lock on,
+can remove all of its files. It leaves a file that some process holds a lock on,
 and a directory, which is its owner's to remove. While a claim on a page that still
 exists names the session, its files stay, because the page shows that session's last
 turn. Only what described its last process goes. A session that never used Leaf leaves

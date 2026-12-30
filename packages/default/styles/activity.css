@@ -4,22 +4,26 @@
  * muted. A withdrawn row keeps its place, struck through and marked withdrawn. */
 lf-activity {
   display: block;
-  margin: var(--lf-sp-3) 0;
+  margin: var(--lf-block-gap) 0;
   font: var(--lf-font-ui);
 }
-/* The feed's notice ("Show activity · 1 new") is an inline press on the feed's line
-   (controls.css), across the feed and the aim floor tall, so its words changing move
-   no edge of it. */
+/* The feed's fold (controls.css, `.lf-fold`), as wide as its word, with the press that
+   shows what the feed holds back after it, so that press coming and going moves
+   neither the fold nor the rows. */
+lf-activity .lf-activity-head {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+}
+/* Its frame, drawn under a pointer or the keys, hangs out past the feed's edge, which
+   the arrow keeps in line with the rows. */
+lf-activity .lf-activity-toggle {
+  inline-size: auto;
+  padding: 0 var(--lf-sp-1);
+  margin-inline-start: calc(-1px - var(--lf-sp-1));
+}
 lf-activity .lf-activity-news {
-  display: block;
-  box-sizing: border-box;
-  inline-size: 100%;
-  block-size: var(--lf-aim-floor);
-  min-block-size: var(--lf-aim-floor);
-  text-align: start;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 lf-activity .lf-activity-list {
   list-style: none;

@@ -109,10 +109,12 @@ test(
     // Eighteen pages to build, serve and drive.
     test.slow();
     const run = promisify(execFile);
+    const bun = leafBun(isolatedSession.env);
     const root = testInfo.outputPath("playwright");
     await run("npm", ["install", "--prefix", root, OLD]);
     const older = path.join(root, "node_modules", "playwright");
-    await run(process.execPath, [path.join(older, "cli.js"), "install", "webkit"], {
+    // In Bun, since under Node 26 this version stops partway through unpacking the browser.
+    await run(bun, [path.join(older, "cli.js"), "install", "webkit"], {
       // Without this, Playwright removes browsers it thinks no checkout uses.
       env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
     });
@@ -138,7 +140,7 @@ test(
       ].map(async ({ out, options }) => {
         fs.mkdirSync(out);
         await run(
-          leafBun(isolatedSession.env),
+          bun,
           [
             ...options,
             path.join(REPO_ROOT, "dev", "ts", "drawn-parts.ts"),

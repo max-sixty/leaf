@@ -16,12 +16,9 @@
  * nothing; the answer is the store held, which the container then works from. No page
  * commit carries it, so no commit puts an older store back, and a saved `api/drafts`
  * answer, or the one news event a saved `api/news` stream says, is served with the
- * stored drafts in place of those it was captured with. Each drafts store is kept under the `format` of the drafts record it
- * was written at (the manifest's `drafts_format`), and a release reads and replaces
- * only the stores at its own format, as a local Leaf reads only the
- * `drafts@<since>.json` of its own shape (`state.Record`). So a release whose Leaf
- * changed the drafts' shape finds no store for a page, and a release back at the
- * earlier shape finds that store as it was left.
+ * stored drafts in place of those it was captured with. Drafts carry no version. A stored
+ * draft that doesn't fit `DraftsStoreSchema` fails the request, so a change that breaks
+ * the schema moves `STORE_FORMAT`.
  * GET /records is one uncompressed TAR snapshot: records.json first contains the
  * committed file descriptors and each page's drafts store; each referenced chunk
  * follows once as a regular file named by its hex digest. Capture and stream
@@ -43,9 +40,10 @@
  * moved to the deployed code was written by the deployed release's image.
  * The store itself also outlives deploys, so every later release reads the tables and
  * stored values an earlier one wrote. `STORE_FORMAT` names their shape: the tables
- * (`STORE_TABLES`, which a test pins to the format), the encodings stored in their
- * columns, and the session object's own keys (`index.ts`). A change to any of them moves
- * it, which, as a page protocol bump does, starts every visitor on the published page,
+ * (`STORE_TABLES`) and `DraftsStoreSchema` (both pinned to the format by a test), the
+ * encodings stored in their columns, and the session object's own keys (`index.ts`). A
+ * change to any of them moves it, which, as a page protocol bump does, starts every
+ * visitor on the published page,
  * since the session's key names it (`SiteManifest`), rather than leaving a later
  * release to misread an earlier one's rows. Nothing migrates a store.
  * Delivery identity is the pathname and sorted decoded query pairs, independent
@@ -62,7 +60,7 @@ import {
   SOURCE_TEMPLATE_OPEN,
   jsonScript,
 } from "../../server/serving/document-markers";
-import { DraftsStoreSchema, type DraftsStore } from "../../server/serving/drafts-store";
+import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
 import { SITE_ORIGIN } from "../server/constants";
 import {
   DigestSchema,
@@ -119,7 +117,7 @@ const decodeDocumentAnswer = Schema.decodeSync(
   ),
 );
 
-type WebsitePages = Pick<SiteManifest, "release" | "drafts_format"> & {
+type WebsitePages = Pick<SiteManifest, "release"> & {
   pages: Record<string, unknown>;
 };
 
@@ -199,7 +197,7 @@ export const STORE_TABLES = `CREATE TABLE IF NOT EXISTS leaf_pages (
 ); CREATE TABLE IF NOT EXISTS leaf_blobs (
   digest TEXT PRIMARY KEY, bytes BLOB
 ); CREATE TABLE IF NOT EXISTS leaf_drafts (
-  root TEXT, format TEXT, drafts TEXT, PRIMARY KEY(root, format)
+  root TEXT PRIMARY KEY, drafts TEXT
 )`;
 
 export class PageStore {
@@ -368,7 +366,7 @@ export class PageStore {
    * it away. */
   saveDrafts(value: DraftsSave, manifest: WebsitePages): DraftsStore | null {
     this.checkRoot(value.root, manifest);
-    const held = this.drafts(value.root, manifest);
+    const held = this.drafts(value.root);
     const replaces = value.replaces;
     if (
       replaces === null
@@ -377,26 +375,21 @@ export class PageStore {
     )
       return held;
     this.storage.sql.exec(
-      "INSERT OR REPLACE INTO leaf_drafts VALUES (?, ?, ?)",
+      "INSERT OR REPLACE INTO leaf_drafts VALUES (?, ?)",
       value.root,
-      manifest.drafts_format,
       JSON.stringify(value.drafts),
     );
     return value.drafts;
   }
 
-  private drafts(root: string, manifest: WebsitePages): DraftsStore | null {
+  private drafts(root: string): DraftsStore | null {
     const [row] = this.storage.sql
-      .exec<{ drafts: string }>(
-        "SELECT drafts FROM leaf_drafts WHERE root = ? AND format = ?",
-        root,
-        manifest.drafts_format,
-      )
+      .exec<{ drafts: string }>("SELECT drafts FROM leaf_drafts WHERE root = ?", root)
       .toArray();
     return row ? decodeDraftsStoreJson(row.drafts) : null;
   }
 
-  records(manifest: WebsitePages): Response {
+  records(): Response {
     const records = Object.fromEntries(
       this.storage.sql
         .exec<{ root: string }>(
@@ -420,8 +413,7 @@ export class PageStore {
     const drafts = Object.fromEntries(
       this.storage.sql
         .exec<{ root: string; drafts: string }>(
-          "SELECT root, drafts FROM leaf_drafts WHERE format = ? ORDER BY root",
-          manifest.drafts_format,
+          "SELECT root, drafts FROM leaf_drafts ORDER BY root",
         )
         .toArray()
         .map(({ root, drafts }) => [root, decodeDraftsStoreJson(drafts)]),
@@ -519,7 +511,7 @@ export class PageStore {
     // waits for the container to launch (`writeLaunchesAgent` in `transport/server-client.js`).
     headers.set("Leaf-State-Source", "durable");
     const drafts =
-      path === "api/drafts" || path === "api/news" ? this.drafts(root, manifest) : null;
+      path === "api/drafts" || path === "api/news" ? this.drafts(root) : null;
     if (drafts !== null) headers.delete("Content-Length");
     if (request.method === "HEAD") return new Response(null, { headers });
     if (drafts !== null && path === "api/drafts") {

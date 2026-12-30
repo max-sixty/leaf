@@ -14,13 +14,6 @@ lf-tally {
 lf-tally .lf-tally-count {
   white-space: nowrap;
 }
-/* Next question stands in a header row beside the tags at their type size, as tall as
- * the layer's aim floor, so the row keeps the height its title gives it. */
-lf-tally .lf-tally-next {
-  font: var(--lf-font-small);
-  padding-block: 0;
-  min-height: var(--lf-aim-floor);
-}
 h1:has(+ lf-tally),
 h2:has(+ lf-tally),
 h3:has(+ lf-tally),

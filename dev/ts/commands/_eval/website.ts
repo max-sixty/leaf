@@ -92,7 +92,6 @@ const singlePageSite = (site: string): void => {
   const manifest: SiteManifest = {
     release,
     scope: "1.1",
-    drafts_format: "drafts",
     routes: { layer: [], session: [], files: [] },
     pages: {
       "/": {

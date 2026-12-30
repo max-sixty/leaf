@@ -11,7 +11,7 @@ lf-file-editor {
   box-sizing: border-box;
   min-inline-size: 0;
   min-block-size: 0;
-  margin-block: var(--lf-sp-4);
+  margin: var(--lf-block-gap) 0;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-card);
@@ -22,9 +22,8 @@ lf-file-editor {
   --lf-full-height: inherit;
 }
 /* As a pane's body, the editor wears the pane's frame rather than a second one inside
- * it, with no inset or margin of its own. */
+ * it, with no inset of its own. */
 [data-lf-reading-role="pane"] > lf-file-editor {
-  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -62,15 +61,17 @@ lf-file-editor {
     gap: 0.5rem 1rem;
     padding: var(--lf-file-editor-head-pad) 1rem;
     border-bottom: 1px solid var(--lf-border);
+    background: var(--lf-code-chrome);
   }
   :scope .lf-file-editor-name {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
-    font: var(--lf-font-title);
+    font: var(--lf-font-file-title);
   }
   :scope .lf-file-editor-folders {
     color: var(--lf-muted);
+    font-weight: 400;
   }
   :scope .lf-file-editor-status {
     flex: 0 0 10rem;
@@ -98,6 +99,9 @@ lf-file-editor {
   :scope .lf-file-editor-conflict {
     /* On its edge (tokens.css, "Where it stands"): it fills the header's line. */
     --lf-ring-at: 0px;
+  }
+  :scope .lf-file-editor-retry {
+    font: inherit;
   }
   :scope .lf-file-editor-conflict {
     align-self: stretch;

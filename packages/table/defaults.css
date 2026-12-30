@@ -18,6 +18,7 @@
 }
 lf-table {
   display: block;
+  margin: var(--lf-block-gap) 0;
   container-type: inline-size;
   /* The headers stuck above the table, under which its own stands: a theme's table sets
    * `--lf-top` to nothing for what it holds. */
@@ -33,6 +34,7 @@ lf-table {
  * own least width. Under 44rem a row of facts reads better stacked than in columns. */
 lf-table > table {
   display: table;
+  margin: 0;
   overflow: visible;
   padding-block-end: 0;
   border-collapse: separate;

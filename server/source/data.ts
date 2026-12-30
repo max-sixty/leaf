@@ -56,7 +56,6 @@ export type DataSourcePublication = typeof DataSourceSchema.Type;
 
 export const DATA_SOURCE_RECORD = defineRecord<DataSourcePublication>({
   kind: "data-source",
-  since: 16,
   schema: DataSourceSchema,
 });
 
@@ -527,7 +526,7 @@ export const rawSourceReading = Effect.fn("data.rawSourceReading")(function* (
   const pathService = yield* Path.Path;
   const pub = yield* DATA_SOURCE_RECORD.read(
     sourceFilePath(pageDir, source, pathService),
-  ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
+  );
   if (pub === undefined) return null;
   return {
     contract: pub.contract,
@@ -572,7 +571,7 @@ export const drawnReadings = Effect.fn("data.drawnReadings")(function* (
 
 /**
  * Digest of all current sources' contracts, revisions, runs, error presence,
- * and validity used to key `render-reading@58` and `drawn-visuals@75` caches.
+ * and validity used to key `render-reading` and `drawn-visuals` caches.
  * Valid sources hash `null` in the error slot;
  * errored sources hash `"error"` rather than runtime-specific prose.
  */

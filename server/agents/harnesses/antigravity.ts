@@ -1,6 +1,6 @@
 /**
  * Antigravity (`agy` CLI and Antigravity Desktop App) harness:
- * per-PID `ANTIGRAVITY_ENDPOINT` persistence (`antigravity/<pid>@1.json`,
+ * per-PID `ANTIGRAVITY_ENDPOINT` persistence (`antigravity/<pid>.json`,
  * mode `0o600`, shared with the Desktop sidecar), 1s-TTL
  * `ConversationService/GetConversation` RPC (with 1.5s header+body timeout),
  * 1s-TTL `conversation_summaries.db` SQLite fallback, `sidecar: true` URL
@@ -22,7 +22,7 @@ import { type HttpClient, HttpClientRequest } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import { isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
 import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { sandboxRemedy } from "../../platform/sandbox";
 import { readEnv } from "../../platform/util";
@@ -446,10 +446,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const busyTurn = (
       sessionId: string,
       fallbackUpdated: string | null | undefined,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
         const opened =
@@ -477,10 +474,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
 
     const liveTurn = (
       harness: HarnessInstance,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);
@@ -659,7 +653,8 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         Effect.provideService(Path.Path, pathService),
       );
       for (const filePath of files) {
-        if (yield* proc.pidAlive(Number(pathService.parse(filePath).name))) continue;
+        const pid = Number(pathService.parse(filePath).name);
+        if (yield* proc.pidAlive(pid)) continue;
         yield* ANTIGRAVITY_ENDPOINT.remove(filePath).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, pathService),

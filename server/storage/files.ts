@@ -82,23 +82,6 @@ export const installedProtocol = Effect.fn("files.installedProtocol")(function* 
   return protocol;
 });
 
-const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;
-
-/**
- * Logical name for a shaped record file (`files@50.json` -> `files.json`), or
- * `name` unchanged if unshaped.
- */
-export const recordName = (name: string): string => {
-  const match = SHAPED_RE.exec(name);
-  return match === null ? name : `${match[1]!}${match[3]!}`;
-};
-
-/** `since` integer of a shaped record filename (`files@50.json` -> `50`), or `undefined`. */
-export const recordSince = (name: string): number | undefined => {
-  const match = SHAPED_RE.exec(name);
-  return match === null ? undefined : Number.parseInt(match[2]!, 10);
-};
-
 /** State and lock filenames Leaf writes in a page directory (`schema.PAGE_STATE_FILES`). */
 export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
   "layer.json",
@@ -117,8 +100,8 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
 
 /**
  * Filenames in a page directory owned solely by Leaf.
- * A symbolic link under any of these names (including shaped `@<since>` forms)
- * is refused so Leaf never writes outside the page directory.
+ * A symbolic link under any of these names is refused so Leaf never writes
+ * outside the page directory.
  */
 export const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   ...PAGE_STATE_FILES,
@@ -315,8 +298,8 @@ export const canonicalPath = Effect.fn("files.canonicalPath")(function* (
 });
 
 /**
- * First symbolic link in `pageDir` under a Leaf-owned name (`PAGE_WRITTEN`,
- * matching shaped `@<since>` names via `recordName`), or `undefined`.
+ * First symbolic link in `pageDir` under a Leaf-owned name (`PAGE_WRITTEN`),
+ * or `undefined`.
  */
 export const strayLink = Effect.fn("files.strayLink")(function* (
   pageDir: string,
@@ -331,7 +314,7 @@ export const strayLink = Effect.fn("files.strayLink")(function* (
     .readDirectoryEntries(pageDir)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
   for (const entry of entries) {
-    if (entry.type === "SymbolicLink" && PAGE_WRITTEN.has(recordName(entry.name))) {
+    if (entry.type === "SymbolicLink" && PAGE_WRITTEN.has(entry.name)) {
       return pathService.join(pageDir, entry.name);
     }
   }

@@ -35,19 +35,23 @@ import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
-import { ServingRuntime } from "../serving/runtime";
 import {
   PREVIEW,
   PREVIEW_FILE,
   SERVICE,
   SERVICE_FILE,
 } from "../serving/service-record";
+import { SharedServingRuntimeLayer } from "../serving/serving-test-helpers";
 import { WakeNotifier } from "../serving/services";
-import { payloadProvenance } from "../source/layer";
 import { KERNEL_PROTOCOL, launcher, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { NUDGE_OPENING } from "./harnesses/types";
-import { claimFromEnv, createPage, makeAgentTestLayer } from "./test-helpers";
+import {
+  checkoutProvenance,
+  claimFromEnv,
+  createPage,
+  makeAgentTestLayer,
+} from "./test-helpers";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 
@@ -101,6 +105,8 @@ const run = <A, E>(eff: Effect.Effect<A, E, TestEnv>) =>
   eff.pipe(Effect.scoped, Effect.provide(BunServices.layer));
 const test = (name: string, f: () => Generator<TestStep, void, never>) =>
   it.live(name, () => run(Effect.gen(f)));
+const integrationTest = (name: string, f: () => Generator<TestStep, void, never>) =>
+  it.live(name, () => run(Effect.gen(f)), { tags: ["integration"] });
 const testEach = <const T>(
   cases: ReadonlyArray<T>,
   name: string,
@@ -296,7 +302,7 @@ const serveFake = Effect.fn(function* (pageDir: string) {
     lifetime: "persistent",
     // This Leaf's own, or the session's hooks would first move the server to it.
     runtime: {
-      ...(yield* payloadProvenance({ includePath: true })),
+      ...(yield* checkoutProvenance),
       protocol: KERNEL_PROTOCOL,
     },
     serverId,
@@ -381,7 +387,7 @@ const withServedPage = Effect.fn(function* (session: string, options: Obj = {}) 
     Layer.provideMerge(BunServices.layer),
   );
   const services = yield* Layer.build(
-    Layer.mergeAll(ServingRuntime.layer, WakeNotifier.liveLayer).pipe(
+    Layer.mergeAll(SharedServingRuntimeLayer, WakeNotifier.liveLayer).pipe(
       Layer.provideMerge(base),
     ),
   );
@@ -1679,52 +1685,56 @@ describe("agents/claude-code-module", () => {
     expect(pickups[1]!["events"]).toEqual([secondAsked.id]);
   });
 
-  test("a comment is titled by a completion on the session's own model", function* () {
-    const { pageDir, cc, server } = yield* withServedPage("cc-title", {
-      completeReply: '{"title": "Poll interval"}',
-      completeRefusals: 1,
-      forkAnswer: JSON.stringify({ line: "Checking" }),
-    });
-    yield* waitBand(cc);
-    const res = yield* Effect.promise(() =>
-      fetch(server.url.replace("?", "api/event?"), {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          kind: "comment",
-          revision: 1,
-          text: "Why does it poll 2 s?",
+  // Exercises ThreadTitles's real 5s RateLimitedError retry across an external driver + HTTP server.
+  integrationTest(
+    "a comment is titled by a completion on the session's own model",
+    function* () {
+      const { pageDir, cc, server } = yield* withServedPage("cc-title", {
+        completeReply: '{"title": "Poll interval"}',
+        completeRefusals: 1,
+        forkAnswer: JSON.stringify({ line: "Checking" }),
+      });
+      yield* waitBand(cc);
+      const res = yield* Effect.promise(() =>
+        fetch(server.url.replace("?", "api/event?"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            kind: "comment",
+            revision: 1,
+            text: "Why does it poll 2 s?",
+          }),
         }),
-      }),
-    );
-    const raw = yield* Effect.promise(() => res.text());
-    expect(res.status, raw).toBe(200);
-    const body = JSON.parse(raw) as { readonly event: { readonly id: string } };
+      );
+      const raw = yield* Effect.promise(() => res.text());
+      expect(res.status, raw).toBe(200);
+      const body = JSON.parse(raw) as { readonly event: { readonly id: string } };
 
-    const refused = yield* take(cc.completions);
-    expect(refused["model"]).toBe("haiku");
-    expect(String(refused["prompt"])).toContain("Why does it poll 2 s?");
-    expect(yield* take(cc.completions)).toEqual(refused);
+      const refused = yield* take(cc.completions);
+      expect(refused["model"]).toBe("haiku");
+      expect(String(refused["prompt"])).toContain("Why does it poll 2 s?");
+      expect(yield* take(cc.completions)).toEqual(refused);
 
-    const t = expectOne(
-      yield* waitFor(eventsOf(pageDir, "thread_title"), (r) => r.length > 0, "title"),
-    );
-    expect([t["thread"], t["title"], t["session"]]).toEqual([
-      body.event.id,
-      "Poll interval",
-      "cc-title",
-    ]);
-    const logged = expectOne(
-      yield* waitFor(
-        readObservations(pageDir, { types: ["thread_title_generated"] }),
-        (r) => r.length > 0,
-        "obs",
-      ),
-    );
-    expect([logged["refusals"], logged["inputTokens"]]).toEqual([1, 300]);
-    expect(Number(logged["apiDurationMs"])).toBeGreaterThanOrEqual(0);
-    yield* expectEmpty(cc.diagnostics);
-  });
+      const t = expectOne(
+        yield* waitFor(eventsOf(pageDir, "thread_title"), (r) => r.length > 0, "title"),
+      );
+      expect([t["thread"], t["title"], t["session"]]).toEqual([
+        body.event.id,
+        "Poll interval",
+        "cc-title",
+      ]);
+      const logged = expectOne(
+        yield* waitFor(
+          readObservations(pageDir, { types: ["thread_title_generated"] }),
+          (r) => r.length > 0,
+          "obs",
+        ),
+      );
+      expect([logged["refusals"], logged["inputTokens"]]).toEqual([1, 300]);
+      expect(Number(logged["apiDurationMs"])).toBeGreaterThanOrEqual(0);
+      yield* expectEmpty(cc.diagnostics);
+    },
+  );
 
   test("the band follows the pages the session holds", function* () {
     const { pageDir, cc, services, server } = yield* withServedPage("cc-s1");

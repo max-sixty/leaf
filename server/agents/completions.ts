@@ -37,7 +37,6 @@ import {
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
 import { openWatchFeed, WATCH_FALLBACK_INTERVAL } from "../serving/page-inputs";
-import type { RecordCorruptError } from "../platform/refusals";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { completeInstruction, type ForkInstruction } from "./instructions";
 import { COMPLETION } from "./schemas";
@@ -78,29 +77,22 @@ export interface CompletionsService {
   ) => Effect.Effect<
     Readonly<Record<string, unknown>>,
     | CompletionTimeoutError
-    | RecordCorruptError
     | PlatformError.PlatformError
     | FileLockError
     | LockTimeoutError
   >;
   readonly pending: (
     sessionId: string,
-  ) => Effect.Effect<
-    ReadonlyArray<PendingCompletion>,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ReadonlyArray<PendingCompletion>, PlatformError.PlatformError>;
   readonly listed: (
     sessionId: string,
-  ) => Effect.Effect<
-    ReadonlyArray<ForkInstruction>,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ReadonlyArray<ForkInstruction>, PlatformError.PlatformError>;
   readonly replied: (
     sessionId: string,
     payload: Readonly<Record<string, unknown>>,
   ) => Effect.Effect<
     void,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError
+    PlatformError.PlatformError | FileLockError | LockTimeoutError
   >;
 }
 
@@ -134,7 +126,6 @@ export class Completions extends Context.Service<Completions, CompletionsService
       ): Effect.fn.Return<
         Readonly<Record<string, unknown>>,
         | CompletionTimeoutError
-        | RecordCorruptError
         | PlatformError.PlatformError
         | FileLockError
         | LockTimeoutError
@@ -148,7 +139,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
         const awaitReply = Effect.gen(function* () {
           const feed = yield* openWatchFeed({
-            files: [COMPLETION.file(recordPath, pathService)],
+            files: [recordPath],
           });
           yield* COMPLETION.write(recordPath, { request, deadline });
           while (true) {
@@ -188,7 +179,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         sessionId: string,
       ): Effect.fn.Return<
         ReadonlyArray<PendingCompletion>,
-        RecordCorruptError | PlatformError.PlatformError
+        PlatformError.PlatformError
       > {
         const now = yield* nowEpochSeconds;
         const prefix = `${sessionKey(sessionId)}.completion.`;
@@ -213,10 +204,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
 
       const listed = Effect.fn("Completions.listed")(function* (
         sessionId: string,
-      ): Effect.fn.Return<
-        ReadonlyArray<ForkInstruction>,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<ReadonlyArray<ForkInstruction>, PlatformError.PlatformError> {
         const items = yield* pending(sessionId);
         return items.map((asked) =>
           completeInstruction(`complete:${asked.id}`, asked.request, {
@@ -231,10 +219,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         payload: Readonly<Record<string, unknown>>,
       ): Effect.fn.Return<
         void,
-        | RecordCorruptError
-        | PlatformError.PlatformError
-        | FileLockError
-        | LockTimeoutError
+        PlatformError.PlatformError | FileLockError | LockTimeoutError
       > {
         const basis = payload["basis"];
         const completionId =

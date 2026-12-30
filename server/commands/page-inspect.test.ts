@@ -479,8 +479,8 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           missingRev.stdout[0]!,
           `Leaf can't read the page: it lacks the files of ${activation}`,
         );
-        assert.include(missingRev.stdout[0]!, "drafts@*.json");
-        assert.include(missingRev.stdout[0]!, "service@*.json");
+        assert.include(missingRev.stdout[0]!, "drafts.json");
+        assert.include(missingRev.stdout[0]!, "service.json");
         assert.include(
           missingRev.stdout[0]!,
           `leaf server start ${canonicalPageDir} --port PORT`,

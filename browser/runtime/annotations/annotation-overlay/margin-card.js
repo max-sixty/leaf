@@ -229,7 +229,8 @@ import { keeps, layoutPx } from "../../lib/keeps.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { drawnThreadsWithId, THREAD } from "../../records/thread/selectors.js";
-import { questionAt } from "../../records/current-target.js";
+import { questionHolding } from "../../records/current-target.js";
+import { readWork } from "../../records/work/place.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -666,6 +667,9 @@ export function createMarginCard({
     return { active, line, typing, writing, beside };
   }
 
+  // What the user has in hand, and the page's questions with their answers.
+  const newsHoldAtom = Atom.make((get) => [get(inHandAtom), readWork(get)]         );
+
   // Whether growth at the end of the card's thread moves what the user is on (card.ts,
   // `FloatingThread`), by the line the card keeps still where it stands.
   function endNewsMoves() {
@@ -673,16 +677,17 @@ export function createMarginCard({
     const shown = shownNow();
     const standing = landed.peek();
     if (!card || !standing || standing.key !== shown?.threadKey) return false;
-    const hand = readAtom(inHandAtom);
+    const [hand, work] = readAtom(newsHoldAtom);
     if (hand === "press") return true;
     const { active, line } = keptLine(card, standing.side);
     // Held by its top the card still rises for an answer that outgrows the room under it,
     // and widens for a long one, so either moves what the user has in hand.
     if (line === "top") return Boolean(hand && under(hand, card));
     const at = active && under(active, card) ? focusInSight() : null;
-    // On a question they have answered they wait for the reply, as on the thread, where a
-    // send leaves them. While they still choose, its answers keep their place.
-    if (at && !hand && questionAt(readAtom, at)?.answered) return false;
+    // On a question they have answered in the card they wait for the reply, as on the
+    // thread, where a send leaves them. While they still choose, its answers keep their
+    // place. A question the thread is about (`questionAt`) says nothing of where they are.
+    if (at && !hand && questionHolding(work, at)?.answered) return false;
     const on = at && standingAt(at);
     return !(on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")));
   }

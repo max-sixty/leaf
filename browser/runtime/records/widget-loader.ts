@@ -1,5 +1,5 @@
 /* Registry loading and dynamic widget imports. */
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Component, Effect, HttpClientResponse } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
@@ -7,7 +7,6 @@ import { DocumentConfig, runtimeAtoms, runtimeResource } from "../state/context.
 import { adoptRegistry, registry } from "../state/registry.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
-import { readServed } from "../transport/http.js";
 import { ServerClient } from "../transport/server-client.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
@@ -83,13 +82,16 @@ export type InitialSource = {
 export const prepareDocument = (captured: InitialSource) =>
   Effect.gen(function* () {
     const config = yield* DocumentConfig;
+    const serverClient = yield* ServerClient;
     adoptRegistry(
-      yield* readServed(
-        config.runtimeResource("/registry.json"),
-        (response): Promise<typeof registry> => response.json(),
-      ),
+      (yield* Effect.scoped(
+        serverClient.http.get(config.runtimeResource("/registry.json")).pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap((response) => response.json),
+        ),
+      )) as typeof registry,
     );
-    if (!(yield* ServerClient).sameLayer(registry.$layer.identity)) return false;
+    if (!serverClient.sameLayer(registry.$layer.identity)) return false;
     const scope = captured.source;
     if (!scope) throw new Error("The initial document has no authored root");
     const descriptors = stageWidgetDescriptors(scope);

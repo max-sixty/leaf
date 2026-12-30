@@ -72,9 +72,7 @@ export function sessionActivations(): number {
 /** Have the page's client admit an answer with `status` from its server that says the
  *  session is active, as one does once an agent's session claims the page. */
 export function admitActiveSession(status: number): void {
-  client().admitResponse(
-    new Response(null, { status, headers: { "Leaf-Session": "active" } }),
-  );
+  client().admitResponse({ status, headers: { "leaf-session": "active" } });
 }
 
 /** Whether the page's client reads its session as active. */

@@ -79,9 +79,10 @@ test("a cached registry from the previous release doesn't reload the page", asyn
 test("an answer from a new release with a new layer reloads the page", async (t) => {
   const reloaded = Promise.withResolvers();
   const reload = t.mock.method(location, "reload", () => reloaded.resolve());
-  const answer = new Response("{}", {
-    headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
-  });
+  const answer = {
+    status: 200,
+    headers: { "leaf-release": "release-2", "leaf-layer": "layer-2" },
+  };
   assert.equal(serverClient.admitResponse(answer), false);
   await reloaded.promise;
   assert.equal(reload.mock.callCount(), 1);
@@ -106,9 +107,10 @@ for (const [ends, end] of [
         const reload = t.mock.method(location, "reload", () => reloaded.resolve());
         t.mock.method(performance, "getEntriesByType", () => [{ type: "reload" }]);
         t.mock.method(performance, "now", () => 9_900);
-        const answer = new Response("{}", {
-          headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-1" },
-        });
+        const answer = {
+          status: 200,
+          headers: { "leaf-release": "release-2", "leaf-layer": "layer-1" },
+        };
         assert.equal(client.admitResponse(answer), false);
         yield* TestClock.adjust(99);
         assert.equal(reload.mock.callCount(), 0);

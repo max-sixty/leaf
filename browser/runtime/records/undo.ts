@@ -945,7 +945,7 @@ const unsentLayer = Layer.effectDiscard(
     const { show } = yield* Undo;
     const registry = yield* AtomRegistry.AtomRegistry;
     const errors = yield* Errors;
-    const { sessionIsActive, requestJson, pageUrl } = yield* ServerClient;
+    const { sessionIsActive, requestJson } = yield* ServerClient;
     const browser = KeyValueStore.toSchemaStore(
       yield* KeyValueStore.KeyValueStore,
       Unsent,
@@ -987,19 +987,22 @@ const unsentLayer = Layer.effectDiscard(
     );
 
     if (!left.length) return;
-    const ask = (path: string) =>
-      requestJson<ServedState>(
-        pageUrl(path),
-        { cache: "no-store" },
-        "what the log holds",
-      );
     yield* Effect.gen(function* () {
       const state = yield* firstReading((get) => get(runtimeAtoms.state));
       // leaf.page's published page isn't the user's own until they ask it for
       // something of theirs, such as their drafts.
       const own = sessionIsActive()
         ? state
-        : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
+        : yield* Effect.andThen(
+            requestJson("GET /api/drafts", {
+              init: { cache: "no-store" },
+              what: "what the log holds",
+            }),
+            requestJson("GET /api/state", {
+              init: { cache: "no-store" },
+              what: "what the log holds",
+            }),
+          );
       void afterPresentation(() => {
         const read: AtomRead = (atom) => registry.get(atom);
         const settle = async (one: NotSent, at: number) => {

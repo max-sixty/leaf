@@ -691,7 +691,7 @@ test("a source that returns under an unfinished reading stays current", async ({
     win.__leafStateRequests = 0;
     const native = window.fetch.bind(window);
     window.fetch = async (...args) => {
-      const url = typeof args[0] === "string" ? args[0] : (args[0] as Request).url;
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
       if (!new URL(url, location.href).pathname.endsWith("/api/state"))
         return native(...args);
       win.__leafStateRequests = (win.__leafStateRequests ?? 0) + 1;
@@ -889,7 +889,7 @@ test("a data widget draws each new value, recovers, and receives writes made dur
     window.__lfRevisionRegistryBlocked = false;
     const nativeFetch = window.fetch.bind(window);
     window.fetch = async (...args) => {
-      const url = typeof args[0] === "string" ? args[0] : args[0].url;
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
       const pathname = new URL(url, location.href).pathname;
       if (document.querySelector('meta[name="lf-revision"]')?.content === "2" && pathname.includes("/revisions/") && pathname.endsWith("/registry.json")) {
         window.__lfRevisionRegistryBlocked = true;

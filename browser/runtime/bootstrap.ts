@@ -204,7 +204,7 @@ import type {
         const probe = script.getAttribute("data-lf-probe");
         if (probe === null)
           throw new Error("Startup recovery requires its delivery probe");
-        // Unlike every other request (transport/http.js, `pageFetch`), this names no
+        // Unlike every other request (transport/leaf-http.js, `leafHttp`), this names no
         // page: a document that hasn't started asks whichever server stands here now.
         const response = await window.fetch(probe, { cache: "no-store" });
         // The release this document names is gone, so nothing this document can load

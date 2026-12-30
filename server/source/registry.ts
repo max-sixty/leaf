@@ -731,7 +731,7 @@ const FINDING_TEMPLATES = {
   ),
   "question-answer": declared(
     () =>
-      "`question` must name a verb (`verbs`) that the user writes and that keeps one state for the widget",
+      "`question` must name a verb (`verbs`) that the user writes, that keeps one state for the widget and that `runs` no script",
   ),
   "verb-detail-schema": declared(
     (v: SchemaReading & { readonly verb: string }) =>
@@ -1691,7 +1691,9 @@ const validateWidgetRelationsEntry = (
   const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
   if (
     decl.question !== undefined &&
-    (!userVerbs.has(decl.question) || decl.verbs![decl.question]!.unit !== "widget")
+    (!userVerbs.has(decl.question) ||
+      decl.verbs![decl.question]!.unit !== "widget" ||
+      decl.verbs![decl.question]!.runs !== undefined)
   ) {
     return fail("question-answer", {});
   }

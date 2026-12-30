@@ -10,7 +10,7 @@ import {
   writeFakeExe,
 } from "./fleet-test-helpers";
 
-const PROMPT = "/worktrunk:wt-switch-create -- fix the flaky bench test";
+const PROMPT = "/worktrunk:wt-switch-create -- fix the flaky bench test:\n    it hangs  \n";
 const SESSION = "1a2b3c4d-0000-4000-8000-000000000000";
 const REFUSAL = "Workspace not trusted. Run `claude` there once, then retry.";
 
@@ -135,7 +135,7 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       assert.deepStrictEqual(more, []);
 
       yield* ctx.fs.remove(refuse);
-      const request = { prompt: PROMPT, repo: fleet.home, harness: "claude-code" };
+      const request = { repo: fleet.home, harness: "claude-code" };
       const launch = (action: string) =>
         fleet.run("launch.ts", [fleet.directory, action], JSON.stringify(request));
       const unknown = yield* launch("a9");
@@ -143,6 +143,9 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       assert.include(unknown.stdout, "a launch request's id");
       const again = yield* launch("a1");
       assert.strictEqual(again.exitCode, 0, again.stderr);
+      const runs = yield* readExeRuns(fleet.binDir, "claude");
+      const starts = runs.filter(({ argv }) => argv[0] === "--bg");
+      assert.deepStrictEqual(starts.at(-1)!.argv, ["--bg", "--", PROMPT]);
       assert.include(yield* fleet.answer, {
         thread: "t2",
         line: "Started · Claude Code",

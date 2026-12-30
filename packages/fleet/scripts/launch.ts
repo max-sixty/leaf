@@ -17,10 +17,11 @@
  *
  * Once the harness holds the session, the script prints
  * `{"ok": true, "harness", "session_id", "cwd"}`. Otherwise it prints
- * `{"ok": false, "harness", "error"}` and exits 1. Given ACTION, the id of the launch
- * request the session answers, it also says on that request's row that it started. `session_id` is Codex's chat id,
+ * `{"ok": false, "harness", "error"}` and exits 1. `session_id` is Codex's chat id,
  * Antigravity's conversation id, or Claude Code's background job id, which is not the
- * `sessionId` that `claude agents` lists.
+ * `sessionId` that `claude agents` lists. Given ACTION, the id of the launch request that
+ * the session answers, the prompt is that request's, and its row says that the session
+ * started.
  *
  * Each harness starts the session where the user can open it later: among the background
  * jobs `claude agents` lists, in the Codex app, or in the Antigravity app.
@@ -179,13 +180,13 @@ const startAntigravity: Start = async (cwd, prompt, model, env, note) => {
   const project = [...antigravityFolders()].find(([, folders]) =>
     folders.includes(main),
   )?.[0];
-  const text = note
-    ? `${prompt}\n\n---\n\n${note}`
-    : project && here === main
-      ? prompt
-      : // The conversation opens in its project, not in a directory of its own.
-        `Work in \`${cwd}\`: this conversation doesn't open there, so run every ` +
-        `command and edit every file there (\`git -C\`).\n\n${prompt}`;
+  // The conversation opens in its project, not in a directory of its own.
+  const place =
+    `Work in \`${cwd}\`: this conversation doesn't open there, so run every ` +
+    `command and edit every file there (\`git -C\`).`;
+  const beside = note ?? (project && here === main ? null : place);
+  // A slash command opens the message it is in, so the user's words come first.
+  const text = beside ? `${prompt}\n\n---\n\n${beside}` : prompt;
   const created = await antigravityCall(endpoint, "CreateConversation", {
     prompt: [{ text }],
     model: model ?? ANTIGRAVITY_MODEL,
@@ -233,10 +234,10 @@ async function start(request: unknown, page: string, note: string | null) {
     throw new FleetError(
       `\`harness\` must be one of ${[...HARNESSES.keys()].join(", ")}`,
     );
-  const prompt = field("prompt");
+  const { prompt } = request as { readonly prompt?: unknown };
   const repo = field("repo");
-  if (!prompt || !repo) throw new FleetError("`prompt` and `repo` are required");
-  const words = pageMedia(prompt, page);
+  if (!field("prompt") || !repo) throw new FleetError("`prompt` and `repo` are required");
+  const words = pageMedia(String(prompt), page);
   const branch = field("branch");
   const model = field("model");
   const env = launchEnvironment();
@@ -288,7 +289,7 @@ export async function main(args: readonly string[]): Promise<number> {
   const asked = action === undefined ? undefined : askedBy(page, action);
   const usable = args.length === 1 || (args.length === 2 && asked?.verb === "launch");
   const result = usable
-    ? await launchSession(request, page)
+    ? await launchSession(asked ? { ...Object(request), prompt: asked.detail["prompt"] } : request, page)
     : {
         ok: false as const,
         harness: null,

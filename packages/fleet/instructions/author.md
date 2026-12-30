@@ -16,16 +16,14 @@ Fleet's New session button starts the session without you: the page's server run
 
 Nobody reads the user's words before the session does. Where you know something it needs and can't find, such as which box on Fleet "this text box" means, send it that as for an ask request.
 
-A start that failed is a question on the page, in a thread that gives the harness's error, and the user replies there once they have fixed what stopped it. Start the session then, giving the launcher the `launch` action's id, by which it puts "Started" on the request's row and resolves the thread:
+A start that failed is a question on the page, in a thread that gives the harness's error, and the user replies there once they have fixed what stopped it. Start the session then. From the `launch` action's id the launcher takes the user's words, puts "Started" on the request's row and resolves the thread:
 
 ```bash
-leaf page events <page> \
-  | jq -c --arg id <action id> --arg repo <path> --arg harness <harness> \
-      'select(.id == $id) | .detail + {$repo, $harness}' \
+echo '{"repo": "<path>", "harness": "<harness>", "branch": null, "model": null}' \
   | leaf package run fleet launch.ts <page> <action id>
 ```
 
-The repository is one the user's words name, or else the one the task is about, and `~` where you can't tell. The harness is `claude-code`, `codex` or `antigravity`. Add a `branch` or `model` where they name one.
+The repository is one the user's words name, or else the one the task is about, and `~` where you can't tell. The harness is `claude-code`, `codex` or `antigravity`. Give a branch or a model where they name one.
 
 A page error that names `new-session.ts` and the action means the script died before it could answer, so the row still reads "Requested". It may have started the session first, so look for that (`leaf package run fleet sessions.ts list`) before you start it as above. If it is there, answer the request yourself.
 
@@ -72,7 +70,7 @@ Answer as for an ask request: with how the script sent the message (`sent`) and 
 
 Fleet shows a session only through a page that is being served, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists, each as a session's row with nothing beneath it. Some never opened a page, and some hold a page whose server stopped. A row that leaves Fleet while its session still runs moves there too, and needs nothing from you until the user asks.
 
-Ask for a page, in the `···` of each of those sessions, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
+Ask for a page, in the `···` of each of those sessions and of a session New session started, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
 
 Then write the session a short message, which says it comes from Fleet at the user's request and asks it to make its work show in Fleet. Only the session knows which way it lacks a page Fleet shows, so the message covers both: to show its work on a Leaf page, as the leaf skill says, where it has none, and to serve its page again where its server stopped.
 

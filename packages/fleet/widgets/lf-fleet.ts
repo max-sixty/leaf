@@ -1245,6 +1245,8 @@ function drawRow(
       /** What the tooltip says under the row's title, before its age. */
       readonly says: string;
     };
+    /** The thread a press opens, on a row that stands for no page. */
+    readonly thread?: string | null | undefined;
     /** What the menu holds: its head, what waits on the user, what changed and its acts. */
     readonly meta: readonly string[];
     readonly standing?: WorkStatus | null;
@@ -1253,7 +1255,8 @@ function drawRow(
   },
   { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
-  const { lines, place, unparks, press, meta, standing = null, items, acts } = row;
+  const { lines, place, unparks, press, thread, meta, standing = null } = row;
+  const { items, acts } = row;
   const { title, changes = [] } = lines;
   const drawn = rowLines(h, lines, place === "beneath");
   const active = Boolean(press?.own) && selectedKey === key;
@@ -1261,6 +1264,16 @@ function drawRow(
   const popId = h.id("pop", key);
   const label = `Details and actions for ${title}`;
   const face = () => {
+    if (!press && thread) {
+      const opens = FleetMessage.OpenAnswer({ thread });
+      return tooltip(h, rowPress(h, key, false, opens, drawn, readonly), {
+        key: `row:${key}`,
+        side: "inline-end",
+        name: title,
+        detail: lines.subtitle ? [lines.subtitle.text] : [],
+        disabled: readonly || popoverOpen,
+      });
+    }
     if (!press) return h.div.class("lf-fleet-row lf-fleet-unpaged").children(drawn);
     const { page, attention, held, own, says } = press;
     const age = liveAge(h, standing?.ts ?? null);
@@ -1469,30 +1482,36 @@ const sessionName = (session: FleetSession) => session.name || "Untitled session
 
 /** A running session holding no page Fleet lists: a session's row with nothing beneath,
  *  by its name over its harness and where it works, whose menu holds what it has
- *  changed and asks Fleet's agent to get it a page. */
+ *  changed and asks Fleet's agent to get it a page. A session `launch` started goes on in
+ *  that request's row, by its words, whose press says how to open the session. */
 function renderUnpaged(
   h: Html.H<FleetMessage>,
   session: FleetSession,
   options: RowOptions,
+  launch: FleetRequest | null = null,
 ) {
   const { readonly, requests } = options;
-  const key = sessionKey(session);
+  const about = sessionKey(session);
   const name = sessionName(session);
-  const asking = requests.find(({ verb, about }) => verb === "ask" && about === key);
+  const asking = requests.find((one) => one.verb === "ask" && one.about === about);
   const place = sessionPlace(session);
   return drawRow(
     h,
-    key,
+    launch?.id ?? about,
     {
       lines: {
-        mark: null,
-        title: name,
+        mark: launch ? "idle" : null,
+        title: launch?.title ?? name,
+        ...(launch ? { unread: { count: launch.unread ? 1 : 0, onUser: false } } : {}),
         subtitle: asking
           ? requestLine(asking, "Page requested")
-          : { text: place, voice: "interface", tone: "default", dated: false },
-        ts: asking?.asked ?? null,
+          : launch
+            ? requestLine(launch, "Started")
+            : { text: place, voice: "interface", tone: "default", dated: false },
+        ts: asking?.asked ?? launch?.asked ?? null,
         changes: session.changes,
       },
+      thread: launch?.thread,
       meta: [place],
       acts: (popId) =>
         requestActs(
@@ -2415,12 +2434,17 @@ const Fleet = Html.component({
                 .children(h.span.class("lf-fleet-band-label").children(section.label)),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
-                section.requests.map((request) =>
-                  renderRequest(h, request, {
-                    revealed: model.revealed === request.id,
-                    readonly,
-                  }),
-                ),
+                section.requests.map((request) => {
+                  const started = rowOptions.running.find(
+                    ({ session }) => session === request.session,
+                  );
+                  return started
+                    ? renderUnpaged(h, started, rowOptions, request)
+                    : renderRequest(h, request, {
+                        revealed: model.revealed === request.id,
+                        readonly,
+                      });
+                }),
                 section.drawn.flatMap(drawEntry),
                 section.open
                   ? section.sessions.map((session) =>

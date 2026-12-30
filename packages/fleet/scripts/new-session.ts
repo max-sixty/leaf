@@ -53,11 +53,11 @@ which repository they mean, ask them.
 If they name another harness, or a model other than yours, start the session there instead.
 Pipe this JSON to \`${[...launcher, page, action].map(quoted).join(" ")}\`:
 
-{"prompt": "<their message, word for word>", "repo": "<the repository's path>",
- "harness": "<claude-code, codex or antigravity>", "branch": null, "model": null}
+{"repo": "<the repository's path>", "harness": "<claude-code, codex or antigravity>",
+ "branch": null, "model": null}
 
-Give a branch or a model only where they name one. The command prints \`"ok": true\` once
-that session has the task. ${end}`;
+Give a branch or a model only where they name one. The command sends that session their
+message itself, and prints \`"ok": true\` once it has. ${end}`;
 };
 
 await runCommand(async () => {

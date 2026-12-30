@@ -11,7 +11,6 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import MarkdownIt from "markdown-it";
-import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { FileLock } from "../platform/file-lock";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
 import {
@@ -22,7 +21,7 @@ import {
 } from "../platform/refusals";
 import { readShipped } from "../platform/shipped-js";
 import { servedNames } from "../platform/ts-names";
-import { readEnv, shellQuote } from "../platform/util";
+import { readEnv } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
 import {
@@ -875,62 +874,27 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
   if (exitCode !== 0) return yield* new ExitStatusError({ exitCode });
 });
 
-/**
- * Run the script a press names (`$verbs.runs`), from the page's package that declares its
- * widget, as `SCRIPT PAGE EVENT`. The script's process is no child of the server's, so a
- * restart doesn't cut it short. Ends as the script does, with the command that failed and
- * how, or null where it exited 0.
- */
-export const runPressScript = Effect.fn("packages.runPressScript")(function* (
+/** The program and arguments that run the script a press names (`$verbs.runs`), from the
+ *  page's package that declares its widget, as `SCRIPT PAGE EVENT`. */
+export const pressCommand = Effect.fn("packages.pressCommand")(function* (
   pageDir: string,
   { tag, script }: ScriptRun,
   event: string,
-): Effect.fn.Return<
-  string | null,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
-> {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const packages = yield* readLayerPackages(
-    yield* requireLayerRecord(pageDir),
-    pageDir,
-  );
+) {
+  const pathService = yield* Path.Path;
+  const packages = yield* readLayerPackages(yield* requireLayerRecord(pageDir), pageDir);
   let root: string | undefined;
   for (const pkg of packages) {
     if (Object.hasOwn(yield* packageDeclarations(pkg), tag)) root = pkg.root;
   }
-  if (root === undefined) return `no package of the page declares <${tag}>`;
-  const pathService = yield* Path.Path;
-  if (
-    (yield* statIfExists(pathService.join(root, SCRIPTS_DIR, script))) === undefined
-  ) {
-    return `${root} has no such script, since a page keeps none of a package it selects by path; install the package and select it by name`;
+  const path = pathService.join(root ?? pageDir, SCRIPTS_DIR, script);
+  if (root === undefined || (yield* statIfExists(path)) === undefined) {
+    return yield* new RefusedError({
+      reason:
+        `the page has no ${path}: it keeps no scripts of a package it selects by path, ` +
+        "so install the package and select it by name",
+    });
   }
   const [program, ...command] = yield* scriptCommand(root, script);
-  const args = [...command, pageDir, event];
-  const env = { ...SCRUBBED_IDENTITY_OVERLAY, LEAF_BIN: yield* launcher() };
-  const status = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const child = yield* spawner.spawn(
-        ChildProcess.make(program, args, {
-          env,
-          extendEnv: true,
-          detached: true,
-          stdin: "ignore",
-          stdout: "ignore",
-          stderr: "ignore",
-        }),
-      );
-      yield* Effect.asVoid(child.unref);
-      return yield* child.exitStatus;
-    }),
-  );
-  if (status._tag === "Exited" && Number(status.code) === 0) return null;
-  const how =
-    status._tag === "Exited" ? `exited ${status.code}` : `got ${status.signal}`;
-  const said = [
-    `LEAF_BIN=${shellQuote(env.LEAF_BIN)}`,
-    ...[program, ...args].map(shellQuote),
-  ];
-  return `it ${how}. Its command was \`${said.join(" ")}\``;
+  return { program, args: [...command, pageDir, event] };
 });

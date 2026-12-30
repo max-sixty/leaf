@@ -60,7 +60,10 @@ const [page, id] = process.argv.slice(2);
 appendFileSync(page + "/../ran.jsonl", JSON.stringify([page, id]) + "\\n");
 const event = readFileSync(page + "/events.jsonl", "utf8").split("\\n").filter(Boolean)
   .map((line) => JSON.parse(line)).find((one) => one.id === id);
-process.exit(event.detail.n === "bad" ? 3 : 0);
+if (event.detail.n === "bad") {
+  console.error("bad press");
+  process.exit(3);
+}
 `,
   );
   yield* cmdPackageInstall(root);
@@ -146,11 +149,10 @@ describe("pages/press-script", () => {
             ),
           );
           const text = String(error["text"]);
-          assert.include(
+          assert.strictEqual(
             text,
-            `<lf-runner> ran note.ts for the user's press ${bad}, and`,
+            `<lf-runner> ran note.ts for the user's press ${bad}, which failed: exit 3. bad press`,
           );
-          assert.include(text, "it exited 3. Its command was");
           yield* eventually(Effect.sync(() => woken[0]));
           assert.deepStrictEqual(woken, ["error"]);
           assert.deepStrictEqual(yield* ran, [
@@ -252,6 +254,16 @@ describe("pages/press-script", () => {
         assert.include(
           (yield* cmdPackageCheck(root)).findings[0]!.text,
           "cannot declare both `task` and `runs`",
+        );
+
+        const asks = structuredClone(registry);
+        asks["lf-runner"].question = "go";
+        asks["lf-runner"].verbs.go = { record: { attr: "n" }, runs: "note.ts" };
+        asks["lf-runner"].attributes.properties = { n: { type: "string" } };
+        yield* fs.writeFileString(`${root}/registry.json`, JSON.stringify(asks));
+        assert.include(
+          (yield* cmdPackageCheck(root)).findings[0]!.text,
+          "and that `runs` no script",
         );
 
         yield* fs.writeFileString(`${root}/registry.json`, JSON.stringify(registry));

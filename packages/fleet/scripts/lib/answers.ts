@@ -124,19 +124,21 @@ export async function answerStarted(
     () => openThread(page, { title, text, question: false }),
   );
   if (session !== undefined) {
-    // `sessions.ts watch` reads the harnesses' lists once a minute. The row stands only
-    // for a session `fleet-sessions` lists, so list this one now.
-    const { url } = fleetServer(page);
-    const listed = await pageData<DataFleetSessions>(url, SESSIONS);
-    const sessions = listed?.sessions ?? [];
-    if (!sessions.some((one) => one.session === session)) {
-      const entry = { harness, session, name: job?.name || title, cwd, changes: [] };
-      const agent = listed?.agent ?? null;
-      setData(
-        page,
-        SESSIONS,
-        JSON.stringify({ agent, sessions: [...sessions, entry] }),
-      );
+    // The row stands only for a session `fleet-sessions` lists, and `sessions.ts watch`
+    // reads the harnesses' lists once a minute, so list this one now. The watcher's next
+    // reading replaces this one, and drops a session that ended before it.
+    const lock = takeTurn(pageRecord("fleet-order", page, ".answers-lock"));
+    try {
+      const { url } = fleetServer(page);
+      const listed = await pageData<DataFleetSessions>(url, SESSIONS);
+      const others = listed?.sessions ?? [];
+      if (!others.some((one) => one.session === session)) {
+        const entry = { harness, session, name: job?.name || title, cwd, changes: [] };
+        const value = { agent: listed?.agent ?? null, sessions: [...others, entry] };
+        setData(page, SESSIONS, JSON.stringify(value));
+      }
+    } finally {
+      closeSync(lock);
     }
   }
   for (const answering of new Set([thread, before ?? thread]))

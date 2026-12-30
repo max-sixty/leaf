@@ -736,6 +736,11 @@ test("a launch's row stands for its session until the session's page takes its p
   const row = page.locator(".lf-fleet-band .lf-fleet-row", { hasText: PROMPT });
   await expect(row).toHaveText(/Started · Claude Code/);
   await expect(page.getByText("Sessions without a page")).toHaveCount(0);
+  // Its menu does what it does for any session without a page.
+  const shell = page.locator(".lf-fleet-row-shell", { hasText: PROMPT });
+  const menu = await openRowMenu(page, shell, PROMPT);
+  await expect(menu.getByRole("button", { name: "Ask for a page" })).toBeVisible();
+  await page.keyboard.press("Escape");
   await row.click();
   await expect(
     page.getByText("claude attach 1a2b3c4d").locator("visible=true").first(),

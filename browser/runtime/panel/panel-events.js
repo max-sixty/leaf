@@ -28,9 +28,7 @@ export const PANEL_EVENTS = {
   // A tab pressed on the strip, turned to from a list the user goes on from, or entered
   // by an arrow from the list it follows.
   PressedTab: { tab: TabId },
-  TurnedTab: { tab: TabId },
   EnteredTab: { tab: TabId },
-  SelectedArrangement: { value: Schema.String },
   // Threads' search asked for by `/`, and its press, which also closes it.
   AskedFind: {},
   ToggledFind: {},

@@ -65,7 +65,7 @@
    card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The
    user closing that view lets the move finish without closing the thread (`leave`).
    The readers report what they can draw, each for as long as it stands: the page's
-   primary reader as it takes the place (`attachPrimary`), and the
+   primary thread view as it takes the place (`attachPrimary`), and the
    margin's card (`supplyCard`, `MarginCard`), which supplies physical opening,
    placement proof, current focus node and target accompaniment and owns no
    destination policy.
@@ -86,7 +86,7 @@
    placement, independently of whichever view draws a Thread. */
 import { Atom, Layer, Option, Schema,             } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
+import { isLocationWithin, focused, onLocationChange } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { ThreadDestinations } from "../app-services.js";
 import { draftsAtom } from "../drafts.js";
@@ -181,7 +181,7 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 /** Draws the thread the opening puts in the primary (`drawnAtom`), the promise saying
  *  when the primary has drawn it: a package's reader once its parts of the thread have
- *  drawn in the layout its view committed for it (threads.js, `PrimaryReader`). */
+ *  drawn in the layout its view committed for it (threads.js, `PrimaryThreadView`). */
 
 
 
@@ -228,7 +228,7 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the
- *  panel for threads, where the open thread is drawn, the primary reader, and the threads
+ *  panel for threads, where the open thread is drawn, the primary thread view, and the threads
  *  seats draw. */
 
 
@@ -237,7 +237,7 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 
 
 
-/** The registered primary reader: its owner, how it opens a thread, its reader, which
+/** The registered primary thread view: its owner, how it opens a thread, its reader, which
  *  threads it takes by its own choice (`takes`), which a reader that omits it does with
  *  every thread, and whether a send leaves the user in the box they wrote in (`keeps`). */
 
@@ -254,7 +254,7 @@ const THREAD_BEFORE = keptThread("lf-thread-before");
 // Each request is a new value, even one like the last (`placingAtom`).
 const opening = createStateAtom              (null);
 // The readers that report what they can draw, each registered by its supplier for as
-// long as it stands: the page's primary reader and the margin's card
+// long as it stands: the page's primary thread view and the margin's card
 // (margin-projection.js). Each change of either is a change of the
 // reading of where the open thread is drawn (`drawnAtom`).
 //
@@ -293,7 +293,7 @@ export const packageReads = () => authored.peek() !== null;
 const marginCard = createStateAtom                   (null);
 // The intent of the navigation under way (features/anchor-travel.js, `navigations`).
 const travel = createStateAtom                   (null);
-/** The primary reader holding the place now. */
+/** The primary thread view holding the place now. */
 export const primaryNow = () => readAtom(primary);
 /** Whether `at` stands in a reader that keeps the user where they write as they send. */
 export const keepsWriter = (get          , at                ) => {
@@ -353,7 +353,7 @@ const placedIn = (
       owner &&
       last?.asked === asked &&
       last.drawn?.at === "primary" &&
-      (!last.drawn.placed || currentLocationIn(get, owner));
+      (!last.drawn.placed || isLocationWithin(get, owner));
     return { key, id, at: stays ? "primary" : at, placed: false };
   }
   if (last?.drawn?.key === key && get(travel.atom)?.()) return { ...last.drawn, id };
@@ -457,7 +457,7 @@ export const leaveCard = (get          ) => {
 /** What a change of the opening or of where it is drawn asks of the user's place in
  *  it, which anchor travel follows (features/thread-routes.js, passive moves): the
  *  opening and where the user chose threads to open, where the open thread is drawn,
- *  the primary reader drawing it, and the threads seats draw. */
+ *  the primary thread view drawing it, and the threads seats draw. */
 export const openingMoves = Atom.make((get)                 => ({
   asked: get(opening.atom),
   chosen: threadsInPanel(get),
@@ -473,7 +473,7 @@ const addressedPart = (thread              , id        , part            ) => ({
       ? (thread.msgs.find((message) => message.id === id)?.key ?? null)
       : null,
 });
-// Prefer a shown destination in the same order opening asks: the primary reader,
+// Prefer a shown destination in the same order opening asks: the primary thread view,
 // then the page's own surfaces. Otherwise return a retained node to reveal; a
 // hidden primary's retained rows must not mask the page's open card. An arrival on
 // the page (`page`) lands on the page's drawing, never on the primary's view: the
@@ -572,13 +572,13 @@ export function createThreadDestinations({
     return drawn.length === 1 ? drawn[0] : null;
   };
   const followLast = () =>
-    onCurrentLocation((node) => {
+    onLocationChange((node) => {
       const here = drawnThreadId(threadIn(node));
       if (!here) return;
       const last = lastIn.peek();
       keep(here, names(last, here) ? before.peek() : last);
     });
-  const threadHere = (get          ) => threadAt(get, focused(get));
+  const threadHere = (get          , active = focused(get)) => threadAt(get, active);
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
   // to a place they let go of returns to the thread they left.

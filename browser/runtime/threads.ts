@@ -21,7 +21,7 @@
      or put away) or a thread stands there it takes standing-ink or thread colour, adds the
      put-away draft dot once the box closes, and leaves no duplicate thread pin in the
      margin.
-   - `PrimaryReader`: declarative streaming Mount registering this widget as the page's
+   - `PrimaryThreadView`: declarative streaming Mount registering this widget as the page's
      primary conversation reader, emitting `Open` requests and held `Threads` readings.
    - `ThreadPart`: a `"thread"`, `"message"`, or `"reply"` part of a thread, which Leaf
      draws where the reader's view draws it, as an ordinary child of the view.
@@ -376,7 +376,7 @@ export const ThreadMark = Component.provide(
   Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
 );
 
-/** A part of a thread in a primary reader's view, which Leaf draws there:
+/** A part of a thread in a primary thread view, which Leaf draws there:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
  *  message?, class? } })`, in an element of its own wearing `class`. `thread` names the
  *  thread by its key, and `message` the turn's `key` where `kind` is `"message"`. A whole
@@ -453,7 +453,7 @@ export type PrimaryEvent =
     };
 
 // The reader the widget drawing it is, for as long as it stands connected: the page's
-// primary reader (records/thread/destination.js) while it stands, which tells the view
+// primary thread view (records/thread/destination.js) while it stands, which tells the view
 // each thread as the reader shows it (`Threads`, records/thread/primary-reader.js,
 // `heldThreadsAtom`) and asks it to show one (`Open`). A token numbers each, which the
 // view echoes in `ready` once it has committed the layout that answers it; a route Leaf
@@ -463,8 +463,18 @@ export type PrimaryEvent =
 // widgets hold their own. It measures the news of the threads the view draws parts of
 // (message-part.js, `measuringParts`), and advancing `release` shows what the reader's
 // places hold (`showReaderHeld`).
-const PrimaryReaderMount = Mount.makeStream(
-  "PrimaryReader",
+/** Register this widget as the page's primary thread view:
+ *  `h.section.onMount(PrimaryThreadView({ release: model.layout, ready: model.token }).pipe(Mount.map(...)))`.
+ *  Emits `Open` when Leaf asks to show a thread and `Threads` with each thread as the
+ *  reader shows it, held news and all; the view draws a `ThreadPart` for each part it
+ *  shows. Echoing each event's `token` in `ready` acknowledges the exact committed layout
+ *  (even across deferred view transitions or empty/unchanged layouts), which Leaf waits
+ *  for before it counts the page as presented or a route lands. Advancing `release`
+ *  explicitly releases held thread news. A send lands the user on the thread, as Leaf's
+ *  own views do; with `keeps`, as in a chat, it leaves them in the box they wrote in.
+ *  The widget needs an `id`. */
+export const PrimaryThreadView = Mount.makeStream(
+  "PrimaryThreadView",
   {
     args: {
       ready: Schema.Number,
@@ -564,7 +574,7 @@ const PrimaryReaderMount = Mount.makeStream(
             request.signal.addEventListener("abort", open.done, { once: true });
           });
         };
-        // Own `whileConnected` so a replaced primary reader releases in the connection
+        // Own `whileConnected` so a replaced primary thread view releases in the connection
         // batch before the new one registers, and retiring the Mount stops the watch.
         yield* registered(() =>
           whileConnected(owner, () =>
@@ -592,15 +602,3 @@ const PrimaryReaderMount = Mount.makeStream(
       }),
     ),
 );
-
-/** Register this widget as the page's primary conversation reader:
- *  `h.section.onMount(PrimaryReader({ release: model.layout, ready: model.token }).pipe(Mount.map(...)))`.
- *  Emits `Open` when Leaf asks to show a thread and `Threads` with each thread as the
- *  reader shows it, held news and all; the view draws a `ThreadPart` for each part it
- *  shows. Echoing each event's `token` in `ready` acknowledges the exact committed layout
- *  (even across deferred view transitions or empty/unchanged layouts), which Leaf waits
- *  for before it counts the page as presented or a route lands. Advancing `release`
- *  explicitly releases held thread news. A send lands the user on the thread, as Leaf's
- *  own views do; with `keeps`, as in a chat, it leaves them in the box they wrote in.
- *  The widget needs an `id`. */
-export const PrimaryReader = PrimaryReaderMount;

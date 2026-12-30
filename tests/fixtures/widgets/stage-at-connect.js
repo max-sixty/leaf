@@ -1,5 +1,5 @@
 /* Compiled from stage-at-connect.ts by build/typescript.mjs; edit that file. */ /* A widget that moves its authored children into its declared shadow tree
- * (`shadowStage`) as soon as it connects. */
+ * (`mountShadowRoot`) as soon as it connects. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -7,13 +7,13 @@ import {
   drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageNow = Mount.make("test/StagedOnConnect", { args: {} }, (node             ) =>
   Effect.sync(() => {
     const host = node.closest("lf-late-stage");
     if (!host) return Component.noop;
-    shadowStage(host, [...node.childNodes]);
+    mountShadowRoot(host, [...node.childNodes]);
     return Component.noop;
   }),
 );

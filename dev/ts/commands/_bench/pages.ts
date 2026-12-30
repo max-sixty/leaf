@@ -426,7 +426,7 @@ const sideAsks = (n: number): string => {
 
 const viewHolders = (n: number): string =>
   page(
-    "View holders",
+    "View switchers",
     repeat(1, n, (g) => {
       const tabs = repeat(
         1,

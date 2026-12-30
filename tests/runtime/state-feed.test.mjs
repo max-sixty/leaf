@@ -71,7 +71,7 @@ async function firstReading(t, { load = {}, headers = {}, release = undefined })
   const carried = document.createElement("script");
   carried.type = "application/json";
   carried.dataset.lfRuntime = "";
-  carried.dataset.lfFirstAnswer = "";
+  carried.dataset.lfInitialState = "";
   carried.textContent = JSON.stringify({
     status: 200,
     headers,

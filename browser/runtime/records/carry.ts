@@ -71,7 +71,7 @@ import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { getService } from "../base/document-context.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { UserInputs } from "../dom/user-inputs.js";
-import { authorWrote } from "../base/ui-marks.js";
+import { isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
 import {
   builtIn,
@@ -467,7 +467,7 @@ const editorSaying = ({ words, label }: TypedWords): Element[] => {
   const found = [...editors].filter(
     (node) =>
       typesText(node) &&
-      authorWrote(node) &&
+      isAuthoredNode(node) &&
       said(node) === words &&
       labelOf(node) === label,
   );
@@ -504,7 +504,7 @@ export const fieldFor = (
 export const captureTyped = (): [Element, TypedWords][] =>
   [...userInputs().changed].flatMap((node) => {
     if (!typesText(node) || userInputs().secret(node)) return [];
-    if (!inPage(node) || !authorWrote(node)) return [];
+    if (!inPage(node) || !isAuthoredNode(node)) return [];
     const words = said(node);
     const label = labelOf(node);
     return words.trim()

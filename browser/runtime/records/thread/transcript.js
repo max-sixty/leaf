@@ -92,7 +92,7 @@ import { sizeObserver } from "../../lib/frame-pass.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes } from "../../readings/authored-tree.js";
 import { MessageCopies, codeBlocks } from "../block-controls.js";
-import { dressEach } from "../../readings/code-dressing.js";
+import { dressEach } from "../../readings/code-highlighting.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress } from "../../lib/controls.js";

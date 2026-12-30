@@ -68,7 +68,7 @@
    stand-in (control-faces.js, `proxy`) on a details shelf of this view's own, named by
    what the change did, whose press opens the change's card as its entry's does. The
    walk lands on it (`removalProxy`), and the user's place while on it is the element the
-   gap stands by (details-shelf.js). Its focus opens what folds the gap away, brings the
+   gap stands by (aria-details-host.js). Its focus opens what folds the gap away, brings the
    gap into view and rings it, as a block's focus rings the block, rather than that
    element, which didn't change and may be a `details` the gap stands outside. A comment
    from it is on the blocks taken out, not on that element (`removedTarget`). Each
@@ -120,10 +120,10 @@ import {
   removedAnchor,
 } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
-import { relatedNote } from "./details-shelf.js";
+import { relatedNote } from "./aria-details-host.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followLayout, leafSurface } from "../readings/passages.js";
@@ -537,6 +537,10 @@ const bars = paintHomes("MarginBars");
 export const removalProxy = (change: Change) =>
   document.getElementById(standInId(changeKey(change)));
 
+/** Whether the comparison Change card currently stands open for `place`. */
+export const changeCardOpenAt = (get: AtomRead, place: Element) =>
+  get(comparingAtom).opened?.at === place;
+
 /** What a comment is on from a gap's stand-in, or from the margin beside a gap whose card
  *  stands open: the blocks the change took out, as the base version holds them. */
 export const removedTarget = (get: AtomRead, node: Element, place: Element) => {
@@ -804,12 +808,12 @@ export const MarginBars = Html.component({
         },
       }),
       h.reads.gaps.length
-        ? h.div.attrs({ class: "lf-details-shelf" }).children(
+        ? h.div.attrs({ class: "lf-aria-details-host" }).children(
             h.reads.gaps.map(({ key, label, open }) =>
               h.button
                 .key(key)
                 .attrs({
-                  ...pressAttributes("proxy", "lf-change-gap"),
+                  ...buttonAttributes("proxy", "lf-change-gap"),
                   id: standInId(key),
                   tabindex: "-1",
                   "aria-controls": CHANGE_CARD,

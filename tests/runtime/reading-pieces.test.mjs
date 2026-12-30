@@ -31,7 +31,7 @@ import {
   segmentsIn,
 } from "/runtime/readings/passages.js";
 import { partOver } from "/runtime/records/thread/placement.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
 let layers = 0;
@@ -79,7 +79,7 @@ const page = (drawn = false) => {
     datum("s", '<p>Staged <slot name="x"></slot></p><slot name="h"></slot>') +
     datum("t", "<p><slot></slot></p>") +
     '<section id="w"><slot name="p"></slot></section>';
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   // The stage clears light children, so what its slots take arrives after it.
   host.innerHTML =
     '<b id="slotted" slot="x">Slotted words</b><h4 slot="h">Slotted heading</h4>' +
@@ -308,7 +308,7 @@ test("a part's elements are those the walk reaches, in its order", () => {
   const inner = document.getElementById("inner");
   const staged = document.createElement("template");
   staged.innerHTML = '<p id="drawn">Drawn <slot></slot></p>';
-  shadowStage(inner, [...staged.content.childNodes]);
+  mountShadowRoot(inner, [...staged.content.childNodes]);
   inner.innerHTML = '<b id="shown">Shown</b><b id="unshown" slot="nowhere">Unshown</b>';
   assert.deepEqual(
     readingElements("p, b").map((element) => element.id),
@@ -324,7 +324,7 @@ test("a part reads the declared tree of a host one of its slots shows", () => {
   const stage = (host, markup) => {
     const staged = document.createElement("template");
     staged.innerHTML = markup;
-    shadowStage(host, [...staged.content.childNodes]);
+    mountShadowRoot(host, [...staged.content.childNodes]);
   };
   const outer = document.getElementById("outer");
   stage(outer, datum("a", '<p id="own">Own <slot></slot></p>'));
@@ -346,7 +346,7 @@ test("a part reads a closed stage its host hands out", () => {
   Object.defineProperty(host, "shadowRoot", { get: () => root });
   const staged = document.createElement("template");
   staged.innerHTML = datum("a", '<p id="held">Held</p>');
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   assert.deepEqual(
     readingElements("p").map((element) => element.id),
     ["held"],
@@ -445,20 +445,20 @@ const drawnPage = () => {
   const host = document.querySelector("#host");
   const staged = document.createElement("template");
   staged.innerHTML = '<p id="drawn">Drawn <slot></slot></p><h3>Staged heading</h3>';
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   host.innerHTML =
     '<b id="slotted">Slotted</b><lf-inline id="i2"></lf-inline>' +
     '<lf-w id="w6"><h4>Slotted widget</h4><p id="w6a">Its words</p></lf-w>';
   const inline = document.createElement("template");
   inline.innerHTML = '<span>, slotted inline</span><slot id="wrap"></slot>';
-  shadowStage(by("i2"), [...inline.content.childNodes]);
+  mountShadowRoot(by("i2"), [...inline.content.childNodes]);
   const inner = document.createElement("template");
   inner.innerHTML = '<h2 id="staged">Stage words</h2><p>Stage paragraph</p>';
-  shadowStage(by("inner"), [...inner.content.childNodes]);
+  mountShadowRoot(by("inner"), [...inner.content.childNodes]);
   const stage = (id, markup) => {
     const template = document.createElement("template");
     template.innerHTML = markup;
-    shadowStage(by(id), [...template.content.childNodes]);
+    mountShadowRoot(by(id), [...template.content.childNodes]);
   };
   stage("host2", '<p>Live <slot name="live"></slot></p>');
   by("host2").innerHTML = '<lf-staged id="kid" slot="live"></lf-staged>';
@@ -606,7 +606,7 @@ const drawnChanges = () => [
       const host = Object.assign(document.createElement("lf-staged"), { id: "fnew" });
       const template = document.createElement("template");
       template.innerHTML = "<p>New stage</p>";
-      shadowStage(host, [...template.content.childNodes]);
+      mountShadowRoot(host, [...template.content.childNodes]);
       by("fdest").append(host);
     },
   ],
@@ -810,9 +810,9 @@ test("a change over a slot reaches the parts another slot passes on to it", () =
     return [...template.content.childNodes];
   };
   const outer = document.getElementById("outer");
-  shadowStage(outer, nodes('<lf-staged id="inner"></lf-staged>'));
+  mountShadowRoot(outer, nodes('<lf-staged id="inner"></lf-staged>'));
   const inner = outer.shadowRoot.getElementById("inner");
-  shadowStage(inner, nodes('<div id="holder"><slot></slot></div>'));
+  mountShadowRoot(inner, nodes('<div id="holder"><slot></slot></div>'));
   inner.append(document.createElement("slot"));
   outer.innerHTML = datum("x", '<p id="x1">Passed on</p>');
   assert.deepEqual(readingParts(), [by("x")]);
@@ -1036,7 +1036,7 @@ test("a decision retires its slots in every holder bearing its id", () => {
     '<section><p>Before <lf-suggestion id="s"><lf-old>old</lf-old><lf-new>new</lf-new>' +
     "</lf-suggestion> after</p></section>";
   document.body.innerHTML = `<main>${suggestion}<lf-staged id="copy"></lf-staged></main>`;
-  shadowStage(by("copy"), [...fresh(suggestion).childNodes]);
+  mountShadowRoot(by("copy"), [...fresh(suggestion).childNodes]);
   applicationState.identify(1);
   /** @param {Map<string, object>} authored */
   const capture = (authored) =>
@@ -1109,8 +1109,10 @@ test("words a slot forwards from an undeclared stage follow a change there", () 
   freshVocabulary(true);
   document.body.innerHTML = '<main><lf-w id="shell"></lf-w></main>';
   const inner = document.createElement("lf-staged");
-  shadowStage(by("shell"), [inner]);
-  shadowStage(inner, [...fresh('<h2><slot name="forwarded"></slot></h2>').childNodes]);
+  mountShadowRoot(by("shell"), [inner]);
+  mountShadowRoot(inner, [
+    ...fresh('<h2><slot name="forwarded"></slot></h2>').childNodes,
+  ]);
   inner.append(...fresh('<slot name="a" slot="forwarded">fallback</slot>').childNodes);
   by("shell").append(
     ...fresh('<p id="first" slot="a">first</p><p slot="b">second</p>').childNodes,
@@ -1130,8 +1132,10 @@ test("a stage carried into an undeclared stage reads what that stage's slot forw
   freshVocabulary(true);
   document.body.innerHTML =
     '<main><div id="carry"><lf-staged id="inner"></lf-staged></div><lf-w id="shell"></lf-w></main>';
-  const outer = shadowStage(by("shell"), []);
-  shadowStage(by("inner"), [...fresh('<h2><slot name="show"></slot></h2>').childNodes]);
+  const outer = mountShadowRoot(by("shell"), []);
+  mountShadowRoot(by("inner"), [
+    ...fresh('<h2><slot name="show"></slot></h2>').childNodes,
+  ]);
   by("inner").append(...fresh('<slot name="a" slot="show">fallback</slot>').childNodes);
   by("shell").append(...fresh('<span slot="a">assigned</span>').childNodes);
   const heading = /** @type {Element} */ (by("inner").shadowRoot?.querySelector("h2"));
@@ -1147,11 +1151,11 @@ test("a stage refused for bare text keeps nothing read in it", (t) => {
   freshVocabulary(true);
   document.body.innerHTML = `<main>${datum("held", '<lf-staged id="outer"></lf-staged>')}</main>`;
   const inner = document.createElement("lf-staged");
-  const top = shadowStage(by("outer"), [
+  const top = mountShadowRoot(by("outer"), [
     inner,
     ...fresh('<b id="staged">In the stage</b>').childNodes,
   ]);
-  shadowStage(inner, [
+  mountShadowRoot(inner, [
     ...fresh("<section><h2><slot></slot></h2></section>").childNodes,
   ]);
   inner.append(...fresh('<slot name="a">fallback</slot>').childNodes);
@@ -1186,8 +1190,8 @@ test("a message's reading follows a change anywhere in it", () => {
   const message = card.querySelector(".lf-msg-body");
   const heading = (text) =>
     Object.assign(document.createElement("h3"), { textContent: text });
-  shadowStage(by("a"), [heading("In chrome")]);
-  const stage = shadowStage(by("b"), [heading("Before")]);
+  mountShadowRoot(by("a"), [heading("In chrome")]);
+  const stage = mountShadowRoot(by("b"), [heading("Before")]);
   const names = () => documentOutline(message).headings.map((h) => h.textContent);
   assert.deepEqual(names(), ["Message", "In chrome", "Before"]);
   by("a").remove();
@@ -1297,7 +1301,7 @@ test("unread text assigned over a slot's fallback moves the page's reading", () 
     '<main><lf-staged id="host" class="lf-ui"></lf-staged></main>';
   const staged = document.createElement("template");
   staged.innerHTML = "<p><slot>Fallback words</slot></p>";
-  shadowStage(by("host"), [...staged.content.childNodes]);
+  mountShadowRoot(by("host"), [...staged.content.childNodes]);
   assert.match(pageText().raw, /Fallback words/);
   by("host").append("Unread");
   assert.doesNotMatch(says(document.body), /Fallback words/);
@@ -1334,7 +1338,7 @@ test("a reading of the words around shadow stages follows the stages as they fil
     for (const host of hosts) {
       const staged = document.createElement("p");
       staged.textContent = "Staged words";
-      shadowStage(host, [staged]);
+      mountShadowRoot(host, [staged]);
     }
     await heard();
     return String(words.latest).match(/Staged words/g)?.length ?? 0;
@@ -1354,7 +1358,7 @@ test("a popover read alone says what its widget's slot shows", () => {
   freshVocabulary();
   document.body.innerHTML =
     '<main><div id="pop" popover>Own <lf-staged id="host"></lf-staged></div></main>';
-  shadowStage(by("host"), [...fresh("<p><slot></slot></p>").childNodes]);
+  mountShadowRoot(by("host"), [...fresh("<p><slot></slot></p>").childNodes]);
   by("host").append(...fresh("<b>slotted</b>").childNodes);
   assert.equal(says(by("pop")), "Own slotted");
 });

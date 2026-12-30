@@ -93,7 +93,7 @@
      draws (primary-reader.js, `showReaderHeld`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T
      walk, a question, a link, Tab, whatever route took them (focus.js,
-     `onCurrentLocation`). A press into it, such as into its reply box, puts the user in
+     `onLocationChange`). A press into it, such as into its reply box, puts the user in
      it, so what its news adds draws as in any thread they are in, the pressed control
      held still, though the margin's card keeps its own rule for that (inline.js), and a
      resolution still waits for its notice. Coming back
@@ -483,7 +483,7 @@ const said = (news                      ) => {
  *  answers by showing what the thread holds; a key on it lands the user on the thread
  *  around it, since the notice goes with what it held (`PressNews`). A thread's view
  *  draws it in its body (thread-view.js), the floating panel on the head line it draws
- *  apart, and a primary reader's parts in a message's head (transcript.ts) or a reply
+ *  apart, and a primary thread view's parts in a message's head (transcript.ts) or a reply
  *  part (`PartNews`). `primary` marks a notice standing apart from its thread and `reflows`
  *  marks the notice a thread view draws in `.lf-thread-content`. It is an inline press
  *  that announces news waiting (`data-lf-news`, controls.css), in the accent ink.
@@ -568,7 +568,7 @@ export const ShowHeld = Command.make(
 );
 
 const PartNewsMessage = UiSchema.TaggedEnum({ Pressed: {} });
-/** The notice of what a primary reader's parts hold of the thread `thread`, drawn where
+/** The notice of what a primary thread view's parts hold of the thread `thread`, drawn where
  *  no view of the thread's message stands around it: in a reply part
  *  (primary-reader.ts). A message part draws it in its message's head (transcript.ts). */
 export const PartNews = Html.component({
@@ -690,8 +690,8 @@ export function keptOpenSummaries(
 
 /** The places that draw a thread: a card, named by its surface, a widget's seat
  *  (inline.ts), the margin's floating card (card.ts, `FloatingThread`), the floating
- *  panel's view or a primary reader's whole thread (primary-reader.ts); and the parts
- *  drawn of the thread, its messages and reply box, by a primary reader or by Questions'
+ *  panel's view or a primary thread view's whole thread (primary-reader.ts); and the parts
+ *  drawn of the thread, its messages and reply box, by a primary thread view or by Questions'
  *  list (message-part.ts). */
 export const SEAT = "outlet";
 export const FLOATING = "margin";
@@ -762,7 +762,7 @@ function heldReading(
  *  - `Measured`: the place `place` measured `reading` against what it draws, `against`
  *    (null where it draws the thread as it stands), whose news is `change`;
  *  - `Released`: a gesture that takes the user to the thread shows what every place
- *    holds, or each place `places` names where it names some, as a primary reader's
+ *    holds, or each place `places` names where it names some, as a primary thread view's
  *    layout shows its own (primary-reader.js, `showReaderHeld`);
  *  - `Left`: the drawing `by` stopped drawing the thread at the place `place`. */
 
@@ -974,7 +974,7 @@ export const ThreadPlaces = UiAtom.family(placesAtom, { name: "ThreadPlaces" });
 const RELEASED            = Object.freeze({ _tag: "Released" });
 /** Shows what every place holds of the thread `id` names, a message's id naming its
  *  thread: a gesture that takes the user to it, or a route whose destination it holds;
- *  or what the places `places` name hold, as a primary reader shows its own. Each place
+ *  or what the places `places` name hold, as a primary thread view shows its own. Each place
  *  that holds it draws the thread as it stands in the flush this starts (`decide`). */
 export function showHeld(id        , places                    ) {
   const record = threadNamed(id, readAtom(threadStateAtom));

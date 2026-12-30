@@ -52,7 +52,7 @@ import {
   namedQuestion,
   threadTopics,
 } from "../records/questions";
-import { answered, isOpen } from "../records/standing";
+import { answered, isOpen } from "../records/work-status";
 import { answerRef, startedItem } from "../records/tasks";
 import { agentInputs } from "../records/workflows";
 import {
@@ -75,7 +75,7 @@ import {
 import { asksAgent } from "../source/registry";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import { type LockedRecordError, pageStands } from "../storage/records";
+import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import type { DeliveryBatch } from "./delivery-types";
@@ -449,7 +449,7 @@ export const wakeInputs = (
  * Read what stands in place of `named` events in `events` right now, keyed by
  * `eventCoordinate` / `InForce` for actions and `turnMessage` for thread messages.
  */
-const asTheyStand = (
+const currentState = (
   events: ReadonlyArray<EventRecord>,
   work: WorkState,
   named: ReadonlyArray<EventRecord>,
@@ -1290,18 +1290,18 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               Effect.orElseSucceed(() => undefined),
             );
             if (record === undefined) continue;
-            let anyStands = false;
+            let anyExists = false;
             for (const batch of record.batches) {
               if (
-                yield* pageStands(batch.page).pipe(
+                yield* pageExists(batch.page).pipe(
                   Effect.provideService(FileSystem.FileSystem, fs),
                 )
               ) {
-                anyStands = true;
+                anyExists = true;
                 break;
               }
             }
-            if (!anyStands) {
+            if (!anyExists) {
               yield* withFsPathLock(DELIVERY.remove(file));
               retired += 1;
             }
@@ -1317,7 +1317,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           for (const ev of goesAlong(txn.events, reading.work, txn.cursor)) {
             merged.set(ev.id, ev);
           }
-          for (const ev of asTheyStand(txn.events, reading.work, named)) {
+          for (const ev of currentState(txn.events, reading.work, named)) {
             merged.set(ev.id, ev);
           }
           const replaced = named.filter((e) => !merged.has(e.id)).map((e) => e.id);
@@ -1802,7 +1802,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         if (turns.size === 0) return [turns, []] as const;
         const { work } = yield* presence.readWork(txn.pageDir, txn.events);
         const standingIds = new Set(
-          asTheyStand(txn.events, work, named).map((e) => e.id),
+          currentState(txn.events, work, named).map((e) => e.id),
         );
         const commands = work.answers
           .filter((a) => standingIds.has(a.input))

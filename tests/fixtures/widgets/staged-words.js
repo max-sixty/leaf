@@ -2,7 +2,7 @@
  * own there, `#staged`. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageWords = Mount.make("test/StagedWords", { args: {} }, (node             ) =>
   Effect.sync(() => {
@@ -11,7 +11,7 @@ const StageWords = Mount.make("test/StagedWords", { args: {} }, (node           
     const words = document.createElement("p");
     words.id = "staged";
     words.textContent = "Words a widget stages in its shadow root.";
-    shadowStage(host, [words]);
+    mountShadowRoot(host, [words]);
     return Component.noop;
   }),
 );

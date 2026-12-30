@@ -120,7 +120,7 @@ import {
   afterPresentation,
   focusDestination,
   langForPath,
-  onCurrentLocation,
+  onLocationChange,
   onPress,
   retainUserIntent,
   scrollerFor,
@@ -151,7 +151,7 @@ import {
 import {
   actionPress,
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
@@ -161,7 +161,8 @@ import {
   contents,
   listenEvents,
   noop,
-  strictRef,
+  objectRef,
+  objectSchema,
 } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { clamp } from "/runtime/lib/rect.js";
@@ -1237,9 +1238,7 @@ async function renderFile(
 // The component's data
 // ---------------------------------------------------------------------------
 
-const isObject = (value: unknown): value is object =>
-  typeof value === "object" && value !== null;
-const RenderingSchema = strictRef((value): value is Rendering => isObject(value));
+const RenderingSchema = objectRef<Rendering>();
 
 const DiffProps = Schema.Struct({
   ...widgetProps,
@@ -1932,7 +1931,7 @@ const Connect = Mount.makeStream(
         // The node the user stands on in a file, and the file's path. Leaf carries them
         // itself where they stand in a thread.
         let standing: { node: Element; path: string } | null = null;
-        const stopStanding = onCurrentLocation((at, cause) => {
+        const stopStanding = onLocationChange((at, cause) => {
           if (cause === "drop") return;
           const file = at?.closest<HTMLElement>(".lf-diff-file");
           standing =
@@ -2127,7 +2126,7 @@ function gutter(
       .children(cells);
   return h.button
     .attrs(
-      pressAttributes(
+      buttonAttributes(
         "gutter",
         "lf-diff-line-number lf-diff-comment lf-diff-line-comment",
       ),
@@ -2740,7 +2739,7 @@ const FileProps = Schema.Struct({
   // The file's id, while it bounds the files a walk stop's place names.
   id: Schema.NullOr(Schema.String),
   walk: Schema.NullOr(FileWalk),
-  source: Schema.declare((value): value is SourceFile => isObject(value)),
+  source: objectSchema<SourceFile>(),
   rendering: Schema.NullOr(RenderingSchema),
   // The page source each text came from.
   before: Schema.NullOr(Schema.String),

@@ -29,7 +29,7 @@ const {
   focused,
   inputInFrame,
   lastPlace,
-  onCurrentLocation,
+  onLocationChange,
   pressedAt,
   pressLed,
   shownFocus,
@@ -56,7 +56,7 @@ provideDocumentLayer(document, coreServicesLayer);
 let stopInputs = provideDocumentLayer(document, userInputsLayer);
 
 const heard = [];
-onCurrentLocation((node, cause) => heard.push([node, cause]));
+onLocationChange((node, cause) => heard.push([node, cause]));
 
 // A reading through `get`, kept mounted as a key's predicate is: it answers what a
 // one-shot read answers at every step, or it has missed a move.
@@ -114,7 +114,7 @@ const click = (target) =>
     ),
   );
 // The readers hear a script's last move once the script ends (dom/focus.js,
-// `onCurrentLocation`), at the microtask checkpoint after it.
+// `onLocationChange`), at the microtask checkpoint after it.
 const readersHeard = () => Promise.resolve();
 // Focus that a frame's own document takes, which reaches this one as no event.
 const unheard = (move) => {
@@ -354,7 +354,7 @@ test("a Tab or a placement into a frame keeps its cause where the browser names 
 test("a departing package releases its current location reader", async () => {
   const { first, second } = scene();
   const places = [];
-  const stop = onCurrentLocation((node) => places.push(node));
+  const stop = onLocationChange((node) => places.push(node));
   focusDestination(first, "move");
   await readersHeard();
   stop();
@@ -1049,6 +1049,61 @@ test("a frame shows its focus while a key, not a press, is the user's latest inp
   assert.equal(shownFocus(readAtom), null);
   inputInFrame(frame, "keydown");
   assert.equal(shownFocus(readAtom), frame);
+  // A press that arrives on the frame itself leaves it unseen until a key inside it.
+  frame.blur();
+  await settled();
+  pointer("pointerdown", frame, "mouse");
+  frame.focus();
+  await settled();
+  assert.equal(shownFocus(readAtom), null);
+  inputInFrame(frame, "keydown");
+  assert.equal(shownFocus(readAtom), frame);
+});
+
+test("unseen press focus stays hidden through Chromium's synchronous keydown flip until a key leaves it ringed", async () => {
+  const { other } = scene();
+  let focusVisible = false;
+  other.matches = (selector) =>
+    selector.includes(":focus-visible")
+      ? focusVisible
+      : Element.prototype.matches.call(other, selector);
+  // Pointer press focuses the button without `:focus-visible`.
+  pointer("pointerdown", other, "mouse");
+  other.focus();
+  pointer("pointerup", other, "mouse");
+  click(other);
+  await settled();
+  assert.equal(focused(readAtom), other);
+  assert.equal(shownFocus(readAtom), null);
+
+  // A bare modifier leaves `:focus-visible` false, so `unseenFocus` must stay held.
+  key(other, "Meta");
+  await settled();
+  assert.equal(shownFocus(readAtom), null);
+
+  // Fresh pointer press without reading `shownFocus` beforehand so `shownFocusAtom`
+  // must evaluate fresh during `keydown` (not return a value cached before the flip).
+  other.blur();
+  await settled();
+  pointer("pointerdown", other, "mouse");
+  other.focus();
+  pointer("pointerup", other, "mouse");
+  click(other);
+  await settled();
+
+  // Chromium flips `:focus-visible` synchronously before dispatching `keydown`:
+  // during keydown itself `shownFocus` still reports what was ringed before the key,
+  // and once the task finishes with the ring still on the button, `shownFocus` sees it.
+  focusVisible = true;
+  let duringKeydown = undefined;
+  const readDuring = () => {
+    duringKeydown = shownFocus(readAtom);
+  };
+  other.addEventListener("keydown", readDuring, { once: true });
+  key(other, "c");
+  assert.equal(duringKeydown, null);
+  await settled();
+  assert.equal(shownFocus(readAtom), other);
 });
 
 test("a user going back into a frame a change hid stands in the frame again", async () => {
@@ -1737,7 +1792,7 @@ test("landAtReading tells the readers the user is at nothing, as a move, and voi
   await readersHeard();
   const restore = holdFocus(box);
   const seen = [];
-  const stop = onCurrentLocation((node, cause, left) => {
+  const stop = onLocationChange((node, cause, left) => {
     seen.push({ node, cause, left });
   });
   try {

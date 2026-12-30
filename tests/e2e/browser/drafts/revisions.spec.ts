@@ -389,7 +389,7 @@ for (const kind of [
       dispatchEvent(new Event("renderer-lifetime-probe"));
     });
     const beforeDigest = await page
-      .locator('meta[name="lf-executable"]')
+      .locator('meta[name="lf-reload-digest"]')
       .getAttribute("content");
 
     await replaceDoc(page, served, editingSource("page"));
@@ -398,7 +398,7 @@ for (const kind of [
       const w = window as RevWindow;
       return {
         digest: document
-          .querySelector('meta[name="lf-executable"]')
+          .querySelector('meta[name="lf-reload-digest"]')
           ?.getAttribute("content"),
         oldGone: w.__oldRendererRealm === undefined,
         hits: w.__rendererLifetime?.hits,

@@ -28,7 +28,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { onCurrentLocation } from "/runtime/dom/focus.js";
+import { onLocationChange } from "/runtime/dom/focus.js";
 import { isNode } from "/runtime/lib/shadow-tree.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
@@ -359,7 +359,7 @@ test("HtmlCommand.focus on a chrome root routes through Leaf's Html.Host", async
     box.remove();
   });
   const seen = [];
-  const stop = onCurrentLocation((node, cause) => seen.push([node, cause]));
+  const stop = onLocationChange((node, cause) => seen.push([node, cause]));
   t.after(stop);
   const target = box.querySelector(".target");
   const focusCalls = [];

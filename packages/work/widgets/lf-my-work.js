@@ -8,7 +8,7 @@ import {
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import {
   drawInline,
   inlineText,
@@ -112,7 +112,7 @@ const MyWork = Html.component({
               requests.map(({ id, name, action, context, related }, index) =>
                 h.button
                   .key(id)
-                  .attrs(pressAttributes("row", "lf-my-work-request"))
+                  .attrs(buttonAttributes("row", "lf-my-work-request"))
                   .attr("data-lf-echo", "")
                   .attr("data-lf-related", related ? "" : undefined)
                   .attr("disabled", h.props.exhibit ? "" : undefined)

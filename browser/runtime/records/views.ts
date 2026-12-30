@@ -1,5 +1,5 @@
 /* Atom-backed view owner (`Views`, base/views.js): which member a widget (`views`)
-   shows, its name in the URL fragment (`data-lf-page-views`), and the user's reading
+   shows, its name in the URL fragment (`data-lf-top-level-views`), and the user's reading
    place per member.
 
    A views widget opens on the member it last showed on this page, else the one the URL
@@ -64,7 +64,7 @@ import {
 import { readNavigationKind } from "./document-arrival.js";
 import { pushEntry, replaceEntry } from "./history.js";
 
-const PAGE_VIEWS = "data-lf-page-views";
+const PAGE_VIEWS = "data-lf-top-level-views";
 
 // What the tab keeps of each holder by its `id`: the member it showed, and where in each
 // member the reader was. This module writes both and reads them with `peek`, as the

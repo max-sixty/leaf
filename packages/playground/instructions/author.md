@@ -109,7 +109,7 @@ preset included. Call the one that follows the choices “Proposed”. Offer who
 Picking one enlarges that same preview in place, which keeps what was typed in it. A
 “Show all” preset with an empty value, such as `value="design="`, clears the pick.
 
-`controls="rail"` stands the choices beside the preview, for one that is narrow or tall,
+`controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the
 full width, such as a table or a whole page.
 

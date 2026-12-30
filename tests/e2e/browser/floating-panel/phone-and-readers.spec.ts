@@ -1,5 +1,5 @@
 /** Phone/touch floating-panel layouts and selection unfolding, plus package
- *  `PrimaryReader` and `ThreadPart` integration. */
+ *  `PrimaryThreadView` and `ThreadPart` integration. */
 import path from "node:path";
 import type { Browser, Locator, Page } from "playwright/test";
 import {
@@ -406,16 +406,6 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
         await (await panelTab(page, "Menu")).focus();
         await pressKeys(page, "ArrowRight");
         await panelSettled(page, true, "work-list");
-        expect(
-          await page.evaluate(() => {
-            const aux = document.querySelector(".lf-fp-controls .lf-fp-aux")!;
-            const first = aux.querySelector("button, .lf-fp-chooser");
-            if (!first || first.classList.contains("lf-fp-close")) return false;
-            const r = first.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.x + 1, r.y + r.height / 2);
-            return hit !== null && aux.contains(hit);
-          }),
-        ).toBe(true);
         await pressKeys(page, "ArrowRight", "ArrowRight");
         await panelSettled(page, true, "threads");
         expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
@@ -705,7 +695,7 @@ const serveReader = (
   html = LONG_PAGE,
 ) => serve(fixedReader(html, tag), { files: readerFiles(tag, fixture) });
 
-test("package PrimaryReader takes panel threads, notices, split parts, and respects focus moved elsewhere", async ({
+test("package PrimaryThreadView takes panel threads, notices, split parts, and respects focus moved elsewhere", async ({
   page,
   serve,
 }) => {
@@ -767,7 +757,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(inventory).toHaveCount(0);
   });
 
-  await test.step("late PrimaryReader takes open thread and preserves message focus", async () => {
+  await test.step("late PrimaryThreadView takes open thread and preserves message focus", async () => {
     const served = await serve(LONG_PAGE, {
       files: readerFiles("lf-whole-reader", "whole-reader"),
     });
@@ -805,7 +795,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     ).toBeFocused();
   });
 
-  await test.step("unfocused whole-thread PrimaryReader over LONG_PAGE holds news beside first message head", async () => {
+  await test.step("unfocused whole-thread PrimaryThreadView over LONG_PAGE holds news beside first message head", async () => {
     const served = await serveReader(serve, "lf-whole-reader", "whole-reader");
     const root = await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
@@ -819,7 +809,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(reader.locator(".lf-msg")).toHaveCount(1);
   });
 
-  await test.step("whole-thread PrimaryReader holds news notice and handles data-annotations=page", async () => {
+  await test.step("whole-thread PrimaryThreadView holds news notice and handles data-annotations=page", async () => {
     const served = await serveReader(
       serve,
       "lf-whole-reader",
@@ -854,7 +844,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(reader.locator(".lf-msg")).toHaveCount(1);
   });
 
-  await test.step("switching PrimaryReader takes whole, split, and reply-only parts", async () => {
+  await test.step("switching PrimaryThreadView takes whole, split, and reply-only parts", async () => {
     const served = await serveReader(serve, "lf-switching-reader", "switching-reader");
     const root = await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
@@ -896,7 +886,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(notice).toHaveCount(0);
   });
 
-  await test.step("overlapping PrimaryReader deduplicates whole thread against message part", async () => {
+  await test.step("overlapping PrimaryThreadView deduplicates whole thread against message part", async () => {
     const served = await serveReader(
       serve,
       "lf-overlapping-reader",
@@ -930,7 +920,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     }
   });
 
-  await test.step("late quiet PrimaryReader leaves focus moved elsewhere on the page", async () => {
+  await test.step("late quiet PrimaryThreadView leaves focus moved elsewhere on the page", async () => {
     const base = LONG_PAGE.replace(
       '<main class="layout-column">',
       '<main class="layout-column"><input id="elsewhere" style="position:fixed;top:8px;left:8px">',

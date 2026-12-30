@@ -763,7 +763,7 @@ describe("integration/live-lifecycle", () => {
           const reclaimedA = yield* cmdClaim(canonA);
           assert.strictEqual(reclaimedA.session, session1);
 
-          // Claiming an unheld 3rd page C without `--alongside` MUST still refuse.
+          // Claiming an unclaimed 3rd page C without `--alongside` MUST still refuse.
           const refusedC = yield* cmdClaim(canonC).pipe(Effect.flip);
           assert.strictEqual(refusedC._tag, "RefusedError");
           assert.include(refusedC.message, "already holds");
@@ -940,7 +940,7 @@ describe("integration/live-lifecycle", () => {
           yield* sessions.closeTurn("invisible");
           yield* awaitListing((r) => r.activity.presence === "away");
 
-          // External Claude Code terminal dialog file flips the step to "terminal" and back.
+          // External Claude Code terminal dialog file flips the step to "awaiting_user" and back.
           yield* fs.makeDirectory(claudeSessions, { recursive: true });
           const ccRecord = pathService.join(claudeSessions, `${agent.pid}.json`);
           const nowMs = yield* Clock.currentTimeMillis;
@@ -953,7 +953,7 @@ describe("integration/live-lifecycle", () => {
               statusUpdatedAt: nowMs + 1000,
             }),
           );
-          yield* awaitListing((r) => r.activity.step?.kind === "terminal");
+          yield* awaitListing((r) => r.activity.step?.kind === "awaiting_user");
           yield* fs.remove(ccRecord);
           yield* awaitListing((r) => r.activity.presence === "away");
 
@@ -981,7 +981,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unheld listings, and hides stale listings under a successor server.lock",
+    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unclaimed listings, and hides stale listings under a successor server.lock",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1611,7 +1611,7 @@ describe("integration/live-lifecycle", () => {
           replaced.serverId,
         );
 
-        // 3. Protocol refusal (`newer-layer` with future fields) and re-vendoring (`foreign-layer`).
+        // 3. Protocol refusal (`newer-protocol` with future fields) and re-vendoring (`older-protocol`).
         const pageProto = pathService.join(tmpRoot, "page-proto");
         assert.strictEqual((yield* runBin(["page", "init", pageProto])).exitCode, 0);
         const canonProto = yield* canonicalPath(pageProto);

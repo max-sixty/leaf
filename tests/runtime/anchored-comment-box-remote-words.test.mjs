@@ -102,7 +102,7 @@ test("words another tab types in an open comment paint no thread; a stroke or th
   assert.deepEqual(paints, [stroke(2)]);
   // The box going down takes its mark off the page's threads, which paint once.
   paints = [];
-  comment.standDown();
+  comment.dismiss();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.deepEqual(paints, [null]);
 });

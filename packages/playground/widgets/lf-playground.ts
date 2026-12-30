@@ -80,7 +80,7 @@ import {
   aims,
   nextTurn,
   placedTip,
-  StandingTooltips,
+  OpenTooltips,
   tooltip,
 } from "/runtime/lib/tooltip.js";
 import { layoutChanged, tellSet } from "/runtime/lib/widget-events.js";
@@ -89,7 +89,7 @@ import {
   SampleHostShare,
   SampleHostState,
 } from "/widgets/lf-sample.js";
-import { type Appearance, differs, hang, openPages } from "./pictures.js";
+import { type Appearance, differs, framePreviews, openPages } from "./pictures.js";
 
 type Json = Schema.Json;
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -107,9 +107,9 @@ const PAUSE_MS = 1000;
 // How long a pointer rests on an option before the pictures hang, so one crossing the
 // settings hangs none.
 const REST_MS = 140;
-// On each button that sends the form: whether what it sent stands (`chosen`) or has been
+// On each submit button: whether what it sent is still current (`chosen`) or has been
 // changed since (`edited`).
-const STANDING = "data-lf-playground-submit";
+const SUBMIT_ATTR = "data-lf-playground-submit";
 // The user's acts, in which a page may set a field, and whether a script may still be
 // answering one once it is over, as typing and scrolling ask nothing of it.
 const ACTS = {
@@ -372,7 +372,7 @@ const ownIn = <E extends Element>(host: Element, selector: string) =>
   [...host.querySelectorAll<E>(selector)].filter((each) => within(host, each));
 
 const sentForm = (host: Element) =>
-  ownIn<HTMLButtonElement>(host, `[${STANDING}]`)[0]?.form ?? null;
+  ownIn<HTMLButtonElement>(host, `[${SUBMIT_ATTR}]`)[0]?.form ?? null;
 
 /** The form's own controls, wherever they stand on the page. A field may be named as one of
  *  its form's own members, which it then hides. */
@@ -415,8 +415,8 @@ const FormArgs = Schema.Struct({
   outcomes: Schema.NullOr(Schema.Array(Schema.String)),
   /** Index of the option to show alone, or -1 for all options side by side. */
   pointed: Schema.Number,
-  /** Index of the option that currently stands, or -1 if none of them stands. */
-  standingAt: Schema.Number,
+  /** Index of the currently selected option, or -1 if none of them is selected. */
+  selectedAt: Schema.Number,
 });
 type FormArgs = typeof FormArgs.Type;
 
@@ -524,7 +524,7 @@ const reading = (
             over: args.mine,
             hand,
             needs: Boolean(sent && elementsOf(sent).some((each) => each.required)),
-            buttons: ownIn<HTMLButtonElement>(host, `[${STANDING}]`).map((each) => ({
+            buttons: ownIn<HTMLButtonElement>(host, `[${SUBMIT_ATTR}]`).map((each) => ({
               says: labelOn(each),
               value: each.value,
               shut: each.disabled,
@@ -591,14 +591,14 @@ const reading = (
         const { frames, copies, live, room } = open;
         try {
           const base =
-            args.standingAt >= 0 ? copies[args.standingAt] : (live ?? undefined);
+            args.selectedAt >= 0 ? copies[args.selectedAt] : (live ?? undefined);
           const shows =
             pointed < 0
-              ? hang(frames, copies)
-              : hang(
+              ? framePreviews(frames, copies)
+              : framePreviews(
                   [frames[pointed]!],
                   [copies[pointed]!],
-                  pointed === args.standingAt || !base
+                  pointed === args.selectedAt || !base
                     ? copies
                     : [base, copies[pointed]!],
                   room,
@@ -609,7 +609,7 @@ const reading = (
           }
           const sameAll =
             pointed < 0 ||
-            pointed === args.standingAt ||
+            pointed === args.selectedAt ||
             !differs(live?.isConnected ? [live, ...copies] : copies);
           open = null;
           send(Message.Pictured({ state: sameAll ? "same" : "empty" }));
@@ -620,7 +620,7 @@ const reading = (
         }
       };
       // Pictures the preview with each of `outcomes` set, plus a live-settings copy when
-      // no option of the setting currently stands.
+      // no option of the setting is currently selected.
       const picture = async (outcomes: readonly string[]) => {
         open = null;
         const frames = [
@@ -636,7 +636,7 @@ const reading = (
         if (!frames.every(({ isConnected }) => isConnected)) return;
         const copies = pages.slice(0, frames.length);
         const live = liveBox ? (pages[frames.length] ?? null) : null;
-        const standing = values();
+        const currentValues = values();
         for (const [at, copy] of pages.entries()) {
           const fields = fieldsIn(copy);
           const kinds = [...fields].map(([name, all]) => ({
@@ -644,12 +644,12 @@ const reading = (
             kind: kindOf(all),
             options: optionsIn(all),
           }));
-          // The page as it stands first, twice since a script may answer one setting by
-          // changing another, so that the option moves only what a press on it would.
+          // Apply the current values first, twice since a script may answer one setting by
+          // changing another, so that the option moves only what selecting it would.
           const steps =
             at < outcomes.length
-              ? [standing, standing, settingsOf(outcomes[at]!, kinds)]
-              : [standing, standing];
+              ? [currentValues, currentValues, settingsOf(outcomes[at]!, kinds)]
+              : [currentValues, currentValues];
           for (const next of steps)
             tell(
               [...fields].flatMap(([name, all]) =>
@@ -765,7 +765,7 @@ const reading = (
           return form && within(host, form) ? form : null;
         };
         const sends = ({ target }: Event) =>
-          Boolean((target as Element).closest(`[${STANDING}]`));
+          Boolean((target as Element).closest(`[${SUBMIT_ATTR}]`));
         // A press on a setting leaves the user where they are in the preview, so they can
         // tune the look of what has focus there.
         const pressedFromPreview = (event: Event) => {
@@ -833,13 +833,13 @@ const reading = (
               button?.getAttribute("formmethod") ?? form.getAttribute("method");
             if (method?.toLowerCase() === "dialog") return;
             event.preventDefault();
-            if (!button?.hasAttribute(STANDING)) return;
+            if (!button?.hasAttribute(SUBMIT_ATTR)) return;
             if (!loaded) ran();
             report("user");
             const at = document.activeElement;
             send(
               Message.Submitted({
-                button: ownIn(host, `[${STANDING}]`).indexOf(button),
+                button: ownIn(host, `[${SUBMIT_ATTR}]`).indexOf(button),
                 entered: at instanceof HTMLInputElement && at.form === form,
                 spoken: Object.fromEntries(
                   ownIn<HTMLOutputElement>(host, "output[name]")
@@ -1017,7 +1017,7 @@ function check(host: HTMLElement) {
       wrong(
         `field ${name} has two controls of value ${again.value}; give each a value of its own`,
       );
-    if (ownIn(host, `[${STANDING}][name="${CSS.escape(name)}"]`).length)
+    if (ownIn(host, `[${SUBMIT_ATTR}][name="${CSS.escape(name)}"]`).length)
       wrong(`${name} names both a field and a submit button`);
   }
   for (const { name } of ownIn<Control>(host, 'input[type="file"][name]'))
@@ -1471,7 +1471,7 @@ const PressForm = Command.make(
   ({ button }) =>
     Effect.gen(function* () {
       const host = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(Root));
-      const buttons = host ? ownIn<HTMLButtonElement>(host, `[${STANDING}]`) : [];
+      const buttons = host ? ownIn<HTMLButtonElement>(host, `[${SUBMIT_ATTR}]`) : [];
       const form = buttons[0]?.form;
       if (button !== null) buttons[button]?.click();
       else if (form) window.HTMLFormElement.prototype.reset.call(form);
@@ -1563,10 +1563,10 @@ const press = (props: Props, model: Model, mine: Settings) => {
   ] as const;
 };
 
-/** What was last sent, the button that sent it, and whether the form still says so. */
-function standing(props: Props, model: Model) {
+/** What was last sent, the button that sent it, and whether the form still matches it. */
+function submissionState(props: Props, model: Model) {
   const sent = sentIn(props.state);
-  if (!sent) return { sent, sender: undefined, stands: false };
+  if (!sent) return { sent, sender: undefined, matchesSubmitted: false };
   const { submits } = partsOf(props);
   return {
     sent,
@@ -1576,7 +1576,7 @@ function standing(props: Props, model: Model) {
           attrs.name &&
           sent[attrs.name] === (model.buttons[at]?.value ?? attrs.value ?? ""),
       ) ?? submits.find(({ attrs }) => !attrs.name),
-    stands: holds(sent, sending(model)),
+    matchesSubmitted: holds(sent, sending(model)),
   };
 }
 
@@ -1652,7 +1652,7 @@ export const Playground = Html.component({
   reads: {
     agent: AgentName,
     putAway: {
-      provider: StandingTooltips,
+      provider: OpenTooltips,
       optional: true,
       report: ({ tip, pictured }) => (pictured === "shown" && tip?.turn) || 0,
       onChange: (below) => Message.PutAway({ below }),
@@ -1708,8 +1708,8 @@ export const Playground = Html.component({
             const { name, value } = field;
             const was = held[name];
             // A value stays set by whoever set it until another takes its place.
-            const stands = !moved(field) || same(was?.value, value);
-            const scripted = !byHand(field) && !(stands && was?.scripted === false);
+            const unchanged = !moved(field) || same(was?.value, value);
+            const scripted = !byHand(field) && !(unchanged && was?.scripted === false);
             return [name, { value, scripted }];
           }),
         ),
@@ -1824,10 +1824,10 @@ export const Playground = Html.component({
       const { props, model } = $;
       if (!verbOf(props.state, "choose")?.available) return $;
       const { submits } = partsOf(props);
-      const { sender, stands } = standing(props, model);
+      const { sender, matchesSubmitted } = submissionState(props, model);
       // Enter in a field sends the answer the user gave again.
       const button = (entered && sender) || submits[at]!;
-      if (stands && button === sender) return $;
+      if (matchesSubmitted && button === sender) return $;
       const { name } = button.attrs;
       const values = sending(model);
       const { says: said = "", value = "" } =
@@ -1874,9 +1874,9 @@ export const Playground = Html.component({
     const values = valuesOf(model.fields);
     const choose = verbOf(props.state, "choose");
     const ready = Boolean(choose?.available);
-    const { sent, sender, stands } = interactive
-      ? standing(props, model)
-      : { sent: null, sender: undefined, stands: false };
+    const { sent, sender, matchesSubmitted } = interactive
+      ? submissionState(props, model)
+      : { sent: null, sender: undefined, matchesSubmitted: false };
     const aimed = model.aimed === null ? {} : settingsOf(model.aimed, model.fields);
 
     const drawControl = (node: SourceElement) => {
@@ -1902,10 +1902,10 @@ export const Playground = Html.component({
       });
     };
     const drawSubmit = (node: SourceElement) => {
-      const state = node === sender ? (stands ? "chosen" : "edited") : "";
+      const state = node === sender ? (matchesSubmitted ? "chosen" : "edited") : "";
       return drawSource(h, node, {
         attrs: {
-          [STANDING]: state,
+          [SUBMIT_ATTR]: state,
           "aria-pressed": String(state === "chosen"),
           "data-lf-playground-delivered":
             state === "chosen" && choose?.delivered ? "" : undefined,
@@ -2034,7 +2034,7 @@ export const Playground = Html.component({
       setting && setting.attrs["data-pictures"] !== "all"
         ? options.findIndex(({ node }) => node.key === tip?.option)
         : -1;
-    const standingAt = options.findIndex(({ query }) =>
+    const selectedAt = options.findIndex(({ query }) =>
       Object.entries(settingsOf(query, model.fields)).every(([name, value]) =>
         same(values[name], value),
       ),
@@ -2055,7 +2055,7 @@ export const Playground = Html.component({
               .key(node.key)
               .class("lf-playground-outcome")
               .attr("data-lf-pointed", node.key === tip?.option ? "" : undefined)
-              .attr("data-lf-playground-stands", at === standingAt ? "" : undefined)
+              .attr("data-lf-playground-selected", at === selectedAt ? "" : undefined)
               .children(
                 h.div.class("lf-playground-picture"),
                 h.b.children(
@@ -2070,7 +2070,7 @@ export const Playground = Html.component({
                 small && drawInline(h, sourceInline(small)),
               ),
           ),
-          standingAt < 0 && h.div.key("live").class("lf-playground-live"),
+          selectedAt < 0 && h.div.key("live").class("lf-playground-live"),
         ]);
 
     // The form that sticks and, where it is alone, the preview are what Leaf scrolls.
@@ -2164,14 +2164,16 @@ export const Playground = Html.component({
       sampleFocused,
       outcomes,
       pointed,
-      standingAt,
+      selectedAt,
     };
     return drawRoot(h, (root) => {
       const box = root
         .ref(Root)
         .attrs({
           ...attributes,
-          "data-lf-playground-chosen": stands ? JSON.stringify(sent) : undefined,
+          "data-lf-playground-chosen": matchesSubmitted
+            ? JSON.stringify(sent)
+            : undefined,
         })
         .style({
           ...properties,

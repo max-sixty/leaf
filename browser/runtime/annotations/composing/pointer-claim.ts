@@ -31,7 +31,7 @@ import { invalidate } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
-import { pageModeStands } from "../../dom/page-modes.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
 import { claimReleaseClick, onPress, pressHolds, pressing } from "../../dom/press.js";
 import { hearInputs } from "../../dom/user-inputs.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -39,7 +39,7 @@ import { closestAcross } from "../../lib/shadow-tree.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { DocumentConfig } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
-import { designStands } from "../design-mode.js";
+import { isDesignModeActive } from "../design-mode.js";
 import { Aim, pointerMoved } from "./aim.js";
 import { box, CommentBox } from "./box.js";
 import { Draw } from "./drawing.js";
@@ -70,9 +70,9 @@ const ROOT_MARK = {
 } as const;
 type PointerMode = keyof typeof ROOT_MARK;
 const pointerMode = Atom.make((get): PointerMode | null =>
-  pageModeStands(get, "capture-area")
+  isPageModeActive(get, "capture-area")
     ? "capture-area"
-    : pageModeStands(get, "draw")
+    : isPageModeActive(get, "draw")
       ? "draw"
       : null,
 );
@@ -256,7 +256,7 @@ export const pointerClaimLayer = Layer.effect(
       if (event.type === "mousedown" && !again) first = on;
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
-      if (!claim && !standing && event.type === "click" && designStands())
+      if (!claim && !standing && event.type === "click" && isDesignModeActive())
         claim = clicks(aim.press(event));
       if (
         press &&

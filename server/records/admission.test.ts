@@ -7,7 +7,7 @@
  * - `onThisPage` (including explicit `revision: null`), `voiced`, `attributeSlotErrors`
  * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
  * - Bound files (`files.json` + host grants) and 16-hex `valueRevision`
- * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
+ * - `writeRefusal` (`older-protocol`, `newer-protocol`) & `loadPageSnapshotView`
  */
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
@@ -1232,7 +1232,7 @@ describe("Event admission refusal classes & enrichment", () => {
         state: "running",
         detail: "working",
       }),
-      "unowed-start",
+      "not-pending-start",
     );
     expectRefused(
       admit(view, log, {
@@ -1292,7 +1292,7 @@ describe("Event admission refusal classes & enrichment", () => {
         item: "tune1",
         state: "done",
       }),
-      "unowed-update",
+      "not-pending-update",
     );
   });
 
@@ -1383,7 +1383,7 @@ describe("Event admission refusal classes & enrichment", () => {
               packages: ["default"],
             }),
           );
-          expect((yield* writeRefusal(olderDir))?.code).toBe("foreign-layer");
+          expect((yield* writeRefusal(olderDir))?.code).toBe("older-protocol");
 
           const newerDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-new-" });
           yield* fs.writeFileString(
@@ -1393,7 +1393,7 @@ describe("Event admission refusal classes & enrichment", () => {
               packages: ["default"],
             }),
           );
-          expect((yield* writeRefusal(newerDir))?.code).toBe("newer-layer");
+          expect((yield* writeRefusal(newerDir))?.code).toBe("newer-protocol");
 
           // Page with data/sales.json (valid), data/broken.json (invalid value),
           // and files.json binding an in-page file, a host-granted external file,

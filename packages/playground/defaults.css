@@ -786,9 +786,9 @@ lf-playground[controls="rail"] {
  *
  * They hang clear of the settings, over the edge of the preview: under the choices bar
  * (`top`), or beside a rail. An option or preset shows alone unless its `<legend>` is
- * aimed at or `data-pictures="all"` is set, when all hang in a row. The option that
- * stands wears a solid frame in the accent, and the one aimed at the dashed frame of a
- * state not yet taken. */
+ * aimed at or `data-pictures="all"` is set, when all hang in a row. The currently
+ * selected option wears a solid frame in the accent, and the one aimed at the dashed
+ * frame of a state not yet taken. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }
@@ -845,8 +845,8 @@ lf-playground[controls] > .lf-playground-pictures {
   }
 }
 /* The option aimed at, sized by the browser to its preview and the free space (the live
- * preview holds what stands). The others wait behind it so switching options keeps the
- * open frames. */
+ * preview holds the currently selected option). The others wait behind it so switching
+ * options keeps the open frames. */
 lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   --lf-playground-wide: min(
     var(--lf-playground-fit, 100dvw),
@@ -943,7 +943,7 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
     border-color: var(--lf-accent);
     border-style: dashed;
   }
-  [data-lf-playground-stands] > & {
+  [data-lf-playground-selected] > & {
     border-color: var(--lf-accent);
     border-style: solid;
   }

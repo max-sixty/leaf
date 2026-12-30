@@ -75,7 +75,7 @@ import {
 } from "../state/page-source.js";
 
 import { computeDeclaredMarks,                      } from "./declared-marks.js";
-import { dressEach } from "./code-dressing.js";
+import { dressEach } from "./code-highlighting.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
 import { IconFeature, SeatFeature,                    } from "./seat.js";

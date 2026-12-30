@@ -632,7 +632,7 @@ const FINDING_TEMPLATES = {
       " declares each element that page/registry.json names from the package",
     GUARANTEES.selected,
   ),
-  "foreign-layer": plain(
+  "older-protocol": plain(
     (v: {
       readonly page: string;
       readonly leaf: string;
@@ -645,7 +645,7 @@ const FINDING_TEMPLATES = {
       ` with \`leaf page init ${v.page}\`.`,
     GUARANTEES.readAsWritten,
   ),
-  "newer-layer": plain(
+  "newer-protocol": plain(
     (v: { readonly page: string; readonly leaf: string; readonly protocol: number }) =>
       `${v.page} was initialized by a Leaf newer than this one (${v.leaf},` +
       ` at page protocol ${v.protocol}), so this Leaf can neither serve nor` +

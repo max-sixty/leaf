@@ -32,7 +32,7 @@ import {
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress, buttonAttributes } from "../../lib/controls.js";
 import { contents, keepsFocus, registered } from "../../lib/effect-helpers.js";
 import { shownRect, whenNone } from "../../dom/geometry.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
@@ -166,7 +166,7 @@ const reaction =      (
 ) =>
   h.button
     .key(emoji)
-    .attrs(pressAttributes("reaction", "lf-react"))
+    .attrs(buttonAttributes("reaction", "lf-react"))
     .attr("data-lf-emoji", emoji)
     .attr("aria-pressed", `${Boolean(inForce)}`)
     .on("click", picked(emoji))

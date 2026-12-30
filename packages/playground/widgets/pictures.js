@@ -3,7 +3,7 @@
  *
  * Each picture is a frame that runs the page again as its author wrote it (`openPages`),
  * so its styles and scripts draw the option as they would on the page, which hears and
- * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `hang` then
+ * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `framePreviews` then
  * finds what distinguishes the options and shows that part of each, all at one scale: as
  * large as fits, and never larger than life. It shows nothing where they all look the same. */
 
@@ -194,13 +194,13 @@ function changesIn(
         (edge) => !apart(boxes.map((box, at) => box[start] - before[at] [edge])),
       );
     const paints = each.map((node, at) => paintOf(node, styles[at] , parts));
-    const stands =
+    const layoutChanged =
       !holds("left", "right") ||
       !holds("top", "bottom") ||
       (looks.length === look &&
         words.length === word &&
         (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))));
-    if (other || differ(paints) || stands) {
+    if (other || differ(paints) || layoutChanged) {
       const drawn = union(room());
       // Ahead of what is in it, so where both tell as many apart the whole comes first.
       if (drawn)
@@ -210,7 +210,7 @@ function changesIn(
             [
               tags[at],
               paints[at],
-              stands &&
+              layoutChanged &&
                 [
                   box.left - before[at] .left,
                   box.top - before[at] .top,
@@ -231,11 +231,11 @@ function changesIn(
   return looks.length ? looks : words;
 }
 
-// The tallest a picture stands in the all-options strip, and the room it leaves round
-// what it shows. A single picture lets CSS `position-area` and `max-block-size` supply
-// the space free on the taller side of the form or setting.
+// Maximum preview height in the all-options strip, and padding left around the cropped
+// difference. A single picture lets CSS `position-area` and `max-block-size` supply the
+// space free on the taller side of the form or setting.
 const TALL = 220;
-const ROOM = 14;
+const CROP_PADDING = 14;
 
 /** Whether any of `copies` visibly differs from the others. */
 export function differs(copies                        )          {
@@ -247,10 +247,10 @@ export function differs(copies                        )          {
 }
 
 /** Show in `frames` what differs across `compare` (defaulting to `copies`), framing and
- *  sizing to `copies` alone, and say whether anything differs. When `room` holds a
+ *  sizing to `copies` alone, and return whether anything differs. When `room` holds a
  *  popover's inner height already measured from CSS `max-block-size`, reuses it without
  *  re-stretching the popover. */
-export function hang(
+export function framePreviews(
   frames                        ,
   copies                        ,
   compare                         = copies,
@@ -275,10 +275,10 @@ export function hang(
   );
   if (!changes.length || !all) return false;
   const whole = {
-    left: all.left - ROOM,
-    top: all.top - ROOM,
-    right: all.right + ROOM,
-    bottom: all.bottom + ROOM,
+    left: all.left - CROP_PADDING,
+    top: all.top - CROP_PADDING,
+    right: all.right + CROP_PADDING,
+    bottom: all.bottom + CROP_PADDING,
   };
 
   const one = frames.length === 1;
@@ -316,8 +316,8 @@ export function hang(
   }
   const wide = frames[0] .clientWidth;
   const scaleOf = (part     ) => {
-    const across = wide / (wideOf(part) + 2 * ROOM);
-    const down = capTall / (tallOf(part) + 2 * ROOM);
+    const across = wide / (wideOf(part) + 2 * CROP_PADDING);
+    const down = capTall / (tallOf(part) + 2 * CROP_PADDING);
     return Math.min(
       1,
       Math.max(wide / wideOf(whole), Math.min(across, Math.max(down, across / 2))),
@@ -329,7 +329,7 @@ export function hang(
       capTall,
       tallOf(whole) * scale,
       innerHeight * scale,
-      Math.max((tallOf(part) + 2 * ROOM) * scale, wide * 0.6),
+      Math.max((tallOf(part) + 2 * CROP_PADDING) * scale, wide * 0.6),
     );
     // The window on each copy: about the middle of what changes, and within the preview.
     const [across, down] = [wide / scale, tall / scale];
@@ -339,7 +339,7 @@ export function hang(
       whole.right - across,
     );
     const y = clamp(
-      Math.min((part.top + part.bottom - down) / 2, part.top - ROOM),
+      Math.min((part.top + part.bottom - down) / 2, part.top - CROP_PADDING),
       whole.top,
       whole.bottom - down,
     );

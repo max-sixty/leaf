@@ -25,7 +25,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { type DraftsReading, noDrafts } from "../serving/drafts";
-import { joinReading } from "../serving/page-inputs";
+import { joinFingerprint } from "../serving/page-inputs";
 import {
   type PageSource,
   frozenNews,
@@ -39,7 +39,7 @@ import {
 } from "../serving/runtime";
 import { buildServedReading, servedView } from "../serving/served-page";
 import type { ServedReading, ServedState } from "../serving/served-state";
-import { withoutHeldData } from "../serving/tail";
+import { withoutHeldData } from "../serving/delta";
 import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
@@ -216,7 +216,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     name: storedRevEvent?.activation ?? artifactName(revision, exec.artifact),
     activatedAt: storedRevEvent?.ts ?? observedAt,
     htmlRelPath: `revisions/${document.digest.slice("sha256:".length)}.html`,
-    executable: exec.executable,
+    reloadDigest: exec.reloadDigest,
     artifact: exec.artifact,
     reading: activeReading,
   };
@@ -225,7 +225,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   const filesToken = sha256Hex(
     JSON.stringify([document.digest, lastSeq, data.version, exec.identity]),
   ).slice(0, 16);
-  const readingToken = joinReading(filesToken, presenceFingerprint(present));
+  const readingToken = joinFingerprint(filesToken, presenceFingerprint(present));
 
   const ctx = yield* Effect.context<
     FileSystem.FileSystem | Path.Path | RevisionCache

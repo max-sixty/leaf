@@ -61,7 +61,7 @@ import {
   type SourceNode,
   sourceInline,
   sourceText,
-  TakeBack,
+  UndoAction,
   type WidgetKeys,
   WidgetOutput,
   widgetProps,
@@ -755,7 +755,7 @@ export const Options = Html.component({
         ? ["mark", ...($.model.reopened ? ["choose"] : [])]
         : ["choose"];
       return $.run(
-        ...verbs.map((verb) => TakeBack.make({ verb }).pipe(Command.asNoop)),
+        ...verbs.map((verb) => UndoAction.make({ verb }).pipe(Command.asNoop)),
       );
     },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),

@@ -364,10 +364,10 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         ) {
           return undefined;
         }
-        const heldIncarnation = yield* fs
+        const heldServerId = yield* fs
           .readFileString(lockPath)
           .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-        return heldIncarnation === service.serverId ? service : undefined;
+        return heldServerId === service.serverId ? service : undefined;
       });
 
       const restartingService = Effect.fn("PageServices.restartingService")(function* (

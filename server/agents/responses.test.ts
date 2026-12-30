@@ -832,7 +832,7 @@ const testTaskRefsAndAtomicResolve = Effect.fnUntraced(function* ({
   );
   assert.deepStrictEqual(
     [wf!["task"], update!.next_actor, wf!["state"], wf!["reason"]],
-    [update!.id, "user", "waiting", "handed_back"],
+    [update!.id, "user", "waiting", "pickup_failed"],
   );
   assert.deepStrictEqual(multiReading.work.answers, []);
   assert.isFalse(multiEvents.some((e) => e.kind === "reply"));

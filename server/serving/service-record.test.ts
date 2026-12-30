@@ -361,7 +361,7 @@ describe("serving/service-record", () => {
             serverId: "inc-42",
           });
 
-          // Unheld locks -> neither running nor restarting.
+          // Unclaimed locks -> neither running nor restarting.
           assert.isUndefined(yield* svc.runningServer(pageDir));
           assert.isUndefined(yield* svc.restartingService(pageDir));
 

@@ -62,7 +62,7 @@ export const leafCli = async (first: string | undefined) => {
       Flag.withDefault(false),
     ),
     root: Flag.Boolean("root").pipe(
-      Flag.withDescription("Print the payload directory this leaf runs from."),
+      Flag.withDescription("Print the install directory this leaf runs from."),
       Flag.withDefault(false),
     ),
   }).pipe(

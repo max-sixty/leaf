@@ -63,7 +63,7 @@
    takes no Tab stop in every thread the user opened. A resolved card shows no reply
    box; Enter on it reopens it into that box, as replying there starts, since a saved
    rewrite reopens it anyway, and ↑ goes on from there. Every reader that draws a
-   message offers its rewrite, a package's primary reader drawing it on its own as Feed
+   message offers its rewrite, a package's primary thread view drawing it on its own as Feed
    mode does among them: one owner per thread (`threadRewrites`) gives each the same
    ↑, landing and putting aside, over the views that reader draws. Resume writing
    (`g i`) opens a rewrite whose words were kept on the message where a message part

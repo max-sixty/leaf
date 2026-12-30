@@ -13,7 +13,7 @@ import {
   stackLevel,
   watchReadingRegionTransitions,
 } from "/runtime/check-api.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
 import { unwatched } from "./write_watch.js";
 
@@ -165,8 +165,8 @@ export async function regionTransitions(outer: Element) {
   const messageBox = message.firstElementChild;
   if (!messageBox) throw new Error("the message holds no box");
   hold(messageBox, "list", "");
-  // A widget's shadow tree is a stage Leaf hears, as `shadowStage` builds it.
-  shadowStage(
+  // A widget's shadow tree is a stage Leaf hears, as `mountShadowRoot` builds it.
+  mountShadowRoot(
     staged,
     ["first", "second"].map((id) => {
       const holder = document.createElement("div");

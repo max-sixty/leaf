@@ -521,7 +521,7 @@ process.exit(0);
             });
             yield* TestClock.adjust("2 seconds");
             assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
-              state: "terminal",
+              state: "awaiting_user",
               since: "2026-12-24T12:01:00.000Z",
             });
 

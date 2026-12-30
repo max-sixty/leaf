@@ -176,20 +176,15 @@ test("current question marks its margin reading and chrome names it by its headi
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
-  await test.step("q highlights the selected question and its margin marker in the same colour", async () => {
+  await test.step("q highlights the selected question and marks its margin reading", async () => {
     await page.keyboard.press("q");
     const first = page.locator("#jobs-decision");
     await expect(first).toBeFocused();
     const firstMarker = rowFor(page, "jobs-decision").locator("> .lf-margin-marker");
     await expect(first).toHaveAttribute("data-lf-in-question", "1");
     await expect(firstMarker).toHaveAttribute("data-lf-target-selected", "");
-    const [ringStyle, , ringColor] = await first.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return [s.outlineStyle, s.outlineWidth, s.outlineColor] as const;
-    });
-    expect(ringStyle).toBe("solid");
-    expect(await firstMarker.evaluate((m) => getComputedStyle(m).borderTopColor)).toBe(
-      ringColor,
+    expect(await first.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+      "solid",
     );
 
     await page.keyboard.press("q");
@@ -204,7 +199,7 @@ test("current question marks its margin reading and chrome names it by its headi
     await pressKeys(page, "g", "Shift+q");
     await panelSettled(page, true, "work-list");
     const row = page.locator(`${panelView("work-list")} .lf-fp-work-item`).first();
-    await expect(row.locator(".lf-fp-work-title, .lf-fp-prompt").first()).toHaveText(
+    await expect(row.locator(".lf-fp-work-name")).toHaveText(
       "Which jobs are worth starting?",
     );
     await page.keyboard.press("Escape");

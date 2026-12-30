@@ -218,7 +218,7 @@ const PANE_PAGE = leafPage(
   },
 );
 
-export const ASKS = 14;
+export const ASKS = 32;
 const askWords = (n: number) => `Ask ${n}: which way should part ${n} go?`;
 const ASKED_PARTS = Array.from({ length: ASKS }, (_, i) => i + 1);
 

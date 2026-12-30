@@ -59,7 +59,7 @@ async function rejectState(
   await page.route(reads, async (route: Route) => {
     if (broken) return refuse(route);
     broken = true;
-    const { "leaf-held-basis": _held, ...headers } = route.request().headers();
+    const { "leaf-state-key": _held, ...headers } = route.request().headers();
     const response = await route.fetch({ headers });
     const state = (await response.json()) as WireState;
     spoil?.(state);

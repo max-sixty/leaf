@@ -68,7 +68,7 @@ import {
   readAtom,
   type AtomRead,
 } from "../base/state-atom.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
 import { drawn, typesText } from "../dom/focus-targets.js";
 import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
@@ -481,7 +481,7 @@ export class EditorSessions extends Context.Service<
       // Focus arriving in a box begins the user's writing there, unless it was only put
       // back in an empty one, as in a box just sent from. In a thread's empty reply it
       // begins only where a Tab brought them in from outside it.
-      const stopFocus = onCurrentLocation((node, cause, left) => {
+      const stopFocus = onLocationChange((node, cause, left) => {
         const key = sessionAt(node);
         const session = key === null ? null : live.get(key);
         if (key === null || !session) return;

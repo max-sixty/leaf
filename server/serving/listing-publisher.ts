@@ -37,7 +37,7 @@ import { collapse } from "../source/passages";
 import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/files";
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
-import { pageReading } from "./page-inputs";
+import { pageFingerprint } from "./page-inputs";
 import type { PageSourceError } from "./page-source";
 import type { ServedThread, ServedView } from "./served-state";
 import { WakeNotifier } from "./services";
@@ -147,7 +147,7 @@ export const pageListingPath = Effect.fnUntraced(function* (
 });
 
 /** Content hash of the `otherPages` list. */
-export const pagesReading = (
+export const pagesFingerprint = (
   pages: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => sha256Hex(JSON.stringify(pages)).slice(0, 16);
 
@@ -222,7 +222,7 @@ export const startListingPublisher = Effect.fn(
       let reading: string;
       let claim: ResolvedClaim | null;
       if (scanFiles) {
-        reading = yield* pageReading(canonicalDir);
+        reading = yield* pageFingerprint(canonicalDir);
         claim = yield* claims.read(canonicalDir);
         lastClaim = claim;
       } else {

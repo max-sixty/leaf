@@ -75,7 +75,7 @@ import { runtimeAtoms } from "../state/context.js";
 export { scopedMediaUrl } from "../state/context.js";
 import { inBaseLayer } from "../lib/base-layer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { MESSAGE_BODY, authorWrote, inUi } from "../base/ui-marks.js";
+import { MESSAGE_BODY, isAuthoredNode, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { handBack } from "../readings/let-go.js";
@@ -175,7 +175,7 @@ export const isZoomableImage = (node: unknown): node is HTMLImageElement => {
   if (!node.getAttribute("src")?.trim()) return false;
   if (node.hasAttribute("alt") && node.getAttribute("alt")!.trim() === "") return false;
   if (closestAcross(node, '[aria-hidden="true"]')) return false;
-  if (!authorWrote(node)) return false;
+  if (!isAuthoredNode(node)) return false;
   return !closestAcross(node, PRESSES);
 };
 

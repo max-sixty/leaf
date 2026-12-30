@@ -19,8 +19,8 @@ import type { ServedBrowser } from "../serving/served-state";
 import type { ComposedRegistry } from "../source/registry";
 import { foldReading, modelLayer, projected } from "./fold-test-helpers";
 import type { ServedQuestion } from "./served-readings";
-import { collection } from "../../browser/runtime/lib/work-standing";
-import { answered } from "./standing";
+import { collection } from "../../browser/runtime/lib/work-status";
+import { answered } from "./work-status";
 import { leafPage } from "./test-helpers";
 
 const CHOOSE = ["choice", "choice", "choose"] as const;

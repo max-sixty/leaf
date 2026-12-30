@@ -1373,7 +1373,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             .work;
           const wfBefore = beforeWork.workflows.find((w) => w.input === comment.id)!;
           assert.deepStrictEqual(
-            [wfBefore.state, wfBefore.taken_in],
+            [wfBefore.state, wfBefore.delivered],
             ["stalled", false],
           );
 
@@ -1393,7 +1393,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           const afterWork = (yield* presence.readWork(page, yield* readEvents(page)))
             .work;
           const wfAfter = afterWork.workflows.find((w) => w.input === comment.id)!;
-          assert.deepStrictEqual([wfAfter.state, wfAfter.taken_in], ["waiting", true]);
+          assert.deepStrictEqual([wfAfter.state, wfAfter.delivered], ["waiting", true]);
           assert.strictEqual(
             (yield* presence.presence(page, yield* readEvents(page)))
               .user_unacknowledged,
@@ -2250,7 +2250,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             const [owedMove] = work.answers;
             assert.strictEqual(owedMove!.delivery_turn, turnId);
             assert.deepStrictEqual(
-              [owedMove!.state, owedMove!.reason, owedMove!.taken_in],
+              [owedMove!.state, owedMove!.reason, owedMove!.delivered],
               ["waiting", null, true],
             );
           }).pipe(inSession(stateHome, { session: "s-reopen" }));
@@ -3609,7 +3609,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             }
             const refusal = yield* writeRefusal(heldPage);
             assert.isNotNull(refusal);
-            assert.strictEqual(refusal!.code, "foreign-layer");
+            assert.strictEqual(refusal!.code, "older-protocol");
           }).pipe(inSession(stateHome, { mode: "bare" }));
           yield* Effect.gen(function* () {
             const res = yield* cmdInit(heldPage);

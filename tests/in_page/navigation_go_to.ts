@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/navigation/go-to.spec.ts does inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 import { record, said } from "./commands_ran.js";
 
 /** Fill a widget's shadow stage with a link to `href` while its host is still
@@ -8,7 +8,7 @@ import { record, said } from "./commands_ran.js";
 export function stageLinkBeforeHost(href: string, words: string): void {
   const host = document.createElement("div");
   const link = Object.assign(document.createElement("a"), { href, textContent: words });
-  shadowStage(host, [link]);
+  mountShadowRoot(host, [link]);
   const main = document.querySelector("main");
   if (!main) throw new Error("the page has no main");
   main.append(host);

@@ -111,7 +111,7 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
-import { heldLayer } from "./annotations/composing/held.js";
+import { heldLayer } from "./annotations/composing/long-press.js";
 import { Draw } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
@@ -156,9 +156,9 @@ import { elementById, leafOwn } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { panelNodes } from "./panel/panel-nodes.js";
 import { TEXT_FIELD } from "./dom/control-selectors.js";
-import { focused, onCurrentLocation } from "./dom/focus.js";
+import { focused, onLocationChange } from "./dom/focus.js";
 import { takesWords } from "./dom/focus-targets.js";
-import { PageModes, pageModesStand, pageModeStands } from "./dom/page-modes.js";
+import { PageModes, hasActivePageModes, isPageModeActive } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
 import { retainUserIntent } from "./dom/user-intent.js";
 import { readPageSourceIndex } from "./state/widget-output.js";
@@ -275,13 +275,14 @@ const writingEndsModes = Layer.effectDiscard(
     const modes = yield* PageModes;
     const get           = (atom) => registry.get(atom);
     yield* registered(() =>
-      onCurrentLocation((at) => {
+      onLocationChange((at) => {
         if (
-          pageModesStand(get) &&
+          hasActivePageModes(get) &&
           takesWords(at) &&
           (at.matches(TEXT_FIELD) || !leafOwn(at)) &&
           at !== get(boxField) &&
-          (!pageModeStands(get, "changes") || panelNodes(get)?.editorSeat.contains(at))
+          (!isPageModeActive(get, "changes") ||
+            panelNodes(get)?.editorSeat.contains(at))
         )
           modes.leaveAll();
       }),
@@ -508,7 +509,7 @@ export function applicationLayer({
                 floatingPanel.yieldToMode();
                 margin.closeCard();
               }
-              comment.standDown();
+              comment.dismiss();
               putAwayReactions(true);
             }),
           ),

@@ -425,12 +425,10 @@ reportTest(
 
       let admitted = false;
       const lines = yield* reported(() => {
-        admitted = releaseClient.admitResponse(
-          new Response(null, {
-            status: 200,
-            headers: { "Leaf-Release": "r1", "Leaf-Session": "active" },
-          }),
-        );
+        admitted = releaseClient.admitResponse({
+          status: 200,
+          headers: { "leaf-release": "r1", "leaf-session": "active" },
+        });
       });
       assert.equal(admitted, true);
       assert.deepEqual(lines, [

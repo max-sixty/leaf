@@ -583,7 +583,13 @@ export const captureDemo = Effect.fn("site.demo.captureDemo")(function* () {
             fs.readFileSync(DEMO_SOURCE, "utf8"),
             "utf8",
           );
-          yield* run(["page", "stamp", pageDir, "--text", "Plan for account deletion"]);
+          yield* run([
+            "page",
+            "publish",
+            pageDir,
+            "--text",
+            "Plan for account deletion",
+          ]);
           const started = yield* decodeJson(
             ServerStartResultSchema,
             yield* run(["server", "start", pageDir]),

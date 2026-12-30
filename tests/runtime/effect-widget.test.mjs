@@ -1,7 +1,7 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
    updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
-   `drawSource` / `data-lf-authored`, `withKeys`, `Contribute` (margin entries), `HtmlCommand`,
+   `drawSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
    `Busy`, `ShowFailure`, `drawRoot`, `declare()`, `Kept` tab storage, and
    `widgetProps.readonly`. */
 import assert from "node:assert/strict";
@@ -31,7 +31,6 @@ import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
-  Contribute,
   Busy,
   InputReading,
   Kept,
@@ -91,7 +90,6 @@ import {
   quoteFrom,
   textNodesUnder,
 } from "/runtime/readings/passages.js";
-import { contributionEntries } from "/runtime/features/contributions.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
@@ -3383,179 +3381,6 @@ test("a live revision that rebinds a widget's source keeps the user on a bound r
     assert.equal(document.activeElement, item("moved"));
   } finally {
     tree.close();
-  }
-});
-
-const Shown = UiSchema.TaggedEnum({ PressedShow: {} });
-
-// A widget whose margin offers Show while its note is hidden and Hide once it shows,
-// both pressing PressedShow, which the drawn note answers.
-const Noting = Html.component({
-  name: "Noting",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({ shown: Schema.Boolean }),
-  message: Shown,
-}).make({
-  init: () => ({ shown: false }),
-  update: { PressedShow: ($) => ({ shown: !$.model.shown }) },
-  view: (h, model) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.div
-          .onMount(
-            Contribute({
-              margin: {
-                subject: "Note",
-                entries: [
-                  {
-                    key: "show",
-                    symbol: "inbox",
-                    label: model.shown ? "Hide" : "Show",
-                    behavior: "disclosure",
-                    message: Shown.PressedShow(),
-                  },
-                ],
-              },
-            }),
-          )
-          .children(h.output.children(model.shown ? "shown" : "hidden")),
-      ),
-    ),
-});
-
-test("a view's margin entries stand beside its element, a press sends their message, and they leave with its root", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Noting);
-  const mountedTree = mountMarkup(`<${tag} id="noted-${tags}"></${tag}>`);
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = mountedTree.host.querySelector(tag);
-    const offered = () =>
-      [...contributionEntries()].filter((source) => source.target() === el);
-    const label = () => offered()[0]?.reading.entries[0]?.label;
-    assert.equal(offered().length, 1);
-    assert.equal(label(), "Show");
-    // A press reaches the update of the instance that drew the entry, and its draw
-    // states the entry again.
-    assert.equal(offered()[0]?.registration.activate("show"), true);
-    await settled();
-    assert.equal(el.querySelector("output")?.textContent, "shown");
-    assert.equal(label(), "Hide");
-    mountedTree.close();
-    await settled();
-    assert.deepEqual(offered(), []);
-  } finally {
-    mountedTree.close();
-  }
-});
-
-// A widget that states a second contribution beside its first, and once pressed draws
-// an entry whose press would do nothing.
-const Twice = Html.component({
-  name: "Twice",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({ shown: Schema.Boolean }),
-  message: Shown,
-}).make({
-  init: () => ({ shown: false }),
-  update: { PressedShow: ($) => ({ shown: true }) },
-  view: (h, model) => {
-    const entry = { key: "show", symbol: "inbox", label: "Show" };
-    return drawRoot(h, (root) =>
-      root.children(
-        h.div.children(
-          h.span.onMount(
-            Contribute({
-              margin: {
-                entries: [
-                  model.shown ? entry : { ...entry, message: Shown.PressedShow() },
-                ],
-              },
-            }),
-          ),
-          h.span.onMount(Contribute({ margin: {} })),
-        ),
-      ),
-    );
-  },
-});
-
-test("a widget's second margin contribution and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Twice);
-  /** @type {string[]} */
-  const refused = [];
-  const onError = (/** @type {Event} */ event) => {
-    refused.push(/** @type {ErrorEvent} */ (event).message);
-    event.stopPropagation();
-  };
-  const mountedTree = mountMarkup(`<${tag} id="twice-${tags}"></${tag}>`, {
-    onError,
-  });
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = mountedTree.host.querySelector(tag);
-    const offered = () =>
-      [...contributionEntries()].filter((source) => source.target() === el);
-    assert.equal(offered().length, 1);
-    assert.match(refused.join("\n"), /one margin contribution/);
-    offered()[0]?.registration.activate("show");
-    await settled();
-    assert.match(refused.join("\n"), /sends no message/);
-    assert.equal(offered().length, 1);
-    assert.equal(offered()[0]?.reading.entries[0]?.key, "show");
-  } finally {
-    mountedTree.close();
-  }
-});
-
-// A widget whose node states its margin entry, and a step on leaves it out.
-const Both = Html.component({
-  name: "Both",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({ step: Schema.Number }),
-  message: Shown,
-}).make({
-  init: () => ({ step: 0 }),
-  update: { PressedShow: ($) => ({ step: $.model.step + 1 }) },
-  view: (h, model) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.div.onMount(
-          Contribute({
-            ...(model.step < 1 && {
-              margin: {
-                entries: [
-                  {
-                    key: "step",
-                    symbol: "inbox",
-                    label: "Step",
-                    message: Shown.PressedShow(),
-                  },
-                ],
-              },
-            }),
-          }),
-        ),
-      ),
-    ),
-});
-
-test("a draw that leaves a widget's margin entries out withdraws them", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Both);
-  const mountedTree = mountMarkup(`<${tag} id="both-${tags}"></${tag}>`);
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = mountedTree.host.querySelector(tag);
-    const offered = () =>
-      [...contributionEntries()].filter((source) => source.target() === el);
-    assert.equal(offered().length, 1);
-    offered()[0]?.registration.activate("step");
-    await settled();
-    assert.deepEqual(offered(), []);
-  } finally {
-    mountedTree.close();
   }
 });
 

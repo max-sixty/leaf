@@ -10,7 +10,7 @@
    `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
    (phone, narrow panes, workspaces, wide cards), leaving off-rail pins to threads, drafts,
-   suggestions, changes, and package contributions while the floating panel, option state,
+   suggestions, changes, and margin contributions while the floating panel, option state,
    and deck strips carry question and delivery status.
    Hiding annotations reveals what a pin covers. User-held controls retain their seat.
    The stylesheet places each row from what this pass writes on it

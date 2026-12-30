@@ -189,7 +189,6 @@ import {
   readSegments,
   shownApart,
   spacedFrom,
-  spanOf,
 } from "./segment-text.js";
 import {
   INLINE_TAGS,
@@ -2344,13 +2343,6 @@ export function runReading(first: Element, last: Element): PageReading {
   );
   return indexed(segments, "one cell");
 }
-// The words of a message's body (`authoredScope`), a document of its own, read by the
-// page's rules for words (`textNodesUnder`) as one passage cell: the reading a passage
-// in the message is told apart from its other copies in (`passageIn`, `findQuote`). It
-// is read afresh each time it is asked.
-export function messageReading(body: Element): PageReading {
-  return indexed(textNodesUnder(body), "one cell");
-}
 // The words on each side of the passage `segments` that tell it apart in `reading`:
 // the context a short unique quote keeps, widened until `find`, given it, finds this
 // very passage, or until the reading's edges are reached, where the passage is
@@ -2359,8 +2351,7 @@ export function messageReading(body: Element): PageReading {
 // discards boundary whitespace, so the passage found is this one
 // where its first character is the passage's first (`units`, `readingFrom`) and its
 // last the passage's last, whatever cosmetic spaces the selection held. Anchor capture
-// asks it of the page's reading (anchor-resolution.js, `anchorForPassage`), and a
-// selection in a message of the message's (`passageIn`).
+// asks it of the page's reading (anchor-resolution.js, `anchorForPassage`).
 export function passageContext(
   reading: PageReading,
   segments: readonly Segment[],
@@ -2391,20 +2382,6 @@ export function passageContext(
     if ([...prefix].length < width && [...suffix].length < width)
       return { ...context, detached: true };
   }
-}
-// The words from `from` to `to` in `reading` as a passage no anchor names, as words
-// selected in a message: their quote, with the context that tells them apart there
-// (`passageContext`), and where the quote starts (`at`); null where none does, so the
-// passage is found again by the quote rules alone (`findQuote`), never by an offset
-// among copies.
-export function passageIn(reading: PageReading, from: number, to: number) {
-  const segments = spanOf(reading, from, to);
-  const { text: quote, units } = readingFrom(segments);
-  if (!quote) return null;
-  const find = (context: { prefix?: string; suffix?: string }) =>
-    findQuote(reading, quote, context);
-  const { detached, ...context } = passageContext(reading, segments, units, find);
-  return detached ? null : { quote, ...context, at: spanIn(reading, find(context))[0] };
 }
 // The roots of the page's parts, in reading order.
 export const readingParts = (): readonly Element[] => pageWalk().page().parts;

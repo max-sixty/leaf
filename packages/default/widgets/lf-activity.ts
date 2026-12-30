@@ -172,7 +172,7 @@ function describe(
     case "report":
       return { what: `reported ${quoted(row.value)} on`, widget: row.widget };
     case "version":
-      return { what: `stamped v${row.version}` };
+      return { what: `published v${row.version}` };
   }
 }
 

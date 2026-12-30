@@ -13,7 +13,7 @@
  * keeps (records/history.js, `beginArrival`): the view an in-place patch restores
  * (`captureView`), the thread view and where they were in it, which reader the margin's
  * rule opens it in where its passage is gone (records/thread/address.js, `claim`), the
- * panel's list, focus with its caret, the selection, and the values typed into authored
+ * panel's list, focus with its caret, and the values typed into authored
  * controls and their disclosures, but for a control the user has changed since the
  * document started. What the checkpoint doesn't hold, a reload loses whoever asked for
  * it: an open popover, the comparison, the pointer's place and a resolved thread's

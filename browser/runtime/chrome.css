@@ -297,12 +297,35 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-dot {
     background: currentColor;
   }
-  /* In the panel, the icon draws the mark as its symbol (symbols.js, `leaf`), in the
-     tone its press carries (`data-lf-tone`). */
-  :is(.lf-dot, svg[data-lf-symbol="leaf"]) {
+  /* The hidden tab-icon tone probe (`.lf-dot`, panel/page-status.js) keeps the mask,
+     while the panel icon draws Leaf's anatomical mark directly (lib/symbols.ts) in
+     the tone its press carries (`data-lf-tone`). */
+  .lf-dot {
     -webkit-mask: url("/icon.svg") center / contain no-repeat;
     mask: url("/icon.svg") center / contain no-repeat;
     color: var(--lf-muted);
+  }
+  svg[data-lf-symbol="leaf"] {
+    color: var(--lf-muted);
+    overflow: visible;
+    stroke: none;
+    .lf-tone {
+      fill: currentColor;
+      stroke: none;
+    }
+    .lf-midrib-glint,
+    .lf-line-glint {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .lf-midrib-glint {
+      fill: none;
+      stroke: currentColor;
+    }
+    .lf-line-glint {
+      fill: currentColor;
+      stroke: none;
+    }
   }
   :is(
     .lf-dot[data-lf-tone="working"],
@@ -868,21 +891,27 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      dialog the chrome opens sets its title in one face, the chrome's sans at weight
      600, as a list's group heading and the floating panel's view title are. Three
      dialogs set their titles in the browser's bold until they shared this. */
+  /* The title's capitals, rather than its line, start where the dialog's padding ends, so
+     the title and Close stand as far from the dialog's top as from its sides. Under a
+     finger they stand lower, so Close's reach stays inside the dialog, which clips it. */
   .lf-dialog-head {
     flex: none;
     display: flex;
     align-items: center;
     gap: 8px;
+    margin-block-start: max(
+      (1cap - 1lh) / 2,
+      (var(--lf-aim-floor) - 1lh) / 2 - var(--lf-dialog-inset)
+    );
+    font: var(--lf-font-ui);
   }
   .lf-dialog-title {
     flex: 1;
-    font: var(--lf-font-ui);
     font-weight: 600;
   }
   /* A symbol's face hangs above and below the title's line, which alone sets the head's
-     height, so the title stands as far from the dialog's top as from its side. Close's ✕,
-     rather than its box, ends where the dialog's words end, as in the floating panel's
-     head (controls.css, `--lf-symbol-inset`). */
+     height. Close's ✕, rather than its box, ends where the dialog's words end, as in the
+     floating panel's head (controls.css, `--lf-symbol-inset`). */
   .lf-dialog-head > .lf-symbol-action {
     margin-block: calc(-1 * var(--lf-symbol-inset));
   }

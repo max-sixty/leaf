@@ -63,6 +63,7 @@ import {
   Exit,
   Fiber,
   HtmlHead,
+  HttpClientResponse,
   Layer,
   Option,
   Scheduler,
@@ -142,7 +143,6 @@ import {
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
-import { readServed } from "../transport/http.js";
 import { ServerClient, type CompletedState } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import {
@@ -244,24 +244,36 @@ export function captureInitialDocument() {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-const authoredDocument = (url: string): Effect.Effect<Document, VersionLoadError> =>
-  readServed(pageUrl(url.slice(1)), async (response) => {
-    const html = await response.text();
-    const parsed = new DOMParser().parseFromString(html, "text/html");
-    if (!parsed.body) throw new Error(`${url} holds no authored document`);
-    // The browser's own parse of the whole document finds the template, in the live document.
-    const live = document.createElement("template");
-    live.innerHTML = html;
-    const tpl = live.content.querySelector<HTMLTemplateElement>("template#lf-source");
-    if (tpl) {
-      const holder = parsed.createElement("body");
-      holder.append(parsed.importNode(tpl.content, true));
-      for (const { name, value } of parsed.body.attributes)
-        holder.setAttribute(name, value);
-      parsed.body.replaceWith(holder);
-    }
-    return parsed;
-  }).pipe(
+const authoredDocument = (
+  url: string,
+): Effect.Effect<Document, VersionLoadError, ServerClient> =>
+  Effect.flatMap(ServerClient, (client) =>
+    Effect.scoped(
+      client.http.get(pageUrl(url.slice(1))).pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap((response) => response.text),
+      ),
+    ),
+  ).pipe(
+    Effect.flatMap((html) =>
+      Effect.try(() => {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        if (!parsed.body) throw new Error(`${url} holds no authored document`);
+        // The browser's own parse of the whole document finds the template, in the live document.
+        const live = document.createElement("template");
+        live.innerHTML = html;
+        const tpl =
+          live.content.querySelector<HTMLTemplateElement>("template#lf-source");
+        if (tpl) {
+          const holder = parsed.createElement("body");
+          holder.append(parsed.importNode(tpl.content, true));
+          for (const { name, value } of parsed.body.attributes)
+            holder.setAttribute(name, value);
+          parsed.body.replaceWith(holder);
+        }
+        return parsed;
+      }),
+    ),
     Effect.mapError(
       (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
     ),
@@ -917,7 +929,9 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           return [link, sheet] as const;
         });
         const loadRevision = Effect.fn(function* (url: string) {
-          const doc = yield* authoredDocument(url);
+          const doc = yield* authoredDocument(url).pipe(
+            Effect.provideService(ServerClient, serverClient),
+          );
           const source = pageDocument(doc);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];

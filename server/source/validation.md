@@ -6,7 +6,7 @@ directly:
 - **An event**, from a browser or a command, as admission appends it ([events.md,
   "Admission"](../records/events.md#admission)).
 - **A page's source**, by `checkSource` (`records/source-checks.ts`), which
-  `page check`, activation, `page stamp` and `page init` all run ("Static validation").
+  `page check`, activation, `page publish` and `page init` all run ("Static validation").
 - **The HTML in an agent's message**, by `messageMarkupFindings`, which holds it to the
   same vocabulary as the page. The user's words never draw HTML.
 - **A layer**, by `page init` and by each Leaf process that serves, checks or exports
@@ -111,49 +111,35 @@ A page carries no content policy of its own: its code is its author's, and may l
 fetch and compile what it likes. Local or hosted shells may embed a served page in a
 frame, at the page's address or by a link that carries the key.
 
-No other website can reach a local page's server. Two things keep it out
-(`makePageHttpApp` in `serving/page-server.ts`):
+No other website can show a local page in a frame or send anything to its server. The
+server answers only a request that presents the key (`makePageHttpApp` in
+`serving/page-server.ts`), and a browser that has it sends it in a `SameSite=Lax` cookie,
+which it leaves out of another site's fetches, frames and form posts. A shell that frames
+a page by a link with the key needs a cookie the browser will send from there. So in a
+frame that another site opened (`Sec-Fetch-Site` of `cross-site`), and in every frame on
+`127.0.0.1` or `localhost`, the server sets a `Partitioned` `SameSite=None; Secure` one
+instead (`keyCookieSpec` in `serving/security.ts`), which the browser sends back only
+inside that site's pages.
 
-- **The key's cookie** says whose browser asks. A browser keeps no `Lax` or `Strict`
-  cookie for a frame inside another site's page, so in a frame that another site opened
-  (`Sec-Fetch-Site` of `cross-site`), and in every frame on `127.0.0.1` or `localhost`,
-  the server sets a `Partitioned` `SameSite=None; Secure` one (`keyCookieSpecs` in
-  `serving/security.ts`). The browser sends it back only inside that site's pages. All
-  other arrivals receive a `SameSite=Lax` one, since iOS WebKit sends the request that
-  restores a tab after a relaunch as another site's and would withhold a `Strict` one.
-  Fetches, frames and form posts from another site carry no `Lax` cookie.
-- **The page's address** says who sent the browser, which the `Lax` cookie can't: a
-  browser sends it with a tab another site sends here, and what the user goes on typing
-  or clicking there would land in the page as theirs. So each page is served under a
-  path made from the key and the page (`pageRoot`), and at any other address a tab,
-  window or frame opens the page only if its link carries the key, or if the address
-  names no page, as the host and port alone do, and the request carries the key's
-  `SameSite=Strict` cookie. A browser sends that cookie with an address the user types
-  or has bookmarked, and withholds it from a tab another site sends, apart from the
-  cases below. Where the browser says who opened the tab (`Sec-Fetch-Site`, which it
-  sends over https and to loopback), it must also say that the user did, and the page
-  opened this way shows in no frame. A browser that sends only the `Lax` cookie there
-  has the key, but may have been sent by another site, or may be a phone restoring a
-  tab. It gets a link to the page's own address, for the user to follow, and the tab that
-  they open that way is restored without asking. The cookie opens nothing at another
-  page's address, since a port passes to another page's server while a tab of the first
-  page stays open, and reloading that tab would replace its page with this one; a browser
-  that has the key is told so. "Key required" is only for a browser without it. A page's
-  own script may spell an address from the server's root: a fetch is answered there, and
-  a tab or frame, which names the page in `Referer`, is sent on to the page's address.
+Another website can open a page in a tab, as it can any site the user is signed in to,
+by a link to the server's host and port. The browser doesn't let that site read the tab,
+but the page counts as seen, and what the user goes on typing there lands in it as
+theirs. Leaf accepts that rather than ask the user first: iOS WebKit sends the request
+that restores a tab after a relaunch as another site's, so asking would stop the user at
+their own page.
 
-Another site can still open a page in two ways. It can send a tab Back to a page the
-user left in that tab for it, since the browser keeps the page's address. A link that
-leaves a page opens in a new tab, so the user gets there by typing or choosing another
-address in the page's tab, or by a link whose author wrote `target="_self"`. And where
-the user types that site's address and the site redirects to a page's server, Chromium
-sends the `Strict` cookie there; Firefox and WebKit don't.
+Each page is served under a path made from the key and the page (`pageRoot`), and a tab
+opened by the host and port alone takes that address as the page loads. The cookie opens
+nothing in a tab, window or frame at another page's address, since a port passes to
+another page's server while a tab of the first page stays open, and reloading that tab
+would replace its page with this one; a browser that has the key is told so. "Key
+required" is only for a browser without it. A page's own script may spell an address from
+the server's root: a fetch is answered there, and a tab or frame, which names the page in
+`Referer`, is sent on to the page's address.
 
-Cookies ignore ports, so another server on the page's host receives the key's cookies
-and can do what the key's holder can. They also count every host under the page's
-registrable domain as the same site. So over http on a hostname, where the browser
-doesn't say who opened a tab, a site on one of those hosts, or a script on another Leaf
-page at this one, can open the page in a tab.
+Cookies ignore ports, so another server on the page's host receives the key's cookie and
+can do what the key's holder can. They also count every host under the page's registrable
+domain as the same site, so a site on one of those can show the page in a frame.
 
 A JSON route takes only a body declared `application/json`, which a browser sends to
 another origin only once that origin allows it, as only a live sample's routes do. Every

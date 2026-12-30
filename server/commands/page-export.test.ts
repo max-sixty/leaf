@@ -326,7 +326,7 @@ it.layer(PageExportLayer, {
           at("p/index.html"),
           '<!doctype html><html lang="en"><head><title>Export</title></head><body><main><section id="s"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
         );
-        const stamped = yield* leaf("page", "stamp", at("p"), "--text", "v1");
+        const stamped = yield* leaf("page", "publish", at("p"), "--text", "v1");
         assert.strictEqual(stamped.exitCode, 0, stamped.answer.error);
         const output = at("offline.html");
         yield* fs.writeFileString(output, "Keep the existing export");
@@ -340,7 +340,7 @@ it.layer(PageExportLayer, {
           output,
         );
         assert.notStrictEqual(refused.exitCode, 0);
-        assert.include(refused.answer.error, "v9 is not stamped");
+        assert.include(refused.answer.error, "v9 is not published");
         assert.strictEqual(
           yield* fs.readFileString(output),
           "Keep the existing export",
@@ -356,7 +356,7 @@ it.layer(PageExportLayer, {
         at("p/index.html"),
         '<!doctype html><html lang="en"><head><title>Live sample</title></head><body><main><lf-sample id="practice" label="practice"><template id="practice-source" data-sample><h1>Child</h1></template></lf-sample></main></body></html>',
       );
-      const stamped = yield* leaf("page", "stamp", at("p"), "--text", "v1");
+      const stamped = yield* leaf("page", "publish", at("p"), "--text", "v1");
       assert.strictEqual(stamped.exitCode, 0, stamped.answer.error);
       const output = at("offline.html");
       const refused = yield* leaf("page", "export", at("p"), "--out", output);
@@ -377,7 +377,7 @@ it.layer(PageExportLayer, {
           source,
           '<!doctype html><html lang="en"><head><title>Draft</title></head><body><main><section id="s"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
         );
-        const stamped = yield* leaf("page", "stamp", at("p"), "--text", "v1");
+        const stamped = yield* leaf("page", "publish", at("p"), "--text", "v1");
         assert.strictEqual(stamped.exitCode, 0, stamped.answer.error);
         const output = at("offline.html");
         yield* fs.writeFileString(output, "Keep the existing export");
@@ -497,7 +497,7 @@ it.layer(PageExportLayer, {
         );
         assert.deepStrictEqual(versionRevisions(yield* readEvents(pageDir)), new Map());
 
-        yield* leaf("page", "stamp", pageDir, "--text", "first");
+        yield* leaf("page", "publish", pageDir, "--text", "first");
         yield* fs.writeFileString(
           sourcePath,
           (yield* fs.readFileString(sourcePath)).replace(">First</h1>", ">Second</h1>"),
@@ -545,7 +545,7 @@ it.layer(PageExportLayer, {
               '<lf-diff id="patch" source="review-patch"></lf-diff>',
           ),
         );
-        yield* leaf("page", "stamp", pageDir, "--text", "t");
+        yield* leaf("page", "publish", pageDir, "--text", "t");
         yield* leaf(
           "data",
           "set",
@@ -630,7 +630,7 @@ it.layer(PageExportLayer, {
           env: claimEnv,
         });
         assert.strictEqual(claimed.exitCode, 0, claimed.stdout + claimed.stderr);
-        yield* leaf("page", "stamp", canonDir, "--text", "FIRSTCHANGELOGWORD");
+        yield* leaf("page", "publish", canonDir, "--text", "FIRSTCHANGELOGWORD");
 
         const server = yield* startPageServer({ pageDir: canonDir }).pipe(
           Effect.provide(makeServingTestLayer(at("state"), claimEnv)),
@@ -742,7 +742,7 @@ it.layer(PageExportLayer, {
           sourcePath,
           leafPage("Decisions", `<h1>Decisions</h1>${decisions}${pageNotes}`),
         );
-        yield* leaf("page", "stamp", canonDir, "--text", "SECONDCHANGELOGWORD");
+        yield* leaf("page", "publish", canonDir, "--text", "SECONDCHANGELOGWORD");
 
         const words = [
           "QUOTEDWORD",

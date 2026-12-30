@@ -253,7 +253,7 @@
      offsets. Only the pictures take presses, so the padding over page text takes
      none. Under the field, the marks on the pictures' top corners face it, so the
      pictures stand clear of it by the marks' reach too, which a finger's aim floor
-     makes wider than the gap: a tap on the field stays the field's. */
+     makes wider than the gap: the reach stops at the field's foot. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
     .lf-compose-media:not([hidden]) {
     position: absolute;

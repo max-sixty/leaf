@@ -277,7 +277,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         align-items: baseline;
         justify-items: start;
         min-block-size: var(--lf-aim-floor);
-        padding: 6px 7px 6px 5px;
+        padding: 6px 7px;
       }
       & .lf-tab-name {
         padding: 0 5px 0 3px;

@@ -4,21 +4,26 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
 import {
+  Clock,
   ConfigProvider,
   Context,
   DateTime,
   Deferred,
+  Duration,
   Effect,
   Exit,
+  Fiber,
   FileSystem,
   Layer,
   Option,
   Path,
   Schedule,
   Scope,
+  Sink,
+  Stream,
 } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
-import type { ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
@@ -31,6 +36,7 @@ import {
   SERVER_LOCK,
 } from "../platform/leases";
 import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
+import { readEnv } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { appendEvent } from "../records/test-helpers";
 import { ConnectionHttpClient } from "../serving/connections";
@@ -64,6 +70,7 @@ import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { ThreadTitles } from "./thread-titles";
 import { Wake, type WakeService } from "./wake";
+import { REVIVAL_CHECK_INTERVAL } from "./watch";
 
 export type Obj = Record<string, unknown>;
 export type TestEnv = Readonly<Record<string, string | undefined>>;
@@ -309,7 +316,154 @@ export interface TestWorkspace {
   readonly env: Record<string, string | undefined>;
   readonly fs: FileSystem.FileSystem;
   readonly path: Path.Path;
+  readonly at: (rel: string) => string;
 }
+
+/**
+ * Canonical per-test workspace service provided by `testWorkspaceLayer` /
+ * `agentWorkspaceLayer` under `@effect/vitest`'s `it.layer(..., { buildPerTest: true })`.
+ */
+export class Workspace extends Context.Service<Workspace, TestWorkspace>()(
+  "leaf/test/Workspace",
+) {}
+
+export interface TestWorkspaceOptions {
+  readonly prefix?: string;
+  readonly harness?: HarnessKind;
+  readonly sid?: string;
+  readonly extraEnv?: (
+    dir: string,
+    path: Path.Path,
+  ) => Record<string, string | undefined>;
+}
+
+/** Per-test isolated temp workspace (`Workspace` + `BunServices`), canonicalized via `realPath`. */
+export const testWorkspaceLayer = (
+  options?: TestWorkspaceOptions,
+): Layer.Layer<Workspace | BunServices.BunServices> =>
+  Layer.effect(
+    Workspace,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: options?.prefix ?? "leaf-test-" }),
+      );
+      const stateHome = path.join(dir, "state");
+      yield* fs.makeDirectory(stateHome, { recursive: true });
+      const hostPath = yield* readEnv("PATH");
+      const env = envFor(options?.harness ?? "none", stateHome, options?.sid, {
+        ...(hostPath !== undefined ? { PATH: hostPath } : {}),
+        ...options?.extraEnv?.(dir, path),
+      });
+      return { dir, stateHome, env, fs, path, at: (rel) => path.join(dir, rel) };
+    }),
+  ).pipe(Layer.provideMerge(BunServices.layer), Layer.orDie);
+
+/** Per-test `Workspace` + full `AgentTestServices` bound to `ws.env`. */
+export const agentWorkspaceLayer = (
+  options?: TestWorkspaceOptions & {
+    readonly agentOpts?: AgentTestLayerOptions;
+  },
+): Layer.Layer<Workspace | AgentTestServices> =>
+  Layer.unwrap(
+    Effect.map(Workspace, (ws) => makeAgentTestLayer(ws.env, options?.agentOpts)),
+  ).pipe(Layer.provideMerge(testWorkspaceLayer(options)), Layer.orDie);
+
+/** Override the ambient `ConfigProvider` for one effect without rebuilding service layers. */
+export const withEnv = (env: TestEnv) =>
+  Effect.provideService(
+    ConfigProvider.ConfigProvider,
+    ConfigProvider.fromEnvRecord(env),
+  );
+
+export interface MockCommandResult {
+  readonly exitCode?: number;
+  readonly stdout?: string;
+  readonly stderr?: string;
+}
+
+const mockTextEncoder = new TextEncoder();
+
+/** `ChildProcessSpawner` mock returning in-memory outputs without forking OS processes. */
+export const makeMockSpawner = (
+  handler: (
+    command: string,
+    args: ReadonlyArray<string>,
+    cwd: string | undefined,
+  ) => MockCommandResult | Effect.Effect<MockCommandResult>,
+): ChildProcessSpawner.ChildProcessSpawner["Service"] =>
+  ChildProcessSpawner.make((command) => {
+    if (!ChildProcess.isStandardCommand(command)) {
+      return Effect.die("unexpected non-standard command in mock spawner");
+    }
+    const res = handler(command.command, command.args.map(String), command.options.cwd);
+    return (Effect.isEffect(res) ? res : Effect.succeed(res)).pipe(
+      Effect.map(({ exitCode = 0, stdout = "", stderr = "" }) => {
+        const code = ChildProcessSpawner.ExitCode(exitCode);
+        const outStream =
+          stdout.length > 0
+            ? Stream.make(mockTextEncoder.encode(stdout))
+            : Stream.empty;
+        const errStream =
+          stderr.length > 0
+            ? Stream.make(mockTextEncoder.encode(stderr))
+            : Stream.empty;
+        return ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(1),
+          exitCode: Effect.succeed(code),
+          exitStatus: Effect.succeed({ _tag: "Exited", code }),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: outStream,
+          stderr: errStream,
+          all: Stream.merge(outStream, errStream),
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        });
+      }),
+    );
+  });
+
+/** `Layer` providing `makeMockSpawner(handler)` as `ChildProcessSpawner`. */
+export const mockSpawnerLayer = (
+  handler: Parameters<typeof makeMockSpawner>[0],
+): Layer.Layer<ChildProcessSpawner.ChildProcessSpawner> =>
+  Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, makeMockSpawner(handler));
+
+/**
+ * Fork `watch` (`cmdWait` / `watchBetweenTurns`) and wait deterministically until
+ * its first pass parks in `feed.awaitChange(REVIVAL_CHECK_INTERVAL)` (lease held,
+ * FS watches synced, initial handover written) — zero polling sleeps.
+ */
+export const forkWatchUntilParked = <A, E, R>(watch: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const parked = yield* Deferred.make<void>();
+    const clock = yield* Clock.clockWith(Effect.succeed);
+    const fiber = yield* watch.pipe(
+      Effect.provideService(Clock.Clock, {
+        ...clock,
+        currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
+        currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
+        monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
+        sleep: (duration) =>
+          (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+            ? Deferred.succeed(parked, undefined)
+            : Effect.void
+          ).pipe(Effect.andThen(clock.sleep(duration))),
+      }),
+      Effect.forkChild,
+    );
+    yield* Effect.raceFirst(
+      Deferred.await(parked),
+      Fiber.await(fiber).pipe(
+        Effect.andThen(Effect.die("watch exited before parking")),
+      ),
+    );
+    return fiber;
+  });
 
 export const withDir = <A, E, R>(
   prefix: string,
@@ -359,7 +513,14 @@ export const withAgentEnv = <A, E>(
       wrapHarnesses:
         options.harnessOverrides && harnessOverrides(options.harnessOverrides),
     });
-    return yield* body({ dir, stateHome, env, fs, path }).pipe(Effect.provide(layer));
+    return yield* body({
+      dir,
+      stateHome,
+      env,
+      fs,
+      path,
+      at: (rel) => path.join(dir, rel),
+    }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
 /** Assert every key in `expected` deep-equals the matching property on `actual`. */

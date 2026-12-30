@@ -6,17 +6,31 @@
  * store speaking TAR + chunked blobs + drafts CAS, and a real Unix-socket
  * RFC 6455 JSON-RPC App Server fixture.
  */
-import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, Ref, Stream } from "effect";
+import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
+import {
+  ConfigProvider,
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Ref,
+  Stream,
+} from "effect";
 import { Tar } from "effect/encoding";
+import { HttpClient, HttpClientResponse, HttpEffect } from "effect/http";
 import { LiveServingLayer } from "../../server/serving-layer";
 import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
 import { withPageTransaction } from "../../server/records/transaction";
 import type { DraftsStore } from "../../server/records/drafts-store";
-import { NoopWakeLayer } from "../../server/serving/serving-test-helpers";
+import {
+  NoopWakeLayer,
+  SharedServingRuntimeLayer,
+} from "../../server/serving/serving-test-helpers";
 import { sha256Hex } from "../../server/storage/state-home";
 import { SITE_MANIFEST } from "./constants";
+import { makeWebsiteHttpApp } from "./http";
 import { AgentLog, formatAgentLogLines } from "./manifest";
 import {
   blobDigest,
@@ -93,8 +107,77 @@ export const makeIsolatedWebsiteLayer = (options: {
     Layer.provideMerge(BunServices.layer),
   );
 
-  return Layer.mergeAll(base, NoopWakeLayer, agentLogLayer);
+  return Layer.mergeAll(
+    base,
+    SharedServingRuntimeLayer.pipe(Layer.provide(base)),
+    NoopWakeLayer,
+    agentLogLayer,
+  );
 };
+
+export type IsolatedWebsiteServices = Layer.Success<
+  ReturnType<typeof makeIsolatedWebsiteLayer>
+>;
+
+export interface WebsiteTestWorkspaceShape {
+  readonly root: string;
+  readonly stateRoot: string;
+  readonly logs: Ref.Ref<Array<CapturedAgentLog>>;
+  readonly onLog: (listener: (entry: CapturedAgentLog) => void) => void;
+}
+
+export class WebsiteTestWorkspace extends Context.Service<
+  WebsiteTestWorkspace,
+  WebsiteTestWorkspaceShape
+>()("leaf/test/WebsiteTestWorkspace") {}
+
+/**
+ * Per-test isolated website workspace + serving/agents layer (`WebsiteTestWorkspace` +
+ * `IsolatedWebsiteServices`) for `it.layer(WebsiteTestLayer, { excludeTestServices: true, buildPerTest: true })`.
+ */
+export const WebsiteTestLayer: Layer.Layer<
+  WebsiteTestWorkspace | IsolatedWebsiteServices
+> = Layer.unwrap(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-test-" });
+    const stateRoot = pathService.join(root, "state");
+    const logs = yield* Ref.make<Array<CapturedAgentLog>>([]);
+    const listeners: Array<(entry: CapturedAgentLog) => void> = [];
+    const workspaceLayer = Layer.succeed(WebsiteTestWorkspace, {
+      root,
+      stateRoot,
+      logs,
+      onLog: (listener) => {
+        listeners.push(listener);
+      },
+    });
+    const isolated = makeIsolatedWebsiteLayer({
+      stateRoot,
+      logsRef: logs,
+      onLog: (entry) => {
+        for (const listener of listeners) listener(entry);
+      },
+    });
+    return Layer.merge(isolated, workspaceLayer);
+  }),
+).pipe(Layer.provide(BunServices.layer), Layer.orDie);
+
+/**
+ * Mount the hosted multi-page `HttpApp` as an in-process web handler (zero TCP
+ * sockets), scoped to the caller's `Scope`.
+ */
+export const makeWebsiteWebHandler = Effect.fn("test.makeWebsiteWebHandler")(function* (
+  options: Parameters<typeof makeWebsiteHttpApp>[0],
+) {
+  const built = yield* makeWebsiteHttpApp(options);
+  const platformCtx = yield* Layer.build(BunHttpPlatform.layer);
+  const handle = HttpEffect.toWebHandler(Effect.provideContext(built.app, platformCtx));
+  const ask = (path: string, init?: RequestInit) =>
+    Effect.promise(() => handle(new Request(`http://127.0.0.1${path}`, init)));
+  return { ...built, handle, ask };
+});
 
 /** Initialize and activate a real Leaf page in `pageDir`. */
 export const initPageFixture = Effect.fn("test.initPageFixture")(function* (
@@ -281,10 +364,218 @@ export interface FakePageStoreHandle {
   readonly state: FakePageStoreState;
 }
 
+export class FakePageStore extends Context.Service<
+  FakePageStore,
+  FakePageStoreHandle
+>()("leaf/test/FakePageStore") {}
+
+export const FAKE_PAGE_STORE_URL = "http://page-store.test";
+
+const utf8Decoder = new TextDecoder();
+const utf8Encoder = new TextEncoder();
+
+export const createFakePageStoreState = (
+  release = "0".repeat(64),
+): FakePageStoreState => ({
+  release,
+  fail: false,
+  lose: false,
+  corruptTarOnce: false,
+  blobs: new Map(),
+  staged: new Map(),
+  committed: new Map(),
+  publications: [],
+  drafts: new Map(),
+});
+
 /**
- * Start a real HTTP server implementing the Durable Object `PageStore` wire
- * protocol (`/records` TAR, `/prepare`, `/blobs/:digest`, `/publication`,
- * `/drafts` CAS), scoped to the test's `Scope`.
+ * Pure Effect handler implementing the Durable Object `PageStore` wire protocol
+ * (`/records` TAR, `/prepare`, `/blobs/:digest`, `/publication`, `/drafts` CAS).
+ * Shared by the in-memory `HttpClient.make` layer and the real TCP `Bun.serve` fixture.
+ */
+export const handleFakePageStoreRequest = (
+  state: FakePageStoreState,
+  req: {
+    readonly method: string;
+    readonly pathname: string;
+    readonly releaseHeader: string | null;
+    readonly bytes: () => Effect.Effect<Uint8Array>;
+  },
+): Effect.Effect<Response> =>
+  Effect.gen(function* () {
+    const readJson = () =>
+      req.bytes().pipe(Effect.map((b) => JSON.parse(utf8Decoder.decode(b)) as unknown));
+
+    if (req.releaseHeader !== state.release) {
+      return new Response(`the page store serves release ${state.release}`, {
+        status: 409,
+      });
+    }
+    if (state.fail && req.method === "PUT") {
+      return new Response("simulated store failure", { status: 500 });
+    }
+
+    if (req.method === "GET" && req.pathname === STORE_PATHS.records) {
+      if (state.corruptTarOnce) {
+        state.corruptTarOnce = false;
+        return new Response(utf8Encoder.encode("not a valid tar stream"), {
+          status: 200,
+          headers: { "Content-Type": "application/x-tar" },
+        });
+      }
+      const records: Record<string, PagePublication["record"]> = {};
+      const needed = new Set<string>();
+      for (const [root, pub] of state.committed) {
+        records[root] = pub.record;
+        for (const file of Object.values(pub.record)) {
+          for (const digest of file.chunks) needed.add(digest);
+        }
+      }
+      const draftsObj = Object.fromEntries(state.drafts.entries());
+      const manifestBytes = utf8Encoder.encode(
+        JSON.stringify({ records, drafts: draftsObj } satisfies StoreRecords),
+      );
+      const entries = [
+        Tar.file(STORE_RECORDS_FILE, manifestBytes),
+        ...[...needed]
+          .sort()
+          .map((digest) => Tar.file(digest, state.blobs.get(digest)!)),
+      ];
+      const tarBytes = yield* Stream.fromIterable(entries).pipe(
+        Stream.pipeThroughChannel(Tar.encode()),
+        Stream.mkUint8Array,
+        Effect.orDie,
+      );
+      return new Response(new Uint8Array(tarBytes), {
+        status: 200,
+        headers: { "Content-Type": "application/x-tar" },
+      });
+    }
+
+    if (req.method === "PUT" && req.pathname === STORE_PATHS.prepare) {
+      if (state.stallPrepareBody) {
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(utf8Encoder.encode('{"ident'));
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (state.onPrepareGate) yield* Effect.promise(() => state.onPrepareGate!());
+      const pub = (yield* readJson()) as PagePublication;
+      const identity = sha256Hex(JSON.stringify(pub));
+      state.staged.set(pub.root, { identity, publication: pub });
+      const missing = new Set<string>();
+      for (const file of Object.values(pub.record)) {
+        for (const digest of file.chunks) {
+          if (!state.blobs.has(digest)) missing.add(digest);
+        }
+      }
+      for (const resp of Object.values(pub.responses)) {
+        for (const digest of resp.chunks) {
+          if (!state.blobs.has(digest)) missing.add(digest);
+        }
+      }
+      return Response.json({
+        identity,
+        missing: [...missing],
+      } satisfies PrepareAnswer);
+    }
+
+    const digest = blobDigest(req.pathname);
+    if (req.method === "PUT" && digest !== null) {
+      const bytes = yield* req.bytes();
+      if (sha256Hex(bytes) !== digest) {
+        return new Response("digest mismatch", { status: 400 });
+      }
+      state.blobs.set(digest, bytes);
+      return new Response(null, { status: 204 });
+    }
+
+    if (req.method === "PUT" && req.pathname === STORE_PATHS.publication) {
+      if (state.onCommitGate) yield* Effect.promise(() => state.onCommitGate!());
+      const body = (yield* readJson()) as PublicationCommit;
+      const staged = state.staged.get(body.root);
+      if (staged === undefined || staged.identity !== body.identity) {
+        return new Response("not staged", { status: 400 });
+      }
+      state.committed.set(body.root, staged.publication);
+      state.publications.push(staged.publication);
+      state.staged.delete(body.root);
+      return new Response(null, { status: 204 });
+    }
+
+    if (req.method === "PUT" && req.pathname === STORE_PATHS.drafts) {
+      const body = (yield* readJson()) as DraftsSave;
+      const held = state.drafts.get(body.root) ?? null;
+      const matches =
+        body.replaces === null
+          ? held === null
+          : held !== null &&
+            held.store === body.replaces.store &&
+            held.version === body.replaces.version;
+      if (matches) {
+        state.drafts.set(body.root, body.drafts);
+      }
+      if (state.lose) {
+        state.lose = false;
+        return new Response("simulated lost response", { status: 502 });
+      }
+      return Response.json({
+        drafts: state.drafts.get(body.root) ?? null,
+      } satisfies DraftsAnswer);
+    }
+
+    return new Response("unknown store route", { status: 404 });
+  });
+
+/**
+ * In-memory `HttpClient.HttpClient` + `FakePageStore` layer backed by
+ * `handleFakePageStoreRequest` (zero TCP sockets).
+ */
+export const makeFakePageStoreHttpClientLayer = (
+  release = "0".repeat(64),
+): Layer.Layer<HttpClient.HttpClient | FakePageStore> =>
+  Layer.sync(FakePageStore, () => ({
+    url: FAKE_PAGE_STORE_URL,
+    state: createFakePageStoreState(release),
+  })).pipe(
+    Layer.flatMap((ctx) => {
+      const { state } = Context.get(ctx, FakePageStore);
+      const client = HttpClient.make((request, url) =>
+        handleFakePageStoreRequest(state, {
+          method: request.method,
+          pathname: url.pathname,
+          releaseHeader: request.headers["leaf-release"] ?? null,
+          bytes: () => {
+            switch (request.body._tag) {
+              case "Uint8Array":
+                return Effect.succeed(request.body.body);
+              case "Empty":
+                return Effect.succeed(new Uint8Array());
+              case "Stream":
+                return Stream.mkUint8Array(request.body.stream).pipe(Effect.orDie);
+              default:
+                return Effect.die(
+                  `unsupported request body tag in fake page store: ${request.body._tag}`,
+                );
+            }
+          },
+        }).pipe(Effect.map((res) => HttpClientResponse.fromWeb(request, res))),
+      );
+      return Layer.merge(
+        Layer.succeedContext(ctx),
+        Layer.succeed(HttpClient.HttpClient, client),
+      );
+    }),
+  );
+
+/**
+ * Start a real TCP HTTP server implementing the Durable Object `PageStore` wire
+ * protocol, scoped to the test's `Scope`. Use ONLY for subprocess journeys or
+ * tests that exercise raw TCP wire faults (truncated streams / socket stalls).
  */
 export const startFakePageStore = (release = "0".repeat(64)) =>
   Effect.acquireRelease(
@@ -293,151 +584,22 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
         readonly handle: FakePageStoreHandle;
         readonly server: ReturnType<typeof Bun.serve>;
       } => {
-        const state: FakePageStoreState = {
-          release,
-          fail: false,
-          lose: false,
-          corruptTarOnce: false,
-          blobs: new Map(),
-          staged: new Map(),
-          committed: new Map(),
-          publications: [],
-          drafts: new Map(),
-        };
-
+        const state = createFakePageStoreState(release);
         const server = Bun.serve({
           hostname: "127.0.0.1",
           port: 0,
-          fetch: async (req) => {
-            const url = new URL(req.url);
-            if (req.headers.get("Leaf-Release") !== state.release) {
-              return new Response(`the page store serves release ${state.release}`, {
-                status: 409,
-              });
-            }
-            if (state.fail && req.method === "PUT") {
-              return new Response("simulated store failure", { status: 500 });
-            }
-
-            if (req.method === "GET" && url.pathname === STORE_PATHS.records) {
-              if (state.corruptTarOnce) {
-                state.corruptTarOnce = false;
-                return new Response(
-                  new TextEncoder().encode("not a valid tar stream"),
-                  {
-                    status: 200,
-                    headers: { "Content-Type": "application/x-tar" },
-                  },
-                );
-              }
-              const records: Record<string, PagePublication["record"]> = {};
-              const needed = new Set<string>();
-              for (const [root, pub] of state.committed) {
-                records[root] = pub.record;
-                for (const file of Object.values(pub.record)) {
-                  for (const digest of file.chunks) needed.add(digest);
-                }
-              }
-              const draftsObj = Object.fromEntries(state.drafts.entries());
-              const manifestBytes = new TextEncoder().encode(
-                JSON.stringify({ records, drafts: draftsObj } satisfies StoreRecords),
-              );
-              const entries = [
-                Tar.file(STORE_RECORDS_FILE, manifestBytes),
-                ...[...needed]
-                  .sort()
-                  .map((digest) => Tar.file(digest, state.blobs.get(digest)!)),
-              ];
-              const tarBytes = await Effect.runPromise(
-                Stream.fromIterable(entries).pipe(
-                  Stream.pipeThroughChannel(Tar.encode()),
-                  Stream.mkUint8Array,
-                ),
-              );
-              return new Response(new Uint8Array(tarBytes), {
-                status: 200,
-                headers: { "Content-Type": "application/x-tar" },
-              });
-            }
-
-            if (req.method === "PUT" && url.pathname === STORE_PATHS.prepare) {
-              if (state.stallPrepareBody) {
-                return new Response(
-                  new ReadableStream({
-                    start(controller) {
-                      controller.enqueue(new TextEncoder().encode('{"ident'));
-                    },
-                  }),
-                  { status: 200, headers: { "Content-Type": "application/json" } },
-                );
-              }
-              if (state.onPrepareGate) await state.onPrepareGate();
-              const pub = (await req.json()) as PagePublication;
-              const identity = sha256Hex(JSON.stringify(pub));
-              state.staged.set(pub.root, { identity, publication: pub });
-              const missing = new Set<string>();
-              for (const file of Object.values(pub.record)) {
-                for (const digest of file.chunks) {
-                  if (!state.blobs.has(digest)) missing.add(digest);
-                }
-              }
-              for (const resp of Object.values(pub.responses)) {
-                for (const digest of resp.chunks) {
-                  if (!state.blobs.has(digest)) missing.add(digest);
-                }
-              }
-              return Response.json({
-                identity,
-                missing: [...missing],
-              } satisfies PrepareAnswer);
-            }
-
-            const digest = blobDigest(url.pathname);
-            if (req.method === "PUT" && digest !== null) {
-              const bytes = new Uint8Array(await req.arrayBuffer());
-              if (sha256Hex(bytes) !== digest) {
-                return new Response("digest mismatch", { status: 400 });
-              }
-              state.blobs.set(digest, bytes);
-              return new Response(null, { status: 204 });
-            }
-
-            if (req.method === "PUT" && url.pathname === STORE_PATHS.publication) {
-              if (state.onCommitGate) await state.onCommitGate();
-              const body = (await req.json()) as PublicationCommit;
-              const staged = state.staged.get(body.root);
-              if (staged === undefined || staged.identity !== body.identity) {
-                return new Response("not staged", { status: 400 });
-              }
-              state.committed.set(body.root, staged.publication);
-              state.publications.push(staged.publication);
-              state.staged.delete(body.root);
-              return new Response(null, { status: 204 });
-            }
-
-            if (req.method === "PUT" && url.pathname === STORE_PATHS.drafts) {
-              const body = (await req.json()) as DraftsSave;
-              const held = state.drafts.get(body.root) ?? null;
-              const matches =
-                body.replaces === null
-                  ? held === null
-                  : held !== null &&
-                    held.store === body.replaces.store &&
-                    held.version === body.replaces.version;
-              if (matches) {
-                state.drafts.set(body.root, body.drafts);
-              }
-              if (state.lose) {
-                state.lose = false;
-                return new Response("simulated lost response", { status: 502 });
-              }
-              return Response.json({
-                drafts: state.drafts.get(body.root) ?? null,
-              } satisfies DraftsAnswer);
-            }
-
-            return new Response("unknown store route", { status: 404 });
-          },
+          fetch: (req) =>
+            Effect.runPromise(
+              handleFakePageStoreRequest(state, {
+                method: req.method,
+                pathname: new URL(req.url).pathname,
+                releaseHeader: req.headers.get("Leaf-Release"),
+                bytes: () =>
+                  Effect.promise(() =>
+                    req.arrayBuffer().then((b) => new Uint8Array(b)),
+                  ),
+              }),
+            ),
         });
 
         return {

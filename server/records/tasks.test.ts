@@ -4,25 +4,15 @@
  * claims (`server/records/tasks.ts`, `goals.ts`, `workflows.ts`, `activity.ts`, `admission.ts`,
  * `server/commands/task.ts`, `server/commands/thread.ts`, `server/agents/`).
  */
-import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Deferred,
-  Effect,
-  Fiber,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  Result,
-} from "effect";
+import { assert, it } from "@effect/vitest";
+import { ConfigProvider, Deferred, Effect, Fiber, Layer, Option, Result } from "effect";
 import defaultRegistryJson from "../../packages/default/registry.json";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
 import { Sessions, turnIdOf } from "../agents/sessions";
+import { testWorkspaceLayer, withEnv, Workspace } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { Wake } from "../agents/wake";
 import {
@@ -156,21 +146,34 @@ const stripRef = (
 ): ReadonlyArray<readonly [string, Record<string, unknown>]> =>
   items.map(({ input, answer: { ref: _ref, ...rest } }) => [input, rest]);
 
-const makeLayer = (env: Record<string, string | undefined>) => {
-  const clean: Record<string, string> = {};
-  for (const [k, v] of Object.entries(env)) {
-    if (v !== undefined) clean[k] = v;
-  }
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(clean));
-  const sigLayer = Layer.succeed(
-    SignalExit,
-    SignalExit.of({ setExitCode: () => Effect.void, receivedSignal: Effect.undefined }),
-  );
-  return WakeNotifier.liveLayer.pipe(
-    Layer.provideMerge(LiveAgentsLayer),
-    Layer.provideMerge(Layer.mergeAll(BunServices.layer, envLayer, sigLayer)),
-  );
-};
+const SignalExitNoop = Layer.succeed(
+  SignalExit,
+  SignalExit.of({ setExitCode: () => Effect.void, receivedSignal: Effect.undefined }),
+);
+
+const TaskWorkspaceLayer = Layer.unwrap(
+  Effect.map(Workspace, (ws) =>
+    WakeNotifier.liveLayer.pipe(
+      Layer.provideMerge(LiveAgentsLayer),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord(ws.env)),
+          SignalExitNoop,
+        ),
+      ),
+    ),
+  ),
+).pipe(
+  Layer.provideMerge(
+    testWorkspaceLayer({
+      prefix: "leaf-tasks-",
+      extraEnv: (dir, p) => ({ XDG_CONFIG_HOME: p.join(dir, "xdg") }),
+    }),
+  ),
+  Layer.orDie,
+);
+
+let pageSeq = 0;
 
 type WrittenEvent = Record<string, unknown> & { readonly id: string };
 
@@ -203,16 +206,10 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
   readonly queueBoard?: boolean;
   readonly sessionId?: string;
 }) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const root = yield* fs.realPath(
-    yield* fs.makeTempDirectoryScoped({ prefix: "leaf-tasks-" }),
-  );
-  const pageDir = yield* canonicalPath(pathService.join(root, "page"));
-  const stateHome = pathService.join(root, "state");
-  const xdg = pathService.join(root, "xdg");
+  const { at, env: baseEnv, fs, path: pathService } = yield* Workspace;
+  const seq = ++pageSeq;
+  const pageDir = yield* canonicalPath(at(`page-${seq}`));
   yield* fs.makeDirectory(pageDir, { recursive: true });
-  yield* fs.makeDirectory(stateHome, { recursive: true });
   yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
   yield* fs.writeFileString(
     pathService.join(pageDir, "layer.json"),
@@ -233,24 +230,17 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     options?.html ?? PAGE,
   );
 
-  const sessionId = options?.sessionId ?? "task-test-sess";
+  const sessionId = options?.sessionId ?? `task-test-sess-${seq}`;
   let currentEnv: Record<string, string | undefined> = {
-    XDG_STATE_HOME: stateHome,
-    XDG_CONFIG_HOME: xdg,
-    CLAUDE_CODE_SESSION_ID: undefined,
-    CLAUDE_PID: undefined,
+    ...baseEnv,
     LEAF_AGENT: undefined,
-    CODEX_THREAD_ID: undefined,
-    PI_SESSION_ID: undefined,
-    ANTIGRAVITY_CONVERSATION_ID: undefined,
   };
-  const layerFor = (override?: Record<string, string | undefined>) =>
-    makeLayer({ ...currentEnv, ...(override ?? {}) });
+  const inEnv = (override?: Record<string, string | undefined>) =>
+    withEnv({ ...currentEnv, ...(override ?? {}) });
 
   const writeHtml = (html: string) =>
     fs.writeFileString(pathService.join(pageDir, "index.html"), html);
-  const stamp = (text = "Initial version") =>
-    cmdStamp(pageDir, text).pipe(Effect.provide(layerFor()));
+  const stamp = (text = "Initial version") => cmdStamp(pageDir, text).pipe(inEnv());
   const asking = () =>
     writeHtml(PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')).pipe(
       Effect.andThen(stamp()),
@@ -261,14 +251,14 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       CLAUDE_CODE_SESSION_ID: sid,
       CLAUDE_PID: String(process.pid),
     };
-    return cmdClaim(pageDir).pipe(Effect.provide(layerFor()));
+    return cmdClaim(pageDir).pipe(inEnv());
   };
   const watch = (sid = sessionId) =>
     Effect.gen(function* () {
       const leases = yield* Leases;
       const home = yield* StateHome;
       return yield* leases.takeLease(home.sessionLeasePath(sid, "wait"));
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
   const append = (
     event: Readonly<Record<string, unknown>>,
     opts?: { readonly now?: string },
@@ -279,7 +269,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       (tx) => tx.appendAdmitted(event),
     ).pipe(
       Effect.map((r) => r.record),
-      Effect.provide(layerFor()),
+      inEnv(),
     );
 
   const comment = (text: string, extra?: Record<string, unknown>) =>
@@ -316,7 +306,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
         group === "task"
           ? runLeafCommand(taskCommand, args, opts)
           : runLeafCommand(threadCommand, args, opts)
-      ).pipe(Effect.provide(layerFor(envOverride)));
+      ).pipe(inEnv(envOverride));
       const out = stdout.join("\n");
       const lastLine = out.trim().split("\n").at(-1) ?? "";
       const parsed = lastLine.startsWith("{")
@@ -417,17 +407,17 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     Effect.gen(function* () {
       const holder = yield* (yield* Claims).holder(pageDir);
       return answerRef(pageDir, inputId, holder?.claim.id ?? null);
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
 
   const state = (opts?: { readonly all?: boolean }) =>
     cmdPageState(pageDir, undefined, { includeFinished: opts?.all }).pipe(
       Effect.map((r) => r as WholePageState),
-      Effect.provide(layerFor()),
+      inEnv(),
     );
   const threadState = (target: string, opts?: { readonly all?: boolean }) =>
     cmdPageState(pageDir, target, { includeFinished: opts?.all }).pipe(
       Effect.map((r) => r as ThreadPageState),
-      Effect.provide(layerFor()),
+      inEnv(),
     );
   const openTask = (id?: string) =>
     state().pipe(
@@ -443,7 +433,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       const events = yield* readEvents(pageDir);
       const { work } = yield* (yield* Presence).readWork(pageDir, events);
       return { work, events };
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
   const served = () =>
     Effect.gen(function* () {
       const presence = yield* Presence;
@@ -468,17 +458,17 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
         files: {},
         presence: present,
       });
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
   const deliver = (batch: ReadonlyArray<EventRecord>) =>
     Effect.gen(function* () {
       const log = yield* readPageLog(pageDir);
       assert.isDefined(log);
       return yield* (yield* Delivery).batchData(pageDir, log!, batch);
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
 
   return {
     pageDir,
-    layerFor,
+    inEnv,
     writeHtml,
     stamp,
     asking,
@@ -508,8 +498,13 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
   };
 });
 
-describe("update tasks, work lists, and owed-answer contracts", () => {
-  it.live(
+const withTaskWorkspace = it.layer(TaskWorkspaceLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+});
+
+withTaskWorkspace("update tasks, work lists, and owed-answer contracts", (it) => {
+  it.effect(
     "two consecutive user messages publish one update record both workflows name, and answering clears both",
     () =>
       Effect.gen(function* () {
@@ -555,7 +550,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
             { parent: second.id, responds: second.id },
             { text: "Answered together" },
           ),
-        ).pipe(Effect.provide(p.layerFor()));
+        ).pipe(p.inEnv());
 
         const after = yield* p.state({ all: true });
         assert.deepStrictEqual(after.workflows, []);
@@ -567,7 +562,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           [done!.id, done!.next_actor, done!.answered],
           [rec.id, null, true],
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
   it.effect(
@@ -668,7 +663,13 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
 
         const { allRecords, queues } = fold(leafPage("Review", "<h1>Review</h1>"), [
           { kind: "comment", id: "e1", author: "user", revision: 1, text: "Q" },
-          { kind: "comment", id: "e2", author: "user", revision: 1, text: "Another" },
+          {
+            kind: "comment",
+            id: "e2",
+            author: "user",
+            revision: 1,
+            text: "Another",
+          },
           {
             kind: "reply",
             id: "e3",
@@ -707,7 +708,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
       }),
   );
 
-  it.live(
+  it.effect(
     "blockingAnswers, turnAnswers, and Wake.leftOwed match owed updates and exclude queued/handed-back/quiet acts",
     () =>
       Effect.gen(function* () {
@@ -734,7 +735,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
               attempt: "the-failed-attempt",
             },
           ),
-        ).pipe(Effect.provide(p.layerFor()));
+        ).pipe(p.inEnv());
 
         const board = yield* p.append({
           kind: "comment",
@@ -797,7 +798,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
             }),
           );
           yield* (yield* Sessions).closeTurn("queued-sess");
-        }).pipe(Effect.provide(qPage.layerFor()));
+        }).pipe(qPage.inEnv());
         yield* qPage.ackThrough(waiting.seq);
 
         assert.deepStrictEqual(
@@ -806,7 +807,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
         );
         const leftBefore = yield* Wake.use((w) =>
           withPageTransaction(qPage.pageDir, {}, (tx) => w.leftOwed(tx)),
-        ).pipe(Effect.provide(qPage.layerFor()));
+        ).pipe(qPage.inEnv());
         assert.isNull(leftBefore);
 
         yield* qPage.taskStatus(started.id, "running", ["--text", "Cutting the lede"]);
@@ -815,10 +816,10 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           [started.id, { kind: "reply", parent: started.id, responds: started.id }],
         ]);
         assert.deepStrictEqual(stripRef(turnAnswers(qAfter)), []);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "tracks both work lists across invalid saves until settled, and puts a thread question ahead of a handed-back resend",
     () =>
       Effect.gen(function* () {
@@ -903,1094 +904,1111 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
         ]);
         assert.deepStrictEqual(withQ.work_lists.tasks, []);
         assert.strictEqual(withQ.threads[0]?.leading, `message:${asked.id}`);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });
 
-describe("own tasks, reply --task, subjects, browser door, and page close", () => {
-  it.live(
-    "reply --task holds its thread past resolve, enforces answer declarations, preserves long titles, and gates page close",
-    () =>
-      Effect.gen(function* () {
-        const p = yield* makeTaskPage();
-        yield* p.stamp();
-        const comment = yield* p.comment("Make the banner quieter.");
-        assert.deepStrictEqual(kinds((yield* p.state()).work_lists.tasks), [
-          ["task", comment.id],
-        ]);
-        const ref = yield* p.ref(comment.id);
-
-        for (const [text, flags] of [
-          ["On it.", []],
-          ["On it.", ["--done", "--task", "Tighten"]],
-          ["On it.", ["--task", "   "]],
-          ["On it.", ["--ephemeral", "--done"]],
-          ['On it.\n\n<figure id="sketch"><p>A sketch.</p></figure>', []],
-        ] as const) {
-          yield* p.refuses("thread", ["reply", ref, "--text", text, ...flags]);
-        }
-        assert.deepStrictEqual(kinds((yield* p.state()).work_lists.tasks), [
-          ["task", comment.id],
-        ]);
-
-        const ownTask = yield* p.threadReply(
-          ref,
-          "--text",
-          "Building it now.",
-          "--task",
-          "Rebuild the banner quieter",
-        );
-        assert.strictEqual(ownTask["kind"], "reply");
-        assert.deepStrictEqual(ownTask["task"], {
-          title: "Rebuild the banner quieter",
-        });
-
-        const st = yield* p.state();
-        const [item] = openOwnTasks(st);
-        assert.strictEqual(item!["id"], ownTask.id);
-        assert.deepStrictEqual((item!["source"] as { subject: unknown }).subject, {
-          kind: "thread",
-          id: comment.id,
-        });
-        assert.deepStrictEqual(kinds(st.work_lists.tasks), [["task", ownTask.id]]);
-        assert.strictEqual(st.threads[0]?.leading, ownTask.id);
-
-        yield* p.append({ kind: "resolve", author: "user", thread: comment.id });
-        const afterResolve = yield* p.state();
-        assert.isNull(afterResolve.threads[0]?.leading);
-        assert.deepStrictEqual(kinds(afterResolve.work_lists.tasks), [
-          ["task", ownTask.id],
-        ]);
-        const viewBefore = Object.values((yield* p.served()).browser!.views)[0]!;
-        assert.deepStrictEqual(
-          viewBefore.tasks
-            .filter((t) => t.source.kind === "task")
-            .map((t) => t.prompt.text),
-          ["Rebuild the banner quieter"],
-        );
-        assert.deepStrictEqual(
-          openOwnTasks(yield* p.threadState(comment.id)).map((t) => t["id"]),
-          [ownTask.id],
-        );
-
-        yield* p.ackThrough(comment.seq);
-        const closeErr = yield* Effect.flip(
-          cmdClose(p.pageDir).pipe(Effect.provide(p.layerFor())),
-        );
-        assert.include(
-          closeErr.message,
-          `1 open task: ${ownTask.id} (Rebuild the banner quieter)`,
-        );
-        assert.include(closeErr.message, "leaf task status <page> <id> done");
-
-        const end = yield* p.taskStatus(ownTask.id, "done", ["--text", "version 2"]);
-        assert.deepStrictEqual(
-          [end["kind"], end["item"], end["state"], end["detail"]],
-          ["task_status", ownTask.id, "done", "version 2"],
-        );
-        assert.deepStrictEqual((yield* p.state()).work_lists.tasks, []);
-        const [endedTask] = Object.values(
-          (yield* p.served()).browser!.views,
-        )[0]!.tasks.filter((t) => t.source.kind === "task");
-        assert.deepStrictEqual(
-          [endedTask!.id, endedTask!.state, endedTask!.outcome, endedTask!.end?.detail],
-          [ownTask.id, "ended", "done", "version 2"],
-        );
-        yield* cmdClose(p.pageDir).pipe(Effect.provide(p.layerFor()));
-
-        const c2 = yield* p.comment("Tighten it.");
-        const doneReply = yield* p.threadReply(
-          yield* p.ref(c2.id),
-          "--text",
-          "Done.",
-          "--done",
-        );
-        assert.isUndefined(doneReply["task"]);
-        assert.deepStrictEqual((yield* p.state()).work_lists, {
-          questions: [],
-          tasks: [],
-        });
-
-        const longWords = "Check the snapshot diffs   ".repeat(5);
-        const collapsed = longWords.trim().replace(/\s+/g, " ");
-        assert.strictEqual(
-          (yield* p.taskCreate("page", longWords))["title"],
-          collapsed,
-        );
-        assert.deepStrictEqual(
-          (yield* p.threadReply(
-            [p.pageDir, c2.id],
-            "--text",
-            "On it.",
-            "--task",
-            longWords,
-          ))["task"],
-          { title: collapsed },
-        );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "validates subjects, widget tasks surviving widget removal, reaction roots, cross-session ending, and browser refusal",
-    () =>
-      Effect.gen(function* () {
-        const p = yield* makeTaskPage({
-          html: WORK_PAGE,
-          packages: ["default", "diagram"],
-        });
-        yield* p.claim();
-        yield* p.stamp();
-
-        const flowTask = yield* p.taskCreate("flow", "Redraw the graph");
-        assert.deepStrictEqual(flowTask["subject"], { kind: "widget", id: "flow" });
-        yield* p.taskStatus(flowTask.id, "dropped", ["--text", "No"]);
-
-        const cardTask = yield* p.taskCreate("rollout-card", "Check the rollout");
-        assert.deepStrictEqual(cardTask["subject"], {
-          kind: "widget",
-          id: "rollout-card",
-        });
-        assert.strictEqual(cardTask["revision"], 1);
-        yield* p.taskStatus(cardTask.id, "running", ["--text", "Checking fallback"]);
-        assert.strictEqual(
-          ((yield* p.openTask())["start"] as { text: string }).text,
-          "Checking fallback",
-        );
-
-        yield* p.writeHtml(
-          WORK_PAGE.replace("<title>t</title>", "<title>t v2</title>"),
-        );
-        yield* p.stamp("Elsewhere");
-        assert.deepStrictEqual(
-          openOwnTasks(yield* p.state()).map((t) => t["id"]),
-          [cardTask.id],
-        );
-        yield* p.writeHtml(FLOW_PAGE);
-        yield* p.stamp("Card gone");
-        assert.deepStrictEqual(
-          openOwnTasks(yield* p.state()).map((t) => t["id"]),
-          [cardTask.id],
-        );
-
-        const doneCard = yield* p.taskStatus(cardTask.id, "done", [
-          "--text",
-          "Rollout checked",
-        ]);
-        assert.strictEqual(doneCard["detail"], "Rollout checked");
-        const tr = new TaskReading(yield* readEvents(p.pageDir));
-        const endedCard = tr.ownTasks.find((t) => t.id === cardTask.id)!;
-        assert.deepStrictEqual(
-          [endedCard.state, endedCard.outcome, endedCard.end?.detail],
-          ["ended", "done", "Rollout checked"],
-        );
-        assert.isFalse(tr.starts.has(cardTask.id));
-
-        const comment = yield* p.comment("Hm.");
-        const threaded = yield* p.taskCreate(comment.id, "Look into it");
-        assert.deepStrictEqual(threaded["subject"], { kind: "thread", id: comment.id });
-        yield* p.taskStatus(threaded.id, "dropped", ["--text", "not needed"]);
-        for (const [args, expect] of [
-          [
-            ["create", p.pageDir, "no-such-thing", "--title", "Anything"],
-            "unknown-subject",
-          ],
-          [["status", p.pageDir, "no-such-task", "done"], "unknown-task"],
-          [
-            ["status", p.pageDir, threaded.id, "done"],
-            { includes: "already ended (dropped)" },
-          ],
-        ] as const) {
-          yield* p.refuses("task", args, expect);
-        }
-
-        const beforeLen = (yield* readEvents(p.pageDir)).length;
-        for (const bad of [
-          { author: "user" },
-          { title: "Two\nlines" },
-          { subject: { kind: "thread", id: "missing-thread" } },
-        ]) {
-          const failed = yield* Effect.result(
-            p.append({
-              kind: "task",
-              author: "agent",
-              agent: "Claude",
-              session: "task-test",
-              subject: { kind: "page" },
-              title: "Fine",
-              ...bad,
-            }),
-          );
-          assert.isTrue(Result.isFailure(failed), JSON.stringify(bad));
-        }
-        assert.strictEqual((yield* readEvents(p.pageDir)).length, beforeLen);
-
-        // Cross-session end: opener -> worker starts -> third session fails it.
-        const openedCross = yield* p.append({
-          kind: "task",
-          author: "agent",
-          session: "opener",
-          subject: { kind: "page" },
-          title: "Plan",
-        });
-        yield* p.append({
-          kind: "task_status",
-          author: "agent",
-          session: "worker",
-          item: openedCross.id,
-          state: "running",
-          detail: "Working",
-        });
-        const endedCrossEv = yield* p.append({
-          kind: "task_status",
-          author: "agent",
-          session: "third",
-          item: openedCross.id,
-          state: "failed",
-        });
-        const endedCross = new TaskReading(yield* readEvents(p.pageDir)).ownTasks.find(
-          (t) => t.id === openedCross.id,
-        )!;
-        assert.deepStrictEqual(
-          [endedCross.state, endedCross.outcome, endedCross.end?.event.id],
-          ["ended", "failed", endedCrossEv.id],
-        );
-
-        // Browser door refuses `task_status`; `task status running` on widget question refused.
-        const bPage = yield* makeTaskPage();
-        yield* bPage.asking();
-        const mine = yield* bPage.taskCreate("page", "Glossary");
-        const [qRow] = (yield* bPage.state()).work_lists.questions;
-        for (const id of [mine.id, qRow!.id]) {
-          const [status] = yield* acceptEvent(bPage.pageDir, {
-            kind: "task_status",
-            item: id,
-            state: "done",
-          }).pipe(Effect.provide(bPage.layerFor()));
-          assert.strictEqual(status, 400);
-        }
-        yield* bPage.refuses("task", [
-          "status",
-          bPage.pageDir,
-          qRow!.id,
-          "running",
-          "--text",
-          "Answering it myself",
-        ]);
-
-        // Reaction root thread task survives Undo when attached first, refuses after Undo.
-        for (const attachFirst of [true, false]) {
-          const rPage = yield* makeTaskPage();
-          yield* rPage.stamp();
-          const root = yield* rPage.append({
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            emoji: "👍",
-            anchor: { element: "plan" },
-          });
-          const taskEv = {
-            kind: "task",
-            author: "agent",
-            subject: { kind: "thread", id: root.id },
-            title: "Check on a phone",
-          };
-          const undoEv = { kind: "undo", author: "user", undoes: root.id };
-          if (attachFirst) {
-            const opened = yield* rPage.append(taskEv);
-            yield* rPage.append(undoEv);
-            const kept = Object.values(
-              (yield* rPage.served()).browser!.views,
-            )[0]!.thread.threads.find((t) => t.id === root.id)!;
-            assert.strictEqual(kept.msgs[0]?.withdrawn?.was, "👍");
-            yield* rPage.append({ ...taskEv, title: "Check on a tablet" });
-            assert.isTrue(
-              (yield* rPage.state()).work_lists.tasks.some((i) => i.id === opened.id),
-            );
-          } else {
-            yield* rPage.append(undoEv);
-            assert.include(
-              (yield* Effect.flip(rPage.append(taskEv))).message,
-              "thread",
-            );
-          }
-        }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-});
-
-describe("task state machine, starts, handovers, and lock-ordered claims", () => {
-  it.live(
-    "enforces full task status state machine, CLI flags, update-status/not-pending-update rules, and coalesced page batches",
-    () =>
-      Effect.gen(function* () {
-        const p = yield* makeTaskPage();
-        yield* p.claim();
-        yield* p.watch();
-        yield* p.stamp();
-        const tid = (yield* p.taskCreate("page", "Cut over wake gate")).id;
-        const reading = () =>
-          readEvents(p.pageDir).pipe(Effect.map((evs) => new TaskReading(evs)));
-
-        const initTask = yield* p.openTask();
-        assert.deepStrictEqual(
-          [initTask["state"], initTask["detail"]],
-          ["waiting", null],
-        );
-
-        for (const [args, expect] of [
-          ...(["failed", "dropped"] as const).map(
-            (s) =>
-              [
-                ["status", p.pageDir, tid, s],
-                { includes: `${s} requires --text` },
-              ] as const,
-          ),
-          ...(["--later", "--on-hold", "CI"] as const).map(
-            (flag) =>
-              [["create", p.pageDir, "page", "--title", "Bad", flag], {}] as const,
-          ),
-          ...(["", "   "] as const).map(
-            (bad) =>
-              [
-                ["status", p.pageDir, tid, "running", "--text", bad],
-                { includes: "task_status event is invalid" },
-              ] as const,
-          ),
-        ]) {
-          yield* p.refuses("task", args, expect);
-        }
-
-        // Optional `--text` works on running, on_hold, waiting, later, and done.
-        const bareRun = yield* p.taskStatus(tid, "running");
-        assert.deepStrictEqual(
-          [bareRun["kind"], bareRun["state"], bareRun["detail"]],
-          ["task_status", "running", undefined],
-        );
-        assert.strictEqual(
-          ((yield* p.openTask())["start"] as { text: string | null }).text,
-          null,
-        );
-        assert.strictEqual((yield* p.state()).activity["detail"], "");
-        assert.strictEqual((yield* p.state()).activity["state"], "running");
-
-        const bareHold = yield* p.taskStatus(tid, "on_hold");
-        assert.deepStrictEqual(
-          [bareHold["kind"], bareHold["state"], bareHold["detail"]],
-          ["task_status", "on_hold", undefined],
-        );
-        assert.deepStrictEqual(
-          [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
-          ["on_hold", null],
-        );
-
-        yield* p.taskStatus(tid, "waiting", ["--text", "Ready after lunch"]);
-        assert.deepStrictEqual(
-          [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
-          ["waiting", "Ready after lunch"],
-        );
-        yield* p.taskStatus(tid, "later", ["--text", "Next sprint"]);
-        assert.deepStrictEqual(
-          [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
-          ["later", "Next sprint"],
-        );
-
-        // Full transition walk.
-        yield* p.taskStatus(tid, "running", ["--text", "Editing wake.ts"]);
-        assert.strictEqual(
-          ((yield* p.openTask())["start"] as { text: string }).text,
-          "Editing wake.ts",
-        );
-
-        const held = yield* p.taskStatus(tid, "on_hold", ["--text", "PR review"]);
-        assert.deepStrictEqual(
-          [held["kind"], held["item"], held["state"], held["detail"]],
-          ["task_status", tid, "on_hold", "PR review"],
-        );
-        assert.isFalse((yield* reading()).starts.has(tid));
-
-        yield* p.taskStatus(tid, "on_hold", ["--text", "CI green"]);
-        yield* p.handover();
-        assert.strictEqual((yield* p.openTask())["detail"], "CI green");
-
-        const deferred = yield* p.taskStatus(tid, "later");
-        assert.isUndefined(deferred["detail"]);
-        yield* p.handover();
-        const afterLater = yield* p.openTask();
-        assert.deepStrictEqual(
-          [afterLater["state"], afterLater["detail"]],
-          ["later", null],
-        );
-
-        yield* p.taskStatus(tid, "waiting");
-        assert.strictEqual((yield* p.openTask())["state"], "waiting");
-
-        yield* p.taskStatus(tid, "later");
-        yield* p.taskStatus(tid, "running", ["--text", "Merging now"]);
-        const promoted = yield* p.openTask();
-        assert.deepStrictEqual(
-          [
-            promoted["state"],
-            promoted["detail"],
-            (promoted["start"] as { text: string }).text,
-          ],
-          ["running", null, "Merging now"],
-        );
-
-        yield* p.handover();
-        const afterHo = yield* p.openTask();
-        assert.deepStrictEqual([afterHo["state"], afterHo["start"]], ["waiting", null]);
-
-        yield* p.taskStatus(tid, "done", ["--text", "Merged"]);
-        assert.deepStrictEqual((yield* reading()).openOwnTasks, []);
-
-        yield* p.refuses(
-          "task",
-          ["status", p.pageDir, tid, "running", "--text", "Again"],
-          "ended-task",
-        );
-        yield* p.refuses("task", ["status", p.pageDir, tid, "later"]);
-        yield* p.refuses("task", [
-          "status",
-          p.pageDir,
-          "missing1",
-          "on_hold",
-          "--text",
-          "X",
-        ]);
-
-        // Comment update refuses non-running statuses naming `leaf task status <page> <id> running`.
-        const comment = yield* p.comment("Follow up later");
-        for (const badStatus of ["later", "waiting", "done"] as const) {
-          yield* p.refuses("task", ["status", p.pageDir, comment.id, badStatus], {
-            code: "update-status",
-            includes: `leaf task status <page> ${comment.id} running`,
-          });
-        }
-        assert.strictEqual(
-          (yield* p.taskStatus(comment.id, "running", ["--text", "Investigating"]))[
-            "kind"
-          ],
-          "task_status",
-        );
-
-        // Page widget presses: superseded -> `not-pending-update`, non-done -> `update-status` naming `done`, done settles once.
-        yield* p.writeHtml(PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">'));
-        yield* p.stamp("Ask for a pick");
-        const firstPick = yield* p.choose("plan-choice", ["flag-first"], 2);
-        const secondPick = yield* p.choose("plan-choice", ["backfill-first"], 2);
-        yield* p.refuses(
-          "task",
-          ["status", p.pageDir, firstPick.id, "done"],
-          "not-pending-update",
-        );
-        for (const bad of [
-          ["later"],
-          ["waiting"],
-          ["failed", "--text", "No"],
-          ["dropped", "--text", "No"],
-        ]) {
-          yield* p.refuses("task", ["status", p.pageDir, secondPick.id, ...bad], {
-            code: "update-status",
-            includes: `leaf task status <page> ${secondPick.id} done`,
-          });
-        }
-        assert.strictEqual(
-          (yield* p.taskStatus(secondPick.id, "done", [
-            "--text",
-            "Applied backfill-first",
-          ]))["detail"],
-          "Applied backfill-first",
-        );
-        yield* p.refuses(
-          "task",
-          ["status", p.pageDir, secondPick.id, "done"],
-          "not-pending-update",
-        );
-
-        // `reply --task --later` -> `on_hold` -> delivery `on_hold` -> `running` clears `on_hold` -> `done`.
-        const replyTodo = yield* p.threadReply(
-          yield* p.ref(comment.id),
-          "--text",
-          "Queued for later.",
-          "--task",
-          "Follow up after review",
-          "--later",
-        );
-        assert.strictEqual((replyTodo["task"] as { state: string }).state, "later");
-        yield* p.taskStatus(replyTodo.id, "on_hold", ["--text", "Upstream merge"]);
-        const ping = yield* p.comment("Ping");
-        assert.deepStrictEqual((yield* p.deliver([ping])).on_hold, [
-          {
-            id: replyTodo.id,
-            text: "Follow up after review",
-            detail: "Upstream merge",
-          },
-        ]);
-        yield* p.taskStatus(replyTodo.id, "running", ["--text", "Finishing in v2"]);
-        assert.isTrue((yield* reading()).starts.has(replyTodo.id));
-        assert.isUndefined((yield* p.deliver([ping])).on_hold);
-        yield* p.taskStatus(replyTodo.id, "done", ["--text", "Landed"]);
-        assert.deepStrictEqual((yield* reading()).openOwnTasks, []);
-        assert.isFalse((yield* reading()).starts.has(replyTodo.id));
-
-        // Each press on a page widget is a task of its own, which only `done` ends.
-        const boardHtml = PAGE.replace(
-          "</section>",
-          '<lf-board id="q"><lf-column id="todo" label="To do">' +
-            '<lf-card id="c-a" label="Card A">Card A</lf-card>' +
-            '<lf-card id="c-b" label="Card B">Card B</lf-card>' +
-            '</lf-column><lf-column id="done" label="Done"></lf-column></lf-board></section>',
-        );
-        const { view: bView, events: bEvents } = admitted(
-          boardHtml,
-          [
-            {
-              kind: "action",
-              id: "e1",
-              author: "user",
-              revision: 1,
-              widget: "q",
-              verb: "move",
-              detail: { unit: "c-a", value: "done", rank: "i" },
-            },
-            {
-              kind: "action",
-              id: "e2",
-              author: "user",
-              revision: 1,
-              widget: "q",
-              verb: "send",
-              detail: {},
-            },
-          ],
-          QUEUE_BOARD_REG,
-          "2026-10-12T12:00:00+00:00",
-        );
-        const settle = (item: string, state: string, log = bEvents) =>
-          admitEvents(
-            bView,
-            log,
-            [
-              {
-                kind: "task_status",
-                id: `${item}-${state}`,
-                author: "agent",
-                item,
-                state,
-              },
-            ],
-            { now: "2026-10-12T12:00:00+00:00" },
-          );
-        const dropped = settle("e1", "dropped");
-        assert.isTrue(Result.isFailure(dropped));
-        if (Result.isFailure(dropped)) {
-          assert.strictEqual(dropped.failure.findings![0]!.code, "update-status");
-          assert.include(
-            dropped.failure.findings![0]!.text,
-            "leaf task status <page> e1 done",
-          );
-          assert.notInclude(dropped.failure.findings![0]!.text, "reply");
-        }
-        const first = settle("e1", "done");
-        assert.isTrue(Result.isSuccess(first));
-        if (Result.isSuccess(first)) {
-          const log = [...bEvents, ...first.success];
-          assert.isTrue(Result.isSuccess(settle("e2", "done", log)));
-          assert.isTrue(Result.isFailure(settle("e1", "done", log)));
-
-          // Work done stays done where the user takes back a later press that Claude read.
-          const later = [
-            {
-              ...bEvents[0]!,
-              id: "e3",
-              detail: { unit: "c-a", value: "todo", rank: "i" },
-            },
-            {
-              kind: "pickup",
-              id: "p3",
-              author: "agent",
-              phase: "opened",
-              events: ["e3"],
-            },
-            { kind: "undo", id: "u3", author: "user", undoes: "e3" },
-          ].map((event, at) => ({ ...event, seq: log.length + at + 1 }) as EventRecord);
-          assert.isTrue(Result.isSuccess(settle("e3", "done", [...log, later[0]!])));
-          assert.isTrue(Result.isFailure(settle("e1", "done", [...log, ...later])));
-        }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "starts track moves, corrections, page/widget tasks, handovers, equal timestamps, reopens, and stale recordless receipts",
-    () =>
-      Effect.gen(function* () {
-        const p = yield* makeTaskPage();
-        yield* p.claim();
-        yield* p.watch();
-        yield* p.stamp();
-        const c1 = yield* p.comment("why?", { id: "c1" });
-        yield* p.refuses(
-          "task",
-          ["status", p.pageDir, "nope", "running", "--text", "reading traces"],
-          "not-pending-start",
-        );
-
-        const ownId = (yield* p.taskCreate("page", "Add a glossary")).id;
-        yield* p.taskStatus(ownId, "running", ["--text", "Drafting glossary"]);
-        const started = yield* p.taskStatus(
-          c1.id,
-          "running",
-          ["--text", "reading the traces"],
-          { LEAF_AGENT: "Trace reader" },
-        );
-        assert.deepStrictEqual(
-          [started["item"], started["detail"], started["agent"]],
-          ["c1", "reading the traces", "Trace reader"],
-        );
-        const live = yield* p.served();
-        assert.isFalse("claims" in live);
-        assert.deepStrictEqual(
-          [
-            live.workflows[0]!.state,
-            live.workflows[0]!.detail,
-            live.workflows[0]!.agent,
-          ],
-          ["running", "reading the traces", "Trace reader"],
-        );
-        assert.strictEqual(live.activity.detail, "reading the traces");
-
-        const ho = yield* p.handover();
-        assert.deepStrictEqual([ho.kind, ho.attention], ["handover", false]);
-        const afterHo = yield* p.state();
-        assert.notInclude(["running", "stalled"], String(afterHo.activity["state"]));
-        assert.deepStrictEqual(
-          afterHo.workflows.map((w) => [w.state, w.delivered]),
-          [["waiting", false]],
-        );
-        assert.deepStrictEqual(
-          [openOwnTasks(afterHo)[0]!["state"], openOwnTasks(afterHo)[0]!["start"]],
-          ["waiting", null],
-        );
-
-        yield* p.taskStatus(ownId, "running", ["--text", "Drafting v2"]);
-        assert.strictEqual((yield* p.state()).activity["detail"], "Drafting v2");
-        yield* p.taskStatus(ownId, "done");
-
-        yield* p.taskStatus("c1", "running", ["--text", "reading the traces"]);
-        const c2 = yield* p.reply("c1", "and this?", { id: "c2" });
-        const beforePickup = yield* p.served();
-        assert.deepStrictEqual(
-          beforePickup.workflows.map((w) => [w.input, w.state, w.delivered]),
-          [
-            ["c1", "running", true],
-            ["c2", "waiting", false],
-          ],
-        );
-        assert.deepStrictEqual(beforePickup.activity.counts, {
-          running: 0,
-          waiting: 0,
-          stalled: 0,
-          undelivered: 1,
-        });
-        yield* Delivery.use((d) =>
-          withPageTransaction(p.pageDir, {}, (tx) =>
-            d.recordPickup(tx, [c1, c2], { phase: "opened" }),
-          ),
-        ).pipe(Effect.provide(p.layerFor()));
-        assert.deepStrictEqual(
-          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
-          [
-            ["c1", "running", true],
-            ["c2", "waiting", true],
-          ],
-        );
-        yield* p.threadReply(yield* p.ref("c2"), "--done", "--text", "Because.");
-        assert.deepStrictEqual((yield* p.served()).workflows, []);
-        yield* p.refuses("task", [
-          "status",
-          p.pageDir,
-          "c1",
-          "running",
-          "--text",
-          "More",
-        ]);
-
-        const first = yield* p.comment("Use A.", { id: "first" });
-        yield* p.append({
-          kind: "reply",
-          author: "agent",
-          parent: first.id,
-          responds: first.id,
-          text: "Which A?",
-        });
-        const ans = yield* p.reply(first.id, "A1.");
-        const stAns = yield* p.taskStatus(ans.id, "running", ["--text", "Answering"]);
-        yield* p.refuses("task", [
-          "status",
-          p.pageDir,
-          first.id,
-          "running",
-          "--text",
-          "Old",
-        ]);
-        const correction = yield* p.reply(first.id, "Correction: use B.");
-        yield* p.taskStatus(ans.id, "running", ["--text", "Still on it"]);
-        const corrWfs = (yield* p.served()).workflows;
-        assert.deepStrictEqual(
-          corrWfs.map((w) => [w.input, w.state]),
-          [
-            [ans.id, "running"],
-            [correction.id, "waiting"],
-          ],
-        );
-        assert.deepStrictEqual(corrWfs[1]!.started_by, []);
-        const switched = yield* p.taskStatus(correction.id, "running", [
-          "--text",
-          "Switching to B",
-        ]);
-        assert.strictEqual(
-          (yield* p.served()).workflows.find((w) => w.input === correction.id)!
-            .started_by[0]!.seq,
-          switched["seq"],
-        );
-        yield* p.append(
-          {
-            kind: "reply",
-            author: "agent",
-            parent: correction.id,
-            responds: correction.id,
-            text: "Done.",
-          },
-          { now: String(stAns["ts"]) },
-        );
-        assert.deepStrictEqual((yield* p.served()).workflows, []);
-
-        const rComment = yield* p.comment("Reopen me");
-        yield* p.taskStatus(rComment.id, "running", ["--text", "Checking"]);
-        yield* p.append({ kind: "resolve", author: "agent", thread: rComment.id });
-        yield* p.append({ kind: "reopen", author: "user", thread: rComment.id });
-        assert.deepStrictEqual(
-          (yield* p.served()).workflows.map((w) => [w.input, w.state]),
-          [[rComment.id, "running"]],
-        );
-
-        const wPage = yield* makeTaskPage({
-          html: PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
-            "</section>",
-            '<lf-draft id="draft"><pre>Blue room.</pre></lf-draft></section>',
-          ),
-        });
-        yield* wPage.claim();
-        yield* wPage.watch();
-        yield* wPage.stamp();
-        const pick1 = yield* wPage.choose("choice", ["flag-first"]);
-        yield* wPage.taskStatus(pick1.id, "running", ["--text", "Building flag"]);
-        assert.strictEqual((yield* wPage.served()).workflows[0]!.state, "running");
-
-        const pick2 = yield* wPage.choose("choice", ["backfill-first"]);
-        assert.deepStrictEqual(
-          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
-          [[pick2.id, "waiting", false]],
-        );
-
-        const widgetTaskId = (yield* wPage.taskCreate("choice", "Build chosen plan"))
-          .id;
-        const wtStart = yield* wPage.taskStatus(widgetTaskId, "running", [
-          "--text",
-          "Building backfill",
-        ]);
-        const heldWf = (yield* wPage.served()).workflows[0]!;
-        assert.deepStrictEqual(
-          [
-            heldWf.input,
-            heldWf.state,
-            heldWf.detail,
-            heldWf.started_by[0]?.item,
-            heldWf.started_by[0]?.seq,
-          ],
-          [pick2.id, "running", "Building backfill", widgetTaskId, wtStart["seq"]],
-        );
-        const pick3 = yield* wPage.choose("choice", ["flag-first"]);
-        const laterWf = (yield* wPage.served()).workflows[0]!;
-        assert.deepStrictEqual(
-          [laterWf.input, laterWf.state, laterWf.started_by],
-          [pick3.id, "waiting", []],
-        );
-
-        const edit1 = yield* wPage.append({
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "draft",
-          verb: "edit",
-          detail: { value: "Green room." },
-        });
-        assert.strictEqual(edit1.attention, false);
-        const draftTask = (yield* wPage.taskCreate("draft", "Read the draft")).id;
-        yield* wPage.taskStatus(draftTask, "running", ["--text", "Reading draft"]);
-        yield* wPage.handover();
-        const edit2 = yield* wPage.append({
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "draft",
-          verb: "edit",
-          detail: { value: "Red room." },
-        });
-        assert.strictEqual(edit2.attention, false);
-
-        const mHtml = PAGE.replace(
-          PAGE_GROUP,
-          '<lf-options id="plan-choice" multiple>',
-        );
-        const mPage = yield* makeTaskPage({ html: mHtml });
-        yield* mPage.stamp("v1");
-        yield* mPage.writeHtml(
-          mHtml.replace("<title>t</title>", "<title>t v2</title>"),
-        );
-        yield* mPage.stamp("v2");
-        const staleAnswer = yield* mPage.append({
-          kind: "action",
-          author: "user",
-          revision: 1,
-          widget: "plan-choice",
-          verb: "choose",
-          detail: { value: [] },
-        });
-        const beforeClaim = yield* mPage.served();
-        assert.strictEqual(beforeClaim.activity.presence, "gone");
-        assert.strictEqual(beforeClaim.activity.counts.undelivered, 1);
-        assert.isTrue(beforeClaim.workflows.some((w) => w.input === staleAnswer.id));
-
-        yield* mPage.claim("stale-sess");
-        yield* Effect.gen(function* () {
-          const life = yield* (yield* Sessions).openTurn("stale-sess");
-          const delivery = yield* Delivery;
-          yield* withPageTransaction(mPage.pageDir, {}, (tx) =>
-            delivery.recordPickup(tx, [staleAnswer], {
-              phase: "opened",
-              session: "stale-sess",
-              turn: turnIdOf(life),
-            }),
-          );
-        }).pipe(Effect.provide(mPage.layerFor()));
-        const afterPickup = yield* mPage.readWorkNow();
-        assert.strictEqual(afterPickup.work.activity.state, "running");
-        assert.deepStrictEqual(
-          afterPickup.work.answers.map((a) => [a.input, a.handling]),
-          [[staleAnswer.id, true]],
-        );
-
-        yield* mPage.taskStatus(staleAnswer.id, "running", [
-          "--text",
-          "checking completed choice",
-        ]);
-        yield* mPage.writeHtml(
-          mHtml.replace("<title>t</title>", "<title>t v3</title>"),
-        );
-        yield* mPage.stamp("v3 without settling");
-        assert.isTrue(
-          (yield* mPage.served()).workflows.some((w) => w.input === staleAnswer.id),
-        );
-        yield* mPage.taskStatus(staleAnswer.id, "done");
-        assert.isFalse(
-          (yield* mPage.served()).workflows.some((w) => w.input === staleAnswer.id),
-        );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "starts thread own task via task status, progress on reference, and progress on task message; manages on_hold deliveries; and orders concurrent claims under the log lock",
-    () =>
-      Effect.gen(function* () {
-        for (const route of ["status", "progress-ref", "progress-task"] as const) {
-          const p = yield* makeTaskPage({ sessionId: `route-${route}` });
-          yield* p.claim(`route-${route}`);
+withTaskWorkspace(
+  "own tasks, reply --task, subjects, browser door, and page close",
+  (it) => {
+    it.effect(
+      "reply --task holds its thread past resolve, enforces answer declarations, preserves long titles, and gates page close",
+      () =>
+        Effect.gen(function* () {
+          const p = yield* makeTaskPage();
           yield* p.stamp();
-          const c = yield* p.comment("Rebuild it.");
-          const ref = yield* p.ref(c.id);
-          const ownId = (yield* p.threadReply(
+          const comment = yield* p.comment("Make the banner quieter.");
+          assert.deepStrictEqual(kinds((yield* p.state()).work_lists.tasks), [
+            ["task", comment.id],
+          ]);
+          const ref = yield* p.ref(comment.id);
+
+          for (const [text, flags] of [
+            ["On it.", []],
+            ["On it.", ["--done", "--task", "Tighten"]],
+            ["On it.", ["--task", "   "]],
+            ["On it.", ["--ephemeral", "--done"]],
+            ['On it.\n\n<figure id="sketch"><p>A sketch.</p></figure>', []],
+          ] as const) {
+            yield* p.refuses("thread", ["reply", ref, "--text", text, ...flags]);
+          }
+          assert.deepStrictEqual(kinds((yield* p.state()).work_lists.tasks), [
+            ["task", comment.id],
+          ]);
+
+          const ownTask = yield* p.threadReply(
             ref,
             "--text",
-            "On it.",
+            "Building it now.",
             "--task",
-            "Rebuild the chart",
-          )).id;
-          if (route === "status") {
-            yield* p.taskStatus(ownId, "running", ["--text", "Waiting on the build"]);
-          } else {
-            const addr = route === "progress-ref" ? ref : ([p.pageDir, ownId] as const);
-            const prog = yield* p.threadReply(
-              addr,
-              "--ephemeral",
+            "Rebuild the banner quieter",
+          );
+          assert.strictEqual(ownTask["kind"], "reply");
+          assert.deepStrictEqual(ownTask["task"], {
+            title: "Rebuild the banner quieter",
+          });
+
+          const st = yield* p.state();
+          const [item] = openOwnTasks(st);
+          assert.strictEqual(item!["id"], ownTask.id);
+          assert.deepStrictEqual((item!["source"] as { subject: unknown }).subject, {
+            kind: "thread",
+            id: comment.id,
+          });
+          assert.deepStrictEqual(kinds(st.work_lists.tasks), [["task", ownTask.id]]);
+          assert.strictEqual(st.threads[0]?.leading, ownTask.id);
+
+          yield* p.append({ kind: "resolve", author: "user", thread: comment.id });
+          const afterResolve = yield* p.state();
+          assert.isNull(afterResolve.threads[0]?.leading);
+          assert.deepStrictEqual(kinds(afterResolve.work_lists.tasks), [
+            ["task", ownTask.id],
+          ]);
+          const viewBefore = Object.values((yield* p.served()).browser!.views)[0]!;
+          assert.deepStrictEqual(
+            viewBefore.tasks
+              .filter((t) => t.source.kind === "task")
+              .map((t) => t.prompt.text),
+            ["Rebuild the banner quieter"],
+          );
+          assert.deepStrictEqual(
+            openOwnTasks(yield* p.threadState(comment.id)).map((t) => t["id"]),
+            [ownTask.id],
+          );
+
+          yield* p.ackThrough(comment.seq);
+          const closeErr = yield* Effect.flip(cmdClose(p.pageDir).pipe(p.inEnv()));
+          assert.include(
+            closeErr.message,
+            `1 open task: ${ownTask.id} (Rebuild the banner quieter)`,
+          );
+          assert.include(closeErr.message, "leaf task status <page> <id> done");
+
+          const end = yield* p.taskStatus(ownTask.id, "done", ["--text", "version 2"]);
+          assert.deepStrictEqual(
+            [end["kind"], end["item"], end["state"], end["detail"]],
+            ["task_status", ownTask.id, "done", "version 2"],
+          );
+          assert.deepStrictEqual((yield* p.state()).work_lists.tasks, []);
+          const [endedTask] = Object.values(
+            (yield* p.served()).browser!.views,
+          )[0]!.tasks.filter((t) => t.source.kind === "task");
+          assert.deepStrictEqual(
+            [
+              endedTask!.id,
+              endedTask!.state,
+              endedTask!.outcome,
+              endedTask!.end?.detail,
+            ],
+            [ownTask.id, "ended", "done", "version 2"],
+          );
+          yield* cmdClose(p.pageDir).pipe(p.inEnv());
+
+          const c2 = yield* p.comment("Tighten it.");
+          const doneReply = yield* p.threadReply(
+            yield* p.ref(c2.id),
+            "--text",
+            "Done.",
+            "--done",
+          );
+          assert.isUndefined(doneReply["task"]);
+          assert.deepStrictEqual((yield* p.state()).work_lists, {
+            questions: [],
+            tasks: [],
+          });
+
+          const longWords = "Check the snapshot diffs   ".repeat(5);
+          const collapsed = longWords.trim().replace(/\s+/g, " ");
+          assert.strictEqual(
+            (yield* p.taskCreate("page", longWords))["title"],
+            collapsed,
+          );
+          assert.deepStrictEqual(
+            (yield* p.threadReply(
+              [p.pageDir, c2.id],
               "--text",
+              "On it.",
+              "--task",
+              longWords,
+            ))["task"],
+            { title: collapsed },
+          );
+        }),
+    );
+
+    it.effect(
+      "validates subjects, widget tasks surviving widget removal, reaction roots, cross-session ending, and browser refusal",
+      () =>
+        Effect.gen(function* () {
+          const p = yield* makeTaskPage({
+            html: WORK_PAGE,
+            packages: ["default", "diagram"],
+          });
+          yield* p.claim();
+          yield* p.stamp();
+
+          const flowTask = yield* p.taskCreate("flow", "Redraw the graph");
+          assert.deepStrictEqual(flowTask["subject"], { kind: "widget", id: "flow" });
+          yield* p.taskStatus(flowTask.id, "dropped", ["--text", "No"]);
+
+          const cardTask = yield* p.taskCreate("rollout-card", "Check the rollout");
+          assert.deepStrictEqual(cardTask["subject"], {
+            kind: "widget",
+            id: "rollout-card",
+          });
+          assert.strictEqual(cardTask["revision"], 1);
+          yield* p.taskStatus(cardTask.id, "running", ["--text", "Checking fallback"]);
+          assert.strictEqual(
+            ((yield* p.openTask())["start"] as { text: string }).text,
+            "Checking fallback",
+          );
+
+          yield* p.writeHtml(
+            WORK_PAGE.replace("<title>t</title>", "<title>t v2</title>"),
+          );
+          yield* p.stamp("Elsewhere");
+          assert.deepStrictEqual(
+            openOwnTasks(yield* p.state()).map((t) => t["id"]),
+            [cardTask.id],
+          );
+          yield* p.writeHtml(FLOW_PAGE);
+          yield* p.stamp("Card gone");
+          assert.deepStrictEqual(
+            openOwnTasks(yield* p.state()).map((t) => t["id"]),
+            [cardTask.id],
+          );
+
+          const doneCard = yield* p.taskStatus(cardTask.id, "done", [
+            "--text",
+            "Rollout checked",
+          ]);
+          assert.strictEqual(doneCard["detail"], "Rollout checked");
+          const tr = new TaskReading(yield* readEvents(p.pageDir));
+          const endedCard = tr.ownTasks.find((t) => t.id === cardTask.id)!;
+          assert.deepStrictEqual(
+            [endedCard.state, endedCard.outcome, endedCard.end?.detail],
+            ["ended", "done", "Rollout checked"],
+          );
+          assert.isFalse(tr.starts.has(cardTask.id));
+
+          const comment = yield* p.comment("Hm.");
+          const threaded = yield* p.taskCreate(comment.id, "Look into it");
+          assert.deepStrictEqual(threaded["subject"], {
+            kind: "thread",
+            id: comment.id,
+          });
+          yield* p.taskStatus(threaded.id, "dropped", ["--text", "not needed"]);
+          for (const [args, expect] of [
+            [
+              ["create", p.pageDir, "no-such-thing", "--title", "Anything"],
+              "unknown-subject",
+            ],
+            [["status", p.pageDir, "no-such-task", "done"], "unknown-task"],
+            [
+              ["status", p.pageDir, threaded.id, "done"],
+              { includes: "already ended (dropped)" },
+            ],
+          ] as const) {
+            yield* p.refuses("task", args, expect);
+          }
+
+          const beforeLen = (yield* readEvents(p.pageDir)).length;
+          for (const bad of [
+            { author: "user" },
+            { title: "Two\nlines" },
+            { subject: { kind: "thread", id: "missing-thread" } },
+          ]) {
+            const failed = yield* Effect.result(
+              p.append({
+                kind: "task",
+                author: "agent",
+                agent: "Claude",
+                session: "task-test",
+                subject: { kind: "page" },
+                title: "Fine",
+                ...bad,
+              }),
+            );
+            assert.isTrue(Result.isFailure(failed), JSON.stringify(bad));
+          }
+          assert.strictEqual((yield* readEvents(p.pageDir)).length, beforeLen);
+
+          // Cross-session end: opener -> worker starts -> third session fails it.
+          const openedCross = yield* p.append({
+            kind: "task",
+            author: "agent",
+            session: "opener",
+            subject: { kind: "page" },
+            title: "Plan",
+          });
+          yield* p.append({
+            kind: "task_status",
+            author: "agent",
+            session: "worker",
+            item: openedCross.id,
+            state: "running",
+            detail: "Working",
+          });
+          const endedCrossEv = yield* p.append({
+            kind: "task_status",
+            author: "agent",
+            session: "third",
+            item: openedCross.id,
+            state: "failed",
+          });
+          const endedCross = new TaskReading(
+            yield* readEvents(p.pageDir),
+          ).ownTasks.find((t) => t.id === openedCross.id)!;
+          assert.deepStrictEqual(
+            [endedCross.state, endedCross.outcome, endedCross.end?.event.id],
+            ["ended", "failed", endedCrossEv.id],
+          );
+
+          // Browser door refuses `task_status`; `task status running` on widget question refused.
+          const bPage = yield* makeTaskPage();
+          yield* bPage.asking();
+          const mine = yield* bPage.taskCreate("page", "Glossary");
+          const [qRow] = (yield* bPage.state()).work_lists.questions;
+          for (const id of [mine.id, qRow!.id]) {
+            const [status] = yield* acceptEvent(bPage.pageDir, {
+              kind: "task_status",
+              item: id,
+              state: "done",
+            }).pipe(bPage.inEnv());
+            assert.strictEqual(status, 400);
+          }
+          yield* bPage.refuses("task", [
+            "status",
+            bPage.pageDir,
+            qRow!.id,
+            "running",
+            "--text",
+            "Answering it myself",
+          ]);
+
+          // Reaction root thread task survives Undo when attached first, refuses after Undo.
+          for (const attachFirst of [true, false]) {
+            const rPage = yield* makeTaskPage();
+            yield* rPage.stamp();
+            const root = yield* rPage.append({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              emoji: "👍",
+              anchor: { element: "plan" },
+            });
+            const taskEv = {
+              kind: "task",
+              author: "agent",
+              subject: { kind: "thread", id: root.id },
+              title: "Check on a phone",
+            };
+            const undoEv = { kind: "undo", author: "user", undoes: root.id };
+            if (attachFirst) {
+              const opened = yield* rPage.append(taskEv);
+              yield* rPage.append(undoEv);
+              const kept = Object.values(
+                (yield* rPage.served()).browser!.views,
+              )[0]!.thread.threads.find((t) => t.id === root.id)!;
+              assert.strictEqual(kept.msgs[0]?.withdrawn?.was, "👍");
+              yield* rPage.append({ ...taskEv, title: "Check on a tablet" });
+              assert.isTrue(
+                (yield* rPage.state()).work_lists.tasks.some((i) => i.id === opened.id),
+              );
+            } else {
+              yield* rPage.append(undoEv);
+              assert.include(
+                (yield* Effect.flip(rPage.append(taskEv))).message,
+                "thread",
+              );
+            }
+          }
+        }),
+    );
+  },
+);
+
+withTaskWorkspace(
+  "task state machine, starts, handovers, and lock-ordered claims",
+  (it) => {
+    it.effect(
+      "enforces full task status state machine, CLI flags, update-status/not-pending-update rules, and coalesced page batches",
+      () =>
+        Effect.gen(function* () {
+          const p = yield* makeTaskPage();
+          yield* p.claim();
+          yield* p.watch();
+          yield* p.stamp();
+          const tid = (yield* p.taskCreate("page", "Cut over wake gate")).id;
+          const reading = () =>
+            readEvents(p.pageDir).pipe(Effect.map((evs) => new TaskReading(evs)));
+
+          const initTask = yield* p.openTask();
+          assert.deepStrictEqual(
+            [initTask["state"], initTask["detail"]],
+            ["waiting", null],
+          );
+
+          for (const [args, expect] of [
+            ...(["failed", "dropped"] as const).map(
+              (s) =>
+                [
+                  ["status", p.pageDir, tid, s],
+                  { includes: `${s} requires --text` },
+                ] as const,
+            ),
+            ...(["--later", "--on-hold", "CI"] as const).map(
+              (flag) =>
+                [["create", p.pageDir, "page", "--title", "Bad", flag], {}] as const,
+            ),
+            ...(["", "   "] as const).map(
+              (bad) =>
+                [
+                  ["status", p.pageDir, tid, "running", "--text", bad],
+                  { includes: "task_status event is invalid" },
+                ] as const,
+            ),
+          ]) {
+            yield* p.refuses("task", args, expect);
+          }
+
+          // Optional `--text` works on running, on_hold, waiting, later, and done.
+          const bareRun = yield* p.taskStatus(tid, "running");
+          assert.deepStrictEqual(
+            [bareRun["kind"], bareRun["state"], bareRun["detail"]],
+            ["task_status", "running", undefined],
+          );
+          assert.strictEqual(
+            ((yield* p.openTask())["start"] as { text: string | null }).text,
+            null,
+          );
+          assert.strictEqual((yield* p.state()).activity["detail"], "");
+          assert.strictEqual((yield* p.state()).activity["state"], "running");
+
+          const bareHold = yield* p.taskStatus(tid, "on_hold");
+          assert.deepStrictEqual(
+            [bareHold["kind"], bareHold["state"], bareHold["detail"]],
+            ["task_status", "on_hold", undefined],
+          );
+          assert.deepStrictEqual(
+            [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
+            ["on_hold", null],
+          );
+
+          yield* p.taskStatus(tid, "waiting", ["--text", "Ready after lunch"]);
+          assert.deepStrictEqual(
+            [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
+            ["waiting", "Ready after lunch"],
+          );
+          yield* p.taskStatus(tid, "later", ["--text", "Next sprint"]);
+          assert.deepStrictEqual(
+            [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
+            ["later", "Next sprint"],
+          );
+
+          // Full transition walk.
+          yield* p.taskStatus(tid, "running", ["--text", "Editing wake.ts"]);
+          assert.strictEqual(
+            ((yield* p.openTask())["start"] as { text: string }).text,
+            "Editing wake.ts",
+          );
+
+          const held = yield* p.taskStatus(tid, "on_hold", ["--text", "PR review"]);
+          assert.deepStrictEqual(
+            [held["kind"], held["item"], held["state"], held["detail"]],
+            ["task_status", tid, "on_hold", "PR review"],
+          );
+          assert.isFalse((yield* reading()).starts.has(tid));
+
+          yield* p.taskStatus(tid, "on_hold", ["--text", "CI green"]);
+          yield* p.handover();
+          assert.strictEqual((yield* p.openTask())["detail"], "CI green");
+
+          const deferred = yield* p.taskStatus(tid, "later");
+          assert.isUndefined(deferred["detail"]);
+          yield* p.handover();
+          const afterLater = yield* p.openTask();
+          assert.deepStrictEqual(
+            [afterLater["state"], afterLater["detail"]],
+            ["later", null],
+          );
+
+          yield* p.taskStatus(tid, "waiting");
+          assert.strictEqual((yield* p.openTask())["state"], "waiting");
+
+          yield* p.taskStatus(tid, "later");
+          yield* p.taskStatus(tid, "running", ["--text", "Merging now"]);
+          const promoted = yield* p.openTask();
+          assert.deepStrictEqual(
+            [
+              promoted["state"],
+              promoted["detail"],
+              (promoted["start"] as { text: string }).text,
+            ],
+            ["running", null, "Merging now"],
+          );
+
+          yield* p.handover();
+          const afterHo = yield* p.openTask();
+          assert.deepStrictEqual(
+            [afterHo["state"], afterHo["start"]],
+            ["waiting", null],
+          );
+
+          yield* p.taskStatus(tid, "done", ["--text", "Merged"]);
+          assert.deepStrictEqual((yield* reading()).openOwnTasks, []);
+
+          yield* p.refuses(
+            "task",
+            ["status", p.pageDir, tid, "running", "--text", "Again"],
+            "ended-task",
+          );
+          yield* p.refuses("task", ["status", p.pageDir, tid, "later"]);
+          yield* p.refuses("task", [
+            "status",
+            p.pageDir,
+            "missing1",
+            "on_hold",
+            "--text",
+            "X",
+          ]);
+
+          // Comment update refuses non-running statuses naming `leaf task status <page> <id> running`.
+          const comment = yield* p.comment("Follow up later");
+          for (const badStatus of ["later", "waiting", "done"] as const) {
+            yield* p.refuses("task", ["status", p.pageDir, comment.id, badStatus], {
+              code: "update-status",
+              includes: `leaf task status <page> ${comment.id} running`,
+            });
+          }
+          assert.strictEqual(
+            (yield* p.taskStatus(comment.id, "running", ["--text", "Investigating"]))[
+              "kind"
+            ],
+            "task_status",
+          );
+
+          // Page widget presses: superseded -> `not-pending-update`, non-done -> `update-status` naming `done`, done settles once.
+          yield* p.writeHtml(PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">'));
+          yield* p.stamp("Ask for a pick");
+          const firstPick = yield* p.choose("plan-choice", ["flag-first"], 2);
+          const secondPick = yield* p.choose("plan-choice", ["backfill-first"], 2);
+          yield* p.refuses(
+            "task",
+            ["status", p.pageDir, firstPick.id, "done"],
+            "not-pending-update",
+          );
+          for (const bad of [
+            ["later"],
+            ["waiting"],
+            ["failed", "--text", "No"],
+            ["dropped", "--text", "No"],
+          ]) {
+            yield* p.refuses("task", ["status", p.pageDir, secondPick.id, ...bad], {
+              code: "update-status",
+              includes: `leaf task status <page> ${secondPick.id} done`,
+            });
+          }
+          assert.strictEqual(
+            (yield* p.taskStatus(secondPick.id, "done", [
+              "--text",
+              "Applied backfill-first",
+            ]))["detail"],
+            "Applied backfill-first",
+          );
+          yield* p.refuses(
+            "task",
+            ["status", p.pageDir, secondPick.id, "done"],
+            "not-pending-update",
+          );
+
+          // `reply --task --later` -> `on_hold` -> delivery `on_hold` -> `running` clears `on_hold` -> `done`.
+          const replyTodo = yield* p.threadReply(
+            yield* p.ref(comment.id),
+            "--text",
+            "Queued for later.",
+            "--task",
+            "Follow up after review",
+            "--later",
+          );
+          assert.strictEqual((replyTodo["task"] as { state: string }).state, "later");
+          yield* p.taskStatus(replyTodo.id, "on_hold", ["--text", "Upstream merge"]);
+          const ping = yield* p.comment("Ping");
+          assert.deepStrictEqual((yield* p.deliver([ping])).on_hold, [
+            {
+              id: replyTodo.id,
+              text: "Follow up after review",
+              detail: "Upstream merge",
+            },
+          ]);
+          yield* p.taskStatus(replyTodo.id, "running", ["--text", "Finishing in v2"]);
+          assert.isTrue((yield* reading()).starts.has(replyTodo.id));
+          assert.isUndefined((yield* p.deliver([ping])).on_hold);
+          yield* p.taskStatus(replyTodo.id, "done", ["--text", "Landed"]);
+          assert.deepStrictEqual((yield* reading()).openOwnTasks, []);
+          assert.isFalse((yield* reading()).starts.has(replyTodo.id));
+
+          // Each press on a page widget is a task of its own, which only `done` ends.
+          const boardHtml = PAGE.replace(
+            "</section>",
+            '<lf-board id="q"><lf-column id="todo" label="To do">' +
+              '<lf-card id="c-a" label="Card A">Card A</lf-card>' +
+              '<lf-card id="c-b" label="Card B">Card B</lf-card>' +
+              '</lf-column><lf-column id="done" label="Done"></lf-column></lf-board></section>',
+          );
+          const { view: bView, events: bEvents } = admitted(
+            boardHtml,
+            [
+              {
+                kind: "action",
+                id: "e1",
+                author: "user",
+                revision: 1,
+                widget: "q",
+                verb: "move",
+                detail: { unit: "c-a", value: "done", rank: "i" },
+              },
+              {
+                kind: "action",
+                id: "e2",
+                author: "user",
+                revision: 1,
+                widget: "q",
+                verb: "send",
+                detail: {},
+              },
+            ],
+            QUEUE_BOARD_REG,
+            "2026-10-12T12:00:00+00:00",
+          );
+          const settle = (item: string, state: string, log = bEvents) =>
+            admitEvents(
+              bView,
+              log,
+              [
+                {
+                  kind: "task_status",
+                  id: `${item}-${state}`,
+                  author: "agent",
+                  item,
+                  state,
+                },
+              ],
+              { now: "2026-10-12T12:00:00+00:00" },
+            );
+          const dropped = settle("e1", "dropped");
+          assert.isTrue(Result.isFailure(dropped));
+          if (Result.isFailure(dropped)) {
+            assert.strictEqual(dropped.failure.findings![0]!.code, "update-status");
+            assert.include(
+              dropped.failure.findings![0]!.text,
+              "leaf task status <page> e1 done",
+            );
+            assert.notInclude(dropped.failure.findings![0]!.text, "reply");
+          }
+          const first = settle("e1", "done");
+          assert.isTrue(Result.isSuccess(first));
+          if (Result.isSuccess(first)) {
+            const log = [...bEvents, ...first.success];
+            assert.isTrue(Result.isSuccess(settle("e2", "done", log)));
+            assert.isTrue(Result.isFailure(settle("e1", "done", log)));
+
+            // Work done stays done where the user takes back a later press that Claude read.
+            const later = [
+              {
+                ...bEvents[0]!,
+                id: "e3",
+                detail: { unit: "c-a", value: "todo", rank: "i" },
+              },
+              {
+                kind: "pickup",
+                id: "p3",
+                author: "agent",
+                phase: "opened",
+                events: ["e3"],
+              },
+              { kind: "undo", id: "u3", author: "user", undoes: "e3" },
+            ].map(
+              (event, at) => ({ ...event, seq: log.length + at + 1 }) as EventRecord,
+            );
+            assert.isTrue(Result.isSuccess(settle("e3", "done", [...log, later[0]!])));
+            assert.isTrue(Result.isFailure(settle("e1", "done", [...log, ...later])));
+          }
+        }),
+    );
+
+    it.effect(
+      "starts track moves, corrections, page/widget tasks, handovers, equal timestamps, reopens, and stale recordless receipts",
+      () =>
+        Effect.gen(function* () {
+          const p = yield* makeTaskPage();
+          yield* p.claim();
+          yield* p.watch();
+          yield* p.stamp();
+          const c1 = yield* p.comment("why?", { id: "c1" });
+          yield* p.refuses(
+            "task",
+            ["status", p.pageDir, "nope", "running", "--text", "reading traces"],
+            "not-pending-start",
+          );
+
+          const ownId = (yield* p.taskCreate("page", "Add a glossary")).id;
+          yield* p.taskStatus(ownId, "running", ["--text", "Drafting glossary"]);
+          const started = yield* p.taskStatus(
+            c1.id,
+            "running",
+            ["--text", "reading the traces"],
+            { LEAF_AGENT: "Trace reader" },
+          );
+          assert.deepStrictEqual(
+            [started["item"], started["detail"], started["agent"]],
+            ["c1", "reading the traces", "Trace reader"],
+          );
+          const live = yield* p.served();
+          assert.isFalse("claims" in live);
+          assert.deepStrictEqual(
+            [
+              live.workflows[0]!.state,
+              live.workflows[0]!.detail,
+              live.workflows[0]!.agent,
+            ],
+            ["running", "reading the traces", "Trace reader"],
+          );
+          assert.strictEqual(live.activity.detail, "reading the traces");
+
+          const ho = yield* p.handover();
+          assert.deepStrictEqual([ho.kind, ho.attention], ["handover", false]);
+          const afterHo = yield* p.state();
+          assert.notInclude(["running", "stalled"], String(afterHo.activity["state"]));
+          assert.deepStrictEqual(
+            afterHo.workflows.map((w) => [w.state, w.delivered]),
+            [["waiting", false]],
+          );
+          assert.deepStrictEqual(
+            [openOwnTasks(afterHo)[0]!["state"], openOwnTasks(afterHo)[0]!["start"]],
+            ["waiting", null],
+          );
+
+          yield* p.taskStatus(ownId, "running", ["--text", "Drafting v2"]);
+          assert.strictEqual((yield* p.state()).activity["detail"], "Drafting v2");
+          yield* p.taskStatus(ownId, "done");
+
+          yield* p.taskStatus("c1", "running", ["--text", "reading the traces"]);
+          const c2 = yield* p.reply("c1", "and this?", { id: "c2" });
+          const beforePickup = yield* p.served();
+          assert.deepStrictEqual(
+            beforePickup.workflows.map((w) => [w.input, w.state, w.delivered]),
+            [
+              ["c1", "running", true],
+              ["c2", "waiting", false],
+            ],
+          );
+          assert.deepStrictEqual(beforePickup.activity.counts, {
+            running: 0,
+            waiting: 0,
+            stalled: 0,
+            undelivered: 1,
+          });
+          yield* Delivery.use((d) =>
+            withPageTransaction(p.pageDir, {}, (tx) =>
+              d.recordPickup(tx, [c1, c2], { phase: "opened" }),
+            ),
+          ).pipe(p.inEnv());
+          assert.deepStrictEqual(
+            (yield* p.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
+            [
+              ["c1", "running", true],
+              ["c2", "waiting", true],
+            ],
+          );
+          yield* p.threadReply(yield* p.ref("c2"), "--done", "--text", "Because.");
+          assert.deepStrictEqual((yield* p.served()).workflows, []);
+          yield* p.refuses("task", [
+            "status",
+            p.pageDir,
+            "c1",
+            "running",
+            "--text",
+            "More",
+          ]);
+
+          const first = yield* p.comment("Use A.", { id: "first" });
+          yield* p.append({
+            kind: "reply",
+            author: "agent",
+            parent: first.id,
+            responds: first.id,
+            text: "Which A?",
+          });
+          const ans = yield* p.reply(first.id, "A1.");
+          const stAns = yield* p.taskStatus(ans.id, "running", ["--text", "Answering"]);
+          yield* p.refuses("task", [
+            "status",
+            p.pageDir,
+            first.id,
+            "running",
+            "--text",
+            "Old",
+          ]);
+          const correction = yield* p.reply(first.id, "Correction: use B.");
+          yield* p.taskStatus(ans.id, "running", ["--text", "Still on it"]);
+          const corrWfs = (yield* p.served()).workflows;
+          assert.deepStrictEqual(
+            corrWfs.map((w) => [w.input, w.state]),
+            [
+              [ans.id, "running"],
+              [correction.id, "waiting"],
+            ],
+          );
+          assert.deepStrictEqual(corrWfs[1]!.started_by, []);
+          const switched = yield* p.taskStatus(correction.id, "running", [
+            "--text",
+            "Switching to B",
+          ]);
+          assert.strictEqual(
+            (yield* p.served()).workflows.find((w) => w.input === correction.id)!
+              .started_by[0]!.seq,
+            switched["seq"],
+          );
+          yield* p.append(
+            {
+              kind: "reply",
+              author: "agent",
+              parent: correction.id,
+              responds: correction.id,
+              text: "Done.",
+            },
+            { now: String(stAns["ts"]) },
+          );
+          assert.deepStrictEqual((yield* p.served()).workflows, []);
+
+          const rComment = yield* p.comment("Reopen me");
+          yield* p.taskStatus(rComment.id, "running", ["--text", "Checking"]);
+          yield* p.append({ kind: "resolve", author: "agent", thread: rComment.id });
+          yield* p.append({ kind: "reopen", author: "user", thread: rComment.id });
+          assert.deepStrictEqual(
+            (yield* p.served()).workflows.map((w) => [w.input, w.state]),
+            [[rComment.id, "running"]],
+          );
+
+          const wPage = yield* makeTaskPage({
+            html: PAGE.replace(PAGE_GROUP, '<lf-options id="choice">').replace(
+              "</section>",
+              '<lf-draft id="draft"><pre>Blue room.</pre></lf-draft></section>',
+            ),
+          });
+          yield* wPage.claim();
+          yield* wPage.watch();
+          yield* wPage.stamp();
+          const pick1 = yield* wPage.choose("choice", ["flag-first"]);
+          yield* wPage.taskStatus(pick1.id, "running", ["--text", "Building flag"]);
+          assert.strictEqual((yield* wPage.served()).workflows[0]!.state, "running");
+
+          const pick2 = yield* wPage.choose("choice", ["backfill-first"]);
+          assert.deepStrictEqual(
+            (yield* wPage.served()).workflows.map((w) => [
+              w.input,
+              w.state,
+              w.delivered,
+            ]),
+            [[pick2.id, "waiting", false]],
+          );
+
+          const widgetTaskId = (yield* wPage.taskCreate("choice", "Build chosen plan"))
+            .id;
+          const wtStart = yield* wPage.taskStatus(widgetTaskId, "running", [
+            "--text",
+            "Building backfill",
+          ]);
+          const heldWf = (yield* wPage.served()).workflows[0]!;
+          assert.deepStrictEqual(
+            [
+              heldWf.input,
+              heldWf.state,
+              heldWf.detail,
+              heldWf.started_by[0]?.item,
+              heldWf.started_by[0]?.seq,
+            ],
+            [pick2.id, "running", "Building backfill", widgetTaskId, wtStart["seq"]],
+          );
+          const pick3 = yield* wPage.choose("choice", ["flag-first"]);
+          const laterWf = (yield* wPage.served()).workflows[0]!;
+          assert.deepStrictEqual(
+            [laterWf.input, laterWf.state, laterWf.started_by],
+            [pick3.id, "waiting", []],
+          );
+
+          const edit1 = yield* wPage.append({
+            kind: "action",
+            author: "user",
+            revision: 1,
+            widget: "draft",
+            verb: "edit",
+            detail: { value: "Green room." },
+          });
+          assert.strictEqual(edit1.attention, false);
+          const draftTask = (yield* wPage.taskCreate("draft", "Read the draft")).id;
+          yield* wPage.taskStatus(draftTask, "running", ["--text", "Reading draft"]);
+          yield* wPage.handover();
+          const edit2 = yield* wPage.append({
+            kind: "action",
+            author: "user",
+            revision: 1,
+            widget: "draft",
+            verb: "edit",
+            detail: { value: "Red room." },
+          });
+          assert.strictEqual(edit2.attention, false);
+
+          const mHtml = PAGE.replace(
+            PAGE_GROUP,
+            '<lf-options id="plan-choice" multiple>',
+          );
+          const mPage = yield* makeTaskPage({ html: mHtml });
+          yield* mPage.stamp("v1");
+          yield* mPage.writeHtml(
+            mHtml.replace("<title>t</title>", "<title>t v2</title>"),
+          );
+          yield* mPage.stamp("v2");
+          const staleAnswer = yield* mPage.append({
+            kind: "action",
+            author: "user",
+            revision: 1,
+            widget: "plan-choice",
+            verb: "choose",
+            detail: { value: [] },
+          });
+          const beforeClaim = yield* mPage.served();
+          assert.strictEqual(beforeClaim.activity.presence, "gone");
+          assert.strictEqual(beforeClaim.activity.counts.undelivered, 1);
+          assert.isTrue(beforeClaim.workflows.some((w) => w.input === staleAnswer.id));
+
+          yield* mPage.claim("stale-sess");
+          yield* Effect.gen(function* () {
+            const life = yield* (yield* Sessions).openTurn("stale-sess");
+            const delivery = yield* Delivery;
+            yield* withPageTransaction(mPage.pageDir, {}, (tx) =>
+              delivery.recordPickup(tx, [staleAnswer], {
+                phase: "opened",
+                session: "stale-sess",
+                turn: turnIdOf(life),
+              }),
+            );
+          }).pipe(mPage.inEnv());
+          const afterPickup = yield* mPage.readWorkNow();
+          assert.strictEqual(afterPickup.work.activity.state, "running");
+          assert.deepStrictEqual(
+            afterPickup.work.answers.map((a) => [a.input, a.handling]),
+            [[staleAnswer.id, true]],
+          );
+
+          yield* mPage.taskStatus(staleAnswer.id, "running", [
+            "--text",
+            "checking completed choice",
+          ]);
+          yield* mPage.writeHtml(
+            mHtml.replace("<title>t</title>", "<title>t v3</title>"),
+          );
+          yield* mPage.stamp("v3 without settling");
+          assert.isTrue(
+            (yield* mPage.served()).workflows.some((w) => w.input === staleAnswer.id),
+          );
+          yield* mPage.taskStatus(staleAnswer.id, "done");
+          assert.isFalse(
+            (yield* mPage.served()).workflows.some((w) => w.input === staleAnswer.id),
+          );
+        }),
+    );
+
+    it.effect(
+      "starts thread own task via task status, progress on reference, and progress on task message; manages on_hold deliveries; and orders concurrent claims under the log lock",
+      () =>
+        Effect.gen(function* () {
+          for (const route of ["status", "progress-ref", "progress-task"] as const) {
+            const p = yield* makeTaskPage({ sessionId: `route-${route}` });
+            yield* p.claim(`route-${route}`);
+            yield* p.stamp();
+            const c = yield* p.comment("Rebuild it.");
+            const ref = yield* p.ref(c.id);
+            const ownId = (yield* p.threadReply(
+              ref,
+              "--text",
+              "On it.",
+              "--task",
+              "Rebuild the chart",
+            )).id;
+            if (route === "status") {
+              yield* p.taskStatus(ownId, "running", ["--text", "Waiting on the build"]);
+            } else {
+              const addr =
+                route === "progress-ref" ? ref : ([p.pageDir, ownId] as const);
+              const prog = yield* p.threadReply(
+                addr,
+                "--ephemeral",
+                "--text",
+                "Waiting on the build",
+              );
+              assert.deepStrictEqual(prog["start"], { item: ownId });
+            }
+            const st = yield* p.state();
+            assert.strictEqual(st.threads[0]?.leading, ownId);
+            assert.strictEqual(
+              (openOwnTasks(st)[0]!["start"] as { text: string }).text,
               "Waiting on the build",
             );
-            assert.deepStrictEqual(prog["start"], { item: ownId });
           }
-          const st = yield* p.state();
-          assert.strictEqual(st.threads[0]?.leading, ownId);
-          assert.strictEqual(
-            (openOwnTasks(st)[0]!["start"] as { text: string }).text,
-            "Waiting on the build",
+
+          const hPage = yield* makeTaskPage();
+          yield* hPage.stamp();
+          const hc = yield* hPage.comment("Wait for it.");
+          const hRef = yield* hPage.ref(hc.id);
+          yield* hPage.refuses("thread", [
+            "reply",
+            hRef,
+            "--text",
+            "Held.",
+            "--done",
+            "--on-hold",
+            "Whose Words",
+          ]);
+          const heldId = (yield* hPage.threadReply(
+            hRef,
+            "--text",
+            "Held.",
+            "--task",
+            "Take up the card's top line",
+            "--on-hold",
+            "Whose Words",
+          )).id;
+          const fullWait = "its review by the release team and then CI";
+          const createdId = (yield* hPage.taskCreate(
+            "page",
+            "Merge the change",
+            "--status",
+            "on_hold",
+            "--text",
+            fullWait,
+          )).id;
+          const ping = yield* hPage.comment("Picked.");
+          const batch = yield* hPage.deliver([ping]);
+          assert.deepStrictEqual(batch.on_hold, [
+            {
+              id: heldId,
+              text: "Take up the card's top line",
+              detail: "Whose Words",
+            },
+            { id: createdId, text: "Merge the change", detail: fullWait },
+          ]);
+          const handlingKeys = (batch.events[0]!["handling"] ??
+            []) as ReadonlyArray<string>;
+          assert.isTrue(
+            handlingKeys.some((k) => batch.handling[k]?.includes("`on_hold`")),
           );
-        }
 
-        const hPage = yield* makeTaskPage();
-        yield* hPage.stamp();
-        const hc = yield* hPage.comment("Wait for it.");
-        const hRef = yield* hPage.ref(hc.id);
-        yield* hPage.refuses("thread", [
-          "reply",
-          hRef,
-          "--text",
-          "Held.",
-          "--done",
-          "--on-hold",
-          "Whose Words",
-        ]);
-        const heldId = (yield* hPage.threadReply(
-          hRef,
-          "--text",
-          "Held.",
-          "--task",
-          "Take up the card's top line",
-          "--on-hold",
-          "Whose Words",
-        )).id;
-        const fullWait = "its review by the release team and then CI";
-        const createdId = (yield* hPage.taskCreate(
-          "page",
-          "Merge the change",
-          "--status",
-          "on_hold",
-          "--text",
-          fullWait,
-        )).id;
-        const ping = yield* hPage.comment("Picked.");
-        const batch = yield* hPage.deliver([ping]);
-        assert.deepStrictEqual(batch.on_hold, [
-          {
-            id: heldId,
-            text: "Take up the card's top line",
-            detail: "Whose Words",
-          },
-          { id: createdId, text: "Merge the change", detail: fullWait },
-        ]);
-        const handlingKeys = (batch.events[0]!["handling"] ??
-          []) as ReadonlyArray<string>;
-        assert.isTrue(
-          handlingKeys.some((k) => batch.handling[k]?.includes("`on_hold`")),
-        );
-
-        yield* hPage.taskStatus(heldId, "running", ["--text", "Building"]);
-        yield* hPage.handover();
-        assert.deepStrictEqual(
-          ((yield* hPage.deliver([ping])).on_hold ?? []).map((x) => x["id"]),
-          [createdId],
-        );
-        yield* hPage.taskStatus(heldId, "done");
-        yield* hPage.taskStatus(createdId, "dropped", ["--text", "No"]);
-        assert.isUndefined((yield* hPage.deliver([ping])).on_hold);
-
-        // Deterministic concurrency under events.jsonl lock (no wall-clock sleep).
-        for (const mode of ["task-start", "progress-message"] as const) {
-          const rPage = yield* makeTaskPage();
-          yield* rPage.stamp();
-          const c = yield* rPage.comment("Tighten it.");
-          const ref = yield* rPage.ref(c.id);
-          const lockHeld = yield* Deferred.make<void>();
-          const waiterArrived = yield* Deferred.make<void>();
-          const releaseLock = yield* Deferred.make<void>();
-
-          const holderFiber = yield* withPageTransaction(rPage.pageDir, {}, (tx) =>
-            Effect.gen(function* () {
-              yield* Deferred.succeed(lockHeld, undefined);
-              yield* Deferred.await(releaseLock);
-              yield* tx.appendAdmitted({
-                kind: "resolve",
-                author: "agent",
-                thread: c.id,
-              });
-            }),
-          ).pipe(Effect.provide(rPage.layerFor()), Effect.forkChild);
-
-          yield* Deferred.await(lockHeld);
-          const lockLayer = rPage.layerFor().pipe(
-            Layer.merge(
-              Layer.effect(
-                FileLock,
-                Effect.map(FileLock, (realLock) =>
-                  FileLock.of({
-                    ...realLock,
-                    withLock: (filePath, use, opts) =>
-                      Effect.gen(function* () {
-                        if (filePath.endsWith(`/${EVENTS_FILE}`)) {
-                          yield* Deferred.succeed(waiterArrived, undefined);
-                        }
-                        return yield* realLock.withLock(filePath, use, opts);
-                      }),
-                  }),
-                ),
-              ).pipe(Layer.provide(FileLock.layer)),
-            ),
+          yield* hPage.taskStatus(heldId, "running", ["--text", "Building"]);
+          yield* hPage.handover();
+          assert.deepStrictEqual(
+            ((yield* hPage.deliver([ping])).on_hold ?? []).map((x) => x["id"]),
+            [createdId],
           );
-          const waitLayer = lockLayer.pipe(
-            Layer.merge(Layer.fresh(Thread.layer).pipe(Layer.provide(lockLayer))),
-          );
-          const runWaiter = Effect.gen(function* () {
-            if (mode === "task-start") {
-              return yield* withActivatedPage(rPage.pageDir, ({ tx }) =>
-                tx.appendAdmitted({
-                  kind: "task_status",
+          yield* hPage.taskStatus(heldId, "done");
+          yield* hPage.taskStatus(createdId, "dropped", ["--text", "No"]);
+          assert.isUndefined((yield* hPage.deliver([ping])).on_hold);
+
+          // Deterministic concurrency under events.jsonl lock (no wall-clock sleep).
+          for (const mode of ["task-start", "progress-message"] as const) {
+            const rPage = yield* makeTaskPage();
+            yield* rPage.stamp();
+            const c = yield* rPage.comment("Tighten it.");
+            const ref = yield* rPage.ref(c.id);
+            const lockHeld = yield* Deferred.make<void>();
+            const waiterArrived = yield* Deferred.make<void>();
+            const releaseLock = yield* Deferred.make<void>();
+
+            const holderFiber = yield* withPageTransaction(rPage.pageDir, {}, (tx) =>
+              Effect.gen(function* () {
+                yield* Deferred.succeed(lockHeld, undefined);
+                yield* Deferred.await(releaseLock);
+                yield* tx.appendAdmitted({
+                  kind: "resolve",
                   author: "agent",
-                  item: c.id,
-                  state: "running",
-                  detail: "Tightening it",
-                }),
-              ).pipe(Effect.asVoid, Effect.result);
-            }
-            return yield* Thread.use((t) =>
-              t.postAnswer(ref, { text: "Tightening it", ephemeral: true }),
-            ).pipe(Effect.asVoid, Effect.result);
-          }).pipe(Effect.provide(waitLayer));
+                  thread: c.id,
+                });
+              }),
+            ).pipe(rPage.inEnv(), Effect.forkChild);
 
-          const claimFiber = yield* Effect.forkChild(runWaiter);
-          yield* Deferred.await(waiterArrived);
-          yield* Deferred.succeed(releaseLock, undefined);
-          yield* Fiber.join(holderFiber);
-          const outcome = yield* Fiber.join(claimFiber);
-          const events = yield* readEvents(rPage.pageDir);
-          const last = events[events.length - 1]!;
-
-          if (mode === "task-start") {
-            assert.isTrue(Result.isFailure(outcome));
-            if (Result.isFailure(outcome)) {
-              assert.strictEqual(outcome.failure._tag, "RefusedError");
-              if (outcome.failure._tag === "RefusedError") {
-                assert.strictEqual(
-                  outcome.failure.findings![0]!.code,
-                  "not-pending-start",
-                );
+            yield* Deferred.await(lockHeld);
+            const realLock = yield* FileLock;
+            const spyLock = Layer.succeed(
+              FileLock,
+              FileLock.of({
+                ...realLock,
+                withLock: (filePath, use, opts) =>
+                  Effect.gen(function* () {
+                    if (filePath.endsWith(`/${EVENTS_FILE}`)) {
+                      yield* Deferred.succeed(waiterArrived, undefined);
+                    }
+                    return yield* realLock.withLock(filePath, use, opts);
+                  }),
+              }),
+            );
+            const waitLayer = Layer.fresh(Thread.layer).pipe(
+              Layer.provideMerge(spyLock),
+            );
+            const runWaiter = Effect.gen(function* () {
+              if (mode === "task-start") {
+                return yield* withActivatedPage(rPage.pageDir, ({ tx }) =>
+                  tx.appendAdmitted({
+                    kind: "task_status",
+                    author: "agent",
+                    item: c.id,
+                    state: "running",
+                    detail: "Tightening it",
+                  }),
+                ).pipe(Effect.asVoid, Effect.result);
               }
-            }
-            assert.strictEqual(last.kind, "resolve");
-          } else {
-            assert.isTrue(Result.isSuccess(outcome));
-            assert.strictEqual(last.kind, "reply");
-            assert.strictEqual(last.ephemeral, true);
-            assert.isFalse("start" in last);
-          }
-          const finalState = yield* rPage.state();
-          assert.deepStrictEqual(finalState.workflows, []);
-          assert.notStrictEqual(finalState.activity["state"], "running");
-        }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-});
+              return yield* Thread.use((t) =>
+                t.postAnswer(ref, { text: "Tightening it", ephemeral: true }),
+              ).pipe(Effect.asVoid, Effect.result);
+            }).pipe(rPage.inEnv(), Effect.provide(waitLayer));
 
-describe("goals (--parent and widget goal attribute)", () => {
-  it.live(
+            const claimFiber = yield* Effect.forkChild(runWaiter);
+            yield* Deferred.await(waiterArrived);
+            yield* Deferred.succeed(releaseLock, undefined);
+            yield* Fiber.join(holderFiber);
+            const outcome = yield* Fiber.join(claimFiber);
+            const events = yield* readEvents(rPage.pageDir);
+            const last = events[events.length - 1]!;
+
+            if (mode === "task-start") {
+              assert.isTrue(Result.isFailure(outcome));
+              if (Result.isFailure(outcome)) {
+                assert.strictEqual(outcome.failure._tag, "RefusedError");
+                if (outcome.failure._tag === "RefusedError") {
+                  assert.strictEqual(
+                    outcome.failure.findings![0]!.code,
+                    "not-pending-start",
+                  );
+                }
+              }
+              assert.strictEqual(last.kind, "resolve");
+            } else {
+              assert.isTrue(Result.isSuccess(outcome));
+              assert.strictEqual(last.kind, "reply");
+              assert.strictEqual(last.ephemeral, true);
+              assert.isFalse("start" in last);
+            }
+            const finalState = yield* rPage.state();
+            assert.deepStrictEqual(finalState.workflows, []);
+            assert.notStrictEqual(finalState.activity["state"], "running");
+          }
+        }),
+    );
+  },
+);
+
+withTaskWorkspace("goals (--parent and widget goal attribute)", (it) => {
+  it.effect(
     "propagates steps and leading across nested goals, keeps rows for running/parked goals, and enforces --parent and widget goal rules",
     () =>
       Effect.gen(function* () {
@@ -2108,7 +2126,7 @@ describe("goals (--parent and widget goal attribute)", () => {
                 '<lf-option id="which-b">B</lf-option></lf-options>',
             },
           ),
-        ).pipe(Effect.provide(mPage.layerFor()));
+        ).pipe(mPage.inEnv());
         assert.isUndefined(widgetReply["question"]);
         const expectedSteps = [owedStep.id, `message:${wordStep.id}`, "widget:which"];
         assert.deepStrictEqual((yield* mPage.record(mg))?.["steps"], expectedSteps);
@@ -2165,7 +2183,7 @@ describe("goals (--parent and widget goal attribute)", () => {
             `Which?\n\n<lf-options id="flag" goal="${otherGoal}"><lf-option id="flag-a">A</lf-option><lf-option id="flag-b">B</lf-option></lf-options>`,
             { title: "Flag", question: true, parentTask: wGoal },
           ),
-        ).pipe(Effect.provide(mPage.layerFor()));
+        ).pipe(mPage.inEnv());
         assert.strictEqual(flagThread.parent_task, wGoal);
         assert.deepStrictEqual((yield* mPage.record(wGoal))?.["steps"], [
           cmdStep,
@@ -2188,7 +2206,7 @@ describe("goals (--parent and widget goal attribute)", () => {
           const checked = yield* checkSource(
             gCheck.pageDir,
             yield* readEvents(gCheck.pageDir),
-          ).pipe(Effect.provide(gCheck.layerFor()));
+          ).pipe(gCheck.inEnv());
           assert.deepStrictEqual(checked.errors, []);
           const adv = checked.notes.find((f) => f.code === "unknown-goal");
           assert.isDefined(adv, `expected unknown-goal for ${JSON.stringify(badGoal)}`);
@@ -2235,12 +2253,12 @@ describe("goals (--parent and widget goal attribute)", () => {
           "Go",
         );
         assert.strictEqual(stepUnderDone["parent_task"], doneGoal);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });
 
-describe("task gates and atomic compound writes", () => {
-  it.live(
+withTaskWorkspace("task gates and atomic compound writes", (it) => {
+  it.effect(
     "gates widget questions across task create, reply --task, and task status, and rolls back invalid compound writes atomically",
     () =>
       Effect.gen(function* () {
@@ -2508,12 +2526,12 @@ describe("task gates and atomic compound writes", () => {
           title: "Hold bare",
           state: "on_hold",
         });
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });
 
-describe("message questions, reactions, reopening, and word answers", () => {
-  it.live(
+withTaskWorkspace("message questions, reactions, reopening, and word answers", (it) => {
+  it.effect(
     "handles explicit --question routes, reactions/undo, resolve-ending, reopening single/multiple questions, and word answers to thread choices",
     () =>
       Effect.gen(function* () {
@@ -2798,7 +2816,7 @@ describe("message questions, reactions, reopening, and word answers", () => {
               '<lf-option id="store-account" label="Account store"><strong>Account store</strong></lf-option>' +
               '<lf-option id="store-own" label="Their own store"><strong>Their own store</strong></lf-option></lf-options>',
           }),
-        ).pipe(Effect.provide(cPage.layerFor()));
+        ).pipe(cPage.inEnv());
         const said = yield* cPage.reply(cc.id, "Account.");
         const delivered = yield* cPage.deliver([said]);
         const delivWords = delivered.events[0]!;
@@ -2867,6 +2885,6 @@ describe("message questions, reactions, reopening, and word answers", () => {
           assert.isTrue(Result.isFailure(res), JSON.stringify(extra));
         }
         assert.strictEqual((yield* readEvents(qGuard.pageDir)).length, beforeGuard);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });

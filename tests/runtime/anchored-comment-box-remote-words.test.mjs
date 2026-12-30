@@ -1,6 +1,6 @@
 /* What another tab's change to the draft an open comment box shows costs the page's
    threads, heard as a look hears it, by reading `/api/drafts` (records/drafts.js,
-   `hearReading`): the threads read the box's
+   `applyDraftsSnapshot`): the threads read the box's
    draft (`boxDraftAtom`) and the drafts list, and paint once where the change moves either,
    such as the box's drawing, and not for its words alone. The anchored comment box asks
    them for no paint of its own. */
@@ -74,7 +74,7 @@ const elsewhere = async (drafts) => {
       ]),
     ),
   };
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   // The read answers in its own microtasks and the threads paint in the pass after it.
   await new Promise((resolve) => setTimeout(resolve, 0));
 };

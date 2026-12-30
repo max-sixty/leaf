@@ -130,10 +130,10 @@ import { THREAD, threadPart } from "./thread/selectors.js";
 
 
 
-/** What a field shows of its session: the pictures of the upload running in it, each by
- *  the object URL of the pasted file once its size is known, or null where none runs
- *  (`uploading`); the press of Send
- *  kept until it lands, by whether the second send made it, or null (`send`); and where
+/** What a field shows of its session: the pictures of the uploads running in it, in the
+ *  order they were pasted, each by the object URL of the pasted file once its size is
+ *  known, or null where none runs (`uploading`); the press of Send kept until the last
+ *  of them lands, by whether the second send made it, or null (`send`); and where
  *  its dictation stands, with the words it says meanwhile and how it last failed. */
 
 
@@ -280,6 +280,16 @@ export const inHandAtom = Atom.make((get) => {
 
 
 
+
+
+
+
+
+
+
+
+
+
 export class EditorSessions extends Context.Service
 
 
@@ -306,7 +316,9 @@ export class EditorSessions extends Context.Service
                 released: false,
                 steps: [],
                 keeps: 0,
-                upload: null,
+                uploads: [],
+                send: null,
+                landedDraft: null,
                 dictation: {
                   recognizer: null,
                   words: "",
@@ -560,28 +572,43 @@ export class EditorSessions extends Context.Service
         runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
-              const pending                                 = {
+              const ending = Promise.withResolvers      ();
+              const pending         = {
                 pictures: [],
-                send: null,
                 takenBack: false,
+                ended: ending.promise,
               };
+              const before = session.uploads.at(-1)?.ended;
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
-                  session.upload = pending;
+                  session.uploads.push(pending);
                   publish(session);
                 }),
                 () =>
                   Effect.sync(() => {
-                    if (session.upload === pending) session.upload = null;
+                    session.uploads = session.uploads.filter((u) => u !== pending);
+                    if (!session.uploads.length) {
+                      session.send = null;
+                      session.landedDraft = null;
+                    }
                     publish(session);
+                    ending.resolve();
                   }),
               );
               const generation = Atom.make((get) => activeDraft(get, key)?.attempt);
               const takeBack = () => {
-                pending.send = null;
+                session.send = null;
                 publish(session);
               };
-              yield* registered(() => registry.subscribe(generation, takeBack));
+              // An edit the user makes takes the press back; an upload landing, which
+              // nobody pressed, leaves it for the uploads still running.
+              yield* registered(() =>
+                registry.subscribe(generation, () => {
+                  if (activeDraftRecord(key)?.text === session.landedDraft) return;
+                  session.landedDraft = null;
+                  takeBack();
+                }),
+              );
               const images = yield* making;
               let landed                                          = null;
               const step = (takenBack         ) => () => {
@@ -634,6 +661,7 @@ export class EditorSessions extends Context.Service
                 ];
               });
               yield* decoded(paths.map(scopedMediaUrl));
+              if (before) yield* Effect.promise(() => before);
               const held = drafted(session);
               if (held && paths.length)
                 landed = { from: held.paths, to: [...held.paths, ...paths] };
@@ -646,7 +674,12 @@ export class EditorSessions extends Context.Service
               // holds there.
               const { from, to } = landed;
               const field = presenting(session);
-              const { send } = pending;
+              // The press of Send goes with the last of the session's uploads to land.
+              const later = session.uploads.some(
+                (other) => other !== pending && !other.takenBack,
+              );
+              const send = later ? null : session.send;
+              session.landedDraft = writeAttachedMedia(held.text, to);
               if (field)
                 field.putMedia(
                   from,
@@ -656,7 +689,7 @@ export class EditorSessions extends Context.Service
                     lands: send.inputs === entryInputCount(),
                   },
                 );
-              else saveDraft(key, writeAttachedMedia(held.text, to), held.payload);
+              else saveDraft(key, session.landedDraft, held.payload);
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
@@ -673,14 +706,13 @@ export class EditorSessions extends Context.Service
         );
       const keepSend = (key            , send                ) => {
         const session = live.get(key);
-        const upload = session?.upload;
-        if (!session || !upload) return;
+        if (!session?.uploads.length) return;
         const put = (alternate                ) => () => {
-          upload.send =
+          session.send =
             alternate === null ? null : { alternate, inputs: entryInputCount() };
           publish(session);
         };
-        if (send !== null && upload.send === null) record(key, put(null), put(send));
+        if (send !== null && session.send === null) record(key, put(null), put(send));
         put(send)();
       };
       const restart = (key            ) => {
@@ -790,13 +822,11 @@ export class EditorSessions extends Context.Service
       function readingOf(session         )                 {
         const { dictation } = session;
         const now = phase(session);
-        if (!session.upload && !dictation.recognizer) return IDLE_SESSION;
+        if (!session.uploads.length && !dictation.recognizer) return IDLE_SESSION;
+        const shown = session.uploads.filter((upload) => !upload.takenBack);
         return {
-          uploading:
-            session.upload && !session.upload.takenBack
-              ? session.upload.pictures
-              : null,
-          send: session.upload?.send?.alternate ?? null,
+          uploading: shown.length ? shown.flatMap((upload) => upload.pictures) : null,
+          send: session.send?.alternate ?? null,
           dictation: {
             phase: now,
             status: dictation.recognizer?.status ?? "",

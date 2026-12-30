@@ -935,29 +935,21 @@ for (const [label, folded] of [
       const field = page.locator(".lf-anchored-comment-box leaf-text");
       await expect(field).toBeFocused();
       await rendered(page);
-      await expect(panel).toHaveAttribute("data-lf-rest", folded ? "mark" : "row");
+      // The box opens partly under the row, which folds to its icon rather than stand
+      // over the field the user types in (panel/keys.ts, `giveWay`).
+      await expect(panel).toHaveAttribute("data-lf-rest", "mark");
       const opened = await page.evaluate(() => scrollY);
       await page.keyboard.type("W");
       await rendered(page);
       await scrollSettled(page);
-      const moved = (await page.evaluate(() => scrollY)) - opened;
-      if (folded) {
-        expect(moved).toBe(0);
-      } else {
-        expect(moved).toBeGreaterThan(0);
-        expect(moved).toBeLessThanOrEqual(40);
-      }
+      expect((await page.evaluate(() => scrollY)) - opened).toBe(0);
       await page.keyboard.type("hy does this line hold so many words here");
       await rendered(page);
       await scrollSettled(page);
       const after = (await page.evaluate(() => scrollY)) - opened;
       expect(after).toBeGreaterThanOrEqual(0);
       expect(after).toBeLessThanOrEqual(70);
-      if (!folded) {
-        const box = (await field.boundingBox())!;
-        const panelBox = (await panel.boundingBox())!;
-        expect(box.y + box.height).toBeLessThanOrEqual(panelBox.y + 1);
-      }
+      await expect(panel).toHaveAttribute("data-lf-rest", "mark");
       await expect(field).toBeFocused();
     },
   );
@@ -1343,9 +1335,9 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
     readonly text: string;
     readonly heading: boolean;
     readonly syntax: string[];
+    readonly shown: string[];
     readonly strong: string | undefined;
     readonly listed: boolean;
-    readonly shownMarkers: string[];
     readonly cells: string[];
   }
 
@@ -1357,9 +1349,9 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
           text: line.textContent,
           heading: line.classList.contains('lf-md-heading'),
           syntax: [...line.querySelectorAll('.lf-md-mark, .lf-md-unseen')].map(m => m.textContent),
+          shown: [...line.querySelectorAll('.lf-md-mark')].map(m => m.textContent),
           strong: line.querySelector('strong')?.textContent,
           listed: getComputedStyle(line.closest('.lf-md-item') ?? line).display === 'list-item',
-          shownMarkers: [...line.querySelectorAll('.lf-md-marker:not(.lf-md-unseen)')].map(m => m.textContent),
           cells: [...line.querySelectorAll('.lf-md-cell')].map(c => c.textContent),
         }));
       }`,
@@ -1385,15 +1377,13 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
     await expect(field).toHaveJSProperty("value", "- First\n- ");
     lines = await reading();
     expect(lines).toHaveLength(2);
-    expect(lines.every((line) => line.listed && line.shownMarkers.length === 0)).toBe(
-      true,
-    );
+    expect(lines.every((line) => line.listed && line.shown.length === 0)).toBe(true);
     await field.press("ArrowLeft");
-    expect((await reading()).at(-1)!.shownMarkers).toEqual(["- "]);
+    expect((await reading()).at(-1)!.shown).toEqual(["- "]);
     await field.press("Shift+ArrowLeft");
     await page.keyboard.type("*");
     await expect(field).toHaveJSProperty("value", "- First\n* ");
-    expect((await reading()).at(-1)!.shownMarkers).toEqual(["* "]);
+    expect((await reading()).at(-1)!.shown).toEqual(["* "]);
     await field.press("ArrowRight");
     expect((await reading()).at(-1)!.listed).toBe(true);
     await page.keyboard.type("Carts");

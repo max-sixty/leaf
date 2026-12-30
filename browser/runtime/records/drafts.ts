@@ -87,7 +87,7 @@ import type {
   ServedDraftsResponse,
   ServedNewsEvent,
 } from "../../types/contract.js";
-import type { Caret } from "../base/held-place.js";
+import { CaretSchema, type Caret } from "../base/held-place.js";
 import type { Anchor, DraftDrawing } from "../../types/domain.js";
 import type { NoticePress } from "../transport/notifications.js";
 
@@ -1321,12 +1321,6 @@ export const draftSends = (draft: ListedDraft) =>
 // earlier places, one per context. The entry lives in `pageEntry` (state/storage.js), so
 // every tab in this browser reads and updates one live stack across `storage` events,
 // though the words are every device's.
-const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
-const CaretSchema = Schema.Tuple([
-  Schema.Int,
-  Schema.Int,
-  Schema.optionalKey(CaretDirectionSchema),
-]);
 const WritingPlaceSchema = Schema.Struct({
   context: Schema.String,
   selection: Schema.NullOr(CaretSchema),

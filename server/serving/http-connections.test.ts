@@ -4,11 +4,12 @@
  */
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { vi } from "vitest";
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { runMainCli } from "../commands/cli-test-helpers";
 import {
   bindConnection,
   ConnectionError,
+  ConnectionHttpClient,
   fetchConnection,
   unbindConnection,
 } from "./connections";
@@ -37,50 +38,47 @@ const refusal = <A, E, R>(attempt: Effect.Effect<A, E, R>, what?: string) =>
     }),
   );
 
-/** Real loopback HTTP peer; replaces only TLS for `https://127.0.0.1:<port>`. */
-const loopbackUpstream = Effect.gen(function* () {
-  const requests: Array<{ readonly path: string; readonly headers: Headers }> = [];
-  const peer = yield* Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch({ headers, url }) {
-          const { pathname, search } = new URL(url);
-          requests.push({ path: `${pathname}${search}`, headers });
-          if (pathname === "/redirect") {
-            return new Response(null, { status: 302, headers: { Location: "/leak" } });
-          }
-          return new Response(
-            pathname === "/large" ? "x".repeat(1024 * 1024 + 1) : '{"items":["hello"]}',
-            {
-              status: pathname === "/limited" ? 429 : 200,
-              headers: {
-                "Content-Type": "application/json",
-                "X-RateLimit-Remaining": "7",
-                "Set-Cookie": "must-not-forward=1",
-              },
+/** In-memory `ConnectionHttpClient` recording requests without sockets or global `fetch` spies. */
+const fakeUpstream = () => {
+  const origin = "https://api.example.test";
+  const requests: Array<{
+    readonly path: string;
+    readonly headers: Readonly<Record<string, string>>;
+  }> = [];
+  const client = HttpClient.make((request, url) => {
+    requests.push({
+      path: `${url.pathname}${url.search}`,
+      headers: request.headers,
+    });
+    if (url.pathname === "/redirect") {
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          new Response(null, { status: 302, headers: { Location: "/leak" } }),
+        ),
+      );
+    }
+    return Effect.succeed(
+      HttpClientResponse.fromWeb(
+        request,
+        new Response(
+          url.pathname === "/large"
+            ? "x".repeat(1024 * 1024 + 1)
+            : '{"items":["hello"]}',
+          {
+            status: url.pathname === "/limited" ? 429 : 200,
+            headers: {
+              "Content-Type": "application/json",
+              "X-RateLimit-Remaining": "7",
+              "Set-Cookie": "must-not-forward=1",
             },
-          );
-        },
-      }),
-    ),
-    (server) => Effect.promise(() => server.stop(true)),
-  );
-
-  const origin = `https://127.0.0.1:${peer.port}`;
-  const realFetch = globalThis.fetch;
-  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(((input, init) => {
-    const href =
-      typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    return realFetch(
-      href.startsWith(origin) ? href.replace("https:", "http:") : input,
-      init,
+          },
+        ),
+      ),
     );
-  }) as typeof fetch);
-  yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
-  return { origin, requests };
-});
+  });
+  return { origin, requests, client };
+};
 
 describe("server/serving/connections (HTTP & CLI)", () => {
   it.live(
@@ -91,7 +89,7 @@ describe("server/serving/connections (HTTP & CLI)", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const { origin, requests } = yield* loopbackUpstream;
+          const { origin, requests, client } = fakeUpstream();
           const pageDir = yield* activatedPage(dir);
           const before = yield* fs.readFile(`${pageDir}/index.html`);
 
@@ -123,7 +121,9 @@ describe("server/serving/connections (HTTP & CLI)", () => {
           assert.strictEqual((yield* fs.stat(record)).mode & 0o777, 0o600);
           assert.include(yield* fs.readFileString(record), "host-secret");
 
-          const { post } = yield* servePage(pageDir);
+          const { post } = yield* servePage(pageDir).pipe(
+            Effect.provideService(ConnectionHttpClient, client),
+          );
           const read = (path: string) => post(connection, { path });
           assert.deepStrictEqual(yield* read("/items?page=2"), [
             200,
@@ -138,7 +138,7 @@ describe("server/serving/connections (HTTP & CLI)", () => {
           ]);
           assert.strictEqual(requests[0]!.path, "/items?page=2");
           assert.strictEqual(
-            requests[0]!.headers.get("authorization"),
+            requests[0]!.headers["authorization"],
             "Bearer host-secret",
           );
           const [status, answer] = yield* read("/limited");
@@ -158,7 +158,7 @@ describe("server/serving/connections (HTTP & CLI)", () => {
     () =>
       inDirectory(withToken, (dir, env) =>
         Effect.gen(function* () {
-          const { origin, requests } = yield* loopbackUpstream;
+          const { origin, requests, client } = fakeUpstream();
           const pageDir = yield* activatedPage(dir);
           yield* bind(pageDir, origin);
           for (const request of [
@@ -171,11 +171,15 @@ describe("server/serving/connections (HTTP & CLI)", () => {
             { path: "/", headers: { Authorization: "mine" } },
           ]) {
             yield* refusal(
-              fetchConnection(pageDir, "source", request),
+              fetchConnection(pageDir, "source", request).pipe(
+                Effect.provideService(ConnectionHttpClient, client),
+              ),
               JSON.stringify(request),
             );
           }
-          const { post } = yield* servePage(pageDir);
+          const { post } = yield* servePage(pageDir).pipe(
+            Effect.provideService(ConnectionHttpClient, client),
+          );
           assert.strictEqual((yield* post(connection, { path: "/" }, true))[0], 401);
 
           const missing = yield* refusal(
@@ -190,16 +194,45 @@ describe("server/serving/connections (HTTP & CLI)", () => {
   it.live("never follows redirects and bounds responses at 1 MiB", () =>
     inDirectory(withToken, (dir) =>
       Effect.gen(function* () {
-        const { origin, requests } = yield* loopbackUpstream;
+        const { origin, requests, client } = fakeUpstream();
         yield* bind(dir, origin);
         const read = (path: string) =>
-          refusal(fetchConnection(dir, "source", { path }));
+          refusal(
+            fetchConnection(dir, "source", { path }).pipe(
+              Effect.provideService(ConnectionHttpClient, client),
+            ),
+          );
         assert.include((yield* read("/redirect")).reason, "redirect");
         assert.deepStrictEqual(
           requests.map(({ path }) => path),
           ["/redirect"],
         );
         assert.include((yield* read("/large")).reason, "exceeds 1 MiB");
+
+        // Verify the real `ConnectionHttpClient.layer` leaves `redirect: "manual"` on Bun fetch.
+        const seen: Array<string> = [];
+        const peer = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch({ url }) {
+                const { pathname } = new URL(url);
+                seen.push(pathname);
+                return pathname === "/redirect"
+                  ? new Response(null, { status: 302, headers: { Location: "/leak" } })
+                  : new Response("leaked", { status: 200 });
+              },
+            }),
+          ),
+          (server) => Effect.promise(() => server.stop(true)),
+        );
+        const realClient = yield* ConnectionHttpClient;
+        const response = yield* realClient.get(
+          `http://127.0.0.1:${peer.port}/redirect`,
+        );
+        assert.strictEqual(response.status, 302);
+        assert.deepStrictEqual(seen, ["/redirect"]);
       }),
     ),
   );
@@ -224,11 +257,21 @@ describe("server/serving/connections (HTTP & CLI)", () => {
     inDirectory(withToken, (dir) =>
       Effect.gen(function* () {
         yield* bind(dir, "https://api.example.com");
-        const spy = vi
-          .spyOn(globalThis, "fetch")
-          .mockRejectedValue(new Error("BadStatusLine: host-secret"));
-        yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
-        const error = yield* refusal(fetchConnection(dir, "source", { path: "/" }));
+        const failingClient = HttpClient.make((request) =>
+          Effect.fail(
+            new HttpClientError.HttpClientError({
+              reason: new HttpClientError.TransportError({
+                request,
+                cause: new Error("BadStatusLine: host-secret"),
+              }),
+            }),
+          ),
+        );
+        const error = yield* refusal(
+          fetchConnection(dir, "source", { path: "/" }).pipe(
+            Effect.provideService(ConnectionHttpClient, failingClient),
+          ),
+        );
         assert.strictEqual(error.status, 502);
         assert.notInclude(error.reason, "host-secret");
       }),
@@ -238,10 +281,12 @@ describe("server/serving/connections (HTTP & CLI)", () => {
   it.live("connections are unavailable in read-only previews", () =>
     inDirectory(withToken, (dir) =>
       Effect.gen(function* () {
-        const { origin, requests } = yield* loopbackUpstream;
+        const { origin, requests, client } = fakeUpstream();
         const pageDir = yield* activatedPage(dir);
         yield* bind(pageDir, origin);
-        const { post } = yield* servePreview(pageDir);
+        const { post } = yield* servePreview(pageDir).pipe(
+          Effect.provideService(ConnectionHttpClient, client),
+        );
         assert.strictEqual((yield* post(connection, { path: "/" }))[0], 403);
         assert.deepStrictEqual(requests, []);
       }),

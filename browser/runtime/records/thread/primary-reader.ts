@@ -22,8 +22,8 @@
    part twice gets it twice.
 
    A message part offers the user's rewrite of it, and a reply part ↑ to the latest, as
-   a thread card does, through the thread's rewrites over the parts the reader draws
-   (`readerCommandsAtom`). Layout and disclosure belong to the view. The thread's reply
+   a thread card does, over the parts the reader draws (`previousEditAtom`,
+   `OpenPartRewrite`). Layout and disclosure belong to the view. The thread's reply
    destination is the reply part's box, so Enter or `c` on a message part writes in it,
    as on a card (message-part.ts, `partsReply`). A reply part takes the presentation's
    words for its box, and lands its send on its turn once the view has laid out the
@@ -43,6 +43,7 @@
    laying turns out newest first sees at its foot. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -59,16 +60,14 @@ import { threadCollectionAtom } from "./state.js";
 import { readAtom } from "../../base/state-atom.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { sameFields } from "../../base/snapshot.js";
-import { getService } from "../../base/document-context.js";
 import { drawingWidget } from "../../base/widget-roots.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { renderedUnder, treesUnder, under } from "../../lib/shadow-tree.js";
 import { isLocationWithin } from "../../dom/focus.js";
-import { elementById } from "../../readings/passages.js";
 import { REPLY_HINT } from "../../base/voice.js";
-import { ThreadActions } from "./actions.js";
 import { answerIn } from "./answers.js";
 import { ThreadCard } from "./card.js";
+import { openRewrite, previousEditableMessage } from "./message-edit.js";
 import { ReplyBox } from "./reply-box.js";
 import { landAnswer, landSend, SendFootSchema } from "./reply-landing.js";
 import {
@@ -80,14 +79,7 @@ import {
 } from "./selectors.js";
 import { threadReplyInput } from "./focus.js";
 import { PartNews, PARTS, placesAtom, READER, showHeld, shownIn } from "./held-news.js";
-import {
-  MessagePart,
-  partCommands,
-  PartsShown,
-  partsReply,
-  partsShownAtom,
-  type PartCommands,
-} from "./message-part.js";
+import { MessagePart, PartsShown, partsReply, partsShownAtom } from "./message-part.js";
 import { partsOf } from "./outlets.js";
 import { threadScopes } from "./thread-keys.js";
 import type { ThreadCollection } from "./state.js";
@@ -217,30 +209,25 @@ const drawnMessagesAtom = Atom.family(([widget, key]: readonly [string, string])
     Atom.withEquality(Equal.equals),
   ),
 );
-// What the message parts the reader whose widget's id and thread's key `at` names
-// draw of the thread act by: the page's thread acts, with the thread's rewrites
-// over the message parts the reader draws, in the thread's order as its parts show it,
-// and its reply part's box (message-edit.js, `threadRewrites`). A whole thread's card
-// keeps its own.
-const readerCommandsAtom = Atom.family(([widget, key]: readonly [string, string]) =>
-  Atom.make((get): PartCommands => {
-    const shown = get(partsShownAtom(key));
-    const drawn = get(drawnMessagesAtom([widget, key]));
-    return partCommands(getService(ThreadActions).commands, {
-      messages: () =>
-        (shown?.messages ?? []).filter(
-          (message) => drawn?.has(message.key) && !message.progress,
-        ),
-      drawing: (message) => {
-        const outlet = drawn?.get(message.key);
-        return outlet && threadScopes(outlet).messages;
-      },
-      box: () => partsReply(elementById(widget) ?? document, key),
-    });
-  }),
+// The user's previous editable message before `message` that the reader draws of
+// `thread`, and the message scope of the part drawing it, for ↑ from an open rewrite.
+const previousEditAtom = Atom.family(
+  ([widget, key, message]: readonly [string, string, string]) =>
+    Atom.make((get) => {
+      const shown = get(partsShownAtom(key));
+      const drawn = get(drawnMessagesAtom([widget, key]));
+      const messages = (shown?.messages ?? []).filter(
+        (item) => drawn?.has(item.key) && !item.progress,
+      );
+      const previous = previousEditableMessage(messages, message);
+      const outlet = previous && drawn?.get(previous.key);
+      return previous && outlet
+        ? { key: previous.key, drawing: threadScopes(outlet).messages }
+        : null;
+    }).pipe(Atom.withEquality(Equal.equals)),
 );
-const ReaderCommands = UiAtom.family(readerCommandsAtom, {
-  name: "ThreadPart.commands",
+const PreviousEdit = UiAtom.family(previousEditAtom, {
+  name: "ThreadPart.previousEdit",
 });
 
 // ---------------------------------------------------------------------------
@@ -251,14 +238,19 @@ const Sent = Schema.Struct({ foot: SendFootSchema, n: Schema.Number });
 
 // ↑ from the reply part's box rewrites the user's last message where a message part of
 // the reader draws it.
-const OpenPartRewrite = Command.make(
-  "ReplyPart.rewrite",
-  { args: { widget: Schema.String, thread: Schema.String, id: Schema.String } },
-  ({ widget, thread, id }) =>
-    Effect.sync(() => {
-      readAtom(readerCommandsAtom([widget, thread])).edit.walk(id);
-      return Component.noop;
-    }),
+class OpenPartRewrite extends Command.Service<OpenPartRewrite>()("ReplyPart.rewrite", {
+  args: { widget: Schema.String, thread: Schema.String, id: Schema.String },
+}) {}
+const openPartRewriteLayer = OpenPartRewrite.toLayer(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    return ({ widget, thread, id }) =>
+      Effect.sync(() => {
+        const outlet = registry.get(drawnMessagesAtom([widget, thread]))?.get(id);
+        if (outlet)
+          openRewrite(id, threadScopes(outlet).messages, thread, { walked: true });
+      });
+  }),
 );
 
 // The send from the part's box lands on its turn (reply-landing.js, `landSend`) once
@@ -306,7 +298,7 @@ const ReplyPartMessage = UiSchema.TaggedEnum({
 // A reply part: the thread's reply box, and after it, in room the part keeps for it
 // (surfaces.css, `.lf-primary-news`), the notice of what the parts hold where the part
 // says it (`notice`).
-const ReplyPart = Html.component({
+const ReplyPartNoDeps = Html.component({
   name: "leaf/ReplyPart",
   props: Schema.Struct({
     widget: Schema.String,
@@ -363,8 +355,9 @@ const ReplyPart = Html.component({
       );
   },
 });
+const ReplyPart = Component.provide(ReplyPartNoDeps, [openPartRewriteLayer]);
 
-// A message part, which acts by the reader's commands for its thread.
+// A message part, with its reader's previous editable message for ↑ from an open rewrite.
 const ReaderMessage = Html.component({
   name: "leaf/ReaderMessage",
   props: Schema.Struct({
@@ -378,9 +371,10 @@ const ReaderMessage = Html.component({
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    commands: {
-      provider: ReaderCommands,
-      select: (_model, { widget, thread }) => [widget, thread] as const,
+    previousEdit: {
+      provider: PreviousEdit,
+      select: (_model, { widget, thread, message }) =>
+        [widget, thread, message] as const,
     },
   },
 }).make({
@@ -395,7 +389,7 @@ const ReaderMessage = Html.component({
         message,
         notice,
         replies,
-        commands: h.reads.commands,
+        previousEdit: h.reads.previousEdit,
         name: outlet,
       },
     });

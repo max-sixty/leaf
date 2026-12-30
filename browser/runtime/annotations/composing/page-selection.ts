@@ -80,6 +80,7 @@ import {
   selectionAnchor,
   snapSelection,
 } from "./capture.js";
+import { pressDraws } from "./drawing.js";
 
 type Comment = Context.Service.Shape<typeof CommentBox>;
 /** Whether words stand selected on the page, which a comment on the selection would
@@ -411,7 +412,7 @@ function letGoAtClick(ev: MouseEvent) {
 // light dismissal, and the box behind it stays inert.
 function pressedAway([origin]: EventTarget[]) {
   if (
-    isPageModeActive(readAtom, "draw") ||
+    pressDraws(readAtom) ||
     isPageModeActive(readAtom, "capture-area") ||
     nativeLayers().some((layer) => layer.kind === "modal")
   )

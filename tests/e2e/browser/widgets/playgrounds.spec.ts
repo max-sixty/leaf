@@ -6327,6 +6327,10 @@ test("when no preset stands, each preset frames against live settings, and a nar
       <button id="p-tail" commandfor="p" command="--set" value="tail=navy">Navy last</button>
       <button id="p-noop" commandfor="p" command="--set" value="top=other">Same look</button>
     </fieldset>
+    <fieldset id="all-presets" data-pictures="all">
+      <button id="p-all-top" commandfor="p" command="--set" value="top=gold">All gold</button>
+      <button id="p-all-tail" commandfor="p" command="--set" value="tail=navy">All navy</button>
+    </fieldset>
     <fieldset>
       <fieldset><legend>Top</legend>
         <label><input type="radio" name="top" value="plain" checked> Plain</label>
@@ -6355,6 +6359,7 @@ test("when no preset stands, each preset frames against live settings, and a nar
   // No preset stands initially; Navy last compares against live settings and scrolls to #last-row.
   await page.locator("#p-tail").hover();
   await expect(visible).toHaveCount(1);
+  await expect(page.locator(".lf-playground-live")).toHaveCount(1);
   const tailView = await visible.first().evaluate((el) => {
     const frame = el.querySelector("iframe")!;
     const rect = frame
@@ -6374,6 +6379,11 @@ test("when no preset stands, each preset frames against live settings, and a nar
   // A preset that changes nothing visible against live settings shows no picture.
   await page.locator("#p-noop").hover();
   await expect(visible).toHaveCount(0);
+
+  // A data-pictures="all" setting where no preset is currently selected skips the live copy.
+  await page.locator("#p-all-top").hover();
+  await expect(visible).toHaveCount(2);
+  await expect(page.locator(".lf-playground-live")).toHaveCount(0);
 
   // View -> Phone sizes to Phone's 360 px width rather than Wide's 900 px width.
   await page.locator("#v-phone").hover();
@@ -6775,7 +6785,6 @@ for (const { name, style, presets, expected } of PRESET_DISTINCTION_CASES)
     await page.locator("#p-1").hover();
     const pictures = page.locator(PICTURES);
     await expect(pictures).toHaveCount(4);
-    await expect(page.locator(".lf-playground-live")).toHaveCount(0);
     await expect(pictures.first()).toBeVisible();
     expect(await distinctPictures(page, pictures)).toBe(expected);
   });

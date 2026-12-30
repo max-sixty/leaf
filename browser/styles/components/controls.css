@@ -450,10 +450,10 @@ input[data-lf-voice="leaf"]::placeholder {
   margin-inline-end: 6px;
   color: var(--lf-muted);
 }
-/* The unread dot: news's one mark, wherever it is marked, a reply, a row of Threads,
-   the icon, a margin entry and a widget's list of pages. Blue (`--lf-accent`) for agent
-   news that needs no move, and green (`--lf-ok`) where what is unread waits on the user
-   (tokens.css, "Leaf's own marks"). */
+/* The unread dot: news's one mark across Leaf's chrome — a reply, a row of Threads,
+   the icon, and a margin entry. Blue (`--lf-accent`) for agent news that needs no move,
+   and green (`--lf-ok`) where what is unread waits on the user (tokens.css, "Leaf's own
+   marks"). */
 .lf-unread-dot {
   flex: none;
   width: 6px;

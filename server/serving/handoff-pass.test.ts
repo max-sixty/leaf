@@ -438,6 +438,26 @@ describe("serving/handoff-pass contracts", () => {
     withDir("leaf-hp-retry-", (dir, fs, p) =>
       Effect.gen(function* () {
         const read = yield* Deferred.make<void>();
+        const firstFailed = yield* Deferred.make<void>();
+        const base = makeLive({ XDG_STATE_HOME: p.join(dir, "state") }, () =>
+          Deferred.succeed(read, undefined).pipe(Effect.as(EMPTY)),
+        );
+        const tracked = Layer.effect(
+          Presence,
+          Effect.map(Presence, (real) =>
+            Presence.of({
+              ...real,
+              claimantReading: (pageDir, events) =>
+                real
+                  .claimantReading(pageDir, events)
+                  .pipe(
+                    Effect.tapError(() =>
+                      Deferred.succeed(firstFailed, undefined).pipe(Effect.asVoid),
+                    ),
+                  ),
+            }),
+          ),
+        ).pipe(Layer.provideMerge(base));
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
           const pg = yield* setupClaimed(p.join(dir, "pg"));
@@ -447,21 +467,12 @@ describe("serving/handoff-pass contracts", () => {
           const claimFile = (yield* StateHome).claimPath(yield* canonicalPath(pg));
           yield* fs.chmod(claimFile, 0o000);
           yield* Effect.gen(function* () {
-            const pass = yield* passOf(pg);
-            yield* Effect.flip(pass.look);
-            // Long enough for the pass's own first look to fail too; were it to look
-            // later, the test would pass without testing the retry, never fail.
-            yield* Effect.sleep("200 millis");
+            yield* passOf(pg);
+            yield* Deferred.await(firstFailed);
             yield* fs.chmod(claimFile, 0o600);
             yield* Deferred.await(read);
           }).pipe(Effect.ensuring(fs.chmod(claimFile, 0o600).pipe(Effect.ignore)));
-        }).pipe(
-          Effect.provide(
-            makeLive({ XDG_STATE_HOME: p.join(dir, "state") }, () =>
-              Deferred.succeed(read, undefined).pipe(Effect.as(EMPTY)),
-            ),
-          ),
-        );
+        }).pipe(Effect.provide(tracked));
       }),
     ),
   );

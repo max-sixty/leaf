@@ -17,8 +17,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   RecordAction,
   sourceText,
   WidgetOutput,
@@ -104,17 +104,17 @@ const drawShortlist = (h, nodes, props) =>
  * @param {Html.H<Msg>} h
  * @param {SourceElement} node
  * @param {ShortlistProps} props
- * @returns {ReturnType<typeof drawSource<Msg>>}
+ * @returns {ReturnType<typeof renderSource<Msg>>}
  */
 function drawShortlistElement(h, node, props) {
   const key = node.attrs.value;
   if (node.tag === "button" && key !== undefined) {
-    return drawSource(h, node, {
+    return renderSource(h, node, {
       attrs: { "aria-pressed": String(isPicked(props, key)) },
     });
   }
-  if (!node.children.length || node.markup !== undefined) return drawSource(h, node);
-  return drawSource(h, node, { children: drawShortlist(h, node.children, props) });
+  if (!node.children.length || node.markup !== undefined) return renderSource(h, node);
+  return renderSource(h, node, { children: drawShortlist(h, node.children, props) });
 }
 
 const Shortlist = Html.component({
@@ -154,7 +154,7 @@ const Shortlist = Html.component({
     },
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .onMount(ListenToggle())
         .children(drawShortlist(h, h.props.children ?? [], h.props)),

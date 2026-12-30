@@ -11,7 +11,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { inlineText } from "../lib/inline.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { standsAtItsBox } from "../records/comment-field.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";

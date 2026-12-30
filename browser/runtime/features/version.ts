@@ -90,7 +90,7 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
   authoredRootAtom,

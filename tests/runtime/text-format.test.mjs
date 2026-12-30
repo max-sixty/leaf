@@ -1,4 +1,4 @@
-/* Words as a label reads them (lib/words.js): an excerpt is cut at a word boundary in
+/* Words as a label reads them (lib/text-format.js): an excerpt is cut at a word boundary in
    its second half, from words collapsed as a label collapses them, however much of a
    long value it reads to find them; and a label collapses the whitespace a passage
    does. */
@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { COLLAPSE } from "/runtime/state/kernel-facts.js";
-import { excerptWords, labelWords } from "/runtime/lib/words.js";
+import { excerptWords, labelWords } from "/runtime/lib/text-format.js";
 
 test("an excerpt of a long value says what one of all of it would", () => {
   const eleven = "word word word word word word word word word word word…";

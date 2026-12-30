@@ -53,7 +53,7 @@
  * defineWidget's box, before the `<pre>` the page wrote, which the view stops
  * drawing once the document has drawn: the figure and its caption, the lf-tabs set and
  * its two panels, the listing's `pre`, `code` and rows, the Markdown preview's Source
- * nodes (`drawSource`), an HTML preview's frame and the text it loads, and the press
+ * nodes (`renderSource`), an HTML preview's frame and the text it loads, and the press
  * under the readings with its count, from the Model. The Model holds the input's
  * reading the readings last drew (`drawn`), its value and where the value came from,
  * the listing of its rows (`listing`), the Markdown preview's Source nodes
@@ -115,8 +115,8 @@ import {
   type DataOrigin,
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
   InputReading,
   markdownSource,
@@ -1652,7 +1652,7 @@ export const TextDocument = Html.component({
     const markdownPreview = h.div
       .class("lf-text-document-preview lf-markdown-body")
       .attrs(shown)
-      .children(previewNodes ? drawSource(h, previewNodes) : null);
+      .children(previewNodes ? renderSource(h, previewNodes) : null);
     const readings = preview
       ? [
           // Its `lf-` id keeps the generated holder out of commentable targets while
@@ -1721,7 +1721,7 @@ export const TextDocument = Html.component({
     const busy =
       (turn !== "later" && drawn !== value && failure === null) ||
       (preview === "html" && drawn !== undefined && loadedFrame !== source);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(
           ReadingsMount({ value, drawn, ready: loaded(h.props, h.queries.grammar) }),
@@ -1739,7 +1739,7 @@ export const TextDocument = Html.component({
           // Until the first value draws, the written children stand in its place, which the
           // first drawing's measure keeps the box of (`firstBox`).
           drawn === undefined && h.props.children?.length
-            ? drawSource(h, h.props.children)
+            ? renderSource(h, h.props.children)
             : null,
         ),
     );

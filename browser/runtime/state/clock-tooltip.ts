@@ -22,7 +22,7 @@ const aimedAt = (node: Element) => {
 };
 /** Hears the aim on the time, and describes it by `says` to a listener while that shows. */
 const ObserveHoverFocus = Mount.makeStream(
-  "ClockWords.observeHoverFocus",
+  "ClockTooltip.observeHoverFocus",
   { args: { says: Schema.NullOr(Schema.String) } },
   (node: Element, _args, changes) => {
     const at = aimedAt(node);
@@ -107,7 +107,7 @@ export const SaidTime = Html.component({
         .attr("dir", "auto")
         .children(words);
     }
-    return clockWords(h, {
+    return clockTooltip(h, {
       datetime: h.props.ts,
       className: h.props.className,
       words,
@@ -116,7 +116,7 @@ export const SaidTime = Html.component({
 });
 
 /** `words` as the time `datetime` names, whose tooltip says the clock time. */
-export const clockWords = <Msg, const W extends View.Input<Msg, unknown>>(
+export const clockTooltip = <Msg, const W extends View.Input<Msg, unknown>>(
   h: Html.H<Msg>,
   {
     key = "",

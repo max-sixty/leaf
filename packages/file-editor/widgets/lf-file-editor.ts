@@ -110,8 +110,8 @@ import {
   Busy,
   defineWidget,
   Draft as LeafDraft,
-  type DrawnKeys,
-  drawRoot,
+  type RenderedKeys,
+  renderHost,
   Focus,
   Kept as KeptInTab,
   ReadFile,
@@ -1151,7 +1151,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   // (`data-lf-said`); the status and the menu are controls.
   // Save stands on the widget and on the editor's text, where it comes before the keys
   // the text claims (`BindEditor`).
-  const fileKeys: DrawnKeys<Msg> = {
+  const fileKeys: RenderedKeys<Msg> = {
     title: "In a file editor",
     at: "host",
     rows: [
@@ -1164,7 +1164,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       },
     ],
   };
-  const menuKeys: DrawnKeys<Msg> = {
+  const menuKeys: RenderedKeys<Msg> = {
     title: "In the file’s conflict menu",
     rows: [
       ...ChoiceKey.literals.map((key, index) => ({
@@ -1418,7 +1418,7 @@ const FileEditorHost = Component.provide(
     update: {},
     view: (h) => {
       const bound = h.reads.bound;
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           FileEditor(h, {
             key: "editor",

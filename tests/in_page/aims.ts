@@ -432,12 +432,12 @@ async function inView(
 /** The floor a control is held to: the document's (`floor`), or the control's own where
  *  it declares one. A press that is one of a run too dense for a reach or a floor-tall
  *  face, as a diff line's number or a walk's pip is, says so by setting its own
- *  `--lf-aim-floor` to 0px. Only the control's own declaration lowers its floor; one it
+ *  `--lf-target-min` to 0px. Only the control's own declaration lowers its floor; one it
  *  inherits from a container holds it to the document's, and an aim another box covers
  *  to nothing is short under any floor. */
 const heldTo = (el: Element, floor: number) => {
   const read = (at: Element) =>
-    parseFloat(getComputedStyle(at).getPropertyValue("--lf-aim-floor"));
+    parseFloat(getComputedStyle(at).getPropertyValue("--lf-target-min"));
   const parent = el.parentElement ?? shadowHost(el.getRootNode());
   const own = read(el);
   return parent && read(parent) === own ? floor : Math.max(own, 1);
@@ -456,7 +456,7 @@ export async function flooredAims(
 ): Promise<{ floor: number; seen: number; short: string[] }> {
   readPage();
   const floor = parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue("--lf-aim-floor"),
+    getComputedStyle(document.documentElement).getPropertyValue("--lf-target-min"),
   );
   const floors = new Map<Element, number>();
   const floorOf = (el: Element) => floors.get(el) ?? floor;

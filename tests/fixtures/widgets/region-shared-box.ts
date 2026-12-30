@@ -4,7 +4,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -33,7 +33,7 @@ export default defineWidget(
               : { name: "reader", scrollable: "" },
         ),
       );
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           h.section.children(
             h.button.on("click", Message.Next()).children("Switch"),

@@ -2,7 +2,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -32,7 +32,7 @@ const KeyedCount = Html.component({
         ],
       },
       (keys) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           keys
             .scope(root)
             .children(

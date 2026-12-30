@@ -41,7 +41,7 @@
    free seat lies, which slides a crowded column's chips rows past their targets. Where
    each member stands belongs to its caller; where the
    chrome stands, every map reads alike (dom/geometry.js, `coverBoxes`). */
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import {
   QuickShortcuts,
   bindingEnabled,
@@ -68,7 +68,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
-import { keyWords, leafSays, wordsText, type WordPart } from "../../base/voice.js";
+import { keyWords, leafText, wordsText, type WordPart } from "../../base/voice.js";
 import {
   KeySequence,
   keySequenceModel,
@@ -459,9 +459,9 @@ export type ChipFace = {
  *  keycaps (`KeySequence`). "Here" keeps them true of a shortcut that exists but has
  *  nothing to reach now, as `g b` with no earlier thread. */
 const noShortcutWords = (steps: readonly string[]): readonly WordPart[] => [
-  leafSays("No "),
+  leafText("No "),
   keyWords(steps),
-  leafSays(" shortcut here"),
+  leafText(" shortcut here"),
 ];
 
 export type HintSessionOptions<C extends { code: string }> = {

@@ -4,7 +4,7 @@ import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   RecordAction,
   widgetProps,
@@ -38,7 +38,7 @@ const LessonDays = Html.component({
     const { value, state } = h.props;
     const moved = state?.["move"];
     const units = moved && "units" in moved ? moved.units : {};
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         (value?.value ?? []).map(({ key, day }) =>
           h.div

@@ -5,8 +5,8 @@ import test from "node:test";
 import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
 import {
   Busy,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -59,9 +59,9 @@ test("nested Seats construct each widget host once (linear in nesting depth)", a
     },
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
-          h.div.class("nest-inner").children(drawSource(h, h.props.children ?? [])),
+          h.div.class("nest-inner").children(renderSource(h, h.props.children ?? [])),
         ),
       ),
   });
@@ -99,11 +99,11 @@ test("a widget holding bare words is named by them as drawn and in its Source", 
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div
             .attr("data-lf-authored", "")
-            .children(drawSource(h, h.props.children ?? [])),
+            .children(renderSource(h, h.props.children ?? [])),
         ),
       ),
   });
@@ -139,7 +139,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
       throw new Error("widget exploded");
     },
     update: {},
-    view: (h) => drawRoot(h, (root) => root.children(h.div)),
+    view: (h) => renderHost(h, (root) => root.children(h.div)),
   });
   adoptRegistry({
     "lf-boom": {},
@@ -179,14 +179,14 @@ test("data-lf-authored marks authored content and distinguishes it from widget-d
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.pre.class("drawn").children(h.code.children("drawn")),
             h.span
               .attr("data-lf-authored", "")
               .style({ display: "contents" })
-              .children(drawSource(h, h.props.children ?? [])),
+              .children(renderSource(h, h.props.children ?? [])),
           ),
         ),
       ),
@@ -528,7 +528,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
       Settle: ($) => $.evolve({ waiting: false }),
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             model.waiting ? Busy(h, { key: "anon-hold" }) : null,
@@ -820,8 +820,8 @@ test("code a widget draws holds that widget's drawing until it is dressed", asyn
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
-          root.children(h.div.children(drawSource(h, h.props.children ?? []))),
+        renderHost(h, (root) =>
+          root.children(h.div.children(renderSource(h, h.props.children ?? []))),
         ),
     }),
   );

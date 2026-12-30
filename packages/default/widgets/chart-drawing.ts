@@ -26,7 +26,7 @@
 import type { Dimensions, PlotOptions, RenderFunction } from "@observablehq/plot";
 import { inBaseLayer } from "/runtime/lib/base-layer.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 import {
   boxPoint,
   datumOf,

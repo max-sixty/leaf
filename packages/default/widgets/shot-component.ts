@@ -101,7 +101,7 @@ import {
   asReadingRegion,
   Busy,
   declare,
-  drawRoot,
+  renderHost,
   Kept,
   ReadingRegions,
   ShowFailure,
@@ -784,7 +784,7 @@ export const Shot = Html.component({
                   ),
             })
           : frames;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .class("lf-shotview")
         .attrs({

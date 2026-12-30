@@ -3,7 +3,7 @@
  *
  * The status says that the page failed to start (`startupFailedAtom`), or how the server
  * answered its latest read (`reach`) and what the reading it adopted says, in the words
- * state/activity-words.js gives it (`statusEntryAtom`). It paints the tab's icon in its
+ * state/status-copy.js gives it (`statusEntryAtom`). It paints the tab's icon in its
  * tone and announces each state that lasts, in the row's one line.
  *
  * `PageStatus`, which the chrome draws on a live page (document-root.js), keeps what the
@@ -24,7 +24,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { pageStatus, statusModel } from "../state/activity-words.js";
+import { pageStatus, statusModel } from "../state/status-copy.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import { type AtomRead } from "../base/state-atom.js";

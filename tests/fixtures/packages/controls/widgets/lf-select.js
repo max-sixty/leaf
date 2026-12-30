@@ -13,7 +13,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   sourceText,
   WidgetOutput,
@@ -177,7 +177,7 @@ const Select = Html.component({
     const value = currentValueOf(h.props, model);
     const match = options.find((option) => option.value === value);
     const label = match ? (model.labelOverrides[match.value] ?? match.label) : "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h
           .el("demo-select")

@@ -84,7 +84,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import { focusDestination } from "../../dom/focus.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { layoutPx } from "../../lib/dom-diff.js";
@@ -102,7 +102,7 @@ import { pageLinks } from "../page-markdown.js";
 import { facePlaces, foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
 import { revealEditor, scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
-import { SaidTime } from "../../state/clock-words.js";
+import { SaidTime } from "../../state/clock-tooltip.js";
 import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { Errors } from "../../transport/errors.js";

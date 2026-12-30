@@ -6,12 +6,12 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";
 import { drawCounts } from "./lf-worktree.js";
 
@@ -51,7 +51,7 @@ export const WorktreeDiffs = Html.component({
       known.reduce((sum, summary) => sum + summary[count], 0);
     // The overview stands directly before the authored members, so it and every
     // `<lf-worktree>` are direct items of the collection's one grid.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         MemberCounts(h, {
           key: "worktrees",
@@ -80,7 +80,7 @@ export const WorktreeDiffs = Html.component({
                         .class("lf-worktree-unavailable")
                         .children(`${members - known.length} not counted`),
                 ),
-              ...drawSource(h, children),
+              ...renderSource(h, children),
             ]),
         }),
       ),

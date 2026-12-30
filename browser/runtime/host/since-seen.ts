@@ -95,7 +95,7 @@ import {
   type ComparisonBase,
   revisionBase,
 } from "../features/version-comparison.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
 // The newest revision a tab showed as its page left, which the tab keeps for the page

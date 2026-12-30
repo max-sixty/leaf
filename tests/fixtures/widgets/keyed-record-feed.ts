@@ -4,7 +4,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -31,7 +31,7 @@ const Feed = Html.component({
   view: (h) => {
     const origin = h.props.value?.origin ?? null;
     const rows = h.props.value?.value?.rows ?? [];
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
           rows.map((row) =>

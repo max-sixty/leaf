@@ -38,8 +38,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
   ShownFocus,
   type SourceElement,
@@ -434,14 +434,14 @@ export const SampleComponent = Html.component({
     const { template, markup, label, asWindow, threadTarget, templateNode } =
       sampleMeta(h.props);
     if (template === null) {
-      return drawRoot(h, (root) =>
-        root.children(drawSource(h, h.props.children ?? [])),
+      return renderHost(h, (root) =>
+        root.children(renderSource(h, h.props.children ?? [])),
       );
     }
     const effectiveTarget = threadTargetSeq > 0 ? commandTarget : threadTarget;
     const loading = loadState === "loading";
     const expanded = reserved !== null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(SampleRoot)
         .attr("data-lf-load-state", loadState)
@@ -513,7 +513,7 @@ export const SampleComponent = Html.component({
                     ),
                 ),
             ),
-          templateNode ? drawSource(h, templateNode) : null,
+          templateNode ? renderSource(h, templateNode) : null,
         ),
     );
   },

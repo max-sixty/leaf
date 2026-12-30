@@ -4,7 +4,7 @@
  * result, whereas cancel retires the recognizer before aborting it, so late callbacks
  * cannot refill a sent box or overwrite a user's edit. Only one box captures at a time. */
 
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 
 /** The browser recognition capability supplied by the comment field, including prefixed implementations. */
 type RecognitionAlternative = { transcript: string };

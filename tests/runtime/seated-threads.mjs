@@ -3,7 +3,7 @@
 // draws it (`mountCard`); and the threads the server's reading holds about it.
 import assert from "node:assert/strict";
 import { Atom, Html, Layer, Schema } from "/vendor/effect-ui.js";
-import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 import { ThreadCard } from "/runtime/records/thread/card.js";
 import { mountChrome } from "./chrome-root.mjs";
@@ -59,7 +59,7 @@ export async function mountSeat(id, commands) {
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(ThreadCards(h, { key: "seat", props: {} })),
         ),
     }),

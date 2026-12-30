@@ -20,8 +20,8 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -180,7 +180,7 @@ const Shards = Html.component({
         h.span.attr("aria-hidden", "true"),
       );
     if (!readings)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           head,
           h.p.key("wait").class("empty").children("Waiting for the first readings."),
@@ -216,10 +216,10 @@ const Shards = Html.component({
             .attr("role", "row")
             .attr("hidden", noteHidden ? "until-found" : undefined)
             .on("beforematch", Msg.ToggledNote())
-            .children(h.div.attr("role", "cell").children(drawSource(h, note))),
+            .children(h.div.attr("role", "cell").children(renderSource(h, note))),
         );
     });
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .class(idx != null && "hover")
         .style({ "--xh": String(idx == null ? 0 : idx / (lag.n - 1)) })

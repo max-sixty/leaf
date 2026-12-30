@@ -33,8 +33,8 @@ import {
   itemMarks,
   defineWidget,
   Draft,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   RecordAction,
@@ -48,7 +48,7 @@ import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import {
   barWords,
@@ -1736,7 +1736,7 @@ const Rehearsal = Html.component({
   view: (h, model) => {
     const data = dataOf(h.props);
     if (!data || !model.book)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(h.div.key("scores").class("scores").children(Busy(h, {}))),
       );
     const reading = readingOf(h.props, model);
@@ -1744,7 +1744,7 @@ const Rehearsal = Html.component({
       h,
       { title: "While they sing", at: "host", rows: stopKeys(model) },
       () =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root
             .class(
               `${model.tapped ? "tapped " : ""}${model.sheet ? `raised raised-${model.sheet}` : ""}${model.week === null ? "" : " past"}`,
@@ -1820,7 +1820,7 @@ const leaf = (h, seat) =>
     .children(
       (h.props.children ?? [])
         .filter((child) => child.attrs?.class === seat)
-        .map((child) => drawSource(h, child)),
+        .map((child) => renderSource(h, child)),
     );
 const press = (h, words, message) =>
   h.button.attr("type", "button").on("click", message).children(words);

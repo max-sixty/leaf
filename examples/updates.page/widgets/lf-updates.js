@@ -20,8 +20,8 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   RecordAction,
@@ -450,11 +450,11 @@ const Updates = Html.component({
   },
   view: (h, model) => {
     const r = readingOf(h.props, model, h.reads.typed);
-    const own = (h.props.children ?? []).map((child) => drawSource(h, child));
-    if (!r) return drawRoot(h, (root) => root.children(own));
+    const own = (h.props.children ?? []).map((child) => renderSource(h, child));
+    if (!r) return renderHost(h, (root) => root.children(own));
     const open = h.reads.open ? (r.group(h.reads.open) ?? null) : null;
     const threadsByGroup = groupThreadsOf(r, h.props.id, h.reads.threads ?? []);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         withKeys(
           h,

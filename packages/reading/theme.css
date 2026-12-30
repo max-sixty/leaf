@@ -25,7 +25,7 @@
 }
 
 body {
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
-  font: var(--lf-t-4)/1.6 var(--lf-serif);
+  font: var(--lf-text-base)/1.6 var(--lf-serif);
 }

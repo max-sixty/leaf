@@ -1,6 +1,6 @@
 /* A widget whose menu, a native popover, a plain button opens. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const More = Html.component({
   name: "More",
@@ -11,7 +11,7 @@ const More = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button.attrs({ type: "button", popovertarget: "more-menu" }).children("More"),
         h.div

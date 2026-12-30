@@ -37,7 +37,7 @@ import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { keyReading, reachOf, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import {
   createHintSession,
   HINT_KEYS,

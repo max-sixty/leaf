@@ -10,7 +10,7 @@ import { altClick, openCompactComment } from "../aim/helpers.ts";
 
 const MODULE = `
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { itemMarks, defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { itemMarks, defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 const Rows = Html.component({
   name: "Rows",
   props: Schema.Struct(widgetProps),
@@ -20,7 +20,7 @@ const Rows = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.attrs({ ...itemMarks("maths", null), tabindex: "0" }).children("Maths"),
       ),

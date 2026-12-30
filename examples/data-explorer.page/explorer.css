@@ -507,7 +507,7 @@ lf-planet-explorer .name input {
   border-radius: 7px;
   background: var(--field);
   /* 16px under a finger, or iOS zooms the page onto the field and leaves it zoomed. */
-  font-size: max(var(--lf-entry-floor), 1em);
+  font-size: max(var(--lf-input-text-min), 1em);
 }
 lf-planet-explorer .value {
   position: relative;

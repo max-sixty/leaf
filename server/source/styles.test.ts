@@ -121,7 +121,7 @@ describe("source/styles", () => {
     const sheet = [
       "lf-note-box {",
       "  color: var(--muted);",
-      "  background: var(--lf-ground);",
+      "  background: var(--lf-surface);",
       "  border-color: var(--absent, currentColor);",
       "  --own: 1px;",
       "  border-width: var(--own);",
@@ -135,7 +135,7 @@ describe("source/styles", () => {
     ].join("\n");
 
     const defined = collectSetProperties([
-      { kind: "css", text: ":root { --lf-ground: white; }" },
+      { kind: "css", text: ":root { --lf-surface: white; }" },
       { kind: "css", text: sheet },
     ]);
     const reads = unguardedReads(sheet, (name) => hasProperty(defined, name));

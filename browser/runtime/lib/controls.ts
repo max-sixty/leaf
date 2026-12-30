@@ -77,7 +77,7 @@ export function buttonAttributes(role: LeafActionRole, cls?: string) {
   return offerAttributes("button", actionClass(role, cls));
 }
 // The face classes of a button role (`"word"`, `"commit"`, or `"symbol"`), for an
-// authored `<button>` a widget draws through `drawSource` without marking it as
+// authored `<button>` a widget draws through `renderSource` without marking it as
 // generated chrome (`data-lf-gen`, `data-lf-offer`, `.lf-ui`). Generated buttons
 // use `buttonAttributes` or `actionPress` instead.
 export function buttonFace(role: "word" | "commit" | "symbol", cls?: string): string {

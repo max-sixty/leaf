@@ -13,7 +13,7 @@ import {
 import {
   Busy,
   defineWidget,
-  drawRoot,
+  renderHost,
   WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -64,7 +64,7 @@ const OutputProof = Html.component({
     Step: ($) => ($.model.step + 1 < STEPS ? $.evolve({ step: $.model.step + 1 }) : $),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.span
           .onMount(StepThrough({}))

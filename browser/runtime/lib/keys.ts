@@ -4,7 +4,7 @@
    along a row of controls in its text direction, and the arrow-walk rows for a vertical
    list. */
 import { type Html, ListNavigation } from "/vendor/effect-ui.js";
-import { capitalized } from "./words.js";
+import { capitalized } from "./text-format.js";
 
 // Which platform's primary modifier applies (`⌘` on Apple platforms, `Ctrl` elsewhere).
 export const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -61,7 +61,7 @@ const WALK_STEPS = [
 
 // The four vertical-walk entries (`ArrowUp`, `ArrowDown`, `Home`, `End`) for a list:
 // each step's dotted id (`${id}.next`), key, title (`Next ${noun}`), and whether a held
-// key repeats. Callers map these to their own row shape (`DrawnKeys` or `KeyRow`).
+// key repeats. Callers map these to their own row shape (`RenderedKeys` or `KeyRow`).
 export const walkStepRows = (id: string, noun: string) =>
   WALK_STEPS.map(([key, step]) => ({
     id: `${id}.${step}`,
@@ -70,7 +70,7 @@ export const walkStepRows = (id: string, noun: string) =>
     repeat: key.startsWith("Arrow"),
   }));
 
-// Vertical-walk `DrawnKeys` rows for a widget list: `id` names the dotted command ids
+// Vertical-walk `RenderedKeys` rows for a widget list: `id` names the dotted command ids
 // (`${id}.next`), `noun` completes each title (`Next ${noun}`), and `message` builds
 // the view's message for each binding.
 export const rowWalkKeys = <Msg>(

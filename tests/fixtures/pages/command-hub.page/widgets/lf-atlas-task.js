@@ -16,8 +16,8 @@ import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -76,7 +76,7 @@ export const AtlasTask = Html.component({
     const value = /** @type {any} */ (h.props.state)?.status?.value;
     const status = typeof value === "string" ? value : (attrs.status ?? null);
     const label = taskTitle(h.props.children) || attrs.label || undefined;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attr("role", "group")
         .attr("aria-label", label)
@@ -92,7 +92,7 @@ export const AtlasTask = Html.component({
             .key("authored")
             .attr("data-lf-authored", "")
             .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
+            .children(renderSource(h, h.props.children ?? [])),
           talk
             ? ThreadCards(h, {
                 key: "threads",

@@ -15,7 +15,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { FinishDrawing } from "/runtime/readings/code-highlighting.js";
-import { Busy, drawRoot, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import { Busy, renderHost, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData } from "/runtime/host/data.js";
@@ -110,7 +110,7 @@ function makeFeedWidget(draw) {
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .onMount(
@@ -287,7 +287,7 @@ function drawingWidget(input) {
       update: {},
       view: (h) => {
         const given = h.props.value?.value?.[0]?.value ?? null;
-        return drawRoot(h, (root) =>
+        return renderHost(h, (root) =>
           root.children(
             h.span.children(
               h.reads.drawn,
@@ -323,7 +323,7 @@ function rowsProducer() {
     }).make({
       init: () => null,
       update: {},
-      view: (h) => drawRoot(h, (root) => root.children(h.span.children("rows"))),
+      view: (h) => renderHost(h, (root) => root.children(h.span.children("rows"))),
     }),
   };
 }
@@ -446,7 +446,7 @@ test("the page waits for work that finishes a widget's drawing of its new data",
       update: {},
       view: (h) => {
         const value = h.props.value?.value?.[0]?.value ?? null;
-        return drawRoot(h, (root) =>
+        return renderHost(h, (root) =>
           root.children(h.span.onMount(Finish({ value })).children(value)),
         );
       },
@@ -519,7 +519,7 @@ function makeOutputPair(drawConsumer) {
       SetRows: ($, { rows }) => $.evolve({ rows: () => rows }),
     },
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .onMount(
@@ -575,7 +575,7 @@ function makeOutputPair(drawConsumer) {
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .onMount(ConsReport({ value: h.props.value?.value ?? null }))
@@ -800,7 +800,7 @@ function answeringConsumer() {
       },
       view: (h, { started }) => {
         const given = givenOf(h.props);
-        return drawRoot(h, (root) =>
+        return renderHost(h, (root) =>
           root.children(
             h.span.children(
               h.reads.drawn,

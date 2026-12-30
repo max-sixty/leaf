@@ -86,7 +86,7 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { firstReading, type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
-import { leafSays, wordsText } from "../base/voice.js";
+import { leafText, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import type { Words } from "../base/voice.js";
 
@@ -196,7 +196,7 @@ export const announcementAtom: Atom.Atom<Announcement | null> = announced;
 // says it, which the seat draws apart and the live region hears as one line
 // (base/voice.js).
 export const noticeWords = (message: Words) =>
-  typeof message === "string" ? [leafSays(message)] : message;
+  typeof message === "string" ? [leafText(message)] : message;
 
 const premisesHold = (read: AtomRead, { stands, press }: NoticeOptions) =>
   (stands?.(read) ?? true) && (press?.stands(read) ?? true);

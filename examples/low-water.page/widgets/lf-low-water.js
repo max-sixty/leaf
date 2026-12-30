@@ -104,11 +104,8 @@ const Rules = Schema.Struct({
   waves: Schema.Record(Schema.String, Schema.Number),
 });
 const Model = Schema.Struct({
-  place: Schema.String,
-  chosen: Schema.NullOr(Schema.String),
   trial: Schema.NullOr(Rules),
   read: Schema.NullOr(Schema.String),
-  typed: Schema.Record(Schema.String, Schema.String),
   again: Schema.NullOr(Schema.String),
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
@@ -170,12 +167,17 @@ const correctionsOf = (props) =>
     Object.entries(units(props, "correct")).map(([k, { ft }]) => [k, ft]),
   );
 
-const lookOf = (props, model) =>
+const atOf = (props, reads) => ({
+  place: reads.at?.place ?? props.attrs?.place ?? "natural-bridges",
+  chosen: reads.at?.id ?? null,
+});
+
+const lookOf = (props, model, at) =>
   spell({
-    place: model.place,
+    place: at.place,
     rules: model.trial ?? rulesOf(props),
     corrections: correctionsOf(props),
-    chosen: model.chosen,
+    chosen: at.chosen,
     pressed: Object.fromEntries(
       Object.entries(units(props, "hold")).map(([k, { held, rules }]) => [
         k,
@@ -183,18 +185,18 @@ const lookOf = (props, model) =>
       ]),
     ),
   });
-const sceneOf = (props, model) => {
+const sceneOf = (props, model, at) => {
   const shore = props.shore?.value;
   if (!shore) return null;
   open(shore);
-  return derive(lookOf(props, model));
+  return derive(lookOf(props, model, at));
 };
 
 const live = (props, verb) =>
   !props.readonly && Boolean(props.state?.[verb]?.available);
 
 /** What stands in the note's field: her words, or the page's from the day. */
-const noteOf = (props, model, scene) => {
+const noteOf = (props, typed, scene) => {
   const { known, chosen, held } = scene;
   const day = chosen.low.id;
   const last = units(props, "send")[day] ?? null;
@@ -226,7 +228,7 @@ const noteOf = (props, model, scene) => {
     to,
     sent,
     words,
-    text: model.typed[id] ?? saved ?? sent ?? words,
+    text: typed[id] ?? saved ?? sent ?? words,
   };
 };
 
@@ -236,21 +238,40 @@ const told = (props, { known }, day) => {
   return last ? !last.off : day === known.asked;
 };
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const LOW_WATER_KEPT = {
+  at: Kept.atom({
+    key: "at",
+    schema: Schema.UndefinedOr(
+      Schema.Struct({
+        place: Schema.String,
+        id: Schema.NullOr(Schema.String),
+      }),
+    ),
+    defaultValue: () => undefined,
+  }),
+  typed: Kept.atom({
+    key: "typed",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+};
+
+const keep = ($, name, value) => LOW_WATER_KEPT[name].set($.props, value);
 const record = ($, verb, detail, says) =>
   $.run(RecordAction.make({ verb, detail, summary: says }).pipe(Command.asNoop));
+
+const sceneNow = ($) => sceneOf($.props, $.model, atOf($.props, $.reads));
 
 /* Her rules as a hand has them, or as it leaves them. The day in view stays in view
  * whatever becomes of it, so that she sees it open and shut. */
 const setRules = ($, rules, done, more = {}) => {
-  const chosen = sceneOf($.props, $.model).chosen.low.id;
-  if (!done) return $.evolve({ ...more, chosen, trial: rules });
-  const next = $.evolve({ ...more, chosen, trial: null }).run(
-    keep($, "at", { place: $.model.place, id: chosen }),
-  );
-  if (JSON.stringify(rulesOf($.props)) === JSON.stringify(rules)) return next;
-  const scene = sceneOf($.props, { ...$.model, trial: rules });
+  const { place } = atOf($.props, $.reads);
+  const chosen = sceneNow($).chosen.low.id;
+  const pin = $.reads.at?.place !== place || $.reads.at?.id !== chosen;
+  const step = $.evolve({ ...more, trial: done ? null : rules });
+  const next = pin ? step.run(keep($, "at", { place, id: chosen })) : step;
+  if (!done || JSON.stringify(rulesOf($.props)) === JSON.stringify(rules)) return next;
+  const scene = sceneOf($.props, { ...$.model, trial: rules }, { place, chosen });
   return record(
     next,
     "rule",
@@ -265,7 +286,7 @@ const pull = ($, to, done) => {
   });
 };
 const choose = ($, place, id, more = {}) =>
-  $.evolve({ ...more, place, chosen: id }).run(keep($, "at", { place, id }));
+  (Object.keys(more).length ? $.evolve(more) : $).run(keep($, "at", { place, id }));
 
 /* What a hold records of a day, by the rules it is held by. */
 const holding = (scene, view) => ({
@@ -279,10 +300,15 @@ const wordsForDay = (scene, view) =>
 
 const LowWater = Html.component({
   name: "lf-low-water",
-  props: Schema.Struct({ ...widgetProps, shore: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    shore: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    at: { provider: LOW_WATER_KEPT.at, select: (_model, props) => props },
+    typed: { provider: LOW_WATER_KEPT.typed, select: (_model, props) => props },
     talked: { provider: ShoreThreads, select: (_model, props) => props.id ?? "" },
     reveal: {
       provider: WidgetReveal,
@@ -292,19 +318,17 @@ const LowWater = Html.component({
     },
   },
 }).make({
-  init: ({ props }) => ({
-    place: props.kept?.at?.place ?? props.attrs?.place ?? "natural-bridges",
-    chosen: props.kept?.at?.id ?? null,
+  init: () => ({
     trial: null,
     read: null,
-    typed: props.kept?.typed ?? {},
     again: null,
     shown: null,
   }),
   update: {
     Chose: ($, { id }) => choose($, id.split("/")[0], id),
     Stepped: ($, { by }) => {
-      const scene = sceneOf($.props, $.model);
+      const at = atOf($.props, $.reads);
+      const scene = sceneOf($.props, $.model, at);
       const stops = scene.good;
       if (!stops.length) return $;
       const here = scene.chosen.low.ms;
@@ -312,16 +336,16 @@ const LowWater = Html.component({
         by > 0
           ? stops.find(({ low }) => low.ms > here)
           : stops.findLast(({ low }) => low.ms < here);
-      return next ? choose($, $.model.place, next.low.id) : $;
+      return next ? choose($, at.place, next.low.id) : $;
     },
     Went: ($, { place }) => {
-      const scene = sceneOf($.props, $.model);
+      const scene = sceneNow($);
       return choose($, place, sameDay(scene, place).id, { read: null });
     },
     For: ($, { who }) => setRules($, { ...rulesOf($.props), who }, true),
     Pulled: ($, { to, done }) => pull($, to, done),
     Nudged: ($, { by }) => {
-      const { settled } = sceneOf($.props, $.model);
+      const { settled } = sceneNow($);
       const to = Math.min(
         RANGE.high,
         Math.max(RANGE.low, Math.round((settled.height + by) * 10) / 10),
@@ -336,7 +360,7 @@ const LowWater = Html.component({
       return setRules($, { ...rules, [which]: hours }, done);
     },
     Lasted: ($, { by }) => {
-      const scene = sceneOf($.props, $.model);
+      const scene = sceneNow($);
       const rules = rulesOf($.props);
       if (rules.who === "class") {
         const cur =
@@ -354,7 +378,7 @@ const LowWater = Html.component({
       );
     },
     Waved: ($, { by }) => {
-      const { settled } = sceneOf($.props, $.model);
+      const { settled } = sceneNow($);
       const rules = rulesOf($.props);
       const waves = Math.min(12, Math.max(1, settled.waves + by));
       return setRules(
@@ -367,7 +391,7 @@ const LowWater = Html.component({
     Read: ($, { ledge }) =>
       ledge === "path" ? $.evolve({ read: "path" }) : pull($, ledge, true),
     Corrected: ($, { by }) => {
-      const { settled, chosen } = sceneOf($.props, $.model);
+      const { settled, chosen } = sceneNow($);
       const ledge = readLedge($.model, settled, chosen);
       const ft = Math.round((ledge.ft + by) * 10) / 10;
       const key = `${settled.place.id}/${ledge.id}`;
@@ -384,7 +408,7 @@ const LowWater = Html.component({
     },
     Held: ($, { id, on, search }) => {
       const scene = derive(
-        lookOf($.props, { ...$.model, place: id.split("/")[0], chosen: id }),
+        lookOf($.props, $.model, { place: id.split("/")[0], chosen: id }),
       );
       const { chosen } = scene;
       const view = search ? (chosen.search ?? chosen) : chosen;
@@ -405,26 +429,25 @@ const LowWater = Html.component({
       );
     },
     Typed: ($, { text }) => {
-      const { id } = noteOf($.props, $.model, sceneOf($.props, $.model));
-      const typed = { ...$.model.typed, [id]: text };
-      return $.evolve({ typed }).run(keep($, "typed", typed));
+      const { id } = noteOf($.props, $.reads.typed, sceneNow($));
+      return $.run(keep($, "typed", { ...$.reads.typed, [id]: text }));
     },
     Rested: ($) => {
-      const scene = sceneOf($.props, $.model);
-      const { id, text } = noteOf($.props, $.model, scene);
+      const scene = sceneNow($);
+      const { id, text } = noteOf($.props, $.reads.typed, scene);
       const saved = units($.props, "letter")[id]?.text;
-      return $.model.typed[id] === undefined ||
+      return $.reads.typed[id] === undefined ||
         saved === text ||
         !live($.props, "letter")
         ? $
         : record($, "letter", { day: id, text }, "Changed the note");
     },
     Rewrote: ($) => {
-      const scene = sceneOf($.props, $.model);
-      const { id, words } = noteOf($.props, $.model, scene);
-      const typed = { ...$.model.typed, [id]: words };
+      const scene = sceneNow($);
+      const { id, words } = noteOf($.props, $.reads.typed, scene);
+      const typed = { ...$.reads.typed, [id]: words };
       return record(
-        $.evolve({ typed }).run(keep($, "typed", typed)),
+        $.run(keep($, "typed", typed)),
         "letter",
         {
           day: id,
@@ -434,8 +457,8 @@ const LowWater = Html.component({
       );
     },
     Sent: ($) => {
-      const scene = sceneOf($.props, $.model);
-      const { day, off, to, text } = noteOf($.props, $.model, scene);
+      const scene = sceneNow($);
+      const { day, off, to, text } = noteOf($.props, $.reads.typed, scene);
       // Asking people along to a day holds it.
       const next =
         off || scene.held.has(day)
@@ -460,10 +483,10 @@ const LowWater = Html.component({
       );
     },
     Reopened: ($) =>
-      $.evolve({ again: noteOf($.props, $.model, sceneOf($.props, $.model)).id }),
+      $.evolve({ again: noteOf($.props, $.reads.typed, sceneNow($)).id }),
     Opened: ($, { thread }) => $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
     Travelled: ($, { id, key }) => {
-      const scene = sceneOf($.props, $.model);
+      const scene = sceneNow($);
       const [place, part] = key.split("/");
       if (place === "family") return $.evolve({ shown: () => ({ id, at: key }) });
       if (place === "place") {
@@ -477,9 +500,7 @@ const LowWater = Html.component({
       const there = scene?.known.place(place);
       if (!there) return $.evolve({ shown: () => ({ id, at: null }) });
       if (there.ledges.some((ledge) => ledge.id === part))
-        return $.evolve({
-          place,
-          chosen: null,
+        return choose($, place, null, {
           read: part,
           shown: () => ({ id, at: key }),
         });
@@ -489,7 +510,8 @@ const LowWater = Html.component({
     },
   },
   view: (h, model) => {
-    const scene = sceneOf(h.props, model);
+    const at = atOf(h.props, h.reads);
+    const scene = sceneOf(h.props, model, at);
     if (!scene)
       return renderHost(h, (root) =>
         root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
@@ -530,11 +552,11 @@ const LowWater = Html.component({
       (keys) =>
         renderHost(h, (root) =>
           root
-            .attr("data-look", lookOf(h.props, model))
+            .attr("data-look", lookOf(h.props, model, at))
             .attr("tabindex", "-1")
             .onMount(Stage())
             .children(
-              answer(h, model, scene, keys),
+              answer(h, scene, keys),
               strip(h, model, scene),
               bench(h, model, scene),
               year(h, model, scene),
@@ -576,8 +598,8 @@ function holdRow(h, scene) {
 
 // ---- The answer: the day, and what to know about it --------------------------------------
 
-function answer(h, model, scene, keys) {
-  const { off, sent } = noteOf(h.props, model, scene);
+function answer(h, scene, keys) {
+  const { off, sent } = noteOf(h.props, h.reads.typed, scene);
   const { known, settled, chosen, good, held } = scene;
   const { place } = settled;
   const past = chosen.turn < known.now && !(chosen.off > known.now);
@@ -1681,7 +1703,7 @@ function hourTable(h, hours) {
 function note(h, model, scene) {
   const { chosen, known, settled } = scene;
   const past = (chosen.off ?? chosen.turn) < known.now;
-  const { id, off, to, text, sent } = noteOf(h.props, model, scene);
+  const { id, off, to, text, sent } = noteOf(h.props, h.reads.typed, scene);
   const box = h.section
     .key("note")
     .class("letter")
@@ -1987,6 +2009,4 @@ function families(h, scene) {
     );
 }
 
-export default defineWidget("lf-low-water", LowWater, {
-  kept: ["at", "typed"],
-});
+export default defineWidget("lf-low-water", LowWater);

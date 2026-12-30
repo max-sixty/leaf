@@ -90,27 +90,16 @@ const Msg = UiSchema.TaggedEnum({
 
 const Model = Schema.Struct({
   pulling: Schema.NullOr(Schema.Struct({ person: Person, limit: Schema.Number })),
-  face: Schema.String, // home, place, saturday, letters or beside
-  open: Id,
   back: Schema.String,
   pointed: Id,
   striking: Schema.Boolean,
   trying: Id,
   words: Schema.String,
   reading: Id,
-  sort: Schema.String,
   // Saturday's order while a stop is dragged, and the place that kept one from moving.
   moving: Schema.NullOr(Schema.Array(Schema.String)),
   refused: Id,
-  letters: Schema.Record(
-    Schema.String,
-    Schema.Struct({
-      text: Schema.String,
-      basis: Schema.String,
-      after: Schema.Number,
-    }),
-  ),
-  sheet: Schema.String, // low, half or full, on a phone
+  sheet: Schema.NullOr(Schema.String), // low, half or full, on a phone
   tuning: Schema.Boolean,
   shown: Schema.NullOr(Schema.Struct({ id: Schema.Number, at: Id })),
 });
@@ -506,36 +495,71 @@ const Letter = Html.ref("lf-flat-hunt/Letter", "textarea");
 
 // ---- The widget ----------------------------------------------------------------------
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const HUNT_KEPT = {
+  at: Kept.atom({
+    key: "at",
+    schema: Schema.UndefinedOr(
+      Schema.Struct({ face: Schema.String, open: Schema.NullOr(Schema.String) }),
+    ),
+    defaultValue: () => undefined,
+  }),
+  sort: Kept.atom({
+    key: "sort",
+    schema: Schema.Literals(["cost", "0", "1", "week"]),
+    defaultValue: () => "cost",
+  }),
+  letters: Kept.atom({
+    key: "letters",
+    schema: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        text: Schema.String,
+        basis: Schema.String,
+        after: Schema.Number,
+      }),
+    ),
+    defaultValue: () => ({}),
+  }),
+};
+
+const FACES = ["home", "place", "saturday", "letters", "beside"];
+const atOf = (reads) => ({
+  face: FACES.includes(reads.at?.face) ? reads.at.face : "home",
+  open: typeof reads.at?.open === "string" ? reads.at.open : null,
+});
+const sheetOf = (model, face) =>
+  model.sheet ?? (face === "place" ? "half" : face !== "home" ? "full" : "low");
+
+const keep = ($, name, value) => HUNT_KEPT[name].set($.props, value);
+const letterRecord = (name, { text, basis, after }) =>
+  record("letter", {
+    agent: name,
+    text,
+    basis,
+    after,
+    says: text
+      ? `Reworded the letter to ${name}.`
+      : `Use the letter to ${name} as first written.`,
+  });
 // Letters typed in and not yet recorded, each recorded as it stands.
 const settled = ($) => {
   const { count } = planNow($);
-  return Object.entries($.model.letters)
-    .filter(([, { after }]) => after === count)
-    .reduce((next, [name, draft]) => wrote(next, name, draft), $);
+  const due = [];
+  const rest = {};
+  for (const [name, draft] of Object.entries($.reads.letters)) {
+    if (draft.after === count) due.push([name, draft]);
+    else rest[name] = draft;
+  }
+  if (!due.length) return $;
+  return $.run(
+    keep($, "letters", rest),
+    ...due.map(([name, draft]) => letterRecord(name, draft)),
+  );
 };
-const wrote = ($, name, { text, basis, after }) => {
-  const { [name]: _, ...letters } = $.model.letters;
-  return $.evolve({ letters: () => letters })
-    .run(keep($, "letters", letters))
-    .run(
-      record("letter", {
-        agent: name,
-        text,
-        basis,
-        after,
-        says: text
-          ? `Reworded the letter to ${name}.`
-          : `Use the letter to ${name} as first written.`,
-      }),
-    );
-};
-const goTo = ($, face, open, more = {}) =>
-  settled($)
+const goTo = ($, face, open, more = {}) => {
+  const sheet = sheetOf($.model, atOf($.reads).face);
+  return settled($)
     .evolve({
-      face,
-      open,
       pointed: null,
       striking: false,
       trying: null,
@@ -545,18 +569,19 @@ const goTo = ($, face, open, more = {}) =>
       tuning: false,
       sheet:
         face === "home"
-          ? $.model.sheet === "full"
+          ? sheet === "full"
             ? "half"
-            : $.model.sheet
+            : sheet
           : face === "place"
             ? "half"
             : "full",
       ...more,
     })
     .run(keep($, "at", { face, open }));
+};
 
 const planNow = ($) =>
-  planOf(surveyOf($.props, $.model), decisions($.props.state), $.model.letters);
+  planOf(surveyOf($.props, $.model), decisions($.props.state), $.reads.letters);
 
 const Threads = UiAtom.share(
   Atom.make((get) => readThreads(get).threads),
@@ -572,6 +597,9 @@ const Hunt = Html.component({
   model: Model,
   message: Msg,
   reads: {
+    at: { provider: HUNT_KEPT.at, select: (_model, props) => props },
+    sort: { provider: HUNT_KEPT.sort, select: (_model, props) => props },
+    letters: { provider: HUNT_KEPT.letters, select: (_model, props) => props },
     threads: Threads,
     reveal: {
       provider: WidgetReveal,
@@ -581,32 +609,20 @@ const Hunt = Html.component({
     },
   },
 }).make({
-  init: ({ props }) => {
-    const at = props.kept?.at;
-    return {
-      pulling: null,
-      face: ["home", "place", "saturday", "letters", "beside"].includes(at?.face)
-        ? at.face
-        : "home",
-      open: typeof at?.open === "string" ? at.open : null,
-      back: "home",
-      pointed: null,
-      striking: false,
-      trying: null,
-      words: "",
-      reading: null,
-      moving: null,
-      refused: null,
-      sort: ["cost", "0", "1", "week"].includes(props.kept?.sort)
-        ? props.kept.sort
-        : "cost",
-      letters: props.kept?.letters ?? {},
-      sheet:
-        at?.face === "place" ? "half" : at?.face && at.face !== "home" ? "full" : "low",
-      tuning: false,
-      shown: null,
-    };
-  },
+  init: () => ({
+    pulling: null,
+    back: "home",
+    pointed: null,
+    striking: false,
+    trying: null,
+    words: "",
+    reading: null,
+    moving: null,
+    refused: null,
+    sheet: null,
+    tuning: false,
+    shown: null,
+  }),
   update: {
     Pulled: ($, { person, limit, done }) => {
       const reading = surveyOf($.props, $.model);
@@ -635,12 +651,14 @@ const Hunt = Html.component({
         recordSet(reading.settings, person === "pace" ? change : { [person]: change }),
       );
     },
-    Opened: ($, { id }) =>
-      goTo($, "place", id, {
-        back: $.model.face === "place" ? $.model.back : $.model.face,
-      }).run(HtmlCommand.focus(Head.at("head"), noop)),
+    Opened: ($, { id }) => {
+      const { face } = atOf($.reads);
+      return goTo($, "place", id, {
+        back: face === "place" ? $.model.back : face,
+      }).run(HtmlCommand.focus(Head.at("head"), noop));
+    },
     Went: ($, { face }) => {
-      const from = $.model.open;
+      const { open: from } = atOf($.reads);
       const next = goTo($, face, face === "place" ? from : null);
       return next.run(
         HtmlCommand.focus(
@@ -748,23 +766,31 @@ const Hunt = Html.component({
         }),
       );
     },
-    Sorted: ($, { by }) => $.evolve({ sort: by }).run(keep($, "sort", by)),
+    Sorted: ($, { by }) => $.run(keep($, "sort", by)),
     Edited: ($, { name, text, basis }) => {
       const { count } = planNow($);
       const letters = {
-        ...$.model.letters,
+        ...$.reads.letters,
         [name]: { text, basis, after: count },
       };
-      return $.evolve({ letters: () => letters }).run(keep($, "letters", letters));
+      return $.run(keep($, "letters", letters));
     },
     // A letter in the pair's own words is recorded as its field is left, and before it is
     // put back as first written, so that Undo has the words to bring back.
-    Wrote: ($, { name, text, basis }) =>
-      wrote(text === null ? settled($) : $, name, {
-        text,
-        basis,
-        after: planNow($).count,
-      }),
+    Wrote: ($, { name, text, basis }) => {
+      const { count } = planNow($);
+      const due = [];
+      const rest = {};
+      for (const [who, draft] of Object.entries($.reads.letters)) {
+        if (text === null && draft.after === count) due.push([who, draft]);
+        else if (who !== name) rest[who] = draft;
+      }
+      return $.run(
+        keep($, "letters", rest),
+        ...due.map(([who, draft]) => letterRecord(who, draft)),
+        letterRecord(name, { text, basis, after: count }),
+      );
+    },
     Rested: ($) => settled($),
     Mend: ($, { name }) => $.run(HtmlCommand.focus(Letter.at(name), noop)),
     Sent: ($) =>
@@ -822,13 +848,12 @@ const Hunt = Html.component({
         ? next
         : next.run(HtmlCommand.focus(Stop.at(id), noop));
     },
-    Sheet: ($, { at }) =>
-      $.evolve({
-        sheet:
-          at === "next"
-            ? { low: "half", half: "full", full: "low" }[$.model.sheet]
-            : at,
-      }),
+    Sheet: ($, { at }) => {
+      const sheet = sheetOf($.model, atOf($.reads).face);
+      return $.evolve({
+        sheet: at === "next" ? { low: "half", half: "full", full: "low" }[sheet] : at,
+      });
+    },
     Tuning: ($, { on }) => $.evolve({ tuning: on }),
   },
   view: (h, model) => {
@@ -838,16 +863,20 @@ const Hunt = Html.component({
       return renderHost(h, (root) =>
         root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
+    const at = atOf(h.reads);
+    const sheet = sheetOf(model, at.face);
     const reading = {
       ...found,
       model,
+      sort: h.reads.sort,
+      sheet,
       threads: h.reads.threads ?? [],
       held: compared(decisions(h.props.state)),
       told: decisions(h.props.state).handover?.standing ?? NOBODY,
     };
-    const plan = planOf(found, decisions(h.props.state), model.letters, model.moving);
-    const open = model.face === "place" ? reading.by.get(model.open) : null;
-    const face = model.face === "place" && !open ? "home" : model.face;
+    const plan = planOf(found, decisions(h.props.state), h.reads.letters, model.moving);
+    const open = at.face === "place" ? reading.by.get(at.open) : null;
+    const face = at.face === "place" && !open ? "home" : at.face;
     // Escape goes back, as the button at the top of the column does.
     const keys = {
       title: "In the hunt",
@@ -876,7 +905,7 @@ const Hunt = Html.component({
               "data-wide",
               face === "beside" && reading.held.length > 3 ? "" : undefined,
             )
-            .attr("data-sheet", model.sheet)
+            .attr("data-sheet", sheet)
             .onMount(Handle())
             .children(
               h.button
@@ -932,7 +961,7 @@ function chart(h, reading, plan, face, open) {
     ),
     shown: by.has(shown) ? shown : null,
     bring: open?.id ?? null,
-    sheet: model.sheet,
+    sheet: reading.sheet,
     round:
       face === "saturday"
         ? plan.stops.map(({ home, way }) => ({
@@ -1323,7 +1352,7 @@ function exchange(h, thread, id) {
 
 // What the price beside it doesn't say, and whether the advert only left it out.
 const rowNote = (home, reading, full) => {
-  const { hunt, model, walkupMax } = reading;
+  const { hunt, sort, walkupMax } = reading;
   const gap =
     home.upfrontOver > 0
       ? ""
@@ -1337,7 +1366,7 @@ const rowNote = (home, reading, full) => {
   const { beds } = home.place;
   const said = [
     home.upfrontOver > 0 ? `${money(home.upfront)} up front` : "",
-    model.sort === "week" && home.week != null ? `${H.hours(home.week)}/wk` : "",
+    sort === "week" && home.week != null ? `${H.hours(home.week)}/wk` : "",
     full || beds === 2 ? "" : plural(beds, "bed"),
     home.holding ? "between you" : "",
     home.asksFee ? "asks for a fee" : "",
@@ -1402,7 +1431,7 @@ function row(h, home, reading, more, full = true, shownThreads = null) {
 }
 
 const headings = (h, reading) => {
-  const { sort } = reading.model;
+  const { sort } = reading;
   const heading = (by, words, cls) =>
     h.button
       .key(by)
@@ -1581,8 +1610,7 @@ const whyLook = (home, { hunt, settings, walkupMax }) => {
 };
 
 function everyPlace(h, reading, title, about) {
-  const { homes, rules, hunt, settings } = reading;
-  const { sort } = reading.model;
+  const { homes, rules, hunt, settings, sort } = reading;
   const on = homes.filter((home) => home.on);
   const fresh = on.filter((home) => home.fresh);
   const others = on.filter((home) => !home.fresh);
@@ -3061,6 +3089,5 @@ function foot(h, reading, plan, face, seat) {
 }
 
 export default defineWidget("lf-flat-hunt", Hunt, {
-  kept: ["at", "sort", "letters"],
   says: () => "Between two jobs",
 });

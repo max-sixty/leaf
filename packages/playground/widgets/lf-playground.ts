@@ -1507,20 +1507,32 @@ const valuesOf = (fields: readonly Field[]): Values =>
 const holds = (values: Values, part: Values) =>
   Object.entries(part).every(([name, value]) => same(values[name], value));
 
-const HELD = ["mine", "logged"] as const;
+export const PlaygroundMine = Kept.atom({
+  key: "mine",
+  schema: Schema.UndefinedOr(Settings),
+  defaultValue: () => undefined,
+});
+export const PlaygroundLogged = Kept.atom({
+  key: "logged",
+  schema: Schema.UndefinedOr(Settings),
+  defaultValue: () => undefined,
+});
+
 /** Keep settings the log has yet to have, with what it held as they were set: each by
  *  itself, so that where the tab's store has no room for both, the user's own are kept. */
-const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) => {
-  const { id, scope, readonly } = props;
-  return readonly || !id
+const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) =>
+  props.readonly || !props.id
     ? []
-    : HELD.map((name) => Kept.set({ id, name, scope }, held?.[name]));
-};
+    : [
+        PlaygroundMine.set(props, held?.mine),
+        PlaygroundLogged.set(props, held?.logged),
+      ];
 
-const heldIn = ({ kept }: Props) =>
-  isRecord(kept?.mine) && isRecord(kept.logged)
-    ? { mine: kept.mine as Settings, logged: kept.logged as Settings }
-    : null;
+const heldIn = (props: Props) => {
+  const mine = PlaygroundMine.read(props);
+  const logged = PlaygroundLogged.read(props);
+  return mine !== undefined && logged !== undefined ? { mine, logged } : null;
+};
 
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props: Props, model: Model, mine: Settings) =>
@@ -2280,6 +2292,4 @@ const leaving = Subscription.make(
   ),
 );
 
-export default defineWidget("lf-playground", Playground, {
-  kept: [...HELD],
-});
+export default defineWidget("lf-playground", Playground);

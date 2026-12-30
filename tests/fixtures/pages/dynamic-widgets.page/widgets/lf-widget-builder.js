@@ -96,9 +96,11 @@ const idle = {
   generatedAt: 0,
   finishedAt: 0,
 };
-/** The request the tab kept, or null where it kept none.
- *  @param {typeof Props.Type} props */
-const keptDraft = ({ kept }) => (typeof kept?.draft === "string" ? kept.draft : null);
+export const BuilderDraft = Kept.atom({
+  key: "draft",
+  schema: Schema.NullOr(Schema.String),
+  defaultValue: () => null,
+});
 /** @param {typeof Lane.Type} lane */
 const waiting = ({ phase }) => phase === "generating" || phase === "rendering";
 /** @param {typeof Lanes.Type} lanes */
@@ -506,6 +508,9 @@ export const WidgetBuilder = Html.component({
   props: Props,
   model: Model,
   message: Message,
+  reads: {
+    draft: { provider: BuilderDraft, select: (_model, props) => props },
+  },
 }).make({
   init: () => ({
     request: null,
@@ -515,13 +520,9 @@ export const WidgetBuilder = Html.component({
   }),
   update: {
     // The textarea holds what the reader types; the tab keeps it, so a reload restores
-    // it (`keptDraft`).
-    Typed: ($, { text }) => {
-      const id = $.props.id;
-      return id
-        ? $.run(Kept.set({ id, name: "draft", scope: $.props.scope }, text))
-        : $.model;
-    },
+    // it (`BuilderDraft`).
+    Typed: ($, { text }) =>
+      $.props.id ? $.run(BuilderDraft.set($.props, text)) : $.model,
     Submitted: ($, { input, at }) => {
       if ($.props.readonly || !input || comparing($.model.lanes)) return $.model;
       /** @type {typeof Lane.Type} */
@@ -558,7 +559,7 @@ export const WidgetBuilder = Html.component({
   view: (h, model) => {
     const exhibit = Boolean(h.props.readonly);
     const display = displayOf(model);
-    const initialRequest = keptDraft(h.props);
+    const initialRequest = h.reads.draft;
     // The box that holds the author's markup, on which the request form is bound.
     const authored = h.div.attr("data-lf-authored", "").style({ display: "contents" });
     const requestDoc = model.request ?? "No generation yet.";
@@ -608,6 +609,4 @@ export const WidgetBuilder = Html.component({
   },
 });
 
-export default defineWidget("lf-widget-builder", WidgetBuilder, {
-  kept: ["draft"],
-});
+export default defineWidget("lf-widget-builder", WidgetBuilder);

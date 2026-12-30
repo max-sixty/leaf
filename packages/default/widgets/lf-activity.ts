@@ -6,11 +6,11 @@
  * the server serves the row under), what they did, the thing they did it to, and how long
  * ago.
  *
- * Single-tree Effect UI: `Activity` reads `widgetProps` (`id`, `kept`, `scope`), reacts
- * to `PageHistory` via `ActivityHistory`, reacts to live destination existence via
- * `Standing`, holds back unread arrivals via `HoldReading` on `<lf-activity>`, and
- * persists its tab-scoped presentation via `Kept.set` (`kept: ["presentation"]`) on
- * user and arrival transitions. */
+ * Single-tree Effect UI: `Activity` reads `widgetProps` (`id`, `scope`), reacts to
+ * `PageHistory` via `ActivityHistory`, reacts to live destination existence via
+ * `LiveFragments`, holds back unread arrivals via `HoldReading` on `<lf-activity>`, and
+ * persists its tab-scoped presentation via `ActivityKept` on user and arrival
+ * transitions. */
 import {
   Atom,
   Component,
@@ -19,7 +19,6 @@ import {
   HtmlCommand,
   HtmlSubscription,
   Mount,
-  Option,
   Schema,
   UiAtom,
   UiSchema,
@@ -195,31 +194,21 @@ const Rows = Schema.Array(ActivityRow);
 const ActivityProps = Schema.Struct(widgetProps);
 type ActivityProps = typeof ActivityProps.Type;
 
-// The feed's presentation as the tab keeps it (`kept: ["presentation"]`): whether it
-// stood open and the rows it drew. The feed draws it on screen until the history is
-// ready.
+// The feed's presentation as the tab keeps it (`ActivityKept`): whether it stood open
+// and the rows it drew. The feed draws it on screen until the history is ready.
 const Presentation = Schema.Struct({
   open: Schema.Boolean,
-  shown: Rows,
+  shown: Schema.NullOr(Rows),
 });
 type Presentation = typeof Presentation.Type;
-const decodePresentation = Schema.decodeUnknownOption(Presentation);
-const keptPresentation = (props: ActivityProps) =>
-  Option.getOrUndefined(decodePresentation(props.kept?.presentation));
 
-const keepPresentation = (
-  props: ActivityProps,
-  open: boolean,
-  shown: readonly ActivityRow[],
-) =>
-  Kept.set(
-    { id: props.id ?? "", name: "presentation", scope: props.scope },
-    { open, shown },
-  );
+export const ActivityKept = Kept.atom({
+  key: "presentation",
+  schema: Presentation,
+  defaultValue: () => ({ open: false, shown: null }),
+});
 
 const ActivityModel = Schema.Struct({
-  open: Schema.Boolean,
-  shown: Schema.NullOr(Rows),
   // Whether the page is being printed, which shows the history as served, open or not.
   printing: Schema.Boolean,
 });
@@ -268,27 +257,18 @@ export const ActivityHistory = UiAtom.share(
   { name: "ActivityHistory" },
 );
 
-// What the feed draws from its Model and live history: its rows, whether they differ
-// from the authoritative reading, and the words of the press that shows what they hold
-// back, if any. A closed feed says only what arrived.
-function reading(model: ActivityModel, history: HistoryReading) {
-  const latest = history.ready || model.printing ? history.current : [];
-  const rows = model.printing ? latest : (model.shown ?? latest);
+// What the feed draws from its kept presentation and live history: its rows, whether
+// they differ from the authoritative reading, and the words of the press that shows what
+// they hold back, if any. A closed feed says only what arrived.
+function reading(kept: Presentation, printing: boolean, history: HistoryReading) {
+  const latest = history.ready || printing ? history.current : [];
+  const rows = printing ? latest : (kept.shown ?? latest);
   const news = history.ready && !sameRows(rows, latest);
   const known = new Set(rows.map(({ id }) => id));
   const arrived = latest.filter(({ id }) => !known.has(id)).length;
-  const held = arrived ? `Show ${arrived} new` : news && model.open ? "Refresh" : null;
+  const held = arrived ? `Show ${arrived} new` : news && kept.open ? "Refresh" : null;
   return { rows, news, held };
 }
-
-// The fragment links the rows of a history can have, as one space-separated string,
-// the key `Standing` reads them by.
-const fragmentsOf = (rows: readonly ActivityRow[]) =>
-  [
-    ...new Set(
-      rows.flatMap(({ widget }) => (widget ? [`#${encodeURIComponent(widget)}`] : [])),
-    ),
-  ].join(" ");
 
 const fragmentExists = (get: typeof readAtom, fragment: string): boolean => {
   if (!fragment) return false;
@@ -308,23 +288,24 @@ const fragmentExists = (get: typeof readAtom, fragment: string): boolean => {
 // Which of those fragments name an element standing in the document as it is now, read
 // reactively so the reading follows each revision and covers both held rows and live
 // history from the first frame.
-export const LiveFragments = UiAtom.family(
-  Atom.family((heldFragments: string) =>
-    Atom.make((get) => {
-      const history = get(PageHistory.atom);
-      const candidates = new Set<string>();
-      if (history.phase === "ready") {
-        for (const served of history.events) {
-          if ((served.kind === "action" || served.kind === "report") && served.widget)
-            candidates.add(`#${encodeURIComponent(served.widget)}`);
-        }
-      } else {
-        for (const fragment of heldFragments.split(" "))
-          if (fragment) candidates.add(fragment);
+const liveFragmentsFor = Atom.family((keptAtom: Atom.Atom<Presentation>) =>
+  Atom.make((get) => {
+    const history = get(PageHistory.atom);
+    const candidates = new Set<string>();
+    if (history.phase === "ready") {
+      for (const served of history.events) {
+        if ((served.kind === "action" || served.kind === "report") && served.widget)
+          candidates.add(`#${encodeURIComponent(served.widget)}`);
       }
-      return [...candidates].filter((fragment) => fragmentExists(get, fragment));
-    }).pipe(Atom.withEquality(Equal.equals)),
-  ),
+    } else {
+      for (const row of get(keptAtom).shown ?? [])
+        if (row.widget) candidates.add(`#${encodeURIComponent(row.widget)}`);
+    }
+    return [...candidates].filter((fragment) => fragmentExists(get, fragment));
+  }).pipe(Atom.withEquality(Equal.equals)),
+);
+export const LiveFragments = UiAtom.family(
+  (owner: ActivityProps) => liveFragmentsFor(ActivityKept.family(owner)),
   { name: "ActivityLiveFragments" },
 );
 
@@ -348,27 +329,18 @@ export const Activity = Html.component({
   model: ActivityModel,
   message: ActivityMessage,
   reads: {
+    kept: {
+      provider: ActivityKept,
+      select: (_model, props) => props,
+    },
     history: ActivityHistory,
     liveFragments: {
       provider: LiveFragments,
-      select: (model, props) => {
-        const kept = keptPresentation(props);
-        const rows = model.shown ?? kept?.shown ?? [];
-        return fragmentsOf(rows);
-      },
+      select: (_model, props) => props,
     },
   },
 }).make({
-  // A feed drawn again after it left the page, or in a fresh document, opens as the
-  // reader left it.
-  init: ({ props }) => {
-    const kept = keptPresentation(props);
-    return {
-      open: kept?.open ?? false,
-      shown: kept?.shown ?? null,
-      printing: false,
-    };
-  },
+  init: () => ({ printing: false }),
   subscriptions: () => [
     HtmlSubscription.onMediaQuery("print", (printing) =>
       ActivityMessage.ChangedPrinting({ printing }),
@@ -376,37 +348,33 @@ export const Activity = Html.component({
   ],
   update: {
     ChangedPrinting: ($, { printing }) => $.evolve({ printing }),
-    ShowCurrent: ($, { current }) => {
-      const next = $.evolve({ shown: current });
-      return $.model.printing
-        ? next
-        : next.run(keepPresentation($.props, $.model.open, current));
-    },
+    ShowCurrent: ($, { current }) =>
+      $.model.printing
+        ? $
+        : $.run(ActivityKept.set($.props, { open: $.reads.kept.open, shown: current })),
     // Opening the feed shows what it holds back. Closing it leaves that held, still
     // counted beside the closed feed.
     ClickedToggle: ($, { ready, current }) => {
-      const open = !$.model.open;
-      const shown = ready && open ? current : $.model.shown;
-      const next = $.evolve({ open, shown });
-      return shown !== null && !$.model.printing
-        ? next.run(keepPresentation($.props, open, shown))
-        : next;
+      if ($.model.printing) return $;
+      const open = !$.reads.kept.open;
+      const shown = ready && open ? current : $.reads.kept.shown;
+      return $.run(ActivityKept.set($.props, { open, shown }));
     },
     // The press goes with the news it announced, so focus moves to the toggle beside it.
     ClickedNews: ($, { current }) =>
-      $.evolve({ open: true, shown: current }).run(
-        keepPresentation($.props, true, current),
+      $.run(
+        ActivityKept.set($.props, { open: true, shown: current }),
         HtmlCommand.focus(Toggle, noop, { preventScroll: true }),
       ),
     ClickedThread: ($, { id }) =>
       $.run(OpenThread.make({ thread: id, part: "thread" })),
   },
   view: (h, model) => {
-    const history = h.reads.history;
+    const { history, kept } = h.reads;
     const { ready, current } = history;
     const { printing } = model;
-    const { rows, news, held } = reading(model, history);
-    const hidden = !model.open && !printing;
+    const { rows, news, held } = reading(kept, printing, history);
+    const hidden = !kept.open && !printing;
     const live = new Set(h.reads.liveFragments);
     const target = (row: ActivityRow) => {
       // When the row happened, as the age at its end says it to a pointer, since the
@@ -452,10 +420,10 @@ export const Activity = Html.component({
       );
     };
     const hold =
-      ready && !printing && (model.shown === null || (model.open && news))
+      ready && !printing && (kept.shown === null || (kept.open && news))
         ? HoldRows({
             current,
-            shown: model.shown,
+            shown: kept.shown,
           }).pipe(
             Mount.map(({ pending }) =>
               pending ? Component.noop : ActivityMessage.ShowCurrent({ current }),
@@ -475,7 +443,7 @@ export const Activity = Html.component({
               press
                 .ref(Toggle)
                 .attr("data-lf-carry", "toggle")
-                .attr("aria-expanded", model.open ? "true" : "false")
+                .attr("aria-expanded", kept.open ? "true" : "false")
                 .on("click", ActivityMessage.ClickedToggle({ ready, current }))
                 .children("Activity"),
           ),
@@ -549,4 +517,4 @@ export const Activity = Html.component({
   },
 });
 
-export default defineWidget("lf-activity", Activity, { kept: ["presentation"] });
+export default defineWidget("lf-activity", Activity);

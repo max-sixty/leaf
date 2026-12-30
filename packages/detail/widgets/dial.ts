@@ -17,7 +17,7 @@
  *   authored-closed `<details>` receive `open=""`. While the reader points at another
  *   depth, the view marks what turning to it would hide (`data-lf-dial-ghost="goes"`)
  *   and where it would open more (`"comes"`).
- * - The depth and the gaps opened at Skim persist via `Kept`. A turn or a gap's press is
+ * - The depth and the gaps opened at Skim persist via `DialKept`. A turn or a gap's press is
  *   a target in the Model (`turn`) that `DialPage` follows: it reads the place being
  *   read and where each drawn block stands, and tells `update` to make the turn, which
  *   records it as `turned`. Once its args show the turn made, which the draw that commits
@@ -143,13 +143,13 @@ type DialKey = Readonly<{
 }>;
 
 const dialKeyFor = (
-  model: { readonly depth: Depth; readonly skimAwaiting: readonly string[] | null },
+  model: { readonly skimAwaiting: readonly string[] | null },
   props: typeof Props.Type,
 ): DialKey => ({
   id: props.id ?? props.attrs?.id ?? "",
   scope: props.scope ?? "",
   children: props.children ?? EMPTY_CHILDREN,
-  skimAwaiting: model.depth === "skim" ? model.skimAwaiting : null,
+  skimAwaiting: model.skimAwaiting,
 });
 
 const sameKeys = (a: readonly string[], b: readonly string[]) =>
@@ -698,14 +698,14 @@ const Hang = Command.make(
   ({ depth }) => Effect.sleep(SETTLE).pipe(Effect.as(Message.Hung({ depth }))),
 );
 
-const isDepth = Schema.is(Depth);
-const isGaps = Schema.is(Schema.Array(Schema.String));
-
-const keep = (
-  { id, attrs, scope }: typeof Props.Type,
-  name: "depth" | "openGaps",
-  value: unknown,
-) => Kept.set({ id: id ?? attrs?.id ?? "", name, scope }, value);
+export const DialKept = Kept.atom({
+  key: "dial",
+  schema: Schema.Struct({
+    depth: Depth,
+    openGaps: Schema.Array(Schema.String),
+  }),
+  defaultValue: () => ({ depth: "read" as const, openGaps: [] }),
+});
 
 // ---------------------------------------------------------------------------
 // Mount: a turn's held place and glide, and a found fold opening its gap
@@ -906,8 +906,6 @@ const Dial = Html.component({
   name: "Dial",
   props: Props,
   model: Schema.Struct({
-    depth: Depth,
-    openGaps: Schema.Array(Schema.String),
     // The open questions as the page folded to Skim, so answering one there keeps it
     // visible until the reader turns the dial.
     skimAwaiting: Schema.NullOr(Schema.Array(Schema.String)),
@@ -918,24 +916,22 @@ const Dial = Html.component({
   }),
   message: Message,
   reads: {
+    kept: {
+      provider: DialKept,
+      select: (_model, props) => props,
+    },
     reading: {
       provider: DialReading,
       select: (model, props) => dialKeyFor(model, props),
     },
   },
 }).make({
-  init: ($) => {
-    const { kept } = $.props;
-    const depth = isDepth(kept?.depth) ? kept.depth : "read";
-    return {
-      depth,
-      openGaps: isGaps(kept?.openGaps) ? kept.openGaps : [],
-      skimAwaiting: null,
-      turn: { _tag: "Depth", seq: 0, depth },
-      turned: 0,
-      preview: null,
-    };
-  },
+  init: () => ({
+    skimAwaiting: null,
+    turn: { _tag: "Depth", seq: 0, depth: "read" },
+    turned: 0,
+    preview: null,
+  }),
   // A revision may renumber the gaps, so it closes the ones the reader opened.
   onPropsChange: (props, previous) =>
     props.children === previous.children ? undefined : Message.Revised(),
@@ -947,16 +943,19 @@ const Dial = Html.component({
   ],
   update: {
     Revised: ($) =>
-      $.evolve({ openGaps: [], skimAwaiting: null }).run(
+      $.evolve({ skimAwaiting: null }).run(
         TellFolded.make(),
-        keep($.props, "openGaps", []),
+        ...($.reads.kept.openGaps.length
+          ? [DialKept.set($.props, { ...$.reads.kept, openGaps: [] })]
+          : []),
       ),
     Folded: ($) =>
       $.evolve({
-        skimAwaiting: $.model.depth === "skim" ? [...$.reads.reading.awaiting] : null,
+        skimAwaiting:
+          $.reads.kept.depth === "skim" ? [...$.reads.reading.awaiting] : null,
       }),
     Chosen: ($, { depth }) =>
-      depth === $.model.depth && $.model.openGaps.length === 0
+      depth === $.reads.kept.depth && $.reads.kept.openGaps.length === 0
         ? $
         : $.evolve({ turn: { _tag: "Depth", seq: $.model.turn.seq + 1, depth } }),
     Turned: ($, { seq, depth }) => {
@@ -964,24 +963,22 @@ const Dial = Html.component({
       const { preview } = $.model;
       // The sheets follow the choice while they hang, as an arrow key moves it.
       return $.evolve({
-        depth,
-        openGaps: [],
         skimAwaiting: depth === "skim" ? [...reading.awaiting] : null,
         turned: seq,
         preview: preview ? depth : null,
-      }).run(keep($.props, "depth", depth), keep($.props, "openGaps", []));
+      }).run(DialKept.set($.props, { depth, openGaps: [] }));
     },
     GapPressed: ($, { gap }) =>
       $.evolve({ turn: { _tag: "Gap", seq: $.model.turn.seq + 1, gap } }),
     GapFound: ($, { gap }) => {
-      if ($.model.openGaps.includes(gap)) return $;
-      const openGaps = [...$.model.openGaps, gap];
-      return $.evolve({ openGaps }).run(keep($.props, "openGaps", openGaps));
+      if ($.reads.kept.openGaps.includes(gap)) return $;
+      const openGaps = [...$.reads.kept.openGaps, gap];
+      return $.run(DialKept.set($.props, { ...$.reads.kept, openGaps }));
     },
     GapOpened: ($, { seq, gap }) => {
-      const openGaps = [...new Set([...$.model.openGaps, gap])];
-      return $.evolve({ turned: seq, openGaps }).run(
-        keep($.props, "openGaps", openGaps),
+      const openGaps = [...new Set([...$.reads.kept.openGaps, gap])];
+      return $.evolve({ turned: seq }).run(
+        DialKept.set($.props, { ...$.reads.kept, openGaps }),
       );
     },
     // Once the sheets hang, the next depth's hang at once.
@@ -999,7 +996,8 @@ const Dial = Html.component({
     Pressed: ($) => $.run(Command.interrupt(Hang)),
   },
   view: (h, model) => {
-    const { depth, openGaps, turn, turned, preview } = model;
+    const { depth, openGaps } = h.reads.kept;
+    const { turn, turned, preview } = model;
     const children = h.props.children ?? EMPTY_CHILDREN;
     const { plan, sizes } = h.reads.reading;
     const partial = openGaps.length > 0;

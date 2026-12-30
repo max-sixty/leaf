@@ -169,9 +169,12 @@ const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {
   standIns.set(control, place);
 };
-const pressedAt = (path: EventTarget[]): EventTarget[] => {
+export const standsForPlace = (path: readonly EventTarget[]) => {
   const control = path.find((node) => node instanceof Element && standIns.has(node));
-  const place = control instanceof Element ? standIns.get(control)?.() : null;
+  return control instanceof Element ? (standIns.get(control)?.() ?? null) : null;
+};
+const pressedAt = (path: EventTarget[]): EventTarget[] => {
+  const place = standsForPlace(path);
   if (!place) return path;
   const at: EventTarget[] = [];
   for (let node = place as Node | null; node; node = renderedParent(node))

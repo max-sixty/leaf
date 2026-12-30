@@ -4,6 +4,7 @@
    `kindWord`), which every surface of Leaf's that names a kind of element reads. */
 
 const HTML_WORDS                         = {
+  a: "link",
   input: "control",
   select: "control",
   button: "control",

@@ -145,8 +145,7 @@ test("the armed page promises only what a press would take", async ({
     await openCompactComment(page);
     expect(await draftMarkId(page)).toBe("p2");
     await page.keyboard.press("Escape");
-    // The empty box may rest beside the paragraph; no field stays open.
-    await expect(page.locator(`${COMMENT_BAR}:not([data-lf-rest])`)).toBeHidden();
+    await expect(page.locator(COMMENT_BAR)).toBeHidden();
     await releaseFocus(page);
   });
 

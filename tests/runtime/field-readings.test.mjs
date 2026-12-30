@@ -332,3 +332,34 @@ test("the folded panel's peek says what passes, in the field's order", () => {
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");
   assert.equal(passingWords({ ...moment, notice: null, goTo: null }), null);
 });
+
+test("a ringed target's comment hint stands when no walk, page press, or mode claims the end", () => {
+  const target = {
+    word: "Comment on playground…",
+    keys: ["c"],
+    hint: true,
+    run: () => {},
+  };
+  assert.equal(readField(facts({ commentPress: () => target })).end, target);
+  // Higher-priority offers still win over the target comment hint.
+  assert.equal(
+    readField(facts({ commentPress: () => target, pagePress: () => NEXT_QUESTION }))
+      .end,
+    NEXT_QUESTION,
+  );
+  assert.equal(
+    readField(facts({ commentPress: () => target, walkPress: () => NEXT_THREAD })).end,
+    NEXT_THREAD,
+  );
+  assert.equal(
+    readField(facts({ commentPress: () => target, still: true, close: () => CLOSE }))
+      .end,
+    CLOSE,
+  );
+  // When no keys stand for comment.create (as under a finger), the panel keeps Comment….
+  assert.equal(
+    readField(facts({ commentPress: () => ({ ...target, keys: [] }), keys: false }))
+      .end,
+    "Comment…",
+  );
+});

@@ -33,7 +33,7 @@ import {
 import { pageLinks } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
-import { contents, strictRef } from "/runtime/lib/effect-helpers.js";
+import { contents, objectRef, strictRef } from "/runtime/lib/effect-helpers.js";
 import { markdownFileFragment } from "/widgets/markdown-file.js";
 import { counted } from "/runtime/lib/words.js";
 
@@ -45,9 +45,7 @@ import { diffProse, foldProse,                } from "./prose-diff.js";
 
 
 
-const ReadingRef = strictRef(
-  (value         )                   => typeof value === "object" && value !== null,
-);
+const ReadingRef = objectRef         ();
 
 /** `doc` read as a Markdown file with its HTML, keyed after `side`, continuing `held`,
  * the reading it replaces: an element the new reading keeps keeps its key, so the node

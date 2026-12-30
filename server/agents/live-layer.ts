@@ -11,6 +11,7 @@ import { registerAdviceQueue } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { ConnectionHttpClient } from "../serving/connections";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import { StateHome } from "../storage/state-home";
@@ -35,6 +36,7 @@ const InfraLayer = Layer.mergeAll(
   ProcessInfo.layer,
   RevisionCache.layer,
   BunHttpClient.layerOptions({ proxy: false }),
+  ConnectionHttpClient.layer,
 );
 
 const BaseServicesLayer = Layer.mergeAll(
@@ -43,7 +45,7 @@ const BaseServicesLayer = Layer.mergeAll(
   PageServices.layer,
 ).pipe(Layer.provideMerge(InfraLayer));
 
-const HarnessLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
+export const HarnessLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
 
 const ProxyBridgeLayer = SandboxBridge.layer.pipe(Layer.provide(BunHttpClient.layer));
 

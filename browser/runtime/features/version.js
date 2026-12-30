@@ -142,7 +142,7 @@ import {
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
-import { pageFetch } from "../transport/http.js";
+import { readServed } from "../transport/http.js";
 import { ServerClient,                     } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
@@ -245,28 +245,28 @@ export function captureInitialDocument() {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-async function authoredDocument(url        , signal              ) {
-  const response = await pageFetch(
-    pageUrl(url.slice(1)),
-    signal ? { signal } : undefined,
+const authoredDocument = (url        )                                            =>
+  readServed(pageUrl(url.slice(1)), async (response) => {
+    const html = await response.text();
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    if (!parsed.body) throw new Error(`${url} holds no authored document`);
+    // The browser's own parse of the whole document finds the template, in the live document.
+    const live = document.createElement("template");
+    live.innerHTML = html;
+    const tpl = live.content.querySelector                     ("template#lf-source");
+    if (tpl) {
+      const holder = parsed.createElement("body");
+      holder.append(parsed.importNode(tpl.content, true));
+      for (const { name, value } of parsed.body.attributes)
+        holder.setAttribute(name, value);
+      parsed.body.replaceWith(holder);
+    }
+    return parsed;
+  }).pipe(
+    Effect.mapError(
+      (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
+    ),
   );
-  if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
-  const html = await response.text();
-  const parsed = new DOMParser().parseFromString(html, "text/html");
-  if (!parsed.body) throw new Error(`${url} holds no authored document`);
-  // The browser's own parse of the whole document finds the template, in the live document.
-  const live = document.createElement("template");
-  live.innerHTML = html;
-  const tpl = live.content.querySelector                     ("template#lf-source");
-  if (tpl) {
-    const holder = parsed.createElement("body");
-    holder.append(parsed.importNode(tpl.content, true));
-    for (const { name, value } of parsed.body.attributes)
-      holder.setAttribute(name, value);
-    parsed.body.replaceWith(holder);
-  }
-  return parsed;
-}
 
 
 
@@ -314,14 +314,6 @@ export function authoredPage(get          )           {
   page.head.prepend(first);
   return page;
 }
-
-const authoredDocumentEffect = (
-  url        ,
-)                                            =>
-  Effect.tryPromise({
-    try: (signal) => authoredDocument(url, signal),
-    catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
-  });
 
 /** Bring `target`, the live `<html>` or `<body>`, from what its author wrote in `prior` to
  *  what they write in `next`, writing only what differs between the two, apart from the
@@ -441,7 +433,7 @@ const openedKey = createStateAtom               (null);
 // A base asked for, loaded once however often the page moves on under it.
 const loadedBase = Atom.family((base                ) =>
   Atom.make(
-    loadBase(base, authoredDocumentEffect).pipe(
+    loadBase(base, authoredDocument).pipe(
       Effect.provideService(ServerClient, getService(ServerClient)),
     ),
   ),
@@ -633,7 +625,7 @@ export function changesSince(base                ) {
   return Effect.gen(function* () {
     while (true) {
       const revision = yield* Atom.get(runtimeAtoms.revision);
-      const loaded = yield* loadBase(base, authoredDocumentEffect);
+      const loaded = yield* loadBase(base, authoredDocument);
       if ((yield* Atom.get(runtimeAtoms.revision)) === revision)
         return diffWith(
           loaded.doc,
@@ -904,7 +896,7 @@ export class Versions extends Context.Service                           ()(
           return [link, sheet]         ;
         });
         const loadRevision = Effect.fn(function* (url        ) {
-          const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
+          const doc = yield* authoredDocument(url);
           const source = pageDocument(doc);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];

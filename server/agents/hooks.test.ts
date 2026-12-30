@@ -754,7 +754,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const claims = yield* Claims;
           const hooks = yield* Hooks;
           const lifecycle = yield* sessions.ensure("sess-own", {
-            kind: "pid",
+            kind: "antigravity",
             pid: process.pid,
           });
           const pageDir = pathService.join(dir, "page");
@@ -1033,7 +1033,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const resumed = yield* sessions.readLifecycle(harness.session);
           assert.strictEqual(resumed?.generation, left.generation);
           assert.deepStrictEqual(resumed?.owner, {
-            kind: "pid",
+            kind: "conversation",
             pid: process.pid,
           });
           assert.isTrue(isTurnClosed(resumed));
@@ -1115,7 +1115,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           });
           assert.deepStrictEqual(
             (yield* sessions.readLifecycle(harness.session))?.owner,
-            { kind: "pid", pid: process.ppid },
+            { kind: "conversation", pid: process.ppid },
           );
           assert.deepStrictEqual(revived, [page]);
         }).pipe(

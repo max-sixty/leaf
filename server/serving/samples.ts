@@ -105,9 +105,8 @@ const copyDirectoryTree = Effect.fnUntraced(function* (
  */
 export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(function* (
   makeChildSource: MakeChildSource,
-): Effect.fn.Return<SampleRegistry, never, Scope.Scope | FileSystem.FileSystem> {
+): Effect.fn.Return<SampleRegistry, never, Scope.Scope> {
   const scope = yield* Scope.Scope;
-  const fs = yield* FileSystem.FileSystem;
   const mapRef = yield* Ref.make(new Map<string, LiveSampleEntry>());
 
   const releaseAll: Effect.Effect<void> = Effect.gen(function* () {
@@ -188,22 +187,15 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
         });
       }
 
-      const tempDir = yield* fsSvc.makeTempDirectory({
-        prefix: "leaf-sample-",
-      });
-      const canonicalChild = yield* canonicalPath(tempDir);
-
-      const cleanupDir = fs
-        .remove(canonicalChild, { recursive: true, force: true })
-        .pipe(Effect.ignore);
-
       const childScope = yield* Scope.make();
-      const closeChild = Effect.gen(function* () {
-        yield* Scope.close(childScope, Exit.void).pipe(Effect.ignore);
-        yield* cleanupDir;
-      });
+      const closeChild = Scope.close(childScope, Exit.void).pipe(Effect.ignoreCause);
 
-      const { childSource, children } = yield* Effect.gen(function* () {
+      return yield* Effect.gen(function* () {
+        const tempDir = yield* fsSvc
+          .makeTempDirectoryScoped({ prefix: "leaf-sample-" })
+          .pipe(Scope.provide(childScope));
+        const canonicalChild = yield* canonicalPath(tempDir);
+
         for (const [logical, resource] of executing.artifact.resources) {
           const rel = logical.replace(/^\/+/, "");
           const target = pathService.join(canonicalChild, rel);
@@ -271,30 +263,29 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
           });
         }
 
-        const builtSource = yield* makeChildSource(canonicalChild).pipe(
-          Effect.provideService(Scope.Scope, childScope),
+        const childSource = yield* makeChildSource(canonicalChild).pipe(
+          Scope.provide(childScope),
         );
-        const nested = yield* makeSampleRegistry(makeChildSource).pipe(
-          Effect.provideService(Scope.Scope, childScope),
+        const children = yield* makeSampleRegistry(makeChildSource).pipe(
+          Scope.provide(childScope),
         );
-        return { childSource: builtSource, children: nested };
-      }).pipe(Effect.onError(() => closeChild));
 
-      const identity = randomHex(16);
-      const entry: LiveSampleEntry = {
-        id: identity,
-        directory: canonicalChild,
-        assetRoot,
-        source: childSource,
-        children,
-        close: closeChild,
-      };
-      yield* Ref.update(mapRef, (current) => {
-        const next = new Map(current);
-        next.set(identity, entry);
-        return next;
-      });
-      return entry;
+        const identity = randomHex(16);
+        const entry: LiveSampleEntry = {
+          id: identity,
+          directory: canonicalChild,
+          assetRoot,
+          source: childSource,
+          children,
+          close: closeChild,
+        };
+        yield* Ref.update(mapRef, (current) => {
+          const next = new Map(current);
+          next.set(identity, entry);
+          return next;
+        });
+        return entry;
+      }).pipe(Effect.onError(() => closeChild));
     },
   );
 

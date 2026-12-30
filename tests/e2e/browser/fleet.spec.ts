@@ -10,7 +10,6 @@ import {
   pastePngFromClipboard,
   storedDrafts,
   textField,
-  undo,
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -203,7 +202,8 @@ async function requested(
   verb: string,
 ): Promise<Record<string, unknown>[]> {
   const asked = (await served.readEvents()).filter((event) => event["verb"] === verb);
-  for (const event of asked) expect(event["attention"]).toBe(true);
+  // A launch wakes no agent: the server starts it.
+  for (const event of asked) expect(event["attention"]).toBe(verb !== "launch");
   return asked.map((event) => event["detail"] as Record<string, unknown>);
 }
 
@@ -662,13 +662,12 @@ test("a launch request stands in the list until its answer is resolved", async (
   ]);
   const asked = page.getByRole("button", { name: new RegExp(PROMPT) });
   await expect(asked).toHaveCount(0);
-  const empty = page.locator(".lf-fleet-list-empty");
-  await expect(empty).toHaveCount(0);
+  await expect(page.locator(".lf-fleet-list-empty")).toHaveCount(0);
 
-  await undo(page);
-  await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveText(
-    new RegExp(`^${PROMPT}`),
-  );
+  // ⌘Z takes back no launch, whose session it wouldn't stop.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByText("Undo failed").first()).toBeVisible();
+  await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveCount(2);
 
   await page.mouse.move(900, 400);
   await page.getByRole("button", { name: "New session" }).blur();
@@ -698,7 +697,61 @@ test("a launch request stands in the list until its answer is resolved", async (
       .click(),
   );
   await expect(row).toHaveCount(0);
-  await expect(empty).toHaveText("No other live pages.");
+});
+
+test("a launch's row stands for its session until the session's page takes its place", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const pages: Record<string, unknown>[] = [];
+  await listPages(page, pages);
+  await openPage(page, served.url);
+  await page.getByRole("button", { name: "New session" }).click();
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  await writeField(textField(dialog, { name: "Prompt", exact: true }), PROMPT);
+  await sending(page, "the launch", () => page.keyboard.press("Enter"));
+
+  // As `new-session.ts` answers it.
+  const { env } = isolatedSession;
+  const text = "Open it with `claude attach 1a2b3c4d`.";
+  const { id } = await served.leafJson<{ id: string }>(
+    ["thread", "create", served.pageDir, "--title", PROMPT, "--text", text],
+    { env },
+  );
+  const request = (await requested(served, "launch"))[0]!["request"] as string;
+  const answered = { thread: id, line: "Started · Claude Code", failed: false };
+  const set = (source: string, value: unknown) =>
+    served.run(
+      ["data", "set", served.pageDir, source, "--text", JSON.stringify(value)],
+      { env },
+    );
+  await set("fleet-answers", {
+    answers: { [request]: { ...answered, session: "flake" } },
+  });
+  await set("fleet-sessions", { agent: null, sessions: [running("flake", PROMPT)] });
+  await served.run(["thread", "resolve", served.pageDir, id], { env });
+
+  const row = page.locator(".lf-fleet-band .lf-fleet-row", { hasText: PROMPT });
+  await expect(row).toHaveText(/Started · Claude Code/);
+  await expect(page.getByText("Sessions without a page")).toHaveCount(0);
+  // Its menu does what it does for any session without a page.
+  const shell = page.locator(".lf-fleet-row-shell", { hasText: PROMPT });
+  const menu = await openRowMenu(page, shell, PROMPT);
+  await expect(menu.getByRole("button", { name: "Ask for a page" })).toBeVisible();
+  await expect(shell).toHaveAttribute("data-lf-popover-open", "1");
+  await page.keyboard.press("Escape");
+  await row.click();
+  await expect(
+    page.getByText("claude attach 1a2b3c4d").locator("visible=true").first(),
+  ).toBeVisible();
+
+  pages.push(listed("flake-page", "Bench flake", { session: "flake", name: PROMPT }));
+  await expect(row).toHaveCount(0);
+  await expect(page.locator(".lf-fleet-row", { hasText: "Bench flake" })).toHaveCount(
+    1,
+  );
 });
 
 test("new session takes back a send waiting for its pasted picture", async ({
@@ -1410,7 +1463,9 @@ test("the address names the shown page and a Sweep steps through what waits", as
   await sweep.getByRole("button", { name: "Next question" }).click();
   await expect(sweep.locator(".lf-fleet-sweep-count")).toHaveText("2 of 3");
   await expect(sweep).toContainText("Cut the importer over · q1");
-  await expect(frame).toHaveAttribute("src", new RegExp(`/${importer}/#q1$`));
+  await expect
+    .poll(async () => (await (await frame.elementHandle())!.contentFrame())!.url())
+    .toMatch(new RegExp(`/${importer}/#q1$`));
 
   // Escape, back in Fleet, ends it.
   await page.locator("lf-fleet .lf-fleet-total").click();
@@ -2031,7 +2086,7 @@ test.describe("the summary", () => {
     await expect(goal(SQUIRRELS.title)).toContainText(SQUIRRELS.says);
     await expect(goal(SQUIRRELS.title).getByLabel("1 question")).toBeVisible();
     await expect(goal(SQUIRRELS.title).getByRole("listitem")).toHaveText(
-      "Which bracket?Fit the bafflesOpen its page",
+      "Fit the bafflesWhich bracket?",
     );
     // In a short window, the page's row shows in the sidebar, and Back returns the user
     // to the question.
@@ -2045,6 +2100,11 @@ test.describe("the summary", () => {
     await expect(shownRow(page)).toBeInViewport({ ratio: 1 });
     await page.goBack();
     await expect.poll(() => feeder.boundingBox()).toEqual(stood);
+    await goal(SQUIRRELS.title)
+      .getByRole("button", { name: "Fit the baffles" })
+      .click();
+    await expect(page).toHaveURL(/page=aaaa/);
+    await page.goBack();
 
     await page.getByRole("radio", { name: "Attention" }).click();
     await expect(heads).toHaveText(["Needs attention"]);
@@ -2078,8 +2138,13 @@ test.describe("the summary", () => {
     await expect(choices.getByRole("button")).toHaveText(["The 2 pm", "The 5:30"]);
     await expect(view).toContainText("2 things to decide");
     // One that takes several is answered on its page.
-    const several = view.getByRole("group", { name: "Which bags are coming?" });
-    await expect(several.getByRole("button")).toHaveText(["Open its page"]);
+    await expect(view.getByRole("listitem").getByRole("button")).toHaveText([
+      "Sunday’s boat",
+      "Which boat home on Sunday?",
+      "The 2 pm",
+      "The 5:30",
+      "Which bags are coming?",
+    ]);
     const answers = async () =>
       (await asking.readEvents()).flatMap((event) =>
         event.kind === "action" ? [[event.widget, event.detail, event.says]] : [],
@@ -2163,6 +2228,53 @@ test.describe("the summary", () => {
     await expect(reply).toBeFocused();
     await view.getByRole("button", { name: "New message" }).click();
     await expect(box).toBeFocused();
+  });
+
+  test("on Fleet's own page, every box stands on the one colour that tells it from the page", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      ORDERED.replace("<html", '<html class="fleet-page"'),
+      ON_FLEET,
+    );
+    await askEarlier(served, ["did it merge?"]);
+    await appendAgentReply(served, "asked-0", "Yes, at noon.");
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, box, said } = summaryOf(page);
+    /** The ground `field` is written on, held by whichever box round it paints one. */
+    const ground = (field: Locator) =>
+      field.evaluate((node) => {
+        const clear = "rgba(0, 0, 0, 0)";
+        let at: Element = node;
+        while (getComputedStyle(at).backgroundColor === clear) at = at.parentElement!;
+        return getComputedStyle(at).backgroundColor;
+      });
+    const chat = await ground(box);
+    await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
+    const reply = await ground(textField(view, { name: "Reply", exact: true }));
+    await page.getByRole("button", { name: "New session" }).click();
+    const dialog = page.getByRole("dialog", { name: "New session" });
+    const launch = await ground(textField(dialog, { name: "Prompt", exact: true }));
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await page.locator(".lf-fp-icon").click();
+    const field = page.locator(".lf-fp-field leaf-text").filter({ visible: true });
+    await field.click();
+    await expect(field).toBeFocused();
+    const panel = await ground(field);
+    expect({ chat, reply, launch }).toEqual({
+      chat: panel,
+      reply: panel,
+      launch: panel,
+    });
+
+    // The colour is Fleet's page's own, so without its mark no box wears it.
+    await page.evaluate(() => document.documentElement.classList.remove("fleet-page"));
+    await expect.poll(() => ground(field)).not.toBe(panel);
+    expect(await ground(view.locator("leaf-text"))).toBe(await ground(field));
   });
 
   for (const name of ["Message", "Reply"] as const)

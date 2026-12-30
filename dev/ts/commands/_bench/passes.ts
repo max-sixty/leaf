@@ -21,7 +21,9 @@ import {
   mainThread,
   serveArmSource,
   type ServedPage,
+  STARTUP_SCRIPT,
 } from "../../lib/visits.ts";
+import { startupProfile, startupReading } from "../../lib/website.ts";
 import { type MainThreadClock, openMainThreadClock } from "./clock.ts";
 import { openCounter } from "./counts.ts";
 import {
@@ -59,6 +61,36 @@ const QUIET_TRIES = 20;
 const COUNT_ROUNDS = 2;
 
 const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "painted.js");
+
+/** The cold load's milestones, and its requests by presentation, from `startup.js`. */
+const readLoad = async (page: Playwright.Page): Promise<Record<string, number>> => {
+  const startup = startupProfile(await startupReading(page)) as Record<
+    string,
+    number | null
+  >;
+  // `startup.js` counts only `resource` entries; add the navigation document itself
+  // and split request queueing (`requestStart`) from server wait.
+  const nav = await page.evaluate(() => {
+    const entry = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    return {
+      requestStart: entry?.requestStart ?? 0,
+      encodedBodySize: entry?.encodedBodySize ?? 0,
+    };
+  });
+  const out: Record<string, number> = {
+    "load queue": nav.requestStart,
+    "load ttfb": startup["htmlFirstByteMs"]! - nav.requestStart,
+    "load upgraded": startup["upgradedMs"]!,
+    "load presented": startup["presentedMs"]!,
+    "load requests": 1 + startup["requestsAtPresentation"]!,
+    "load KB": (nav.encodedBodySize + startup["bytesAtPresentation"]!) / 1000,
+  };
+  const fcp = startup["firstContentfulPaintMs"];
+  if (fcp !== null && fcp !== undefined) out["load fcp"] = fcp;
+  return out;
+};
 
 const eventPostsFn = () =>
   performance
@@ -251,12 +283,14 @@ const cpuPass = (pass: Pass) =>
       return result;
     };
 
+    if (isFirefox) await page.addInitScript({ path: STARTUP_SCRIPT });
     let idle = 0;
     const load = await timed("load", null, async () => {
       await loadPage(page, pass.served.address);
       idle = await tab.settled();
     });
     readings["load cpu"] = load.cpu;
+    if (isFirefox) Object.assign(readings, await readLoad(page));
     await clock.confirm?.();
     readings["elements"] = await page.evaluate(
       () => document.querySelectorAll("*").length,
@@ -371,12 +405,14 @@ const paintPass = (pass: Pass, traffic: Traffic) =>
   onTab(pass, async (tab) => {
     const { page } = tab;
     await page.addInitScript({ path: MAIN_THREAD_SCRIPT });
+    await page.addInitScript({ path: STARTUP_SCRIPT });
     const network = await page.context().newCDPSession(page);
     network.on("Network.requestWillBeSent", traffic.started);
     network.on("Network.loadingFinished", traffic.ended);
     network.on("Network.loadingFailed", traffic.ended);
     await network.send("Network.enable");
     await loadPage(page, pass.served.address);
+    Object.assign(pass.record.readings, await readLoad(page));
     await ended(page);
     await traffic.alone();
     const inputs = pass.inputs.filter((name) => INPUTS[name]!.paints);

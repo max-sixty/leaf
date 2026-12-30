@@ -282,9 +282,9 @@ jobs:
   # summary to its API, so Tend's daily `review-runs` reads the artifact and weighs
   # whether a cost grows (`.claude/skills/running-tend/references/benchmarks.md`).
   #
-  # The load's and each input's main-thread CPU and each gesture's `shown` at 64
-  # sections, the size of the largest real pages, are charted on the `gh-pages`
-  # branch's `dev/bench` page, and each run's comparison with the one before goes in
+  # The load's and each input's main-thread CPU, cold load `fcp` and `presented`, and each
+  # gesture's `shown` at 64 sections, the size of the largest real pages, are charted on
+  # the `gh-pages` branch's `dev/bench` page, and each run's comparison with the one before goes in
   # the job summary; the other readings, such as request counts and single paints,
   # vary too much from run to run to chart here. The action compares with the last
   # reading of another commit, so a day with no merge compares with the day before
@@ -351,7 +351,7 @@ jobs:
         run: |
           jq -s '[.[].lowest[] | select(.size == 64)
             | (if .engine == "firefox" then "\(.page) in Firefox" else .page end) as $page
-            | .readings | to_entries[] | select(.key | endswith(" cpu") or endswith(" shown"))
+            | .readings | to_entries[] | select(.key | endswith(" cpu") or endswith(" shown") or endswith(" fcp") or endswith(" presented"))
             | {name: "\($page): \(.key)", unit: "ms", value: (.value * 100 | round / 100)}]' \
             .tmp/bench/run-*/results.json > .tmp/bench.json
 

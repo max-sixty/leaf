@@ -2314,6 +2314,47 @@ test.describe("the summary", () => {
     });
   });
 
+  test(
+    "a page shown in its place closes the chat's thread, which Forward and a reload open again",
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serveGoals(serve);
+      await askEarlier(served, ["is the sweep on?"]);
+      await listPages(page, PAGES);
+      await openPage(page, withPage(served.url, "summary"));
+      const { view, box, goal } = summaryOf(page);
+      const pageAlone = async (key: string) => {
+        await expect(view).toHaveCount(0);
+        await expect(page).toHaveURL(new RegExp(`page=${key.slice(0, 12)}$`));
+        await expect(page.locator(".lf-fp-view")).toHaveCount(0);
+      };
+      const inThread = view.locator("[data-lf-said]:focus-within");
+
+      // A message sent from the chat's box opens its thread there.
+      await writeField(box, "why is it so narrow?");
+      await sending(page, "the message", () => page.keyboard.press("Enter"));
+      await expect(page).toHaveURL(/thread=/);
+      await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+      await pageAlone(CENSUS);
+
+      // So does one a key takes the user to.
+      await page.getByRole("button", { name: "Summary" }).click();
+      await page.keyboard.press("t");
+      await expect(inThread).toHaveCount(1);
+      const words = (await inThread.textContent())!;
+      // The key's move to the thread is a step of its own.
+      await page.evaluate(() => history.go(-2));
+      await pageAlone(CENSUS);
+      await page.evaluate(() => history.go(2));
+      await expect(inThread).toHaveText(words);
+      await page.reload();
+      await waitUntilReady(page);
+      await expect(inThread).toHaveText(words);
+      await page.keyboard.press("s");
+      await pageAlone(POLES);
+    },
+  );
+
   test("a page shown in its place gives the threads back to Leaf's panel", async ({
     page,
     serve,

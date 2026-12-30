@@ -720,8 +720,8 @@ the offset after `popstate`.
 ### Firefox drops focus as it applies a same-document traversal
 
 Firefox 160 blurred the focused element in the task that fires `popstate`, so after
-Forward the next key started from the top of the page. `records/history.ts` puts focus
-back once the traversal has applied. Recheck: log `focusout` during Forward in a stock
+Forward the next key started from the top of the page. `records/history.ts` puts the user
+back only once the traversal has applied. Recheck: log `focusout` during Forward in a stock
 Firefox. A `focusout` just before `popstate` with no script on its stack is this gap.
 Playwright's Firefox 162 kept focus through Back on a plain page, so the drop may be
 gone.
@@ -731,8 +731,8 @@ gone.
 WebKit 27.2 focuses the element the destination's fragment names as it applies an
 intercepted traversal, where that element takes focus, as a tab's panel does. It scrolls
 there before `popstate`, and again in the second rendering update after it, ahead of that
-update's frame callbacks. `records/history.ts` puts focus back in the first update and the
-user's place in both.
+update's frame callbacks. `records/history.ts` moves focus in the first update and puts the
+user's place back in both.
 `test_back_returns_past_a_place_that_takes_focus` covers it. Recheck: open a page at
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.

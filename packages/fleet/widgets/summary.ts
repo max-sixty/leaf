@@ -20,8 +20,9 @@
  * writes starts a thread, or, once they press Reply, answers that one: the box at the foot
  * is one or the other, so writing moves nothing they read. While the view shows it is the
  * page's reader (`PrimaryThreadView`), so each way Leaf has to reach a thread lands here: a
- * link, `t`, a comment just sent on a goal. Showing a page ends the view, and Leaf's own
- * panel has the threads again.
+ * link, `t`, a comment just sent on a goal. Showing a page ends the view and closes the
+ * thread open in it, which Back opens here again. Until then Leaf's own panel is the
+ * reader.
  *
  * Goals and the chat stand side by side, and a switch gives either the whole width. A
  * narrow summary has room for one, so the switch there has no Both. A container query can't

@@ -160,8 +160,7 @@ export function makeStageMount<Msg>(callbacks: {
           });
 
           // Back and Forward keep a user who is on a page on the page they show, once
-          // Leaf's own return has put them on the row or button they left it by. A return
-          // with nothing to put them on can be over before `popstate`.
+          // Leaf's own return has put them on the row or button they left it by.
           window.navigation?.addEventListener(
             "navigate",
             () => {
@@ -172,10 +171,9 @@ export function makeStageMount<Msg>(callbacks: {
           const stepped = () => {
             const id = addressedId();
             if (id === null || shownKey === null || id === pageId(shownKey)) return;
-            const step = window.navigation?.transition;
-            send(callbacks.onAddress(id, steppedFromPage && !step));
+            send(callbacks.onAddress(id, false));
             if (steppedFromPage)
-              step?.finished.then(
+              window.navigation?.transition?.finished.then(
                 () => send(callbacks.onAddress(id, true)),
                 () => {},
               );

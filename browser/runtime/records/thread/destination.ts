@@ -26,7 +26,8 @@
    the thread the primary draws, as Resume writing or a walk to a question in it does,
    leaves the reason the primary draws it. The views that draw a thread change the
    opening only by the user's acts on it: closing the card or the panel's view of the
-   thread closes it (`release`), and a card that accompanies the target the user
+   thread closes it (`release`), as does a widget putting away the reader that shows it
+   (`attachIn`), and a card that accompanies the target the user
    arrives at opens it as a card asked for (margin-projection.js, `accompany`). As the
    margin lets go of the card's thread, the opening chooses whether it stays open,
    closes, or steps on to the next thread at its place, as after Resolve (`leaveMargin`).
@@ -267,7 +268,10 @@ const chrome = createStateAtom<PrimaryPresentation | null>(null);
 const primary = Atom.make((get) => get(authored.atom) ?? get(chrome.atom));
 // A reader whose view has gone, which keeps its place until the script that took it away
 // ends: one a revision draws in its stead takes the place straight from it, and the
-// panel, which the same commit draws, never shows a thread for the moment between.
+// panel, which the same commit draws, never shows a thread for the moment between. With
+// none in its stead, the thread open in it closes where its widget still stands, since the
+// widget has put that view away, as Fleet does its Summary for a page. Where the widget
+// has gone too, as in a revision, the thread stays open for the panel to draw.
 const gone = new WeakSet<PrimaryPresentation>();
 const attachIn =
   (place: typeof authored) =>
@@ -279,7 +283,13 @@ const attachIn =
     return () => {
       gone.add(presentation);
       queueMicrotask(() => {
-        if (place.peek() === presentation) place.set(null);
+        if (place.peek() !== presentation) return;
+        const now = drawnNow();
+        const putAway = presentation.owner.isConnected && primaryNow() === presentation;
+        Atom.batch(() => {
+          if (putAway && now?.at === "primary") release(now.key);
+          place.set(null);
+        });
       });
     };
   };

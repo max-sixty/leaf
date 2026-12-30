@@ -10,7 +10,7 @@
    focus showed on the held place is read the same way, from before they stepped in. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import type { WorkingPlace } from "../base/held-place.js";
+import type { SavedPosition } from "../base/saved-position.js";
 import { readAtom } from "../base/state-atom.js";
 import { focused, onLocationChange, pressLed, shownFocus } from "../dom/focus.js";
 import { locatedIn } from "../dom/keyboard/key-location.js";
@@ -40,7 +40,7 @@ const shownBefore: Atom.Atom<Element | null> = Atom.make((get): Element | null =
     ? Option.getOrElse(get.self<Element | null>(), () => null)
     : shownFocus(get);
 });
-const placeBeforeAtom = Atom.make((get): WorkingPlace | null => {
+const placeBeforeAtom = Atom.make((get): SavedPosition | null => {
   const held = get(pagePlace.atom)?.held ?? null;
   return held && { ...held, shown: get(shownBefore) === held.focus?.deref() };
 });

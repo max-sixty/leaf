@@ -206,7 +206,7 @@
       }
     </style>
     <script type="module">
-      import { keeps, keepsText } from "/runtime/lib/keeps.js";
+      import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 
       const pounds = (n) => `£${Math.round(n).toLocaleString("en-GB")}`;
       const takes = (input) => Number(input.parentElement.textContent.replace("£", ""));
@@ -233,8 +233,8 @@
           year: pounds(pick.dataset.year),
         };
         for (const slot of shift.querySelectorAll("[data-say]"))
-          keepsText(slot, say[slot.dataset.say]);
-        keeps(
+          setTextIfChanged(slot, say[slot.dataset.say]);
+        setAttrIfChanged(
           document.querySelector("#year .weeks path"),
           "d",
           pick.nextElementSibling.firstElementChild.getAttribute("d"),

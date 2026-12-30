@@ -28,7 +28,7 @@
  * rows' invalidation at once (state-atom.js), so an owner that registers several rows
  * together does so in one `Atom.batch`. */
 import { type AtomRead, invalidate, invalidation, readAtom } from "./state-atom.js";
-import type { WorkingPlace } from "./held-place.js";
+import type { SavedPosition } from "./saved-position.js";
 
 const rows: Map<string, PageControl> = new Map();
 const revision = invalidation();
@@ -54,7 +54,7 @@ type PageControl = {
   disabled?: PageControlField<boolean>;
   exit?: boolean;
   action?: PageControlField<string>;
-  press?: (held: WorkingPlace | null, binding?: string | null) => unknown;
+  press?: (held: SavedPosition | null, binding?: string | null) => unknown;
 };
 
 /** Register one row of the page's controls, until what this returns withdraws it. */

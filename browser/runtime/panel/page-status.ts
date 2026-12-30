@@ -25,7 +25,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { pageStatus, statusModel } from "../state/activity-words.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
@@ -111,7 +111,11 @@ const PaintTab = Mount.make(
       ).documentElement;
       yield* Stream.runForEach(changes, () =>
         Effect.sync(() =>
-          keeps(tabLink, "href", iconUrl(icon, getComputedStyle(mark).backgroundColor)),
+          setAttrIfChanged(
+            tabLink,
+            "href",
+            iconUrl(icon, getComputedStyle(mark).backgroundColor),
+          ),
         ),
       );
     }).pipe(

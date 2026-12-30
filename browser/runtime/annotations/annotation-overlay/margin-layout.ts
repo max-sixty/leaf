@@ -132,7 +132,7 @@ import {
   sameSegments,
 } from "../../readings/resolved-target.js";
 import { proseMeasure, proseRect, railStands } from "../../readings/content-layout.js";
-import { layoutPx, inlineStyle } from "../../lib/keeps.js";
+import { layoutPx, inlineStyle } from "../../lib/dom-diff.js";
 import { offerActionElement } from "../../lib/controls.js";
 import { LAYOUT } from "../../lib/widget-events.js";
 import { registry } from "../../state/registry.js";
@@ -526,7 +526,7 @@ function reach(
 const aside = (node: Node) => Boolean(closedOver(node) || nativeLayerHolding(node));
 
 // A style property written, or removed for null. The platform makes no write of a
-// value the property already holds (lib/keeps.js).
+// value the property already holds (lib/dom-diff.js).
 function setStyle(row: Element, property: string, value: string | null) {
   if (value === null) inlineStyle(row).removeProperty(property);
   else inlineStyle(row).setProperty(property, value);
@@ -583,7 +583,7 @@ export const supplyMarginLayout = (
     );
   });
 /** Where across the page the margin row for a comment on `target` stands, at `point`
- *  inside it if a pointing gesture named one (readings/pointed-place.js), or by the
+ *  inside it if a pointing gesture named one (readings/anchor-line.js), or by the
  *  `passage` it quotes (a range), each of which stands a row of its own: the row standing
  *  there now where one is shown, else where a rail row would stand at rest,
  *  `--lf-rail-hang` off `main`'s edge and one entry wide, and nothing where the rail does
@@ -1038,7 +1038,7 @@ function standLayout(
   }
 
   // Each row states its target (`anchor`), the row inside it it stands level with, if
-  // any (`point`, readings/pointed-place.js), and its place among the others in the layer
+  // any (`point`, readings/anchor-line.js), and its place among the others in the layer
   // (`order`), which orders its lane's children and settles which of two rows asking for
   // one seat takes it. The rail registers a row again each time what it registers may
   // have changed (margin-projection.js, `registration`), so a pass is asked for only
@@ -1348,7 +1348,7 @@ function standLayout(
       const anchor = targetBox(target);
       anchors.set(row, anchor);
       // Level with the row a gesture pointed into, where the row's comment has one
-      // (readings/pointed-place.js), or with the first line of the passage its comments
+      // (readings/anchor-line.js), or with the first line of the passage its comments
       // quote; otherwise level with the target's top.
       const point = options.point();
       const words = quotedBoxes(options);

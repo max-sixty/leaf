@@ -98,7 +98,7 @@ import { registered } from "../lib/effect-helpers.js";
 import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
-import { focusedBy, focusKey, type FocusKey } from "../records/carry.js";
+import { focusedBy, focusKey, type FocusKey } from "../records/form-preservation.js";
 import { drawn as drawnNode } from "../dom/focus-targets.js";
 import { presented } from "../dom/geometry.js";
 import {
@@ -714,7 +714,7 @@ export function createThreadRoutes(
     firstReading((get) => (seatUndrawn(get, id, part) ? null : true));
   // Where in the drawing of the thread `landed` stands in a user who stood on a message
   // or a control of it goes back to: the same place, by the key history names it by
-  // (records/carry.js), else the thread.
+  // (records/form-preservation.js), else the thread.
   const samePlace = (on: Standing, landed: Element | null) =>
     on.part === "thread" && on.key?.thread && landed
       ? focusedBy(on.key, () => closestAcross(landed, THREAD))

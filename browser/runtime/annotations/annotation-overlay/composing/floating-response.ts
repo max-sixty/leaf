@@ -54,8 +54,8 @@ import {
   windowCorner,
 } from "../comment-placement.js";
 import { pageMoved, roomChanged } from "../../page-geometry.js";
-import { pointBand } from "../../../readings/pointed-place.js";
-import { keeps, roomPx } from "../../../lib/keeps.js";
+import { pointBand } from "../../../readings/anchor-line.js";
+import { setAttrIfChanged, roomPx } from "../../../lib/dom-diff.js";
 import { pageScroller } from "../../../dom/scrolling.js";
 import {
   scrollToElement,
@@ -148,7 +148,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   // The box shows before anything hears that it stands, since a field still hidden takes
   // no user (box.js, `isBoxOpen`).
   const standAt = (placement: string | null) => {
-    keeps(boxElement, "data-lf-placement", placement);
+    setAttrIfChanged(boxElement, "data-lf-placement", placement);
     placed.set(placement === null ? null : { by: standsBy(get), at: placement });
   };
   // The field's frame around the comment's editor (records/comment-field.js): the box the user
@@ -200,7 +200,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       // The field the card grows out of on Send (`margin-card.js`).
       field,
       // How far the words stand above their end: where the user was reading them,
-      // which the card Send opens keeps (margin-card.js, `showArrival`).
+      // which the card Send opens setAttrIfChanged (margin-card.js, `showArrival`).
       fromEnd: fromEnd(input()),
     };
   };
@@ -333,7 +333,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
   // The native selected place owns a live response transaction; after replacement,
   // only the durable coordinate can find it again. A pointed target, an element or a
   // quoted block, keeps the row the hand named and reads its current box
-  // (readings/pointed-place.js).
+  // (readings/anchor-line.js).
   function anchorGeometry(anchor: Anchor | null) {
     if (anchor?.quote) {
       const selection = pageSelection();
@@ -506,7 +506,11 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
     const hang = mediaSide(position.placement, boundary);
     boxPosition.stand(position);
     standAt(position.placement);
-    keeps(boxElement, "data-lf-media-side", hang(boxPosition.clientBox(position)));
+    setAttrIfChanged(
+      boxElement,
+      "data-lf-media-side",
+      hang(boxPosition.clientBox(position)),
+    );
     carry.placed();
     solving.set(boxPositionFrame !== 0);
   }).pipe(

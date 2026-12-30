@@ -55,7 +55,7 @@ import { actionPress } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 
 // The sample's own element, which its events go out from and its user returns to.
 const SampleRoot = Renderer.ref<HTMLElement>("Sample.root");

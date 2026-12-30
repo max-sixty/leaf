@@ -1,5 +1,5 @@
-/* Letting go of what the user holds (`letGo`), landing them where they read
-   (`landAtReading`), and handing them back as a layer closes (`handBack`,
+/* Letting go of what the user holds (`blurToReading`), landing them where they read
+   (`landAtReading`), and handing them back as a layer closes (`returnFocus`,
    `closeNativeLayer`, `dismissPopovers`).
 
    A layer waiting one frame for its return target releases a hidden focused control
@@ -92,7 +92,7 @@ export function landAtReading(from: Element | null = null, stay = false) {
  *  was once the landing is done. A closer whose layer stands for a place on the page, as a
  *  thread card stands for its target, names that place as `from`, since the node focused
  *  in the layer is beside nothing. */
-export function letGo(from: Element | null = focused(readAtom)) {
+export function blurToReading(from: Element | null = focused(readAtom)) {
   landAtReading(from);
   if (from && from !== document.body) letGoOf(from);
 }
@@ -107,10 +107,10 @@ export function letGo(from: Element | null = focused(readAtom)) {
 // replace a control in the same task, and the paint the close asked for may still hold
 // it hidden. So where none lands but one is still there, the list is read once more on
 // the next frame. A destination then gone or hidden is gone for good — the layer it
-// was in closed while this one was up — and the user lands where `letGo` puts them,
+// was in closed while this one was up — and the user lands where `blurToReading` puts them,
 // which is also where a closer that names nothing sends them. A user who acted or moved
 // in that frame, or a caller that landed them itself, said the newer word.
-export function handBack(...destinations: (FocusDestination | null | undefined)[]) {
+export function returnFocus(...destinations: (FocusDestination | null | undefined)[]) {
   const places = destinations.flatMap((place) =>
     place && focusElement(place) !== document.body ? [place] : [],
   );
@@ -126,7 +126,7 @@ export function handBack(...destinations: (FocusDestination | null | undefined)[
   };
   if (landed()) return;
   if (!places.some((place) => focusElement(place).isConnected)) {
-    letGo();
+    blurToReading();
     return;
   }
   // The close has already hidden its focused control. Give the next key the page
@@ -135,7 +135,7 @@ export function handBack(...destinations: (FocusDestination | null | undefined)[
   const at = lastPlace();
   const inputs = inputCount();
   nextRender(() => {
-    if (inputCount() === inputs && lastPlace() === at && !landed()) letGo();
+    if (inputCount() === inputs && lastPlace() === at && !landed()) blurToReading();
   });
 }
 
@@ -174,7 +174,7 @@ export function closeNativeLayer(layer: HTMLElement) {
     for (const node of inhibited) node.inert = false;
   }
   if (returnLocally && canPlaceFocus()) {
-    if (returnTo) handBack(returnTo);
+    if (returnTo) returnFocus(returnTo);
     else releaseFocus();
   }
   settle();

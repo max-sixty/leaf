@@ -61,7 +61,7 @@
  * opening. Less than a pixel over its room counts as fitting (`fits`), since the browser
  * gives the room in a box or a window in whole pixels: a message as wide as its thread,
  * 391.43px in 391, read as too wide to show whole. Such a box can be cut by what it is
- * over and no more. Its edges are compared at layout precision (lib/keeps.js,
+ * over and no more. Its edges are compared at layout precision (lib/dom-diff.js,
  * `atLayoutPrecision`): a box a landing put flush at an edge reads back a float's
  * rounding past it in Firefox, and a reading that counted it unseen would land it again
  * and enter travel's history. Only a box growing under the user's keystrokes skips the
@@ -125,7 +125,7 @@ import {
   shownWindow,
   visibleBand,
 } from "../dom/geometry.js";
-import { atLayoutPrecision } from "../lib/keeps.js";
+import { atLayoutPrecision } from "../lib/dom-diff.js";
 import { scrollMoves } from "../lib/scroll-range.js";
 import { carriersOf, scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";

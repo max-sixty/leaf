@@ -65,7 +65,7 @@ import { FileTree as Trees } from "/vendor/pierre-trees.esm.js";
 import { onLocationChange, mountShadowRoot } from "/runtime/widget-api.js";
 import { registered } from "/runtime/lib/effect-helpers.js";
 import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
-import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged, syncAttrsIfChanged } from "/runtime/lib/dom-diff.js";
 import { signedCount } from "/runtime/lib/words.js";
 import {
   defineWidget,
@@ -285,13 +285,13 @@ const DrawTrees = Mount.makeStream(
           tree.setIcons({ set: "none" });
           if (next.current) selectOnly(tree, next.current);
           const search = stage.querySelector("input");
-          keeps(
+          setAttrIfChanged(
             search,
             "aria-label",
             next.label ? `Find in ${next.label}` : "Find a file",
           );
-          keeps(search, "name", "files");
-          keeps(search, "placeholder", "Find…");
+          setAttrIfChanged(search, "name", "files");
+          setAttrIfChanged(search, "placeholder", "Find…");
         };
         // Trees' tree takes its name, and the widget's keys stand on it, saying those
         // that run there now.
@@ -301,10 +301,10 @@ const DrawTrees = Mount.makeStream(
         ) => {
           apply(last, next);
           const named = stage.querySelector('[role="tree"]');
-          keeps(named, "aria-label", next.label || "Files");
+          setAttrIfChanged(named, "aria-label", next.label || "Files");
           // Firefox makes a box that scrolls a Tab stop, ahead of the row it holds.
-          keeps(named, "tabindex", "-1");
-          keepsAttributes(named, last?.keys ?? {}, next.keys);
+          setAttrIfChanged(named, "tabindex", "-1");
+          syncAttrsIfChanged(named, last?.keys ?? {}, next.keys);
         };
         // Trees starts from the args the mount started with, and `changes` starts with
         // the latest args, which may be newer.

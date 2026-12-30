@@ -28,7 +28,7 @@ import { Margin } from "../../annotations/overlay.js";
 import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import { letGo } from "../../readings/let-go.js";
+import { blurToReading } from "../../readings/focus-return.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { documentHoldsKeysAtom, focused, onLocationChange } from "../../dom/focus.js";
 import { spell } from "../../dom/keyboard/bindings.js";
@@ -399,7 +399,7 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
       switch (command) {
         case "navigation.page.focus":
           rest();
-          letGo();
+          blurToReading();
           return;
         case "navigation.target":
           if (binding !== null) hints.type(spell(binding), say);

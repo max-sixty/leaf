@@ -35,7 +35,7 @@ import { frameFor, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { contents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { computePosition, offset, shift } from "/vendor/floating-ui.esm.js";
 import { DEFAULT_FLAGS, compile, frame, sceneAt } from "../film.js";

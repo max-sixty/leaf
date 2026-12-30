@@ -9,7 +9,7 @@
 
    A comment stands by what it is about. `clear` is the box it keeps
    clear of, as the page shows it: the paragraph holding a passage, the element, or the
-   row a pointing gesture named in it (readings/pointed-place.js). A part of a drawing,
+   row a pointing gesture named in it (readings/anchor-line.js). A part of a drawing,
    such as a chart's point or a diagram's box, is such a row of the drawing, so beside it
    a surface leaves in view what the part is compared with. `extent` is that box whole,
    however much of it a scroll has clipped, which is what the room around it is measured
@@ -240,7 +240,7 @@ import {
 import { inputCount } from "../../dom/user-inputs.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
-import { pointBand } from "../../readings/pointed-place.js";
+import { pointBand } from "../../readings/anchor-line.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
 import { floatingUi as ui, positioningScale } from "./floating.js";
 import type {

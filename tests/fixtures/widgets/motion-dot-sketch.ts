@@ -7,7 +7,7 @@ import {
   drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
 const SyncDot = Mount.make(
@@ -15,7 +15,7 @@ const SyncDot = Mount.make(
   { args: { time: Schema.Number } },
   (node: HTMLElement, initial, changes) => {
     const draw = (time: number) =>
-      keeps(node.querySelector("#dot"), "cx", 20 + (260 * time) / 1000);
+      setAttrIfChanged(node.querySelector("#dot"), "cx", 20 + (260 * time) / 1000);
     return Effect.sync(() => draw(initial.time)).pipe(
       Effect.andThen(
         Stream.runForEach(Stream.drop(changes, 1), ({ time }) =>

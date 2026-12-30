@@ -126,7 +126,7 @@ import {
   readSampleVisibility,
   watchFrame,
 } from "../base/frame-visibility.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { focused, inputInFrame } from "../dom/focus.js";
 import { stepAlong } from "../readings/step-chain.js";
 import { move } from "../dom/dom-move.js";
@@ -341,7 +341,7 @@ export class SampleRuntime extends Context.Service<
         ) => {
           for (const callback of listeners[type]) callback(detail);
         };
-        keeps(
+        setAttrIfChanged(
           frame,
           "sandbox",
           "allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock",

@@ -114,7 +114,7 @@ import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.
 import { listenEvents, noop, observeSize, Press } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -478,7 +478,7 @@ type Props = typeof ShotProps.Type;
 
 const attributesOf = (props: Props) => readAttributes(props.attrs);
 
-/** What the tab keeps (`kept: ["inspection"]`): each choice `model` holds that differs
+/** What the tab setAttrIfChanged (`kept: ["inspection"]`): each choice `model` holds that differs
  *  from where the pair opens, and none where the reader has left it as it opens. */
 export function inspectionOf(model: Model, props: Props) {
   const start = opening(props);

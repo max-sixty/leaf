@@ -42,7 +42,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { syncScheduler } from "../base/effect-runtime.js";
 import { pressOf } from "../base/field-keys.js";
-import type { WorkingPlace } from "../base/held-place.js";
+import type { SavedPosition } from "../base/saved-position.js";
 import { eventSource } from "../base/pointer.js";
 import {
   createStateAtom,
@@ -106,7 +106,7 @@ export type WalkOrigin = Readonly<{
 /** The page place the floating panel holds while the user stands in it, with whether
  *  they do. panel/page-place.ts alone writes it. */
 export const pagePlace = createStateAtom<Readonly<{
-  held: WorkingPlace;
+  held: SavedPosition;
   stands: (get: AtomRead) => boolean;
 }> | null>(null);
 const heldPlace = (get: AtomRead) => {

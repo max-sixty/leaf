@@ -9,7 +9,7 @@ import {
   drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keepsText } from "/runtime/lib/keeps.js";
+import { setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const DelayedSync = Mount.make(
@@ -34,7 +34,7 @@ const DelayedSync = Mount.make(
       Effect.andThen(
         Stream.runForEach(Stream.drop(changes, 1), ({ value }) =>
           Effect.sync(() => {
-            keepsText(node.querySelector("pre"), value);
+            setTextIfChanged(node.querySelector("pre"), value);
           }),
         ),
       ),

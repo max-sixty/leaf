@@ -2,7 +2,7 @@
  * draw of the page: a live revision, a widget that fails or recovers, a text a widget
  * shows that changes. Whatever takes their editor away, its words go back in place where
  * the same field stands now (`fieldFor`), and otherwise join the page's own draft, once,
- * unless the agent has them (records/carry.js, the header). So no drawing has to know
+ * unless the agent has them (records/form-preservation.js, the header). So no drawing has to know
  * that the user may be writing in what it replaces. The words typed in a field a widget's
  * own view draws are the widget's to keep (`Draft`, `Kept`), and a frame's
  * document is its own, so a view that stands in for a widget while it loads or fails
@@ -15,7 +15,12 @@ import { flushSubscription } from "../readings/authored-tree.js";
 import { pageSourceAtom } from "../state/page-source.js";
 import { applicationState } from "../state/semantic-state.js";
 import { Notifications } from "../transport/notifications.js";
-import { captureTyped, fieldFor, keepTyped, putControlState } from "./carry.js";
+import {
+  captureTyped,
+  fieldFor,
+  keepTyped,
+  putControlState,
+} from "./form-preservation.js";
 import { keepOnPage } from "./draft-resume.js";
 
 /** Keeps the words across each draw of the page. Only a revision rewrites a box the draw

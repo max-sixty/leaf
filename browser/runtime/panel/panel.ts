@@ -592,7 +592,7 @@ const panelCore = Effect.gen(function* () {
       // it, so one they left empty isn't open once a seat takes it.
       const pageBox = fieldEditor(".lf-fp-box");
       if (node && node === pageBox && !pageBox.readOnly) {
-        panel.takeUpWords();
+        panel.focusComposer();
         nav.clearPanelRow();
       } else if (!underPanel(node) && keptRest(read) === "row") panel.doneWriting();
       if (panel.top(read)?.thread && under(node, boxElement(read))) nav.closePanel();
@@ -605,7 +605,7 @@ const panelCore = Effect.gen(function* () {
         (panel.trail(read).length > 0 || panel.row(read).overFold) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () => (panel.trail(read).length > 0 ? nav.closePanel() : panel.putRowAway()),
+      () => (panel.trail(read).length > 0 ? nav.closePanel() : panel.collapseRow()),
       () => nav.viewIsLaunched(panel.top(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------

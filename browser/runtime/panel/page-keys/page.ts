@@ -34,7 +34,7 @@ import { Margin } from "../../annotations/overlay.js";
 import { inSample } from "../../base/sample-port.js";
 import { embedParentOrigin, notifyParent } from "../../base/embed-host.js";
 import { TellHost } from "../../host/sample-child.js";
-import { letGo } from "../../readings/let-go.js";
+import { blurToReading } from "../../readings/focus-return.js";
 import { fingerLed, focusDestination, focused } from "../../dom/focus.js";
 import { typesText } from "../../dom/focus-targets.js";
 import { inUi, inChrome } from "../../base/ui-marks.js";
@@ -186,9 +186,9 @@ const pressPage = PressPage.toLayer(
           // The card beside what they held goes with it. `g p` or a surface closing lands
           // them on the page too, and leaves the card beside its target.
           margin.closeCard();
-          return letGo();
+          return blurToReading();
         case BACK_TO_PAGE:
-          return letGo();
+          return blurToReading();
         case BACK_TO_QUESTION: {
           const question = heldQuestion(get);
           return question && focusDestination(question, "return");

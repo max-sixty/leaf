@@ -8,12 +8,12 @@ import {
   drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 
 const syncZone = (host: HTMLElement, state: WidgetState | undefined) => {
   const chosen: unknown = state?.choose?.value ?? [];
   for (const piece of host.querySelectorAll("lf-piece"))
-    keeps(
+    setAttrIfChanged(
       piece,
       "selected",
       Array.isArray(chosen) && chosen.includes(piece.id) ? "" : null,

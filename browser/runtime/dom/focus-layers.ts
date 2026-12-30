@@ -1,6 +1,6 @@
 /* Landing the user on the page as a whole (`releaseFocus`), and what each landing on
    the page and each let-go tells its readers (`onLanding`, `onLetGo`).
-   readings/let-go.js decides where the user lands beside what they were reading. */
+   readings/focus-return.js decides where the user lands beside what they were reading. */
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom, type StateReading } from "../base/state-atom.js";
 import { arriveWhereFocusIs, focusDestination } from "./focus.js";
@@ -32,7 +32,7 @@ export const onLanding = hears(landing);
 export const onLetGo = hears(lettingGo);
 
 // The top of the document, for a page nobody has read yet, or one whose view holds nothing
-// to land on. Focus and then blur, as `landAtReading` does (readings/let-go.js). The body
+// to land on. Focus and then blur, as `landAtReading` does (readings/focus-return.js). The body
 // is lent a stop for the one focus that moves the starting point to the top. With a stop of
 // its own it would be the focusable ancestor of every word, so a click on a pane's words
 // would focus it, and Space, PageDown and the arrows would scroll the page rather than the

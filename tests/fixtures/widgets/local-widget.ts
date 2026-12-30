@@ -27,7 +27,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 
 const LocalMessage = UiSchema.TaggedEnum({
   Choose: {},
@@ -47,7 +47,7 @@ const LocalHostSync = Mount.make(
     Effect.suspend(() => {
       const host = node.closest("lf-local");
       if (!(host instanceof HTMLElement)) return Effect.succeed(Component.noop);
-      keeps(host, "data-page-widget", "ready");
+      setAttrIfChanged(host, "data-page-widget", "ready");
       const held = heldPresentation(host.id);
       // Said from inside the widget, the work is its preparation, which holds the page
       // apart from the widget's own drawing.
@@ -68,10 +68,10 @@ const LocalHostSync = Mount.make(
       }) => {
         if (state && state !== prevState) {
           prevState = state;
-          keeps(host, "data-rendered-choice", state.choose?.value);
+          setAttrIfChanged(host, "data-rendered-choice", state.choose?.value);
           host.dataset.readings = String(Number(host.dataset.readings || 0) + 1);
         }
-        if (delivery) keeps(host, "data-delivery", delivery);
+        if (delivery) setAttrIfChanged(host, "data-delivery", delivery);
       };
       sync(initial);
       return Stream.runForEach(Stream.drop(changes, 1), (next) =>

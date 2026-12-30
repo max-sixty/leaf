@@ -302,7 +302,7 @@ export const Card = Html.component({
                     .attr("part", "grip")
                     // A revision that rewrites any card replaces the board, and a
                     // user on this grip is on the same card's grip in the
-                    // replacement (records/carry.js).
+                    // replacement (records/form-preservation.js).
                     .attr("data-lf-carry", "grip")
                     .attr("aria-description", face.movable ? GRAB : undefined)
                     .attr("aria-disabled", face.movable ? "false" : "true")

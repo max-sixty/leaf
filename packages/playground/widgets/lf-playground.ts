@@ -72,7 +72,7 @@ import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
 import {
   aims,
@@ -483,7 +483,7 @@ const reading = (
             !theirs &&
             control?.type === "range" &&
             !slot.parentElement!.closest("output");
-          keeps(
+          setAttrIfChanged(
             slot,
             "data-lf-room",
             slides ? longestIn(control as HTMLInputElement) : null,
@@ -494,8 +494,8 @@ const reading = (
             typeof value === "boolean" ? (value ? "on" : "off") : words(value, ", ");
           said.set(slot, { text, over });
           // The control that changed it already says its value to a listener.
-          keeps(slot, "aria-live", "off");
-          keepsText(slot, text);
+          setAttrIfChanged(slot, "aria-live", "off");
+          setTextIfChanged(slot, text);
         }
       };
 
@@ -507,8 +507,12 @@ const reading = (
             if (control.type !== "radio" && control.type !== "checkbox") continue;
             const on = held !== undefined && holdsOption(held, control.value);
             for (const label of (control as HTMLInputElement).labels ?? []) {
-              keeps(label, "data-lf-playground-sent", on ? "" : null);
-              keeps(label, "data-lf-playground-delivered", on && delivered ? "" : null);
+              setAttrIfChanged(label, "data-lf-playground-sent", on ? "" : null);
+              setAttrIfChanged(
+                label,
+                "data-lf-playground-delivered",
+                on && delivered ? "" : null,
+              );
             }
           }
         }

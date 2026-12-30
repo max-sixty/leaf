@@ -179,7 +179,7 @@ describe("platform/shipped-js", () => {
 
           const publicModules = yield* readPublicModules();
           expect(publicModules.has("/runtime/widget-api.js")).toBe(true);
-          expect(publicModules.has("/runtime/lib/keeps.js")).toBe(true);
+          expect(publicModules.has("/runtime/lib/dom-diff.js")).toBe(true);
 
           const packages = yield* readLayerPackages(
             { packages: ["reading"] },

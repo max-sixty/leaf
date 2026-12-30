@@ -45,13 +45,13 @@
  * carries it by, with the caret (carry.js, `focusKey`); and the list
  * the floating panel showed, with the row the user was on, which the URL's claim shows
  * again (thread/address.js). Leaving the document, it also holds the values typed into
- * the page's authored controls and their disclosures (records/carry.js, `pageState`),
+ * the page's authored controls and their disclosures (records/form-preservation.js, `pageState`),
  * with the words typed into a field no id names, which the arrival moves to the page's
  * draft. It holds no copy of the thread the URL names: a part of
  * the open view names that view's thread as `null`. Until the reader a thread opens in
  * is the tab's setting, it also holds which reader the open view was, which the URL's
  * claim passes on. Where what focus was on is gone, the user comes back to the reading
- * place beside the page's landmark (readings/let-go.js, `landAtReading`); a draft's box opens
+ * place beside the page's landmark (readings/focus-return.js, `landAtReading`); a draft's box opens
  * again by its owner's Resume writing route, its words coming from the drafts store,
  * which history never copies.
  *
@@ -175,7 +175,7 @@ import {
   visibleFocus,
 } from "../dom/focus.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
-import { landAtReading } from "../readings/let-go.js";
+import { landAtReading } from "../readings/focus-return.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
@@ -204,7 +204,7 @@ import {
 } from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
 import { pageWords } from "../readings/passages.js";
-import { focusByKey, focusKey } from "./carry.js";
+import { focusByKey, focusKey } from "./form-preservation.js";
 import { draftFocus } from "./draft-editors.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { registered } from "../lib/effect-helpers.js";
@@ -212,16 +212,16 @@ import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
 import { ServerClient } from "../transport/server-client.js";
-import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
+import type { SavedPosition, ThreadReading } from "../base/saved-position.js";
 import type { OpenThread } from "./thread/address.js";
-import type { CarryRecord, FocusKey, TypedWords } from "./carry.js";
+import type { CarryRecord, FocusKey, TypedWords } from "./form-preservation.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
 import type { LandingTarget, NavigationStep } from "../dom/arrival-plan.js";
 
-type HeldSelectionEnd = NonNullable<WorkingPlace["ends"]>[number];
-type ThreadPlace = NonNullable<WorkingPlace["thread"]>;
+type HeldSelectionEnd = NonNullable<SavedPosition["ends"]>[number];
+type ThreadPlace = NonNullable<SavedPosition["thread"]>;
 type ViewReading = ThreadReading & { reader: "primary" | "card" };
 type RecordFocus =
   | (Omit<FocusKey, "thread"> & { thread?: string | null })
@@ -268,7 +268,7 @@ export type ThreadClaim = (
 // user selected them, inside an open shadow tree too, and with the same working end
 // wherever the platform reports which end that is. `shown` is whether focus shows now,
 // which panel/page-place.ts reads afresh for a place focus has since left.
-export function readPlace(focus: Element | null = deepFocus()): WorkingPlace {
+export function readPlace(focus: Element | null = deepFocus()): SavedPosition {
   const place = placeOf(readAtom, focus);
   const selection = getSelection();
   return {
@@ -291,7 +291,7 @@ function threadPlaceOf(focus: Element | null): ThreadPlace | null {
   return id ? { id, reading: readingIn(whole) } : null;
 }
 
-function heldEnds(selection: Selection): WorkingPlace["ends"] {
+function heldEnds(selection: Selection): SavedPosition["ends"] {
   const ends = drawnEnds(selection);
   return (
     ends && [
@@ -401,7 +401,7 @@ type HistoryHost = Readonly<{
 }>;
 
 export type HistoryService = Readonly<{
-  returnPlace: (checkpoint: WorkingPlace) => void;
+  returnPlace: (checkpoint: SavedPosition) => void;
   keepSelectionAcross: () => () => void;
   pushEntry: (url: string | URL | null | undefined, state?: unknown) => void;
   replaceEntry: (url?: string | URL | null | undefined, state?: unknown) => void;
@@ -457,7 +457,7 @@ export class History extends Context.Service<History, HistoryService>()(
       // They are there once it returns, so a command acting on the returned place runs after
       // it, in the same gesture. Focus that showed there shows again, so a command that
       // follows visible focus acts on the place.
-      function returnPlace(checkpoint: WorkingPlace) {
+      function returnPlace(checkpoint: SavedPosition) {
         const focus = checkpoint.focus?.deref();
         const thread = checkpoint.thread;
         const drawing = thread && host?.thread.focusTarget(thread.id, "thread");

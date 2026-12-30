@@ -108,7 +108,7 @@ import { inlineText } from "../../lib/inline.js";
 import { clamp } from "../../lib/rect.js";
 import { counted } from "../../lib/words.js";
 import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
-import { letGo } from "../../readings/let-go.js";
+import { blurToReading } from "../../readings/focus-return.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import type { ContributionEntry } from "../../base/contribution-model.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
@@ -532,7 +532,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
             if (to === "toggle") {
               const more = yield* found(MoreRef);
               if (more?.checkVisibility()) focusDestination(more, "return");
-              else letGo();
+              else blurToReading();
               return;
             }
             if (to === "thread") {
@@ -916,7 +916,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           role: "group",
           [KEY_SCOPE]: rowScope(key),
           // The row's own key, which a history record names a control of it by
-          // (records/carry.js, `focusKey`); more than one row can stand for one target.
+          // (records/form-preservation.js, `focusKey`); more than one row can stand for one target.
           "data-lf-margin-row": key,
           "data-lf-margin-for": cluster.target,
           "aria-label": cluster.label,

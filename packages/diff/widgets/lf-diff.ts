@@ -164,7 +164,7 @@ import {
   objectRef,
   objectSchema,
 } from "/runtime/lib/effect-helpers.js";
-import { keeps, layoutPx } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged, layoutPx } from "/runtime/lib/dom-diff.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js";
 import { describeFailure } from "/runtime/lib/exception.js";
@@ -1878,7 +1878,7 @@ const Connect = Mount.makeStream(
           const row = event.target;
           if (!(row instanceof Element) || !row.matches(".lf-diff-head")) return;
           const cut = [...row.querySelectorAll(PARTS)].some(runsPast);
-          keeps(
+          setAttrIfChanged(
             row,
             "title",
             cut ? (row.querySelector(".lf-diff-path")?.textContent ?? "") : null,

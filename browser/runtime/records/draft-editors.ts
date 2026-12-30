@@ -29,7 +29,7 @@ import {
   type AtomRead,
 } from "../base/state-atom.js";
 import { drawn, holdsCaret, readCaret } from "../dom/focus-targets.js";
-import { nameIn } from "./carry.js";
+import { nameIn } from "./form-preservation.js";
 import { renderedUnder } from "../shared/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { setScroll } from "../dom/arrivals.js";
@@ -41,9 +41,9 @@ import {
   savedWritingSelection,
   updateWritingSelection,
 } from "./drafts.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import type { retainUserIntent } from "../dom/user-intent.js";
-import type { FocusKey } from "./carry.js";
+import type { FocusKey } from "./form-preservation.js";
 import { sameFields } from "../base/snapshot.js";
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */

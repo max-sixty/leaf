@@ -101,7 +101,7 @@ import {
 import { rangeOf, segmentBounds } from "../../readings/passage-geometry.js";
 import { afterScript } from "../../base/rendering.js";
 import { getService } from "../../base/document-context.js";
-import { placePoints } from "../../readings/pointed-place.js";
+import { placePoints } from "../../readings/anchor-line.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
 import { threadList, threadNamed, threadStateAtom } from "./state.js";

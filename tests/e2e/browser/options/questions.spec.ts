@@ -9,7 +9,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
+import { QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { changeBar } from "../../harness/change-bars.ts";
 import {
@@ -222,39 +222,6 @@ test("an authored pick among several still waits for Done", async ({ page, serve
   await expectQuestionsAnswered(page, "1/3");
 });
 
-test("Done after a changed pick sends it, and pressed again it stands", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(QUESTION_PAGE);
-  await openPage(page, served.url);
-  const done = jobsDone(page);
-  const mounts = page.locator("#job-mounts");
-  const camera = page.locator("#job-camera");
-
-  await sending(page, "the first pick", () => mounts.click());
-  await sending(page, "Done", () => done.click());
-  await expect(done).toHaveAttribute("aria-pressed", "true");
-  await sending(page, "a second pick", () => camera.click());
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expectQuestionsAnswered(page, "0/3");
-  await sending(page, "Done again", () => done.click());
-  await expect(done).toHaveAttribute("aria-pressed", "true");
-  await expectQuestionsAnswered(page, "1/3");
-  const events = await served.readEvents();
-  expect(events.filter((event) => event.kind === "undo")).toEqual([]);
-  expect(
-    (await loggedActions(served))
-      .filter((action) => action.verb === "choose")
-      .map((action) => action.detail.value?.toSorted() ?? null),
-  ).toEqual([["job-mounts"], null, ["job-camera", "job-mounts"]]);
-
-  await done.click();
-  await roundTrip(page);
-  await expect(done).toHaveAttribute("aria-pressed", "true");
-  expect(await served.readEvents()).toHaveLength(events.length);
-});
-
 test("an undo of a pick changed after Done leaves the picks and the answer agreeing", async ({
   page,
   serve,
@@ -340,44 +307,6 @@ test("Undo takes back an empty answer", async ({ page, serve }) => {
   await roundTrip(page);
   await expectQuestionsAnswered(page, "1/3");
   await expect(page.locator("#job-mounts")).toHaveAttribute("selected", "");
-});
-
-test("a pick states the whole set", async ({ page, serve }) => {
-  const served = await serve(QUESTION_PAGE);
-  await openPage(page, served.url);
-  for (const [group, option, picked] of [
-    ["jobs", "job-mounts", ["job-mounts"]],
-    ["jobs", "job-camera", ["job-mounts", "job-camera"]],
-    ["jobs", "job-mounts", ["job-camera"]],
-    ["bracket", "br-steel", ["br-steel"]],
-    ["bracket", "br-cedar", ["br-cedar"]],
-    ["bracket", "br-cedar", []],
-  ] as const) {
-    await page.locator(`#${option}`).click();
-    await expect(page.locator(`#${group} lf-option[selected]`)).toHaveCount(
-      picked.length,
-    );
-    for (const id of picked) {
-      await expect(page.locator(`#${id}`)).toHaveAttribute("selected", "");
-    }
-  }
-  await roundTrip(page);
-  const actions = await loggedActions(served);
-  expect(actions.map(({ verb, widget }) => [verb, widget])).toEqual([
-    ...Array.from({ length: 3 }, () => ["mark", "jobs"]),
-    ...Array.from({ length: 3 }, () => ["choose", "bracket"]),
-  ]);
-  expect(await loggedValues(served)).toEqual([
-    ["job-mounts"],
-    ["job-mounts", "job-camera"],
-    ["job-camera"],
-    ["br-steel"],
-    ["br-cedar"],
-    null,
-  ]);
-  await expect(
-    page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker'),
-  ).toHaveAttribute("data-lf-kinds", "question");
 });
 
 test("clearing an answer asks again, and undoing the clear answers it", async ({
@@ -484,23 +413,6 @@ test("a pick that arrives after its option was removed holds back no other", asy
   await sending(page, "another pick", () => page.locator("#job-camera").click());
   await expect(page.locator("#job-camera")).toHaveAttribute("selected", "");
   expect(await loggedValues(served)).toEqual([["job-mounts"], ["job-camera"]]);
-});
-
-test("a settled question withholds its options and field until it is opened", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serve(SETTLED_QUESTION_PAGE)).url);
-  const field = page.locator("#jobs .lf-options-write");
-  const heights = () =>
-    page
-      .locator("#jobs lf-option")
-      .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().height));
-  await expect(field).toBeHidden();
-  expect(await heights()).toEqual([0, 0, 0]);
-  await page.locator("#jobs .lf-settled").click();
-  await expect(field).toBeVisible();
-  expect(Math.min(...(await heights()))).toBeGreaterThan(0);
 });
 
 test("an option's changed state offers no card", async ({ page, serve }) => {

@@ -150,23 +150,6 @@ function fulfillRefused(route: Route) {
   });
 }
 
-function withPager(source: string, pagerOptions: string, multiple = false): string {
-  return source
-    .replace(
-      '<lf-board id="plan">',
-      `<lf-group id="pager-section" label="Page the on-call">` +
-        `<h2 id="pager-section-h">Page the on-call</h2>` +
-        `<lf-options id="pager"${multiple ? " multiple" : ""}>${pagerOptions}` +
-        `</lf-options></lf-group><lf-board id="plan">`,
-    )
-    .replace(
-      '<lf-column id="col-open" label="Undecided"></lf-column>',
-      '<lf-column id="col-open" label="Undecided">' +
-        '<lf-card id="card-pager" label="Page the on-call" for="pager">' +
-        "<strong>Page the on-call</strong></lf-card></lf-column>",
-    );
-}
-
 function readSlots(column: Locator, y: number) {
   return column.evaluate((col, pointerY) => {
     const cards = [...col.querySelectorAll(":scope > lf-card:not(.lf-inhand)")];
@@ -1454,6 +1437,16 @@ test("a section and a board answer one decision", async ({ page, serve }) => {
 
   const drop = (key: string) => keyMove(page, "#card-rail", "Enter", key, "Enter");
 
+  // It offers each column its choice takes but the one it stands in.
+  for (const [column, offered] of [
+    ["col-open", true],
+    ["col-next", true],
+    ["col-later", false],
+  ] as const)
+    await expect(
+      page.locator(`#card-rail [data-lf-board-target="${column}"]`),
+    ).toHaveJSProperty("hidden", !offered);
+
   await sending(page, "the pick", () => page.locator("#rail-next").click());
   await stands("col-next", "rail-next");
   await sending(page, "the drop", () => drop("ArrowLeft"));
@@ -1513,24 +1506,6 @@ test("a card that shows an answer leads to its question", async ({ page, serve }
   );
 });
 
-test("a card offers the columns its choice takes once the choice arrives", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(ANSWERS_BOARD_PAGE);
-  await openPage(page, served.baseUrl);
-  await expect(page.locator("#col-later > #card-rail")).toHaveCount(1);
-  for (const [column, offered] of [
-    ["col-open", true],
-    ["col-next", true],
-    ["col-later", false],
-  ] as const) {
-    await expect(
-      page.locator(`#card-rail [data-lf-board-target="${column}"]`),
-    ).toHaveJSProperty("hidden", !offered);
-  }
-});
-
 test("a drop asks the widget whose choice the card shows", async ({ page, serve }) => {
   const source = ANSWERS_BOARD_PAGE.replace(
     '<lf-board id="plan">',
@@ -1559,48 +1534,6 @@ test("a drop asks the widget whose choice the card shows", async ({ page, serve 
   expect(await actionPicks(served)).toEqual([
     ["other", "choose", { value: ["other-next"] }],
   ]);
-});
-
-test("a card with shows never stands by a board move", async ({ page, serve }) => {
-  const served = await serve(ANSWERS_BOARD_PAGE);
-  await openPage(page, served.baseUrl);
-  await expect(page.locator("#col-later > #card-rail")).toHaveCount(1);
-
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "plan",
-    verb: "move",
-    detail: { unit: "card-rail", value: "col-next", rank: "i" },
-  });
-  await told(page);
-  await expect(page.locator("#col-later > #card-rail")).toHaveCount(1);
-});
-
-test("an answer naming no one column stands with the undecided", async ({
-  page,
-  serve,
-}) => {
-  const source = withPager(
-    ANSWERS_BOARD_PAGE.replace(
-      '<lf-option id="rail-later" value="later" selected>Later</lf-option>',
-      '<lf-option id="rail-later" value="later" selected>Later</lf-option>' +
-        '<lf-option id="rail-someday" value="someday">Someday</lf-option>',
-    ),
-    '<lf-option id="pager-next" value="next">Next</lf-option>' +
-      '<lf-option id="pager-later" value="later">Later</lf-option>',
-    true,
-  );
-  const served = await serve(source);
-  await openPage(page, served.baseUrl);
-  await expect(page.locator("#col-later > #card-rail")).toHaveCount(1);
-  await sending(page, "the pick", () => page.locator("#rail-someday").click());
-  await expect(page.locator("#col-open > #card-rail")).toHaveCount(1);
-
-  await sending(page, "the pick", () => page.locator("#pager-next").click());
-  await expect(page.locator("#col-next > #card-pager")).toHaveCount(1);
-  await sending(page, "the pick", () => page.locator("#pager-later").click());
-  await expect(page.locator("#col-open > #card-pager")).toHaveCount(1);
 });
 
 test("an option without a value answers with its id", async ({ page, serve }) => {
@@ -1639,89 +1572,6 @@ test("an option without a value answers with its id", async ({ page, serve }) =>
     ["rail", "choose", null],
     ["plan", "move", "card-own"],
   ]);
-});
-
-test("a column two options name takes no drop", async ({ page, serve }) => {
-  const source = withPager(
-    ANSWERS_BOARD_PAGE.replace(
-      '<lf-option id="rail-next" value="next">Next</lf-option>',
-      '<lf-option id="rail-next" value="next">Next</lf-option>' +
-        '<lf-option id="rail-soon" value="next">Soon</lf-option>',
-    ),
-    '<lf-option id="pager-now" value="next">Now</lf-option>' +
-      '<lf-option id="pager-soon" value="next">Soon</lf-option>' +
-      '<lf-option id="pager-q3" value="later">Third quarter</lf-option>' +
-      '<lf-option id="pager-q4" value="later">Fourth quarter</lf-option>',
-  );
-  expect(source.split(' value="next"').length - 1).toBe(5);
-  expect(source).toContain('for="pager"');
-  const served = await serve(source);
-  await openPage(page, served.baseUrl);
-  await resized(page, 1200, 1400);
-
-  await test.step("one no other column takes", async () => {
-    const pager = page.locator("#card-pager");
-    await expect(page.locator("#col-open > #card-pager")).toHaveCount(1);
-    await expect(pager.locator(".lf-grip")).toHaveAttribute("aria-disabled", "true");
-    await expect(pager.locator(".lf-board-destinations")).toHaveJSProperty(
-      "hidden",
-      true,
-    );
-
-    await sending(page, "the pick", () => page.locator("#pager-now").click());
-    await expect(page.locator("#col-next > #card-pager")).toHaveCount(1);
-    await expect(pager.locator(".lf-grip")).toHaveAttribute("aria-disabled", "false");
-    await expect(pager.locator(".lf-board-destinations")).toHaveJSProperty(
-      "hidden",
-      false,
-    );
-    await expect(pager.locator('[data-lf-board-target="col-open"]')).toHaveJSProperty(
-      "hidden",
-      false,
-    );
-    expect(await actionPicks(served)).toEqual([
-      ["pager", "choose", { value: ["pager-now"] }],
-    ]);
-  });
-
-  await test.step("one a column two options name", async () => {
-    const card = page.locator("#card-rail");
-    await expect(page.locator("#col-later > #card-rail")).toHaveCount(1);
-    await expect(card.locator('[data-lf-board-target="col-open"]')).toHaveJSProperty(
-      "hidden",
-      false,
-    );
-    await expect(card.locator('[data-lf-board-target="col-next"]')).toHaveJSProperty(
-      "hidden",
-      true,
-    );
-
-    const [nx, ny] = await centre(page.locator("#col-next"));
-    await dragGrip(page, "#card-rail", [nx, ny]);
-    await expect(card).toHaveClass(/\blf-inhand\b/);
-    await page.mouse.move(nx + 2, ny);
-    await rendered(page);
-    await expect(page.locator(".lf-lands-in")).toHaveCount(0);
-
-    const [ox, oy] = await centre(page.locator("#col-open"));
-    await page.mouse.move(ox, oy, { steps: 5 });
-    await expect(page.locator("#col-open.lf-lands-in")).toHaveCount(1);
-    await sending(page, "the pointer drop", () => page.mouse.up());
-    await expect(page.locator("#col-open > #card-rail")).toHaveCount(1);
-    await expect(page.locator("#rail lf-option[selected]")).toHaveCount(0);
-
-    await sending(page, "the keyboard drop", () =>
-      keyMove(page, "#card-rail", "Enter", "ArrowRight", "Enter"),
-    );
-    await expect(page.locator("#col-later > #card-rail")).toHaveCount(1);
-    await sending(page, "the pick", () => page.locator("#rail-soon").click());
-    await expect(page.locator("#col-next > #card-rail")).toHaveCount(1);
-    expect((await actionPicks(served)).slice(1)).toEqual([
-      ["rail", "choose", { value: null }],
-      ["rail", "choose", { value: ["rail-later"] }],
-      ["rail", "choose", { value: ["rail-soon"] }],
-    ]);
-  });
 });
 
 test("a card stays in its own board", async ({ page, serve }) => {

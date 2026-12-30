@@ -245,6 +245,18 @@ button.addEventListener("click", () => {
 say("copy", "Copy code");
 `;
 
+const noticeHtml = (heading: string, body: string): string =>
+  "<!doctype html><html lang=en><meta charset=utf-8>" +
+  "<meta name=viewport content='width=device-width,initial-scale=1'>" +
+  "<meta name=color-scheme content='light dark'>" +
+  `<title>Leaf — ${heading.toLowerCase()}</title>` +
+  "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
+  "margin:18vh auto;padding:0 1.25rem}" +
+  "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
+  "pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;" +
+  "padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);" +
+  `border-radius:6px}${COPY_STYLE}</style><h1>${heading}</h1>${body}\n`;
+
 export const noKeyHtml = (options?: {
   readonly linkCommand?: string | undefined;
   readonly symbolsScript?: string | undefined;
@@ -257,17 +269,23 @@ export const noKeyHtml = (options?: {
         "</button></pre>" +
         `<script type=module>${options.symbolsScript}${COPY_SCRIPT}</script>`
       : "Ask your agent.</p>";
-  return (
-    "<!doctype html><html lang=en><meta charset=utf-8>" +
-    "<meta name=viewport content='width=device-width,initial-scale=1'>" +
-    "<meta name=color-scheme content='light dark'>" +
-    "<title>Leaf — key required</title>" +
-    "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
-    "margin:18vh auto;padding:0 1.25rem}" +
-    "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
-    "pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;" +
-    "padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);" +
-    `border-radius:6px}${COPY_STYLE}</style>` +
-    `<h1>Key required</h1><p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}\n`
+  return noticeHtml(
+    "Key required",
+    `<p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}`,
   );
 };
+
+/** For a browser that has the key, at an address that names no page. */
+export const askToOpenHtml = (pageAddress: string): string =>
+  noticeHtml(
+    "Open this page?",
+    "<p>This browser has the key. Leaf asks first because the browser may have " +
+      "restored this tab, or another website may have opened it.</p>" +
+      `<p><a href="${escapeHtml(pageAddress)}">Open the page</a></p>`,
+  );
+
+/** For a browser that has the key, at an address that names another page. */
+export const ANOTHER_PAGE_HTML = noticeHtml(
+  "Another page",
+  `<p>${ANOTHER_PAGE_MESSAGE}</p>`,
+);

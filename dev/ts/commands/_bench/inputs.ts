@@ -889,7 +889,7 @@ const agentRevision = async (tab: Tab): Promise<number> => {
 
 const agentStamp = async (tab: Tab): Promise<number> => {
   const saved = await agentRevision(tab);
-  await tab.leaf(["page", "stamp", tab.directory, "--text", tab.words]);
+  await tab.leaf(["page", "publish", tab.directory, "--text", tab.words]);
   return saved;
 };
 
@@ -1011,6 +1011,12 @@ const enterReference = async (tab: Tab): Promise<void> => {
   await tab.page.locator(".lf-command-reference-search input").focus();
   await clearField(tab);
   await tab.settled();
+};
+
+// Escape clears the search's words before it closes the reference.
+const leaveReference = async (tab: Tab): Promise<void> => {
+  await clearField(tab);
+  await putAway(REFERENCE)(tab);
 };
 
 const putAwayPanel = async (tab: Tab): Promise<void> => {
@@ -1338,7 +1344,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   "reference-key": makeInput(typeLetter, {
     count: 16,
     ready: enterReference,
-    leave: putAway(REFERENCE),
+    leave: leaveReference,
     after: 60,
   }),
   errors: makeInput(press, {

@@ -10,7 +10,6 @@ import { AtomRegistry, Context, Effect } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
-import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -38,6 +37,7 @@ export const makeThreadActs = Effect.gen(function* () {
   const { post } = yield* Sending;
   const { withdraw } = yield* Undo;
   const { openPageThread } = yield* AnchorTravel;
+  const notifications = yield* Notifications;
   const create = (command: CreateComment) => {
     if (!command.text && !command.drawing) return null;
     const {
@@ -117,7 +117,7 @@ export const makeThreadActs = Effect.gen(function* () {
     where: string,
   ) => {
     const sent = await post(event);
-    if (sent) getService(Notifications).announce(`${event.emoji} on ${where}`);
+    if (sent) notifications.announce(`${event.emoji} on ${where}`);
     return sent;
   };
 
@@ -186,6 +186,10 @@ export type ActiveComposition = Readonly<{
 }>;
 
 export type PageThreadsReading = ThreadCollection & {
+  /** The reply the user hasn't sent in each thread that holds one, by its id. */
+  readonly drafted: ReadonlyMap<string, string>;
+  /** The key of the thread that stands open, wherever Leaf draws it, or null. */
+  readonly open: string | null;
   readonly composing: ActiveComposition | null;
   readonly commentable: boolean;
 };
@@ -209,9 +213,9 @@ export class ThreadActions extends Context.Service<
   ThreadActions,
   Readonly<{
     readThreads: ReadThreads;
-    /** Open the comment box on the widget `caller`, or on the datum it draws for
-     *  `datum`; false where that isn't drawn. */
-    composeThread: (caller: WidgetIdentity, datum?: string) => boolean;
+    /** Open the comment box on the widget `caller`, or on the item it draws for
+     *  `item`; false where that isn't drawn. */
+    composeThread: (caller: WidgetIdentity, item?: string) => boolean;
     /** Toggle the thread card or resume a put-away draft owned by `widget`'s
      *  `ThreadMark`; false when none stands so the mark can open the comment box. */
     pressMark: (widget: string) => boolean;

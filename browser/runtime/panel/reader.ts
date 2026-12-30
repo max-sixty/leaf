@@ -28,7 +28,7 @@ export const readerLayer = Layer.effectDiscard(
     const runHttpFork = yield* FiberSet.makeRuntime().pipe(Effect.map(unhandledRunner));
 
     function report() {
-      if (!personSeesPage()) return;
+      if (!personSeesPage(serverClient)) return;
       const { right: width, bottom: height } = layoutWindow();
       if (width <= 0 || height <= 0) return;
       runHttpFork(
@@ -55,7 +55,7 @@ export const readerLayer = Layer.effectDiscard(
     }
 
     const onVisibility = () => {
-      if (personSeesPage()) schedule();
+      if (personSeesPage(serverClient)) schedule();
       else runPending(Effect.void);
     };
 

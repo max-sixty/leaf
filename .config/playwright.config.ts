@@ -48,8 +48,8 @@ export default defineConfig<LeafTestOptions>({
     ["json", { outputFile: "../.tmp/test-results/playwright-results.json" }],
   ],
   globalSetup: "../tests/e2e/harness/global-setup.ts",
-  // Leave setup headroom above the handover progress budget so fixture startup
-  // does not preempt a stalled handover's stage-specific diagnostic.
+  // Leave setup headroom above the handoff progress budget so fixture startup
+  // does not preempt a stalled handoff's stage-specific diagnostic.
   timeout: HANDOVER_DEADLINE_MS + 60_000,
   expect: {
     timeout: SERVED_TIMEOUT_MS,

@@ -217,7 +217,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
       standsIn(thread.anchor, placement) ||
       Boolean(words && !placement?.exact),
     // A surviving element can still be a destination after its quoted words
-    // have gone (rewritten text, replaced data or a virtual datum). Only a
+    // have gone (rewritten text, replaced data or a virtual item). Only a
     // resolved passage of those words can supply the quote's complete reading, which
     // a passage a move put the thread on (`movedOff`) doesn't hold.
     localReading: Boolean(words) && (placement?.kind !== "passage" || moved),
@@ -476,7 +476,7 @@ export type ThreadCommands = {
   reaction: { actions: Pick<ThreadActs, "setReaction"> };
   resolution: Omit<
     Parameters<typeof changeResolution>[0],
-    "parent" | "key" | "resolved" | "prepareLanding" | "read"
+    "parent" | "key" | "resolved" | "prepareLanding" | "notifications" | "read"
   >;
   showTask: (task: string) => unknown;
 };

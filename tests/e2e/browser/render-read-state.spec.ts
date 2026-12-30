@@ -521,7 +521,7 @@ test("progress is never unread and reading its answer reads only it", async ({
       agent: "Claude",
       parent: root,
       responds: root,
-      ephemeral: true,
+      progress: true,
       revision: 1,
       text: "Checking mounts.",
     })

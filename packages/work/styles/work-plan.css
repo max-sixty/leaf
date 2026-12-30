@@ -1,6 +1,6 @@
 lf-work-plan {
   container-type: inline-size;
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
 }
 .lf-plan-heading {
   display: flex;
@@ -17,7 +17,8 @@ lf-work-plan {
 .lf-plan-count,
 .lf-plan-owner,
 .lf-plan-status {
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
   color: var(--lf-muted);
 }
 .lf-plan-count {
@@ -55,12 +56,7 @@ lf-work-plan .lf-plan-line {
   inline-size: 100%;
   text-align: start;
   padding: var(--lf-sp-1);
-  font: var(--lf-font-widget);
   overflow-wrap: anywhere;
-}
-/* Row buttons already have a leading border. */
-lf-work-plan button.lf-plan-line {
-  padding-inline-start: 2px;
 }
 .lf-plan-steps {
   list-style: none;

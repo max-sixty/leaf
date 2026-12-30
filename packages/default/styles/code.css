@@ -10,8 +10,8 @@
 
    The rendered source and its docked notes share the light DOM. */
 lf-code {
-  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
-  border: 1px solid var(--lf-code-border);
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-code-scheme */
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   contain: inline-size;
   --lf-code-gap: 8px;
@@ -49,19 +49,20 @@ lf-code {
   padding: var(--lf-code-inset-block) 0;
   border-radius: inherit;
   overflow: auto hidden;
-  background-color: var(--lf-pre-bg);
-  color: var(--lf-code-ink);
+  background-color: var(--lf-card);
+  color: var(--lf-ink);
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
   text-indent: 0;
   --lf-block-frame: 1;
+  --lf-ground: var(--lf-paper);
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
   background-image: linear-gradient(
     to right,
-    var(--lf-code-chrome) var(--lf-code-gutter),
+    var(--lf-ground) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
   background-attachment: local;
@@ -73,7 +74,7 @@ lf-code[inert][aria-busy] > pre {
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
   border-radius: inherit;
-  background: var(--lf-pre-bg);
+  background: var(--lf-card);
   &::after {
     content: none;
   }
@@ -107,9 +108,9 @@ lf-code[inert][aria-busy] > pre {
   margin-inline-end: var(--lf-code-gap);
   padding-inline-end: 10px;
   box-sizing: border-box;
-  background: var(--lf-code-chrome);
+  background: var(--lf-ground);
   text-align: end;
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
 /* A press on the number reaches the line, whose text a drag from there selects: Firefox
@@ -132,7 +133,7 @@ lf-code[inert][aria-busy] > pre {
   contain: inline-size;
   padding-block: 0;
   padding-inline: 0 var(--lf-code-inset-inline);
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   user-select: none;
 }
 .lf-code-elided::before {
@@ -169,16 +170,16 @@ lf-code[inert][aria-busy] > pre {
 :is(.lf-code-line, .lf-code-elided)[data-lf-highlighted] {
   &,
   &::before {
-    background: var(--lf-hi-tint);
+    background: var(--lf-warn-tint);
   }
   &::before {
-    color: var(--lf-code-ink);
+    color: var(--lf-ink);
     font-weight: 600;
   }
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
   background: var(--lf-accent);
-  color: var(--lf-pre-bg);
+  color: var(--lf-card);
   font-weight: 600;
 }
 /* A docked note wears the shared `.lf-code-note` card (controls.css), placed here
@@ -200,7 +201,7 @@ lf-code[inert][aria-busy] > lf-note {
   max-inline-size: calc(var(--lf-code-note-start) + 38px + 66ch);
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
     calc(var(--lf-code-note-start) + 12px);
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font: var(--lf-font-small);
 }
 /* A caption's authored note is a block too (Firefox ends a native selection's text with
@@ -213,8 +214,8 @@ lf-code[inert][aria-busy] > lf-note {
   direction: rtl;
 }
 .lf-code-caption code {
-  background: var(--lf-pre-bg);
-  color: var(--lf-code-ink);
+  background: var(--lf-card);
+  color: var(--lf-ink);
 }
 /* A block draws Copy, and its notes mark where it has notes, on one corner-seated
    toolbar (corner-bar.css; integration.css, `.lf-mark-bar`), inset past the 1px frame

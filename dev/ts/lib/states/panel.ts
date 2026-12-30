@@ -126,7 +126,7 @@ export async function pageAbout(page: Playwright.Page): Promise<void> {
 
 export async function pageAboutDetails(page: Playwright.Page): Promise<void> {
   await pageAbout(page);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.locator(".lf-about-dialog summary").click();
   await page.locator(".lf-about-dialog .lf-dialog-title").hover();
 }
 
@@ -792,6 +792,8 @@ export async function questionsChoiceAnswered(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
+  // An agent holds the page, so the answer reads Queued for it rather than No agent.
+  await watched(ctx);
   await questionsChoice(page, ctx);
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',
@@ -1240,7 +1242,7 @@ export async function versionsLastSeen(
   ] as const) {
     const content = fs.readFileSync(source, "utf8");
     fs.writeFileSync(source, content.replace(oldText, newText), "utf8");
-    await asAgent(ctx, "page", "stamp", ["--text", note]);
+    await asAgent(ctx, "page", "publish", ["--text", note]);
   }
   await page.evaluate(() => {
     (window as unknown as { __lfVisibility?: DocumentVisibilityState }).__lfVisibility =

@@ -703,7 +703,7 @@ describe("delivery contracts — attention & eligibility rules", () => {
             { parent: question.id },
             { text: "Checking.", task: { title: "Check" } },
           );
-          yield* p.post({ kind: "handover", author: "agent" });
+          yield* p.post({ kind: "handoff", author: "agent" });
           assert.deepStrictEqual(
             (yield* presence.readWork(p.pageDir, yield* readEvents(p.pageDir))).work
               .answers,
@@ -1151,7 +1151,7 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
             String(threadMsgs(pickBatch.threads[0]!)[0]!["text"]),
             'id="m-cap"',
           );
-          assert.deepStrictEqual(pickBatch.events[0]!["says"], {
+          assert.deepStrictEqual(pickBatch.events[0]!["excerpts"], {
             "m-cap": "Cap retries Bound retry load.",
           });
           assert.deepStrictEqual(pickBatch.events[0]!["names"], {
@@ -1299,7 +1299,7 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
             PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice" resolves="which">')
               .replace(
                 '<lf-option id="flag-first" label="Flag first">',
-                `<lf-option id="flag-first" label="Flag first" selected${rewritten ? " restated" : ""}>`,
+                `<lf-option id="flag-first" label="Flag first" selected${rewritten ? " invalidated" : ""}>`,
               )
               .replace(
                 "<h2>Plan</h2>",
@@ -1436,9 +1436,9 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
 const SUGGESTION = (id: string) =>
   `<lf-suggestion id="${id}">\n<lf-old><p>Lock the gate at dusk.</p></lf-old><lf-new><p>Lock the gate at 8 pm.</p></lf-new></lf-suggestion>`;
 const DECIDED = (id: string, outcome: string) =>
-  ` The user sent {"widget":"${id}","verb":"decide","detail":{"outcome":"${outcome}"},"says":{"${id}":"Lock the gate at dusk. Lock the gate at 8 pm."}}`;
+  ` The user sent {"widget":"${id}","verb":"decide","detail":{"outcome":"${outcome}"},"excerpts":{"${id}":"Lock the gate at dusk. Lock the gate at 8 pm."}}`;
 const TABLE_ANSWERED =
-  '{"widget":"branches","verb":"done","detail":{"answered":{"csv":"Delete","nav":"Keep"},"changed":[],"left":{}},"says":{"branches":"Branch csv-import new-nav"}}';
+  '{"widget":"branches","verb":"done","detail":{"answered":{"csv":"Delete","nav":"Keep"},"changed":[],"left":{}},"excerpts":{"branches":"Branch csv-import new-nav"}}';
 
 type WakeAct = "undo" | readonly [string, string, Rec];
 const TABLE_ACTS: ReadonlyArray<WakeAct> = [
@@ -1481,7 +1481,7 @@ const WAKE_LINE_CASES: ReadonlyArray<
   [
     "form-send",
     [["look", "choose", { values: { tone: "loud" }, changed: ["tone"] }]],
-    ' The user sent {"widget":"look","verb":"choose","detail":{"values":{"tone":"loud"},"changed":["tone"]},"says":{"look":"Tone Use it"}}',
+    ' The user sent {"widget":"look","verb":"choose","detail":{"values":{"tone":"loud"},"changed":["tone"]},"excerpts":{"look":"Tone Use it"}}',
   ],
   [
     "second-pick-before-heard",
@@ -1503,7 +1503,7 @@ const WAKE_LINE_CASES: ReadonlyArray<
   [
     "done-with-nothing-ticked",
     [["crops", "choose", { value: [] }]],
-    ' The user sent {"widget":"crops","verb":"choose","detail":{"value":[]},"says":{}}',
+    ' The user sent {"widget":"crops","verb":"choose","detail":{"value":[]},"excerpts":{}}',
   ],
 ];
 
@@ -1736,7 +1736,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
                 (yield* p.act("sug", "decide", {
                   outcome: "reject",
                 })) as EventMap["action"]
-              ).facts?.says,
+              ).facts?.excerpts,
               { sug: "Old rate New rate" },
             );
             const cardMove = yield* p.act("moves", "move", {
@@ -1745,18 +1745,18 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               rank: "n",
             });
             assert.deepStrictEqual(
-              (yield* p.freeze([cardMove])).batch.events[0]!["says"],
+              (yield* p.freeze([cardMove])).batch.events[0]!["excerpts"],
               { card: "Pay by 15 January." },
             );
             assert.strictEqual(
               (yield* threadSvc.cmdComment(p.pageDir, "Is this date right?", {
                 element: "letter",
                 title: "Letter",
-              })).facts?.element?.says,
+              })).facts?.element?.excerpt,
               "Pay by 15 January.",
             );
 
-            // Playground excerpt stays bounded (< 1500 chars) and `tune` omits `says`.
+            // Playground excerpt stays bounded (< 1500 chars) and `tune` omits `excerpts`.
             yield* p.act("kitchen", "choose", {
               values: { worktop: "quartz" },
               changed: ["worktop"],
@@ -1773,11 +1773,11 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               (e) => e["widget"] === "kitchen" && e["verb"] === "tune",
             )!;
             assert.isTrue(
-              String(recAt(sentK, "says")["kitchen"]).startsWith(
+              String(recAt(sentK, "excerpts")["kitchen"]).startsWith(
                 "Every worktop is priced",
               ),
             );
-            assert.isUndefined(tunedK["says"]);
+            assert.isUndefined(tunedK["excerpts"]);
             assert.isBelow(JSON.stringify(sentK).length, 1500);
             assert.isBelow(JSON.stringify(tunedK).length, 1500);
 
@@ -1790,7 +1790,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               id: "empty-opts",
             });
             assert.deepStrictEqual(emptyEv["detail"], { value: [] });
-            assert.isUndefined(emptyEv["says"]);
+            assert.isUndefined(emptyEv["excerpts"]);
             assert.isUndefined(emptyEv["names"]);
 
             // Versioned choice + agent reply restating a draft.
@@ -1814,7 +1814,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
                 )
                 .replace(
                   "</section>",
-                  '<lf-draft id="letter" restated><pre>Dear Mr Lee,</pre></lf-draft></section>',
+                  '<lf-draft id="letter" invalidated><pre>Dear Mr Lee,</pre></lf-draft></section>',
                 ),
             );
             assert.strictEqual(
@@ -1822,14 +1822,14 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
                 element: "letter",
                 done: true,
                 text: "Made it formal.",
-              })).facts?.element?.says,
+              })).facts?.element?.excerpt,
               "Dear Mr Lee,",
             );
             assert.strictEqual(
               (yield* p.comment("Shorter.", {
                 revision: 2,
                 anchor: { element: "letter" },
-              })).facts?.element?.says,
+              })).facts?.element?.excerpt,
               "Dear Mr Lee,",
             );
 
@@ -1851,7 +1851,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             };
             const expNames = { "flag-first": "Flag first" };
             assert.deepStrictEqual(vBatch.events[0]!["names"], expNames);
-            assert.deepStrictEqual(vBatch.events[1]!["says"], {
+            assert.deepStrictEqual(vBatch.events[1]!["excerpts"], {
               "flag-first":
                 "effort: low risk: med Reworded choice Ship behind the flag, reworded.",
             });
@@ -1859,10 +1859,10 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
             const inForce = (
               (yield* cmdPageState(p.pageDir)) as WholePageState
             ).state.find((e) => e["seq"] === choseV1.seq)!;
-            for (const key of ["subject", "threads", "says", "names"] as const)
+            for (const key of ["subject", "threads", "excerpts", "names"] as const)
               assert.deepStrictEqual(inForce[key], vBatch.events[0]![key]);
             const uEv = (yield* p.freeze([yield* p.undo(choseV1.id)])).batch.events[0]!;
-            assert.deepStrictEqual(uEv["says"], expSays);
+            assert.deepStrictEqual(uEv["excerpts"], expSays);
             assert.deepStrictEqual(uEv["names"], expNames);
           }),
       ),
@@ -2086,7 +2086,7 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
             assert.isTrue(
               clausesFor(optBatch, optEv).some(
                 (t) =>
-                  t.includes("`--gates <id>`") &&
+                  t.includes("`--blocks <id>`") &&
                   t.includes(HOLDS) &&
                   t.includes(STANDS),
               ),
@@ -2104,7 +2104,7 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
               agent: "Claude",
               subject: { kind: "page" },
               title: "Build it to try",
-              gates: [`message:${aboutQ.id}`],
+              blocks: [`message:${aboutQ.id}`],
             });
             const early = yield* p.act("permit", "choose", { value: ["hold"] });
             assert.deepStrictEqual(
@@ -2258,7 +2258,7 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
                 box: [640, 120],
                 viewport: [1200, 900],
                 scheme: "light",
-                says: "Rollout Plan",
+                excerpt: "Rollout Plan",
               },
             });
             const viewC = yield* p.comment("Looks clean.", {
@@ -2281,10 +2281,10 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
                 secAbout["excerpt"]!.endsWith("…"),
             );
             assert.isAtMost(secAbout["excerpt"]!.length, 400);
-            assert.isUndefined(evById.get(secC.id)!["says"]);
+            assert.isUndefined(evById.get(secC.id)!["excerpts"]);
             assert.isUndefined(thById.get(quotedC.id)!["about"]);
             assert.isUndefined(thById.get(drawnC.id)!["about"]);
-            assert.isUndefined(evById.get(viewC.id)!["says"]);
+            assert.isUndefined(evById.get(viewC.id)!["excerpts"]);
             assert.deepStrictEqual(evById.get(viewC.id)!["names"], {
               "long-sec": "Rollout Plan",
             });
@@ -2306,10 +2306,10 @@ describe("delivery contracts — decisions, playground settings, meaning.state &
 });
 
 // ============================================================================
-// 6. Pure-fold quiet acts, untitled lists & restated answer-in-words
+// 6. Pure-fold quiet acts, untitled lists & invalidated answer-in-words
 // ============================================================================
 
-describe("delivery contracts — pure-fold quiet acts, untitled lists & restated words", () => {
+describe("delivery contracts — pure-fold quiet acts, untitled lists & invalidated words", () => {
   const loadRegistry = (...packages: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -2351,7 +2351,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
     turn_takes_input: true,
     session_cwd: null,
     input_wakes: false,
-    handover: {},
+    handoff: {},
     unanswered_wake: null,
   };
 
@@ -2412,7 +2412,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
   };
 
   it.live(
-    "tells table answers until their Done, parked fleet words and picks less a restated one, names untitled columns, and keeps typed words across restate",
+    "tells table answers until their Done, parked fleet words and picks less an invalidated one, names untitled columns, and keeps typed words across restate",
     () =>
       Effect.gen(function* () {
         const fullReg = yield* loadRegistry("default", "table", "fleet", "playground");
@@ -2490,7 +2490,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
         };
         assert.deepStrictEqual(
           quietAfter(
-            { 1: optPage(""), 2: optPage(" restated") },
+            { 1: optPage(""), 2: optPage(" invalidated") },
             [
               {
                 kind: "action",
@@ -2498,7 +2498,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
                 verb: "mark",
                 detail: { value: ["a", "b"] },
               },
-              { ...activation, restated: ["a"] },
+              { ...activation, invalidated: ["a"] },
             ],
             fullReg,
           ),
@@ -2519,7 +2519,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
           fullReg,
         );
         assert.deepStrictEqual(pf.events[0]!.facts, {
-          says: {},
+          excerpts: {},
           names: {},
           sent: false,
         });
@@ -2548,16 +2548,16 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
           ["Two", "empty"],
         );
         assert.deepStrictEqual(
-          bf.events.map((e) => e.facts?.says),
+          bf.events.map((e) => e.facts?.excerpts),
           [{ a: "One" }, { a: "One" }],
         );
 
-        // 6. Restated option or group keeps typed `words` while reopening question to `waiting`.
+        // 6. Invalidated option or group keeps typed `words` while reopening question to `waiting`.
         const wPage = (g = "", o = "") =>
           `<lf-group id="q" label="Which?"><lf-options id="choice" multiple${g}><lf-option id="a"${o}>One</lf-option><lf-option id="b">Two</lf-option></lf-options></lf-group>`;
-        for (const [rewritten, restated, kept] of [
-          [wPage("", " restated"), "a", ["b"]],
-          [wPage(" restated", ""), "choice", ["a", "b"]],
+        for (const [rewritten, invalidated, kept] of [
+          [wPage("", " invalidated"), "a", ["b"]],
+          [wPage(" invalidated", ""), "choice", ["a", "b"]],
         ] as const) {
           const res = fold(
             { 1: wPage(), 2: rewritten },
@@ -2568,7 +2568,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & restated
                 verb: "choose",
                 detail: { value: ["a", "b"], words: ["Neither"] },
               },
-              { ...activation, restated: [restated] },
+              { ...activation, invalidated: [invalidated] },
             ],
             fullReg,
           );
@@ -2647,7 +2647,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           assert.deepStrictEqual(edit["detail"], {
             value: "Pay by 15 January.",
           });
-          assert.isUndefined(edit["says"]);
+          assert.isUndefined(edit["excerpts"]);
           assert.isUndefined(edit["names"]);
           assert.isUndefined(edit["answer"]);
           assert.notInclude(JSON.stringify(edit), "8 January");
@@ -2727,7 +2727,7 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
   );
 
   it.live(
-    "reports undos of heard changes, populates `withdrawn`, and handles restated revisions",
+    "reports undos of heard changes, populates `withdrawn`, and handles invalidated revisions",
     () =>
       onChanged((p) =>
         Effect.gen(function* () {
@@ -2781,13 +2781,13 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
           );
           yield* p.heard;
 
-          // Restated draft drops a save the agent has & resets rev 2 `words` baseline.
+          // Invalidated draft drops a save the agent has & resets rev 2 `words` baseline.
           yield* p.save("Pay by 13 January.\n\nThanks");
           yield* p.ask;
           yield* p.heard;
           const keptMove = yield* p.move("card-0", "doing");
           yield* p.writeHtml(
-            CHANGED_PAGE.replace('id="letter"', 'id="letter" restated').replace(
+            CHANGED_PAGE.replace('id="letter"', 'id="letter" invalidated').replace(
               "Pay by 8 January.",
               "Pay by 13 January.\n\nWith thanks",
             ),
@@ -2957,18 +2957,18 @@ describe("delivery contracts — unacknowledged changes & late readings", () => 
             ],
           );
 
-          // 5. Restated sole option (no words) stops applying (#11775); a draft's save
+          // 5. Invalidated sole option (no words) stops applying (#11775); a draft's save
           // stands until the agent has it.
           const third = yield* pick("ship");
           const savedBeforeRestate = yield* p.save("Pay by 18 January.");
           const { id: d7 } = yield* p.freeze([third, savedBeforeRestate]);
           yield* p.writeHtml(
-            CHANGED_PAGE.replace('id="ship"', 'id="ship" restated').replace(
+            CHANGED_PAGE.replace('id="ship"', 'id="ship" invalidated').replace(
               'id="letter"',
-              'id="letter" restated',
+              'id="letter" invalidated',
             ),
           );
-          yield* p.stamp("restated");
+          yield* p.stamp("invalidated");
           const b7 = yield* p.readBatchLate(d7);
           assert.deepStrictEqual(idsOf(batchEvs(b7)), [savedBeforeRestate.id]);
           assert.deepStrictEqual(b7["replaced"], [third.id]);

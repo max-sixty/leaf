@@ -311,7 +311,7 @@ export const railChoices = <O extends Offer>(entry: MarginRow<O>) =>
 const STATUS_KINDS = new Set<Kind>([
   "question",
   "sent",
-  "pickup",
+  "delivery",
   "waiting",
   "activity",
 ]);

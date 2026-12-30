@@ -148,7 +148,7 @@ const Shortlist = Html.component({
         RecordAction.make({
           verb: "pick",
           detail: { candidate: key, picked },
-          says: `${picked ? "Picked" : "Dropped"} ${candidate.name}`,
+          summary: `${picked ? "Picked" : "Dropped"} ${candidate.name}`,
         }).pipe(Command.asNoop),
       );
     },

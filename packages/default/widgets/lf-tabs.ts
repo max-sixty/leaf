@@ -165,7 +165,7 @@ export const TabFacts = UiAtom.family(
               changes: comparisonChanges(get, node).length,
               asked: items && {
                 ...tally(items),
-                words: items.length === 1 ? (items[0]!.answer?.says ?? "") : "",
+                words: items.length === 1 ? (items[0]!.answer?.summary ?? "") : "",
               },
               questions: held.user.length > 0,
             };

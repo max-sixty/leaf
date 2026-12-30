@@ -175,7 +175,7 @@ test.describe("browser cleanup", () => {
         "utf8",
       );
       await leafHost.run(
-        ["page", "stamp", pageDir, "--text", "t"],
+        ["page", "publish", pageDir, "--text", "t"],
         isolatedSession.env,
       );
       const options =

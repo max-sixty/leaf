@@ -42,7 +42,7 @@ export type SourceReading = NonNullable<ServedReading["data"]["sources"]>[string
 /** Where a widget input's value came from: the page source, the revision of it that
  *  was read, and `value`, which names the value the reading holds (lib/digest.js). Each
  *  reading carries one beside its value (runtime/host/data.js, `InputReading`), and a
- *  widget draws it on each datum it draws from the value (`datumMarks`,
+ *  widget draws it on each item it draws from the value (`itemMarks`,
  *  runtime/records/projection/data.js). */
 export type DataOrigin = {
   readonly source: string;
@@ -167,7 +167,7 @@ export interface ProjectionEntry {
   unit: string;
   spec: ActionSpec;
   value: unknown;
-  restated?: readonly string[];
+  invalidated?: readonly string[];
   rank?: string | null;
   inForce?: boolean;
   scope?: string;

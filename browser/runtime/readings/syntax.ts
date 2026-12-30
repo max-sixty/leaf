@@ -2,8 +2,6 @@
    Highlight API (`CSS.highlights`), with failures reported to the page. Authored text
    nodes and inline elements stay untouched in place. state/registry.js (`langForPath`)
    owns a filename's language reading. */
-import { ServerClient } from "../transport/server-client.js";
-import { getService } from "../base/document-context.js";
 import { elementsIn } from "../base/elements-in.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
@@ -165,7 +163,10 @@ export function clearHighlights(root: Document | DocumentFragment | Element) {
   for (const code of elementsIn(root, "code")) unpaint(code);
 }
 
-export async function highlightBlocks(root: Document | DocumentFragment | Element) {
+export async function highlightBlocks(
+  root: Document | DocumentFragment | Element,
+  reportError?: (err: unknown, context: string) => void,
+) {
   const prior = paintedByRoot.get(root);
   if (prior) {
     for (const code of prior) {
@@ -226,7 +227,7 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
           break;
         }
       } catch (err) {
-        getService(ServerClient).reportPageError(
+        reportError?.(
           err,
           `<pre><code class="language-${current}"> failed to highlight`,
         );

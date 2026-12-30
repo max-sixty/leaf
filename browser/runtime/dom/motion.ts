@@ -136,7 +136,7 @@ export function playMotion(
 export function backgroundFlash(el: Element) {
   const ms = motionTime("--lf-motion-flash");
   const tint = (box: Element) =>
-    playMotion(box, [{ backgroundColor: "var(--lf-hi-tint)", offset: 0 }], {
+    playMotion(box, [{ backgroundColor: "var(--lf-warn-tint)", offset: 0 }], {
       duration: ms,
       easing: "ease",
     });

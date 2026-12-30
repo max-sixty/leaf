@@ -102,9 +102,11 @@ import { pageLinks } from "../page-markdown.js";
 import { facePlaces, foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
 import { revealEditor, scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
-import { clockWords } from "../../state/clock-words.js";
-import { Said, namesMoment } from "../../state/clock.js";
+import { SaidTime } from "../../state/clock-words.js";
+import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
+import { Errors } from "../../transport/errors.js";
+import { Notifications } from "../../transport/notifications.js";
 import { contents, keepsFocus, objectSchema, Press } from "../../lib/effect-helpers.js";
 import {
   KeptRewrite,
@@ -172,7 +174,6 @@ import {
   withMissingLinks,
 } from "./message-links.js";
 import { fragmentTarget } from "../../readings/anchor-resolution.js";
-import { Errors } from "../../transport/errors.js";
 
 // A summary's words as HTML, led by the name its agent gave the range as their first
 // paragraph's run-in head, closed by a stop where the name has none. Words that open
@@ -354,30 +355,6 @@ export const transcriptRowKey = (row: TranscriptRow) =>
 // ---------------------------------------------------------------------------
 // Shared view helpers and Mounts
 // ---------------------------------------------------------------------------
-
-// When a message or a step's face was said, at `ts` (state/clock.js, `Said`): its
-// day, then its time, whose tooltip is its clock time (state/clock-words.js). Each reads the words
-// of its own moment, so a tick redraws the time of each message whose words it changes,
-// and nothing else of its thread.
-const SaidTime = Html.component({
-  name: "SaidTime",
-  props: Schema.Struct({ ts: Schema.String }),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    said: { provider: Said, select: (_model: null, props: { ts: string }) => props.ts },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const { day, time } = h.reads.said;
-    return clockWords(h, {
-      datetime: h.props.ts,
-      words: [...(day ? [h.span.children(day), " "] : []), h.span.children(time)],
-    });
-  },
-});
 
 const saidTime = <Msg>(h: Html.H<Msg>, ts: string | null | undefined, key: string) =>
   namesMoment(ts) ? SaidTime(h, { key: `said:${key}`, props: { ts } }) : null;
@@ -753,9 +730,10 @@ const RewriteEditorMount = Mount.make(
   },
   (node: HTMLElement, args, changes) =>
     Effect.gen(function* () {
+      const errors = yield* Errors;
       let settling = () => {};
       yield* Effect.addFinalizer(() => Effect.sync(() => settling()));
-      openedRewrite(args.id, args.said, args.base);
+      openedRewrite(args.id, args.said, args.base, errors);
       // The message the editor stands in, which entering it brings into view.
       const message = node.closest(".lf-msg");
       const enter = ({ entering }: typeof args) => {
@@ -798,6 +776,7 @@ const rewritingLayer = Rewriting.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const { commands } = yield* ThreadActions;
+    const notifications = yield* Notifications;
     return ({ act, value, id, thread, said, base, walked, drawing, previous }) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
@@ -823,11 +802,14 @@ const rewritingLayer = Rewriting.toLayer(
         if (act === "edit") saveRewrite(id, value, said, base);
         else holdShown(id, said, base, node);
         if (act === "send" || act === "send-away")
-          void sendRewrite(ending, base, (text, options) =>
-            commands.reply.actions.edit(thread, id, text, options),
+          void sendRewrite(
+            ending,
+            base,
+            (text, options) => commands.reply.actions.edit(thread, id, text, options),
+            notifications,
           );
-        else if (act === "keep") keepRewrite(ending);
-        else if (act === "discard") discardRewrite(ending);
+        else if (act === "keep") keepRewrite(ending, notifications);
+        else if (act === "discard") discardRewrite(ending, notifications);
         else if (act === "previous" && previous)
           openRewrite(previous.key, previous.drawing, thread, { walked: true });
         return closing as typeof Closing.Type | null;

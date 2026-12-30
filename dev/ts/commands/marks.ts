@@ -469,7 +469,10 @@ async function comparing(page: Playwright.Page, ctx: DriveContext): Promise<void
     throw new Error(`the sample no longer says ${JSON.stringify(REWORDED)}`);
   }
   fs.writeFileSync(source, text.replace(REWORDED, "The surveyor’s estimates"), "utf8");
-  await asAgent(ctx, "page", "stamp", ["--text", "Reworded the fabric note's opening"]);
+  await asAgent(ctx, "page", "publish", [
+    "--text",
+    "Reworded the fabric note's opening",
+  ]);
   await waitUntilReady(page, await served.client.state());
   await openVersions(page);
   await page.keyboard.press("v");

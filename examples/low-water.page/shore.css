@@ -40,11 +40,6 @@
     "Alegreya Sans LW", "Gill Sans", "Gill Sans MT", Optima, Candara, "Segoe UI",
     sans-serif;
 }
-/* Leaf's quietest words would read under 4.5:1 in this ink. */
-[part~="panel"],
-[part~="comment-box"] {
-  --lf-quiet: color-mix(in srgb, var(--lf-ink) 70%, transparent);
-}
 @property --sky {
   syntax: "<color>";
   inherits: true;

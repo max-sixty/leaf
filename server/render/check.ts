@@ -181,7 +181,7 @@ export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
     );
     const origins = new Set<string>();
     for (const candidate of candidates) {
-      if ((yield* verifyLiveCandidate(candidate, false)) === undefined) continue;
+      if ((yield* verifyLiveCandidate(candidate)) === undefined) continue;
       const parsed = URL.parse(candidate.listing.url);
       if (parsed === null || !parsed.hostname || !parsed.port) continue;
       const port = Number.parseInt(parsed.port, 10);

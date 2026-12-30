@@ -42,7 +42,7 @@ import {
   type HeldActivation,
   withActivatedPage,
 } from "../records/activation";
-import { sourceHandedOver, workState } from "../records/activity";
+import { sourceHandedOff, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
@@ -569,7 +569,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         let sourceError: string | null = null;
         if (moment.activation.error !== null) {
           const savedNs = yield* revisionWritten(canonicalDir);
-          if (sourceHandedOver(base.present, base.work.turn, savedNs)) {
+          if (sourceHandedOff(base.present, base.work.turn, savedNs)) {
             sourceError = browserWords(moment.activation.error, canonicalDir);
           }
         }

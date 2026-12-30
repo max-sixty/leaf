@@ -846,8 +846,8 @@ const DINNER_ASKS = [
   "unsent",
   "renamed",
   "enlarged",
-  "restated",
-  "restated-sent",
+  "invalidated",
+  "invalidated-sent",
   "joining",
   "leaving",
 ] as const;
@@ -861,7 +861,9 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
   if (!turn) return leafPage("Dinners", "<h1>Dinners</h1>");
   const first = turn === "first";
   const ask = (name: string) => {
-    const kept = ["renamed", "enlarged", "restated", "restated-sent"].includes(name);
+    const kept = ["renamed", "enlarged", "invalidated", "invalidated-sent"].includes(
+      name,
+    );
     const field = name === "renamed" ? `${name}-${turn}` : name;
     const control = (attrs: string) =>
       name === "enlarged" && !first
@@ -869,7 +871,7 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
         : `<input ${attrs}>`;
     const byId = `<label>${name} by id ${control(`id="${name}-field" name="${field}-id"`)}</label>`;
     if (name === (first ? "joining" : "leaving")) return `<p>${byId}</p>`;
-    const again = name.startsWith("restated") && !first ? "restated" : "";
+    const again = name.startsWith("invalidated") && !first ? "invalidated" : "";
     const fields =
       name === "joining" || name === "leaving"
         ? byId
@@ -916,7 +918,7 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
       sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
     for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
       await fill(ask, `Curry for ${ask}`);
-      if (["sent", "edited", "restated-sent"].includes(ask)) await send(ask);
+      if (["sent", "edited", "invalidated-sent"].includes(ask)) await send(ask);
       if (ask === "edited") await fill(ask, "Pasta instead");
     }
     await page.getByRole("heading", { name: "Dinners" }).click();
@@ -950,7 +952,7 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
     }
     await roundTrip(page);
 
-    const stay = of("enlarged", "restated", "bob");
+    const stay = of("enlarged", "invalidated", "bob");
     const ann = of("ann");
     expect(await shown()).toEqual(
       Object.fromEntries(
@@ -959,19 +961,19 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
           .map((k) => [k, stay[k] ?? ""]),
       ),
     );
-    const sent = of("sent", "restated-sent");
+    const sent = of("sent", "invalidated-sent");
     const unsent = Object.fromEntries(
       Object.entries(typed).filter(([k]) => !(k in sent)),
     );
     expect(await boxLines()).toEqual(
       asLines(Object.fromEntries(Object.entries(unsent).filter(([k]) => !(k in stay)))),
     );
-    await fill("restated-sent", "Curry for restated-sent");
+    await fill("invalidated-sent", "Curry for invalidated-sent");
     await page.getByRole("heading", { name: "Dinners" }).click();
     await roundTrip(page);
     await publish(served, page, 3, dinnerAsks(null), "no questions");
     await roundTrip(page);
-    expect(await boxLines()).toEqual(asLines({ ...unsent, ...of("restated-sent") }));
+    expect(await boxLines()).toEqual(asLines({ ...unsent, ...of("invalidated-sent") }));
     await consumeBrowserErrors(page, { code: "words-left-screen" });
   });
 }
@@ -1011,7 +1013,7 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
   await tap.press("End");
   const { revision } = await served.publish(
     2,
-    kitchenPage(["laminate", "oak", "quartz"], "oak", "brass", "restated"),
+    kitchenPage(["laminate", "oak", "quartz"], "oak", "brass", "invalidated"),
     "oak",
   );
   await sending(page, "unsent change", () => tap.fill("copper"));
@@ -1028,11 +1030,11 @@ test("a sent form with one setting asked again keeps the rest", async ({
   page,
   serve,
 }) => {
-  const source = (restated = "") =>
+  const source = (invalidated = "") =>
     leafPage(
       "Kitchen",
       `<h1>Kitchen</h1><lf-group id="ask"><h2>Which kitchen?</h2>
-<lf-playground id="kitchen"><form><p id="taps"${restated}><label>Tap
+<lf-playground id="kitchen"><form><p id="taps"${invalidated}><label>Tap
 <input name="tap" value="steel"></label></p>
 <label>Letter <textarea name="letter">Dear both,</textarea></label>
 <button>Send</button></form>
@@ -1049,7 +1051,7 @@ test("a sent form with one setting asked again keeps the rest", async ({
   await expect(send).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".lf-fp-badge")).toHaveText("");
 
-  await publish(served, page, 2, source(" restated"), "the brass tap costs more");
+  await publish(served, page, 2, source(" invalidated"), "the brass tap costs more");
   for (let pass = 0; pass < 2; pass += 1) {
     await expect(tap).toHaveValue("brass");
     await expect(letter).toHaveValue("Dear Ana,\n\nThe quartz, please.");
@@ -1807,7 +1809,7 @@ test("a playground's fields wear Leaf's border on a page without a theme", async
     };
     const plain = document.createElement("div");
     plain.style.cssText =
-      "border: 1px solid var(--lf-border); border-radius: var(--lf-r)";
+      "border: 1px solid var(--lf-rule); border-radius: var(--lf-r)";
     form.append(plain);
     const wearing = [...form.querySelectorAll("input, select, textarea")]
       .filter((field) => face(field) === face(plain))
@@ -1862,7 +1864,7 @@ test("playgrounds keep their own radios from the first paint", async ({
   expect(await fieldValues(page.locator("#second"))).toEqual({ mode: "a" });
 });
 
-test("a preset under the pointer or the keys washes what it would change", async ({
+test("a preset under the pointer or the keys fades all it leaves out", async ({
   page,
   serve,
 }) => {
@@ -1879,7 +1881,10 @@ test("a preset under the pointer or the keys washes what it would change", async
 <button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;caps=true">Loud</button>
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small</label><label><input type="radio" name="size" value="large"> Large</label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
-<label><input type="checkbox" name="caps"> Capitals</label><button>Use these settings</button></form><p>Preview</p>
+<fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
+<label><input type="checkbox" name="caps"> Capitals</label><label><input type="checkbox" name="numbers" checked> Page numbers</label>
+<div><label for="${controls}-gap">Gap</label><output for="gap"></output><input id="${controls}-gap" type="range" name="gap" min="1" max="9" value="4"></div>
+<button id="${controls}-plain" commandfor="${controls}" command="--set" value="face=sans">Plain</button><button>Use these settings</button></form><p>Preview</p>
 <output name="summary">Use <output for="size"></output>.</output></lf-playground></lf-group>`,
       )
       .join(""),
@@ -1888,18 +1893,27 @@ test("a preset under the pointer or the keys washes what it would change", async
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
-      const readWashed = () =>
+      const readFaded = () =>
         pg.evaluate((root) =>
-          [...root.querySelectorAll("form label")]
-            .filter((l) => {
-              const { borderTopStyle, boxShadow } = getComputedStyle(l);
-              return l.closest("fieldset")
-                ? borderTopStyle === "dashed"
-                : boxShadow !== "none";
+          [...root.querySelectorAll("form :is(legend, label, div > output)")]
+            .filter((each) => {
+              let at: Element | null = each;
+              while (at && getComputedStyle(at).opacity === "1") at = at.parentElement;
+              return at !== null;
             })
-            .map((l) => l.textContent?.trim() ?? ""),
+            .map((each) => each.textContent?.trim() ?? ""),
         );
-      await expect.poll(readWashed, { message: "on arrival" }).toEqual([]);
+      const leftOut = [
+        "Small",
+        "Bold",
+        "Face",
+        "Sans",
+        "Serif",
+        "Page numbers",
+        "Gap",
+        "4",
+      ];
+      await expect.poll(readFaded, { message: "on arrival" }).toEqual([]);
       await pg.evaluate((root) => {
         const words = [...root.querySelectorAll("form label")].find(
           (l) => l.textContent?.trim() === "Large",
@@ -1908,23 +1922,36 @@ test("a preset under the pointer or the keys washes what it would change", async
         getSelection()?.setBaseAndExtent(words, 1, words, 6);
       });
       await preset.hover();
-      await expect
-        .poll(readWashed, { message: "pointer on Loud" })
-        .toEqual(["Large", "Capitals"]);
+      await expect.poll(readFaded, { message: "pointer on Loud" }).toEqual(leftOut);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
       await page.mouse.move(0, 0);
-      await expect.poll(readWashed, { message: "pointer left" }).toEqual([]);
+      await expect.poll(readFaded, { message: "pointer left" }).toEqual([]);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
       await tabOnto(preset);
-      await expect
-        .poll(readWashed, { message: "Tab on Loud" })
-        .toEqual(["Large", "Capitals"]);
+      await expect.poll(readFaded, { message: "Tab on Loud" }).toEqual(leftOut);
       await page.keyboard.press("Tab");
-      await expect.poll(readWashed, { message: "Tab moved on" }).toEqual([]);
+      await expect.poll(readFaded, { message: "Tab moved on" }).toEqual([]);
       await preset.click();
       await expect(pg.getByRole("radio", { name: "Large" })).toBeChecked();
       await expect(pg.getByRole("checkbox", { name: "Capitals" })).toBeChecked();
-      await expect.poll(readWashed, { message: "after Loud applied" }).toEqual([]);
+      await expect.poll(readFaded, { message: "after Loud applied" }).toEqual(leftOut);
+      // Pressing the next preset takes focus from the last one, and leaves the fade.
+      await btn(pg, "Plain", true).click();
+      await expect
+        .poll(readFaded, { message: "after Plain applied" })
+        .toEqual([
+          "Size",
+          "Small",
+          "Large",
+          "Weight",
+          "Light",
+          "Bold",
+          "Serif",
+          "Capitals",
+          "Page numbers",
+          "Gap",
+          "4",
+        ]);
     });
 });
 
@@ -3458,7 +3485,7 @@ test("settings that reach the server late leave the words typed on another devic
 
   await phone.route("**/api/event", refuse);
   for (const name of ["Lit", "Wide"]) {
-    await phone.getByLabel(name).check();
+    await phone.getByLabel(name, { exact: true }).check();
     await expect
       .poll(async () => (await readTraffic(phone)).sends, {
         message: `${name} was never sent`,
@@ -3467,7 +3494,9 @@ test("settings that reach the server late leave the words typed on another devic
   }
   await sending(page, "the note", () => note.fill("Side door"));
   await reloadReady(phone);
-  await expect(phone.getByLabel("Wide")).toBeChecked({ checked: true });
+  await expect(phone.getByLabel("Wide", { exact: true })).toBeChecked({
+    checked: true,
+  });
   await phone.unroute("**/api/event", refuse);
 
   const all = { lit: true, wide: true, note: "Side door" };
@@ -3475,7 +3504,9 @@ test("settings that reach the server late leave the words typed on another devic
   for (const device of [page, phone]) {
     await expect(device.getByLabel("Note")).toHaveValue("Side door");
     await expect(device.getByLabel("Lit")).toBeChecked();
-    await expect(device.getByLabel("Wide")).toBeChecked({ checked: true });
+    await expect(device.getByLabel("Wide", { exact: true })).toBeChecked({
+      checked: true,
+    });
   }
 });
 
@@ -3524,7 +3555,7 @@ test("marks made without a signal last as the tab closes (undoes=true)", async (
 });
 
 const setTo = (label: string, value: string | boolean) => async (page: Page) => {
-  const field = page.getByLabel(label);
+  const field = page.getByLabel(label, { exact: true });
   if (typeof value === "boolean") return field.setChecked(value);
   await field.fill(value);
   await field.blur();
@@ -3602,7 +3633,7 @@ test(
       await sending(page, "the other device's change", () => setTo("Note", "Bo")(page));
       await told(phone);
       await phone.keyboard.press("ControlOrMeta+z");
-      await expect(phone.getByLabel("Wide")).not.toBeChecked();
+      await expect(phone.getByLabel("Wide", { exact: true })).not.toBeChecked();
       await expect(phone.getByLabel("Note")).toHaveValue("Al");
       await phone.reload({ waitUntil: "commit" });
     });

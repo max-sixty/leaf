@@ -70,7 +70,7 @@ const stampedPage = Effect.fnUntraced(function* (
   const pathService = yield* Path.Path;
   yield* leafJson(env, "page", "init", "--no-packages", pageDir);
   yield* fs.writeFileString(pathService.join(pageDir, "index.html"), SERVED_PAGE);
-  yield* leafJson(env, "page", "stamp", pageDir, "--text", "First");
+  yield* leafJson(env, "page", "publish", pageDir, "--text", "First");
   return yield* canonicalPath(pageDir);
 });
 
@@ -410,7 +410,7 @@ withAgentsCli(SUITE, (it) => {
 
         // Conflicting reply flags fail cleanly with exit 2.
         const badReply = yield* runMainCli(
-          ["thread", "reply", pageDir, createdRecord.id, "--done", "--ephemeral"],
+          ["thread", "reply", pageDir, createdRecord.id, "--done", "--progress"],
           { env: baseEnv },
         );
         assert.strictEqual(badReply.exitCode, 2);
@@ -780,14 +780,14 @@ withAgentsCli(SUITE, (it) => {
           `message:${askedBareJson.id}`,
         ]);
 
-        // `--ephemeral` holding a widget is refused with `ephemeral-content`.
+        // `--progress` holding a widget is refused with `progress-content`.
         const badEphemeral = yield* runMainCli(
           [
             "thread",
             "reply",
             pageDir,
             widgetThreadId,
-            "--ephemeral",
+            "--progress",
             "--text",
             '<lf-options id="ep-opt"><lf-option id="ep-a">A</lf-option></lf-options>',
           ],
@@ -796,7 +796,7 @@ withAgentsCli(SUITE, (it) => {
         assert.strictEqual(badEphemeral.exitCode, 1);
         assert.strictEqual(
           JSON.parse(badEphemeral.stdout).findings[0]?.code,
-          "ephemeral-content",
+          "progress-content",
         );
 
         // `thread edit` on a summarized message attaches `edit-under-summary` advice in `findings`.
@@ -898,7 +898,7 @@ withAgentsCli(SUITE, (it) => {
           findings: ReadonlyArray<Record<string, unknown>>;
         };
         assert.strictEqual(downJson.findings[0]?.["code"], "server-down");
-        assert.strictEqual(downJson.findings[0]?.["severity"], "advice");
+        assert.strictEqual(downJson.findings[0]?.["severity"], "warning");
         assert.include(
           String(downJson.findings[0]?.["text"] ?? ""),
           `restart it with \`leaf server start ${pageDir}\``,
@@ -1047,7 +1047,7 @@ withAgentsCli(SUITE, (it) => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-handover-",
+          prefix: "leaf-handoff-",
         });
         const env = sessionEnv(pathService.join(dir, "state"), "handing");
         const { page } = yield* servedPage(env, pathService.join(dir, "page"));
@@ -1068,13 +1068,13 @@ withAgentsCli(SUITE, (it) => {
         assert.strictEqual(before.tasks[0].state, "running");
 
         const waiting = yield* Effect.forkChild(runMainCli(["wait"], { env }));
-        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
-          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handover");
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handoff")) {
+          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handoff");
           yield* Effect.sleep(Duration.millis(50));
         }
         const after = yield* leafJson(env, "page", "state", page);
         assert.strictEqual(after.tasks[0].state, "waiting");
-        assert.isString(after.handover.ts);
+        assert.isString(after.handoff.ts);
 
         yield* comment(page, "And at this");
         assert.strictEqual((yield* Fiber.join(waiting)).exitCode, 0);
@@ -1124,7 +1124,7 @@ withAgentsCli(SUITE, (it) => {
         assert.notProperty(delivered, "findings");
         assert.include(
           yield* promptHook(env, "noted"),
-          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
+          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server was down; restarted at ${url}`,
         );
       }),
     { tags: ["integration"] },
@@ -1199,13 +1199,13 @@ withAgentsCli(SUITE, (it) => {
             { env, extendEnv: true, stdin: "ignore", stdout: "ignore" },
           ),
         );
-        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
-          assert.isTrue(yield* waiting.isRunning, "the wait ended with no handover");
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handoff")) {
+          assert.isTrue(yield* waiting.isRunning, "the wait ended with no handoff");
           yield* Effect.sleep(Duration.millis(50));
         }
         assert.strictEqual(
           yield* fs.readFileString(said),
-          `${page}: server had died; restarted at ${url}\n`,
+          `${page}: server was down; restarted at ${url}\n`,
         );
       }),
     { tags: ["integration"] },
@@ -1409,7 +1409,7 @@ withAgentsCli(SUITE, (it) => {
     () =>
       Effect.gen(function* () {
         const { env, leaf, pageDir } = yield* madePage("<p>Some words.</p>");
-        yield* leaf("page", "stamp", pageDir, "--text", "First");
+        yield* leaf("page", "publish", pageDir, "--text", "First");
         yield* leaf("page", "claim", pageDir);
         const text =
           'Which feeder first?\n\n<lf-options id="feeder"><lf-option id="north" label="North">North</lf-option><lf-option id="south" label="South">South</lf-option></lf-options>';
@@ -1576,7 +1576,7 @@ withAgentsCli(SUITE, (it) => {
       pathService.join(page, "index.html"),
       `<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1>${body}</main></body></html>`,
     );
-    yield* run("page", "stamp", page, "--text", "First");
+    yield* run("page", "publish", page, "--text", "First");
     yield* run("page", "claim", page);
     const { record } = yield* withPageTransaction(page, {}, (txn) =>
       txn.appendAdmitted({
@@ -1855,7 +1855,7 @@ withAgentsCli(SUITE, (it) => {
           '<lf-group id="ask" label="Which drink?"><lf-options id="drink"><lf-option id="tea" label="Tea">Tea</lf-option></lf-options></lf-group>' +
           "</main></body></html>",
       );
-      const stamped = yield* run("page", "stamp", page, "--text", "Second");
+      const stamped = yield* run("page", "publish", page, "--text", "Second");
       const { record } = yield* withPageTransaction(page, {}, (txn) =>
         txn.appendAdmitted({
           kind: "action",
@@ -2239,9 +2239,9 @@ withAgentsCli(SUITE, (it) => {
   it.effect("a message can't take an id that an earlier version of the page held", () =>
     Effect.gen(function* () {
       const { leaf, pageDir, write } = yield* madePage('<p id="gone">Hello</p>');
-      yield* leaf("page", "stamp", pageDir, "--text=First");
+      yield* leaf("page", "publish", pageDir, "--text=First");
       yield* write('<p id="kept">Hello</p>');
-      yield* leaf("page", "stamp", pageDir, "--text=Second");
+      yield* leaf("page", "publish", pageDir, "--text=Second");
       const refused = yield* leaf(
         ...["thread", "create", pageDir, "--title=T"],
         '--text=<b id="gone">x</b>',
@@ -2383,7 +2383,7 @@ withAgentsCli(SUITE, (it) => {
         const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
         const handedOver = (pageDir: string, waiting: Fiber.Fiber<unknown, unknown>) =>
           Effect.gen(function* () {
-            while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handover")) {
+            while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handoff")) {
               assert.isUndefined(waiting.pollUnsafe(), "the wait ended early");
               yield* Effect.sleep(Duration.millis(50));
             }
@@ -2830,7 +2830,7 @@ withAgentsCli(SUITE, (it) => {
         const stamped = yield* leafJson(
           env,
           "page",
-          "stamp",
+          "publish",
           page,
           "--text",
           "first cut",
@@ -2842,13 +2842,13 @@ withAgentsCli(SUITE, (it) => {
         );
 
         const duplicateStamp = yield* runMainCli(
-          ["page", "stamp", page, "--text", "again"],
+          ["page", "publish", page, "--text", "again"],
           { env },
         );
         assert.strictEqual(duplicateStamp.exitCode, 1);
         assert.include(
           JSON.parse(duplicateStamp.stdout).error,
-          "already stamped as v1",
+          "already published as v1",
         );
 
         const claimed = yield* leafJson(env, "page", "claim", page);
@@ -3099,7 +3099,7 @@ withAgentsCli(SUITE, (it) => {
   it.effect("answers an update with one emoji, and with nothing beside it", () =>
     Effect.gen(function* () {
       const { env, pageDir, leaf } = yield* madePage("<p>Hello</p>");
-      yield* leaf("page", "stamp", pageDir, "--text=v1");
+      yield* leaf("page", "publish", pageDir, "--text=v1");
       const thanks = yield* comment(pageDir, "Thanks!");
       const reply = ["thread", "reply", answerRef(pageDir, thanks.id, null), "--done"];
       const both = yield* leaf(...reply, "--emoji=👍", "--text=Glad.");

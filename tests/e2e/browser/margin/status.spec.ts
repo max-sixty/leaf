@@ -496,7 +496,7 @@ for (const [scheme, target] of [
       icon: await tokenColour(page, "--lf-accent"),
     };
     const asking = {
-      background: await tokenColour(page, "--lf-ok-wash"),
+      background: await tokenColour(page, "--lf-ok-tint"),
       icon: await tokenColour(page, "--lf-ok-ink"),
     };
     const says = (author: "user" | "agent", parent: string, text: string) =>
@@ -701,7 +701,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
     "Unread dot turns",
     '<p id="asking">A paragraph with a question thread.</p>' +
       '<p id="fyi">A paragraph with a finished reply.</p>' +
-      '<p id="working">A paragraph with only ephemeral progress.</p>',
+      '<p id="working">A paragraph with only progress.</p>',
   );
   const longBody = Array.from(
     { length: 14 },
@@ -739,7 +739,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
       { ...commentOn("fyi", "Note the fix."), id: "fyi-root" },
       reply("fyi-reply", "fyi-root", `Noted.\n\n${longBody}`, { responds: "fyi-root" }),
       { ...commentOn("working", "Check the logs."), id: "work-root" },
-      reply("work-step", "work-root", "Reading the logs.", { ephemeral: true }),
+      reply("work-step", "work-root", "Reading the logs.", { progress: true }),
     ],
   });
   await openPage(page, served.baseUrl);
@@ -947,7 +947,7 @@ test("unit claim arrivals share one window with the open Page Map", async ({
   ];
   await told(page);
 
-  await served.appendEvent({ kind: "handover", author: "agent" });
+  await served.appendEvent({ kind: "handoff", author: "agent" });
   await claimPage(served, isolatedSession.env);
   await served.pickUp(asked);
   await told(page);

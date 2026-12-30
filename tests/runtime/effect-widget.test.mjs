@@ -205,7 +205,7 @@ function pushWidgetState(updates, questions = []) {
                   spec: DECIDE_SPEC,
                   scope: "page",
                   value,
-                  restated: [],
+                  invalidated: [],
                   rank: null,
                   in_force: latestByWidget.get(widget) === event.id,
                 })),
@@ -269,7 +269,7 @@ const Verdict = Html.component({
         RecordAction.make({
           verb: "decide",
           detail: { value: "ship" },
-          says: "Chose Ship",
+          summary: "Chose Ship",
         }).pipe(Command.map(() => Component.noop)),
       ),
   },
@@ -398,7 +398,7 @@ test("a RecordAction Command calls recordWidgetAction with scoped widget identit
     assert.deepEqual(actions[0].detail, {
       verb: "decide",
       detail: { value: "ship" },
-      says: "Chose Ship",
+      summary: "Chose Ship",
     });
   } finally {
     mountedTree.close();
@@ -1920,6 +1920,96 @@ test("a view that gives drawRoot what stands in the root, not the root, is told 
   }
 });
 
+test("a widget that omits drawRoot or returns another Html.Element fails into SeatFailure and recovers when it draws its root", async () => {
+  const OmitRoot = Html.component({
+    name: "OmitRoot",
+    props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      const mode = /** @type {any} */ (h.props.data?.value);
+      if (mode === "ok")
+        return drawRoot(h, (root) => root.children(h.output.children("ok")));
+      if (mode === "impostor") return drawRoot(h, () => h.div.children("impostor"));
+      if (mode === "discard") {
+        drawRoot(h, (root) => root);
+        return h.div.children("discarded");
+      }
+      return h.div.children("missing root");
+    },
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, OmitRoot, {
+    decl: {
+      inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
+    },
+  });
+  const id = `omit-${tags}`;
+  await pushData({ [id]: "omit" });
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${tag} id="${id}" source="${id}"><p>authored</p></${tag}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(/** @type {ErrorEvent} */ (event).error.message);
+        event.stopPropagation();
+      },
+    },
+  );
+  try {
+    await whenApplicationPresented();
+    const el = mountedTree.host.querySelector(tag);
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], new RegExp(`<${tag}>.*drawRoot`));
+
+    // Returning a different Html.Element from drawRoot's callback also fails into SeatFailure.
+    await pushData({ [id]: "impostor" });
+    await whenApplicationPresented();
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.hasAttribute("data-lf-failed"),
+      true,
+    );
+    assert.equal(errors.length, 2);
+    assert.match(errors[1], new RegExp(`<${tag}>.*drawRoot`));
+
+    // Calling drawRoot and discarding its return value also fails into SeatFailure.
+    await pushData({ [id]: "discard" });
+    await whenApplicationPresented();
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.hasAttribute("data-lf-failed"),
+      true,
+    );
+    assert.equal(errors.length, 3);
+
+    // Updating props so the widget draws its root (with root.children(...)) recovers cleanly.
+    await pushData({ [id]: "ok" });
+    await whenApplicationPresented();
+    const recovered = mountedTree.host.querySelector(tag);
+    assert.ok(recovered);
+    assert.equal(recovered.hasAttribute("data-lf-failed"), false);
+    assert.equal(recovered.hasAttribute("data-lf-rendered"), true);
+    assert.equal(shown(recovered), "ok");
+
+    // Dropping drawRoot on a later update transitions back into SeatFailure.
+    await pushData({ [id]: "omit" });
+    await whenApplicationPresented();
+    const failedAgain = mountedTree.host.querySelector(tag);
+    assert.ok(failedAgain);
+    assert.equal(failedAgain.hasAttribute("data-lf-failed"), true);
+    assert.equal(failedAgain.hasAttribute("data-lf-rendered"), false);
+    assert.equal(errors.length, 4);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("each try of a widget that fails again reports its own failure, though the two read alike", async () => {
   const { errors, deliver, el, mountedTree } = await mountThrower("bad");
   try {
@@ -3023,7 +3113,7 @@ const ShelfItem = Html.component({
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) => h.input.attr("data-lf-datum", h.props.name),
+  view: (h) => h.input.attr("data-lf-item", h.props.name),
 });
 const Shelves = Html.component({
   name: "Shelves",
@@ -3055,7 +3145,7 @@ const Shelves = Html.component({
     const items = (/** @type {string[]} */ list) =>
       isKept
         ? list.map((name) => h.children.items(name))
-        : list.map((name) => h.input.key(name).attr("data-lf-datum", name));
+        : list.map((name) => h.input.key(name).attr("data-lf-item", name));
     return drawRoot(h, (root) =>
       root.children(
         h.div.children(
@@ -3084,7 +3174,7 @@ async function shelves(/** @type {{shelves: string[][], kept?: boolean}} */ init
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
     /** @type {HTMLInputElement | null} */ (
-      el.querySelector(`[data-lf-datum="${name}"]`)
+      el.querySelector(`[data-lf-item="${name}"]`)
     );
   const setState = async (next) => {
     await pushData({ [src]: next });
@@ -3157,7 +3247,7 @@ test("a bound row a nested widget moves keeps the user while the widget around i
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(outerTag);
     const row = /** @type {HTMLInputElement} */ (
-      el.querySelector('[data-lf-datum="b"]')
+      el.querySelector('[data-lf-item="b"]')
     );
     row.focus();
     // In one task, the nested widget moves the row and the widget around it redraws.
@@ -3166,7 +3256,7 @@ test("a bound row a nested widget moves keeps the user while the widget around i
       [outerSrc]: { label: "after" },
     });
     await whenApplicationPresented();
-    assert.equal(el.querySelector('[data-lf-datum="b"]'), row);
+    assert.equal(el.querySelector('[data-lf-item="b"]'), row);
     assert.equal(document.activeElement, row);
   } finally {
     mountedTree.close();
@@ -3214,7 +3304,7 @@ const Tally = Html.component({
           h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
           /** @type {{items: string[]}} */ (
             h.props.data?.value ?? { items: [] }
-          ).items.map((name) => h.input.key(name).attr("data-lf-datum", name)),
+          ).items.map((name) => h.input.key(name).attr("data-lf-item", name)),
         ),
       ),
     ),
@@ -3235,10 +3325,10 @@ async function tally(/** @type {string[]} */ items) {
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
     /** @type {HTMLInputElement | null} */ (
-      el.querySelector(`[data-lf-datum="${name}"]`)
+      el.querySelector(`[data-lf-item="${name}"]`)
     );
   const drawn = () =>
-    [...el.querySelectorAll("input")].map((input) => input.dataset.lfDatum).join();
+    [...el.querySelectorAll("input")].map((input) => input.dataset.lfItem).join();
   const setItems = (next) => pushData({ [src]: { items: next } });
   return { el, item, drawn, setItems, close: mountedTree.close };
 }
@@ -3282,7 +3372,7 @@ test("a live revision that rebinds a widget's source keeps the user on a bound r
     await whenApplicationPresented();
     const item = (/** @type {string} */ name) =>
       /** @type {HTMLInputElement | null} */ (
-        tree.host.querySelector(`${tag} [data-lf-datum="${name}"]`)
+        tree.host.querySelector(`${tag} [data-lf-item="${name}"]`)
       );
     item("moved")?.focus();
     tree.revise(`<${tag} id="${id}" source="${id}-2"></${tag}>`);
@@ -4395,7 +4485,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
     const admitted = runRecord({
       verb: "write",
       detail: { value: "New words" },
-      says: "Wrote plan",
+      summary: "Wrote plan",
       attempt,
     });
     assert.equal(plan.read(), null);
@@ -4404,7 +4494,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       {
         verb: "write",
         detail: { value: "New words" },
-        says: "Wrote plan",
+        summary: "Wrote plan",
         attempt,
         // What its undo gives back.
         wrote: { ctx: "widget:write:plan", text: "New words" },
@@ -4562,7 +4652,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
         Effect.flatMap(Navigate, (invoke) =>
           invoke({
             to: {
-              datum: "row:1",
+              item: "row:1",
               reference: "for",
               success: "Found",
               missing: "Missing",
@@ -4666,7 +4756,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       yield* Effect.flatMap(OpenThread, (invoke) =>
         invoke({ thread: "t-open", part: "reply" }),
       );
-      yield* Effect.flatMap(ComposeThread, (invoke) => invoke({ datum: "row:2" }));
+      yield* Effect.flatMap(ComposeThread, (invoke) => invoke({ item: "row:2" }));
       yield* Effect.flatMap(ThreadAction, (invoke) =>
         invoke({ action: { kind: "reply", thread: "t1", text: "ok" } }),
       );

@@ -2,7 +2,7 @@
  * moves that lesson to Tuesday, over the day the data gives it. */
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -30,7 +30,7 @@ const LessonDays = Html.component({
         RecordAction.make({
           verb: "move",
           detail: { lesson, day: "Tuesday" },
-          says: "moved it to Tuesday",
+          summary: "moved it to Tuesday",
         }).pipe(Command.asNoop),
       ),
   },
@@ -43,7 +43,7 @@ const LessonDays = Html.component({
         (value?.value ?? []).map(({ key, day }) =>
           h.div
             .key(key)
-            .attrs(datumMarks(key, value?.origin ?? null))
+            .attrs(itemMarks(key, value?.origin ?? null))
             .children(
               `Lesson ${key}: ${String(units[key]?.detail?.["day"] ?? day)} `,
               h.button

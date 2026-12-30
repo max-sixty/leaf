@@ -15,14 +15,14 @@ action still in force, and where the two differ the page shows the user's action
 A widget's entry in the page reference says how it keeps the user's answer and presents it
 once the question is settled.
 
-## Stamp several authored files together
+## Publish several authored files together
 
 When the HTML and its modules must change together, save `source.digest` from `leaf page
 state <page>` before you copy or edit the files. Prepare the new `index.html` and the
-whole `page/` tree in a separate directory, then replace and stamp them in one step:
+whole `page/` tree in a separate directory, then replace and publish them in one step:
 
 ```sh
-leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
+leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page'
 ```
 
 ## Revisions and user-owned words
@@ -57,7 +57,7 @@ come.
 The `handling` of an answer pressed on a widget says what to change on the page and when
 to settle the widget. Fold a decided suggestion into prose. Keep the ids of the content
 you retain, and the meaning of what the user decided. To ask again about a decision,
-follow the registry's `$restated`.
+follow the registry's `$invalidated`.
 
 ## Make changes easy to find
 
@@ -76,7 +76,7 @@ however true the rest remains, and show each result on something that still exis
 rest goes, such as a concluded run, a superseded section or material about something
 since removed, or is collapsed where the current work still rests on it. Threads and user
 state follow ids, so a passage you keep keeps its id wherever it moves, and moving it needs
-neither a suggestion nor `restated`. When a revision removes a passage a thread quotes, see
+neither a suggestion nor `invalidated`. When a revision removes a passage a thread quotes, see
 `threads.md`, "Preserve revised anchors".
 
 A work list shows unfinished items. When an item of a plan, backlog or list of problems is

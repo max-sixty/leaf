@@ -1497,10 +1497,10 @@ export const makeTerminal = (driver: TerminalDriver) => {
         "and said in the thread:",
         ...said.map(
           (m) =>
-            `${m.ephemeral ? "progress" : "answer"}: ${JSON.stringify(m.text ?? "")}`,
+            `${m.progress ? "progress" : "answer"}: ${JSON.stringify(m.text ?? "")}`,
         ),
       ].join("\n    ");
-      const replies = said.filter((m) => !m.ephemeral).map((m) => m.text ?? "");
+      const replies = said.filter((m) => !m.progress).map((m) => m.text ?? "");
       yield* checkFlag(
         (yield* namesOn(user.end, active, second)) &&
           !(yield* namesOn(user.end, active, first)),

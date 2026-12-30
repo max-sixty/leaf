@@ -1,8 +1,7 @@
 /* The icon's gestures: Living Folio anatomical choreography across the stem,
    blade, left/right lobes, midrib glint, and four masked paragraph lines drawn
    directly by `lib/symbols.ts` (`SYMBOLS.leaf`). */
-import { AsyncResult, Atom, Effect, Option } from "/vendor/effect-ui.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { AsyncResult, Atom, AtomRegistry, Effect, Option } from "/vendor/effect-ui.js";
 import { drawnPanelIcon } from "./panel-nodes.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -12,7 +11,6 @@ import {
   type Moment,
 } from "../transport/notifications.js";
 import { documentContextFor } from "../base/document-context.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 
 const INK_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 const LEAF_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
@@ -133,7 +131,7 @@ function playAnatomical(
   };
 
   switch (moment) {
-    case "pickup":
+    case "delivery":
       run(leaf, [
         { transform: "rotate(0deg)", easing: LEAF_EASE },
         { transform: "rotate(-4.5deg)", offset: 0.32, easing: SOFT_EASE },
@@ -459,30 +457,37 @@ export const clearedAtom = Atom.keepAlive(
   Atom.make((get): boolean => AsyncResult.isWaiting(get(clearingAtom))),
 );
 
-const answered = createStateAtom(0);
-
-/** Plays each moment once on the anatomical leaf icon while `host` stands. */
-export function followGestures(host: HTMLElement) {
-  let playing: Animation[] = [];
+/** Plays each moment on the anatomical leaf icon once while `host` stands: one told
+ *  before the box stood plays as it does, and `answered` outlasts box remounts so a box
+ *  that stands again plays only a moment told since. */
+export const makeGestureFollower = () => {
+  let answered = 0;
   let walkStep = 0;
-  const stop = documentRuntime.registry.subscribe(
-    gestureAtom,
-    ({ moment, beat }) => {
-      if (beat === answered.peek()) return;
-      answered.set(beat);
-      const mark =
-        moment && drawnPanelIcon()?.querySelector('svg[data-lf-symbol="leaf"]');
-      if (!mark) return;
-      for (const anim of playing) anim.cancel();
-      playing = [];
-      const step = moment === "walk" ? walkStep++ : 0;
-      playing = playAnatomical(mark, moment, mark.parentElement ?? host, step);
-    },
-    { immediate: true },
-  );
-  return () => {
-    stop();
-    for (const anim of playing) anim.cancel();
-    playing = [];
-  };
-}
+  return (host: HTMLElement) =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      let playing: Animation[] = [];
+      const stop = registry.subscribe(
+        gestureAtom,
+        ({ moment, beat }) => {
+          if (beat === answered) return;
+          answered = beat;
+          const mark =
+            moment && drawnPanelIcon()?.querySelector('svg[data-lf-symbol="leaf"]');
+          if (!mark) return;
+          for (const anim of playing) anim.cancel();
+          playing = [];
+          const step = moment === "walk" ? walkStep++ : 0;
+          playing = playAnatomical(mark, moment, mark.parentElement ?? host, step);
+        },
+        { immediate: true },
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          stop();
+          for (const anim of playing) anim.cancel();
+          playing = [];
+        }),
+      );
+    });
+};

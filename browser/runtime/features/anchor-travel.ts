@@ -83,7 +83,7 @@ import { builtIn, isElement, renderedParent } from "../shared/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/walks.js";
-import { prepareNavigationStep } from "../records/history.js";
+import { History, type HistoryService } from "../records/history.js";
 import {
   alreadyShown,
   fitsRun,
@@ -438,7 +438,7 @@ type Under = { readonly thread: string | null; readonly intent: UserIntent };
  *  superseded route stops at the wait it stands in and ends what it opened there, as a
  *  primary thread view's open (records/thread/destination.js, `PrimaryRequest`). Interrupting
  *  a wait undoes no step already taken in the DOM, so only the latest navigation's
- *  intent may still commit a handover, focus or history step; it stands once the route
+ *  intent may still commit a handoff, focus or history step; it stands once the route
  *  has landed, for what the route hands on, until a newer navigation starts. While a
  *  route runs, the thread opening leaves the thread the user is leaving where it is drawn
  *  (`reportTravel`), and a navigation to a thread is still on its way there
@@ -500,11 +500,13 @@ function createAnchorTravel({
   returnUnder,
   travellingTo,
   notifications,
+  history,
   scope,
 }: {
   // The thread opening, whose routes travel takes (thread-routes.js).
   opening: ThreadDestinations["Service"];
   notifications: NotificationsService;
+  history: HistoryService;
   scope: Scope.Scope;
 } & Effect.Success<typeof navigations>) {
   // A navigation to a place that is no thread's, whose steps are `work`. It leaves the
@@ -557,10 +559,10 @@ function createAnchorTravel({
           };
         };
         const destination = resolve();
-        const datum = anchor.datum;
+        const datum = anchor.item;
         const source = datum ? elementOf(anchor) : null;
         if (!destination && !source) return false;
-        const departure = prepareNavigationStep();
+        const departure = history.prepareNavigationStep();
         departure.plan(destination?.where ?? source, {
           there: (readable) => Boolean(destination && readable(destination.where)),
         });
@@ -604,7 +606,7 @@ function createAnchorTravel({
         const destination = resolve();
         if (!destination?.where) return null;
         // An editor opened where the user stands (`travel: false`) is no departure.
-        const departure = travel ? prepareNavigationStep() : null;
+        const departure = travel ? history.prepareNavigationStep() : null;
         departure?.plan(destination.where);
         yield* arrive(
           () => {
@@ -753,7 +755,7 @@ function createAnchorTravel({
 
         // The entry names the key, so a reload or a copied URL reaches the same part.
         const url = new URL(fragmentUrl(source, key));
-        const departure = prepareNavigationStep(url);
+        const departure = history.prepareNavigationStep(url);
 
         // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
         // make the key reachable before interpreting DOM presence.
@@ -810,7 +812,7 @@ function createAnchorTravel({
   // diff opens the file an earlier line was in.
   const drawThread = Effect.fnUntraced(function* (id: string, mayArrive: UserIntent) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
-    if (!anchor?.part && !anchor?.datum) return true;
+    if (!anchor?.part && !anchor?.item) return true;
     const source = elementOf(anchor);
     const drawn = source && revealAnchor(source, anchor, mayArrive);
     if (drawn) yield* Effect.promise(() => drawn).pipe(endUnless(mayArrive));
@@ -855,7 +857,7 @@ function createAnchorTravel({
     // stands in for opens thousands of pixels below it. One readable now is already
     // there where the landing below, at its `block`, would move nothing, so history
     // judges the placement the scroll makes (`threadLanding`).
-    if (destination || anchor?.part || anchor?.datum)
+    if (destination || anchor?.part || anchor?.item)
       departure?.plan(awaitsDrawing(anchor, placement) ? null : destination, {
         there: () => destination !== null && alreadyShown(destination, { block }),
       });
@@ -899,6 +901,8 @@ function createAnchorTravel({
     arrive,
     revealThread: drawThread,
     scrollToThread,
+    prepareNavigationStep: history.prepareNavigationStep,
+    notifications,
     scope,
   });
 
@@ -929,6 +933,7 @@ export const anchorTravelLayer = Layer.effect(
     const { lifetime, ...travel } = createAnchorTravel({
       opening: yield* ThreadDestinations,
       notifications: yield* Notifications,
+      history: yield* History,
       scope: yield* Effect.scope,
       ...(yield* navigations),
     });

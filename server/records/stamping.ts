@@ -104,7 +104,7 @@ const settledReports = (
     const last = entries[entries.length - 1]!;
     const unit = last.coordinate[1];
     const absorbed =
-      reading.document.overruled.has(unit) ||
+      reading.document.superseded.has(unit) ||
       (last.spec.record?.kind !== "position" &&
         Equal.equals(
           markupValue(unit, last.spec, reading.document.byId, marks),
@@ -131,7 +131,7 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
 > {
   if (checked.errors.length > 0) {
     return yield* new RefusedError({
-      reason: `refusing to stamp ${source}: ${checked.errors.map((e) => e.text).join("; ")}`,
+      reason: `refusing to publish ${source}: ${checked.errors.map((e) => e.text).join("; ")}`,
       findings: [...checked.errors],
     });
   }
@@ -139,7 +139,7 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
   const existing = stampedVersion(tx.events, revision);
   if (existing !== null) {
     return yield* new RefusedError({
-      reason: `revision r${revision} is already stamped as v${existing}`,
+      reason: `revision r${revision} is already published as v${existing}`,
     });
   }
 
@@ -168,7 +168,7 @@ interface StampOptions {
 
 /**
  * Record the saved source (or an atomically swapped `--replace` candidate) as
- * the page's next stamped version, settling any absorbed or overruled worker
+ * the page's next stamped version, settling any absorbed or superseded worker
  * reports and rolling back refused replacements cleanly.
  */
 export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (

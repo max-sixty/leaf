@@ -2698,14 +2698,14 @@
     "moved": [
       {
         "id": "colin-move",
-        "datum": "guest:colin-ferrar",
+        "item": "guest:colin-ferrar",
         "who": ["colin-ferrar", "maureen-ferrar"],
         "from": "t5",
         "to": "t8"
       },
       {
         "id": "elisa-move",
-        "datum": "guest:colin-ferrar",
+        "item": "guest:colin-ferrar",
         "who": ["elisa-ghezzi", "luca-ferretti"],
         "from": "t8",
         "to": "t11"

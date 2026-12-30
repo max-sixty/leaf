@@ -28,7 +28,7 @@
    threads quote a passage of (`passageRows`). An entry stays the same object from one
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
-import { Atom, Equal, Option, Effect } from "/vendor/effect-ui.js";
+import { Atom, Context, Equal, Option, Effect } from "/vendor/effect-ui.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -67,7 +67,6 @@ import { currentProjectionAtom } from "../records/projection/state.js";
 import { answers } from "../state/projection/model.js";
 import { declarationFor } from "../state/registry.js";
 import { Notifications } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
 import {
   markedDraftsAtom,
   markedThreadsAtom,
@@ -197,14 +196,22 @@ type Collecting = {
 export type SpilledOption =
   | { readonly kind: "contribution"; readonly key: string; readonly owner: string }
   | { readonly kind: "reading"; readonly items: readonly string[] };
-/** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
-export type PageMapCommands = {
-  openPageMap: (
-    entry?: InventoryRow | null,
-    options?: { invoker?: Element | null; spilled?: SpilledOption | null },
-  ) => unknown;
-  pageMapDialogContains: (candidate: Element | null, node: Node | null) => boolean;
-};
+/** The page map's door (panel/page-map-dialog.js), as the margin and Go-to reach it. */
+export class PageMapDoor extends Context.Service<
+  PageMapDoor,
+  Readonly<{
+    /** Opens the map, on `entry` and the option of it a cluster spilled if any, handing
+     *  the user back to `invoker`, else to where they stand. One that names no entry
+     *  starts on the words a move took from the last one's search, which could hide the
+     *  group another names. */
+    open: (
+      entry?: InventoryRow | null,
+      options?: { invoker?: Element | null; spilled?: SpilledOption | null },
+    ) => unknown;
+    /** Whether `node` stands in the map, opened on the entry about `candidate`. */
+    contains: (candidate: Element | null, node: Node | null) => boolean;
+  }>
+>()("leaf/PageMapDoor") {}
 
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
  * replies a resolved one keeps its row for (`standingRepliesAtom`), and those a
@@ -303,7 +310,7 @@ export function createAnnotationInventory({
       // renderer replacing it (records/projection/data.js).
       const projection = node.matches(DATUM) ? drawingWidget(node)?.id : undefined;
       if (projection) {
-        from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
+        from = `item:${projection}/${node.getAttribute("data-lf-item")}:`;
         break;
       }
       const id = builtIn(node, "id");
@@ -473,7 +480,7 @@ export function createAnnotationInventory({
     { agent }: InventoryReading,
     receipt: Workflow | null | undefined,
   ): {
-    kind: "waiting" | "activity" | "pickup" | "sent";
+    kind: "waiting" | "activity" | "delivery" | "sent";
     word: Said;
     context: Words | null;
   } | null {
@@ -489,7 +496,7 @@ export function createAnnotationInventory({
           : receipt.state === "running"
             ? "activity"
             : receipt.delivered
-              ? "pickup"
+              ? "delivery"
               : "sent",
       word,
       context: said.length ? said : null,
@@ -596,7 +603,7 @@ export function createAnnotationInventory({
     let best = null;
     for (const { thread, placement } of filed) {
       const onItsRow =
-        placement.element?.getAttribute("data-lf-datum") === thread.anchor?.datum;
+        placement.element?.getAttribute("data-lf-item") === thread.anchor?.item;
       if (!chrome && !onItsRow && standsIn(thread.anchor, placement)) continue;
       const part =
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
@@ -825,7 +832,7 @@ export function createAnnotationInventory({
       // The margin leaves an answer's Queued and Delivered to the widget that asked
       // (`delivered`).
       const drawn =
-        ["sent", "pickup"].includes(face.kind) &&
+        ["sent", "delivery"].includes(face.kind) &&
         !receipt.unclaimed &&
         declarationFor(byId(entry.e.widget))?.question === entry.e.verb &&
         answers(entry);
@@ -1147,6 +1154,7 @@ export const makeItemActs = Effect.gen(function* () {
   const { openPageThread } = yield* AnchorTravel;
   const { goTo } = yield* PageNavigation;
   const { resumeDraft } = yield* WritingResume;
+  const notifications = yield* Notifications;
   function reveal(entry: InventoryRow, account: string) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
@@ -1155,7 +1163,7 @@ export const makeItemActs = Effect.gen(function* () {
     // a Change margin entry's target is usually already on screen, so the scroll moves
     // nothing and a press that only announced was, to a sighted user, a press that did
     // nothing.
-    getService(Notifications).notice(account);
+    notifications.notice(account);
   }
   return (
     item: AnnotationItem,
@@ -1191,4 +1199,3 @@ export const makeItemActs = Effect.gen(function* () {
     }
   };
 });
-export type RunItemAct = Effect.Success<typeof makeItemActs>;

@@ -97,7 +97,7 @@ export type Moment =
   | "resolve"
   | "miss"
   | "error"
-  | "pickup"
+  | "delivery"
   | "version"
   | "reply"
   | "new-question"

@@ -223,6 +223,9 @@ test("theme-lifts refuses spelled elevation blur shadows while allowing raise to
 test("interface-font holds lf- interface rules to declared theme fonts", () => {
   const good = `
     .lf-row { font: var(--lf-font-ui); }
+    .lf-title { font: var(--lf-font-ui); font-weight: 600; }
+    .lf-file { font: var(--lf-font-small); font-weight: 600; font-family: var(--lf-mono); }
+    .lf-chip { font: var(--lf-font-small); line-height: var(--lf-chip-lh); }
     .lf-code { font-family: var(--lf-mono); font-size: var(--lf-code-size); line-height: var(--lf-code-line); }
     .lf-tag { font-size: 0.9em; }
   `;
@@ -230,9 +233,11 @@ test("interface-font holds lf- interface rules to declared theme fonts", () => {
 
   const bad = `
     .lf-own { font-size: 13px; }
-    .lf-both { font: var(--lf-font-ui); font-weight: 600; }
+    .lf-bad-weight { font: var(--lf-font-ui); font-weight: 700; }
+    .lf-bad-family { font: var(--lf-font-small); font-family: var(--lf-serif); }
+    .lf-bad-lh { font: var(--lf-font-small); line-height: 1.3; }
   `;
-  assert.equal(reports("interface-font", bad).length, 2);
+  assert.equal(reports("interface-font", bad).length, 4);
 });
 
 test("font-size-token finds every size of its own however it is written", () => {
@@ -534,7 +539,7 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
       ...shippedSheets,
       {
         filename: pkgSheet,
-        code: "@media (prefers-reduced-motion: no-preference) { .probe::marker { transition: color var(--lf-motion-mark); } }",
+        code: "@media (prefers-reduced-motion: no-preference) { .probe::marker { transition: color var(--lf-motion-disclosure); } }",
       },
     ],
     shippedGates,

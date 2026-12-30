@@ -32,7 +32,7 @@ import {
   Announce,
   AnswerQuestion,
   asReadingRegion,
-  datumMarks,
+  itemMarks,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
@@ -40,7 +40,8 @@ import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/words.js";
 import { GlideRows } from "./glide.js";
-import { Messages } from "./messages.js";
+import { threadsForYou } from "./marks.js";
+import { ChatNews, Messages } from "./messages.js";
 import { stillGiven, type SummaryGoal, type SummaryQuestion } from "./model.js";
 
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
@@ -171,6 +172,7 @@ export const Summary = Html.component({
   }),
   message: Message,
   events: Events,
+  reads: { news: ChatNews },
 }).make({
   onPropsChange: (props, previous) =>
     props.goals === previous.goals ? undefined : Message.Listed(),
@@ -250,7 +252,7 @@ export const Summary = Html.component({
       return h.li
         .key(one.key)
         .class("lf-fleet-asks")
-        .attrs(datumMarks(one.key, null, { label: one.label, identity: one.key }))
+        .attrs(itemMarks(one.key, null, { label: one.label, identity: one.key }))
         .attr("data-lf-glide", one.key)
         .attr("tabindex", "-1")
         .children(
@@ -311,7 +313,7 @@ export const Summary = Html.component({
           h.div
             .class("lf-fleet-goal-about")
             .attrs(
-              datumMarks(id, source === null ? null : { source }, {
+              itemMarks(id, source === null ? null : { source }, {
                 label: title,
                 identity: id,
               }),
@@ -365,8 +367,9 @@ export const Summary = Html.component({
               .class("lf-fleet-summary-head")
               .onMount(Room({}))
               .children(
+                // The goals' own line, which the chat alone would read as its threads'.
                 h.p.children(
-                  h.props.goals === null
+                  h.props.goals === null || shows === "chat"
                     ? ""
                     : waiting(asked)
                       ? `${counted(waiting(asked), "thing")} to decide`
@@ -380,7 +383,14 @@ export const Summary = Html.component({
                   value: ({ id }) => id,
                   checked: ({ id }) => id === shows,
                   onPick: ({ id }) => Message.PickedShows({ shows: id }),
-                  render: (button, { label }) => button.children(label),
+                  // Goals alone hides the chat, so its choice says what waits there.
+                  render: (button, { id, label }) =>
+                    button.children(
+                      label,
+                      id === "chat" && shows === "goals"
+                        ? threadsForYou(h, h.reads.news)
+                        : null,
+                    ),
                 }),
               ),
             h.div
@@ -417,6 +427,7 @@ export const Summary = Html.component({
                     ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]
                     : [],
                 hidden: shows === "goals",
+                wide: shows === "chat" && !narrow,
               },
               onEmit: {
                 Showed: ({ shown }) => Message.ShowedThread({ shown }),

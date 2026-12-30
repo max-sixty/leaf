@@ -1,4 +1,3 @@
-import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
   DateTime,
@@ -6,8 +5,7 @@ import {
   Duration,
   Effect,
   Fiber,
-  FileSystem,
-  Path,
+  Layer,
   PlatformError,
 } from "effect";
 import { TestClock } from "effect/testing";
@@ -30,9 +28,9 @@ import {
 import { CHANGES_SUFFIX } from "./schemas";
 import { cmdSessionList, cmdSessionSet } from "./session-changes";
 import { Sessions } from "./sessions";
-import { makeAgentTestLayer } from "./test-helpers";
+import { agentWorkspaceLayer, withEnv, Workspace } from "./test-helpers";
 
-describe("agents/presence, agent-queue, session-changes", () => {
+describe("agents/presence pure helpers", () => {
   it("computes claimantTurn, nudgeDue, takesInput, turnEnding, and fingerprints", () => {
     const now = DateTime.makeUnsafe("2026-12-24T12:10:00.000Z");
     const openPresent: PresenceReading = {
@@ -46,7 +44,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
       turn: "t-1",
       turn_opened: "2026-12-24T12:05:00.000Z",
       turn_closed: null,
-      handover: {},
+      handoff: {},
       unanswered_wake: null,
       live_turn: { state: "busy", since: "2026-12-24T12:06:00.000Z" },
       cursor: 0,
@@ -96,110 +94,102 @@ describe("agents/presence, agent-queue, session-changes", () => {
     assert.strictEqual(fp1.length, 8);
     assert.notStrictEqual(fp1, fp2);
   });
+});
 
+it.layer(
+  agentWorkspaceLayer({
+    prefix: "leaf-pres-",
+    harness: "claude-code",
+    sid: "sess-ttl",
+  }),
+  { buildPerTest: true },
+)("agents/presence cache (TestClock)", (it) => {
   it.effect(
     "expires presenceReading cache after PRESENCE_CACHE_TTL (2s) with TestClock",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pres-ttl-" });
-        const stateHome = pathService.join(dir, "state");
-        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        const { at, dir, fs, path: pathService } = yield* Workspace;
+        const pageDir = yield* canonicalPath(at("page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
 
-        const env = {
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "sess-ttl",
-          CLAUDE_PID: String(process.pid),
-        };
+        const presence = yield* Presence;
+        const claims = yield* Claims;
+        const harnesses = yield* Harnesses;
 
-        const layer = makeAgentTestLayer(env);
-        yield* Effect.gen(function* () {
-          const presence = yield* Presence;
-          const claims = yield* Claims;
-          const harnesses = yield* Harnesses;
+        // Claim the page first, then read cached presence fingerprint.
+        const harness = yield* harnesses.fromEnv;
+        assert.isNotNull(harness);
+        const claim = yield* claims.prepare(harness!, pageDir, dir);
+        yield* claims.publish(pageDir, claim);
 
-          // Claim the page first, then read cached presence fingerprint.
-          const harness = yield* harnesses.fromEnv;
-          assert.isNotNull(harness);
-          const claim = yield* claims.prepare(harness!, pageDir, dir);
-          yield* claims.publish(pageDir, claim);
+        const first = yield* presence.presenceReading(pageDir, "stamp-1");
+        assert.strictEqual(first.length, 8);
 
-          const first = yield* presence.presenceReading(pageDir, "stamp-1");
-          assert.strictEqual(first.length, 8);
+        // End the session without touching lease files (same cache key).
+        const sessions = yield* Sessions;
+        yield* sessions.endSession(harness!.session);
 
-          // End the session without touching lease files (same cache key).
-          const sessions = yield* Sessions;
-          yield* sessions.endSession(harness!.session);
+        // Within TTL (1s < 2s), cached fingerprint still returns prior value for unchanged filesStamp,
+        // while a changed filesStamp refreshes immediately without waiting out TTL.
+        yield* TestClock.adjust(Duration.seconds(1));
+        const withinTtl = yield* presence.presenceReading(pageDir, "stamp-1");
+        assert.strictEqual(withinTtl, first);
+        const movedFiles = yield* presence.presenceReading(pageDir, "stamp-2");
+        assert.notStrictEqual(movedFiles, first);
 
-          // Within TTL (1s < 2s), cached fingerprint still returns prior value for unchanged filesStamp,
-          // while a changed filesStamp refreshes immediately without waiting out TTL.
-          yield* TestClock.adjust(Duration.seconds(1));
-          const withinTtl = yield* presence.presenceReading(pageDir, "stamp-1");
-          assert.strictEqual(withinTtl, first);
-          const movedFiles = yield* presence.presenceReading(pageDir, "stamp-2");
-          assert.notStrictEqual(movedFiles, first);
-
-          // After TTL expires (> 2s), original key refreshes and sees session_alive === false!
-          yield* TestClock.adjust(PRESENCE_CACHE_TTL);
-          const refreshed = yield* presence.presenceReading(pageDir, "stamp-1");
-          assert.notStrictEqual(refreshed, first);
-          const full = yield* presence.presence(pageDir, []);
-          assert.strictEqual(full.session_alive, false);
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        // After TTL expires (> 2s), original key refreshes and sees session_alive === false!
+        yield* TestClock.adjust(PRESENCE_CACHE_TTL);
+        const refreshed = yield* presence.presenceReading(pageDir, "stamp-1");
+        assert.notStrictEqual(refreshed, first);
+        const full = yield* presence.presence(pageDir, []);
+        assert.strictEqual(full.session_alive, false);
+      }),
   );
 
   it.effect(
     "deduplicates concurrent presenceReading lookups and does not cache lookup failures",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pres-conc-" });
-        const stateHome = pathService.join(dir, "state");
-        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        const { at, dir, env, fs, path: pathService } = yield* Workspace;
+        const pageDir = yield* canonicalPath(at("page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
-
-        const env = {
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "sess-conc",
-          CLAUDE_PID: String(process.pid),
-        };
 
         const started = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         let liveTurnCalls = 0;
         let failNext = false;
 
-        const layer = makeAgentTestLayer(env, {
-          wrapHarnesses: (real) =>
-            Harnesses.of({
-              ...real,
-              liveTurn: (harness) =>
-                Effect.gen(function* () {
-                  liveTurnCalls += 1;
-                  if (failNext) {
-                    failNext = false;
-                    return yield* PlatformError.systemError({
-                      _tag: "Unknown",
-                      module: "FileSystem",
-                      method: "readFile",
-                      pathOrDescriptor: pageDir,
-                      description: "transient read failure",
-                    });
-                  }
-                  if (liveTurnCalls === 1) {
-                    yield* Deferred.succeed(started, undefined);
-                    yield* Deferred.await(release);
-                  }
-                  return yield* real.liveTurn(harness);
-                }),
-            }),
-        });
+        const realHarnesses = yield* Harnesses;
+        const wrappedHarnesses = Layer.succeed(
+          Harnesses,
+          Harnesses.of({
+            ...realHarnesses,
+            liveTurn: (harness) =>
+              Effect.gen(function* () {
+                liveTurnCalls += 1;
+                if (failNext) {
+                  failNext = false;
+                  return yield* PlatformError.systemError({
+                    _tag: "Unknown",
+                    module: "FileSystem",
+                    method: "readFile",
+                    pathOrDescriptor: pageDir,
+                    description: "transient read failure",
+                  });
+                }
+                if (liveTurnCalls === 1) {
+                  yield* Deferred.succeed(started, undefined);
+                  yield* Deferred.await(release);
+                }
+                return yield* realHarnesses.liveTurn(harness);
+              }),
+          }),
+        );
+        const presenceLayer = Layer.fresh(Presence.layer).pipe(
+          Layer.provide(wrappedHarnesses),
+        );
 
         yield* Effect.gen(function* () {
           const presence = yield* Presence;
@@ -234,22 +224,31 @@ describe("agents/presence, agent-queue, session-changes", () => {
           const recovered = yield* presence.presenceReading(pageDir, "stamp-fail");
           assert.strictEqual(recovered, fp1);
           assert.strictEqual(liveTurnCalls, 3);
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        }).pipe(
+          Effect.provide(presenceLayer),
+          withEnv({ ...env, CLAUDE_CODE_SESSION_ID: "sess-conc" }),
+        );
+      }),
   );
+});
 
-  it.live(
+it.layer(
+  agentWorkspaceLayer({
+    prefix: "leaf-pres-ops-",
+    harness: "claude-code",
+    sid: "sess-queue",
+  }),
+  { excludeTestServices: true, buildPerTest: true },
+)("agents/presence, agent-queue, session-changes", (it) => {
+  it.effect(
     "reads page listings, queues/drains agent lines, and persists session changes",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pres-ops-" });
-        const stateHome = pathService.join(dir, "state");
-        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        const { at, dir, fs } = yield* Workspace;
+        const pageDir = yield* canonicalPath(at("page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
 
-        const listingFile = pathService.join(dir, "listing.json");
+        const listingFile = at("listing.json");
         yield* fs.writeFileString(
           listingFile,
           JSON.stringify({
@@ -297,7 +296,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
 
         // Foreign fields and unreadable shapes fall back to PageListing defaults
         // while keeping unknown extra fields harmlessly (fleet.spec.ts contract).
-        const foreignFile = pathService.join(dir, "foreign-key.json");
+        const foreignFile = at("foreign-key.json");
         yield* fs.writeFileString(
           foreignFile,
           JSON.stringify({
@@ -347,7 +346,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.strictEqual(foreign!.listing.presence, "away");
 
         // Older-Leaf minimal listing missing optional/newer fields fills all defaults.
-        const minimalFile = pathService.join(dir, "older-key.json");
+        const minimalFile = at("older-key.json");
         yield* fs.writeFileString(
           minimalFile,
           JSON.stringify({
@@ -370,7 +369,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.strictEqual(minimal!.listing.presence, "away");
 
         // An activity missing a field falls back whole, while question rows fill their own defaults.
-        const partialFile = pathService.join(dir, "partial-key.json");
+        const partialFile = at("partial-key.json");
         yield* fs.writeFileString(
           partialFile,
           JSON.stringify({
@@ -398,98 +397,60 @@ describe("agents/presence, agent-queue, session-changes", () => {
           },
         ]);
 
-        const env = {
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "sess-queue",
-          CLAUDE_PID: String(process.pid),
-        };
-        const layer = makeAgentTestLayer(env);
-        yield* Effect.gen(function* () {
-          const sessions = yield* Sessions;
-          yield* sessions.ensure("sess-queue", {
-            kind: "pid",
-            pid: process.pid,
-          });
+        const sessions = yield* Sessions;
+        yield* sessions.ensure("sess-queue", {
+          kind: "pid",
+          pid: process.pid,
+        });
 
-          yield* sessions.queueLines("sess-queue", ["Line one", "Line two"]);
-          const queued = yield* queuedAgentLines("sess-queue");
-          assert.deepStrictEqual(queued, ["Line one", "Line two"]);
+        yield* sessions.queueLines("sess-queue", ["Line one", "Line two"]);
+        const queued = yield* queuedAgentLines("sess-queue");
+        assert.deepStrictEqual(queued, ["Line one", "Line two"]);
 
-          yield* sessions.takeQueuedLines("sess-queue", ["Line one"]);
-          const remaining = yield* queuedAgentLines("sess-queue");
-          assert.deepStrictEqual(remaining, ["Line two"]);
+        yield* sessions.takeQueuedLines("sess-queue", ["Line one"]);
+        const remaining = yield* queuedAgentLines("sess-queue");
+        assert.deepStrictEqual(remaining, ["Line two"]);
 
-          const repoRoot = yield* canonicalPath(process.cwd());
-          const setResult = yield* cmdSessionSet([repoRoot], []);
-          assert.strictEqual(setResult.session, "sess-queue");
-          assert.deepStrictEqual(setResult.worktrees, [repoRoot]);
+        const repoRoot = yield* canonicalPath(process.cwd());
+        const setResult = yield* cmdSessionSet([repoRoot], []);
+        assert.strictEqual(setResult.session, "sess-queue");
+        assert.deepStrictEqual(setResult.worktrees, [repoRoot]);
 
-          const listed = yield* cmdSessionList;
-          assert.strictEqual(listed.sessions.length, 1);
-          assert.strictEqual(listed.sessions[0]!.session, "sess-queue");
+        const listed = yield* cmdSessionList;
+        assert.strictEqual(listed.sessions.length, 1);
+        assert.strictEqual(listed.sessions[0]!.session, "sess-queue");
 
-          // Another copy of Leaf reads the list from this file.
-          const changesFile = (yield* StateHome).sessionFile(
-            "sess-queue",
-            CHANGES_SUFFIX,
-          );
-          assert.isTrue(changesFile.endsWith(".changes"));
-          assert.isUndefined(JSON.parse(yield* fs.readFileString(changesFile)).format);
+        // Another copy of Leaf reads the list from this file.
+        const changesFile = (yield* StateHome).sessionFile(
+          "sess-queue",
+          CHANGES_SUFFIX,
+        );
+        assert.isTrue(changesFile.endsWith(".changes"));
+        assert.isUndefined(JSON.parse(yield* fs.readFileString(changesFile)).format);
 
-          // tellAgent queues findings when hooks ran for a claimed session.
-          const harnesses = yield* Harnesses;
-          const claims = yield* Claims;
-          const harness = (yield* harnesses.fromEnv)!;
-          yield* startLog(pageDir);
-          const claim = yield* claims.prepare(harness, pageDir, dir);
-          yield* claims.publish(pageDir, claim);
-          yield* sessions.recordHookSeen("sess-queue");
-          const toldEmpty = yield* tellAgent("thread create", { id: "m1" }, []);
-          assert.strictEqual(toldEmpty, false);
-          const toldNote = yield* tellAgent("thread create", { id: "m1" }, [
-            {
-              code: "test-note",
-              severity: "advice",
-              values: {},
-              text: "anchor adjusted",
-            },
-          ]);
-          assert.strictEqual(toldNote, true);
-          assert.include(
-            (yield* queuedAgentLines("sess-queue")).join("\n"),
-            "Leaf's note on `leaf thread create` (m1): anchor adjusted",
-          );
-
-          // Replacing one listing beside a removed placeholder in page-listings/ is discovered immediately.
-          const home = yield* StateHome;
-          const presenceSvc = yield* Presence;
-          const listingsDir = home.pageListingsDir;
-          yield* fs.makeDirectory(listingsDir, { recursive: true });
-          const writeListing = (name: string, target: string) =>
-            fs.writeFileString(
-              pathService.join(listingsDir, name),
-              JSON.stringify({
-                page: target,
-                server_id: "srv-x",
-                url: "http://127.0.0.1:1/",
-                title: name,
-              }),
-            );
-          const firstTarget = yield* canonicalPath(pathService.join(dir, "n-first"));
-          const secondTarget = yield* canonicalPath(pathService.join(dir, "n-second"));
-          yield* writeListing("first.json", firstTarget);
-          yield* fs.writeFileString(pathService.join(listingsDir, "placeholder"), "");
-          const beforeCandidates = (yield* presenceSvc.neighborCandidates).map(
-            (c) => c.page,
-          );
-          assert.isFalse(beforeCandidates.includes(secondTarget));
-          yield* fs.remove(pathService.join(listingsDir, "placeholder"));
-          yield* writeListing("second.json", secondTarget);
-          const afterCandidates = (yield* presenceSvc.neighborCandidates).map(
-            (c) => c.page,
-          );
-          assert.isTrue(afterCandidates.includes(secondTarget));
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        // tellAgent queues findings when hooks ran for a claimed session.
+        const harnesses = yield* Harnesses;
+        const claims = yield* Claims;
+        const harness = (yield* harnesses.fromEnv)!;
+        yield* startLog(pageDir);
+        const claim = yield* claims.prepare(harness, pageDir, dir);
+        yield* claims.publish(pageDir, claim);
+        yield* sessions.recordHookSeen("sess-queue");
+        const toldEmpty = yield* tellAgent("thread create", { id: "m1" }, []);
+        assert.strictEqual(toldEmpty, false);
+        const toldNote = yield* tellAgent("thread create", { id: "m1" }, [
+          {
+            code: "test-note",
+            severity: "warning",
+            values: {},
+            text: "anchor adjusted",
+          },
+        ]);
+        assert.strictEqual(toldNote, true);
+        assert.include(
+          (yield* queuedAgentLines("sess-queue")).join("\n"),
+          "Leaf's note on `leaf thread create` (m1): anchor adjusted",
+        );
+      }),
   );
 });

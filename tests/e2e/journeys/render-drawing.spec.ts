@@ -1,5 +1,5 @@
 /** Drawing-comment browser journeys: send/replay, multi-tab sync, unified stroke/word
- *  undo, multi-stroke session persistence, and `leaf page picture` rendering. */
+ *  undo, multi-stroke session persistence, and `leaf page render-drawing` rendering. */
 import fs from "node:fs";
 import {
   boxOf,
@@ -475,7 +475,10 @@ test("a drawing is pictured in the window it was drawn in", async ({
   });
 
   const pictured = JSON.parse(
-    await runLeaf(["page", "picture", served.pageDir, eventId], isolatedSession.env),
+    await runLeaf(
+      ["page", "render-drawing", served.pageDir, eventId],
+      isolatedSession.env,
+    ),
   ) as { file: string };
   const pngBase64 = fs.readFileSync(pictured.file).toString("base64");
 
@@ -552,7 +555,7 @@ test("a drawing is pictured in the window it was drawn in", async ({
   expect(analysis.cornerSum).toBeLessThan(200);
 
   const missing = await execLeaf(
-    ["page", "picture", served.pageDir, "nope"],
+    ["page", "render-drawing", served.pageDir, "nope"],
     isolatedSession.env,
   );
   expect(missing.exitCode).not.toBe(0);
@@ -566,7 +569,7 @@ test("a drawing is pictured in the window it was drawn in", async ({
     drawing: event["drawing"],
   });
   const unresolved = await execLeaf(
-    ["page", "picture", served.pageDir, lost.id],
+    ["page", "render-drawing", served.pageDir, lost.id],
     isolatedSession.env,
   );
   expect(unresolved.exitCode).not.toBe(0);

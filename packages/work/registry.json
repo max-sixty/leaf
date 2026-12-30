@@ -60,7 +60,7 @@
         "kind": { "enum": ["call", "proposal", "done"] },
         "label": { "type": "string", "minLength": 1 },
         "for": { "type": "string" },
-        "restated": { "type": "boolean" }
+        "invalidated": { "type": "boolean" }
       },
       "required": ["id", "kind", "label"]
     },
@@ -68,6 +68,6 @@
     "refers": {
       "for": {}
     },
-    "instructions": "Set `id` to a stable id, `kind` to `call`, `proposal`, or `done`, and `label` to a concise title drawn as the row's heading. Put supporting prose or a `<details>` disclosure in the body. Use `for` to link to the relevant section or evidence elsewhere on the page. Mark an item `restated` when its facts change enough to bring a dismissed or acted-on item back."
+    "instructions": "Set `id` to a stable id, `kind` to `call`, `proposal`, or `done`, and `label` to a concise title drawn as the row's heading. Put supporting prose or a `<details>` disclosure in the body. Use `for` to link to the relevant section or evidence elsewhere on the page. Mark an item `invalidated` when its facts change enough to bring a dismissed or acted-on item back."
   }
 }

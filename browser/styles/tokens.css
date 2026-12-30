@@ -16,7 +16,7 @@
 }
 /* How long room takes to go back. Long enough that the eye can follow a paragraph's
    worth of page closing, short enough that the act still reads as having happened at
-   the press: a mark's move uses `--lf-motion-mark` over a short way, and this
+   the press: a mark's move uses `--lf-motion-disclosure` over a short way, and this
    is a taller distance travelled by the whole column below it. A decided suggestion's
    retired slot folds over it, a frame returns from its editor to its shorter reading
    over it, and a picture's zoom (runtime/records/media.js) takes the same time. */
@@ -25,23 +25,19 @@
   inherits: true;
   initial-value: 220ms;
 }
+/* How long something takes to appear or move a short way: a disclosure opening, a
+   control fading in, or a mark or row sliding into place. */
 @property --lf-motion-disclosure {
   syntax: "<time>";
   inherits: true;
   initial-value: 120ms;
 }
-/* How long a mark or row takes to move into place. */
-@property --lf-motion-mark {
-  syntax: "<time>";
-  inherits: true;
-  initial-value: 160ms;
-}
-/* The curve a box that moves, grows or shrinks travels on, in a stylesheet's transition
-   and a script's motion alike (runtime/dom/motion.js, `playMotion`): a strong ease-out,
-   which covers most of the way in the first frames and settles softly, so the box
-   answers the change at once. It is the curve of the floating panel's box tween, which
-   the user singled out as the panel's best motion (runtime/chrome.css,
-   `--lf-motion-box-resize`). A tint or a fade keeps a curve of its own. */
+/* The curve a core box that moves, grows or shrinks travels on, in Leaf's own
+   stylesheets and scripted motion (`runtime/dom/motion.js`, `playMotion`): a strong
+   ease-out, which covers most of the way in the first frames and settles softly, so
+   the box answers the change at once. It is the curve of the floating panel's box
+   tween, which the user singled out as the panel's best motion (runtime/chrome.css,
+   `--lf-motion-box-resize`). Package stylesheets use plain `ease-out` directly. */
 @property --lf-motion-ease {
   syntax: "*";
   inherits: true;
@@ -124,12 +120,12 @@
      over the page, and Leaf's landings stop above it (`--lf-landing-foot`, base.css). A page
      that is not live draws no chrome (below).
 
-     The row is its one line (`--lf-line`) and the panel's padding around it
+     The row is its one line (`--lf-control-height`) and the panel's padding around it
      (`--lf-thread-pad`). The icon, each mark and press beside the field, and the field's
      first line of words are each a line tall, and the row stands them all on its foot,
      so every one of them is centred on the line the words are written on
      (floating-panel.css, `.lf-fp-row`). */
-  --lf-floating-row: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+  --lf-floating-row: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
   --lf-floating-gap: 14px;
   --lf-head-room: var(--lf-safe-top);
   --lf-foot-room: calc(
@@ -186,8 +182,8 @@
      draws there: the panel, thread cards, widgets and controls. A page with no theme
      keeps the browser's own canvas and text, in whichever scheme `color-scheme` picks,
      and the `reading` theme sets its warm paper (packages/reading). A colour that states
-     both schemes does so in one `light-dark()`. Code keeps a white editor canvas and
-     quiet grey chrome, so source stays distinct from the document's fields.
+     both schemes does so in one `light-dark()`. Code stands on the same surfaces, a card
+     for its canvas and the paper for its gutter and head (below, at --lf-code-scheme).
 
      Each derived neutral is a step from the paper toward the ink, in OKLab, where equal
      steps look equal: the light scheme's step, then the dark's, which is longer for the
@@ -218,7 +214,7 @@
      their turn, the bar beside a question, an unread dot on what waits on them, the count
      of what waits on them, a text box's Send, a rewrite's Save, and a user's given answer
      (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
-     with --lf-ok-ink for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the
+     with --lf-ok-ink for words and --lf-ok-tint for a ground. Blue (--lf-accent) is the
      agent's and the interface's own state: an answer the agent recommends, a thread's
      marker, the agent at work on the icon and in the bar beside a block, a plan's
      progress, an unread dot for other agent news, and active UI toggles and current rows
@@ -226,7 +222,7 @@
      comment's, from the Alt aim that previews it through its draft to its thread, so a
      comment keeps one colour while it is written and sent. Ink records what changed or is
      archived: what changed since the version compared wears --lf-muted, and a resolved
-     thread's Reopen disc wears --lf-ink-2 on --lf-chip. Trouble wears --lf-warn and
+     thread's Reopen disc wears --lf-ink on --lf-chip. Trouble wears --lf-warn and
      --lf-danger.
      So where the user stands beside where the agent works, the two read as two
      parties, as a collaborator's cursor does beside one's own. The user chose this over
@@ -261,13 +257,13 @@
      clear of an edge read it. It is a length of its own rather than --lf-sp-1, which
      a denser layout narrows below it. */
   --lf-clear: 4px;
-  /* The compact label every layer draws a small fact in: .lf-tag here and the
-     widgets' own badges in packages, and the runtime's outline chip. Its geometry is
-     these tokens and --lf-t-6, so a band of chips from different layers stands at one
-     height and one inset; each wearer states only its ground, ink, and where it sits.
-     A chip that draws a border adds it outside this geometry. A chip left inline in a
-     line of text takes the inset alone: an inline box paints its font's height whatever
-     its line-height, which there would only resize the holder's line. */
+  /* The compact label Leaf's core draws a small fact in: `.lf-tag` here and the
+     runtime's outline chip. Its geometry is these tokens and `--lf-t-6`, so a band of
+     core chips stands at one height and one inset; each wearer states only its ground,
+     ink, and where it sits. A chip that draws a border adds it outside this geometry. A
+     chip left inline in a line of text takes the inset alone: an inline box paints its
+     font's height whatever its line-height, which there would only resize the holder's
+     line. */
   --lf-chip-pad: 0 8px;
   --lf-chip-lh: 1.6;
   --lf-sp-1: 4px;
@@ -293,20 +289,20 @@
   /* How far a word's, field's or select's words stand in from its frame: an em of the
      control's own type, so a smaller control keeps its proportions. */
   --lf-control-pad: 1em;
-  /* The line: the face of a one-line control, a button, field, picker or transport.
-     Controls that take turns in a place or stand side by side in it are each a line
+  /* The height of a one-line control: a button, field, picker or transport.
+     Controls that take turns in a place or stand side by side in it are each this
      tall, so none of them sizes it. Each reads the token in its own rule, so a place
      that sets it sets it for all it seats. A finger's floor is a control's reach
-     (surfaces.css), not a taller line; a finger's line is taller only because its typed
+     (surfaces.css), not a taller control; a finger's control is taller only because its typed
      words are (`--lf-entry-floor`). */
-  --lf-line: 32px;
+  --lf-control-height: 32px;
   /* A view chooser's height: its words a line tall in the radio group's 2px padding and
      1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first
      paint, before its radios draw. */
-  --lf-chooser: calc(var(--lf-line) + 2 * (2px + 1px));
+  --lf-chooser: calc(var(--lf-control-height) + 2 * (2px + 1px));
   /* How far a line-tall control's reach stands past its face on each side: the room a
      place keeps around such a control where something else takes presses. */
-  --lf-reach-room: max(0px, (var(--lf-aim-floor) - var(--lf-line)) / 2);
+  --lf-reach-room: max(0px, (var(--lf-aim-floor) - var(--lf-control-height)) / 2);
   /* Row gap for wrapping interactive bars of line-tall controls so adjacent rows'
      vertical touch reaches never overlap (matches `--lf-sp-1` on fine pointers). */
   --lf-wrap-row-gap: max(var(--lf-sp-1), 2 * var(--lf-reach-room));
@@ -458,7 +454,6 @@
      rules cannot reach, so each construct reads in the draft the way it will in the
      sent message. */
   --lf-code-inline-size: 82%;
-  --lf-code-inline-pad: 1px 5px;
   --lf-quote-style: italic;
   --lf-quote-inset: 18px;
   --lf-pre-inset: 14px;
@@ -514,20 +509,18 @@
   /* A tooltip's room (components/preview.css, `.lf-preview-face`): enough that a preview of several
      lines, such as a thread's, reads as a passage rather than a label. */
   --lf-tip-pad: 6px 10px;
-  /* A code block's colours. Each code surface's own sheet sets `color-scheme:
-     var(--lf-code-scheme, inherit)`, so a theme or page that sets --lf-code-scheme to
-     `dark` or `light` draws its code in that scheme whatever the page's is: every
-     light-dark() token inside the block, these, the syntax colours, the status inks and
-     the paper a thread among the code's rows stands on, takes that scheme's branch.
-     Unset, the block inherits the scheme of whatever holds it, which a page may set on
-     any part of itself, so the token has no value here: one naming the root's scheme
-     would draw light code in a page's dark panel. Chromium, Firefox and WebKit all read
-     `inherit` as a var() fallback. */
-  --lf-pre-bg: light-dark(#fff, #1b1b1a);
-  --lf-code-chrome: light-dark(#f6f8fa, #222220);
-  --lf-code-ink: light-dark(#24292f, #e8e7e3);
-  --lf-code-muted: light-dark(#57606a, #9b9992); /* near-neutral, as its canvas is */
-  --lf-code-border: light-dark(#d0d7de, #3b3a37);
+  /* A code block stands on the page's own surfaces and has no colours of its own: a
+     card for its canvas, the paper for its gutter and head, the line for its edges, and
+     the page's two inks for its words and its line numbers. Each code surface's own
+     sheet sets `color-scheme: var(--lf-code-scheme, inherit)`, so a theme or page whose
+     `--lf-paper` and `--lf-ink` are `light-dark()` pairs can set `--lf-code-scheme` to
+     `dark` or `light` and draw its code in that scheme regardless of the page's own: every
+     `light-dark()` token inside the block, those surfaces, the syntax colours, the status
+     inks and the paper a thread among the code's rows stands on, takes that scheme's
+     branch. Unset, the block inherits the scheme of whatever holds it, which a page may
+     set on any part of itself, so the token has no value here: one naming the root's
+     scheme would draw light code in a page's dark panel. Chromium, Firefox and WebKit all
+     read `inherit` as a var() fallback. */
   /* Comments use violet so their marks remain distinct from links, focus, and the
      semantic status colors. One hue at two strengths says a comment's words are at
      rest or lit, as they are while the user points at the comment or is in its thread,
@@ -701,9 +694,8 @@
     )
   );
   /* A neutral chip's ground, which inline code and neutral controls stand on too.
-     Inline code stands on it rather than on the white code canvas: GitHub's #f6f8fa
-     over the reading theme's ivory is 1.01:1, so the chip would vanish and its side
-     padding read as double spaces around every span. */
+     Inline code stands on it rather than on `--lf-card`: on the reading theme's ivory
+     a pale grey box blends into paper, so the chip keeps inline spans distinct. */
   --lf-chip: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 5.9%) l
@@ -749,49 +741,22 @@
         calc(b * min(1.8, 1 + 0.014 / hypot(a, b)))
     )
   );
-  /* A step dimmer than --lf-muted, for words that stand in for what isn't there yet: an
-     empty box's prompt and its keys, and the floating panel's status. Ink at 62% is
-     as dim as WCAG AA's 4.5:1 lets text be on the page's paper in the light scheme,
-     where it reads 4.8:1; 48% reads 3.1:1. */
-  --lf-quiet: color-mix(in srgb, var(--lf-ink) 62%, transparent);
+  /* The one line: a hairline between rows or parts and a control's or a box's edge
+     alike. It stands nearer the weight an edge needs than a hairline's, since a
+     control has to show its frame on a card and on a tinted ground. */
   --lf-rule: light-dark(
     oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 8.6%) l
-        calc(a * min(2.6, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(2.6, 1 + 0.014 / hypot(a, b)))
+      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 14%) l
+        calc(a * min(3.2, 1 + 0.014 / hypot(a, b)))
+        calc(b * min(3.2, 1 + 0.014 / hypot(a, b)))
     ),
     oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 14.8%) l
-        calc(a * min(1.6, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(1.6, 1 + 0.014 / hypot(a, b)))
+      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 20.4%) l
+        calc(a * min(2.1, 1 + 0.014 / hypot(a, b)))
+        calc(b * min(2.1, 1 + 0.014 / hypot(a, b)))
     )
   );
   --lf-quote-rule: 2px solid var(--lf-rule);
-  --lf-ink-2: light-dark(
-    oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 83.7%) l
-        calc(a * min(1.6, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(1.6, 1 + 0.014 / hypot(a, b)))
-    ),
-    oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 85.8%) l
-        calc(a * min(1.6, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(1.6, 1 + 0.014 / hypot(a, b)))
-    )
-  );
-  /* A control's or a box's edge, a step stronger than --lf-rule's hairline. */
-  --lf-border: light-dark(
-    oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 16.6%) l
-        calc(a * min(3.4, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(3.4, 1 + 0.014 / hypot(a, b)))
-    ),
-    oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 22.8%) l
-        calc(a * min(2.3, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(2.3, 1 + 0.014 / hypot(a, b)))
-    )
-  );
   /* The wash a generated press takes under the pointer. As a shadow it can follow a
      control's visible face inside a larger hit target; a row lays it over its own
      ground as an image (controls.css, `.lf-row`). */
@@ -799,14 +764,14 @@
   --lf-offer-hover-shadow: inset 0 0 0 100px var(--lf-offer-hover);
   /* Subordinate 1.5px reference ink for margin traces, change entries, and action targets
      (element-marks.css). */
-  --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
-  /* --lf-faint is the neutral step between --lf-border and --lf-muted that holds 3:1
+  --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink) 42%, var(--lf-paper));
+  /* --lf-faint is the neutral step between --lf-rule and --lf-muted that holds 3:1
      against the panel's ground in either scheme, the least WCAG 1.4.11 asks of a mark
      the user must see. A press that starts a thread draws its bubble in it, and every
      put-away draft's dot wears it where nothing is unread (on the icon, a thread's
      margin entry, a standalone margin-rail draft, and a widget's Thread button), since
      at a dot's size the muted ink is hard to tell from news's. A draft's own bubble
-     uses standing ink (`--lf-ink-2` / `--lf-ink`). Both rules are in controls.css. */
+     uses standing ink (`--lf-ink`). Both rules are in controls.css. */
   --lf-faint: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 44%) l
@@ -859,15 +824,6 @@
       oklch(from var(--lf-ok) 0.44 0.163 calc(h + 3))
     )
   );
-  /* The lighter green ground behind the user's marks and given answers (a picked
-     lf-option, a chosen panel answer, a pressed Done, a reaction in force, and a
-     user-turn margin entry): blended toward achromatic paper lightness in light so it
-     stays lighter than --lf-chip, and lifted from achromatic card lightness in dark so it
-     stands clearly above cards and the panel while staying green on chromatic surfaces. */
-  --lf-ok-wash: light-dark(
-    color-mix(in srgb, var(--lf-ok-tint) 52%, oklab(from var(--lf-paper) l 0 0)),
-    color-mix(in oklab, oklab(from var(--lf-card) l 0 0) 86%, var(--lf-ok))
-  );
   --lf-warn-tint: color-mix(
     in oklab,
     oklab(from var(--lf-paper) l 0 0) 70%,
@@ -883,11 +839,6 @@
       oklch(from var(--lf-danger) 0.79 0.084 calc(h - 4)),
       oklch(from var(--lf-danger) 0.43 0.157 calc(h - 1))
     )
-  );
-  --lf-hi-tint: color-mix(
-    in oklab,
-    oklab(from var(--lf-paper) l 0 0) 70%,
-    light-dark(oklch(0.95 0.207 101), oklch(0.51 0.122 94))
   );
   --lf-focus-ring: var(--lf-focus-ring-w) solid var(--lf-ok);
   /* A forced palette replaces the ring's colour with its own ink for every outline, so the
@@ -948,43 +899,34 @@
      `packages/default/styles/options.css` (`--lf-option-key-size`) carries the same
      `1.478` formula so option digits stay centred over their marks if the ratio moves. */
   --lf-key-badge-size: calc(round(var(--lf-t-6) * 1.478 + 2px, 1px));
-  /* The interface's fonts. Each is a whole font (weight, size, line height and
-     family), and every rule of Leaf's interface, one that selects an `lf-` class or
-     element in the core's sheets or a bundled package's, sets its words by naming one,
-     `font: var(--lf-font-small)`, or by inheriting its holder's.
-     A rule that names a font takes its weight with it. Only a run that keeps its
-     holder's font sets a weight (400, 500 or 600), to stand out from the words around
-     it or back into them, as a pending thread name does inside a title. A box centres
-     its words by layout, never with a line as tall as itself, so every leading is a
-     font's. `leaf-css/interface-font` fails a rule that sets a face of its
-     own, so a new face is added here, beside the others. The faces a thread's words
-     take, `--lf-font-message`, `--lf-font-name` and `--lf-font-goal`, are declared above
-     instead, on the root and each chrome part, so a density leaves them alone. */
-  --lf-font-ui: var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a menu, a dialog, a button */
+  /* The interface's fonts. Two are every sheet's, Leaf's and a package's: the
+     interface's own (`--lf-font-ui`) and the small one (`--lf-font-small`), each a
+     whole font (size, line height and family) at the regular weight. Every rule of
+     Leaf's interface, one that selects an `lf-` class or element in the core's sheets
+     or a bundled package's, sets its words by naming a font, `font: var(--lf-font-small)`,
+     or by inheriting its holder's, and may set a weight beside it (400, 500 or 600)
+     and the mono family (`var(--lf-mono)`). So a dialog's or a pane's title is the
+     interface's font at 600, a group's name is the small font at 600, a status that
+     names a state is the small font at 500, a path or error set verbatim is the small
+     font in mono, and a shown file's name is the small font at 600 in mono. A box
+     centres its words by layout, never with a line as tall as itself, so every leading
+     is a font's, except a core chip's (`--lf-chip-lh`, above).
+     `leaf-css/interface-font` fails a rule that sets a size, a leading or another
+     family of its own. */
+  --lf-font-ui: var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a menu, a dialog, a button, a widget's sentences */
   /* A segmented control's choices, at the weight a chosen one takes, so choosing
      never widens its words: a dial's depths, a shot's views. */
   --lf-font-choice: 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
-  /* The words a widget holds beside the page's prose, a rung below it and on its
-     leading, since they run to sentences: a card's, a note on a line of source, a
-     review's, a worktree's, a row of options. */
-  --lf-font-widget: var(--lf-t-5) / 1.5 var(--lf-sans);
-  /* The floating panel and its lists, a rung below the chrome's, since the panel
-     stands over the page rather than in place of it. */
-  --lf-font-compact: var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
-  /* A file's name in a list, whose row holds two lines of it. */
-  --lf-font-file: var(--lf-code-size) / 1.15 var(--lf-sans);
   /* Whatever qualifies another line: a row's end, a status, a description, a time. */
   --lf-font-small: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
-  /* A status or reference that names a state rather than qualifying a line: a
-     passage's, a drawing's, a summary's. */
-  --lf-font-status: 500 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
-  /* A group's name, and a region's in small capitals (`.lf-label` adds the capitals
-     and their tracking). */
-  --lf-font-heading: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
-  --lf-font-title: 600 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a dialog's or pane's */
-  /* A file's name over its contents, one face in every widget that shows a file, as the
-     user chose: a diff's, a captured file's, a file editor's, a prose diff's. */
-  --lf-font-file-title: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono);
+  /* Leaf's own faces, which no package reads: its panel's, its tooltip's and its
+     marks'. The faces a thread's words take, `--lf-font-message`, `--lf-font-name` and
+     `--lf-font-goal`, are declared above instead, on the root and each chrome part, so
+     a density leaves them alone.
+
+     The floating panel and its lists, a rung below the chrome's, since the panel
+     stands over the page rather than in place of it. */
+  --lf-font-compact: var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
   /* An error Leaf reports, in the italic of all it says (base/voice.js). */
   --lf-font-error: italic 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
   /* A tooltip's words, a weight up from the page's, as the user chose, with lines 1.4
@@ -994,11 +936,9 @@
      was the brightest thing on screen, and over a dark ground in both schemes. On a
      light page it stands off the page by its ring and lift alone. */
   --lf-font-tip: 500 var(--lf-t-6) / 1.4 var(--lf-sans);
-  --lf-font-chip: var(--lf-t-6) / var(--lf-chip-lh) var(--lf-sans); /* a small fact (above) */
   --lf-font-count: 600 var(--lf-t-7) / 1 var(--lf-sans); /* a number on a mark */
   /* A tooltip's second line, or a status under a drawing. */
   --lf-font-fine: var(--lf-t-7) / 1.25 var(--lf-sans);
-  --lf-font-code: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono); /* an error or a path, verbatim */
   /* An emoji set as a picture at a symbol's size, as the reaction palette holds them. */
   --lf-font-emoji: 16px / 1 var(--lf-sans);
 }
@@ -1022,7 +962,7 @@ html:not([data-lf-live]) {
   :root {
     --lf-aim-floor: 44px;
     --lf-entry-floor: 16px;
-    --lf-line: 34px;
+    --lf-control-height: 34px;
     --lf-thread-pad: 7px;
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);
   }

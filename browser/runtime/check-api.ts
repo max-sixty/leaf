@@ -162,6 +162,7 @@ export { shadowHost } from "./shared/shadow-host.js";
 export { threadCounts } from "./shared/thread-readings.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
+import { History } from "./records/history.js";
 export {
   readingBlock,
   sectionsInView,
@@ -169,7 +170,8 @@ export {
   placeNode,
   restorePlace,
 } from "./readings/reading-place.js";
-export { replaceEntry } from "./records/history.js";
+export const replaceEntry = (url?: string | URL | null | undefined, state?: unknown) =>
+  getService(History).replaceEntry(url, state);
 // The events the runtime says that the suite listens for: a command's run ending, the
 // page's interface standing, and, as a type only, since its owner loads the text field, a
 // field's own edit.
@@ -191,7 +193,8 @@ export { SYNTAX_HIGHLIGHT_PREFIX } from "./readings/syntax.js";
 export { scopedMediaUrl } from "./records/media.js";
 // A revision's reload, and the return to a history entry under way, which the suite
 // starts and reads beside a navigation.
-export { pendingRestoration, reloadAt } from "./records/history.js";
+export const pendingRestoration = () => getService(History).pendingRestoration();
+export const reloadAt = (url: URL) => getService(History).reloadAt(url);
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
 export type { CapturedView } from "./records/history.js";
@@ -244,7 +247,9 @@ export {
   watchReadingContinuity,
 } from "./base/reading-continuity.js";
 
-export { servedElements, showLatest } from "./features/version.js";
+export { servedElements } from "./features/version.js";
+import { Versions } from "./features/version.js";
+export const showLatest = () => getService(Versions).showLatest();
 
 export { pageRange } from "./dom/native-selection.js";
 // The mounted application's Effect services, with every option they take: the render

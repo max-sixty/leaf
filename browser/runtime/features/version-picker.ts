@@ -21,14 +21,15 @@
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registered } from "../lib/effect-helpers.js";
 import { capitalized } from "../lib/words.js";
 import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import {
+  Versions,
   comparisonSelectionAtom,
   lastSeenAtom,
   revisionWaits,
-  showLatest,
   versionToken,
   type ComparisonSelection,
 } from "./version.js";
@@ -42,6 +43,7 @@ type VersionRow = {
   version: number | null;
   name: string;
   note: string | null;
+  ts: string | null;
   current: boolean;
   active: boolean;
   comparable: boolean;
@@ -177,16 +179,20 @@ function menuRows(
       entry.revision === seen?.revision && "last seen",
     ])}`,
     note: notes[entry.version] ?? null,
+    ts: entry.ts,
     current: entry.version === currentStamp,
     active: entry.revision === active.revision,
     comparable: comparableAt(entry.revision, currentRevision),
   }));
+  // A last-visit row records when the user saw the revision, not when it went live
+  // (`activated_at`), so leave its timestamp blank rather than showing the wrong date.
   if (seen?.visit)
     entries.push({
       revision: seen.revision,
       version: null,
       name: capitalized(seen.visit),
       note: null,
+      ts: null,
       current: false,
       active: false,
       comparable: true,
@@ -202,6 +208,7 @@ function menuRows(
           : active.label
       }`,
       note: null,
+      ts: isActive ? active.activated_at : null,
       current: revision === currentRevision,
       active: isActive,
       comparable: false,
@@ -368,14 +375,23 @@ registerPageControl({
   disabled: (get) => !get(versionsAtom).picker.offered,
   group: "page",
 });
-registerPageControl({
-  key: "latest",
-  rank: PAGE_CONTROL_RANK.latest,
-  // Read only while offered, when the latest reading has words.
-  label: (get) => get(versionsAtom).latest.label ?? "",
-  offered: (get) => get(versionsAtom).latest.news,
-  disabled: (get) => get(versionsAtom).latest.disabled,
-  urgent: "new",
-  press: showLatest,
-  group: "page",
-});
+
+/** The "Open latest" row of the page's controls, for as long as the page stands. */
+export const latestVersionRow = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const versions = yield* Versions;
+    yield* registered(() =>
+      registerPageControl({
+        key: "latest",
+        rank: PAGE_CONTROL_RANK.latest,
+        // Read only while offered, when the latest reading has words.
+        label: (get) => get(versionsAtom).latest.label ?? "",
+        offered: (get) => get(versionsAtom).latest.news,
+        disabled: (get) => get(versionsAtom).latest.disabled,
+        urgent: "new",
+        press: versions.showLatest,
+        group: "page",
+      }),
+    );
+  }),
+);

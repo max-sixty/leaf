@@ -181,8 +181,8 @@ export const namesMoment = (ts: string | null | undefined): ts is string =>
 // `namesMoment` accepts. Within the hour it says an age, which follows the clock
 // (`recent`); past it, its time and day, which follow only the day, so a tick, or a
 // calibration that puts the moment back within the hour, formats a time of day only
-// where the words change. A drawn message reads its own
-// (records/thread/transcript.js, `SaidTime`), so a tick redraws the time of each message
+// where the words change. A drawn timestamp reads its own
+// (state/clock-words.js, `SaidTime`), so a tick redraws only each moment
 // whose words it changes, and nothing else.
 export const Said = UiAtom.family(
   Atom.family((ts: string) => {

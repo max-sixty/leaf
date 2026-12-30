@@ -52,7 +52,6 @@ import {
 } from "./command-result";
 import { stdoutIsTty, writeFdLineQuiet } from "./fs-ops";
 import { FileLockError } from "./file-lock";
-import { ServerChangingError } from "./leases";
 import {
   ExitStatusError,
   RecordCorruptError,
@@ -167,11 +166,9 @@ export const multiValueFlags =
   ): Command.Command<Name, Input, ContextInput, E, R> =>
     command.pipe(Command.annotate(MultiValueFlagsAnnotation, specs));
 
-/** Shared `--starter ANSWER_FD LOCK_FD` CLI flag for detached child processes. */
+/** Shared `--starter ANSWER_FD` CLI flag for detached child processes. */
 export const starterFlag = Flag.Int("starter").pipe(
-  Flag.atLeast(2),
-  Flag.map(([answerFd, lockFd]) => [answerFd!, lockFd!] as const),
-  Flag.withDescription("Detached starter file descriptors: ANSWER_FD LOCK_FD."),
+  Flag.withDescription("Detached starter answer file descriptor: ANSWER_FD."),
 );
 
 /** Override the exit status for CLI usage errors on this command (e.g. `1` on `hook` so Claude Code never reads usage errors as exit-2 rewake). */
@@ -184,7 +181,6 @@ export const usageExitCode =
 
 type AnsweredError =
   | RefusedError
-  | ServerChangingError
   | ExitStatusError
   | FileLockError
   | RecordCorruptError
@@ -534,22 +530,18 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
             return Effect.succeed({ exitCode: error.exitCode });
           }
 
-          if (error instanceof RefusedError || error instanceof ServerChangingError) {
+          if (error instanceof RefusedError) {
             return Effect.gen(function* () {
-              const refused =
-                error instanceof RefusedError
-                  ? error
-                  : new RefusedError({ reason: error.reason });
               const toStderr = yield* Ref.get(activePrintsItselfRef);
-              const sandboxed = yield* sandboxRefusal(refused);
-              const base = toRefusalJson(refused);
+              const sandboxed = yield* sandboxRefusal(error);
+              const base = toRefusalJson(error);
               const refusal =
                 sandboxed !== undefined ? { ...base, error: sandboxed } : base;
               yield* recordCommandFindingCodes(refusal.findings).pipe(
                 Effect.provideService(CommandObserver, Option.some(observerRef)),
               );
               yield* emitRefusal(refusal, toStderr);
-              return { exitCode: refused.exitCode ?? 1, refusal };
+              return { exitCode: error.exitCode ?? 1, refusal };
             });
           }
 

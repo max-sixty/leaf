@@ -37,7 +37,7 @@ import type { Inference } from "../../server/agents/inference/index";
 import type { Presence } from "../../server/agents/presence";
 import { capturePageSnapshot } from "../../server/pages/snapshot";
 import type { FileLockError, LockTimeoutError } from "../../server/platform/file-lock";
-import { SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../../server/platform/leases";
+import { SERVER_LOCK, WAITER_LOCK } from "../../server/platform/leases";
 import { RefusedError, type RecordCorruptError } from "../../server/platform/refusals";
 import { elapsedMs, readEnv } from "../../server/platform/util";
 import {
@@ -122,7 +122,6 @@ const SETTLE_LIMIT = Duration.minutes(10);
 
 const UNRECORDED: ReadonlySet<string> = new Set([
   WAITER_LOCK,
-  SERVING_LOCK,
   READER_FILE,
   DRAFTS_LOCK,
   SERVICE_FILE,

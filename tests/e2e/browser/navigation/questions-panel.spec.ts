@@ -948,7 +948,7 @@ test("a tally counts its region's questions and walks them", async ({
   const [userColor, agentColor, settledColor] = await Promise.all([
     tokenColour(page, "--lf-ok-ink"),
     tokenColour(page, "--lf-accent"),
-    tokenColour(page, "--lf-ink-2"),
+    tokenColour(page, "--lf-ink"),
   ]);
   await expect(count).toHaveCSS("color", userColor);
 

@@ -98,7 +98,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
     };
   });
 
-  const pickup = "rotate(-4.5deg)";
+  const delivery = "rotate(-4.5deg)";
   await startWork(served, "Writing the page");
   await told(page);
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
@@ -129,7 +129,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
     () => ((window as LeafAnimateWindow).__lfLeaf?.length ?? 0) === 1,
   );
   expect(await page.evaluate(() => (window as LeafAnimateWindow).__lfLeaf)).toEqual([
-    pickup,
+    delivery,
   ]);
 
   let live = false;
@@ -145,7 +145,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   await told(page);
   expect(await page.evaluate(() => (window as LeafAnimateWindow).__lfLeaf)).toEqual([
-    pickup,
+    delivery,
   ]);
 });
 

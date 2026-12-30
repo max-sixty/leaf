@@ -87,7 +87,7 @@ const PUT_LIVE_FIELDS: ReadonlySet<string> = new Set([
   "revision",
   "activation",
   "replaced",
-  "restated",
+  "invalidated",
 ]);
 
 const HEADING_TAGS: ReadonlySet<string> = new Set([
@@ -847,7 +847,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   if (revision === undefined || revision === null) {
     const list = stamped.map(([version]) => `v${version}`).join(", ") || "none";
     return yield* new RefusedError({
-      reason: `v${asked} is not stamped — stamped: ${list}`,
+      reason: `v${asked} is not published — published: ${list}`,
     });
   }
   const version = asked ?? stamped.findLast(([, at]) => at === revision)?.[0] ?? null;

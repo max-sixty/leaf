@@ -401,7 +401,7 @@ test("an answer to a reply sent over the keyboard comes into sight", async ({
     await told(page);
     await rendered(page);
   };
-  await answers("--ephemeral", "--text", "Reading the plan");
+  await answers("--progress", "--text", "Reading the plan");
   await answers("--text", `It closes on Sunday. ${long}`);
   await expect(
     page.locator(PANEL_THREAD).getByText("It closes on Sunday."),

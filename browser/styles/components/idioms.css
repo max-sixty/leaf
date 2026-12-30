@@ -51,7 +51,7 @@
     overflow-wrap: break-word;
     border-radius: var(--lf-r-s);
     background: var(--lf-chip);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     vertical-align: middle;
     align-self: center;
     justify-self: start;
@@ -73,18 +73,18 @@
     border-radius: var(--lf-r-s);
     background: var(--lf-accent-tint);
     color: var(--lf-accent);
-    font: var(--lf-font-chip);
+    font: var(--lf-font-small);
   }
 
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the
-     body, looser, and in the ink the body isn't. `min(var(--lf-t-3), 1.18em)` keeps
+     body and looser. `min(var(--lf-t-3), 1.18em)` keeps
      reading's 20px lede on 17px body while scaling proportionally to ~16.5px on ui's
      14px body (below its 20px h1) and ~18.9px on unthemed 16px pages. */
   h1 + .lf-lede {
     margin-block-start: 12px;
   }
   .lf-lede {
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     font-size: min(var(--lf-t-3), 1.18em);
     line-height: 1.5;
     margin: 0 0 10px;
@@ -222,7 +222,8 @@
   }
   dl.lf-stat dd small {
     color: var(--lf-muted);
-    font: var(--lf-font-status);
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
 
   /* A horizontal scroll container. In `lf-idioms` (which outranks `lf-theme` / `base.css`

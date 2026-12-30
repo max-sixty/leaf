@@ -27,6 +27,7 @@ const { createThreadDestinations } =
 const { AnchorTravel, ThreadDestinations } =
   await import("/runtime/records/app-services.js");
 const { anchorTravelLayer } = await import("/runtime/features/anchor-travel.js");
+const { History } = await import("/runtime/records/history.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { Notifications } = await import("/runtime/transport/notifications.js");
 const { threadRouter } = await import("./thread-router.mjs");
@@ -453,7 +454,7 @@ test("the leading record names the outstanding question rather than the latest m
   const handedBack = {
     next_actor: "user",
     state: "waiting",
-    reason: "pickup_failed",
+    reason: "delivery_failed",
   };
   const said = (record, workflows = []) =>
     threadLeading({ ...thread, leading: record, workflows }, "Claude").word.text;
@@ -468,7 +469,7 @@ test("the leading record names the outstanding question rather than the latest m
           subject,
           thread: "question",
           state: "waiting",
-          reason: "pickup_failed",
+          reason: "delivery_failed",
           delivered: true,
         }),
       ]),
@@ -841,6 +842,12 @@ test("input that ends a navigation still leaves behind the thread it hid", async
       Layer.buildWithScope(anchorTravelLayer, scope).pipe(
         Effect.provideService(ThreadDestinations, router),
         Effect.provideService(Notifications, /** @type {any} */ ({})),
+        Effect.provideService(
+          History,
+          /** @type {any} */ ({
+            prepareNavigationStep: () => ({ plan: () => false, commit() {} }),
+          }),
+        ),
         Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
       ),
     ),

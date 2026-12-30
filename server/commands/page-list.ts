@@ -57,9 +57,6 @@ export const PageListEntry = Schema.Struct({
   threads: Schema.NullOr(ThreadsCountSchema).annotateKey({
     description: "its threads, or null where no server is up",
   }),
-  restarting: Schema.Boolean.annotateKey({
-    description: "whether its server is starting",
-  }),
   harness: Schema.NullOr(Schema.String),
   claim_session: Schema.NullOr(Schema.String).annotateKey({
     description: "the session that claimed it",
@@ -74,7 +71,7 @@ export const PageListEntry = Schema.Struct({
 export type PageListEntry = typeof PageListEntry.Type;
 
 /**
- * List this machine's served, restarting, and claimed pages in title order.
+ * List this machine's served and claimed pages in title order.
  */
 export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.Return<
   ReadonlyArray<PageListEntry>,
@@ -96,7 +93,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   const listings = new Map<string, LivePageListing>();
   const remainingCandidates = new Set<string>();
   for (const candidate of yield* presence.neighborCandidates) {
-    const verified = yield* verifyLiveCandidate(candidate, true);
+    const verified = yield* verifyLiveCandidate(candidate);
     if (verified !== undefined) {
       listings.set(candidate.page, verified.listing);
     } else {
@@ -120,7 +117,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     if (status === undefined) continue;
     if (status.listing !== undefined) {
       listings.set(page, status.listing);
-    } else if (status.restarting || isClaimed) {
+    } else if (status.url !== null || isClaimed) {
       unlisted.set(page, status);
     }
   }
@@ -133,9 +130,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     const resolved = claims.get(page);
     const claim = resolved?.claim;
     const session = resolved?.session ?? null;
-    const unlistedState = unlisted.get(page);
-    const restarting = unlistedState?.restarting ?? false;
-    let url: string | null = unlistedState?.url ?? null;
+    let url: string | null = unlisted.get(page)?.url ?? null;
 
     let title: string;
     let questions: number | null;
@@ -169,7 +164,6 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
       url,
       questions,
       threads,
-      restarting,
       harness: claim !== undefined ? claim.harness : null,
       claim_session: claim !== undefined ? claim.id : null,
       session_name: sessionName,

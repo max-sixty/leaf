@@ -305,6 +305,7 @@ const ReplyPartNoDeps = Html.component({
     widget: Schema.String,
     thread: Schema.String,
     notice: Schema.Boolean,
+    hint: Schema.String,
   }),
   model: Schema.Struct({ sent: Schema.NullOr(Sent) }),
   message: ReplyPartMessage,
@@ -323,7 +324,7 @@ const ReplyPartNoDeps = Html.component({
   },
   view: (h, model) => {
     const { shown, laidOut } = h.reads;
-    const { thread, notice } = h.props;
+    const { thread, notice, hint } = h.props;
     if (!shown) return contents(h, []);
     const answer = answerIn(shown.messages);
     return h.div
@@ -338,7 +339,7 @@ const ReplyPartNoDeps = Html.component({
       .children(
         ReplyBox(h, {
           key: thread,
-          props: { thread, hint: REPLY_HINT },
+          props: { thread, hint },
           onEmit: {
             Changed: () => undefined,
             EditLast: ({ id }) => ReplyPartMessage.EditLast({ id }),
@@ -411,6 +412,8 @@ export const ReaderPart = Html.component({
     kind: Schema.Literals(["thread", "message", "reply"]),
     thread: Schema.String,
     message: Schema.NullOr(Schema.String),
+    hint: Schema.optional(Schema.String),
+    resolves: Schema.Boolean,
   }),
   model: Schema.Null,
   message: Schema.Never,
@@ -424,13 +427,13 @@ export const ReaderPart = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const { widget, outlet, kind, thread, message } = h.props;
+    const { widget, outlet, kind, thread, message, hint, resolves } = h.props;
     const { draws, notice, replies } = h.reads.part;
     if (!draws) return contents(h, []);
     if (kind === "thread")
       return ThreadCard(h, {
         key: thread,
-        props: { thread, surface: READER, folded: false },
+        props: { thread, surface: READER, folded: false, resolves },
       });
     return h.div
       .attr("data-lf-part-of", thread)
@@ -441,7 +444,10 @@ export const ReaderPart = Html.component({
               key: message,
               props: { widget, outlet, thread, message, notice, replies },
             })
-          : ReplyPart(h, { key: "reply", props: { widget, thread, notice } }),
+          : ReplyPart(h, {
+              key: "reply",
+              props: { widget, thread, notice, hint: hint ?? REPLY_HINT },
+            }),
       );
   },
 });

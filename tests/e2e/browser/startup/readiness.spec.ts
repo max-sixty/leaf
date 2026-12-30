@@ -1115,11 +1115,14 @@ test("words typed before the root fails come back after its reload", async ({
   const context = await browser.newContext();
   await context.route("**/leaf.js*", async (route) => {
     const body = await (await route.fetch()).text();
+    // The root's view spreads the authored nodes it draws. The runtime is minified, so
+    // the rewrite finds that spread by the property names, which minifying keeps.
+    const drawn = /\.\.\.([\w$]+)\(([\w$]+),\s*\2\.reads\.nodes\)/g;
+    expect(body.match(drawn)).toHaveLength(1);
     const failing = body.replace(
-      "...drawNodes(h, h.reads.nodes),",
-      '...(globalThis.lfFailRoot ? (() => { throw new Error("the root fails"); })() : drawNodes(h, h.reads.nodes)),',
+      drawn,
+      '...(globalThis.lfFailRoot ? (() => { throw new Error("the root fails"); })() : $1($2, $2.reads.nodes))',
     );
-    expect(failing).not.toBe(body);
     await route.fulfill({
       body: failing,
       headers: { "content-type": "text/javascript; charset=utf-8" },

@@ -2,10 +2,9 @@
    its view (box-view.js) and the page's other owners follow, and what it does
    (`CommentBox`), which alone changes them.
 
-   The box is open on one passage, or shut and perhaps resting, empty, beside the target
-   `c` would open it on (`box`). The draft store keeps each passage's words, mode and
-   drawing (records/drafts.js), and the draft's editing session its caret, history and
-   upload (records/editor-sessions.js).
+   The box is open on one passage, or shut (`box`). The draft store keeps each passage's
+   words, mode and drawing (records/drafts.js), and the draft's editing session its caret,
+   history and upload (records/editor-sessions.js).
 
    Three gestures open it with the user in its field: Alt-click and the aim's other
    presses, `c`, and a visual's “Respond to…”. Selecting a passage with a mouse opens it
@@ -28,7 +27,7 @@ import {
   Scheduler,
   UiAtom,
 } from "/vendor/effect-ui.js";
-import { anchorKey, sameAnchor } from "../../base/anchor-coordinate.js";
+import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { syncScheduler, unhandledRunner } from "../../base/effect-runtime.js";
 import {
   type AtomRead,
@@ -121,7 +120,6 @@ import { Errors } from "../../transport/errors.js";
 import type { Anchor, DraftDrawing } from "../../../types/domain.js";
 import { visualActionAnchor } from "../visual-actions.js";
 import { pageSelection, type Quoted, selectedWords } from "./capture.js";
-import type { commentTarget } from "./comment-target.js";
 import { sentDrawing } from "./drawing-record.js";
 import { Notifications } from "../../transport/notifications.js";
 
@@ -147,15 +145,13 @@ type Passage = Readonly<{
   /** Whether a capture opened it, whose picture of the page is drawn as it stands. */
   captured: boolean;
 }>;
-type Resting = NonNullable<ReturnType<typeof commentTarget>> | null;
 /** Open on a passage, with the intent the user is taken into its field on (`arriving`,
- *  below); or shut, with the target it rests beside and where the close that
- *  shut it hands on a user it held, which the chrome does once that close has drawn
- *  (box-view.js, `LeaveBox`). */
+ *  below); or shut, with where the close that shut it hands on a user it held, which the
+ *  chrome does once that close has drawn (box-view.js, `LeaveBox`). */
 type Standing =
   | { readonly on: Passage; readonly arriving: UserIntent | null }
-  | { readonly on: null; readonly rest: Resting; readonly leaving: Leaving | null };
-const standing = createStateAtom<Standing>({ on: null, rest: null, leaving: null });
+  | { readonly on: null; readonly leaving: Leaving | null };
+const standing = createStateAtom<Standing>({ on: null, leaving: null });
 export const box: StateReading<Standing> = standing;
 
 /** A passage's draft as the store keeps it, its words beside the rest, or null. */
@@ -206,21 +202,8 @@ export const draftDrawing = (get: AtomRead, anchor: Anchor | null) =>
 /** The target the open box stands on, read through `get`, or null. */
 export const boxAnchor = (get: AtomRead): Anchor | null =>
   get(boxDraftAtom)?.anchor ?? null;
-/** The target the box rests beside, or null. */
-export const resting = Atom.make((get) => {
-  const at = get(box.atom);
-  return at.on ? null : at.rest;
-});
-/** What the box stands beside: the open box's anchor, else the target it rests at. */
-export const boxSubject = (get: AtomRead): Anchor | null => {
-  const at = get(box.atom);
-  return at.on ? boxAnchor(get) : (at.rest?.anchor ?? null);
-};
-/** What the floating box stands by: the open box's draft, else the target it rests at. */
-export const standsBy = (get: AtomRead) => {
-  const at = get(box.atom);
-  return at.on ? at.on.draft : at.rest && anchorKey(at.rest.anchor);
-};
+/** What the floating box stands by: the open box's draft, or null while shut. */
+export const standsBy = (get: AtomRead) => get(box.atom).on?.draft ?? null;
 
 /** Whether the open box holds what a user would miss, its words, pictures or drawing, read
  *  through `get`. */
@@ -585,13 +568,13 @@ const make = Effect.gen(function* () {
   // nothing in it.
   const shut = (leaving: Leaving | null = null) => {
     const { on } = get(box.atom);
-    if (!on) return rest(null);
+    if (!on) return;
     const draft = draftNow(get);
     const unchanged = isQuoteAlone(loadDraft(on.draft));
     sessions.cancelDictation(on.draft);
     sessions.keepSend(on.draft, null);
     if (!unchanged && (draft?.text || draft?.drawing)) noticeDraftKept(on.draft);
-    standing.set({ on: null, rest: null, leaving });
+    standing.set({ on: null, leaving });
     sessions.leave(on.draft);
     if (unchanged) clearDraft(on.draft);
   };
@@ -604,11 +587,6 @@ const make = Effect.gen(function* () {
   /** The box gives way to a press away, a page mode, or a reading or writing surface, and
    *  lets a user it still holds go onto the page. */
   const standDown = () => shut(leavingFor([]));
-  /** Rests a shut box beside `target`, or nowhere. */
-  const rest = (target: Resting) => {
-    const at = get(box.atom);
-    if (!at.on) standing.set({ ...at, rest: target });
-  };
   yield* registered(() =>
     registry.subscribe(heldDraft, (now) => {
       // The user may be typing here yet, whatever another device sent or discarded.
@@ -921,7 +899,6 @@ const make = Effect.gen(function* () {
     openWithMedia,
     commentOn,
     enter,
-    rest,
     putAway,
     standDown,
     saveWords,

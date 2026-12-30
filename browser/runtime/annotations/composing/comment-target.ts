@@ -1,11 +1,17 @@
-/* The semantic target a comment or reaction at current browser focus acts on.
+/* The semantic target a comment or reaction at current focus acts on.
 
-   Pointer and focus share aimTargetAt, which reads the deepest focus: a datum is in the
-   shadow tree, while its host is only the enclosing addressable element. Focus on a
-   visual that holds focus on a part of its own, as a chart on the point its keys
-   reached, names that part (`focusTargetAt`). Chrome owners
-   translate their controls through placeOf. A focused thread belongs to its own reply
-   route, and chrome with no page target leaves only a general page comment.
+   Comments (`c`) and reactions (`e`) follow visible focus (`shownFocus`), so an unringed
+   click on a control never secretly targets that control's enclosing element: a visible
+   ring is the promise that `c` and `e` act there. An unringed click targets only what
+   visibly marks itself on click: an open Change card (`removedTarget`), a widget's active
+   visual part (such as a clicked chart point via `lfParts.at`), or a clicked datum node
+   itself (such as a diff line carrying `DATUM`). Pointer and focus share aimTargetAt,
+   which reads the deepest focus: a datum is in the shadow tree, while its host is only the
+   enclosing addressable element. Focus on a visual that holds focus on a part of its
+   own, as a chart on the point its keys reached, names that part (`focusTargetAt`).
+   Chrome owners translate their controls through placeOf. A focused thread belongs to
+   its own reply route, and chrome with no page target leaves only a general page
+   comment.
 
    A selected tab targets the panel it shows, since the tab's own nearest addressable
    element is the whole set, and a comment on that is a comment on every question in it.
@@ -16,11 +22,10 @@
    part the user can name, as an option a focused link sits in.
 
    A question's group, the context the author declares round its answer widgets, asks
-   nothing itself and holds what the question is about, so focus there names the group:
-   a press on a control in it, such as a shot's slider, is the user reading the
-   question rather than choosing the shot. That holds answered or not and however many
-   widgets the group holds, since it is a fact about the markup, not about which
-   question is open.
+   nothing itself and holds what the question is about, so ringed focus there names the
+   group (such as keyboard focus on a shot's slider inside the group). That holds
+   answered or not and however many widgets the group holds, since it is a fact about the
+   markup, not about which question is open.
 
    The target is the one a comment takes (`captured`), as a press's is, read from the
    page at each reading, as state/visual-parts.ts reads a visual's parts: `c`'s and `e`'s
@@ -30,8 +35,8 @@
    the focused element of the parts it holds: each draw (`followLayout`), and each step
    of a widget's walk and its end (records/walk-position.ts, `widgetPlace`), as a chart's
    keys move its point. */
-import { focused } from "../../dom/focus.js";
-import { removedTarget } from "../../features/margin-bars.js";
+import { focused, shownFocus } from "../../dom/focus.js";
+import { changeCardOpenAt, removedTarget } from "../../features/margin-bars.js";
 import {
   aimTargetAt,
   captured,
@@ -41,7 +46,7 @@ import { questionsAround, placeOf } from "../../records/current-target.js";
 import { widgetPlace } from "../../records/walk-position.js";
 import { heldThread } from "../../records/thread/focus.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import { followFiling, followLayout } from "../../readings/passages.js";
+import { DATUM, followFiling, followLayout } from "../../readings/passages.js";
 import { selectedPanel } from "../../lib/controls.js";
 import { closestAcross, under } from "../../lib/shadow-tree.js";
 import { questionPlace, readWork } from "../../records/work/place.js";
@@ -72,7 +77,8 @@ function groupHolding(get: AtomRead, node: Element) {
 }
 
 function heldTarget(get: AtomRead) {
-  const held = focused(get);
+  const ringed = shownFocus(get);
+  const held = ringed ?? focused(get);
   if (!held || held === document.body) return null;
   // Each draw of its parts a widget says on or inside the node, for a part only the
   // widget names, and the page's filings, which say which element round it is one a
@@ -83,6 +89,17 @@ function heldTarget(get: AtomRead) {
   if (inChrome(held) && heldThread(get)) return null;
   const place = placeOf(get, held);
   if (!place || inChrome(place)) return null;
+  if (!ringed) {
+    if (place !== held)
+      return (
+        removedTarget(get, held, place) ??
+        (changeCardOpenAt(get, place) ? aimTargetAt(place) : null)
+      );
+    const aim = focusTargetAt(held);
+    return aim && (aim.anchor.part || (aim.anchor.datum && held.matches(DATUM)))
+      ? aim
+      : null;
+  }
   if (place !== held) return removedTarget(get, held, place) ?? aimTargetAt(place);
   const panel = selectedPanel(held);
   if (panel) return aimTargetAt(panel);

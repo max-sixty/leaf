@@ -8,7 +8,11 @@
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes.js";
-import { currentLocationIn, focusDestination } from "../dom/focus.js";
+import {
+  currentLocationIn,
+  focusDestination,
+  onCurrentLocation,
+} from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
@@ -112,7 +116,8 @@ import { LATEST_VERSION_COMMAND, threadByKey, threadTitle } from "./panel-routes
 import { PageModes } from "../dom/page-modes.js";
 import { ThreadActions } from "../records/thread/actions.js";
 import { WritingResume } from "../records/app-services.js";
-import { CommentBox } from "../annotations/composing/box.js";
+import { CommentBox, commentKeys } from "../annotations/composing/box.js";
+import { targetCommentHint } from "../annotations/composing/comment-destination.js";
 
 // The page's box among the field's, and its name where no selection is offered.
 const PAGE_BOX = ".lf-fp-box";
@@ -480,8 +485,8 @@ export const createField = Effect.fnUntraced(function* (
   // Questions' walk would take the user anywhere, or null where Comment… [c] stands
   // (`pageOffer`; panel/field-readings.ts). It comes and goes with the server's reading
   // and with where the user stands, so while the pointer rests on the panel the field's
-  // end keeps what it showed, and takes the change at the user's next input or once the
-  // pointer leaves: a press arriving there would stand where the user was about to press
+  // end keeps what it showed, and takes the change at the user's next input, when focus
+  // moves, or once the pointer leaves: a press arriving there would stand where the user
   // another (browser/AGENTS.md, "The page holds still under the user's aim"). A notice's
   // press needs no such hold: it comes and goes with its words, which say why the end
   // changed (transport/notifications.js, `showNotice`).
@@ -511,16 +516,34 @@ export const createField = Effect.fnUntraced(function* (
     const stopInput = onUserInput((event) => {
       if (event.type !== "pointerdown") yieldHold();
     });
+    const stopFocus = onCurrentLocation(() => yieldHold());
     get.subscribe(pageOfferAtom, (next) => {
       if (open) accept(next);
     });
-    window.addEventListener("click", yieldHold, { capture: true, passive: true });
+    // Bubble phase so clicking a held press runs the displayed action before yielding.
+    window.addEventListener("click", yieldHold, { passive: true });
     get.addFinalizer(() => {
       stopInput();
-      window.removeEventListener("click", yieldHold, { capture: true });
+      stopFocus();
+      window.removeEventListener("click", yieldHold);
     });
     return shown;
   });
+
+  // A quiet hint press naming the target `c` acts on when no box already stands there
+  // (annotations/composing/comment-destination.js, `targetCommentHint`): clicking it
+  // opens the comment box on that target without moving focus off it first
+  // (records/comment-field.js, `StandsWhereTheUserIs`).
+  const targetCommentPress = (get          )                  => {
+    const word = targetCommentHint(get);
+    if (!word) return null;
+    return {
+      word,
+      keys: commentKeys(get),
+      run: () => pressCommand("comment.create"),
+      hint: true,
+    };
+  };
 
   // Reopen (`R`) at a resolved thread's field end: carries its key only while focus
   // stands in the panel, keeping a resolved margin card elsewhere from claiming `R` and
@@ -597,6 +620,7 @@ export const createField = Effect.fnUntraced(function* (
       close: () => modeClose(get),
       walkPress: () => walkPress(get, walk),
       pagePress: () => (pageOffer ? pressReading(pageOffer, get) : null),
+      commentPress: () => targetCommentPress(get),
       threadPress: () =>
         thread && (drawn ?? thread).resolved ? reopenPress(get) : null,
     });

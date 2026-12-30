@@ -24,13 +24,10 @@
    another passage of the same target, the one a keyboard arrival at the target shows
    (`pickThreadEntryForTarget`); at a target with no other thread the
    card closes, and a user who was in it is let go beside the target, as the card's
-   Escape does, so nothing stands where the card stood. Landing that user on the target
-   instead raised the empty comment box that rests beside a focused target
-   (composing/comment-destination.js, `letBoxRest`) in the card's place, and the thread read as giving
-   way to a new comment rather than as done. A user who resolved with `r` while standing
-   on the target stays on it, and the box rests there as at any target they stand on:
-   their `r` settled the thread beside them and left their place to them, which may be an
-   ask still waiting on its answer, and Escape is the key that lets go of a place. Undo
+   Escape does, so nothing stands where the card stood. A user who resolved with `r` while
+   standing on the target stays on it: their `r` settled the thread beside them and left
+   their place to them, which may be an ask still waiting on its answer, and Escape is the
+   key that lets go of a place. Undo
    opens the thread again in the card where it was resolved (records/undo.js, the page's
    reader). The user chose this over closing the card onto its passage whatever else
    stands there, and over moving on to the next open thread on the page, which scrolls

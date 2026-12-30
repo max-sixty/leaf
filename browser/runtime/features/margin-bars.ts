@@ -537,6 +537,10 @@ const bars = paintHomes("MarginBars");
 export const removalProxy = (change: Change) =>
   document.getElementById(standInId(changeKey(change)));
 
+/** Whether the comparison Change card currently stands open for `place`. */
+export const changeCardOpenAt = (get: AtomRead, place: Element) =>
+  get(comparingAtom).opened?.at === place;
+
 /** What a comment is on from a gap's stand-in, or from the margin beside a gap whose card
  *  stands open: the blocks the change took out, as the base version holds them. */
 export const removedTarget = (get: AtomRead, node: Element, place: Element) => {

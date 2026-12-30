@@ -577,7 +577,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             }
             const opened = yield* DateTime.now;
             const next = makeNewSession(sessionId, owner, opened);
-            // The Antigravity app opened again with the conversation, and so with its pages.
+            // An Antigravity conversation that a new process runs goes on with its pages.
             const reopened =
               isSessionLive(record) &&
               record.owner.kind === "antigravity" &&

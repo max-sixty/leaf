@@ -424,10 +424,13 @@
       --lf-grip-out: 12px;
     }
   }
-  /* The card's grip stands over its face, so the band's pixel inside the card's edge,
-     the face's border, takes presses for the grip; its open centre leaves the
-     messages, controls and reply box free. */
-  .lf-margin-preview > .lf-surface-grip {
+  /* The band takes presses for the grip wherever it lies: over the surface's border,
+     and over the reach of a press beside the surface, such as a pasted picture's
+     Remove under the comment box's field. Chromium moves a finger's tap at the field's
+     foot onto the band, the nearest target to it, so the band there carries the box
+     and never removes a picture. Its open centre leaves the surface's messages, words
+     and controls free. */
+  .lf-surface-grip {
     z-index: 1;
   }
   .lf-anchored-comment-box[data-lf-carried]

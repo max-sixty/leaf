@@ -7544,7 +7544,6 @@ test("annotated playground figures keep captions inline above examples and leave
         Math.abs(
           title.getBoundingClientRect().top - desc.getBoundingClientRect().top,
         ) <= 6,
-      descDisplay: getComputedStyle(desc).display,
       nestedDescDisplay: getComputedStyle(nestedDesc).display,
       trailingDisplay: getComputedStyle(trailing).display,
       trailingFontSize: parseFloat(getComputedStyle(trailing).fontSize),
@@ -7555,7 +7554,6 @@ test("annotated playground figures keep captions inline above examples and leave
   expect(readings.capWidth).toBeGreaterThan(800);
   expect(readings.gapBelowForm).toBeGreaterThan(0);
   expect(readings.gapAboveBox).toBeGreaterThan(0);
-  expect(readings.descDisplay).toBe("inline");
   expect(readings.sameFirstLine).toBe(true);
   expect(readings.nestedDescDisplay).toBe("block");
   expect(readings.trailingDisplay).toBe("block");

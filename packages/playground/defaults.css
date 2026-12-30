@@ -395,8 +395,8 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* Captions and trailing notes in a `controls` playground span the preview and flow
- * inline; stop inside non-caption children and rendered widgets so mockups stay intact. */
+/* Captions in a `controls` playground span the preview with their summary inline; stop
+ * inside non-caption children and rendered widgets so mockups stay intact. */
 @scope (lf-playground[controls]) to (
   form,
   [data-lf-gen],
@@ -413,7 +413,7 @@ lf-playground[controls="rail"] {
   :where(figure > figcaption > :not(p) + p) {
     display: inline;
     margin: 0 0 0 var(--lf-sp-1);
-    font-size: var(--lf-t-6);
+    font: var(--lf-font-small);
   }
   :where(figure > figcaption > :not(p) + p)::before {
     content: "— ";

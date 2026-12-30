@@ -13,10 +13,7 @@ import { describeFailure } from "../lib/exception.js";
 import { PAGE_SCOPE } from "../state/storage.js";
 
 /** `fetch` from the page's server, naming the page (`Leaf-Page`). */
-export const pageFetch = (
-  input: RequestInfo,
-  init?: RequestInit,
-): Promise<Response> => {
+const pageFetch = (input: RequestInfo, init?: RequestInit): Promise<Response> => {
   if (!PAGE_SCOPE) return globalThis.fetch(input, init);
   const headers = new window.Headers(init?.headers);
   headers.set("Leaf-Page", PAGE_SCOPE);

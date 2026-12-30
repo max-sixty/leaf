@@ -42,5 +42,5 @@ edits its own copy of a file inside the page directory, and has to be given ever
 file again with its own `leaf file bind`. Withdraw access when no longer needed with
 `leaf file unbind PAGE BINDING`: the file and saved edits stay intact, while later reads
 and saves are refused (including from open editors). An exported page shows the editor
-as unavailable, and a stamped revision is read-only; use `lf-code` when a copy must
+as unavailable, and a published revision is read-only; use `lf-code` when a copy must
 travel with the page.

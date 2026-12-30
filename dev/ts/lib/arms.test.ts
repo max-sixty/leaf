@@ -189,7 +189,7 @@ describe("arms", () => {
     const exit = await Effect.runPromiseExit(
       runArmLeaf(REPO_ROOT, scratch, [
         "page",
-        "stamp",
+        "publish",
         pageDir,
         "--text",
         "dup test",

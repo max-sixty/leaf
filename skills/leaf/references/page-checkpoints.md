@@ -13,7 +13,7 @@ Fix every `error`. A `warning` never fails the check, so weigh it for the page's
 Warnings that name `widths` count at the sizes the request names or the reader needs,
 and at every captured width when it leaves sizes open.
 
-`browser.screens` lists the captures. Those at desktop and phone width stop eight
+`browser.screenshots` lists the captures. Those at desktop and phone width stop eight
 screens down, so look at the end of a longer page yourself. The widest window, the
 page's other colour scheme and up to three widths where the arrangement changes get one
 screen each. Open the ones at the sizes that count, and the other colour scheme's. Then
@@ -37,14 +37,14 @@ unchecked.
 `leaf page inspect <page>` counts the page's CSS, scripts and words, or an earlier
 revision's with `--revision N`.
 
-## Stamp checkpoints
+## Publish checkpoints
 
-Stamp a record at each checkpoint the user would name, such as an approved plan, a settled
-stage or completion, and where a reference or an update's `handling` asks for it. Thread
-replies and settled presses don't need one:
+Publish a version of a record at each checkpoint the user would name, such as an approved
+plan, a settled stage or completion, and where a reference or an update's `handling` asks
+for it. Thread replies and settled presses don't need one:
 
 ```bash
-leaf page stamp <page> --text "<what changed>"
+leaf page publish <page> --text "<what changed>"
 ```
 
 A tab at the page's address follows new revisions; `versions/vN.html` below that address
@@ -53,7 +53,7 @@ stays on that version.
 ## Ending
 
 Leave a page up for as long as the user may come back to it. To close one they are done
-with, answer every update and finish your tasks. Stamp a record in a version that still
+with, answer every update and finish your tasks. Publish a version of a record that still
 shows any question left open, then close the page:
 
 ```bash

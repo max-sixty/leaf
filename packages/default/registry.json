@@ -167,7 +167,7 @@
     "example": "<h1>Migration plan</h1>\n<lf-toc id=\"plan-contents\"></lf-toc>\n<section><h2>Prepare</h2><p>Take a snapshot.</p><h3>Check capacity</h3><p>Leave headroom for the copy.</p></section>\n<section><h2>Move</h2><p>Shift one cohort at a time.</p></section>"
   },
   "lf-activity": {
-    "description": "A newest-first feed of the page\u2019s comments, actions, reports, and stamped versions.",
+    "description": "A newest-first feed of the page\u2019s comments, actions, reports, and published versions.",
     "attributes": { "required": ["id"] },
     "content": "empty",
     "scrollable": "start",

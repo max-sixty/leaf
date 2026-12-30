@@ -15,14 +15,14 @@ action still in force, and where the two differ the page shows the user's action
 A widget's entry in the page reference says how it keeps the user's answer and presents it
 once the question is settled.
 
-## Stamp several authored files together
+## Publish several authored files together
 
 When the HTML and its modules must change together, save `source.digest` from `leaf page
 state <page>` before you copy or edit the files. Prepare the new `index.html` and the
-whole `page/` tree in a separate directory, then replace and stamp them in one step:
+whole `page/` tree in a separate directory, then replace and publish them in one step:
 
 ```sh
-leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
+leaf page publish <page> --replace <candidate> <digest> --text 'Updated the page'
 ```
 
 ## Revisions and user-owned words

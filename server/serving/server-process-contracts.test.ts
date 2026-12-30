@@ -1971,7 +1971,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(yield* c.text("/")).toContain("<title>t</title>");
         expect(
           (yield* cmdStamp(pageDir, "no fallback").pipe(Effect.flip)).message,
-        ).toContain("refusing to stamp");
+        ).toContain("refusing to publish");
         expect(yield* readEvents(pageDir)).toEqual(loggedBefore);
 
         yield* fs.writeFileString(

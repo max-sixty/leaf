@@ -83,7 +83,7 @@ describe("render/check end-to-end (real browsers)", () => {
             "page code",
             "render check",
           ]);
-          const screensDir = cleanReport.browser.screens.directory as string;
+          const screensDir = cleanReport.browser.screenshots.directory as string;
           const screenFiles = yield* fs.readDirectory(screensDir);
           assert.include(screenFiles, "desktop-1280px-1.png");
           assert.include(screenFiles, "widest-1920px.png");
@@ -134,7 +134,7 @@ describe("render/check end-to-end (real browsers)", () => {
               .map((f: { at: string; severity: string }) => [f.at, f.severity]),
             [["<div id=ghost>", "error"]],
           );
-          const brokenScreens = brokenReport.browser.screens;
+          const brokenScreens = brokenReport.browser.screenshots;
           const saved = brokenScreens.views.flatMap(
             (view: { files: ReadonlyArray<string> }) => view.files,
           );
@@ -159,7 +159,7 @@ describe("render/check end-to-end (real browsers)", () => {
             findings.map((f: { code: string }) => f.code),
             ["body-count"],
           );
-          assert.isObject(browser.screens);
+          assert.isObject(browser.screenshots);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
   );
@@ -183,7 +183,7 @@ describe("render/check end-to-end (real browsers)", () => {
           pathService.join(pageDir, "index.html"),
           `<!doctype html><html lang="en"><head><title>Firefox</title></head><body><main class="layout-column"><h1 id="t">Firefox</h1>${body}</main></body></html>`,
         );
-        yield* run("page", "stamp", pageDir, "--text", "Drawn in Firefox");
+        yield* run("page", "publish", pageDir, "--text", "Drawn in Firefox");
       });
       // The reading theme draws in either scheme.
       yield* run("page", "init", "--package", "reading", pageDir);
@@ -285,7 +285,7 @@ describe("render/check end-to-end (real browsers)", () => {
 `,
           );
           const stamped = yield* runMainCli(
-            ["page", "stamp", pageDir, "--text", "v1"],
+            ["page", "publish", pageDir, "--text", "v1"],
             { env },
           );
           assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
@@ -658,7 +658,7 @@ describe("render/check end-to-end (real browsers)", () => {
           );
 
           const stamped = yield* runMainCli(
-            ["page", "stamp", pageDir, "--text", "v1"],
+            ["page", "publish", pageDir, "--text", "v1"],
             { env },
           );
           assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
@@ -936,9 +936,10 @@ describe("render/check end-to-end (real browsers)", () => {
 `,
         );
 
-        const stamped = yield* runMainCli(["page", "stamp", pageDir, "--text", "v1"], {
-          env,
-        });
+        const stamped = yield* runMainCli(
+          ["page", "publish", pageDir, "--text", "v1"],
+          { env },
+        );
         assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
         const served = yield* runMainCli(["server", "start", pageDir], { env });
         assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);

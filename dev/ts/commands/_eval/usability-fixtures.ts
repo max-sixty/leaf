@@ -65,7 +65,7 @@ const write = ({ page }: WatchedPage, html: string) =>
   tryUser(() => fs.writeFileSync(path.join(page, "index.html"), html));
 
 const stamp = (at: WatchedPage, text: string) =>
-  leaf(at, ["page", "stamp", at.page, "--text", text]);
+  leaf(at, ["page", "publish", at.page, "--text", text]);
 
 /** Initialize a page holding `html`, which nobody has checked, served or stamped. */
 const draft = Effect.fnUntraced(function* (

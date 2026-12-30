@@ -978,7 +978,7 @@ describe.concurrent("integration/codex-adapter", () => {
         const task = yield* codexTask({ autoStart: false, codexMode: "no-queue" });
 
         // Start a persistent server first (no claim, no adapter needed), then claim directly and run `leaf wait`.
-        yield* task.leaf(["page", "stamp", task.page, "--text", "ready"]);
+        yield* task.leaf(["page", "publish", task.page, "--text", "ready"]);
         yield* Effect.acquireRelease(
           task.inCodex(["server", "start", "--lifetime", "persistent", task.page]),
           () => task.inCodexRun(["server", "stop", task.page]).pipe(Effect.ignore),

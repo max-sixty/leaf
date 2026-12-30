@@ -25,7 +25,6 @@ lf-open-items {
 
 .lf-oi-heading {
   font: var(--lf-font-heading);
-  font-weight: 600;
   color: var(--lf-ink);
 }
 
@@ -96,8 +95,7 @@ lf-open-items .lf-oi-filter {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font: var(--lf-font-status);
-  font-weight: 600;
+  font: var(--lf-font-heading);
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--lf-muted);
@@ -122,7 +120,6 @@ lf-open-items .lf-oi-filter {
 
 .lf-oi-section-count {
   font: var(--lf-font-small);
-  font-weight: 400;
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -216,8 +213,7 @@ lf-open-item + lf-open-item {
 
 .lf-oi-item-title {
   margin: 0;
-  font: var(--lf-font-widget);
-  font-weight: 500;
+  font: var(--lf-font-choice);
   color: var(--lf-ink);
   min-inline-size: 0;
 }
@@ -226,21 +222,20 @@ lf-open-item + lf-open-item {
 lf-open-item[data-lf-oi-state="done"] .lf-oi-item-title,
 .lf-oi-row[data-lf-oi-state="dismissed"] .lf-oi-item-title,
 lf-open-item[data-lf-oi-state="dismissed"] .lf-oi-item-title {
-  font-weight: 400;
+  font: var(--lf-font-ui);
   color: var(--lf-muted);
 }
 
 lf-open-items .lf-oi-title-link {
   text-align: start;
-  font: var(--lf-font-widget);
-  font-weight: 500;
+  font: var(--lf-font-choice);
   color: var(--lf-ink);
   padding: 0;
 }
 
 .lf-oi-row[data-lf-oi-state="done"] .lf-oi-title-link,
 .lf-oi-row[data-lf-oi-state="dismissed"] .lf-oi-title-link {
-  font-weight: 400;
+  font: var(--lf-font-ui);
   color: var(--lf-muted);
 }
 
@@ -270,7 +265,6 @@ lf-open-item > :not([data-lf-gen]) + :not([data-lf-gen]) {
 
 lf-open-item > details > summary {
   font: var(--lf-font-small);
-  font-weight: 400;
   color: var(--lf-muted);
 }
 
@@ -350,8 +344,7 @@ lf-open-item > details > summary {
 }
 
 .lf-oi-take-hint {
-  font: var(--lf-font-small);
-  font-weight: 500;
+  font: var(--lf-font-status);
   color: var(--lf-accent);
 }
 
@@ -471,9 +464,9 @@ lf-open-items .lf-oi-link[data-lf-oi-kind="recommended"] {
   }
 }
 
-/* Exhibit preview: disable interactive hover treatments */
-:where([data-lf-exhibit]) lf-open-items .lf-oi-row:hover,
-:where([data-lf-exhibit]) lf-open-items lf-open-item:hover {
+/* Read-only preview: disable interactive hover treatments */
+:where([data-lf-readonly]) lf-open-items .lf-oi-row:hover,
+:where([data-lf-readonly]) lf-open-items lf-open-item:hover {
   background: transparent;
 }
 

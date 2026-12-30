@@ -85,11 +85,15 @@ test("refused widget presses stay until the same coordinate answers or is undone
   });
 
   await test.step("undoing after a refusal clears it and says what it took", async () => {
+    await sending(page, "an accepted pick on roof", () => pick(page, "felt"));
     await refuseNext(page);
-    await sending(page, "the refused pick", () => pick(page, "felt"));
-    await says.toHaveText("Not saved: Felt in “Which roof?” — refused here");
+    await sending(page, "the refused pick", () => pick(page, "tin"));
+    await says.toHaveText("Not saved: Tin in “Which roof?” — refused here");
     await undo(page);
-    await says.toContainText(/Undone/);
+    await says.toContainText(/Undone: Felt/);
+    // Dismiss the held Undo notice and verify the standing refusal cleared instead of returning.
+    await page.locator("h1").click();
+    await says.not.toContainText(/not saved/i);
   });
 
   await consumeBrowserErrors(page, httpErrorConsole(400));

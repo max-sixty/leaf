@@ -6,7 +6,7 @@
    browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Locator, Story } from "effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, RecordAction } from "/runtime/effect-widget.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
@@ -450,6 +450,108 @@ test("a choice naming no column or no unique destination stands with the undecid
           }),
         )
         .resolve(ChooseShown, Component.noop);
+    },
+  );
+});
+
+test("Board buildFaces computes offered destinations and movable state for choice-bound cards", () => {
+  const allAmbiguous = (/** @type {string} */ value) => ({
+    value,
+    options: [
+      { value: "next", label: "Now" },
+      { value: "next", label: "Soon" },
+      { value: "later", label: "Q3" },
+      { value: "later", label: "Q4" },
+    ],
+    disabled: false,
+  });
+  const columns = [
+    { id: "todo", label: "Todo", value: "" },
+    { id: "soon", label: "Soon", value: "soon" },
+    { id: "doing", label: "Doing", value: "next" },
+    { id: "done", label: "Done", value: "later" },
+  ];
+  const cards = [
+    card("rail", { shows: "rail-choice" }),
+    card("pager", { shows: "pager-choice" }),
+  ];
+  sceneTest(
+    Board,
+    makeProps({
+      columns,
+      cards,
+      state: reading({ todo: ["rail", "pager"], soon: [], doing: [], done: [] }),
+    }),
+    (s) => {
+      const ackMounts = () => {
+        if (s.view.mount) s.expectMount(s.view.mount);
+      };
+      const slotFor = (/** @type {string} */ id) =>
+        Scene.children(s.view).find((child) => child.key === id);
+      const offeredFor = (/** @type {string} */ id) =>
+        slotFor(id).props.face.destinations.map(
+          (/** @type {any} */ { column, offered }) => [column, offered],
+        );
+
+      ackMounts();
+      const railSlot = slotFor("rail");
+      const pagerSlot = slotFor("pager");
+      // Before any choice arrives, neither shows-card is movable or offers any column.
+      assert.equal(railSlot.props.face.movable, false);
+      assert.deepEqual(offeredFor("rail"), [
+        ["todo", false],
+        ["soon", false],
+        ["doing", false],
+        ["done", false],
+      ]);
+
+      // `rail` has one option for Doing ("next"), two for Soon ("soon"), and none for
+      // Done ("later"): only Doing is offered, while Soon and Done stay unoffered.
+      s.childEmit(railSlot.component, "rail", {
+        _tag: "ChoiceChanged",
+        card: "rail",
+        choice: choice(""),
+      });
+      ackMounts();
+      assert.equal(slotFor("rail").props.face.movable, true);
+      assert.deepEqual(offeredFor("rail"), [
+        ["todo", false],
+        ["soon", false],
+        ["doing", true],
+        ["done", false],
+      ]);
+
+      // `pager` in Todo has two options for Doing and two for Done, so no other column
+      // uniquely takes it: `movable` is false and every destination stays unoffered.
+      s.childEmit(pagerSlot.component, "pager", {
+        _tag: "ChoiceChanged",
+        card: "pager",
+        choice: allAmbiguous(""),
+      });
+      ackMounts();
+      assert.equal(slotFor("pager").props.face.movable, false);
+      assert.deepEqual(offeredFor("pager"), [
+        ["todo", false],
+        ["soon", false],
+        ["doing", false],
+        ["done", false],
+      ]);
+
+      // Once `pager` stands in Doing, Todo (undecided) is uniquely reachable so
+      // `movable` turns true and only Todo is offered.
+      s.childEmit(pagerSlot.component, "pager", {
+        _tag: "ChoiceChanged",
+        card: "pager",
+        choice: allAmbiguous("next"),
+      });
+      ackMounts();
+      assert.equal(slotFor("pager").props.face.movable, true);
+      assert.deepEqual(offeredFor("pager"), [
+        ["todo", true],
+        ["soon", false],
+        ["doing", false],
+        ["done", false],
+      ]);
     },
   );
 });

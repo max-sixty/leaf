@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   AboutPage,
   KeepPlace,
@@ -201,7 +201,28 @@ test("a clean page produces four details lines, toggles Details, wires Copy and 
       `What were you doing when this happened?\n\n\n\`\`\`\n${copied}\n\`\`\``,
     );
 
-    // Close dismisses and dialog close emits RequestedClose.
+    // Clicking Close triggers Dismissed -> About.dismiss, then dialog close emits RequestedClose.
+    s.click(HtmlLocator.role("button", { name: "Close About this page" }));
+    assert.equal(s.pending.length, 1);
+    assert.equal(s.pending[0].command.name, "About.dismiss");
+    s.resolve(s.pending[0].command, Component.noop);
+    s.expectMount(KeepPlace({ key: 1 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+    s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
+  });
+
+  // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss (not Folded).
+  sceneTest(AboutPage, { opening: { key: 2, details, rows: [], place: null } }, (s) => {
+    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+    s.expectMount(KeepPlace({ key: 2 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+    s.fire(Locator.tag("dialog"), "cancel");
+    assert.equal(s.pending.length, 1);
+    assert.equal(s.pending[0].command.name, "About.dismiss");
+    assert.equal(s.all(Locator.tag("dl")).length, 0);
+    s.resolve(s.pending[0].command, Component.noop);
+    s.expectMount(KeepPlace({ key: 2 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
     s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
   });
 });

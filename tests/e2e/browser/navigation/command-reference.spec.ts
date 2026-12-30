@@ -1100,7 +1100,20 @@ test("the reference walks, ranks and runs the commands that work where it opened
     await chosen(0, found.length);
     await page.keyboard.press("ArrowDown");
     await chosen(1, found.length);
-    // `?` on a command goes back to the search and its words.
+    // `?` types in search, is ignored on rows and the checkbox when quick shortcuts are
+    // off, and returns from a command row to search keeping typed words when on.
+    const quick = page.getByRole("checkbox", { name: "Quick keyboard shortcuts" });
+    await page.keyboard.press("?");
+    await expect(search).toHaveValue("thread?");
+    await quick.uncheck();
+    await search.fill("thread");
+    await commands.first().focus();
+    await page.keyboard.press("?");
+    await expect(commands.first()).toBeFocused();
+    await quick.focus();
+    await page.keyboard.press("?");
+    await expect(quick).toBeFocused();
+    await quick.check();
     await commands.first().focus();
     await page.keyboard.press("?");
     await expect(search).toBeFocused();

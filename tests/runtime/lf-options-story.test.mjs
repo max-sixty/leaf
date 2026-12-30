@@ -22,11 +22,11 @@ import {
 } from "../../packages/default/widgets/lf-options.js";
 import { playTest } from "./effect-test.mjs";
 
-/** @param {string} id @param {string} label @param {string} [value] */
-const optionNode = (id, label, value) => ({
+/** @param {string} id @param {string} label @param {string} [value] @param {Record<string, string>} [extra] */
+const optionNode = (id, label, value, extra = {}) => ({
   tag: "lf-option",
   key: id,
-  attrs: { id, ...(value !== undefined ? { value } : {}) },
+  attrs: { id, ...(value !== undefined ? { value } : {}), ...extra },
   children: [label],
 });
 
@@ -491,3 +491,32 @@ test("Options draws Done pressed state and reports one choice or none", () => {
       }),
   );
 });
+
+test("a settled group names its authored selected option when prior picks are restated and withholds options until opened", () =>
+  playTest(
+    Options,
+    makeProps({
+      attrs: { id: "ship-or-hold", settled: "", "no-other": "" },
+      children: [
+        optionNode("c-pg", "Postgres", undefined, { label: "Postgres", selected: "" }),
+        optionNode("c-redis", "Redis", undefined, { label: "Redis", restated: "" }),
+      ],
+      state: reading([]),
+    }),
+    (play) =>
+      Effect.gen(function* () {
+        yield* TestHost.settle;
+        const row = Locator.className("lf-settled");
+        yield* play.expect(row).toHaveText("Settled: Postgres");
+        yield* play.expect(row).toHaveAttribute("aria-expanded", "false");
+        yield* play
+          .expect(Locator.attr("id", "c-pg"))
+          .toHaveAttribute("hidden", "until-found");
+        yield* play.expect(Locator.attr("id", "c-pg")).toHaveAttribute("selected", "");
+
+        yield* play.click(row);
+        yield* TestHost.settle;
+        yield* play.expect(row).toHaveAttribute("aria-expanded", "true");
+        yield* play.expect(Locator.attr("id", "c-pg")).toHaveAttribute("hidden", false);
+      }),
+  ));

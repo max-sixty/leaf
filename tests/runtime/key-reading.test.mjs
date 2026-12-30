@@ -2,7 +2,20 @@
    report and where the user is (dom/keyboard/key-reading.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Scene } from "effect/ui/testing";
+import { Component, HtmlCommand } from "/vendor/effect-ui.js";
+import { QuickShortcuts } from "/runtime/dom/keyboard/bindings.js";
+import { Keyboard } from "/runtime/dom/keyboard/shown-keys.js";
+import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { checkedScope, readKeys } from "/runtime/dom/keyboard/key-reading.js";
+import {
+  CaptureReference,
+  CommandReference,
+  FocusedCommand,
+  KeepPlace,
+  WireSearch,
+} from "/runtime/panel/page-keys/command-reference.js";
+import { sceneTest } from "./effect-test.mjs";
 
 const NOTHING = {
   types: false,
@@ -531,26 +544,96 @@ test("masked same-id commands show no outer key, typing strips door keys, and ? 
     ],
   );
 
-  // Inside the command reference, `?` types in the search field, is withheld on rows when
-  // quick shortcuts are off, and binds on rows when quick shortcuts are on.
-  const reference = around(
-    "command-reference",
-    [
-      row("command.reference.search", ["?"]),
-      row("command.reference.close", ["Escape"]),
-    ],
-    { claims: "all" },
+  // Inside the command reference, read the real `REFERENCE_SCOPE` mounted by
+  // `CommandReference` so a binding change on it fails this test: `?` types in search,
+  // does nothing on a row or checkbox when quick shortcuts are off, and jumps to search
+  // on a row when quick shortcuts are on.
+  let referenceScope = null;
+  const emptyPlace = { location: at([null]), scopes: [] };
+  const emptyKeyboard = { input: emptyPlace, reading: readKeys(emptyPlace, true) };
+  sceneTest(
+    CommandReference,
+    {
+      opening: {
+        key: 1,
+        query: "",
+        ended: false,
+        caret: null,
+        notice: null,
+        captured: null,
+      },
+    },
+    (s) => {
+      s.shared(QuickShortcuts, true);
+      s.shared(Keyboard, emptyKeyboard);
+      s.shared(FocusedCommand, null);
+      s.expectExact(CaptureReference).resolve(CaptureReference, Component.noop);
+      s.props({
+        opening: {
+          key: 1,
+          query: "",
+          ended: false,
+          caret: null,
+          notice: null,
+          captured: { ringed: false, place: null, close: false },
+        },
+      });
+      s.resolve(HtmlCommand.Focus, { found: true });
+      s.expectMount(KeepPlace);
+      s.expectMount(WireSearch);
+      referenceScope = Scene.children(s.view, KeyScopeRows).find(
+        (child) => child.key === "keys",
+      )?.props.scope;
+    },
   );
+  assert.ok(referenceScope, "CommandReference must mount its key scope");
+  const CHECKBOX = {
+    types: false,
+    names: false,
+    steps: [],
+    presses: [" "],
+    expanded: null,
+    rtl: false,
+  };
   assert.equal(
-    runs(read(at([null, "command-reference"], TYPING), [reference], true))["?"],
+    runs(read(at([null, "command-reference"], TYPING), [referenceScope], true))["?"],
     undefined,
   );
   assert.equal(
-    runs(read(at([null, "command-reference"], BUTTON), [reference], false))["?"],
+    runs(read(at([null, "command-reference"], BUTTON), [referenceScope], false))["?"],
     undefined,
   );
   assert.equal(
-    runs(read(at([null, "command-reference"], BUTTON), [reference], true))["?"],
+    runs(read(at([null, "command-reference"], CHECKBOX), [referenceScope], false))["?"],
+    undefined,
+  );
+  assert.equal(
+    runs(read(at([null, "command-reference"], BUTTON), [referenceScope], true))["?"],
     "command.reference.search",
+  );
+});
+
+test("at the page's place, titled scopes list before the untitled page scope, and Leaf rows before browser rows", () => {
+  // Put the untitled page scope BEFORE the titled scope at the page's place so stable
+  // sorting alone would put untitled first if `listingRank` omitted the title rank.
+  const untitledPage = {
+    scope: "page",
+    title: null,
+    stands: "page",
+    rows: [row("page.browser", ["F7"], { does: "browser" }), row("page.run", ["F2"])],
+  };
+  const titledPage = {
+    scope: "page",
+    title: "On this card",
+    stands: "page",
+    rows: [row("card.browser", ["F8"], { does: "browser" }), row("card.run", ["F3"])],
+  };
+  const focusedAround = around("focused", [row("focused.run", ["F4"])], {
+    title: "In the box",
+  });
+  const reading = read(at(["focused"]), [untitledPage, titledPage, focusedAround]);
+  assert.deepEqual(
+    reading.commands.map((/** @type {any} */ { at: { command } }) => command),
+    ["focused.run", "card.run", "card.browser", "page.run", "page.browser"],
   );
 });

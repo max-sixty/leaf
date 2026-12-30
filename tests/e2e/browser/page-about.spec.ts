@@ -14,7 +14,9 @@ import {
   panelControl,
   panelMenu,
   panelView,
+  putPreviewAway,
   refuse,
+  tabOnto,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 import { claimPage } from "./margin/helpers.ts";
@@ -225,12 +227,33 @@ test("the details copy over plain HTTP on a machine's name", async ({
   );
 });
 
-test("a script's close, a backdrop click, and going back end About this page", async ({
+test("a script's close, keyboard route, backdrop click, and going back end About this page", async ({
   page,
   serve,
 }) => {
   const served = await serve(leafPage("Bakery prices", PRICES), { packages: [] });
   await openPage(page, served.url);
+
+  await test.step("keyboard opens About, tabs through its controls, toggles Details, and Escape returns focus", async () => {
+    await (await panelControl(page, "about")).press("Enter");
+    const about = dialogOf(page);
+    await expect(
+      about.getByRole("button", { name: "Close About this page", exact: true }),
+    ).toBeFocused();
+    if (page.context().browser()!.browserType().name() !== "webkit") {
+      await tabOnto(about.getByRole("button", { name: "Copy link", exact: true }));
+      await putPreviewAway(page);
+      await tabOnto(about.getByRole("button", { name: "Details", exact: true }));
+      await page.keyboard.press("Enter");
+      await expect(detailsOf(about)).toBeVisible();
+      await page.keyboard.press("Enter");
+      await expect(detailsOf(about)).toHaveCount(0);
+      await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
+    }
+    await page.keyboard.press("Escape");
+    await expect(about).toHaveCount(0);
+    await expect(page.locator(".lf-fp-icon")).toBeFocused();
+  });
 
   await test.step("a script's close ends the dialog, which opens again", async () => {
     const about = await openAbout(page);

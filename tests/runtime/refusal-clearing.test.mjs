@@ -1,7 +1,8 @@
-/* Delivery refusals, queue recovery, and attempt guards (host/delivery.js,
-   records/undo.js): coordinate-scoped refusal clearing and wording, draft send
-   refusals, duplicate supplied attempt guards, poll-proven acceptance aborting a hung
-   POST, and queued board-move refusal restoring complete sibling order. */
+/* Delivery refusals, queue recovery, in-flight undo adoption, and attempt guards
+   (host/delivery.js, records/undo.js): coordinate-scoped refusal clearing and wording,
+   draft send refusals, duplicate supplied attempt guards, poll-proven acceptance aborting
+   a hung POST, server-appended undo while a gesture is in flight, and queued board-move
+   refusal restoring complete sibling order. */
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import * as Fiber from "effect/Fiber";
@@ -31,6 +32,10 @@ const { stageWidgetDescriptors } =
   await import("/runtime/records/widget-descriptors.js");
 const { clearDraft, loadDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { sendMessage } = await import("/runtime/records/draft-delivery.js");
+const { makeUndo } = await import("/runtime/records/undo.js");
+const { answering } = await import("./acts.mjs");
+
+const { offerUndo } = answering(makeUndo);
 
 const { registry } = servedGestureCases();
 
@@ -63,6 +68,26 @@ applicationState.captureDocument({
 
 let seq = 0;
 
+const stateAt = (extra = {}) => {
+  const s = ++seq;
+  return servedState({
+    taken: s,
+    reading: `r-${s}`,
+    ...extra,
+    browser: {
+      ...extra.browser,
+      basis: { through_seq: s, ...extra.browser?.basis },
+      views: {
+        ...extra.browser?.views,
+        1: {
+          ...extra.browser?.views?.[1],
+          basis: { through_seq: s, ...extra.browser?.views?.[1]?.basis },
+        },
+      },
+    },
+  });
+};
+
 function mountFixture(t, eventFetch) {
   t.mock.method(globalThis, "fetch", (url, init) => {
     const path = new URL(url, location.href).pathname;
@@ -72,7 +97,7 @@ function mountFixture(t, eventFetch) {
       return Promise.resolve(new Response(null, { status: 400 }));
     return eventFetch(url, init);
   });
-  applicationState.adopt(servedState({ taken: ++seq, reading: `init-${seq}` }));
+  applicationState.adopt(stateAt());
 
   const appLayer = Layer.succeed(StateApplication, {
     stateInHand: () => readAtom(runtimeAtoms.state),
@@ -143,9 +168,7 @@ const okResponse = (body, events = []) => {
       ok: true,
       event,
       needs_reply: false,
-      state: servedState({
-        taken: ++seq,
-        reading: `r-${seq}`,
+      state: stateAt({
         events: all,
         browser: {
           views: {
@@ -361,13 +384,7 @@ effectTest(
         ts: "2026-12-01T00:00:00Z",
         ...first.event,
       };
-      applicationState.adopt(
-        servedState({
-          taken: ++seq,
-          reading: `poll-${seq}`,
-          events: [loggedFirst],
-        }),
-      );
+      applicationState.adopt(stateAt({ events: [loggedFirst] }));
       yield* Fiber.join(fiber);
 
       assert.equal(abortedFirst, true);
@@ -379,14 +396,151 @@ effectTest(
 );
 
 effectTest(
+  "an undo adopted while a gesture is in flight withdraws it, drops Undo, and ignores the late POST answer",
+  (t) =>
+    Effect.gen(function* () {
+      for (const scenario of [
+        {
+          label: "board card move",
+          event: move("paint", "done"),
+          assertApplied: () => {
+            assert.deepEqual(
+              applicationState.peek().effective.widgets.get("jobs")?.state.move.value
+                .done,
+              ["paint", "buy"],
+            );
+          },
+          assertWithdrawn: () => {
+            assert.deepEqual(
+              applicationState.peek().effective.widgets.get("jobs")?.state.move.value
+                .todo,
+              ["paint", "third"],
+            );
+            assert.deepEqual(
+              applicationState.peek().effective.widgets.get("jobs")?.state.move.value
+                .done,
+              ["buy"],
+            );
+          },
+        },
+        {
+          label: "suggestion settlement",
+          event: acceptFence,
+          assertApplied: () => {
+            assert.equal(
+              applicationState.peek().effective.widgets.get("fence")?.state.decide
+                ?.detail?.outcome,
+              "accept",
+            );
+          },
+          assertWithdrawn: () => {
+            const decide = applicationState.peek().effective.widgets.get("fence")
+              ?.state.decide;
+            assert.equal(decide?.value, null);
+            assert.equal(decide?.detail?.outcome, undefined);
+          },
+        },
+      ]) {
+        const posted = Promise.withResolvers();
+        const releasePost = Promise.withResolvers();
+        const { delivery } = mountFixture(t, (_url, init) => {
+          const body = JSON.parse(String(init?.body));
+          posted.resolve(body);
+          return releasePost.promise;
+        });
+
+        const sent = delivery.enqueue(scenario.event);
+        assert.ok(sent, scenario.label);
+        scenario.assertApplied();
+        assert.equal(
+          offerUndo(sent.event.attempt).command(readAtom),
+          "history.undo",
+          scenario.label,
+        );
+        assert.equal(
+          offerUndo(sent.event.attempt).stands(readAtom),
+          true,
+          scenario.label,
+        );
+
+        const fiber = yield* Effect.forkChild(delivery.drainEffect);
+        const body = yield* Effect.promise(() => posted.promise);
+        // The server accepted the POST at an earlier `taken`, then another tab undid it
+        // before the POST response reached this tab.
+        const { event: logged, response: lateResponse } = okResponse(body);
+        const latePayload = yield* Effect.promise(() => lateResponse.clone().json());
+        latePayload.state.browser.views[1].undo = [{ event: logged, newest: true }];
+        const undoEvent = {
+          id: `ev-${++seq}`,
+          seq,
+          revision: 1,
+          ts: "2026-12-01T00:00:01Z",
+          kind: "undo",
+          author: "user",
+          undoes: logged.id,
+        };
+        const polled = stateAt({
+          events: [logged, undoEvent],
+          browser: {
+            views: {
+              1: {
+                undo: [],
+                document: { projection: { entries: [], desired: [] } },
+              },
+            },
+          },
+        });
+
+        // Adopting the reading carrying the undo withdraws the optimistic state and
+        // drops the Undo offer immediately, while the POST is still in flight.
+        assert.equal(applicationState.adopt(polled), true, scenario.label);
+        scenario.assertWithdrawn();
+        assert.equal(
+          offerUndo(sent.event.attempt).command(readAtom),
+          null,
+          scenario.label,
+        );
+
+        // Even when the late POST response arrives afterwards carrying the pre-undo
+        // state, it is overtaken and never repaints the withdrawn decision or offers Undo.
+        releasePost.resolve(Response.json(latePayload));
+        yield* Fiber.join(fiber);
+        assert.equal(applicationState.adopt(latePayload.state), false, scenario.label);
+        yield* Effect.promise(() => setImmediate());
+        scenario.assertWithdrawn();
+        assert.equal(
+          offerUndo(sent.event.attempt).command(readAtom),
+          null,
+          scenario.label,
+        );
+        assert.equal(
+          offerUndo(sent.event.attempt).stands(readAtom),
+          false,
+          scenario.label,
+        );
+      }
+    }),
+);
+
+effectTest(
   "refused queued board moves restore from the log and surviving outbox without disturbing sibling order",
   (t) =>
     Effect.gen(function* () {
       // First establish a logged move of "buy" into "todo" ahead of "paint".
       let mode = "accept";
+      let refusedCalls = 0;
+      const refuseGates = [
+        Promise.withResolvers(),
+        Promise.withResolvers(),
+        Promise.withResolvers(),
+      ];
       const { delivery } = mountFixture(t, async (_url, init) => {
         const body = JSON.parse(String(init?.body));
-        if (mode === "refuse") return refuseResponse();
+        if (mode === "refuse") {
+          const gate = refuseGates[refusedCalls++];
+          if (gate) await gate.promise;
+          return refuseResponse();
+        }
         return okResponse(body).response;
       });
       const boardOrder = (column) =>
@@ -398,7 +552,7 @@ effectTest(
       assert.ok(yield* Effect.promise(() => loggedBuy.answer));
       assert.deepEqual(boardOrder("todo"), ["buy", "paint", "third"]);
 
-      // Queue three optimistic moves of "paint" and refuse all three one by one.
+      // Queue three optimistic moves of "paint" and refuse them one by one.
       mode = "refuse";
       const moves = [
         delivery.enqueue(move("paint", "done", "5", "Moved to Done")),
@@ -408,9 +562,24 @@ effectTest(
       assert.deepEqual(boardOrder("done"), ["paint"]);
       assert.deepEqual(boardOrder("todo"), ["buy", "third"]);
 
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      // After each of the first two refusals, surviving queued moves keep "paint" in Done.
+      for (const [index, expectedRemaining] of [
+        [0, 2],
+        [1, 1],
+      ]) {
+        refuseGates[index].resolve();
+        assert.equal(yield* Effect.promise(() => moves[index].answer), null);
+        assert.equal(applicationState.peek().unresolved.length, expectedRemaining);
+        assert.deepEqual(boardOrder("done"), ["paint"]);
+        assert.deepEqual(boardOrder("todo"), ["buy", "third"]);
+      }
+
       // Once all three are refused, the complete logged sibling order ["buy", "paint", "third"] is restored.
-      yield* delivery.drainEffect;
-      for (const m of moves) assert.equal(yield* Effect.promise(() => m.answer), null);
+      refuseGates[2].resolve();
+      yield* Fiber.join(fiber);
+      assert.equal(yield* Effect.promise(() => moves[2].answer), null);
+      assert.equal(applicationState.peek().unresolved.length, 0);
       assert.deepEqual(boardOrder("todo"), ["buy", "paint", "third"]);
       assert.deepEqual(boardOrder("done"), []);
 

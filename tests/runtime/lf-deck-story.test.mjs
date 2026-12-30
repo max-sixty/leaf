@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
+import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import {
   Deck,
   DeckMessage as Msg,
   DeckReading,
 } from "../../packages/deck/widgets/lf-deck.js";
+import { sceneTest } from "./effect-test.mjs";
 
 const waiting = (id) => ({
   waitingIds: [id],
@@ -432,10 +435,14 @@ test("A full pass skips ahead, reviews remaining cards, steps back from Summary,
     s.send(Msg.Back());
     assertMoved(s, 1, "back");
 
-    // Answer card 1 -> Summary; Review from all-answered deck opens card 0; Back from
-    // Summary steps back through answered cards (2 then 1).
+    // Answer card 1 -> Summary: FocusReady focuses the "Review from the start" button;
+    // Back from Summary steps back through answered cards (2 then 1).
     s.shared(DeckReading, readingOf([done("store"), done("beta"), done("notes")]));
-    assertMoved(s, null, "answer");
+    const toEnd = assertMoved(s, null, "answer");
+    s.send(Msg.FocusReady({ id: toEnd }));
+    assert.equal(s.pending.length, 1);
+    assert.match(JSON.stringify(s.pending[0].command), /Deck\.again/);
+    s.resolve(s.pending[0].command, Component.noop);
     s.send(Msg.Back());
     const backToLast = assertMoved(s, 2, "back");
     s.send(Msg.FocusReady({ id: backToLast }));
@@ -457,6 +464,74 @@ test("A full pass skips ahead, reviews remaining cards, steps back from Summary,
     assertMoved(s, null, "step");
     s.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("Summary labels Review from the start and keeps ArrowLeft stepping back through answered cards", () => {
+  const done = (id) => ({
+    waitingIds: [],
+    mark: "done",
+    held: [{ id, state: "ended", next_actor: null, answered: true }],
+  });
+  sceneTest(
+    Deck,
+    { id: "deck", children: makeCards(3), activeView: null, readonly: false },
+    (s) => {
+      const ackWatch = () => {
+        if (s.view.mount) s.expectMount(s.view.mount);
+      };
+      const deckScope = () =>
+        Scene.children(s.view, KeyScopeRows).find((child) => child.props?.scope)?.props
+          .scope;
+      const againText = () => Locator.textOf(s.get(Locator.className("lf-deck-again")));
+
+      s.shared(ScopeBindings, {});
+      s.shared(AdvertisesKeys, true);
+      s.shared(
+        DeckReading,
+        readingOf([waiting("store"), waiting("beta"), waiting("notes")]),
+      );
+      s.resolve(s.pending[0].command, Msg.ReadingChanged());
+      ackWatch();
+
+      // With one card remaining, Summary offers "Review 1 remaining card".
+      s.shared(DeckReading, readingOf([done("store"), waiting("beta"), done("notes")]));
+      s.click(Locator.className("lf-deck-summary"));
+      ackWatch();
+      assert.equal(againText(), "Review 1 remaining card");
+
+      // Once all cards are answered, Summary offers "Review from the start" and keeps
+      // ArrowLeft (`deck.back`) live to step back into the answered cards.
+      s.shared(DeckReading, readingOf([done("store"), done("beta"), done("notes")]));
+      ackWatch();
+      assert.equal(againText(), "Review from the start");
+      const backRow = deckScope().rows.find(({ command }) => command === "deck.back");
+      assert.deepEqual(backRow.keys, ["ArrowLeft"]);
+      assert.equal(backRow.does, "runs");
+
+      const keysChild = Scene.children(s.view, KeyScopeRows)[0];
+      s.childEmit(keysChild.component, keysChild.key, {
+        _tag: "Pressed",
+        command: "deck.back",
+        binding: "ArrowLeft",
+      });
+      ackWatch();
+      assert.equal(
+        s.get(Locator.className("lf-deck-summary")).attrs["aria-pressed"],
+        "false",
+      );
+      assert.equal(s.get(Locator.attr("id", "card-2")).attrs.hidden, undefined);
+
+      // Stepping back again reaches the previous answered card (card 1).
+      const keysChild2 = Scene.children(s.view, KeyScopeRows)[0];
+      s.childEmit(keysChild2.component, keysChild2.key, {
+        _tag: "Pressed",
+        command: "deck.back",
+        binding: "ArrowLeft",
+      });
+      ackWatch();
+      assert.equal(s.get(Locator.attr("id", "card-1")).attrs.hidden, undefined);
+    },
+  );
+});
 
 test("A revision that reorders or removes cards keeps the reader on their card or its successor", () => {
   const named = (...keys) =>

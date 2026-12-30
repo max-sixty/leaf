@@ -1761,6 +1761,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           Effect.provideService(Presence, {
             ...realPresence,
             otherPages: () => Effect.die("state/event must never scan neighbor pages"),
+            otherPage: () => Effect.die("state/event must never scan neighbor pages"),
           }),
         );
       }),

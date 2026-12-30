@@ -23,10 +23,15 @@ import {
   Presence,
   PRESENCE_CACHE_TTL,
   presenceFingerprint,
+  readNeighborCandidates,
   readPageListing,
   takesInput,
   turnEnding,
 } from "./presence";
+import { FileLock } from "../platform/file-lock";
+import { SERVER_LOCK } from "../platform/leases";
+import { writeLeaseFd } from "../platform/fs-ops";
+import { PREVIEW_FILE } from "../serving/service-record";
 import { CHANGES_SUFFIX } from "./schemas";
 import { cmdSessionList, cmdSessionSet } from "./session-changes";
 import { Sessions } from "./sessions";
@@ -459,6 +464,111 @@ describe("agents/presence, agent-queue, session-changes", () => {
             (yield* queuedAgentLines("sess-queue")).join("\n"),
             "Leaf's note on `leaf thread create` (m1): anchor adjusted",
           );
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "otherPage looks up one neighbor directly and readNeighborCandidates removes unreadable listings",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-other-page-" });
+        const stateHome = pathService.join(dir, "state");
+        const ownDir = yield* canonicalPath(pathService.join(dir, "own"));
+        const liveDir = yield* canonicalPath(pathService.join(dir, "live"));
+        const previewDir = yield* canonicalPath(pathService.join(dir, "preview"));
+        const downDir = yield* canonicalPath(pathService.join(dir, "down"));
+        for (const p of [ownDir, liveDir, previewDir, downDir]) {
+          yield* fs.makeDirectory(p, { recursive: true });
+        }
+
+        const layer = makeAgentTestLayer({ XDG_STATE_HOME: stateHome });
+        yield* Effect.gen(function* () {
+          const home = yield* StateHome;
+          const fileLock = yield* FileLock;
+          const presence = yield* Presence;
+          yield* fs.makeDirectory(home.pageListingsDir, { recursive: true });
+
+          const writeListing = (target: string, title: string, keyPath: string) =>
+            fs.writeFileString(
+              keyPath,
+              JSON.stringify({
+                page: target,
+                server_id: "srv-1",
+                url: "http://127.0.0.1:9001/",
+                title,
+              }),
+            );
+
+          const liveLease = yield* fileLock.acquire(
+            pathService.join(liveDir, SERVER_LOCK),
+          );
+          yield* writeLeaseFd(liveLease.fd, "srv-1");
+          const previewLease = yield* fileLock.acquire(
+            pathService.join(previewDir, SERVER_LOCK),
+          );
+          yield* writeLeaseFd(previewLease.fd, "srv-1");
+          yield* fs.writeFileString(pathService.join(previewDir, PREVIEW_FILE), "{}");
+
+          const livePath = home.pageListingPath(liveDir);
+          const liveKey = pathService.parse(livePath).name;
+          const ownPath = home.pageListingPath(ownDir);
+          const ownKey = pathService.parse(ownPath).name;
+          const previewPath = home.pageListingPath(previewDir);
+          const previewKey = pathService.parse(previewPath).name;
+          const downPath = home.pageListingPath(downDir);
+          const downKey = pathService.parse(downPath).name;
+          const oldPath = pathService.join(home.pageListingsDir, "legacy@6.json");
+          const aliasPath = pathService.join(home.pageListingsDir, "alias-live.json");
+          const liveOtherFormatPath = pathService.join(
+            home.pageListingsDir,
+            "other-live@9.json",
+          );
+
+          yield* writeListing(liveDir, "Live Neighbor", livePath);
+          yield* writeListing(liveDir, "Live Neighbor", aliasPath);
+          yield* writeListing(ownDir, "Self", ownPath);
+          yield* writeListing(previewDir, "Preview", previewPath);
+          yield* writeListing(downDir, "Down", downPath);
+          yield* fs.writeFileString(
+            oldPath,
+            JSON.stringify({
+              format: "leaf-page-listing/6",
+              page: liveDir,
+              server_id: "srv-old",
+            }),
+          );
+          yield* fs.writeFileString(
+            liveOtherFormatPath,
+            JSON.stringify({
+              format: "leaf-page-listing/9",
+              page: liveDir,
+              server_id: "srv-1",
+            }),
+          );
+
+          const found = yield* presence.otherPage(ownDir, liveKey);
+          assert.strictEqual(found?.["title"], "Live Neighbor");
+          assert.isUndefined(yield* presence.otherPage(ownDir, "alias-live"));
+          assert.isUndefined(yield* presence.otherPage(ownDir, ownKey));
+          assert.isUndefined(yield* presence.otherPage(ownDir, previewKey));
+          assert.isUndefined(yield* presence.otherPage(ownDir, downKey));
+          assert.isUndefined(yield* presence.otherPage(ownDir, "../escape"));
+          assert.isUndefined(yield* presence.otherPage(ownDir, "a/b"));
+
+          const candidates = yield* readNeighborCandidates;
+          assert.deepStrictEqual(candidates.map((c) => c.listing.title).sort(), [
+            "Live Neighbor",
+            "Live Neighbor",
+            "Preview",
+          ]);
+          assert.isFalse(yield* fs.exists(ownPath));
+          assert.isFalse(yield* fs.exists(oldPath));
+          assert.isFalse(yield* fs.exists(downPath));
+          assert.isTrue(yield* fs.exists(liveOtherFormatPath));
+          assert.isTrue(yield* fs.exists(livePath));
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

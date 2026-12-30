@@ -752,7 +752,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
 
   it("sends a failed wake again once its retry is due, though no file of the page changed", async () => {
     const sentAgain = Deferred.makeUnsafe<void>();
-    let asked = 0;
     let sent = 0;
     const wakeLayer = noopWakeLayer({
       wakeInterrupted: () =>
@@ -763,7 +762,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
             : Effect.void;
         }),
       // The harness tells of the failure once the look that sent the wake is over.
-      wakeRetryAt: () => Effect.sync(() => (asked++ === 0 ? null : 0)),
+      wakeRetryAt: () => Effect.sync(() => (sent === 0 ? null : 0)),
       titleUntitledThreads: () => Effect.succeed(true),
     });
     const pages = TestClock.layer().pipe(

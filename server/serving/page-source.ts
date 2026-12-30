@@ -61,7 +61,13 @@ import {
 } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { PRESENCE_CACHE_TTL, Presence, presenceFingerprint } from "../agents/presence";
+import {
+  type LiveFacts,
+  PRESENCE_CACHE_TTL,
+  Presence,
+  presenceFingerprint,
+} from "../agents/presence";
+import type { ResolvedClaim } from "../agents/schemas";
 import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
 import type { ServedReading, ServedState, ServedViewResponse } from "./served-state";
 import { PageServices, type PreviewRecord } from "./service-record";
@@ -145,6 +151,9 @@ export interface PageSource {
     ReadonlyArray<Readonly<Record<string, unknown>>>,
     PageSourceError
   >;
+  readonly otherPage: (
+    pageKey: string,
+  ) => Effect.Effect<Readonly<Record<string, unknown>> | undefined, PageSourceError>;
   readonly newsToken: Effect.Effect<string, PageSourceError>;
   readonly stateFor: (
     viewRevision: number | undefined,
@@ -161,7 +170,12 @@ export interface PageSource {
     throughSeq?: number,
   ) => Effect.Effect<ServedViewResponse, PageSourceError>;
   readonly pageListing: Effect.Effect<
-    { readonly listing: PageListingPayload },
+    {
+      readonly listing: PageListingPayload;
+      readonly reading?: string | undefined;
+      readonly claim?: ResolvedClaim | null | undefined;
+      readonly live?: LiveFacts | undefined;
+    },
     PageSourceError
   >;
   readonly sampleInputs: (revision: number) => Effect.Effect<
@@ -545,7 +559,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       const allRevs = new Set(listRevisions(events));
       const activeRev = activation.revision;
       const now = yield* localNowIso;
-      const present = yield* presence.presence(canonicalDir, events);
+      const { presence: present, claim, live } = yield* presence.presenceFacts(
+        canonicalDir,
+        events,
+      );
       const base = yield* readBase({
         pageDir: canonicalDir,
         events,
@@ -557,7 +574,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         now,
         load: (rev) => revisionCache.load(canonicalDir, rev, events),
       });
-      return { files, events, allRevs, activeRev, now, present, ...base };
+      return { files, events, allRevs, activeRev, now, present, claim, live, ...base };
     });
 
   const stateFor = (
@@ -692,7 +709,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         threads: threadCounts(threads),
         unread_threads: unreadThreadHeaders(threads),
       };
-      return { listing };
+      return { listing, reading: moment.files, claim: base.claim, live: base.live };
     }),
   );
 
@@ -723,6 +740,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     events: loadEvents,
     drafts: loadDrafts,
     otherPages: provideAll(presence.otherPages(canonicalDir)),
+    otherPage: (pageKey) => provideAll(presence.otherPage(canonicalDir, pageKey)),
     newsToken,
     stateFor,
     formatStateDelivery: (state, opts) =>

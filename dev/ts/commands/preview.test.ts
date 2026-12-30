@@ -133,6 +133,9 @@ describe("preview CLI validation", () => {
       [["triage-board", "--devtools", "--export"], "--devtools"],
       [["triage-board", "--devtools", "--base"], "--devtools"],
       [["triage-board", "--devtools-port", "4775", "--user"], "--devtools"],
+      [["triage-board", "--trace", "--user"], "--trace"],
+      [["triage-board", "--trace", "--export"], "--trace"],
+      [["triage-board", "--trace", "--base"], "--trace"],
       [["--source", path.join(tmp, "missing.html")], "no authored source"],
       [["--runtime", tmp], "no bin/leaf launcher"],
     ];
@@ -746,5 +749,43 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     expect(reported.has(first)).toBe(true);
     expect(reported.has(second)).toBe(true);
     expect(reported.has(addedCapture)).toBe(false);
+  });
+
+  it("flushes server Effect spans on scope exit only when makeTemporaryPreview enables tracing", async () => {
+    const tmp = makeTemp();
+    const source = write(
+      path.join(tmp, "traced.html"),
+      doc('<main><p id="p1">Trace preview</p></main>'),
+    );
+    const pageDir = path.join(tmp, "page");
+    const traceFile = path.join(tmp, "preview.trace.json");
+    const fixture = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
+    await runLive(preparePage(pageDir, fixture, leafRunner));
+
+    await runLive(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const svc = yield* makeTemporaryPreview(pageDir, undefined, traceFile);
+          const url = yield* svc.start;
+          const docRes = yield* Effect.promise(() => fetch(url));
+          expect(docRes.status).toBe(200);
+          yield* Effect.promise(() => docRes.text());
+        }),
+      ),
+    );
+
+    expect(existsSync(traceFile)).toBe(true);
+    const trace = JSON.parse(readFileSync(traceFile, "utf8")) as {
+      readonly traceEvents: ReadonlyArray<{
+        readonly name: string;
+        readonly cat: string;
+        readonly args: { readonly attributes?: Readonly<Record<string, unknown>> };
+      }>;
+    };
+    const httpSpans = trace.traceEvents.filter((e) => e.cat === "server");
+    expect(httpSpans.some((e) => e.args.attributes?.["http.route"] === "/")).toBe(true);
+    expect(trace.traceEvents.some((e) => e.name === "Presence.presence")).toBe(true);
   });
 });

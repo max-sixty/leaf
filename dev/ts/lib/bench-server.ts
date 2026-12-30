@@ -36,6 +36,7 @@ import { pageReading } from "../../../server/records/projection.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
 import { makeLivePageSource } from "../../../server/serving/page-source.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
+import { OptInTracerLayer } from "../../../server/serving/tracer.ts";
 import { bindFile } from "../../../server/source/file-bindings.ts";
 import type { CoverageSession } from "../bench-server.ts";
 
@@ -297,6 +298,7 @@ const interleaved = <T>(rounds: number, items: ReadonlyArray<T>): ReadonlyArray<
 
 const BenchLayer = ServingRuntime.layer.pipe(
   Layer.provideMerge(LiveAgentsLayer),
+  Layer.provideMerge(OptInTracerLayer),
   Layer.provideMerge(BunServices.layer),
 );
 

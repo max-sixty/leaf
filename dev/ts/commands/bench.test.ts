@@ -4,9 +4,10 @@
  * input error context, server report formatting, CLI plan resolution, and CI `jq`
  * schema compatibility read directly from `.github/workflows/ci.yaml`.
  */
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { BunServices } from "@effect/platform-bun";
 import { Effect, Exit } from "effect";
 import { describe, expect, it } from "vitest";
 import { makeNameResolver } from "../lib/bench-server.ts";
@@ -48,6 +49,7 @@ import {
   lowestRuns,
 } from "./_bench/report.ts";
 import {
+  benchServer,
   formatServerPage,
   overBudget,
   REFERENCE,
@@ -811,5 +813,34 @@ describe("bench server formatting & CLI resolution", () => {
     expect(countsByLabel.get("withDefaults sample.ts:8")).toBe(32);
     expect(countsByLabel.get("compute sample.ts:12")).toBe(17);
     expect(countsByLabel.get("makeDefault sample.ts:3")).toBe(19);
+  });
+
+  it("writes server Effect spans only when benchServer receives a traceDir", async () => {
+    const dir = makeTemp();
+    const tracedDir = path.join(dir, "traced");
+    const untracedDir = path.join(dir, "untraced");
+
+    await Effect.runPromise(
+      benchServer(["widgets"], [8], 1, tracedDir).pipe(
+        Effect.provide(BunServices.layer),
+      ),
+    );
+    const traceFile = path.join(tracedDir, "widgets-server.trace.json");
+    expect(existsSync(traceFile)).toBe(true);
+    const trace = JSON.parse(readFileSync(traceFile, "utf8")) as {
+      readonly traceEvents: ReadonlyArray<{
+        readonly name: string;
+        readonly args: { readonly parentSpanId?: string };
+      }>;
+    };
+    expect(trace.traceEvents.length).toBeGreaterThan(0);
+    expect(trace.traceEvents.some((e) => e.name === "Presence.presence")).toBe(true);
+    expect(trace.traceEvents.some((e) => e.args.parentSpanId !== undefined)).toBe(true);
+
+    // Without traceDir, benchServer stays untraced and creates no trace directory/file.
+    await Effect.runPromise(
+      benchServer(["widgets"], [8], 1).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(existsSync(untracedDir)).toBe(false);
   });
 });

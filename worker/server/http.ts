@@ -5,7 +5,17 @@
  * assets, `Leaf-Session`/`Leaf-Release`/`Leaf-Body-SHA256` stamping,
  * `page_fault` logging, and `Publications`.
  */
-import { Cache, Clock, Context, Deferred, Effect, Layer, Option, Scope } from "effect";
+import {
+  Cache,
+  Clock,
+  Context,
+  Deferred,
+  Effect,
+  Layer,
+  Option,
+  Scope,
+  Tracer,
+} from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import type { Presence } from "../../server/agents/presence";
 import { RefusedError } from "../../server/platform/refusals";
@@ -178,7 +188,11 @@ export const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(
     const runtime = yield* ServingRuntime;
     const pageServices = yield* PageServices;
     const fullContext = yield* Effect.context<WebsiteRouteServices | Scope.Scope>();
-    const serviceContext = Context.omit(Scope.Scope)(fullContext);
+    const serviceContext = Context.omit(
+      Scope.Scope,
+      Tracer.ParentSpan,
+      Tracer.Tracer,
+    )(fullContext);
     const withServices = Effect.provideContext(serviceContext);
 
     const canonicalSiteRoot = yield* canonicalPath(options.siteRoot);

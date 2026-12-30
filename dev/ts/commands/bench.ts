@@ -4,7 +4,7 @@
  *
  *     dev/leaf-dev bench [PAGE ...] [--sizes 32,64,128,256] [--input NAME ...]
  *         [--read count|cpu|paint|server ...] [--rounds N] [--base [REF]] [--authored]
- *         [--browser firefox] [--profile]
+ *         [--browser firefox] [--profile] [--trace]
  *
  * Each PAGE names a page `COLLECTIONS` generates, which holds `n` of one collection and
  * a fixed amount of the rest, or an authored example or the corpus (`namedSource`).
@@ -222,6 +222,12 @@ export default Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Profile each reading's spans."),
     ),
+    trace: Flag.Boolean("trace").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "Record server Effect spans as Chrome Trace Event JSON in the run directory.",
+      ),
+    ),
   },
   Effect.fn(function* (args) {
     const baseOpt = Option.getOrUndefined(args.base);
@@ -312,6 +318,7 @@ export default Command.make(
               rounds: roundsOpt ?? 1,
               run,
               profile: args.profile,
+              trace: args.trace,
               authored: args.authored,
             });
             for (const line of formatReport(records)) yield* Console.log(line);
@@ -334,7 +341,12 @@ export default Command.make(
     if (readsServer) {
       const serverSizes = (sizes ?? SERVER_SIZES).toSorted((a, b) => a - b);
       const selectedPages = args.pages.length > 0 ? args.pages : SERVER_AXES;
-      results.server = yield* benchServer(selectedPages, serverSizes, roundsOpt);
+      results.server = yield* benchServer(
+        selectedPages,
+        serverSizes,
+        roundsOpt,
+        args.trace ? run : undefined,
+      );
       yield* writeResults();
     }
 

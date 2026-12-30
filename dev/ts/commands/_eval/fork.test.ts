@@ -262,9 +262,9 @@ describe("matching", () => {
       matchItems(items, { expect: [ask] }),
       [],
     );
-    expect(text.match(/"labelled": \w+/g)).toEqual([
-      '"labelled": true',
-      '"labelled": false',
+    expect(text.match(/"labeled": \w+/g)).toEqual([
+      '"labeled": true',
+      '"labeled": false',
     ]);
     expect(text).toContain("<question>\nWhich?\n</question>");
     expect(text).toContain("<changes>\nnone\n</changes>");

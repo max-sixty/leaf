@@ -694,7 +694,7 @@ figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
 }
 /* #endregion */
 
-/* A bounded block (base.css, `[data-lf-scrollable]`) keeps a region mark's room inside the
+/* A scrollable block (base.css, `[data-lf-scrollable]`) keeps a region mark's room inside the
    box it scrolls in, on every side. The rule has no weight, so a box that pads itself,
    as a list or a code block does, keeps its own padding, and one that moves its bound
    onto a box inside it (`data-lf-scroll-inner`) is not the box that scrolls. */

@@ -34,23 +34,23 @@ export function paintedWords(selector: string) {
 // give a token the surrounding ink, so the suite checks legibility rather than requiring
 // every syntax category to look different. Group identical styles by painted surface.
 //
-// What a colour is comes back from the browser painting it, not from a parse of how it
+// What a color is comes back from the browser painting it, not from a parse of how it
 // wrote it down — getComputedStyle serializes a hex as rgb() in 0–255 and a color-mix as
 // color(srgb …) in 0–1, and a probe reading one as the other reports a ratio against a
-// colour nothing on the page is. Painting the backgrounds in order composites the
+// color nothing on the page is. Painting the backgrounds in order composites the
 // translucent ones the way the page does, over the white the browser paints under
-// everything, so a tint over a tint is the colour the user actually has behind the
+// everything, so a tint over a tint is the color the user actually has behind the
 // glyphs. A marked passage is not among them: the highlight registry styles glyphs and
 // not boxes, so a mark is no element's background, and it is the user's own paint over a
 // page that had to be legible before they put it there.
 //
 // 4.5:1 is WCAG AA for body text, and body text is the threshold that applies — code is
 // 13px. Axe runs over this corpus too and passes it, which is not the same guarantee:
-// asked for colour-contrast alone on an example with a beige comment, it passed the
+// asked for color-contrast alone on an example with a beige comment, it passed the
 // page without checking one of its spans.
 //
 // Which shadow roots it crosses into is openRoots' answer (that module says why it
-// crosses at all), which is the choice everything else here makes — colour is
+// crosses at all), which is the choice everything else here makes — color is
 // asked of what the browser painted, so where it painted is too, and a root a widget
 // attached without declaring one still holds code the user has to read.
 export function unreadSyntax() {
@@ -82,13 +82,13 @@ export function unreadSyntax() {
   };
   const seen = new Set<string>();
   const found = new Map<string, { style: string; ratio: number }>();
-  const check = (el: Element, style: string, colour: string) => {
+  const check = (el: Element, style: string, color: string) => {
     if (found.has(style)) return;
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
       return;
     const layers = under(el);
     const on = paint(...layers);
-    const ink = paint(...layers, colour);
+    const ink = paint(...layers, color);
     const surface = `${style} ink ${ink} on ${on}`;
     if (seen.has(surface)) return;
     seen.add(surface);

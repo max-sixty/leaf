@@ -970,9 +970,9 @@ const IntoView = Mount.make("CommentField.intoView", {}, (picture: HTMLElement) 
 );
 
 // Paints a drawing's picture on the canvas it stands on, at the picture's size: the
-// crop, once its image has come, under the ink. The ink takes the canvas's own colour,
+// crop, once its image has come, under the ink. The ink takes the canvas's own color,
 // which the stylesheet sets to the user's ink. It is a Mount rather than a `Canvas` view,
-// whose shapes name their colour, since a canvas can't take the `light-dark()` the theme
+// whose shapes name their color, since a canvas can't take the `light-dark()` the theme
 // writes that ink with (Chromium paints `currentcolor` through one as black).
 const PaintDrawing = Mount.make(
   "CommentField.paintDrawing",

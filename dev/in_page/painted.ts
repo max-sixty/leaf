@@ -129,7 +129,7 @@ type Watch = { goals: Goal[]; document: string; ledger: Checks.TrafficLedger };
         );
       }
       // The floating panel's icon: its name carries the status in the paint that
-      // colours its dot. The empty field's placeholder says the status too, but only
+      // colors its dot. The empty field's placeholder says the status too, but only
       // once a passing notice, such as the agent becoming active, has had its seat.
       case "status": {
         const node = document.querySelector(".lf-fp-icon");

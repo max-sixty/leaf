@@ -940,7 +940,7 @@ export const hintWalkRows =
 
    `read` takes one reading of the scene: which members the map holds, what codes name
    them, and the box each stands in, each member carrying its `code` and its `rect`
-   because both are the caller's. A chip's place among its neighbours and its own box
+   because both are the caller's. A chip's place among its neighbors and its own box
    come from that one reading, since derived from different readings they put the chip
    where neither reading said. The answer is held until the scene moves, so `kept` and a
    typed letter narrow the map without recoding it, and `layout` only turns each member

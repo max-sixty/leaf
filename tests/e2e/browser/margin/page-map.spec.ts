@@ -7,7 +7,7 @@ import type * as CommandsRan from "../../../in_page/commands_ran.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPageMap from "../../../in_page/margin_page_map.ts";
 import {
-  centre,
+  center,
   commentOn,
   pressKeys,
   readEdges,
@@ -368,7 +368,7 @@ test("open Page Map uses the canonical margin entry record and live state", asyn
   expect(await action.evaluate((n) => n.tagName)).toBe("BUTTON");
   await expect(action).not.toHaveAttribute("role", /.+/);
   await expect(action).not.toHaveAttribute("aria-keyshortcuts", /.+/);
-  const [cx, cy] = await centre(
+  const [cx, cy] = await center(
     action.locator(":scope > .lf-row-lead > .lf-margin-kind"),
   );
   await page.mouse.move(cx, cy);

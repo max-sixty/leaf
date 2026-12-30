@@ -1070,7 +1070,7 @@ describe("records/markup-checks & records/source-checks", () => {
         // A widget declaring its own label passes `questionErrors`.
         const optionsDecl = registry["lf-options"] as Record<string, unknown>;
         const optionsAttrs = optionsDecl["attributes"] as Record<string, unknown>;
-        const labelled: ComposedRegistry = {
+        const labeled: ComposedRegistry = {
           ...registry,
           "lf-options": {
             ...optionsDecl,
@@ -1085,7 +1085,7 @@ describe("records/markup-checks & records/source-checks", () => {
         };
         const selfNamed = first.replace('id="g-one"', 'id="g-one" label="Which one?"');
         expect(
-          questionErrors(parseSourceDocument(`<main>${selfNamed}</main>`), labelled),
+          questionErrors(parseSourceDocument(`<main>${selfNamed}</main>`), labeled),
         ).toEqual([]);
 
         // Settled widgets, samples (normal or interactive), inline suggestions, and message markup need no group.

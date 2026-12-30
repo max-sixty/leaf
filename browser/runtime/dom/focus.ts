@@ -214,13 +214,13 @@ const stopsPress = (at: Element) =>
   at.matches(PRESS_FOCUSES) || (isHTML(at, "label") && Boolean(at.control));
 
 // The control of the label a press under way is on, unless it is on another control there.
-const labelledAtom = Atom.make((get) => {
+const labeledAtom = Atom.make((get) => {
   const press = get(pressAtom);
   if (press?.start.button !== 0) return null;
   for (const at of press.path) {
     if (!isElement(at)) continue;
     if (isHTML(at, "label") && at.control) return at.control;
-    // Safari focuses no checkbox a press lands on, so a labelled one goes on as its label.
+    // Safari focuses no checkbox a press lands on, so a labeled one goes on as its label.
     if (at.matches(PRESS_FOCUSES) && !(isHTML(at, "input") && at.labels?.length))
       return null;
   }
@@ -236,7 +236,7 @@ const browserAt = () => {
 // once focus has finished moving.
 const standing = (get: AtomRead) => {
   const at = browserAt();
-  const control = get(labelledAtom);
+  const control = get(labeledAtom);
   if (control && !landedOn(control)) {
     const { node, cause } = get(here.atom);
     if (cause !== "drop" && node?.isConnected !== false) return node;

@@ -71,7 +71,7 @@ test("a passage across two rows keeps its whole name once its last row has gone"
   const served = await serve(DATA_PROJECTION_HTML, {
     files: {
       ...DATA_PROJECTION_FILES,
-      "page/widgets/lf-feed.js": widgetFixture("labelled-rows"),
+      "page/widgets/lf-feed.js": widgetFixture("labeled-rows"),
     },
   });
   const api = { key: "api", value: "Ready since Monday" };

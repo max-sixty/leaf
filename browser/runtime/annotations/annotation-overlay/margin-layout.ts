@@ -52,7 +52,7 @@
    region whose outer height stayed fixed.
    Rows whose targets scroll with the document stand in the root lane; each bounded
    reading region and plain vertical scroll box (`verticalScroller`) gets a lane of its
-   own, cut to what that box shows (and across to the rail for a bounded block in the
+   own, cut to what that box shows (and across to the rail for a scrollable block in the
    column's flow), so CSS clips rows scrolled out of its view with no per-scroll layout
    pass while `standsWithheld` answers visibility on demand. Non-lane scrollers
    (horizontal scroll boxes and scrollers inside a target) and scaled boxes where engines
@@ -273,7 +273,7 @@ export const marginColumn = () => layoutBox() || document.body;
 // inside a flow: an authored pane (`data-lf-reading-role="pane"` without
 // `data-lf-generated`), or an unbounded, non-sticky region filling a definite workspace
 // height (`--lf-full-height: 1` on its rendered parent, such as a workspace body, a
-// workspace playground's panes, or a side-list tab panel). Sticky bars, bounded blocks,
+// workspace playground's panes, or a side-list tab panel). Sticky bars, scrollable blocks,
 // and in-flow widget scrollers unwrap into their enclosing flow.
 const ownPlace = (scroller: Element) => {
   const host = readingRegionOfBody(scroller)?.host;

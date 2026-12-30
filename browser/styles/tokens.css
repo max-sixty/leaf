@@ -1,5 +1,5 @@
 /* The theme's tokens: the custom properties Leaf's interface, its widgets and its
- * packages read for colour, type, spacing, size and motion. base.css imports them for
+ * packages read for color, type, spacing, size and motion. base.css imports them for
  * every Leaf page; each page or theme restates what it wants changed.
  *
  * Every name starts with `--lf-`, so none meets a name a page or its framework coins
@@ -123,7 +123,7 @@
      The row is its one line (`--lf-control-height`) and the panel's padding around it
      (`--lf-thread-pad`). The icon, each mark and press beside the field, and the field's
      first line of words are each a line tall, and the row stands them all on its foot,
-     so every one of them is centred on the line the words are written on
+     so every one of them is centered on the line the words are written on
      (floating-panel.css, `.lf-fp-row`). */
   --lf-floating-row: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
   --lf-floating-gap: 14px;
@@ -175,25 +175,25 @@
   --lf-z-panel: 9000; /* the floating panel */
   --lf-z-chrome-paint: 9060; /* paint whose target is inside the chrome */
   --lf-z-key-badges: 9070; /* a key chip naming what stands in a surface */
-  /* The theme's colours. A theme or a page sets three on the root (or on a chrome part):
+  /* The theme's colors. A theme or a page sets three on the root (or on a chrome part):
      the ground (`--lf-paper`), its ink (`--lf-ink`), and its accent (`--lf-accent`). The
      neutrals and surfaces derived from them (below, on `:root` and each chrome part) are
-     steps from the ground toward the ink, so restating the role tokens recolours all Leaf
+     steps from the ground toward the ink, so restating the role tokens recolors all Leaf
      draws there: the panel, thread cards, widgets and controls. A page with no theme
      keeps the browser's own canvas and text, in whichever scheme `color-scheme` picks,
-     and the `reading` theme sets its warm paper (packages/reading). A colour that states
+     and the `reading` theme sets its warm paper (packages/reading). A color that states
      both schemes does so in one `light-dark()`. Code stands on the same surfaces, a card
      for its canvas and the paper for its gutter and head (below, at --lf-code-scheme).
 
      Each derived neutral is a step from the paper toward the ink, in OKLab, where equal
      steps look equal: the light scheme's step, then the dark's, which is longer for the
-     same visible difference. A neutral between a tinted paper and ink looks greyer than
-     either, so each step also scales the mix's two colour axes, which raises its chroma
+     same visible difference. A neutral between a tinted paper and ink looks grayer than
+     either, so each step also scales the mix's two color axes, which raises its chroma
      and keeps its hue: by its own factor, and by no more than 0.014 of chroma, so a
-     colourful palette's neutrals stay neutral and a grey one's stay grey. The steps and
+     colorful palette's neutrals stay neutral and a gray one's stay gray. The steps and
      factors are those that give the reading theme the palette it was tuned to by hand,
-     each colour within two levels of one channel. The axes are scaled rather than
-     `oklch()`'s chroma because Chromium 158 and 159 read a near-grey colour's hue as
+     each color within two levels of one channel. The axes are scaled rather than
+     `oklch()`'s chroma because Chromium 158 and 159 read a near-gray color's hue as
      none there, which drew these neutrals pink. */
   --lf-paper: Canvas;
   --lf-ink: CanvasText;
@@ -208,7 +208,7 @@
      dot's color need not provide readable small text on its ground.
 
      Leaf's own marks wear the theme's roles rather than tokens of their own, so a
-     theme recolours a mark by setting its role. Colour carries one distinction on a
+     theme recolors a mark by setting its role. Color carries one distinction on a
      mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
      them, and what they chose or gave: focus, the contents' current section, a thread in
      their turn, the bar beside a question, an unread dot on what waits on them, the count
@@ -220,7 +220,7 @@
      progress, an unread dot for other agent news, and active UI toggles and current rows
      (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
      comment's, from the Alt aim that previews it through its draft to its thread, so a
-     comment keeps one colour while it is written and sent. Ink records what changed or is
+     comment keeps one color while it is written and sent. Ink records what changed or is
      archived: what changed since the version compared wears --lf-muted, and a resolved
      thread's Reopen disc wears --lf-ink on --lf-chip. Trouble wears --lf-warn and
      --lf-danger.
@@ -230,7 +230,7 @@
      What changed takes the muted ink, so a long changed stretch of the contents stays
      quieter than the user's marks. A mark is too small to carry more. Held to the chart
      palette's floors (--lf-series-1, below) scaled to a mark's size by Stone, Szafir
-     and Setlur's model (CIC 2014), every reader tells apart at most four colours at a
+     and Setlur's model (CIC 2014), every reader tells apart at most four colors at a
      7px dot, and those four are a neon magenta, a near-black navy, a bright green and a
      brick red. So a mark's other meanings are carried by its shape, place and motion,
      and changed and settled marks don't wear the user's green. */
@@ -403,7 +403,7 @@
      told it. Chrome computes a select's inner height from its own metrics and
      refuses line-height outright — the computed value stays normal however the
      rule is written — so the picker can stand shorter than every button beside it,
-     centred, and read as sunk into the row. Its height is stated instead, from
+     centered, and read as sunk into the row. Its height is stated instead, from
      this and its own padding (see the picker's rule), which is the same number
      .lf-btn arrives at through the line box. Stated in one place so the two cannot
      come apart: a third copy of 1.45 is exactly the drift the reserve comment in
@@ -469,7 +469,7 @@
 
   /* The ink every raised surface casts its shadow in, and the veil laid over the page
      behind a dialog or a drawer. --lf-ink is light on a dark page, so a veil mixed from
-     it washes the page grey. One per scheme, because the two grounds want opposite
+     it washes the page gray. One per scheme, because the two grounds want opposite
      amounts of it and a shadow written once as rgba(0,0,0,α) can only be right about one
      of them: at .12 over the light paper a menu lifts 10 L*, and the same declaration
      over the dark paper lifts 1.4 — which is a drop shadow that is in the stylesheet and
@@ -509,13 +509,13 @@
   /* A tooltip's room (components/preview.css, `.lf-preview-face`): enough that a preview of several
      lines, such as a thread's, reads as a passage rather than a label. */
   --lf-tip-pad: 6px 10px;
-  /* A code block stands on the page's own surfaces and has no colours of its own: a
+  /* A code block stands on the page's own surfaces and has no colors of its own: a
      card for its canvas, the paper for its gutter and head, the line for its edges, and
      the page's two inks for its words and its line numbers. Each code surface's own
      sheet sets `color-scheme: var(--lf-code-scheme, inherit)`, so a theme or page whose
      `--lf-paper` and `--lf-ink` are `light-dark()` pairs can set `--lf-code-scheme` to
      `dark` or `light` and draw its code in that scheme regardless of the page's own: every
-     `light-dark()` token inside the block, those surfaces, the syntax colours, the status
+     `light-dark()` token inside the block, those surfaces, the syntax colors, the status
      inks and the paper a thread among the code's rows stands on, takes that scheme's
      branch. Unset, the block inherits the scheme of whatever holds it, which a page may
      set on any part of itself, so the token has no value here: one naming the root's
@@ -630,7 +630,7 @@
      The floors are a test rather than a note asking to be remembered
      (test_the_series_palette_clears_the_floors_it_claims_to), and it counts the steps
      against $series.steps in the same breath, that being how many series a chart can
-     colour apart. */
+     color apart. */
   --lf-series-1: light-dark(#4589d2, #2b8ecd);
   --lf-series-2: light-dark(#b77114, #ce7600);
   --lf-series-3: light-dark(#25966a, #50a069);
@@ -657,7 +657,7 @@
 :where(.lf-chrome [part~="comment-box"]) {
   --lf-paper: var(--lf-box-paper, inherit);
 }
-/* The values Leaf derives from a theme's role tokens (colours, corners, lifts and the
+/* The values Leaf derives from a theme's role tokens (colors, corners, lifts and the
    type ladder). A custom property resolves where it is declared, so these are declared on
    `:root` and again on each public chrome part (the panel, a thread card and the
    anchored comment box), where a theme may restate the role tokens (extending-styling.md, "Leaf's
@@ -695,7 +695,7 @@
   );
   /* A neutral chip's ground, which inline code and neutral controls stand on too.
      Inline code stands on it rather than on `--lf-card`: on the reading theme's ivory
-     a pale grey box blends into paper, so the chip keeps inline spans distinct. */
+     a pale gray box blends into paper, so the chip keeps inline spans distinct. */
   --lf-chip: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 5.9%) l
@@ -789,8 +789,8 @@
      hairline, and this tint is the disc or ground that rises under it on hover. It is
      the card with a tenth of the accent in it, and the accent goes in at several times
      its chroma, so the tint keeps the accent's hue: mixed in as it stands, a blue and a
-     cream card cancel to grey, which reads as a disabled control. The chroma is capped
-     at the reading accent's, so a vivid brand colour tints no more strongly than the
+     cream card cancel to gray, which reads as a disabled control. The chroma is capped
+     at the reading accent's, so a vivid brand color tints no more strongly than the
      default does. */
   --lf-accent-tint: light-dark(
     color-mix(
@@ -804,7 +804,7 @@
       oklch(from var(--lf-accent) l calc(min(c, 0.068) * 5.4) h)
     )
   );
-  /* Status grounds mix seven parts a grey at the paper's lightness
+  /* Status grounds mix seven parts a gray at the paper's lightness
      (`oklab(from var(--lf-paper) l 0 0)`) with three parts of the status's hue, so each
      ground follows a light or dark paper's lightness without chromatic papers (such as a
      tinted chrome surface) cancelling the semantic hue. The three parts are the lightness
@@ -812,7 +812,7 @@
 
      A light status tint is darker than every ground it stands on. A dark one is
      lighter than the paper, as a card and the panel are, so it takes its distance
-     from them in colour. Each stands at least 5 apart (OKLab, ΔE × 100) from the
+     from them in color. Each stands at least 5 apart (OKLab, ΔE × 100) from the
      paper, a card and the panel, about as far as the light tints stand. Rejected:
      tuning them on the paper alone, which can leave a dark tint close to the panel,
      where a tag's tint all but vanishes. */
@@ -841,9 +841,9 @@
     )
   );
   --lf-focus-ring: var(--lf-focus-ring-w) solid var(--lf-ok);
-  /* A forced palette replaces the ring's colour with its own ink for every outline, so the
+  /* A forced palette replaces the ring's color with its own ink for every outline, so the
      ring would read as one more edge. Naming the platform's Highlight here gives every
-     rule that draws with the token the system's focus colour, inside the chrome and
+     rule that draws with the token the system's focus color, inside the chrome and
      out. A forced palette drops box shadows outright, so --lf-focus-shadow has no such
      answer: the browsed key hint that wears it is told apart there only by its bold face. */
   @media (forced-colors: active) {
@@ -854,7 +854,7 @@
      the field and its choices keep one silhouette, and an item hint, a chip in a layer
      nothing can focus. A spread with no offsets and no blur draws exactly what the
      outline draws, in the same ink and through the same width, so there is still one
-     place the band's thickness and colour are decided. Rejected: the bar casting it at
+     place the band's thickness and color are decided. Rejected: the bar casting it at
      a quarter of the accent, beside a border already tinted with it, where in dark that
      ring all but vanished while every other control wore the solid band.
 
@@ -895,9 +895,9 @@
   /* A plan's goal, over its steps: a message's words, strong. */
   --lf-font-goal: 600 var(--lf-msg-size) / 1.5 var(--lf-sans);
   /* A keyboard badge's box: the line box, which is a ratio of the font, plus the ring
-     drawn around it (chrome.css dresses one; surfaces.css centres the key in that box).
+     drawn around it (chrome.css dresses one; surfaces.css centers the key in that box).
      `packages/default/styles/options.css` (`--lf-option-key-size`) carries the same
-     `1.478` formula so option digits stay centred over their marks if the ratio moves. */
+     `1.478` formula so option digits stay centered over their marks if the ratio moves. */
   --lf-key-badge-size: calc(round(var(--lf-t-6) * 1.478 + 2px, 1px));
   /* The interface's fonts. Two are every sheet's, Leaf's and a package's: the
      interface's own (`--lf-font-ui`) and the small one (`--lf-font-small`), each a
@@ -909,7 +909,7 @@
      interface's font at 600, a group's name is the small font at 600, a status that
      names a state is the small font at 500, a path or error set verbatim is the small
      font in mono, and a shown file's name is the small font at 600 in mono. A box
-     centres its words by layout, never with a line as tall as itself, so every leading
+     centers its words by layout, never with a line as tall as itself, so every leading
      is a font's, except a core chip's (`--lf-chip-lh`, above).
      `leaf-css/interface-font` fails a rule that sets a size, a leading or another
      family of its own. */

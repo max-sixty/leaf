@@ -1,5 +1,5 @@
 /* A package's motion control, served under one tag per tree: a pulse a package sheet
- * animates and a button whose chosen colour it transitions. The widget stages both in
+ * animates and a button whose chosen color it transitions. The widget stages both in
  * its own shadow root when marked `deep`, and in the document otherwise. The pulse
  * keeps, in `ends`, the pseudo-element of each animation that finishes on it. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";

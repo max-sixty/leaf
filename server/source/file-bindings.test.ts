@@ -1220,12 +1220,12 @@ it.layer(FileBindingsWorkspaceLayer, {
             yield* fs.writeFileString(other, "Other.\n");
             yield* bindFile(pageDir, "other", other);
 
-            const relabelled = (yield* readData(pageDir, registry)).sources["readme"]!;
+            const relabeled = (yield* readData(pageDir, registry)).sources["readme"]!;
             assert.strictEqual(
-              (relabelled.value as { name: string }).name,
+              (relabeled.value as { name: string }).name,
               "sub/README.md",
             );
-            assert.notStrictEqual(relabelled.revision, read.revision);
+            assert.notStrictEqual(relabeled.revision, read.revision);
 
             const tail = yield* askJson<{
               patch: ReadonlyArray<{

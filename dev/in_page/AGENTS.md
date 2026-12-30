@@ -42,7 +42,7 @@ module's side of the call. A module follows them, though the checks don't all ho
   `leaf_commands.reply` builds the `ThreadAction` a widget issues from a thread and
   words; `anchors.selectedPassage` returns what the captured
   anchor names; and a test's contributions are declared in its module
-  (`margin_entries.contributeFaces`) or built from the choices a catalogue makes
+  (`margin_entries.contributeFaces`) or built from the choices a catalog makes
   (`contributions.contributeControls`). An export whose parameter or result has an
   object type taken from the runtime's (`Parameters<…>`, `ReturnType<…>`) is the sign
   of a function to reshape.

@@ -419,7 +419,7 @@ function foldLines(change: Change) {
   }
   return lines;
 }
-// The bar standing in a gap, centred in it.
+// The bar standing in a gap, centered in it.
 const gapBar = (change: Change): Item => ({
   key: `gap ${changeKey(change)}`,
   face: {

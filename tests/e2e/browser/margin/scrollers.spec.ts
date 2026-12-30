@@ -83,13 +83,13 @@ const listing = (
     },
   );
 
-const SHORT_NEIGHBOURS = Array.from({ length: 40 }, (_, idx) => {
+const SHORT_NEIGHBORS = Array.from({ length: 40 }, (_, idx) => {
   const i = idx + 1;
   if (i === 8) return "    total = sum(weights)  # the commented line";
   return i % 2 ? `def step_${i}(x):` : `    return x + ${i}`;
 });
 
-const LONG_NEIGHBOURS = Array.from(
+const LONG_NEIGHBORS = Array.from(
   { length: 40 },
   (_, idx) =>
     `    total += step_${String(idx + 1).padStart(2, "0")}(sample_values, weight=${idx + 1})`,
@@ -586,15 +586,15 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
     const cases = [
-      ["short-neighbours", SHORT_NEIGHBOURS, "total = sum(weights)", 1280, "workspace"],
+      ["short-neighbors", SHORT_NEIGHBORS, "total = sum(weights)", 1280, "workspace"],
       [
-        "long-neighbours",
-        LONG_NEIGHBOURS,
+        "long-neighbors",
+        LONG_NEIGHBORS,
         "step_09(sample_values, weight=9)",
         1280,
         "workspace",
       ],
-      ["phone", LONG_NEIGHBOURS, "step_09(sample_values, weight=9)", 390, "column"],
+      ["phone", LONG_NEIGHBORS, "step_09(sample_values, weight=9)", 390, "column"],
     ] as const;
     for (const [name, lines, quote, width, layout] of cases) {
       await test.step(name, async () => {
@@ -641,10 +641,10 @@ test(
       ["bottom", 24],
     ] as const) {
       await test.step(edge, async () => {
-        const quote = LONG_NEIGHBOURS.slice(first - 1, first + 7)
+        const quote = LONG_NEIGHBORS.slice(first - 1, first + 7)
           .join("\n")
           .trim();
-        const served = await serve(listing(LONG_NEIGHBOURS), {
+        const served = await serve(listing(LONG_NEIGHBORS), {
           events: [commentOn("listing", "A comment on this.", quote)],
         });
         const page = await openNewPage(browser, served.url, {
@@ -652,8 +652,8 @@ test(
         });
         await marginsLaidOut(page);
 
-        const firstLine = LONG_NEIGHBOURS[first - 1]!.trim();
-        const lastLine = LONG_NEIGHBOURS[first + 6]!.trim();
+        const firstLine = LONG_NEIGHBORS[first - 1]!.trim();
+        const lastLine = LONG_NEIGHBORS[first + 6]!.trim();
         const code = page.locator("#listing code");
         const readPartly = async () => {
           const [topBox, bottomBox] = await Promise.all([

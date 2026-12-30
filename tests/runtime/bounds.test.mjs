@@ -1,4 +1,4 @@
-/* A bounded block delegates scrolling to its nearest `[data-lf-scroll-box]` descendant
+/* A scrollable block delegates scrolling to its nearest `[data-lf-scroll-box]` descendant
    without crossing nested `[data-lf-scrollable]` hosts, stamping `data-lf-scroll-inner` on the
    host while delegated and clearing it when the inner box leaves or drops the attribute
    or the hold stops. */

@@ -100,7 +100,7 @@ const SEATED_THEN_BLOCK = leafPage(
   '<h1 id="h">Three jobs</h1><lf-test-plan id="hub" label="Before the frost">' +
     '<lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> ' +
     "The mounts came down.</lf-test-task></lf-test-plan>" +
-    '<p id="p2">A neighbouring block of words.</p>',
+    '<p id="p2">A neighboring block of words.</p>',
 );
 
 const SEAT_DIFF =
@@ -124,7 +124,7 @@ interface TransitionWindow extends Window {
 
 const TWO_THREADS = [
   anchoredComment("p", "bold text", "c-bold"),
-  anchoredComment("p2", "neighbouring block", "c-block"),
+  anchoredComment("p2", "neighboring block", "c-block"),
 ];
 const TWO_THREAD_IDS = ["c-bold", "c-block"] as const;
 
@@ -180,7 +180,7 @@ test("a walked thread leaves through what holds it", async ({ page, serve }) => 
   const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
   const asked = await appendComment(served, "Is this the passage you meant?", {
     author: "agent",
-    anchor: { element: "p2", quote: "neighbouring block" },
+    anchor: { element: "p2", quote: "neighboring block" },
   });
   await openPage(page, served.url);
   await page.setViewportSize({ width: 1200, height: 844 });
@@ -255,7 +255,7 @@ test("the thread walk goes on from the place the panel holds", async ({
   const served = await serve(INLINE_PAGE, { events: TWO_THREADS });
   await appendComment(served, "Is this the passage you meant?", {
     author: "agent",
-    anchor: { element: "p2", quote: "neighbouring block" },
+    anchor: { element: "p2", quote: "neighboring block" },
   });
   await openPage(page, served.url);
   const threads = TWO_THREAD_IDS.map((root) =>
@@ -282,7 +282,7 @@ test("the thread walk goes on from a seated thread the panel holds", async ({
   });
   const after = await appendComment(served, "On the block", {
     author: "agent",
-    anchor: { element: "p2", quote: "neighbouring block" },
+    anchor: { element: "p2", quote: "neighboring block" },
   });
   await openPage(page, served.url);
   await resized(page, 1440, 900);

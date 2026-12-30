@@ -210,8 +210,8 @@ test("a sample its server no longer holds comes back at the next touch", async (
 <lf-sample id="practice" label="Practice">
   <template id="practice-source" data-sample>
     <h1 id="practice-h">Practice page</h1>
-    <lf-group id="colour-ask"><h2 id="colour-h">Which colour?</h2>
-      <lf-options id="colour">
+    <lf-group id="color-ask"><h2 id="color-h">Which color?</h2>
+      <lf-options id="color">
         <lf-option id="red">Red</lf-option>
         <lf-option id="blue">Blue</lf-option>
       </lf-options>
@@ -257,8 +257,8 @@ test("a sample promises to keep nothing", async ({ page, serve }) => {
   <template id="practice-source" data-sample>
     <h1 id="practice-h">Practice page</h1>
     <p id="words">Words to comment on.</p>
-    <lf-group id="colour-ask"><h2 id="colour-h">Which colour?</h2>
-      <lf-options id="colour">
+    <lf-group id="color-ask"><h2 id="color-h">Which color?</h2>
+      <lf-options id="color">
         <lf-option id="red">Red</lf-option>
         <lf-option id="blue">Blue</lf-option>
       </lf-options>

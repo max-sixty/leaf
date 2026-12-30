@@ -1147,7 +1147,7 @@ export const drawnMarkBox = (target: Element): Box | null =>
 // ancestor's clip can reach — that is the point of it — so the box owes the clips an
 // answer of its own: an option's table box runs on under its group's overflow: hidden,
 // and a card half-scrolled out of a board is half gone. A box drawn from the raw rect
-// claims pixels the page has already refused, over the neighbour standing in them.
+// claims pixels the page has already refused, over the neighbor standing in them.
 // The root scrollport's viewport band is one of these too: what is scrolled off screen
 // has no rect, and a legend draws boxes for what is on it and nothing for the rest.
 //
@@ -1512,7 +1512,7 @@ export const startsAt = (item: Element, clips: ClipCache) => {
 // (`drawsText`) and the drawings among its contents (`draws`), or null where it draws
 // neither there, as a control its stylesheet alone draws. A control's box can begin in
 // padding the user can't see, as a tab's or an icon button's does, so a chip hung on
-// that corner stands as near a neighbour's label as its own; hung on what the control
+// that corner stands as near a neighbor's label as its own; hung on what the control
 // draws, it stands on its label or glyph.
 export function drawnBox(item: Element, within: Box) {
   const drawn: Box[] = [];

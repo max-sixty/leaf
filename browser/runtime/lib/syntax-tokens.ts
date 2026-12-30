@@ -1,7 +1,7 @@
 /* Code as tokens: the one tokenizing engine, its grammars, the language a block names,
    its shared CSS Custom Highlight handles, the line cuts a caller builds from what it
    returns, and the column a line's wrapped rows hang from. It reads nothing Leaf
-   composes into a page, and a failure is the caller's to report. Leaf colours the
+   composes into a page, and a failure is the caller's to report. Leaf colors the
    page's own blocks itself (`highlightCode` in the package API), and `langForPath` there
    names the language a file path means, by the page's composed `$languages` table. */
 import { syntaxLanguageNames, syntaxLanguages } from "../shared/syntax-languages.js";
@@ -12,8 +12,8 @@ import { syntaxLanguageNames, syntaxLanguages } from "../shared/syntax-languages
 // whose body is data reads the `<code>` in its `<pre>`, and the class on the widget
 // itself where it has none, as a document bound to a source has no `<pre>`. A grammar
 // answers to its name and to each alias Shiki gives it (`syntaxLanguageNames`), and the
-// grammar's name is returned. Any other name is null: it colours nothing, and the
-// block stays the colour of its ink, as it would on a page that colours nothing, where
+// grammar's name is returned. Any other name is null: it colors nothing, and the
+// block stays the color of its ink, as it would on a page that colors nothing, where
 // a block naming no language (undefined) may take a default, such as a Markdown
 // preview's source. `math` names no grammar: it is a formula's LaTeX, which
 // lib/formulas.js typesets.
@@ -81,7 +81,7 @@ const tokenizer = () => (tokenizerReady ??= import("/vendor/syntax.esm.js"));
 const languagesReady: Map<string, ReturnType<typeof tokenizer>> = new Map();
 
 // Loads the engine and `lang`'s grammar, once, so a caller can load one ahead of the
-// call that colours in it. The registry generates the literal import map. A missing
+// call that colors in it. The registry generates the literal import map. A missing
 // language is a bundle mismatch, not a reason to silently color a declared language as
 // plain text. An absent language prepares only the theme, for a diff of an unknown file
 // type.
@@ -109,8 +109,8 @@ export function ensureSyntaxLanguage(lang: string | null | undefined) {
 // `codeLanguage` and `langForPath` return one.
 //
 // `state` is the grammar state the source's last line ends in, and passed back as
-// `state` it continues another source from there, so a long text coloured a part at a
-// time, each part from the state the part before it ended in, is coloured as the whole
+// `state` it continues another source from there, so a long text colored a part at a
+// time, each part from the state the part before it ended in, is colored as the whole
 // text would be. Begun afresh, a part starting inside a docstring read its rest as code.
 export async function syntax(source: string, lang: string, state?: SyntaxState) {
   return (await syntaxNow(lang)).tokenize(source, state);
@@ -118,7 +118,7 @@ export async function syntax(source: string, lang: string, state?: SyntaxState) 
 
 // `syntax` for `lang` as a synchronous call, once its grammar has loaded, beside each
 // declaration a token's style can hold (`declarations`, `[property, value]` pairs), for
-// a caller that colours text as it lays it out and names each declaration once, as the
+// a caller that colors text as it lays it out and names each declaration once, as the
 // file editor's highlighter does a line at a time.
 export async function syntaxNow(lang: string) {
   const shared = await ensureSyntaxLanguage(lang);
@@ -146,13 +146,13 @@ type Tokenized = Awaited<ReturnType<typeof import("/vendor/syntax.esm.js").token
 type SyntaxState = NonNullable<Tokenized["state"]>;
 type SyntaxToken = Tokenized["tokens"][number];
 
-// Each token colour's CSS Custom Highlight, registered lazily in `CSS.highlights` as
+// Each token color's CSS Custom Highlight, registered lazily in `CSS.highlights` as
 // `${prefix}${var}`: `lf-token-<var>` for windowed text documents (`text-document.css`)
 // and `lf-syntax-<var>` for plain code blocks (`marks.css`). Separate highlight sets
 // keep windowed document scrolling independent of the rest of the page's code blocks.
 // A highlight carries only layout-free properties (css-highlight-api-1), so tokens keep
-// their theme colour without font style (browser/browser-support.md, "Font style in
-// syntax highlights"). A token whose colour is no `--lf-*` variable, or that has none,
+// their theme color without font style (browser/browser-support.md, "Font style in
+// syntax highlights"). A token whose color is no `--lf-*` variable, or that has none,
 // returns null. Priority -1 ranks under comment, pending and search marks
 // (`comment-marks.js`, `page-search.js`), and above background-only washes
 // (`lf-mark-lit`, `lf-suggestion.js`) so WebKit keeps syntax ink on top of those washes.
@@ -160,9 +160,9 @@ export function tokenHighlight(
   style: { color?: string | undefined },
   prefix = "lf-token-",
 ): Highlight | null {
-  const colour = style.color?.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
-  if (!colour) return null;
-  const name = `${prefix}${colour}`;
+  const color = style.color?.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
+  if (!color) return null;
+  const name = `${prefix}${color}`;
   let highlight = CSS.highlights.get(name);
   if (!highlight) {
     highlight = Object.assign(new Highlight(), { priority: -1 });
@@ -174,9 +174,9 @@ export function tokenHighlight(
 // Tokens re-cut so none crosses a newline: one array of {text, style} per line, in source
 // order. The tokenizer's runs and a line are two different spans of the same characters,
 // and this is where they are reconciled for lf-code, whose lines are what it numbers.
-// It tokenizes a whole run and cuts it afterwards rather than colouring a line at a time,
+// It tokenizes a whole run and cuts it afterwards rather than coloring a line at a time,
 // because a token can span a newline:
-// a docstring coloured line by line restarts the tokenizer inside itself and reads its
+// a docstring colored line by line restarts the tokenizer inside itself and reads its
 // second line as code.
 export function tokenLines(
   tokens: readonly SyntaxToken[],

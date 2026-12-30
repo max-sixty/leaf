@@ -280,7 +280,7 @@ figure > figcaption:first-child + :is([data-lf-content], pre, table, blockquote)
  * too and carries `--lf-frame-end` on to any wrapper inside it.
  *
  * A part Leaf draws keeps its own margins at an edge, and so does a popover, whose margin
- * centres it in the window once it opens.
+ * centers it in the window once it opens.
  *
  * Both rules are asked of every element, so each first drops what it can without looking
  * at siblings: an engine that has matched an element by its place restyles its siblings

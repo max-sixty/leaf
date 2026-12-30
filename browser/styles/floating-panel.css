@@ -86,8 +86,8 @@
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
      measurement after DOM commit (`panel/box-motion.ts`). On column pages the
-     panel centres under the reading column (`--lf-column`, layouts.css) and clamps inside
-     the viewport gutter; everywhere else it falls back to the viewport centre (`50%`). */
+     panel centers under the reading column (`--lf-column`, layouts.css) and clamps inside
+     the viewport gutter; everywhere else it falls back to the viewport center (`50%`). */
   .lf-floating-panel {
     z-index: var(--lf-z-panel);
     pointer-events: auto;
@@ -265,7 +265,7 @@
      `documentHoldsKeys`), the resting panel drops its shadow, takes the page's paper
      for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
      symbols, so a reader can tell it from the panel that receives keys. An open view
-     keeps its usual look. The words keep their colour, because the status is already
+     keeps its usual look. The words keep their color, because the status is already
      at AA's 4.5:1 (`--lf-muted`) and any dimming would take it below. A live sample's
      panel shows this state whenever the page around it holds focus, so readers see it
      often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground, which
@@ -298,7 +298,7 @@
       100% 1px no-repeat;
   }
   /* The icon is a symbol (controls.css), a line tall, its mark a size up from an
-     action's symbol. It stands centred in the room the field leaves at the row's end,
+     action's symbol. It stands centered in the room the field leaves at the row's end,
      the row's padding from the field's edge as from the panel's, its margin making up
      the row's gap. Its focus ring stands on its edge rather than inside it, where its badges
      would cover the ring's corners, and so stands clear of the panel's edge by the
@@ -342,7 +342,7 @@
     display: inline-block;
   }
   /* The icon's badges (`.lf-badges`, controls.css): its count of what waits on the
-     user, a dot for news, faint grey for a put-away draft where nothing has news, and a
+     user, a dot for news, faint gray for a put-away draft where nothing has news, and a
      dot for an error. Folded, they stand on the corners of the icon's tile (below).
      Elsewhere the button draws no box, so a dot stands on the top-left corner of the leaf
      itself (`--lf-icon-at`, that corner from the button's middle), where a dot on the
@@ -819,7 +819,7 @@
     --lf-sheen-ink: var(--lf-ink);
     animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
   }
-  /* A status that asks the user to act reads in its tone's ink, the icon's colour made
+  /* A status that asks the user to act reads in its tone's ink, the icon's color made
      legible as words, at full strength as the menu's line does, so a request stands
      apart from a report. The theme sets each tone's ink to meet text contrast on its
      ground (tokens.css, `--lf-warn-ink`), and a translucent mix of an ink meets it only
@@ -846,12 +846,12 @@
      `StopPips`), in
      Leaf's marks (tokens.css, "Leaf's own marks"): green where the stop waits on the
      user, blue for an open thread whose turn isn't theirs, hollow for a draft in the
-     draft's grey and for a settled thread in the muted ink, news's dot on a stop with
+     draft's gray and for a settled thread in the muted ink, news's dot on a stop with
      unread news, and the sheen of work under way on one the agent works on now. The
-     stop the user is at is wider and at full strength in its kind's own colours, and
+     stop the user is at is wider and at full strength in its kind's own colors, and
      the rest fade, so the side of the eye finds it; the user found a ring around it
      too faint there.
-     The pips sit centred on the words' line, and on a long walk they narrow to share a
+     The pips sit centered on the words' line, and on a long walk they narrow to share a
      fixed strip rather than push the words out. A step redraws them at once
      (browser/AGENTS.md, "Motion is brief"), and only a stop that is finished moves: its
      pip drops out from where it stood (`.lf-stop-left`). */
@@ -980,7 +980,7 @@
     inline-size: 22px;
   }
   /* A hollow stop the user is at stays hollow in its own ink, drawn heavier so it
-     holds among its neighbours: the user found a fill in another colour read as
+     holds among its neighbors: the user found a fill in another color read as
      another kind of stop. */
   .lf-fp-field
     .lf-stop[data-lf-current]:is(
@@ -990,7 +990,7 @@
     box-shadow: inset 0 0 0 2px var(--lf-stop-ink);
   }
   /* A walk of more stops than the strip draws a pip each for (walk-pips.ts,
-     `StopPips`) draws one track, faded as the pips the user isn't at are and coloured
+     `StopPips`) draws one track, faded as the pips the user isn't at are and colored
      by its stops' marks, with the stop the user is at on it at full strength and the
      place in figures after it. Track and figures together take about the room the
      most pips do, so the words after them keep theirs; the track's width is fixed, so
@@ -1061,7 +1061,7 @@
   }
   /* A report in the blocked tone, a server the page can't reach or one answering with
      its own error, reads in the danger's ink mixed with `--lf-muted`. The words are
-     red, so they agree with the icon, and greyer and dimmer than an error, since the
+     red, so they agree with the icon, and grayer and dimmer than an error, since the
      page retries on its own. Mixing with `--lf-muted` rather than with transparency
      keeps them above AA's 4.5:1 on the panel's ground. */
   .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks])
@@ -1076,7 +1076,7 @@
      panel's spans take the page's rule (components/controls.css); the field's native
      placeholder sits in its own tree and wears the voice its words all share
      (`saying`), and takes the same rule. Both speakers' words are regular here, in
-     the field's message font, so a notice or an error stands out by its colour alone. */
+     the field's message font, so a notice or an error stands out by its color alone. */
   /* The field's presses stand in its end corner as every comment box's do (response.css).
      The empty field's end press, such as Reply or Next question and its key, stands only
      while no press shows there (records/comment-field.js, `cornerAtRest`), so it stands
@@ -1137,7 +1137,7 @@
       inset: calc(-1 * (var(--lf-thread-pad) + var(--lf-badge-seat) + 1px))
         calc(-1 * (var(--lf-fp-fold-pad-inline) + var(--lf-badge-seat) + 1px)) auto;
     }
-    /* An error and news together: the dot beside the corner's stands centred on the
+    /* An error and news together: the dot beside the corner's stands centered on the
        tile's top edge. */
     .lf-fp-icon > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
       margin-block-start: calc(-1 * var(--lf-badge-arc));
@@ -1306,7 +1306,7 @@
     box-sizing: border-box;
   }
   /* Under a finger the bars' symbols are a press wide and the floor tall, with no
-     sideways reach so neighbours' reaches never meet across the gap (maintainer choice;
+     sideways reach so neighbors' reaches never meet across the gap (maintainer choice;
      credited in `offeredAims`, tests/in_page/aims.ts). */
   :is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action {
     --lf-symbol-action-hit: var(--lf-fp-press);
@@ -1556,7 +1556,7 @@
   }
   /* Every row keeps the same final column for its copy symbol or submenu arrow,
      so its shortcut ends at the same edge even when that column is empty. The column
-     stands centred on the name's first line, its value with its keys and symbols, so
+     stands centered on the name's first line, its value with its keys and symbols, so
      the smaller value's baseline stands a little above the name's, a gap Leaf
      leaves (browser/AGENTS.md, "Words share a baseline by layout alone"). */
   .lf-fp-end {
@@ -1599,7 +1599,7 @@
      across it; Compare stands over the press's end as a press of its own, and Showing
      lets a press on it through to the version's. The version's name, Compare and
      Showing stand on one baseline, as a row's name and end do (controls.css,
-     `.lf-row`); centred each in its own box, the smaller Showing stood higher. */
+     `.lf-row`); centered each in its own box, the smaller Showing stood higher. */
   .lf-fp-version {
     --lf-control-height: var(--lf-fp-press);
     align-items: baseline;
@@ -1698,7 +1698,7 @@
     padding: 6px 0 6px 8px;
   }
   /* The words start half a press's spare height down, so the message's first line
-     centres on the presses beside it: a word press stands on its baseline, and a
+     centers on the presses beside it: a word press stands on its baseline, and a
      symbol, which has no baseline of its own, at the row's top. */
   .lf-fp-error-words {
     flex: 1;
@@ -1737,7 +1737,7 @@
   }
   .lf-fp-compare {
     font: var(--lf-font-small);
-    /* Holds Compare's width while toggled to Hide (data-lf-room), so centre the
+    /* Holds Compare's width while toggled to Hide (data-lf-room), so center the
        shorter label inside that framed pill. */
     text-align: center;
   }

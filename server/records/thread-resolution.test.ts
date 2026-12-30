@@ -632,7 +632,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
         const labeled = yield* send(
           "label",
           { part: "dates", text: "proposed" },
-          "labelled-proposal",
+          "labeled-proposal",
         );
         expect(accepted.kind).toBe("action");
         expect(labeled.kind).toBe("action");

@@ -138,7 +138,7 @@ export function createMarginRoving({
   // (readings/landing-scroll.js, `alreadyShown`, measured out to the ring's room the row wears
   // once focused). The walk lands without moving the page, so on a cut row it left the
   // ring off screen; and Tab onto one moved the page, since the browser reveals a
-  // focused box it counts out of view by centring it, 400 px in a 900 px window.
+  // focused box it counts out of view by centering it, 400 px in a 900 px window.
   function seenRows(rows: Iterable<HTMLElement>, layout: MarginLayout) {
     const clips: ClipCache = new Map();
     return [...rows].filter(

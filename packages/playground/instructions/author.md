@@ -21,7 +21,7 @@ after them, in plain words, which stands under its name on a touch screen. The e
 of `lf-playground` has all of these.
 
 With `controls`, write `data-pictures="all"` on a setting's `<fieldset>` where its
-options are broad visual changes better compared together at once, such as colour or
+options are broad visual changes better compared together at once, such as color or
 layout. A second `<form>` (the scene) shows only each option's `<small>` words, with no
 pictures, since it sits directly above the live preview.
 

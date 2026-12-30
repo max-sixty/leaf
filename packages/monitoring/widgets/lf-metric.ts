@@ -15,7 +15,7 @@
  *   straight from the source's file. `warn` and `danger` are the author's judgement of
  *   what needs a look, so they stand in markup, where a revision records them. A reading
  *   takes a tone from its threshold on, upward, or downward where `danger` stands below
- *   `warn`, and the tone colours the figure and the bar. A sparkline takes it only where
+ *   `warn`, and the tone colors the figure and the bar. A sparkline takes it only where
  *   its line reaches a reading past a threshold, and its scale takes in the first
  *   threshold. On the age, the thresholds are seconds, so a poller that stopped turns it
  *   amber, then red.

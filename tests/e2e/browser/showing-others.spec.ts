@@ -106,7 +106,7 @@ test("Undo quotes no comment while annotations are hidden", async ({ page, serve
   await expect(page.locator(".lf-live")).toHaveText("Undone");
 });
 
-// Every colour a PDF fills with, from the page's drawing in its compressed streams. A
+// Every color a PDF fills with, from the page's drawing in its compressed streams. A
 // marked passage draws as text runs of its own even where the mark paints nothing, so
 // the drawings themselves differ.
 function pdfFills(pdf: Buffer): string[] {

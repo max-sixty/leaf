@@ -16,7 +16,7 @@
  *
  * The box has three sizes, and which it stands at follows what the user does, so no
  * setting chooses it:
- * - **Folded**, the icon alone in the window's corner, coloured by the agent's state,
+ * - **Folded**, the icon alone in the window's corner, colored by the agent's state,
  *   with its count of what waits on the user as a badge over its corner and a dot for
  *   threads with news, the row gathered into it where it stands at the row's end. The
  *   user folds it from the Leaf menu or with `.`, or by a pointer with the small round
@@ -38,7 +38,7 @@
  *   exposure, including a return from a hidden tab, reads the current status. The
  *   icon's tone, counts and accessible name stay live, and notices answering a gesture
  *   show immediately.
- * - **The row**: the comment field, and at its end the icon, coloured by the agent's
+ * - **The row**: the comment field, and at its end the icon, colored by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
  *   always opens Threads, whatever its marks say, with the field, the page's comment box,
@@ -152,7 +152,7 @@
  *   for long reading; content alone reaches that size, and a thread's head carries Expand
  *   (hidden at narrow widths where the panel already spans the window) to widen the view
  *   to `--lf-fp-max`'s reading width and full viewport headroom without typing into the
- *   reply box, resetting when the panel closes. Expanding moves the panel, so the centred
+ *   reply box, resetting when the panel closes. Expanding moves the panel, so the centered
  *   view widens both ways and a long thread grows upward, and Expand leaves the pointer:
  *   a second press in the same spot doesn't collapse it. The user accepted that jump,
  *   seeing the press as moving the panel rather than as a toggle held under the pointer.

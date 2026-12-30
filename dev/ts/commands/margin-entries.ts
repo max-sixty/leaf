@@ -5,7 +5,7 @@
  *
  * Writes a page on which each face (`SECTIONS`) is the one entry of a margin row,
  * has Leaf draw it on this working tree (and with `--base`, on the merge base or REF
- * too), and crops each face around its bottom centre at 2× so every face stands on
+ * too), and crops each face around its bottom center at 2× so every face stands on
  * one baseline. Writes `.tmp/margin-entries/report/index.html`.
  */
 import fs from "node:fs";
@@ -152,7 +152,7 @@ const THREADS: ReadonlyArray<Face> = [
 const ASKED = face("waiting-question", "A question waiting on the user");
 
 const CHOICES: ReadonlyArray<Face> = [
-  face("queued", "A choice queued for the agent (Sent, in the old catalogue)", {
+  face("queued", "A choice queued for the agent (Sent, in the old catalog)", {
     events: [choice("queued-1", "queued-options")],
   }),
   face(
@@ -165,7 +165,7 @@ const CHOICES: ReadonlyArray<Face> = [
   face(
     "on-it",
     "A choice the agent is at work on: its dot in the accent (Working · fallback," +
-      " in the old catalogue)",
+      " in the old catalog)",
     { events: [choice("on-it-1", "on-it-options")], working: "on-it-1" },
   ),
 ];
@@ -254,7 +254,7 @@ const SECTIONS: ReadonlyArray<GallerySection<Face>> = [
   },
 ];
 
-// Room around each block, so no face's crop holds its neighbour's, and whole-pixel
+// Room around each block, so no face's crop holds its neighbor's, and whole-pixel
 // lines, so each row and its face stand on whole pixels.
 const SPACED =
   "<style>main > * { margin-block: 0; padding-block: 24px; }" +
@@ -339,7 +339,7 @@ export default makeGalleryCommand({
     return (
       `Every face a margin row wears, as Leaf draws it on this tree\n` +
       `(${commits.head.slice(0, 10)}).${against} Each crop is cut to one size around its face's bottom\n` +
-      `centre and shown at twice the size Leaf draws it, so the faces stand on one\n` +
+      `center and shown at twice the size Leaf draws it, so the faces stand on one\n` +
       `baseline. Regenerate with <code>dev/leaf-dev margin-entries --base</code>.`
     );
   },

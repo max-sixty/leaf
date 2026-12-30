@@ -896,7 +896,7 @@ export class History extends Context.Service<History, HistoryService>()(
       // `there` is the caller's reading of already being there where it asks more than the
       // destination's own (a question's arrival region), built on the reading it is handed.
       function prepareNavigationStep(url?: URL): NavigationStep {
-        // Travel lands a destination at its start or centre, alike for one taller than its
+        // Travel lands a destination at its start or center, alike for one taller than its
         // room, so it is already there where that landing would move nothing.
         const travelShown = (where: LandingTarget) =>
           targetShown(where, { block: "start" });

@@ -52,7 +52,7 @@ const highlightsIn = (code: Element) => {
   return ranges;
 };
 
-/** Colour `code` again in another language (`highlightCode`), twice, and say what that
+/** Color `code` again in another language (`highlightCode`), twice, and say what that
  *  kept: its nodes and their text, the language it now names, and highlights that are
  *  new, then the same over the repeat. */
 export async function redressAs(code: HTMLElement, language: string) {
@@ -80,8 +80,8 @@ export async function redressAs(code: HTMLElement, language: string) {
   };
 }
 
-/** Put a block of Python after `after`, colour it, rewrite its words while that colours,
- *  colour it again, and return its words once both have landed. */
+/** Put a block of Python after `after`, color it, rewrite its words while that colors,
+ *  color it again, and return its words once both have landed. */
 export async function dressWhileRewritten(after: Element): Promise<string> {
   const code = document.createElement("code");
   code.className = "language-python";

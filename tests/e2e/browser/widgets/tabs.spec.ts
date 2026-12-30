@@ -8,7 +8,7 @@ import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsTabs from "../../../in_page/widgets_tabs.ts";
 import {
   boxOf,
-  centre,
+  center,
   openPanelThread,
   openThreads,
   PANEL_THREAD,
@@ -18,7 +18,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
-import { tokenColour } from "../../harness/rings.ts";
+import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -50,8 +50,8 @@ const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 
 const capitalise = (word: string) => word[0]!.toUpperCase() + word.slice(1);
 
-async function clickCentre(page: Page, locator: Locator): Promise<void> {
-  const [x, y] = await centre(locator);
+async function clickCenter(page: Page, locator: Locator): Promise<void> {
+  const [x, y] = await center(locator);
   await page.mouse.click(x, y);
 }
 
@@ -370,7 +370,7 @@ test("embedded tab selection preserves the document reading position", async ({
   expect(before, "The embedded tabs must be below the document origin").toBeGreaterThan(
     0,
   );
-  await clickCentre(page, evidence);
+  await clickCenter(page, evidence);
   await expect(evidence).toHaveAttribute("aria-selected", "true");
   await scrollSettled(page);
   expectNear(await page.evaluate(() => scrollY), before, 2);
@@ -1396,11 +1396,11 @@ test("the list of parts stays in reach in every window", async ({ page, serve })
     expect(row.y).toBeGreaterThanOrEqual(0);
     expect(row.y).toBeLessThan(40);
 
-    await clickCentre(page, bar.getByRole("button", { name: "Previous tab" }));
+    await clickCenter(page, bar.getByRole("button", { name: "Previous tab" }));
     await expect(bar.locator(".lf-tabbar-label")).toHaveText("Plan");
     await expect(page.locator("#plan-part")).toBeVisible();
     await settled();
-    await clickCentre(page, bar.getByRole("button", { name: "Next tab" }));
+    await clickCenter(page, bar.getByRole("button", { name: "Next tab" }));
     await expect(bar.locator(".lf-tabbar-label")).toHaveText("Evidence");
     await expect(page.locator("#evidence-part")).toBeVisible();
     expectNear(await settled(), read, 2);
@@ -1559,7 +1559,7 @@ test("each part's row says where its question stands", async ({ page, serve }) =
     ["sent", "waiting", "--lf-accent"],
   ] as const) {
     const symbol = await status(key, icon);
-    await expect(symbol).toHaveCSS("color", await tokenColour(page, token));
+    await expect(symbol).toHaveCSS("color", await tokenColor(page, token));
   }
   await oneColumn();
 });
@@ -1899,7 +1899,7 @@ test("page search marks matching tabs without moving them", async ({ page, serve
   expect(await marks(partsTabs)).toEqual(["active", "match"]);
   expect(await marks(innerTabs)).toEqual(["active", null, "match"]);
   expect(await boxes()).toEqual(atRest);
-  const warn = await tokenColour(page, "--lf-warn");
+  const warn = await tokenColor(page, "--lf-warn");
   await expect(partsTabs.nth(1).locator(".lf-tab-name")).toHaveCSS(
     "border-left",
     `2px solid ${warn}`,
@@ -2291,21 +2291,21 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
 
   expect(
     await switchTo("#direct-tabs", "#d-two", () =>
-      clickCentre(page, direct.getByRole("tab", { name: "Contracts", exact: true })),
+      clickCenter(page, direct.getByRole("tab", { name: "Contracts", exact: true })),
     ),
   ).toBe(0);
 
   await scrollToPos("#direct-tabs", 250);
   expectNear(
     await switchTo("#direct-tabs", "#d-one", () =>
-      clickCentre(page, direct.getByRole("tab", { name: "Findings", exact: true })),
+      clickCenter(page, direct.getByRole("tab", { name: "Findings", exact: true })),
     ),
     500,
     1,
   );
 
   const timingTop = await switchTo("#direct-tabs", "#d-three", () =>
-    clickCentre(page, page.locator("#jump-three")),
+    clickCenter(page, page.locator("#jump-three")),
   );
   expect(timingTop).toBeGreaterThan(0);
   expect(timingTop).toBeLessThan(400);
@@ -2318,7 +2318,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   expect(targetGap).toBeGreaterThanOrEqual(0);
   expect(targetGap).toBeLessThanOrEqual(24);
 
-  await clickCentre(page, direct.getByRole("tab", { name: "Timing", exact: true }));
+  await clickCenter(page, direct.getByRole("tab", { name: "Timing", exact: true }));
   expect(
     await switchTo("#direct-tabs", "#d-four", () => page.keyboard.press("ArrowRight")),
   ).toBe(0);
@@ -2329,7 +2329,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   await scrollToPos("#wrapped-body", 50);
   expectNear(
     await switchTo("#wrapped-body", "#w-two", () =>
-      clickCentre(page, wrapped.getByRole("tab", { name: "Two", exact: true })),
+      clickCenter(page, wrapped.getByRole("tab", { name: "Two", exact: true })),
     ),
     50,
     1,
@@ -2338,7 +2338,7 @@ test("pane page tabs track their pane scroller and pin strip flush", async ({
   await scrollToPos("#wrapped-body", 550);
   expectNear(
     await switchTo("#wrapped-body", "#w-three", () =>
-      clickCentre(page, wrapped.getByRole("tab", { name: "Three", exact: true })),
+      clickCenter(page, wrapped.getByRole("tab", { name: "Three", exact: true })),
     ),
     stripStart,
     1,
@@ -2725,7 +2725,7 @@ async function verifyViewsNavigationAndHistory(
   };
   const switchTo = async (tab: Locator) => {
     const before = config.stripHoldsStill ? await boxOf(strip) : null;
-    await clickCentre(page, tab);
+    await clickCenter(page, tab);
     await expect(tab).toHaveAttribute("aria-selected", "true");
     const at = await settled();
     if (before) {

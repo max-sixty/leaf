@@ -205,7 +205,7 @@ export const Said = UiAtom.family(
 // fold says an answer can change; it never decides what the new answer is.
 // `activityTransitionAt` is when, on the server's clock, the page's activity in an
 // answer can next change without any file moving, or Infinity when none is timed. A
-// neighbour's needs no clock here: its own server republishes its row at its
+// neighbor's needs no clock here: its own server republishes its row at its
 // transition, which answers the request for the list a tab keeps out
 // (host/live-pages.js).
 export const activityTransitionAt = (state: ServedState | null) => {

@@ -468,7 +468,7 @@ export const createPanelThread = Effect.gen(function* () {
   }
 
   // The open thread's sibling row and index when two or more threads share its margin
-  // entry; the head line reads `index/count` from it and stepping takes its neighbour.
+  // entry; the head line reads `index/count` from it and stepping takes its neighbor.
   // Isolated by shallow equality so unrelated inventory updates don't redraw the panel.
   const siblingRowAtom = Atom.make((get) => {
     const thread = panel.thread(get);

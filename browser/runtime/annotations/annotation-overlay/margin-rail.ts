@@ -293,7 +293,7 @@ function markerName(entry: Entry, place: Place | null) {
 }
 
 // A reading's entry record: the marker's for the entry's primary reading, an option's
-// for its own. Threads and drafts are labelled by their kind alone, so the entry's title
+// for its own. Threads and drafts are labeled by their kind alone, so the entry's title
 // says whose turn they are and what they are about. A question's label, and a titled
 // task's, is its own words, so the title adds its kind.
 function readingRecord(

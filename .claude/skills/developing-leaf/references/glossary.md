@@ -210,7 +210,7 @@ composition and the layer record.
 |---|---|---|
 | **Page** | The document the user reads and acts on | `PAGE` |
 | **Page directory** | The directory holding a page's files | `PAGE` |
-| **Page listing** | The record a serving page publishes for its neighbours (`serving/listing-publisher.ts`) | `page-listings/`, `LivePage`, `page list` |
+| **Page listing** | The record a serving page publishes for its neighbors (`serving/listing-publisher.ts`) | `page-listings/`, `LivePage`, `page list` |
 | **Package** | One composable directory of declarations and their files; a unit of reuse, not a sandbox | `layer.packages`, `leaf package`, `--package` |
 | **Leaf layer** | One checked composition of the packages a page selects | `layer`, `page reference` |
 | **Registry entry** | One keyed record of a layer's registry: an element type's, or an idiom's under its CSS selector | |
@@ -245,7 +245,7 @@ page's own boxes.
 | **Frame** | A box sized from outside it, such as `main` or a pane, which sets its children's width | `--lf-block-frame` |
 | **Text**, **spatial block** | How a block uses its frame's width: text keeps the reading measure, any other block takes what its frame allows | `--lf-wide`; `content`, `wide`, `available`; `--lf-natural-width`, the width past which a block has nothing more to draw |
 | **Flow** | A box whose blocks stand in the column's flow and share its room | `data-lf-flow` |
-| **Bounded block** | A block that keeps its own height and scrolls inside it | `scrollable`, `data-scrollable`, `data-lf-scrollable`, `--lf-scroll-height` |
+| **Scrollable block** | A block that keeps its own height and scrolls inside it | `scrollable`, `data-scrollable`, `data-lf-scrollable`, `--lf-scroll-height` |
 | **Workspace** | A page on `main.layout-workspace` | |
 | **Full-height** | A workspace that exactly fills the window | `--lf-full-height` |
 | **View switcher** | An element that shows one of its direct members at a time | `views`, `lf-tabs` |

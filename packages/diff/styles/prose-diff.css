@@ -209,7 +209,7 @@ lf-prose-diff > .lf-rows-empty {
   }
 }
 
-/* A forced palette drops the tints and draws every line in one colour, so dots tell a
+/* A forced palette drops the tints and draws every line in one color, so dots tell a
  * changed link or format from an insertion. */
 @media (forced-colors: active) {
   .lf-prose-diff-attr {
@@ -219,7 +219,7 @@ lf-prose-diff > .lf-rows-empty {
     border-style: dotted;
   }
 }
-/* Where the tint drops, as on paper or under forced colours, a frame and a sign mark a
+/* Where the tint drops, as on paper or under forced colors, a frame and a sign mark a
  * whole formula or rule, which carries no strike-through. */
 @media print, (forced-colors: active) {
   .lf-prose-diff-body .lf-prose-diff-block {

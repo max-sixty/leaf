@@ -92,7 +92,7 @@ export async function handBackAfter(step: HandBackStep): Promise<string> {
 let blurs = 0;
 let heldDocument: Document | null = null;
 
-/** Paint three rows into `#rows-<index>`, each a field labelled `<row>-<index>` and a
+/** Paint three rows into `#rows-<index>`, each a field labeled `<row>-<index>` and a
  *  frame, as Leaf's retained child lists do (dom/dom-children.ts, `setChildren`). In
  *  the last row's field, Alt+ArrowUp paints it first, and Alt+ArrowDown moves it to
  *  `#other-<index>` (dom/dom-move.ts, `move`). With `nativeMove` false the browser's

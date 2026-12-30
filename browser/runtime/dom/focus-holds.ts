@@ -102,7 +102,7 @@ export function holdFocus(
   const at = keys.indexOf(keyOf(item));
   const like = item.contains(node) ? likeSelector(node) : null;
   return (...standIns) => {
-    // Read once for the whole restore, as a neighbour is first asked for.
+    // Read once for the whole restore, as a neighbor is first asked for.
     let byKey: Map<string | null, Element> | undefined;
     const find = (value: string | null | undefined) => {
       byKey ??= new Map(items().map((each) => [keyOf(each), each]));
@@ -111,14 +111,14 @@ export function holdFocus(
       return [...found.querySelectorAll(like)].find(drawn) ?? found;
     };
     // The item keyed the same is the same place, so the caret goes with the user; a
-    // neighbour is another place, which this hold lands on with no caret.
-    const neighbour = (value: string | null) => () => {
+    // neighbor is another place, which this hold lands on with no caret.
+    const neighbor = (value: string | null) => () => {
       const place = find(value);
       return Boolean(place && placeable(place) && focusDestination(place, "return"));
     };
     return restore(
       () => find(keys[at]),
-      ...[...keys.slice(at + 1), ...keys.slice(0, at).reverse()].map(neighbour),
+      ...[...keys.slice(at + 1), ...keys.slice(0, at).reverse()].map(neighbor),
       ...standIns,
     );
   };

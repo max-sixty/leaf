@@ -57,7 +57,7 @@
 
    Decisions: a table shows its first rows in its own columns, cut to one line a cell,
    since a row's cells read apart are a table's point; a figure shows its picture, the
-   part a reader recognises it by; a chart, a diagram or anything else a widget draws
+   part a reader recognizes it by; a chart, a diagram or anything else a widget draws
    shows only its name and words, since copying its drawing would carry its controls.
    Rejected: a clone of the place made inert, which repeats every id it holds and
    upgrades every widget in it. */

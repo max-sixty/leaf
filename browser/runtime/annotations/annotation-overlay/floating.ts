@@ -55,7 +55,7 @@
 
    In either plane the box stands by the edges that hold it, one per axis (`held`). On
    the axis its placement stands it beside something, that is the edge facing it; on the
-   other, the edge its alignment names, the start for a centred box, or the edge the
+   other, the edge its alignment names, the start for a centered box, or the edge the
    surface names (a `hold` middleware's `edge`): the one it keeps still, or its foot
    where it keeps a line between its edges (comment-placement.js); and on an axis
    where the boundary shifted the box in, the edge against that boundary. Content that

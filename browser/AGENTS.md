@@ -31,7 +31,7 @@ moves because of a change they didn't make, apart from earlier messages in the t
 they are in and the secondary controls named below.
 
 - **Controls stay where the user aims.** A press, hover, focus or key moves neither the
-  control under it nor that control's neighbours. `runtime/readings/user-place.js`
+  control under it nor that control's neighbors. `runtime/readings/user-place.js`
   (`holdSetting`) keeps this for a setting the page's author wrote, whatever the page's
   code does. A box grows away from the edge its controls stand on, or keeps its size
   while its controls are in use. Where pressing a control removes it, the result may take
@@ -149,16 +149,16 @@ page and never in a tooltip alone.
 
 ### Visual treatment carries meaning
 
-- Every border, tint, line and colour marks hierarchy or state. Leave out cards,
+- Every border, tint, line and color marks hierarchy or state. Leave out cards,
   gradients and shadows that mark neither.
 - **A dashed or dotted line never draws the eye** (the maintainer's choice). It suits a
   place that holds nothing, such as a missing picture's. Something to look at wears a
-  solid line, a wash or a coloured ink, or the rest fades, as what a playground's preset
-  leaves out does while the user points at it. Forced colours draw every line in one
-  colour, so there a dash can tell two states apart.
-- **No block wears a coloured rule down its left side.** The stripe reads as decoration
+  solid line, a wash or a colored ink, or the rest fades, as what a playground's preset
+  leaves out does while the user points at it. Forced colors draw every line in one
+  color, so there a dash can tell two states apart.
+- **No block wears a colored rule down its left side.** The stripe reads as decoration
   and leaves the reader to guess what it marks. A block that has to stand apart uses its
-  frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
+  frame, its ground, its spacing or a word, and a state it shows doesn't rest on color
   alone. Leaf's margin bars (`runtime/features/margin-bars.ts`) are no such rule: they
   stand in a lane beside the block that Leaf keeps to show whose move it is and what
   changed, and each leaves once that is settled. Widgets draw nothing in that lane. A
@@ -175,7 +175,7 @@ page and never in a tooltip alone.
   stands and give every copy the better one, without asking them; being commoner doesn't
   make a look better. A place keeps a look of its own only for a reason that would hold
   in a new place too, as a button in a framed bar has no frame.
-- A mark's colour says whose it is, the same on every surface: green is the user's, and
+- A mark's color says whose it is, the same on every surface: green is the user's, and
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
   stands for several things and one of them waits on the user (Questions), such as a
   question to answer, the mark shows that rather than unread replies.
@@ -206,7 +206,7 @@ over a drawing goes on scrolling the page.
 
 ## Styles and layouts
 
-`wt lint` refuses raw values for colours, radii and durations, viewport width queries, a
+`wt lint` refuses raw values for colors, radii and durations, viewport width queries, a
 sheet that names a Layout's class outside `layouts.css`, a control built without its
 role, and selectors that make the browser restyle elements they don't match.
 Each message says what to write. The rest is yours to weigh:
@@ -225,7 +225,7 @@ Each message says what to write. The rest is yours to weigh:
   another, the one that changes sets a token describing the box, and the one that reacts
   matches the token with a style query. A widget reads only its own box and the theme's
   tokens, so it behaves the same on a page with no Layout.
-- **Words share a baseline by layout alone.** Two font sizes centred on one line leave
+- **Words share a baseline by layout alone.** Two font sizes centered on one line leave
   their baselines slightly apart, and the maintainer chose to accept that. Add no strut,
   offset or change to the row to close the gap.
 - An explicit `inherit` of a property registered with `inherits: false` makes any style

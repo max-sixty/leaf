@@ -665,7 +665,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
             const prompt = yield* prepareEmbeddedDelivery(p, host);
             yield* sessions.promptTurn("hosted-thread", "app-turn");
             yield* recordTaken(prompt, "hosted-thread", "app-turn");
-            const later = yield* t.comment("and keep the colours", p);
+            const later = yield* t.comment("and keep the colors", p);
             assert.deepStrictEqual(inlinedIds(yield* hostHook(h)), [later.id]);
             yield* sessions.endSession("hosted-thread");
           }
@@ -714,7 +714,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
             revision: 1,
             text: "a widget threw",
           });
-          const answered = yield* t.comment("and keep the colours", pAns);
+          const answered = yield* t.comment("and keep the colors", pAns);
           const unanswered = yield* t.comment("and the font", pAns);
           const ansBatch = (
             inlinedPayload(hookContext(yield* hostHook("PostToolUse")))[
@@ -746,7 +746,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
           const rp1 = yield* prepareEmbeddedDelivery(pRestart, host);
           yield* sessions.promptTurn("hosted-thread", "app-turn");
           yield* recordTaken(rp1, "hosted-thread", "app-turn");
-          const unread = yield* t.comment("and keep the colours", pRestart);
+          const unread = yield* t.comment("and keep the colors", pRestart);
           yield* hostHook("PostToolUse");
           yield* sessions.closeTurn("hosted-thread");
           const home = yield* StateHome;

@@ -9,7 +9,7 @@
      (`linesFrom`), and UTF-8-safe code-point slices (`cut`).
    - Mapping between positions in `raw`, segments, DOM points, and cell fences
      (`firstPassing`, `segmentAt`, `pointAt`, `spanOf`, `unparted`).
-   - Reading bounded neighbourhoods (`neighbourhood`) so quote verification and display
+   - Reading bounded neighborhoods (`neighborhood`) so quote verification and display
      excerpts never re-read the whole document. */
 
 import { CLOSING, COLLAPSE, OPENING } from "../state/kernel-facts.js";
@@ -230,7 +230,7 @@ export function pointAt<S extends RawSegment>(
     : null;
 }
 
-// The characters of raw[lo..hi) as segments, so a neighbourhood can be read back with the
+// The characters of raw[lo..hi) as segments, so a neighborhood can be read back with the
 // same function that wrote it down. Edges hold no character and are simply absent.
 export function spanOf<S extends RawSegment>(
   reading: SearchableReading<S>,
@@ -256,7 +256,7 @@ export function spanOf<S extends RawSegment>(
   return out;
 }
 
-// The fence a neighbourhood of `at` stops at: the last at or before it, else the reading's
+// The fence a neighborhood of `at` stops at: the last at or before it, else the reading's
 // start, or the first at or after it, else its end. Fences stand in reading order.
 function fenceEdge(
   { fences, raw }: Pick<SearchableReading, "fences" | "raw">,
@@ -278,11 +278,11 @@ export const unparted = (
 // As much collapsed text as the caller asked for, however much raw text that takes.
 // A fixed raw budget reads less than the capture wrote wherever whitespace runs dense — an
 // indented line inside a <pre> — and the right occurrence then confirms none of its own
-// neighbours.
+// neighbors.
 //
 // Counted in code points, the unit `cut` slices the window this returns by, so a
-// neighbourhood holding an emoji holds as many characters as it was asked for.
-export function neighbourhood<S extends RawSegment>(
+// neighborhood holding an emoji holds as many characters as it was asked for.
+export function neighborhood<S extends RawSegment>(
   reading: SearchableReading<S>,
   at: number,
   want: number,

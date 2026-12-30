@@ -680,7 +680,7 @@ test("Back restores list scroll and never passes a triple-click to the page", as
     await floating(page, served.url);
     await resized(page, 1200, 560);
     const back = headOf(page, ".lf-fp-back");
-    const centreScroll = (loc: ReturnType<typeof page.locator>) =>
+    const centerScroll = (loc: ReturnType<typeof page.locator>) =>
       loc.evaluate((at) => {
         const view = at.closest(".lf-fp-view")!;
         const [box, room] = [at.getBoundingClientRect(), view.getBoundingClientRect()];
@@ -698,7 +698,7 @@ test("Back restores list scroll and never passes a triple-click to the page", as
       .nth(12)
       .getAttribute("data-lf-key"))!;
     const row = threads.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
-    const read = await centreScroll(row);
+    const read = await centerScroll(row);
     expect(read).toBeGreaterThan(0);
     await settled(page);
     await row.click();
@@ -719,7 +719,7 @@ test("Back restores list scroll and never passes a triple-click to the page", as
     const card = questions.locator(".lf-fp-work-item").nth(4);
     await openLine(card);
     const reply = card.locator(".lf-fp-reply");
-    const qRead = await centreScroll(reply);
+    const qRead = await centerScroll(reply);
     expect(qRead).toBeGreaterThan(0);
     await settled(page);
     await reply.click();

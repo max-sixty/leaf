@@ -20,7 +20,7 @@ import { excerptWords } from "../lib/words.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import { spanIn, wholePage } from "./passages.js";
 import type { PageReading, Segment } from "./passages.js";
-import { EDGE, neighbourhood, spanOf, unparted } from "./segment-text.js";
+import { EDGE, neighborhood, spanOf, unparted } from "./segment-text.js";
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -226,10 +226,10 @@ export function contextAround(
   function side(at: number, length: number, backwards: boolean) {
     if (!length) return "";
     const budget = length * 2 + 1;
-    const neighbourhoodPoints = [...neighbourhood(text, at, budget, backwards)];
+    const neighborhoodPoints = [...neighborhood(text, at, budget, backwards)];
     const points = backwards
-      ? neighbourhoodPoints.slice(-budget)
-      : neighbourhoodPoints.slice(0, budget);
+      ? neighborhoodPoints.slice(-budget)
+      : neighborhoodPoints.slice(0, budget);
     const context = points.join("");
     const boundary = backwards
       ? points.slice(0, Math.max(0, points.length - length)).join("").length

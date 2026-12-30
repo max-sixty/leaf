@@ -127,7 +127,7 @@ Draw Markdown that the widget holds as the page would:
 `drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
 `lf-draft.ts` does. To keep the user's focus in it as the words change, pass the last
 `markdownSource` result in place of `key`. For code that a Mount writes, call
-`highlightCode(node)` to colour it, and the function it resolves to as the Mount ends.
+`highlightCode(node)` to color it, and the function it resolves to as the Mount ends.
 
 In a widget sent in a reply, `h.props.surface` is `"message"`. Leave out a text field
 there that would stand above the thread's own reply box.

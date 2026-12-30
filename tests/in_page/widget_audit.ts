@@ -57,7 +57,7 @@ const overflowsWithMore = (box: HTMLElement) => {
 
 // Each box in one of `tags`' widgets that holds its own height and scrolls inside it
 // without saying so. A widget in ordinary flow grows with its content, and a box that
-// needs a scroll of its own declares `--lf-holds-height: 1`, as a bounded block does
+// needs a scroll of its own declares `--lf-holds-height: 1`, as a scrollable block does
 // (browser/AGENTS.md, "The page holds still under the user's aim").
 //
 // A box that scrolls vertically now holds its height, whatever it asked for. A box

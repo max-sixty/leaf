@@ -68,7 +68,7 @@
  * page as the user reads it. An item of any kind in the same part of the answer matching
  * an `absent` label fails the case, since it names what the case's guardrail leaves out.
  * Every item and change goes to the text judge (`metadata.texts`), which reads whether
- * each says the right thing and whether an unlabelled one is real.
+ * each says the right thing and whether an unlabeled one is real.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -1138,8 +1138,8 @@ export const judgeText = (
   changed: ReadonlyArray<unknown>,
 ): string => {
   if (items.length === 0 && changed.length === 0) return "No items and no changes.";
-  const labelled = new Set(found.values());
-  const marked = items.map((item) => ({ ...item, labelled: labelled.has(item) }));
+  const labeled = new Set(found.values());
+  const marked = items.map((item) => ({ ...item, labeled: labeled.has(item) }));
   return tagged({
     conversation: conversationText(turns),
     question: prompt,

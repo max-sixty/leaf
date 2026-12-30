@@ -109,7 +109,7 @@ export const viewportFlag = Flag.String("viewport").pipe(
 
 export const schemeFlag = Flag.Literals("scheme", ["light", "dark"]).pipe(
   Flag.withDefault("light" as Scheme),
-  Flag.withDescription("The colour scheme the page is shown in."),
+  Flag.withDescription("The color scheme the page is shown in."),
 );
 
 export const touchFlag = Flag.Boolean("touch").pipe(

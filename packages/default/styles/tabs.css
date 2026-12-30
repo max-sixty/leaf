@@ -2,7 +2,7 @@
  * tabs stands over its panel. A side list is a column beside its panel from 41.5rem up,
  * and below that a drawer its bar opens. A set is a framed box unless it is the page's
  * own: `flow="page"`, or page views directly in a `main` with no Layout. On paper, in an
- * exported file and without the runtime, the panels stack as labelled sections. */
+ * exported file and without the runtime, the panels stack as labeled sections. */
 :where(lf-tabs) {
   display: block;
   margin: var(--lf-block-gap) 0;

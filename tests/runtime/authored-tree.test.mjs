@@ -931,7 +931,7 @@ test("CodeBlock unmount clears highlights synchronously, keeps lf-syntax-* separ
   }
 });
 
-test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-colours on rewrites, and cleans up removed ranges", async () => {
+test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-colors on rewrites, and cleans up removed ranges", async () => {
   const { clearHighlights, highlightBlocks } =
     await import("/runtime/readings/syntax.js");
   const { boxLines } = await import("/runtime/readings/code-lines.js");
@@ -960,7 +960,7 @@ test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-co
     assert.equal(tokenRangesIn(code).length, countBefore);
     assert.equal(code.firstChild, originalText);
 
-    // Splitting text nodes via boxLines invalidates previous StaticRanges and re-colours.
+    // Splitting text nodes via boxLines invalidates previous StaticRanges and re-colors.
     code.textContent = '{"a": 1}\n{"b": 2}\n';
     await highlightBlocks(host);
     boxLines(host);
@@ -977,7 +977,7 @@ test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-co
     await highlightBlocks(host);
     assert.ok(
       tokenRangesIn(code).some(([, text]) => text.includes("c")),
-      "rewritten text re-colours even when data-lf-syntax stayed set",
+      "rewritten text re-colors even when data-lf-syntax stayed set",
     );
     assert.deepEqual(
       previous.flatMap((node) => tokenRangesIn(node)),

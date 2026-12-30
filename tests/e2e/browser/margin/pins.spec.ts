@@ -9,10 +9,10 @@ import {
   CASES as PIN_CASES,
   events as pinCaseEvents,
   PIN_VIEWPORTS,
-  type PinReading as PinCatalogueReading,
-  source as pinCatalogueSource,
+  type PinReading as PinCatalogReading,
+  source as pinCatalogSource,
   unaccepted as pinCaseUnaccepted,
-  VIEWPORTS as PIN_CATALOGUE_VIEWPORTS,
+  VIEWPORTS as PIN_CATALOG_VIEWPORTS,
 } from "../../../../dev/ts/commands/_placement/pin-cases.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as MarginPins from "../../../in_page/margin_pins.ts";
@@ -161,7 +161,7 @@ const SEATS_PAGE = leafPage(
 <div style="display:grid;grid-template-columns:1fr 1fr;align-items:start">
   <div><p id="grow">Short.</p><div style="height:200px"></div>
     <p id="gridded">Words in the column.</p></div>
-  <div id="right"><button id="neighbour" style="position:relative">A button</button></div>
+  <div id="right"><button id="neighbor" style="position:relative">A button</button></div>
 </div>
 <section><h2 id="heading">A question</h2><p id="words">Some words about it.</p>
   <lf-group id="q" label="Which one?"><h3 id="question">Which one?</h3>
@@ -1183,7 +1183,7 @@ test.describe("pin seating, folding, and controls", () => {
         const column = right.getBoundingClientRect();
         const at = pin.getBoundingClientRect();
         right.style.marginTop = `${at.top - column.top - 4}px`;
-        Object.assign(document.getElementById("neighbour")!.style, {
+        Object.assign(document.getElementById("neighbor")!.style, {
           left: `${at.left - column.left - 12}px`,
           width: `${at.width + 24}px`,
           height: `${at.height + 8}px`,
@@ -1232,14 +1232,14 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const groupMarkup = (labelled: boolean) =>
-      `<lf-group id="eu-west-ask"${labelled ? ' label="Handle eu-west?"' : ""}>` +
+    const groupMarkup = (labeled: boolean) =>
+      `<lf-group id="eu-west-ask"${labeled ? ' label="Handle eu-west?"' : ""}>` +
       '<h2 style="margin:0;font-size:1.1rem;line-height:1.25">Handle eu-west?</h2>' +
       '<div style="border:1px solid var(--lf-rule);border-radius:6px;padding:8px 12px;margin-bottom:10px">' +
       '<p id="rc" style="margin:0;font-size:0.875rem;line-height:1.4">' +
       "<strong>Root cause:</strong> Only <code>eu-west</code> is affected — 92% of its errors " +
       "are HTTP 504 timeouts from cart-service talking to Adyen EU.</p></div>" +
-      `<lf-options id="eu-west-choice"${labelled ? " across no-other" : ""}>` +
+      `<lf-options id="eu-west-choice"${labeled ? " across no-other" : ""}>` +
       '<lf-option id="opt-rollback" class="lf-recommended">Roll back to 4.11</lf-option>' +
       '<lf-option id="opt-drain">Drain eu-west traffic</lf-option></lf-options></lf-group>';
 
@@ -1389,8 +1389,8 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const served = await serve(pinCatalogueSource(), { events: pinCaseEvents() });
-    for (const viewportName of PIN_CATALOGUE_VIEWPORTS) {
+    const served = await serve(pinCatalogSource(), { events: pinCaseEvents() });
+    for (const viewportName of PIN_CATALOG_VIEWPORTS) {
       const vp = PIN_VIEWPORTS[viewportName];
       await test.step(viewportName, async () => {
         const page = await openNewPage(browser, served.url, {
@@ -1405,7 +1405,7 @@ test.describe("pin seating, folding, and controls", () => {
             "read",
             page,
             pinCaseAnchors(item),
-          )) as PinCatalogueReading;
+          )) as PinCatalogReading;
           const found = pinCaseUnaccepted(item, reading, viewportName);
           if (found.length > 0) faults[item.name] = found;
         }

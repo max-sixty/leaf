@@ -219,7 +219,7 @@ test("a revision sets what the chart draws, and leaves the reader's filters", as
           return new DOMRect(x + words.x, y + words.y, words.width, words.height);
         },
       );
-      boxes.push(el.querySelector(".neighbour.earth")!.getBoundingClientRect());
+      boxes.push(el.querySelector(".neighbor.earth")!.getBoundingClientRect());
       return boxes.flatMap((one, at) =>
         boxes
           .slice(at + 1)
@@ -252,13 +252,13 @@ test("a revision sets what the chart draws, and leaves the reader's filters", as
   });
 
   await test.step("a box dragged on the chart narrows whichever two ranges it draws", async () => {
-    await expect(explorer.locator(".neighbour")).toHaveCount(6);
+    await expect(explorer.locator(".neighbor")).toHaveCount(6);
     await revise('x="distance" y="orbit"');
     await expect(explorer.locator(".axis")).toHaveText([
       "Orbit, days",
       "Distance from us, light-years",
     ]);
-    await expect(explorer.locator(".neighbour")).toHaveCount(0);
+    await expect(explorer.locator(".neighbor")).toHaveCount(0);
     const plot = (await explorer.locator(".plot").boundingBox())!;
     await page.mouse.move(plot.x + plot.width / 4, plot.y + plot.height / 4);
     await page.mouse.down();

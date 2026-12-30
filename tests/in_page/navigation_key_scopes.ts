@@ -70,7 +70,7 @@ export function setByArrowDown(slider: HTMLInputElement): void {
 }
 
 /** Give `button` one of the repeated controls: F3 for `Work <label>`, and on the
- *  control labelled `Second`, F6 for a command no other control has. */
+ *  control labeled `Second`, F6 for a command no other control has. */
 export function giveRepeatedControl(button: HTMLElement, label: string): void {
   giveKeys(button, {
     title: "Repeated controls",

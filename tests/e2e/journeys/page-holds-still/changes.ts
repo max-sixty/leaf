@@ -3,7 +3,7 @@
 import type { Page } from "playwright/test";
 import type * as DiffHolds from "../../../in_page/diff_holds.ts";
 import { panelTabButton } from "../../harness/panel.ts";
-import { appendAgentReply, boxOf, centre } from "../../harness/actions.ts";
+import { appendAgentReply, boxOf, center } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { solidSvg } from "../../harness/pages.ts";
@@ -492,7 +492,7 @@ async function pressWhilePending({ page, built }: Scene): Promise<void> {
   const draw = await holdDrawing(page, () =>
     built.served.setData("review-patch", patch),
   );
-  await page.mouse.click(...(await centre(page.locator("#context summary"))));
+  await page.mouse.click(...(await center(page.locator("#context summary"))));
   await expect(page.locator("#context")).toHaveAttribute("open", "");
   await draw();
   await expect(page.locator("lf-diff#patch")).toContainText("review.go");
@@ -531,7 +531,7 @@ async function longerPatch({ page, built }: Scene): Promise<void> {
  *  ends in and every one after are held to the place. */
 async function turn(page: Page, label: "Skim" | "Read"): Promise<void> {
   const depth = page.getByRole("radio", { name: new RegExp(`^${label} \\d+ min$`) });
-  const at = await centre(depth);
+  const at = await center(depth);
   await page.evaluate(() => {
     (window as unknown as PlaceWindow).lfPlace.turning = true;
   });
@@ -589,7 +589,7 @@ async function grownAfterGlide({ page }: Scene, gist: string): Promise<void> {
 
 /** Back pressed where the pointer rests brings up the shorter card before it. */
 async function deckBack({ page }: Scene, card: string): Promise<void> {
-  await page.mouse.click(...(await centre(page.locator(DECK_BACK))));
+  await page.mouse.click(...(await center(page.locator(DECK_BACK))));
   await deckShows(page, card);
 }
 

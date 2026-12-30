@@ -325,7 +325,7 @@ export function createQuestionArrival({
   // the sentence it stands in. Landing on the change alone would put its own top edge
   // under the window's head and take that sentence with it, leaving the user at
   // ✓ Accept with nothing on screen saying what they are accepting. So the block
-  // holding it is its region where that fits. Leaf reads no heading or neighbouring
+  // holding it is its region where that fits. Leaf reads no heading or neighboring
   // block for a region, since the author declares the region of anything else that
   // asks: the heading over the change, or the block before it, would be a region Leaf
   // inferred, and a block before a change can be another question's.
@@ -411,7 +411,7 @@ export function createQuestionArrival({
     // press moves the page is `alreadyArrived`'s answer, and travel's departure owns what follows
     // from it: clearing a surface that hides the question, and whether the press is a departure. It runs before the
     // focus lands, since focus sent behind a covering surface is sent back into it.
-    // A thread question in the floating panel arrives centred in that region, a step
+    // A thread question in the floating panel arrives centered in that region, a step
     // as every arrival at a stop the user wasn't on is (records/history.js,
     // `prepareNavigationStep`). One in a thread's
     // card, which stands fixed over the page by the thread's words where no scroll of

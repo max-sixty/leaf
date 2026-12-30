@@ -78,7 +78,7 @@ test("the anchored comment box never stands on its own mark", async ({
   await page.locator(".lf-settled").click();
   const option = page.locator("#opt-strict");
   await expect(option).toBeVisible();
-  // Near the window's head, and narrower than the 320px box and centred on it, which is
+  // Near the window's head, and narrower than the 320px box and centered on it, which is
   // the geometry the box can swallow whole.
   await option.evaluate((el) =>
     document.scrollingElement!.scrollBy({

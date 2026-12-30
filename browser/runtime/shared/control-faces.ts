@@ -61,7 +61,7 @@
      of the thread whose passage the pointer is on (`.lf-mark-hover`) stands in that
      passage's wash. A row that is its group's band (`data-lf-band`), as Done and
      Resolved are, takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
-     sidebar beside coloured status marks, drops the left stripe for rounded corners and
+     sidebar beside colored status marks, drops the left stripe for rounded corners and
      a neutral current fill (softened via `data-lf-soft` while another surface holds
      focus) with instant tonal press. A thread's row on the user's turn says so in its
      closing words.
@@ -75,7 +75,7 @@
      action is (`data-lf-kinds="change"`). One in force (`aria-pressed`), as a reaction the
      user left in the margin is, wears the ok wash and edge, and a row standing as a pin over
      its block (`data-lf-place="pin"`) fills its entries with the pin's attention
-     colour. A widget's Thread button (`ThreadMark`, threads.js) wears it too, so a
+     color. A widget's Thread button (`ThreadMark`, threads.js) wears it too, so a
      thread's mark looks the same on the widget as in the margin.
    - `reaction`: a reaction's emoji in a message's strip, its own mark rather than
      an action's symbol, quiet until hovered and marked in the ok tone while in force

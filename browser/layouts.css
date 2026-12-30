@@ -138,7 +138,7 @@
    * the box's start edge (base.css). Ordinary boxes contain their children, so a list
    * item, custom grid or frame needs no geometry policing.
    *
-   * On screen, a page Layout column centres its `--lf-wide` band rather than the prose
+   * On screen, a page Layout column centers its `--lf-wide` band rather than the prose
    * box alone, with a 56px start-margin floor (once the shell exceeds `--lf-col`) so the
    * reading map (`lf-toc`) keeps its gutter at mid-widths and wide blocks stay balanced
    * in the shell. On paper and for nested `.layout-column` boxes, `margin-inline: auto`
@@ -473,7 +473,7 @@
    * wrote, such as the body or a page tab's one block (tabs.css), other than a pane's
    * body, which is content. It is one frame split into regions meeting at a hairline: the
    * grid draws the frame with a 1px gap, and each pane trades its own border for a 1px
-   * ring outside its box, so neighbours' rings fill the gap as one line and an empty
+   * ring outside its box, so neighbors' rings fill the gap as one line and an empty
    * cell shows the page's ground. A pane a body widget generates
    * (`data-lf-generated`) is that widget's region, so neither is drawn for it. The
    * runtime paints which of a box's children are panes the page wrote (`data-lf-panes`,
@@ -494,7 +494,7 @@
    * the workspace flows and the page scrolls, and the header sticks at the window's top,
    * so the page's status and its tally stay in view as they do on the screen: a Next
    * pressed in the tally leaves the tally under the finger. As it sticks, the header
-   * covers the workspace's gutters with shadows in its ground colour, which paint without
+   * covers the workspace's gutters with shadows in its ground color, which paint without
    * moving its box out of the column. What it stands over adds its height to the
    * sticky-header slot (`--lf-top`, base.css), so a landing and a sticky box below clear
    * it; no CSS reads a box's height, so readings/content-layout.js writes it once modules
@@ -641,7 +641,7 @@
       }
       /* A page's own pane is a task of its own, so a wheel or reading key spent at its
        * edge stops there. A widget's generated pane is one part of the widget's task, so
-       * a scroll spent at its edge goes on to the box around it, as a bounded block's
+       * a scroll spent at its edge goes on to the box around it, as a scrollable block's
        * does: a playground's stage passes the wheel to a workspace that scrolls on to the
        * playground's Send. */
       [data-lf-reading-role="pane"]:not([data-lf-generated]) > :not(header, footer) {

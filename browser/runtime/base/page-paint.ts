@@ -30,7 +30,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   scrollSurface: "data-lf-scroll",
   scrollHost: "data-lf-scroll-host",
   scrolls: "data-lf-scrolls",
-  // On a bounded block whose scrolling is delegated to an inner `[data-lf-scroll-box]`
+  // On a scrollable block whose scrolling is delegated to an inner `[data-lf-scroll-box]`
   // element (readings/bounds.js; base.css stops bounding the host while set).
   scrollInner: "data-lf-scroll-inner",
   moreBefore: "data-lf-more-before",
@@ -71,7 +71,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // A typeset formula's `<code>`, `inline` or `display`, whose rules stop drawing
   // code's face round it and round a display formula's `<pre>` (lib/formulas.js).
   formula: "data-lf-formula",
-  // The language a code block's `<code>` is coloured as (readings/syntax.js).
+  // The language a code block's `<code>` is colored as (readings/syntax.js).
   syntax: "data-lf-syntax",
   // An element holding words a passage highlight paints, which the highlights' rules
   // name (annotations/comment-marks.js, `paintHolders`; marks.css).

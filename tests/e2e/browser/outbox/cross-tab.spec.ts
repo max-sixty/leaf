@@ -96,7 +96,7 @@ test("undoing a move another tab has moved past leaves the later move in every t
 
   // The first tab hears no more, so its undo names the move it knows about.
   const cut = await cutOff(stale);
-  // Above its neighbour: neither where the first move put it nor where the author did,
+  // Above its neighbor: neither where the first move put it nor where the author did,
   // so restoring either one shows.
   await mover.locator("#card-baffle .lf-grip").focus();
   for (const key of ["Enter", "ArrowLeft", "ArrowUp", "Enter"])

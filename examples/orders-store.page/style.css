@@ -250,7 +250,7 @@ lf-orders-ask {
   font-size: 15px;
   font-weight: 500;
 }
-/* Live bars and lines draw in the series colour until a threshold colours them. */
+/* Live bars and lines draw in the series color until a threshold colors them. */
 #dashboard lf-metric {
   --lf-metric-mark: var(--series);
 }
@@ -531,7 +531,7 @@ lf-orders-shards {
   vertical-align: middle;
   margin-right: 6px;
 }
-/* Shards whose lag stayed low all half hour draw in grey, so the one that moved stands out. */
+/* Shards whose lag stayed low all half hour draw in gray, so the one that moved stands out. */
 .shard.quiet .spark .ln {
   stroke: var(--quiet);
 }

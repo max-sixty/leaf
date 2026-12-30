@@ -201,7 +201,7 @@ export async function pageImage(
       {
         // SnapDOM sets the root's margins and offsets aside, since the crop already
         // places it, but keeps its justify-self. Chrome aligns a block box by it, so a
-        // root centred by `justify-self` drew off its crop.
+        // root centered by `justify-self` drew off its crop.
         name: "leaf-root-in-place",
         afterClone: ({ clone }) => {
           if (clone) clone.style.justifySelf = "normal";

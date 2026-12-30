@@ -42,7 +42,7 @@ rules (so utilities like `mt-0` restyle a widget's own element). Wrap universal 
 @import "tailwindcss/utilities.css" layer(utilities);
 ```
 
-Map a framework's design tokens onto Leaf's three colours so Leaf's surfaces follow it:
+Map a framework's design tokens onto Leaf's three colors so Leaf's surfaces follow it:
 
 ```css
 :root {

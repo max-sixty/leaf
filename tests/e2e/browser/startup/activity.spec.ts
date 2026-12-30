@@ -150,8 +150,8 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
     `a page awaiting its user wears the same tab as one that is working (${awaits})`,
   ).not.toBe(working);
 
-  // The claimant is gone, so nothing is behind the page: grey on the icon, and
-  // grey in the tab, which is the whole of what the user can see of it from a tab strip.
+  // The claimant is gone, so nothing is behind the page: gray on the icon, and
+  // gray in the tab, which is the whole of what the user can see of it from a tab strip.
   await served.run(["session", "end", sessionId]);
   await told(page);
   const unclaimed = await waitForTabTone(page, "", "unclaimed");

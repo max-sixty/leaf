@@ -25,7 +25,7 @@ export type SeatSet = {
   along: readonly Box[];
   /** The target's own union box, bounding horizontal slides so no seat leaves the target. */
   span?: Box | undefined;
-  /** Seat outside the target's left edge (when clear of neighbour blocks). */
+  /** Seat outside the target's left edge (when clear of neighbor blocks). */
   outsideLeft?: Box | null | undefined;
 };
 export type Row = {
@@ -51,7 +51,7 @@ export type Pin = {
 };
 
 // A row stands in the rail when the page has one, the rail stands beside the box that
-// scrolls its target (the document, or a bounded block in its flow; never a pane), and
+// scrolls its target (the document, or a scrollable block in its flow; never a pane), and
 // its block does not reach into the rail. A block grown past the rail's inner edge by
 // more than half a marker would stand under a rail marker, so its row stands on it as a
 // pin instead: the figure keeps its shape and the comment lands on what it is about.
@@ -203,8 +203,8 @@ export const inSeatingOrder = <R extends Row>(rows: readonly R[]) =>
 // says what a gutter with no room there does).
 //
 // A seat outside the subject, beside its corner or its last word, is offered only where
-// no other block stands level with the part it stands by: a pin in a neighbour's box
-// reads as the neighbour's, as a card's pin in the gap between board columns reads as
+// no other block stands level with the part it stands by: a pin in a neighbor's box
+// reads as the neighbor's, as a card's pin in the gap between board columns reads as
 // the next column's card. Only the seat's span level with that part is asked, since a
 // pin is taller than a line and its foot overhangs the block below, where it reads as
 // the line's still. A seat not offered is null; `home` names the inside one.
@@ -320,7 +320,7 @@ export function seatsBy(
   // table, the seat above is in that block and reads as its pin.
   const touched = beside({ ...above, top: above.bottom, bottom: box.top });
   // A seat outside the target's left edge, or beyond the lane there, offered when no
-  // neighbour block stands level with it: lets a crowded row use a left gutter beside
+  // neighbor block stands level with it: lets a crowded row use a left gutter beside
   // itself without sliding across the viewport away from the target. In a gutter with no
   // room past the lane it stands in the lane: `seatRow` asks for this seat only when no
   // other is clear, and a bar behind the pin costs less than a pin over the row.
@@ -366,7 +366,7 @@ export function seatsBy(
 // beside it, and one over the end of a heading's line beats one over a paragraph. The
 // places are its seats, in their order, then the places along the target's top beside
 // each thing that covers it (`seatsBy`, `along`), then the corner pushed below any pin
-// already seated there, as a short list item's pin stands below its neighbour's rather
+// already seated there, as a short list item's pin stands below its neighbor's rather
 // than over its words; the first wins a tie. The pushed seat competes only while it ends
 // within one pin's height of `floor`, the room `cover` was read from, so what it covers
 // is known. Failing all, the corner slid left past the controls and pins alone, which
@@ -388,7 +388,7 @@ export function seatsBy(
 //
 // A pin kept `level` on a block of preformatted lines, such as a code block, has its
 // home seat alone (pin-seating.js says where): seats beside words that reach as far as
-// their neighbours' leave the line, and a seat slid left past the words lands at the
+// their neighbors' leave the line, and a seat slid left past the words lands at the
 // window's edge. It stands there whatever words it covers, as Copy covers the first
 // line's last ones, or where a control or a pin already seated stands there, slid left
 // past those alone, so a line's pin stays level with its line.

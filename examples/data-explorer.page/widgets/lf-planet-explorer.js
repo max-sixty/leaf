@@ -1,4 +1,4 @@
-/* lf-planet-explorer: every planet of a `planet-catalogue` source, and the filters that
+/* lf-planet-explorer: every planet of a `planet-catalog` source, and the filters that
  * narrow them. A filter shows what pressing it would leave before it is pressed: a bar or
  * a value counts the planets the other filters pass (../planets.js, `read`). Every
  * filter that is on also stands as a chip, which takes it off, and where no planet is
@@ -62,7 +62,7 @@ const PAGE = 40;
 // Planets of our own system, for scale. One stands on the chart where it has a value for
 // both axes: none has a distance or a year it was found. Its name stands on its right, or
 // on its left where Earth's ring would cover it (`left`).
-const NEIGHBOURS = [
+const NEIGHBORS = [
   { name: "Mercury", size: 0.38, light: 6.67, orbit: 88 },
   { name: "Venus", size: 0.95, light: 1.91, orbit: 225 },
   { name: "Earth", size: 1, light: 1, orbit: 365 },
@@ -136,7 +136,7 @@ const Model = Schema.Struct({
 const NOTHING = Object.freeze([]);
 const prepared = new WeakMap();
 const planetsOf = (props) => {
-  const value = props.catalogue?.value;
+  const value = props.catalog?.value;
   if (!value) return NOTHING;
   let planets = prepared.get(value);
   if (!planets) prepared.set(value, (planets = prepare(value.planets)));
@@ -168,9 +168,9 @@ const spotOf = (axes, { row }) => ({
   x: onAxis(axes.x, row[RANGES[axes.x].column]),
   y: 1 - onAxis(axes.y, row[RANGES[axes.y].column]),
 });
-const neighboursOn = (axes, { width, height }) => {
+const neighborsOn = (axes, { width, height }) => {
   const [x, y] = [RANGES[axes.x].key, RANGES[axes.y].key];
-  const drawn = NEIGHBOURS.filter((planet) => planet[x] && planet[y]).map((planet) => ({
+  const drawn = NEIGHBORS.filter((planet) => planet[x] && planet[y]).map((planet) => ({
     name: planet.name,
     x: onAxis(axes.x, planet[x]),
     y: 1 - onAxis(axes.y, planet[y]),
@@ -379,7 +379,7 @@ const filtered = ($, filters) =>
 
 const Explorer = Html.component({
   name: "lf-planet-explorer",
-  props: Schema.Struct({ ...widgetProps, catalogue: Schema.optional(InputReading()) }),
+  props: Schema.Struct({ ...widgetProps, catalog: Schema.optional(InputReading()) }),
   model: Model,
   message: Msg,
   reads: {
@@ -871,7 +871,7 @@ function bars(h, range, model, counts) {
 const ticksOf = (range) => RANGES[range].chartTicks ?? RANGES[range].ticks;
 const tickWords = (range, tick) => (RANGES[range].whole ? String(tick) : number(tick));
 
-// Every planet as a dot in one path of its colour: a line of no length with round ends.
+// Every planet as a dot in one path of its color: a line of no length with round ends.
 const dots = (axes, planets) =>
   planets
     .map((planet) => {
@@ -893,7 +893,7 @@ function placed(axes, planets, { width, height }, radius) {
   });
   const taken = [
     ...named.map(({ x, y }) => [x - radius, y - radius, x + radius, y + radius]),
-    ...neighboursOn(axes, { width, height }).map(({ name, left, ...planet }) => {
+    ...neighborsOn(axes, { width, height }).map(({ name, left, ...planet }) => {
       const [x, y] = [planet.x * width, planet.y * height];
       if (name === "Earth") return [x - 20, y - 11, x + 20, y + 28];
       return box(left ? x - 50 : x - 6, y, 56);
@@ -936,7 +936,7 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
   for (const planet of shown) byColor[planet.values[by]].push(planet);
   const { labels, dots: times = "1" } = h.props.attrs ?? {};
   const wanted = labels ? parse(labels) : null;
-  const labelled = wanted ? read(shown, wanted).shown : NOTHING;
+  const labeled = wanted ? read(shown, wanted).shown : NOTHING;
   const passing = new Set(shown);
   const rest =
     shown.length === planets.length
@@ -949,7 +949,7 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
   const usual =
     shown.length > 2000 ? 3 : shown.length > 300 ? 5 : shown.length > 40 ? 7 : 10;
   const dot = usual * Number(times);
-  const names = placed(axes, labelled, plot, dot / 2 + 2);
+  const names = placed(axes, labeled, plot, dot / 2 + 2);
   const pointed = named && spotOf(axes, named);
   return h.div
     .key("chart")
@@ -987,7 +987,7 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
             })
             .children(
               h.path.key("rest").class("rest").attr("d", dots(axes, rest)),
-              h.path.key("ring").class("ring").attr("d", dots(axes, labelled)),
+              h.path.key("ring").class("ring").attr("d", dots(axes, labeled)),
               byColor.map((some, color) =>
                 h.path
                   .key(`star${color}`)
@@ -1014,10 +1014,10 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
               .style({ "--x": String(x) })
               .children(words);
           }),
-          neighboursOn(axes, plot).map(({ name, x, y, left }) =>
+          neighborsOn(axes, plot).map(({ name, x, y, left }) =>
             h.span
               .key(name)
-              .class(`neighbour ${name.toLowerCase()}${left ? " left" : ""}`)
+              .class(`neighbor ${name.toLowerCase()}${left ? " left" : ""}`)
               .style({ "--x": String(x), "--y": String(y) })
               .children(name),
           ),

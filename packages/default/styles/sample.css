@@ -45,7 +45,7 @@
  * to the exhibit.
  *
  * A table cell is a margin barrier, so the room the exhibit's outermost blocks reserve
- * against neighbours cannot collapse out of the frame. The sample declares the frame,
+ * against neighbors cannot collapse out of the frame. The sample declares the frame,
  * which drops those margins at its edges, and states its own padding instead.
  *
  * The trim that declaration buys is the layer's (base.css), and the reach is the direct
@@ -182,7 +182,7 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   background: var(--lf-ground);
 }
 /* While the user is on the frame, their keys go to the sample's page rather than this
- * one, and its frame thickens in the focus ring's colour to say so, whether a press or a
+ * one, and its frame thickens in the focus ring's color to say so, whether a press or a
  * Tab put them there (`data-lf-holds-keys`, lf-sample.js). The frame wears the ring itself
  * only while it shows their keyboard focus (`data-lf-shows-focus`, the runtime's
  * `shownFocus`), as a key and no press leaves it: a press rings no control, and a

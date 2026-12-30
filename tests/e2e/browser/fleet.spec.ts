@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import {
   appendAgentReply,
-  centre,
+  center,
   pastePngFromClipboard,
   storedDrafts,
   textField,
@@ -935,7 +935,7 @@ test.describe("under a finger", () => {
       expect(opened.x).toBeGreaterThanOrEqual(0);
       expect(opened.x + opened.width).toBeLessThanOrEqual(page.viewportSize()!.width);
       await writeField(prompt, PROMPT);
-      await page.touchscreen.tap(...(await centre(row)));
+      await page.touchscreen.tap(...(await center(row)));
       await expect(dialog).toBeHidden();
       // A press on the row would have opened its page and closed the drawer.
       await newButton.tap();
@@ -2591,7 +2591,7 @@ test.describe("the summary", () => {
     );
   });
 
-  test("on Fleet's own page, every box stands on the one colour that tells it from the page", async ({
+  test("on Fleet's own page, every box stands on the one color that tells it from the page", async ({
     page,
     serve,
   }) => {
@@ -2632,7 +2632,7 @@ test.describe("the summary", () => {
       launch: panel,
     });
 
-    // The colour is Fleet's page's own, so without its mark no box wears it.
+    // The color is Fleet's page's own, so without its mark no box wears it.
     await page.evaluate(() => document.documentElement.classList.remove("fleet-page"));
     await expect.poll(() => ground(field)).not.toBe(panel);
     expect(await ground(view.locator("leaf-text"))).toBe(await ground(field));

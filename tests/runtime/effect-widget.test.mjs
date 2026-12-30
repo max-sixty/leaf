@@ -2038,7 +2038,7 @@ const Unstartable = Html.component({
   view: (h) => drawRoot(h, (root) => root.children(h.output.children("started"))),
 });
 
-test("a failed shadow sheet leaves a widget's words readable and its neighbour working", async (t) => {
+test("a failed shadow sheet leaves a widget's words readable and its neighbor working", async (t) => {
   const shadowed = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: { shadow: true },
   });

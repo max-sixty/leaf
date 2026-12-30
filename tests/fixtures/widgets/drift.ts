@@ -53,7 +53,7 @@ const DriftMount = Mount.make(
           const from = current;
           current = offset;
           // Held at the old offset for nine tenths of the run, so the words are over
-          // their neighbour's for as long as the motion lasts. A move that eased the
+          // their neighbor's for as long as the motion lasts. A move that eased the
           // whole way would leave a last fifth of a second in which a reading taken
           // then happened to be clean, and the test would be measuring when the gate
           // looked rather than whether it waited.

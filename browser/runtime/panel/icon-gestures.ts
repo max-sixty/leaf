@@ -16,7 +16,7 @@ import { documentContextFor } from "../base/document-context.js";
 // motion each, once per moment, its length on the panel's sheet (`--lf-motion-icon-nod`
 // and its siblings, named for each motion). A new one takes over from one still playing,
 // which stops where it is rather than carrying on once the new one ends. Each turns,
-// lifts or scales the mark about its centre and comes back to rest, every stretch with
+// lifts or scales the mark about its center and comes back to rest, every stretch with
 // its own easing, so it plays over the pose the tone holds
 // (floating-panel.css, `data-lf-tone="away"`). The nod answers the user's own key, so a
 // press shows it landed although the field's words, quiet and already standing on a

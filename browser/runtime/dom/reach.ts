@@ -4,7 +4,7 @@
    boxes held. A mark holds its box for as long as it stands: the page's `lf-scroll`
    class, and `data-lf-scroll`, which a view draws on a box of its own
    (`asReadingRegion`, readings/reading-regions.js), the authored tree draws on the
-   blocks the theme scrolls sideways and on bounded blocks (readings/authored-tree.js),
+   blocks the theme scrolls sideways and on scrollable blocks (readings/authored-tree.js),
    and a package writes on a box a dependency builds. A reading region holds its body
    too, marked or not, for the body's vertical cues (`reachReadingScroller`).
 

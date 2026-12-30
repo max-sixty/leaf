@@ -3,7 +3,7 @@
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as Focus from "../../in_page/focus.ts";
 import {
-  centre,
+  center,
   dispatchPaste,
   openThreads,
   storedDraftText,
@@ -14,7 +14,7 @@ import {
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { QUESTION_PAGE } from "../harness/pages.ts";
-import { tokenColour } from "../harness/rings.ts";
+import { tokenColor } from "../harness/rings.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../harness/serve.ts";
 import {
   expectKeyFaces,
@@ -204,14 +204,14 @@ test("words answer a question and undo puts them back in the field", async ({
   const steel = page.locator("#br-steel");
   await steel.click();
   await roundTrip(page);
-  const words = "  Ask the neighbours first\n";
+  const words = "  Ask the neighbors first\n";
   await writeField(field, words);
   await expect(steel).toHaveAttribute("selected", "");
   await sending(page, "the answer", () => page.keyboard.press("Enter"));
 
   await expect(own).toHaveCount(1);
   await expect(own).toHaveAttribute("selected", "");
-  await expect(own).toHaveText("Ask the neighbours first");
+  await expect(own).toHaveText("Ask the neighbors first");
   await expect(steel).not.toHaveAttribute("selected", "");
   await expect(field).toHaveJSProperty("value", "");
   await expect(group).toBeFocused();
@@ -225,13 +225,13 @@ test("words answer a question and undo puts them back in the field", async ({
   await expect(field).toHaveJSProperty("value", "");
 
   await reloadPresented(page);
-  await expect(own).toContainText("Ask the neighbours first");
+  await expect(own).toContainText("Ask the neighbors first");
   await steel.click();
   await roundTrip(page);
   await expect(own).toHaveCount(0);
   await expect(field).toHaveJSProperty("value", words);
   await undo(page);
-  await expect(own).toContainText("Ask the neighbours first");
+  await expect(own).toContainText("Ask the neighbors first");
   await expect(steel).not.toHaveAttribute("selected", "");
   await expect(field).toHaveJSProperty("value", "");
   await undo(page);
@@ -250,7 +250,7 @@ test("a pick on an older version leaves the words it replaces in the field", asy
   await submitWords(
     phone,
     optGroup(phone, "bracket").field,
-    "Ask the neighbours first",
+    "Ask the neighbors first",
     "the answer in words",
   );
 
@@ -259,7 +259,7 @@ test("a pick on an older version leaves the words it replaces in the field", asy
   await expect(own).toHaveCount(0);
   await sending(older, "the pick", () => older.locator("#br-steel").click());
   expect((await answers(served, "bracket")).at(-1)).toEqual({ value: ["br-steel"] });
-  await expect(field).toHaveJSProperty("value", "Ask the neighbours first");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbors first");
 });
 
 test("undo takes back the answer just sent and numbers keep the user in the question", async ({
@@ -268,16 +268,16 @@ test("undo takes back the answer just sent and numbers keep the user in the ques
 }) => {
   await openQ(page, serve);
   const { group, field, own } = optGroup(page, "bracket");
-  await submitWords(page, field, "Ask the neighbours");
+  await submitWords(page, field, "Ask the neighbors");
   await expect(own).toHaveCount(1);
   await undo(page);
   await expect(own).toHaveCount(0);
-  await expect(field).toHaveJSProperty("value", "Ask the neighbours");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbors");
   await page.keyboard.press("3");
   await expect(field).toBeFocused();
   await page.keyboard.type(" first");
   await sending(page, "the answer again", () => page.keyboard.press("Enter"));
-  await expect(own).toContainText("Ask the neighbours first");
+  await expect(own).toContainText("Ask the neighbors first");
 
   await writeField(field, "Or");
   await page.keyboard.press("ControlOrMeta+z");
@@ -368,11 +368,11 @@ test(
       await press();
       await expect(field).toBeFocused();
       await expect(own).toHaveCount(0);
-      await writeField(field, "Ask the neighbours");
+      await writeField(field, "Ask the neighbors");
       if (left) await page.keyboard.press("Escape");
       await press();
       await roundTrip(page);
-      await expect(own).toHaveText(["Ask the neighbours"]);
+      await expect(own).toHaveText(["Ask the neighbors"]);
       await expect(field).toHaveJSProperty("value", "");
       await expect(name === "jobs" ? field : group).toBeFocused();
     }
@@ -472,13 +472,13 @@ test(
   async ({ page, serve }) => {
     const served = await openQ(page, serve);
     const { group, field, own } = optGroup(page, "bracket");
-    await writeField(field, "Ask the neighbours");
-    const [sx, sy] = await centre(group.locator(".lf-compose-submit"));
+    await writeField(field, "Ask the neighbors");
+    const [sx, sy] = await center(group.locator(".lf-compose-submit"));
     await page.mouse.dblclick(sx, sy);
     await roundTrip(page);
     await expect(own).toHaveCount(1);
     expect(await answers(served, "bracket")).toEqual([
-      { value: [], words: ["Ask the neighbours"] },
+      { value: [], words: ["Ask the neighbors"] },
     ]);
 
     const words = own.locator("p");
@@ -488,7 +488,7 @@ test(
       "Ask",
     );
     const [start, end] = await Promise.all([
-      wordPoint(words, "neighbours"),
+      wordPoint(words, "neighbors"),
       wordPoint(words, "Ask"),
     ]);
     await select(page, [start.x, start.y], [end.x, end.y]);
@@ -497,7 +497,7 @@ test(
       "the",
     );
     await page.keyboard.press("c");
-    await page.keyboard.type("Which neighbours?");
+    await page.keyboard.type("Which neighbors?");
     await sending(page, "the comment", () => page.keyboard.press("Enter"));
     const comment = (await served.readEvents()).at(-1);
     expect([comment?.kind, comment?.["anchor"]]).toEqual([
@@ -530,13 +530,13 @@ test("half-typed words survive everything that happens around them", async ({
   await expect(page.locator("#br-cedar")).toContainText("sealing twice");
   await expect(field).toBeFocused();
   await page.keyboard.type("bours");
-  await expect(field).toHaveJSProperty("value", "Ask the neighbours");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbors");
   expect(await storedDraftText(page, "widget:choose:bracket")).toBe(
-    "Ask the neighbours",
+    "Ask the neighbors",
   );
 
   await reloadPresented(page);
-  await expect(field).toHaveJSProperty("value", "Ask the neighbours");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbors");
   expect(await answers(served, "bracket")).toEqual([]);
 });
 
@@ -605,7 +605,7 @@ test("the field reads as an unpicked option and holds any words typed", async ({
     }
     await expect(words.locator("a")).toHaveCSS(
       "color",
-      await tokenColour(page, "--lf-accent"),
+      await tokenColor(page, "--lf-accent"),
     );
   });
 });
@@ -771,7 +771,7 @@ for (const across of [false, true] as const) {
         : QUESTION_PAGE;
       const served = await openQ(page, serve, source, true);
       const { form, field, own } = optGroup(page, group);
-      await writeField(field, "Ask the neighbours first");
+      await writeField(field, "Ask the neighbors first");
       await rendered(page);
       const authored = () =>
         page.locator(`#${group} lf-option:not([data-lf-gen])`).evaluateAll((os) =>
@@ -818,7 +818,7 @@ test("pressing Send by keyboard or pointer puts the user back in the field", asy
   const send = form.locator(".lf-compose-submit");
 
   await test.step("keyboard Space on Send", async () => {
-    await writeField(field, "Ask the neighbours first");
+    await writeField(field, "Ask the neighbors first");
     await send.focus();
     await sending(page, "the keyboard-pressed send", () =>
       page.keyboard.press("Space"),
@@ -828,7 +828,7 @@ test("pressing Send by keyboard or pointer puts the user back in the field", asy
   });
 
   await test.step("pointer click on Send that takes no focus", async () => {
-    await writeField(field, "Ask the neighbours next");
+    await writeField(field, "Ask the neighbors next");
     await page.keyboard.press("Escape");
     await expect(field).not.toBeFocused();
     await send.hover();
@@ -1000,10 +1000,10 @@ test("on a phone options draw no keys and words answer", async ({ browser, serve
 
   const { form, field, own } = optGroup(page, "bracket");
   await field.tap();
-  await page.keyboard.type("Ask the neighbours");
+  await page.keyboard.type("Ask the neighbors");
   await page.keyboard.press("Enter");
   await page.keyboard.type("before the frost");
-  await expect(field).toHaveJSProperty("value", "Ask the neighbours\nbefore the frost");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbors\nbefore the frost");
   await form.getByRole("button", { name: "Answer", exact: true }).tap();
   await roundTrip(page);
   await expect(own).toContainText("before the frost");

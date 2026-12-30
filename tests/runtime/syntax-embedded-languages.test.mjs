@@ -1,12 +1,12 @@
-/* A Markdown text coloured a line at a time, as the file editor colours one, keeps
-   colouring after a language its fences name loads elsewhere on the page, as a
-   preview's code block loads one, and a text begun afterwards colours fences in it. */
+/* A Markdown text colored a line at a time, as the file editor colors one, keeps
+   coloring after a language its fences name loads elsewhere on the page, as a
+   preview's code block loads one, and a text begun afterwards colors fences in it. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ensureSyntaxLanguage, syntaxNow } from "/runtime/lib/syntax-tokens.js";
 
-test("a Markdown text begun before a fence's language loads keeps colouring", async () => {
+test("a Markdown text begun before a fence's language loads keeps coloring", async () => {
   const { tokenize } = await syntaxNow("markdown");
   let { state } = tokenize("Settings look like this:");
   await ensureSyntaxLanguage("json");

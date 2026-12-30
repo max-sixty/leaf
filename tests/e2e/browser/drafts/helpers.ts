@@ -247,7 +247,7 @@ function pngChunk(tag: string, data: Buffer): Buffer {
   return Buffer.concat([length, body, crc]);
 }
 
-/** A PNG of one colour, with one rectangle of another where `patch` gives one. */
+/** A PNG of one color, with one rectangle of another where `patch` gives one. */
 export function solidPng(
   width: number,
   height: number,

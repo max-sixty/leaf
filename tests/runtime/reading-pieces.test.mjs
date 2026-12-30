@@ -1249,13 +1249,13 @@ test("putting nodes in or taking them out of chrome no reading reads leaves the 
   const label = Object.assign(document.createElement("span"), { textContent: "Label" });
   label.setAttribute("data-lf-said", "");
   hint.append(label);
-  const labelled = pageText();
-  assert.notEqual(labelled, before, "a declared label put in chrome");
-  assert.match(labelled.raw, /Label/);
+  const labeled = pageText();
+  assert.notEqual(labeled, before, "a declared label put in chrome");
+  assert.match(labeled.raw, /Label/);
   const paragraph = by("words");
   paragraph.replaceChildren();
   hint.append(paragraph);
-  assert.notEqual(pageText(), labelled, "a paragraph emptied into chrome");
+  assert.notEqual(pageText(), labeled, "a paragraph emptied into chrome");
   assert.doesNotMatch(pageText().raw, /Words/);
 });
 

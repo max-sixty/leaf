@@ -581,7 +581,7 @@ test("first-draw widgets show recorded answers, take immediate presses, and fire
     const served = await serve(
       leafPage(
         "Recorded",
-        '<lf-group id="recorded-question" label="Which colour?"><h2>Which colour?</h2>' +
+        '<lf-group id="recorded-question" label="Which color?"><h2>Which color?</h2>' +
           '<lf-options id="recorded"><lf-option id="recorded-a">Red</lf-option><lf-option id="recorded-b">Blue</lf-option></lf-options></lf-group>',
       ),
     );
@@ -624,7 +624,7 @@ test("first-draw widgets show recorded answers, take immediate presses, and fire
     const served = await serve(
       leafPage(
         "Pressed",
-        '<lf-group id="pressed-question" label="Which colour?"><h2>Which colour?</h2>' +
+        '<lf-group id="pressed-question" label="Which color?"><h2>Which color?</h2>' +
           '<lf-options id="pressed"><lf-option id="pressed-a">Red</lf-option><lf-option id="pressed-b">Blue</lf-option></lf-options></lf-group>',
       ),
     );

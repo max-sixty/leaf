@@ -127,7 +127,7 @@ const kinds = {
   },
   comment: { label: "Thread", symbol: "comment", priority: 1 },
   // Words the user wrote about a place and hasn't sent (records/drafts.js, the drafts list),
-  // in a draft's grey (controls.css). It follows a thread on the same place, which
+  // in a draft's gray (controls.css). It follows a thread on the same place, which
   // stays the entry's face.
   draft: { label: "Draft", symbol: "comment", priority: 1.5 },
   question: {

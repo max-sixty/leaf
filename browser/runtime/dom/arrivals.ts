@@ -1,7 +1,7 @@
 /* Elements of one kind, held while they stand in the page, and the stages they stand in.
 
    Some of the runtime's paint belongs to an element for as long as it stands, whoever
-   put it there: an external link's mark, and the bounded block that is a reading
+   put it there: an external link's mark, and the scrollable block that is a reading
    region. What produces those elements is open-ended (the served document, a
    revision patched in, a thread's message, any widget's render), so no list of
    producers can call each owner. `watchArrivals(selector, attributes, { arrive, leave })`

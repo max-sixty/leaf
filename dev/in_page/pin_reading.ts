@@ -1,4 +1,4 @@
-/* A case of the pin catalogue as the page draws it (dev/ts/commands/_placement/pin-cases.ts),
+/* A case of the pin catalog as the page draws it (dev/ts/commands/_placement/pin-cases.ts),
    which `leaf-dev placement pins` and the pin tests read. */
 import { quoteRange } from "./quotes.js";
 

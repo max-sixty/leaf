@@ -53,7 +53,7 @@ remove the frame on transparent diagrams or logos placed directly inside `<figur
 
 Keep each capture in its own image file rather than stitching captures together. For a
 uniform matrix of captures that isn't a version-to-version diff (such as moments of a
-journey, or one state across widths and colour schemes), default to a `<table>` with one
+journey, or one state across widths and color schemes), default to a `<table>` with one
 capture per cell, `<th scope="col">` and `<th scope="row">` headers, an `id` on each
 `<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in adjacent cells
 so shifts show directly. For where option captures and current-vs-proposed pairs sit in a

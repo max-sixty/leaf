@@ -22,7 +22,7 @@ export const createIcon = Effect.fnUntraced(function* (
   const nav = yield* PanelNav;
   const leftDraftsAtom = makeLeftDraftsAtom(panel);
   // What the marks count: what waits on the user, the threads with news, and the drafts
-  // put away. Where no thread has news, the icon's unread dot turns grey for drafts
+  // put away. Where no thread has news, the icon's unread dot turns gray for drafts
   // the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and pressing the
   // icon opens Threads, which lists them. The user asked for both, so a put-away draft
   // stays in sight without opening Threads. A draft whose box is open doesn't count, so

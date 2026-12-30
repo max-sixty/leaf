@@ -225,7 +225,7 @@ type MutableSource = {
 
 // A box the tree draws as a scroll surface its element holds (`drawPlainElement`, and a
 // widget's seat): a block the theme scrolls sideways whatever its class says (a `pre`, a
-// table that lays data out, a widget that shows its data whole), and a bounded block,
+// table that lays data out, a widget that shows its data whole), and a scrollable block,
 // which scrolls inside its own height. A box the page's `lf-scroll` class marks is held
 // for as long as its class says (dom/reach.js).
 const scrolls = (node: MutableSource, marks: Readonly<Record<string, string>>) =>

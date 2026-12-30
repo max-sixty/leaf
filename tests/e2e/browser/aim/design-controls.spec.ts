@@ -214,7 +214,7 @@ type Part = readonly [name: string, quote: string | null];
 const CONTROL_SHAPES: Readonly<
   Record<string, readonly [string, string, readonly (Part | string)[]]>
 > = {
-  // The neighbouring cell tells a repeated label apart. This section comes first, since
+  // The neighboring cell tells a repeated label apart. This section comes first, since
   // what its announcement says it follows runs back to the page's own first words.
   "table-row": [
     `<h2>Notifications</h2><table><tbody>${pair(
@@ -308,9 +308,9 @@ const CONTROL_SHAPES: Readonly<
       ["B", "B"],
     ],
   ],
-  // A control's announcement reads the prose around it, and no neighbouring control's
+  // A control's announcement reads the prose around it, and no neighboring control's
   // words. The section has a heading of its own, since an unnamed section is named by
-  // its words, the neighbour's included.
+  // its words, the neighbor's included.
   spoken: [
     '<h2>Flags</h2><p>Find settings <input aria-label="Search flags"> <button aria-label="Close dialog">×</button></p>',
     ":is(input, button)",

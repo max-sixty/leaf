@@ -56,7 +56,7 @@ const TWICE_PAGE = leafPage(
   "twice",
   `<h1 id="t">Twice</h1>
 <section id="repeat">
-<p>Ahead of the repeat, so the copies have different neighbours before them.</p>
+<p>Ahead of the repeat, so the copies have different neighbors before them.</p>
 <p>A first copy follows. The version stamp never lands. And a first tail after it.</p>
 <p>Something else entirely, so the two copies do not touch each other.</p>
 <p>A second copy follows. The version stamp never lands. And a second tail after it.</p>
@@ -400,10 +400,10 @@ test("a version published under an open menu reaches it", async ({ page, serve }
 });
 
 test("pending comparison moves with a live revision", async ({ page, serve }) => {
-  const v2 = INLINE_PAGE.replace("A neighbouring block", "A neighbouring passage");
+  const v2 = INLINE_PAGE.replace("A neighboring block", "A neighboring passage");
   const v3 = v2.replace("The setup is in the runbook", "The setup is in the handbook");
   const served = await serve(INLINE_PAGE);
-  await served.publish(2, v2, "reworded the neighbour");
+  await served.publish(2, v2, "reworded the neighbor");
   await openPage(page, served.baseUrl);
   await waitForRevision(page, 2);
 
@@ -430,10 +430,10 @@ test("the menu compares with any older version and retries after a failed compar
   page,
   serve,
 }) => {
-  const v2 = INLINE_PAGE.replace("A neighbouring block", "A neighbouring passage");
+  const v2 = INLINE_PAGE.replace("A neighboring block", "A neighboring passage");
   const v3 = v2.replace("The setup is in the runbook", "The setup is in the handbook");
   const served = await serve(INLINE_PAGE);
-  await served.publish(2, v2, "reworded the neighbour");
+  await served.publish(2, v2, "reworded the neighbor");
   await served.publish(3, v3, "reworded the compound");
   await openPage(page, served.versionUrl(3));
 
@@ -567,7 +567,7 @@ test("a diff anchors to the side it was read on", async ({ page, serve }) => {
     want.setStart(...at(start));
     want.setEnd(...at(start + phrase.length));
     if (want.startContainer === want.endContainer) {
-      throw new Error("phrase sat in one text node — colour never split it");
+      throw new Error("phrase sat in one text node — color never split it");
     }
     const sel = getSelection()!;
     sel.removeAllRanges();

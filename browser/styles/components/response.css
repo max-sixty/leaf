@@ -10,7 +10,7 @@
    `--lf-compose-pad-inline-end`), and nothing else about its geometry. Where the
    actions stand and the room the words keep for them follow from that here, the same on
    every surface; while each surface also placed Send, no two agreed. An action ends the
-   words' last line as Resolve ends a head: it is centred on that line, and its glyph
+   words' last line as Resolve ends a head: it is centered on that line, and its glyph
    ends where the words do, so its box hangs past their end by the symbol's inset
    (controls.css), and by what a finger's box adds to its face, as far as the field's
    edge. */
@@ -53,7 +53,7 @@ leaf-composition-field,
   );
   /* From the field's end edge to the start of the action in its corner. */
   --lf-compose-corner: calc(var(--lf-symbol-action-hit) + var(--lf-compose-action-end));
-  /* A theme's colour for boxes reaches a field a widget draws in the page (tokens.css,
+  /* A theme's color for boxes reaches a field a widget draws in the page (tokens.css,
      `--lf-box-paper`). */
   --lf-card: var(--lf-box-card, inherit);
   --lf-field-ground: var(--lf-card);
@@ -134,7 +134,7 @@ leaf-composition-field,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* A key badge stands centred on its line, its box overhanging the line by as much above
+/* A key badge stands centered on its line, its box overhanging the line by as much above
    as below, so in a field whose padding is the least that stands clear (`--lf-clear`)
    it stays clear of the field's foot as of its head. On the words' baseline its box
    hung down toward the foot. */
@@ -231,7 +231,7 @@ leaf-composition-field,
    free, Send fades back in over a disclosure's time (`--lf-motion-disclosure`), which
    the user asked be short enough to go unnoticed. Words can stand above
    Send here, so Send is one line tall and its disc a square of that line (`--lf-field-row`, the aim floor
-   at least), centred on the last row and clear of the row above, whether or not the
+   at least), centered on the last row and clear of the row above, whether or not the
    corner is free. Dictate, which stands there until the first word, and Other responses
    beside it take the same line and square. They read that line as the field's own, so a
    surface sets its words' face on the field, which the words inherit.
@@ -255,7 +255,7 @@ leaf-composition-field,
     transition: opacity var(--lf-motion-disclosure);
   }
   .lf-compose-field > .lf-symbol-action::before {
-    /* An even number of pixels, so the arrow centres in it. */
+    /* An even number of pixels, so the arrow centers in it. */
     --lf-send-square: round(
       down,
       min(var(--lf-symbol-action-face), var(--lf-field-row)),
@@ -539,7 +539,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   color: var(--lf-ink);
 }
 /* The draft's ink is unsent, so the canvas paints it in the user's ink, as the page
-   does, from its own colour (records/comment-field.js, `PaintDrawing`). */
+   does, from its own color (records/comment-field.js, `PaintDrawing`). */
 .lf-compose-drawing > .lf-compose-media-open > canvas {
   display: block;
   width: 100%;
@@ -712,7 +712,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 
 /* The comment box, card and card reply share one text column, so Send moves no
    word. Each starts at the thread text inset and ends `--lf-comment-text-end` inside
-   its edge: past Send, which stands centred in one response line, or under a mouse,
+   its edge: past Send, which stands centered in one response line, or under a mouse,
    where Send takes only a free corner (above), at the thread text inset, as at the
    start. The field spends one pixel of each inset on its frame. */
 .lf-anchored-comment-box,
@@ -752,7 +752,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    meeting the last message's half-gap band flush. The words take that band back in their padding,
    and Send and Dictate in their insets, so they stand where they would in a box at the
    card's padding, while a press anywhere in the box reaches the words, and Send stands
-   centred in it, its foot taken inside the box's own pixel border; its pictures
+   centered in it, its foot taken inside the box's own pixel border; its pictures
    stand on its words' edge, so their removal's reach stays inside the card. It wears
    the card's rounding at the card's corners and stands square at its top, inside the
    card (browser/AGENTS.md, "Visual treatment carries meaning"). At rest it draws only

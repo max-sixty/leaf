@@ -942,7 +942,7 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
     },
   ],
   ["tally-fitted", "step", { value: "3" }],
-  ["tally-fitted", "caption", { value: "Two greys at the north feeder." }],
+  ["tally-fitted", "caption", { value: "Two grays at the north feeder." }],
 ];
 
 test("the render check applies every action in force a second time", async ({

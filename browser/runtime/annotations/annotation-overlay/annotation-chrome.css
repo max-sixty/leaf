@@ -409,7 +409,7 @@
   /* The band stands over its surface, so its pixel inside the surface's edge, the
      border, takes presses for the grip. Chromium moves a finger's tap at the comment
      box's field's foot onto the band, the nearest target to it, so the band there
-     carries the box. Its open centre leaves the surface's messages, words and controls
+     carries the box. Its open center leaves the surface's messages, words and controls
      free. */
   .lf-surface-grip {
     z-index: 1;

@@ -1,10 +1,10 @@
-/** How each margin entry is drawn, labelled, and kept through repaints. */
+/** How each margin entry is drawn, labeled, and kept through repaints. */
 import type { ElementHandle, Locator, Page } from "playwright/test";
 import type * as MarginEntries from "../../../in_page/margin_entries.ts";
 import type * as MarginRefresh from "../../../in_page/margin_refresh.ts";
 import {
   blurActive,
-  centre,
+  center,
   commentOn,
   marginControl,
   openPanelThread,
@@ -13,7 +13,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
-import { tokenColour } from "../../harness/rings.ts";
+import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   draftControl,
@@ -171,7 +171,7 @@ async function waitForMarkerLevel(
   }
 }
 
-test.describe("margin entry faces, labelling, retention, and tracing", () => {
+test.describe("margin entry faces, labeling, retention, and tracing", () => {
   test.use({ watchShifts: false });
 
   test("contributed controls name themselves and status refreshes restate nothing", async ({
@@ -217,7 +217,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       ["open", "shut", "glyph", "held", "delivered"],
     ]);
 
-    const accent = await tokenColour(page, "--lf-accent");
+    const accent = await tokenColor(page, "--lf-accent");
     const opened = page.getByRole("button", { name: "Open", exact: true });
     await expect(opened).toHaveAttribute("aria-expanded", "true");
     await expect(opened).toHaveCSS("border-top-color", accent);
@@ -236,7 +236,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     await expect(shut).toHaveCSS("cursor", "pointer");
     await expect(shut).toHaveCSS(
       "background-color",
-      await tokenColour(page, "--lf-chip"),
+      await tokenColor(page, "--lf-chip"),
     );
     await expect(shut).toHaveCSS("border-top-color", accent);
     await page.mouse.move(0, 0);
@@ -346,7 +346,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
           el.dataset["testClicks"] = String(Number(el.dataset["testClicks"] || 0) + 1);
         }),
       );
-      const [bx, by] = await centre(badge);
+      const [bx, by] = await center(badge);
       await page.mouse.move(bx, by);
       await page.mouse.down();
       await dispatchResizes(page);
@@ -454,7 +454,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       await actionA.evaluate((n) => {
         (window as EntriesWindow).lfRetainedA = n;
       });
-      const [ax, ay] = await centre(actionA);
+      const [ax, ay] = await center(actionA);
       await page.mouse.move(ax, ay);
       await page.mouse.down();
       await expect(actionA).toBeFocused();
@@ -532,7 +532,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
         order: ["b", "a"],
       });
 
-      const [x, y] = await centre(actionA);
+      const [x, y] = await center(actionA);
       await page.mouse.move(x, y);
       await page.mouse.down();
       await marginEntries.call("changeInline", page);
@@ -699,12 +699,12 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       const shells = faces.map(({ ink: _ink, ...shell }) => shell);
       expect(shells).toEqual([shells[0], shells[0], shells[0]]);
       expect(shells[0]!.radius).toBe("6px 6px 6px 0px");
-      expect(shells[0]!.background).toBe(await tokenColour(page, "--lf-paper"));
-      expect(shells[0]!.border).toEqual(["1px", await tokenColour(page, "--lf-rule")]);
+      expect(shells[0]!.background).toBe(await tokenColor(page, "--lf-paper"));
+      expect(shells[0]!.border).toEqual(["1px", await tokenColor(page, "--lf-rule")]);
       expect(inks).toEqual([
-        await tokenColour(page, "--lf-ok-ink"),
-        await tokenColour(page, "--lf-accent"),
-        await tokenColour(page, "--lf-ink"),
+        await tokenColor(page, "--lf-ok-ink"),
+        await tokenColor(page, "--lf-accent"),
+        await tokenColor(page, "--lf-ink"),
       ]);
 
       await more.click();
@@ -714,7 +714,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       await page.keyboard.press("Tab");
       expect(await readFace(reject)).toEqual({
         ...shells[0],
-        ink: await tokenColour(page, "--lf-danger-ink"),
+        ink: await tokenColor(page, "--lf-danger-ink"),
       });
       await page.keyboard.press("Escape");
     }
@@ -760,7 +760,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
         }
         return getComputedStyle(at!).cursor;
       },
-      await centre(edit),
+      await center(edit),
     );
     expect(cursor).not.toBe("crosshair");
     await edit.click();
@@ -849,8 +849,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       await expect(traced).toHaveCount(1);
       await expect(traced.and(part), picture).toHaveCount(1);
       if (picture === "weeks") {
-        const [rx, ry] = await centre(traced);
-        const [dx, dy] = await centre(thirdDot);
+        const [rx, ry] = await center(traced);
+        const [dx, dy] = await center(thirdDot);
         expectNear(rx, dx, 1);
         expectNear(ry, dy, 1);
       }
@@ -908,7 +908,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     await expect(chart.locator("svg[role=img]")).toBeVisible();
     const dot = chart.locator("svg[role=img] [data-lf-plot=dot] circle").nth(2);
 
-    const [x, y] = await centre(dot);
+    const [x, y] = await center(dot);
     await page.mouse.move(x - 2, y - 2);
     await page.mouse.move(x, y);
     await page.keyboard.down("Alt");
@@ -929,8 +929,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       expect(await traced.evaluate((n) => Boolean(n.closest(".lf-chart-marks")))).toBe(
         true,
       );
-      const [tx, ty] = await centre(traced);
-      const [dx, dy] = await centre(dot);
+      const [tx, ty] = await center(traced);
+      const [dx, dy] = await center(dot);
       expectNear(tx, dx, 1);
       expectNear(ty, dy, 1);
       await page.mouse.move(2, 2);

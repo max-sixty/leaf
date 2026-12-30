@@ -95,7 +95,7 @@ export type { Placement, Thread } from "./anchor-placement.js";
 // thread's message, such as a comment on a widget an agent's reply carries. Such a
 // message is drawn in a Leaf surface only while something shows it, and the walk itself
 // opens and closes those views, so a place there would move the thread up and down the
-// walk between presses and `t` would visit it twice and skip its neighbour. They all go
+// walk between presses and `t` would visit it twice and skip its neighbor. They all go
 // after every placed thread, in log order, rather than at some point in the middle.
 // Where a thread stands, for every reading of the page's order of threads: both walks'
 // steps (`resolveThreadPlace`) and the order of Threads' drafts. A passage a
@@ -165,7 +165,7 @@ export const partLanding = (at: LandingTarget, part: ThreadPart) => {
 
 // Where an arrival at a thread lands: on `target`, a node of the thread's or in its
 // card (`partLanding`), then at the thread's place unless that already shows,
-// centred, or by `block`, as `nearest` for a reader beside the page that moves the
+// centered, or by `block`, as `nearest` for a reader beside the page that moves the
 // page only as far as the place needs (records/thread/destination.js).
 // A message or reply in the page's flow, as under a line of a diff, skips the second
 // landing where the place and it don't fit the room together, and so does any part
@@ -428,7 +428,7 @@ export function headingAfter(heading: Element) {
 // leading heading or disclosure's summary, its caption, or the `aria-label` or <label>
 // its author gave it. So a <section> the author wrote names what stands in it before
 // its heading, a sub-heading inside it heads what follows the sub-heading, a captioned
-// figure or table names what it holds, a region the author labelled is a part, and so is
+// figure or table names what it holds, a region the author labeled is a part, and so is
 // a widget its `label` names, such as an option card or a tab. A <strong> names nothing,
 // so it makes no part. The contract stops
 // short of the document the node stands in and the page's column, whose leading heading
@@ -627,8 +627,8 @@ export function outlineContexts(
   };
 }
 
-// The name of the nearest region around a node that has one: a bounded block inside a
-// labelled pane is read as part of that pane.
+// The name of the nearest region around a node that has one: a scrollable block inside a
+// labeled pane is read as part of that pane.
 function regionLabel(node: Element) {
   for (
     let region = readingRegionFor(node);

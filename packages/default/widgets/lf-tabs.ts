@@ -12,7 +12,7 @@
  * but Firefox styles everything such a panel holds each time the page loads, and the
  * maintainer chose the faster load.
  *
- * Without this module the panels stack as labelled sections. */
+ * Without this module the panels stack as labeled sections. */
 import {
   Atom,
   Command,

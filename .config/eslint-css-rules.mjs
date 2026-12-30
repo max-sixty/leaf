@@ -265,7 +265,7 @@ function getThemeTokens() {
 // Custom properties consumed exclusively by CSS alpha-mask properties across shipped
 // stylesheets, transitively. Computed once lazily so cross-sheet mask helpers
 // (such as `--lf-more-fade-*` consumed by `mask-image` in `controls.css`) are exempted
-// cleanly by `leaf-css/theme-colours`.
+// cleanly by `leaf-css/theme-colors`.
 const MASK_PROPERTIES = new Set([
   "mask",
   "mask-image",
@@ -626,8 +626,8 @@ const propertyPrefixRule = {
   },
 };
 
-// 2. leaf-css/theme-colours
-const NON_COLOUR_PROPERTIES = new Set([
+// 2. leaf-css/theme-colors
+const NON_COLOR_PROPERTIES = new Set([
   "animation",
   "animation-name",
   "container-name",
@@ -642,7 +642,7 @@ const NON_COLOUR_PROPERTIES = new Set([
   "will-change",
 ]);
 
-function containsRawColour(cvs, lexer) {
+function containsRawColor(cvs, lexer) {
   for (const cv of cvs) {
     if (isWhitespaceNode(cv)) continue;
     if (isTok(cv, TokenType.Hash)) return true;
@@ -659,17 +659,17 @@ function containsRawColour(cvs, lexer) {
       if (!/currentcolor/i.test(raw) && !lexer.matchType("color", raw).error) {
         return true;
       }
-      if (containsRawColour(cv.value, lexer)) return true;
+      if (containsRawColor(cv.value, lexer)) return true;
       continue;
     }
     if (isSimpleBlockNode(cv)) {
-      if (containsRawColour(cv.value, lexer)) return true;
+      if (containsRawColor(cv.value, lexer)) return true;
     }
   }
   return false;
 }
 
-const themeColoursRule = {
+const themeColorsRule = {
   meta: { type: "problem", schema: [] },
   create(context) {
     const { sourceCode } = context;
@@ -688,7 +688,7 @@ const themeColoursRule = {
           context.report({
             node,
             message:
-              "Use semantic colour tokens in styles/tokens.css instead of call-site `@media (prefers-color-scheme)` overrides.",
+              "Use semantic color tokens in styles/tokens.css instead of call-site `@media (prefers-color-scheme)` overrides.",
           });
         }
       },
@@ -697,13 +697,13 @@ const themeColoursRule = {
         const name = node.property.startsWith("--")
           ? node.property
           : node.property.toLowerCase();
-        if (MASK_PROPERTIES.has(name) || NON_COLOUR_PROPERTIES.has(name)) return;
+        if (MASK_PROPERTIES.has(name) || NON_COLOR_PROPERTIES.has(name)) return;
         if (maskOnly.has(name)) return;
-        if (containsRawColour(parseValues(sourceCode.getText(node.value)), lexer)) {
+        if (containsRawColor(parseValues(sourceCode.getText(node.value)), lexer)) {
           const val = declValueText(node, sourceCode);
           context.report({
             node,
-            message: `Raw colour in \`${node.property}: ${val}\`; name a semantic colour token or derive from one with \`color-mix()\` / relative colour syntax.`,
+            message: `Raw color in \`${node.property}: ${val}\`; name a semantic color token or derive from one with \`color-mix()\` / relative color syntax.`,
           });
         }
       },
@@ -1444,7 +1444,7 @@ const packageNoFocusOutlineRule = {
 
 export const cssRules = {
   "property-prefix": propertyPrefixRule,
-  "theme-colours": themeColoursRule,
+  "theme-colors": themeColorsRule,
   "theme-radii": themeRadiiRule,
   "theme-motion": themeMotionRule,
   "theme-lifts": themeLiftsRule,

@@ -1006,7 +1006,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
     if (path === "/api/state") return Response.json(state("initial"));
     return new Response(null, { status: 204 });
   });
-  const neighbour = (title) => ({
+  const neighbor = (title) => ({
     page_key: title.toLowerCase(),
     url: "http://127.0.0.1:9/",
     title,
@@ -1048,14 +1048,14 @@ test("a reader of the other live pages follows them on the page's news stream", 
     "the stream without the list stayed open",
   );
   assert.equal(server.streams[1].pages, true);
-  server.sayPages("one", [neighbour("Arrived")]);
+  server.sayPages("one", [neighbor("Arrived")]);
   await settle();
   assert.deepEqual(titles(), ["Arrived"]);
 
   // The list said again as it stands, as a stream that connects again says it, keeps
   // the list the reader has, and a lost stream leaves it standing.
   const before = readLivePages(readAtom);
-  server.sayPages("one", [neighbour("Arrived")]);
+  server.sayPages("one", [neighbor("Arrived")]);
   await settle();
   assert.equal(readLivePages(readAtom), before);
   server.drop();
@@ -1072,7 +1072,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
   await settle();
   assert.equal(server.streams.length, streams + 1);
   assert.equal(server.streams.at(-1).pages, true);
-  server.sayPages("two", [neighbour("Working")]);
+  server.sayPages("two", [neighbor("Working")]);
   await settle();
   assert.deepEqual(titles(), ["Working"]);
 

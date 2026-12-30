@@ -137,7 +137,7 @@
   flex-wrap: wrap;
   gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
 }
-/* A message's own controls stand as one group at its head's end, centred on its line:
+/* A message's own controls stand as one group at its head's end, centered on its line:
    an agent's reply its reactions, the user's own words their rewrite, and an open
    rewrite its Discard and Save, and, beside a closed one, Copy link, with Copy last. A
    control is one more child of the group. They appear only for the message under
@@ -257,7 +257,7 @@
   box-sizing: border-box;
 }
 /* Every symbol (symbols.js) is drawn the same way, whatever class its caller places it
-   by: a round-capped stroke in the text's colour, unfilled, so no caller's class can
+   by: a round-capped stroke in the text's color, unfilled, so no caller's class can
    leave one drawn as the browser's default black fill. */
 svg[data-lf-symbol] {
   overflow: visible;
@@ -280,8 +280,8 @@ svg[data-lf-symbol] {
 /* An answer the user picked, as a mark a widget draws where the answer's ring stood: one
    tick (`check`) until the agent has the answer and a messenger's two (`delivered`) from
    then on, larger and thinner than the one, so the two stay apart at 18px. The ticks are
-   the ground's colour, as if cut out of the green. A forced palette drops the green, so
-   there the mark takes the palette's own colours. */
+   the ground's color, as if cut out of the green. A forced palette drops the green, so
+   there the mark takes the palette's own colors. */
 svg.lf-picked {
   display: block;
   box-sizing: border-box;
@@ -467,14 +467,14 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-ok);
 }
 /* Where nothing is unread, the icon and any put-away draft mark (a thread's margin entry,
-   a standalone margin-rail draft, or a widget's Thread button) wear it in a faint grey
+   a standalone margin-rail draft, or a widget's Thread button) wear it in a faint gray
    (panel/icon-press.js, `marks`; features/margin-model.js, `hasDrafts`; tokens.css,
    `--lf-faint`). */
 .lf-unread-dot[data-lf-drafts] {
   background: var(--lf-faint);
 }
 /* The count: a number on a filled square, on the icon, a margin entry and a widget's
-   list of pages. It is ink unless what it counts has a colour, as a thread's count on
+   list of pages. It is ink unless what it counts has a color, as a thread's count on
    its margin entry wears the thread's accent blue, and green (`--lf-ok-ink`) where it
    counts what waits on the user (tokens.css, "Leaf's own marks"). */
 .lf-badge-count {
@@ -505,15 +505,15 @@ input[data-lf-voice="leaf"]::placeholder {
 
    The row runs left to right whatever the page's direction, since its carriers stand
    at the window's right and a pin's right padding and inset keep its count inside the
-   window. A badge at an end of the row stands centred on a corner of the box it marks,
+   window. A badge at an end of the row stands centered on a corner of the box it marks,
    on the box's outline halfway round the corner's curve, as a badge on a phone's app icon
    does, so it never nearly meets the box's edge (browser/AGENTS.md, "A box inside a frame either
    meets its edge or stands clear of it"). A carrier names the box's rounding
    (`--lf-badge-corner`) and stands the row out from the box's top corners by
-   `--lf-badge-seat`, which centres a dot there, `--lf-badge-arc` in from each edge;
+   `--lf-badge-seat`, which centers a dot there, `--lf-badge-arc` in from each edge;
    the count reaches past the row's corner by half the difference in their heights
-   (`--lf-badge-reach`), which centres its end there too. A dot beside another, away
-   from the corner, rises by `--lf-badge-arc` to centre on the box's top edge, as on
+   (`--lf-badge-reach`), which centers its end there too. A dot beside another, away
+   from the corner, rises by `--lf-badge-arc` to center on the box's top edge, as on
    the folded icon (floating-panel.css). A carrier whose frame would clip badges standing
    past its edge stands them clear inside it instead, and one that draws no box stands its
    dots on its symbol's corner, as the panel's row does (floating-panel.css). Each badge keeps its size. Where the badges together are wider
@@ -553,17 +553,17 @@ input[data-lf-voice="leaf"]::placeholder {
   height: var(--lf-badge-dot);
 }
 /* The key that answers a margin entry's question with it where the user is
-   (features/contribution-controls.js, `entryFace`) stands first, centred on the dots'
+   (features/contribution-controls.js, `entryFace`) stands first, centered on the dots'
    corner as the count is on its own, in the key face every key wears (surfaces.css).
    A key is wider than the gap between two entries, so its edge may lie over the corner
-   of the entry before it while its centre stays on its own; standing it inside its
+   of the entry before it while its center stays on its own; standing it inside its
    entry instead covers the entry's symbol. */
 .lf-badges > .lf-key-badge {
   --lf-badge-key-reach: calc((var(--lf-key-badge-size) - var(--lf-badge-dot)) / 2);
   margin: calc(-1 * var(--lf-badge-key-reach)) 0 0 calc(-1 * var(--lf-badge-key-reach));
 }
 /* An unread reply wears the unread dot, and says New only to a screen reader, which reads
-   it with the head. In a thread the dot hangs before the name, centred across the gutter
+   it with the head. In a thread the dot hangs before the name, centered across the gutter
    between the thread's edge and the words, so it touches neither. A message drawn as a
    part of its own has no gutter, so there it stands after the head's words. Either way no
    word moves when the reply reads and the dot leaves. The user chose New in the head
@@ -583,7 +583,7 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Scroll surfaces contain out-of-flow descendants and opt into keyboard reach and
  * continuation cues. `.lf-scroll` defaults to horizontal scrolling in `idioms.css`
  * (`@layer lf-idioms`), while `[data-lf-scroll]` leaves overflow to its widget's CSS. A
- * box Leaf holds without a mark, as a bounded block's body, is one once it scrolls
+ * box Leaf holds without a mark, as a scrollable block's body, is one once it scrolls
  * (`data-lf-scrolls`, dom/reach.js). */
 :where(.lf-scroll),
 :where([data-lf-scroll]),
@@ -758,9 +758,9 @@ input[data-lf-voice="leaf"]::placeholder {
    symbols are, pointing along the text when closed and turned down when open. It
    replaces the browser's marker, which each engine draws its own way: Firefox draws a
    triangle a few pixels wide that the user read as a dot beside a 12px label. The arrow
-   floats before the words, centred on their first line with a space's room after it, so
+   floats before the words, centered on their first line with a space's room after it, so
    a summary's leading white space still collapses as it did beside the native marker;
-   a flex or grid row's own rules place it and colour it. Paper draws it no more than
+   a flex or grid row's own rules place it and color it. Paper draws it no more than
    the native marker (above), but keeps its room, since a grid row may place its cells
    after it. */
 .lf-disclosure-marker {
@@ -812,7 +812,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * and the variants control-faces.js names. A package places a control and may set its
  * type and density, the line a word or an answer stands (`--lf-control-height`) and a symbol's
  * face (`--lf-symbol-action-face`), but restates none of its face, so a surface's own
- * presses, the floating panel's included, stand beside its neighbours' alike
+ * presses, the floating panel's included, stand beside its neighbors' alike
  * (`test_a_press_wears_its_role_s_face_alone`). The response face wears the response
  * bar's shared frame (response.css), as the field there does.
  *
@@ -838,8 +838,8 @@ input[data-lf-voice="leaf"]::placeholder {
  * Its label is a line of inline content, as an arrow after "Next unchecked" is, where
  * a flex box would set the arrow apart as an item and drop the space before it. It
  * wraps as the words around it do, each line starting on its start edge, where the
- * library's stands one line tall and the browser centres a button's lines. A commit
- * keeps the centred label, and a control that needs one line or centres a short label
+ * library's stands one line tall and the browser centers a button's lines. A commit
+ * keeps the centered label, and a control that needs one line or centers a short label
  * in reserved width declares it locally. The block
  * padding stands one line of words a line tall (`--lf-control-height`), less the 1px border, and
  * a finger's floor is the button's reach (surfaces.css), so a rule restating the
@@ -854,7 +854,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * a word framed on the card ground, a second look for the same press, which the user
  * rejected for the quiet one. */
 /* #region Face: Word */
-/* A flex or grid display a seat gives a word centres what it holds, as a symbol's grid
+/* A flex or grid display a seat gives a word centers what it holds, as a symbol's grid
    does its glyph. */
 :where(.lf-btn),
 :where(.lf-symbol-action) {
@@ -919,7 +919,7 @@ input[data-lf-voice="leaf"]::placeholder {
    a symbol hung into a line's margin by its inset (`--lf-symbol-inset`), or beside the
    next press. So each stands its ring, and every mark on it, one band inside
    its edge (tokens.css, "Where it stands"), where no frame's clip cuts it and no
-   neighbour covers it, and a press looks the same in every seat. At no weight, so a
+   neighbor covers it, and a press looks the same in every seat. At no weight, so a
    seat that stands it elsewhere, as a diff line's comment press does, says so. A
    page's own button keeps a control's gap. */
 :where(.lf-btn),
@@ -946,7 +946,7 @@ input[data-lf-voice="leaf"]::placeholder {
  *
  * The words give the choice its baseline, so they align with a legend or another
  * choice whichever mark is checked. In a taller target, as under a finger, the
- * label centres its content. Using flex by default took the baseline from the
+ * label centers its content. Using flex by default took the baseline from the
  * mark and moved the words when it was checked. A grid gave each inline element
  * its own cell, wrapping each part of a sentence separately. */
 /* #region Face: Choice */
@@ -965,10 +965,10 @@ input[data-lf-voice="leaf"]::placeholder {
 /* The mark is Web Awesome's radio and checkbox design (3.16), drawn in Leaf's tokens:
  * a box 1.25em of the label's own type (`--lf-choice-mark`), as the library sizes it
  * beside its value text, which `--lf-choice-gap` spaces from its words, filled with
- * the field colour and, once chosen, the accent, which a radio's dot or a checkbox's
+ * the field color and, once chosen, the accent, which a radio's dot or a checkbox's
  * check stands in. Its outline is the muted ink at 75% on the card, since Leaf's field
  * border leaves an unchosen mark too faint against a card. A disabled choice fades as
- * a whole, as the library's own label does. In forced colours the platform draws the
+ * a whole, as the library's own label does. In forced colors the platform draws the
  * control, since those modes replace the backgrounds a chosen mark is drawn in.
  * Rejected (the user's direction): the browser's own mark, small, filled white on the
  * page's cream and different in each browser; a mark Leaf designs itself; no mark,
@@ -1117,7 +1117,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * for the same press. A control that draws its
  * state in its own ink, such as Send or Resolve (response.css), states that ink after
  * this rule, at least as heavily. Its grid lays out what it holds, such as the Questions
- * mark's symbol and count, which a centred flex box would pack together. */
+ * mark's symbol and count, which a centered flex box would pack together. */
 /* How far a symbol's glyph stands in from its face's edge: half of what the face holds
    beside the 16px symbol, plus the 3px margin each glyph keeps inside its symbol
    (symbols.js). A seat that ends a line with a symbol hangs it into the margin by
@@ -1180,7 +1180,7 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-accent);
   background: var(--lf-accent-tint);
 }
-/* Forced colours drop the tint and paint an unselected toggle's transparent border,
+/* Forced colors drop the tint and paint an unselected toggle's transparent border,
    which would frame every toggle as the selected one is. Keep that border on the
    canvas. A commit is framed at rest. */
 @media (forced-colors: active) {
@@ -1230,7 +1230,7 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-disc-ground, transparent);
   box-shadow: none;
 }
-/* The disc and the glyph share the symbol's one grid cell, centred, the disc drawn first,
+/* The disc and the glyph share the symbol's one grid cell, centered, the disc drawn first,
    so neither is a positioned box, which Chromium's hit test visits on every call. */
 .lf-symbol-action[data-lf-disc]::before,
 .lf-symbol-action[data-lf-disc] > .lf-action-symbol {
@@ -1423,9 +1423,9 @@ input[data-lf-voice="leaf"]::placeholder {
   cursor: zoom-in;
 }
 /* Every picture in reading content wears one face: a 1px ring in its surface's edge
-   colour (`--lf-ring`, which a surface on another ground sets) and the lowest lift
+   color (`--lf-ring`, which a surface on another ground sets) and the lowest lift
    (tokens.css, `--lf-raise-1`, which an image lies at). A capture whose edge is the
-   ground's colour, such as a screenshot of a white page, then shows where it ends: on
+   ground's color, such as a screenshot of a white page, then shows where it ends: on
    the page, in a thread wherever it is drawn, and on a draft's shelf as once it is
    sent. A box that frames a picture wears the face for it by declaring
    `.lf-media-frame`, as lf-shot's frame does around a capture it scrolls at 100%, and
@@ -1433,7 +1433,7 @@ input[data-lf-voice="leaf"]::placeholder {
    draft's attachment and drawing are. Whatever gives a picture a face
    of its own, as lf-trace's canvas and the media viewer do, or a page whose figure
    should have no edge, such as a transparent logo, sets the face's radius, shadow
-   and forced-colours outline in its own rule, which outranks this one. The user chose
+   and forced-colors outline in its own rule, which outranks this one. The user chose
    this over leaving each page to frame its own captures, which most pages never did.
    A picture in markup wears it with the prose face (prose-face.css); a box that
    declares `.lf-media-frame` wears it on any page. */
@@ -1672,12 +1672,12 @@ input[data-lf-voice="leaf"]::placeholder {
   align-self: start;
   justify-self: stretch;
 }
-/* Margin and Page Map share the same attention reading, in the colours of what each
+/* Margin and Page Map share the same attention reading, in the colors of what each
    says (tokens.css, "Leaf's own marks"): the agent's work on an entry that holds no thread, a
-   thread's own colour over it on one that does, and the user's turn over both, even
+   thread's own color over it on one that does, and the user's turn over both, even
    when another thread on the same carrier has active agent work. Progress stays in the
    status words and the one arrival pulse rather than competing for the attention
-   colour. */
+   color. */
 :where(.lf-margin-face[data-lf-agent-workflow])
   :is(.lf-margin-entry-symbol, .lf-margin-entry-glyph, .lf-margin-kind),
 :where(.lf-page-map-action[data-lf-agent-workflow])
@@ -1701,7 +1701,7 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-accent);
 }
 /* A row that says the thread's word at its end, in Threads and the Page Map, says the
-   user's turn in the same colour. */
+   user's turn in the same color. */
 :is(.lf-page-map-action, .lf-fp-thread)[data-lf-turn="user"] > .lf-row-end {
   color: var(--lf-ok-ink);
 }
@@ -1776,11 +1776,11 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: var(--lf-rule);
   }
 }
-/* A press that starts a thread draws its bubble in the faint grey, taking stronger ink
+/* A press that starts a thread draws its bubble in the faint gray, taking stronger ink
    under a pointer or focus. While its empty comment box stands open
    (`aria-expanded="true"`), `--lf-entry-ink` keeps the bubble faint even under the
    pointer that opened it until a draft (`data-lf-kinds="draft"`) lets the disclosure
-   rule's standing ink apply. The user chose the faint bubble over muted grey and over a
+   rule's standing ink apply. The user chose the faint bubble over muted gray and over a
    plus in the bubble. */
 .lf-margin-face[data-lf-thread-mark]:not([data-lf-kinds]),
 .lf-symbol-action:has(> [data-lf-symbol="comment"]) {
@@ -2106,8 +2106,8 @@ input[data-lf-voice="leaf"]::placeholder {
    `::picker-icon`, and styling `::picker(select)` / `option` keep the control legible
    there (`browser-support.md`, "Select width under Antigravity"). `::picker(select)`
    keeps its popover declarations inside `#region Face: Field` so `build/styles.ts`
-   projects them onto page selects too. In forced colours the platform control returns,
-   since the palette can't recolour a picture. */
+   projects them onto page selects too. In forced colors the platform control returns,
+   since the palette can't recolor a picture. */
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"])).lf-ui {
   align-items: center;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6.25 4 4 4-4' fill='none' stroke='%237a7a7a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -2330,7 +2330,7 @@ input[data-lf-voice="leaf"]::placeholder {
     box-shadow: 0 0 0 3px var(--lf-radio-track);
     cursor: pointer;
     --lf-ring-at: var(--lf-focus-ring-inset);
-    /* Forced colours paint a transparent border, which would frame every option as the
+    /* Forced colors paint a transparent border, which would frame every option as the
        checked one is. */
     @media (forced-colors: active) {
       border-color: Canvas;
@@ -2537,7 +2537,7 @@ input[data-lf-voice="leaf"]::placeholder {
    so a list's own tint shows through it; the row a list's search has chosen is the keys'
    target, as in the command reference. The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
-   beside a hovered tab, and its muted words step up to `--lf-ink` to stay legible on it. In forced colours the tint disappears, so the stripe
+   beside a hovered tab, and its muted words step up to `--lf-ink` to stay legible on it. In forced colors the tint disappears, so the stripe
    marks selection there. Every row reserves its width to keep the text still.
    A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
@@ -2636,10 +2636,10 @@ input[data-lf-voice="leaf"]::placeholder {
     background-color: Highlight;
   }
 }
-/* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside coloured status
+/* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside colored status
    marks: borderless with rounded corners, neutral fill for the current item (softened
    while another surface holds focus via `data-lf-soft`), neutral hover, and instant tonal
-   press, so status dots and badges carry all colour without competing against an accent
+   press, so status dots and badges carry all color without competing against an accent
    stripe or wash. */
 .lf-row[data-lf-pill] {
   border-radius: var(--lf-r);
@@ -2683,7 +2683,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* A row's layout, beside its face: what marks it (`.lf-row-lead`: a dot, a symbol, a
    number or a time), what it names (`.lf-row-main`) and what it says or offers at its
-   end (`.lf-row-end`: a status, a time, a key, an arrow). The lead is muted and centred
+   end (`.lf-row-end`: a status, a time, a key, an arrow). The lead is muted and centered
    on the name's first line, its numbers ending together; the end is muted, in the small font
    as every qualifier in the chrome is, on the first line's baseline. Every row has the same padding, at least 30px
    tall, and reaches the aim floor under a finger. A row takes this layout by naming its
@@ -2926,7 +2926,7 @@ input[data-lf-voice="leaf"]::placeholder {
    small card under its line, placed at the line's code column by its host
    (`margin-inline-start`), with a caret pointing up at the line's first character. It
    wears the gutter's ground and the frame's line, the code block's own chrome, rather
-   than a colour of its own, so the gutter runs on beside it and the block reads as one
+   than a color of its own, so the gutter runs on beside it and the block reads as one
    piece. Its words are a size smaller than the code's, so the code leads. The
    maintainer chose this over a full-width row between rules across the frame, which
    copied a code review's inline comment and cut a block into as many boxes as it had

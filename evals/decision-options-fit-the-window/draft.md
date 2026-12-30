@@ -184,7 +184,7 @@ handoff and save it.
                     <a href="captures/today-panel.png"
                       ><img
                         src="captures/today-panel.png"
-                        alt="The same thread in the panel's thread view, 540 px wide, centred over the page, still scrolling."
+                        alt="The same thread in the panel's thread view, 540 px wide, centered over the page, still scrolling."
                     /></a>
                     <figcaption>After Threads, then the row.</figcaption>
                   </figure>
@@ -289,7 +289,7 @@ handoff and save it.
                   <p>
                     Demo: an lf-diff with an inline patch draws its file headers,
                     separators and plain-text rows before the page first shows, at their
-                    final height, with no data-height. Pierre then colours the lines in
+                    final height, with no data-height. Pierre then colors the lines in
                     place. Branch proto/3174-diff-first-paint: 10 files, +850 / −445,
                     mostly in packages/diff, 40 commits behind main.
                   </p>
@@ -301,7 +301,7 @@ handoff and save it.
                     These are medians over several runs on a slow device.
                   </p>
                   <p>
-                    The prototype buys the coloured diff about 150 ms sooner and removes
+                    The prototype buys the colored diff about 150 ms sooner and removes
                     that 10 px. In return every inline-diff page gets 84 KB more
                     render-blocking document and 15 ms more main-thread work before
                     first contentful paint.
@@ -393,7 +393,7 @@ handoff and save it.
         {
           "kind": "reply",
           "author": "agent",
-          "text": "The measurement is on [the decision](#proto-diff-ask), and it changed my advice. Main's start is better than either of us assumed. It already shows the raw patch at first paint, at about the right height, and shifts only 10 px when the drawn diff replaces it.\n\nSo the prototype buys the coloured diff about 150 ms sooner (420 ms at 4× throttle) and removes that 10 px. In return every inline-diff page gets 84 KB more render-blocking document and 15 ms more main-thread work before first contentful paint (74 ms at 4×). The page also shows the server's state 30 ms later (200 ms at 4×).\n\nI now recommend a new option: style the fallback `<pre>` to the drawn diff's height in CSS and retire the height advice for inline diffs. That needs no script and no second drawing path. It's a hypothesis until measured the same way.\n",
+          "text": "The measurement is on [the decision](#proto-diff-ask), and it changed my advice. Main's start is better than either of us assumed. It already shows the raw patch at first paint, at about the right height, and shifts only 10 px when the drawn diff replaces it.\n\nSo the prototype buys the colored diff about 150 ms sooner (420 ms at 4× throttle) and removes that 10 px. In return every inline-diff page gets 84 KB more render-blocking document and 15 ms more main-thread work before first contentful paint (74 ms at 4×). The page also shows the server's state 30 ms later (200 ms at 4×).\n\nI now recommend a new option: style the fallback `<pre>` to the drawn diff's height in CSS and retire the height advice for inline diffs. That needs no script and no second drawing path. It's a hypothesis until measured the same way.\n",
           "parent": "tradeoff-question",
           "responds": "tradeoff-question",
           "agent": "Claude"

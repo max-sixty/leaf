@@ -92,8 +92,8 @@ export const comparable = (get: AtomRead, revision: number) =>
 // (features/version.js, `versionToken`).
 
 // Whether there is a menu to open is not whether there is anywhere to walk: a first
-// revision has no neighbour, but its menu still explains that revision. The browser
-// owns dismissal; Leaf enables its version-walk bindings only when a neighbouring
+// revision has no neighbor, but its menu still explains that revision. The browser
+// owns dismissal; Leaf enables its version-walk bindings only when a neighboring
 // destination exists.
 const draftRevisionsFor = (
   currentStamp: number | null,

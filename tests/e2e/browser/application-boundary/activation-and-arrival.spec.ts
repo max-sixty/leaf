@@ -26,7 +26,7 @@ const withModule = (source: string) =>
 <button id="control" type="button">Inspect continuity</button>
 <lf-group id="activation-ask" label="Activate the revision?"><lf-options id="activation"><lf-option id="go">Continue</lf-option><lf-option id="wait">Wait</lf-option></lf-options></lf-group>`,
     );
-const LABELLED = `import { label } from "./helper.js";
+const LABELED = `import { label } from "./helper.js";
 globalThis.loads = (globalThis.loads ?? 0) + 1;
 document.documentElement.dataset.pageModule = \`\${label}:\${globalThis.loads}\`;`;
 
@@ -37,7 +37,7 @@ test("a revision with new code waits for a pick on its way, then opens one fresh
 }) => {
   const served = await serve(withModule(LIVE_V1), {
     files: {
-      "page/app.js": LABELLED,
+      "page/app.js": LABELED,
       "page/helper.js": 'export const label = "first";',
     },
   });

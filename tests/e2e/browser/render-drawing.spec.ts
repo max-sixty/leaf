@@ -7,7 +7,7 @@ import type * as RenderDrawing from "../../in_page/render_drawing.ts";
 import {
   type Box,
   boxOf,
-  centre,
+  center,
   cursorAt,
   DEFAULT_STROKE,
   dispatchPaste,
@@ -651,7 +651,7 @@ test("a click draws nothing and Escape leaves Draw mode", async ({ page, serve }
       (el as HTMLElement).dataset["activated"] = "";
     }),
   );
-  const [px, py] = await centre(target);
+  const [px, py] = await center(target);
   await page.mouse.move(px, py);
   await page.keyboard.press("w");
   await expect(page.locator(".lf-live")).toContainText("w or Escape exit Draw mode");
@@ -922,7 +922,7 @@ test("words a long press selects while a comment waits to stand stay selected", 
   });
   await page.locator("#fig").click({ modifiers: ["Alt"] });
   await expect(page.locator(FIELD)).toHaveCount(1);
-  const [x, y] = await centre(page.locator("#t"));
+  const [x, y] = await center(page.locator("#t"));
   const touch = await context.newCDPSession(page);
   await touch.send("Input.dispatchTouchEvent", {
     type: "touchStart",
@@ -961,7 +961,7 @@ test("Draw mode leaves an inline thread's reply usable, and writing in it ends t
   await page.keyboard.press("w");
   await expectDrawMode(page);
   await reply.hover();
-  expect(await cursorAt(page, ...(await centre(reply)))).not.toBe("crosshair");
+  expect(await cursorAt(page, ...(await center(reply)))).not.toBe("crosshair");
   await reply.click();
   await expect(reply).toBeFocused();
   await expectDrawMode(page, false);
@@ -1095,7 +1095,7 @@ test("Draw mode captures widget controls without answering them", async ({
   const option = page.locator("#trail");
   const control = option.locator(".lf-pick");
   await control.scrollIntoViewIfNeeded();
-  const [px, py] = await centre(control);
+  const [px, py] = await center(control);
   await page.mouse.move(px, py);
   await page.keyboard.press("w");
   await page.mouse.click(px, py);
@@ -1126,7 +1126,7 @@ test("Edit on a draft works in a pointer mode and ends it", async ({ page, serve
     await expect(page.locator(stands).first()).toBeAttached();
     const edit = draft.getByRole("button", { name: "Edit", exact: true });
     await edit.hover();
-    expect(await cursorAt(page, ...(await centre(edit)))).not.toBe("crosshair");
+    expect(await cursorAt(page, ...(await center(edit)))).not.toBe("crosshair");
     await edit.click();
     await expect(page.locator(FIELD)).toBeHidden();
     const editor = draft.locator("leaf-text");
@@ -1830,7 +1830,7 @@ test("a sent drawing keeps its pasted photo outside the text viewport", async ({
       }),
     )
     .toBe(true);
-  await page.mouse.click(...(await centre(photo)));
+  await page.mouse.click(...(await center(photo)));
   await expect(
     page.getByRole("dialog", { name: "Image viewer", exact: true }),
   ).toBeVisible();

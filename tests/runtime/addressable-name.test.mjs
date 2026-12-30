@@ -90,31 +90,31 @@ test("generated chrome names nothing, and does not hide the title behind it", ()
   );
 });
 
-const labelled = (markup) =>
+const labeled = (markup) =>
   alike(markup, (node) => addressableLabelWith(readAtom, node));
 
 test("the chrome names an element by its name before its words", () => {
   // A question is its heading, not its heading run into its options and their chips.
   assert.equal(
-    labelled(
+    labeled(
       '<section id="it"><h4>How should it page?</h4><lf-options><lf-option label="Require three"><small class="lf-tag">last week: 0</small>probes.</lf-option></lf-options></section>',
     ),
     "How should it page?",
   );
   assert.equal(
-    labelled(
+    labeled(
       '<figure id="it"><img alt=""><figcaption>Pages by hour</figcaption></figure>',
     ),
     "Pages by hour",
   );
   assert.equal(
-    labelled(
+    labeled(
       '<section><h2>Alerts</h2><fieldset id="it"><legend>Threshold</legend><label><input type="radio">0.5%</label></fieldset></section>',
     ),
     "Threshold",
   );
   assert.equal(
-    labelled('<div id="it" aria-label="Latency"><p>12 ms</p></div>'),
+    labeled('<div id="it" aria-label="Latency"><p>12 ms</p></div>'),
     "Latency",
   );
 });
@@ -123,14 +123,14 @@ test("a caption or label names its element without a gloss's explanation", () =>
   // A popover's words stand apart until shown, so they name nothing.
   const gloss = '<lf-gloss>p99<span popover="hint">the slowest 1%</span></lf-gloss>';
   const figure = `<figure id="it"><img alt=""><figcaption>${gloss} by hour</figcaption></figure>`;
-  assert.equal(labelled(figure), "p99 by hour");
+  assert.equal(labeled(figure), "p99 by hour");
   // A control is named by its <label>, the one whose `for` names it or the one around
   // it, alike as the page draws it and in the Source a thread's place reads.
   assert.equal(
-    labelled(`<label for="it">${gloss} budget</label><input id="it">`),
+    labeled(`<label for="it">${gloss} budget</label><input id="it">`),
     "p99 budget",
   );
-  assert.equal(labelled(`<label><input id="it" type="radio"> after</label>`), "after");
+  assert.equal(labeled(`<label><input id="it" type="radio"> after</label>`), "after");
 });
 
 test("a drawing's part is a figure, named by its aria-label", () => {
@@ -143,36 +143,36 @@ test("a drawing's part is a figure, named by its aria-label", () => {
 });
 
 test("an element whose words are its own is named by them, cut short", () => {
-  assert.deepEqual(labelled('<p id="it">Some <em>plain</em> words.</p>'), [
+  assert.deepEqual(labeled('<p id="it">Some <em>plain</em> words.</p>'), [
     "Some ",
     { tag: "em", children: ["plain"] },
     " words.",
   ]);
-  assert.equal(labelled('<pre id="it">cart:{user_id}\n</pre>'), "cart:{user_id}");
+  assert.equal(labeled('<pre id="it">cart:{user_id}\n</pre>'), "cart:{user_id}");
   assert.equal(
-    labelled(
+    labeled(
       '<section><h2>Limits</h2><table><tbody><tr id="it"><th scope="row">Free</th><td>60/min</td></tr></tbody></table></section>',
     ),
     "Free 60/min",
   );
-  const label = labelled(`<li id="it">${"word ".repeat(40)}</li>`);
+  const label = labeled(`<li id="it">${"word ".repeat(40)}</li>`);
   assert.ok(label.length <= 60 && label.endsWith("…"), label);
 });
 
 test("an element whose words are its members' takes the nearest enclosing name", () => {
   // Options have no title of their own; the question holding them names them.
   assert.equal(
-    labelled(
+    labeled(
       '<section><h4>Which rollout?</h4><lf-options id="it"><lf-option label="Now"></lf-option></lf-options></section>',
     ),
     "Which rollout?",
   );
   assert.equal(
-    labelled('<section><h3>Export lag</h3><div id="it"><svg></svg></div></section>'),
+    labeled('<section><h3>Export lag</h3><div id="it"><svg></svg></div></section>'),
     "Export lag",
   );
   assert.equal(
-    labelled(
+    labeled(
       '<section><h2>Captures</h2><table><tbody><tr id="it"><td><img alt=""></td></tr></tbody></table></section>',
     ),
     "Captures",
@@ -186,11 +186,11 @@ test("past every name, plain markup is its words and a widget is its word", () =
   for (const tag of Object.keys(registry)) delete registry[tag];
   Object.assign(registry, { "lf-board": {} });
   const members = "<lf-column><lf-card>Card words</lf-card></lf-column>";
-  assert.equal(labelled(`<lf-board id="it">${members}</lf-board>`), "");
-  assert.equal(labelled(`<div id="it">${members}</div>`), "Card words");
+  assert.equal(labeled(`<lf-board id="it">${members}</lf-board>`), "");
+  assert.equal(labeled(`<div id="it">${members}</div>`), "Card words");
   // The page's title leads the column; it still names nothing the column holds.
   assert.equal(
-    labelled(`<h1>Page title</h1><div id="it">${members}</div>`),
+    labeled(`<h1>Page title</h1><div id="it">${members}</div>`),
     "Card words",
   );
   for (const tag of Object.keys(registry)) delete registry[tag];

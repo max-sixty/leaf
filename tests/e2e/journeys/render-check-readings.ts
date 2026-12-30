@@ -780,7 +780,7 @@ async function forEachScheme(
   }
 }
 
-/** Code tokens painted too faint to read, per colour scheme. */
+/** Code tokens painted too faint to read, per color scheme. */
 export async function unreadSyntax(page: Page): Promise<string[]> {
   const findings: string[] = [];
   await forEachScheme(page, async (scheme) => {

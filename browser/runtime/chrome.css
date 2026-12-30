@@ -896,7 +896,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    margin-block: var(--lf-sp-2) calc((1lh - var(--lf-line)) / 2);
+    margin-block: var(--lf-sp-2) calc((1lh - var(--lf-control-height)) / 2);
     margin-inline-end: calc(-1 * var(--lf-control-pad));
   }
   .lf-dialog-foot > * {

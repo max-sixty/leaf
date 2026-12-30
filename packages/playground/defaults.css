@@ -492,7 +492,7 @@ lf-playground[controls="rail"] {
   }
   :where(figure > figcaption > :not(p) + p)::before {
     content: "— ";
-    color: var(--lf-border);
+    color: var(--lf-rule);
   }
   :where(figure > small) {
     display: block;

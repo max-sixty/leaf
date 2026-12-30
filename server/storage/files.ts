@@ -90,7 +90,6 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
   "files.json",
   "drafts.json",
   "waiter.lock",
-  "serving.lock",
   "reader.json",
   "drafts.lock",
   "service.json",
@@ -213,10 +212,12 @@ export const writeFileDurable = Effect.fnUntraced(function* (
 /**
  * Stage every write beside its target and `fsync(2)` it, then rename each into
  * place in order and `fsync(2)` the target directories, so a reader sees a whole
- * file and a failed write changes none. A symlink is replaced itself, never what it
- * leads to: a caller that means the other file resolves the path. Newly created files
- * receive mode `0o600`, and an existing file keeps its mode. `check` runs between the
- * two, so a caller can refuse on what the targets hold as they are about to go.
+ * file and a failed write changes none. With `durable: false` (for disposable
+ * caches), both `fsync(2)` calls are skipped while staging and atomic rename stay
+ * intact. A symlink is replaced itself, never what it leads to: a caller that means
+ * the other file resolves the path. Newly created files receive mode `0o600`, and an
+ * existing file keeps its mode. `check` runs between the two, so a caller can refuse
+ * on what the targets hold as they are about to go.
  */
 export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function* <
   E = never,
@@ -224,6 +225,7 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
 >(
   writes: ReadonlyArray<FileWrite>,
   check: Effect.Effect<void, E, R> = Effect.void,
+  options?: { readonly durable?: boolean | undefined },
 ): Effect.fn.Return<
   void,
   PlatformError.PlatformError | E,
@@ -231,6 +233,7 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const durable = options?.durable ?? true;
   const staged = yield* Effect.forEach(
     writes,
     Effect.fnUntraced(function* ({ data, mode, path }) {
@@ -245,7 +248,12 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
           : existing?.type === "File"
             ? existing.mode & 0o7777
             : DEFAULT_FILE_MODE;
-      yield* writeFileDurable(tmp, data, { mode: finalMode });
+      if (durable) {
+        yield* writeFileDurable(tmp, data, { mode: finalMode });
+      } else {
+        yield* fs.writeFile(tmp, data);
+        yield* fs.chmod(tmp, finalMode);
+      }
       return { tmp, target: path };
     }),
   );
@@ -253,7 +261,9 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
   yield* Effect.forEach(staged, ({ target, tmp }) => fs.rename(tmp, target), {
     discard: true,
   });
-  yield* fsyncDirectories(staged.map(({ target }) => pathService.dirname(target)));
+  if (durable) {
+    yield* fsyncDirectories(staged.map(({ target }) => pathService.dirname(target)));
+  }
 }, Effect.scoped);
 
 /**

@@ -54,7 +54,7 @@ Done by the agent:
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
   its thread, under the reply's id. Either may open directly in `running` (starting work
-  with an optional `detail` line and `turn`), `waiting`, `later`, or `on_hold`. `gates`
+  with an optional `detail` line and `turn`), `waiting`, `later`, or `on_hold`. `blocks`
   lists the questions to keep out of Questions, the list of what waits on the user,
   until the task ends. `parent_task`, here or on a message of the agent's, names
   the task that the record it opens is a step of.
@@ -66,7 +66,7 @@ Done by the agent:
   `state: "done"` it can instead settle the user's press on a page widget, which no
   reply can. `../agents/session-lifetime.md`, "Workflows and tasks", says when a start
   ends.
-- <a id="kind-handover"></a>**`handover`** says that the agent has finished with the
+- <a id="kind-handoff"></a>**`handoff`** says that the agent has finished with the
   source it saved so far, so that Leaf may check it and show the user what is wrong with
   it. It also ends every earlier start. `leaf wait` writes it as a session starts to
   wait, and the website's host as a turn ends.
@@ -77,21 +77,22 @@ Recorded by Leaf itself, as author `page`:
 
 - <a id="kind-activation"></a>**`activation`** puts a saved source live as the page's
   next revision ("Revisions").
-- <a id="kind-pickup"></a>**`pickup`** names events and says how far a delivery, one
+- <a id="kind-delivery"></a>**`delivery`** names events and says how far a delivery, one
   batch of input for the agent, carried them. `queued` means Codex's queue took them, or
   the website's host did, and they wait there for a turn to read them, `opened` that
   they were handed into the context of the turn it names, and `failed` that the harness
-  gave up on them. An `opened` pickup with `reminder` reminds the session of work it
-  owes, which may be a task of the agent's own (`reminded` in `../agents/delivery.ts`).
-  Recording the pickup an event already has appends nothing, except a reminder, so
-  recovery may repeat a pickup. A pickup never means that work has begun.
+  gave up on them. An `opened` `delivery` event with `reminder` reminds the session of
+  work it owes, which may be a task of the agent's own (`reminded` in
+  `../agents/delivery.ts`). Recording the `delivery` event an event already has appends
+  nothing, except a reminder, so recovery may repeat a `delivery` event. A `delivery`
+  event never means that work has begun.
 - <a id="kind-ack"></a>**`ack`** confirms that the agent's side has everything in the
   log through seq `through`. The greatest `through` is the acknowledgement cursor, which
   never goes back.
 - <a id="kind-error"></a>**`error`** is a failure the page's runtime reported in front
   of the user.
 - <a id="kind-render"></a>**`render`** holds what the server's render check newly found
-  in a revision the agent handed over (`../serving/handover.ts`).
+  in a revision the agent handed over (`../serving/handoff.ts`).
 
 ## Anchors
 
@@ -106,26 +107,26 @@ stands when it isn't.
 
 An anchor on something other than authored words uses other fields:
 
-- **`datum`** is the key of one item a widget draws from data, within its element, and
+- **`item`** is the key of one item a widget draws from data, within its element, and
   `source` the external input it came from
   (`browser/runtime/records/projection/data.ts`). When the source's value is replaced:
   - an anchor with an `identity`, a subject the widget says persists across
     replacements, follows that subject, and its `source_revision` says which value the
     user saw;
-  - an anchor whose `datum` says what the item showed, as a diff line's holds the line's
+  - an anchor whose `item` says what the item showed, as a diff line's holds the line's
     words, is on earlier data once no item has that key;
   - any other anchor on a source holds `value`, a digest of the data the item showed,
     and the page marks the comment as being on earlier data once the item at that key
     shows another value;
   - an anchor on an item that came from no source has neither, and follows its key.
-- **`from`** and `datum` are the first and last items of a selection across several,
+- **`from`** and `item` are the first and last items of a selection across several,
   such as a drag over a diff's lines.
 - **`part`** names a declared part of a picture.
 - **`shown`** is what the user saw of an item or part, which the browser records for the
   agent. It identifies nothing: the thread stands by the fields above. Both its fields
   are read as the user begins the comment, cut at 500 characters. `label` is what the
   page calls the item or part, such as “The copper box”, which their comment box shows.
-  `says` is an item's words, where they quoted none. It leaves out hidden words and what
+  `excerpt` is an item's words, where they quoted none. It leaves out hidden words and what
   a widget inside draws, and is left off where the user can edit the words in place. A
   draft returned to keeps `shown`, so it can be older than the `source_revision` beside
   it.
@@ -184,11 +185,11 @@ it:
   one reorders a container, the new rank of each move into it ("Position moves"). The
   live markup and all the `replaced` fields before it say what every earlier revision
   held, so no reader has to parse an earlier revision.
-- **`restated`**, the ids the new revision marks `restated` and the old one didn't, or
+- **`invalidated`**, the ids the new revision marks `invalidated` and the old one didn't, or
   whose edit the old one `kept`, which take back the user's decisions resting on them
   ("Widget answers").
 - **`kept`**, by draft, the edit the user had saved there and the agent hadn't been told
-  of as this revision rewrote the draft or marked it `restated` ("Widget answers").
+  of as this revision rewrote the draft or marked it `invalidated` ("Widget answers").
 - **`moved`**, where the revision leaves each open thread whose words or part it
   dropped: on the thread's element where that survives, and otherwise nowhere, which
   detaches the thread. It never picks other words: only the agent knows what its rewrite
@@ -219,7 +220,7 @@ settles the inputs before it.
 
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything
-on the page, such as a pick of an option that a later revision restated, or can't be
+on the page, such as a pick of an option that a later revision invalidated, or can't be
 withdrawn, the shortcut does nothing rather than reach past it to an older one, and a
 notice says so. The
 server serves the list it walks (`../serving/served-page.ts`), and the browser applies
@@ -325,7 +326,7 @@ and `facts.ts` says what the words of an action are. Nothing a tab is sent carri
 `facts`; only the raw log (`GET /api/events`) does.
 
 - An `action` or `report` records the words, cut short where they are long, and the
-  names of the elements it names (`says`, `names`). A quiet action records that it isn't
+  names of the elements it names (`excerpts`, `names`). A quiet action records that it isn't
   `sent`.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`).
@@ -356,9 +357,9 @@ the user's decisions:
    it brings the last of them back. The server reads this from the log (`meaning.answer`
    on the act in force, `reduceQuestions`), and the browser from the same rule on its own
    fold, so a press answers its question before the log has it.
-2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
+2. **A rewrite retracts only what it restates.** A revision that adds `invalidated` to an
    element removes it from the decisions resting on it that were made on earlier
-   revisions (`restatedReading`). A pick, which records a set, loses that member and
+   revisions (`invalidatedReading`). A pick, which records a set, loses that member and
    keeps the rest, the user's own words beside it (`$verbs.words`) included. A pick that
    loses every member and holds no such words stops applying, so what the revision marks
    `selected` shows. One the user emptied themselves still stands. Restating the whole
@@ -366,23 +367,23 @@ the user's decisions:
    last sent it, which the revision's author was never told of. Any other
    decision resting on it stops applying. No decision the user had already replaced
    comes back. A pick also leaves out each member the page's markup no longer holds in
-   the widget, `restated` or not. That asks nothing again, a pick left with no members
+   the widget, `invalidated` or not. That asks nothing again, a pick left with no members
    still stands, and a member a later revision brings back is picked again unless the
    user has picked since. An action from a tab still showing the old revision is read
-   the same way when it arrives. One that `restated` would stop applying at once is
+   the same way when it arrives. One that `invalidated` would stop applying at once is
    refused (`staleDecisionError`), so the tab gives the user back what they did, and so
    is an edit of a widget's words that the live revision no longer holds.
-3. **A restating revision asks again.** The question of a widget that is restated, or
-   that holds a restated element, is open until an answer made on that revision or a
+3. **A restating revision asks again.** The question of a widget that is invalidated, or
+   that holds an invalidated element, is open until an answer made on that revision or a
    later one. A thread that the answer had closed opens with it. An action made on an earlier revision that arrives
    late doesn't answer it, and nor does an undo that leaves no action made since, even
-   where an older decision stands again. Editing the markup without `restated` asks
+   where an older decision stands again. Editing the markup without `invalidated` asks
    nothing again.
 
 **The user's own words outlast a revision whose author wasn't told of them**
 (`knownInput`). Where the user has saved a draft (a `body` record) and the agent hasn't
 been handed that edit, a revision that rewrites the draft names the edit in `kept`, and
-the edit stands even if the revision marks the draft `restated`; undone, it leaves the
+the edit stands even if the revision marks the draft `invalidated`; undone, it leaves the
 draft as that revision wrote it. The edit then reaches the agent as input it must hear
 (`unacknowledged`), and the mark, left on, takes the edit back at the next revision after
 that.
@@ -431,7 +432,7 @@ A thread closes and opens again by these rules:
   `no_reply` don't.
 
 When a harness gives up on an input it writes a `failure` code, on a reply in the thread
-or, for an answer on a page widget, on a `failed` pickup (`failAnswer`). The input then
+or, for an answer on a page widget, on a `failed` `delivery` event (`failAnswer`). The input then
 waits on the user. Only the harness writes `failure`.
 
 An agent's message waits on the user only where it asks a question:
@@ -447,11 +448,11 @@ An agent's message waits on the user only where it asks a question:
 While the agent owes the user's words in a thread an answer, the widget questions that
 thread is about are the agent's to move, so they leave Questions: the question of a page
 widget the thread is anchored on, and those of widgets in its earlier messages. They
-return once the agent replies, unless an open task names them in `gates`. A delivery that
+return once the agent replies, unless an open task names them in `blocks`. A delivery that
 owes a reply lists the page's open `questions`, whether or not its message is about one,
 so that the agent can choose which to gate, and `leaf task create` names those that
 still stand in Questions. A thread on one item of the asking widget takes no question off the list, since the widget's other items still wait
-on the user (`questions.heldBy`): one `datum` or `part` it draws, or an element inside it
+on the user (`questions.heldBy`): one `item` or `part` it draws, or an element inside it
 where one of its verbs declares a `unit`, as a table's rows each have an answer.
 
 A `resolve` by either side ends every question asked in the thread before it, and a
@@ -498,7 +499,7 @@ leaves `seen` out of what it serves.
   replaces every earlier summary it overlaps, whole, and an edit under it leaves it
   standing. One whose first or last message has left the thread no longer applies. It
   answers, resolves and marks read nothing.
-- **Progress.** An agent's reply with `ephemeral: true` says how the work is going. It
+- **Progress.** An agent's reply with `progress: true` says how the work is going. It
   takes no part in turns. Where it is addressed to work the agent owes, it also carries
   `start`, so the message and the status line stay one fact. The agent's next message in
   the thread replaces it. If the user has written in the thread since, another progress

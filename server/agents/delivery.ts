@@ -273,9 +273,9 @@ export const selectPickups = (
     readonly phase: "queued" | "opened" | null;
     readonly inputId?: string | undefined;
   },
-): ReadonlyArray<EventMap["pickup"]> =>
-  events.filter((event): event is EventMap["pickup"] => {
-    if (event.kind !== "pickup") return false;
+): ReadonlyArray<EventMap["delivery"]> =>
+  events.filter((event): event is EventMap["delivery"] => {
+    if (event.kind !== "delivery") return false;
     if (options.phase !== null && event.phase !== options.phase) return false;
     if (options.inputId !== undefined && !event.events.includes(options.inputId)) {
       return false;
@@ -312,7 +312,7 @@ export const reminded = (
   let running = false;
   for (const event of events) {
     const started = startedItem(event);
-    if (event.kind === "pickup") {
+    if (event.kind === "delivery") {
       if (event.phase === "opened") {
         if (event.events.some((id) => items.has(id))) {
           if (!event.reminder) {
@@ -333,7 +333,7 @@ export const reminded = (
         moved = event.seq;
         running = false;
       }
-    } else if (event.kind === "handover") {
+    } else if (event.kind === "handoff") {
       running = false;
     }
   }
@@ -398,10 +398,10 @@ export const quotedInput = (
       } else {
         const summary = actionSummary(acted);
         if ("chosen" in summary && summary.chosen.length > 0) {
-          const says = acted.facts?.says
-            ? Object.values(acted.facts.says)
+          const excerpts = acted.facts?.excerpts
+            ? Object.values(acted.facts.excerpts)
             : summary.chosen;
-          if (says.length > 0) parts.push(["chose", formatQuotedWords(says)]);
+          if (excerpts.length > 0) parts.push(["chose", formatQuotedWords(excerpts)]);
           const own = ownWords(acted);
           if (own.length > 0) parts.push(["wrote", formatQuotedWords(own)]);
         } else {
@@ -410,7 +410,8 @@ export const quotedInput = (
             verb: acted.verb,
             detail: acted.detail,
           };
-          if (acted.facts?.says !== undefined) act["says"] = acted.facts.says;
+          if (acted.facts?.excerpts !== undefined)
+            act["excerpts"] = acted.facts.excerpts;
           parts.push(["sent", JSON.stringify(act)]);
         }
       }
@@ -561,7 +562,7 @@ const MESSAGE_FIELDS = [
   "agent",
   "text",
   "anchor",
-  "ephemeral",
+  "progress",
   "emoji",
   "drawing",
   "suggestion",
@@ -605,7 +606,7 @@ export const summaryHint = (
   for (const s of summaries) {
     for (const mid of s.covers) owner.set(mid, s.id);
   }
-  const turns = spokenMessages(thread).filter((m) => !m.ephemeral);
+  const turns = spokenMessages(thread).filter((m) => !m.progress);
   const head = turns.slice(0, Math.max(0, turns.length - 2));
   let adjacent: string | undefined;
   let i = 0;
@@ -1137,12 +1138,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             const tids = Array.isArray(known["threads"])
               ? (known["threads"] as ReadonlyArray<string>)
               : [];
-            // An action's `says` names it for Undo; the agent's is the words of each
+            // An action's `summary` names it for Undo; the agent's is the words of each
             // element the action names (`eventFacts`).
             const entry: Record<string, unknown> = { ...event };
             delete entry["attempt"];
             delete entry["facts"];
-            delete entry["says"];
+            delete entry["summary"];
             Object.assign(entry, known);
 
             if (asksAgent(registry, event)) commandIds.add(event.id);
@@ -1381,7 +1382,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         const newest = new Map<string, readonly [unknown, unknown]>();
         for (const ev of txn.events) {
-          if (ev.kind === "pickup") {
+          if (ev.kind === "delivery") {
             for (const id of ev.events) {
               newest.set(`${id}:${ev.phase}`, [ev.session, ev.turn]);
             }
@@ -1404,7 +1405,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         if (fresh.length === 0) return null;
         const { record } = yield* txn.appendAdmitted({
-          kind: "pickup",
+          kind: "delivery",
           author: "page",
           events: fresh,
           phase,

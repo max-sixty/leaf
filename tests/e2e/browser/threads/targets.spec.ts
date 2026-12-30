@@ -727,7 +727,7 @@ test("the agent opens a thread on an item the page drew, and it follows the item
     ...["thread", "create", served.pageDir, "--title", "Reviewers", "--text", "Who?"],
     ...["--element", "subject", "--part", "plan"],
   );
-  expect(anchor).toEqual({ element: "subject", datum: "plan", identity: "plan" });
+  expect(anchor).toEqual({ element: "subject", item: "plan", identity: "plan" });
 
   await openPage(page, served.baseUrl);
   const card = await openFromThreads(page, String(id));
@@ -771,7 +771,7 @@ test("a changed datum keeps its old words open when its label changes", async ({
     String(comment["id"]),
   ]);
   expect(read.thread.anchor).toMatchObject({
-    datum: "plan",
+    item: "plan",
     shown: { label: "Old plan" },
   });
   await page.evaluate(() =>
@@ -849,7 +849,7 @@ test("a comment on an item keeps the words drawn when it was begun, and nothing 
     { files: QUOTE_SUBJECT },
   );
   await openPage(page, served.url);
-  const row = page.locator("#subject [data-lf-datum]");
+  const row = page.locator("#subject [data-lf-item]");
   const show = (label: string, words: string) =>
     page.evaluate(
       ([name, body]) => (window as QuoteSubjectWindow).quoteSubject!.show(name!, body!),
@@ -870,12 +870,12 @@ test("a comment on an item keeps the words drawn when it was begun, and nothing 
   await sending(page, "the widget's thread", () =>
     leafCommands.call("startThread", page, "Why?", {
       element: "subject",
-      datum: "plan",
+      item: "plan",
     }),
   );
   expect((await lastComment(served)).anchor["shown"]).toEqual({
     label: "Old plan",
-    says: "111",
+    excerpt: "111",
   });
   await page.keyboard.press("Escape");
 
@@ -891,7 +891,7 @@ test("a comment on an item keeps the words drawn when it was begun, and nothing 
   await show("New plan", "283");
   await altClick(row);
   await openCompactComment(page);
-  expect((await send())["shown"]).toEqual({ label: "Old plan", says: "275" });
+  expect((await send())["shown"]).toEqual({ label: "Old plan", excerpt: "275" });
 
   const comment = async (at: Locator) => {
     await altClick(at);
@@ -904,7 +904,7 @@ test("a comment on an item keeps the words drawn when it was begun, and nothing 
   await row.evaluate((el) => el.append(document.querySelector("#note")!));
   expect((await comment(row.locator("b")))["shown"]).toEqual({
     label: "New plan",
-    says: "7 up",
+    excerpt: "7 up",
   });
   await draw('<b>Notes</b> <span contenteditable="true">My secret</span>');
   expect((await comment(row.locator("b")))["shown"]).toEqual({ label: "New plan" });

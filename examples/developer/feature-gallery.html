@@ -14,7 +14,7 @@
       }
 
       .bg-feature-detail {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font-weight: 400;
       }
 
@@ -53,7 +53,8 @@
         align-items: center;
         /* Wrapped rows keep each button's reach, which stands past its face under a
            finger, clear of the row above it. */
-        gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-2);
+        gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-control-height))
+          var(--lf-sp-2);
         margin-block: var(--lf-sp-3);
       }
 
@@ -1619,7 +1620,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 the disclosure.
               </p>
               <p id="bg-thread-progress">
-                <strong>Progress messages.</strong> Each ephemeral schedule check
+                <strong>Progress messages.</strong> Each progress schedule check
                 disappears when the agent next writes in the thread, the next check or
                 the answer, including while it streams, or when the turn that wrote it
                 ends with nothing before it waiting on an answer. Choose “Progress
@@ -2019,34 +2020,25 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <p class="bg-feature-elements">lf-margin-entry</p>
               <h2>
                 <strong>Margin entries</strong
-                ><span class="bg-feature-detail">: projection and threads</span>
+                ><span class="bg-feature-detail">: threads and lifecycle</span>
               </h2>
             </hgroup>
             <p id="bg-margin-controls-guide">
-              <strong>One control, two projections.</strong> A margin entry is chrome
-              the runtime draws, named <code>lf-margin-entry</code> in code, not an
-              element an author writes. Every face one wears, in each state, is reviewed
-              with <code>dev/leaf-dev margin-entries</code>.
+              A margin entry is chrome the runtime draws, named
+              <code>lf-margin-entry</code> in code, not an element an author writes.
+              Every face one wears, in each state, is reviewed with
+              <code>dev/leaf-dev margin-entries</code>.
             </p>
-            <ul id="bg-margin-controls-steps">
-              <li>
-                Find the Projection sample in this exhibit's margin, then open Page Map:
-                the same contributed control appears as a full labeled row.
-              </li>
-              <li>
-                Open a thread and shorten the window: its messages scroll between the
-                header and the reply field, and the scrollbar spans the messages alone.
-                Scroll through a long message and into the next: its author's name stays
-                visible, and words fade beneath its lower edge as it moves away. At the
-                start the upper fade disappears; at the end the lower one does. Scroll
-                the page to give a short conversation more room: the card expands once
-                all its messages fit. The reply field keeps the same inset at both sides
-                and below.
-              </li>
-            </ul>
-            <lf-margin-entry-gallery
-              id="bg-margin-controls-samples"
-            ></lf-margin-entry-gallery>
+            <p id="bg-margin-controls-steps">
+              Open a thread and shorten the window: its messages scroll between the
+              header and the reply field, and the scrollbar spans the messages alone.
+              Scroll through a long message and into the next: its author's name stays
+              visible, and words fade beneath its lower edge as it moves away. At the
+              start the upper fade disappears; at the end the lower one does. Scroll the
+              page to give a short conversation more room: the card expands once all its
+              messages fit. The reply field keeps the same inset at both sides and
+              below.
+            </p>
             <h3>
               <strong>Margin entry lifecycle</strong
               ><span class="bg-feature-detail">: act, fail, settle, and hand off</span>
@@ -2417,7 +2409,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <pre
                 id="bg-plain-code"
               ><code class="language-sh">leaf page check ./proposal --render
-leaf page stamp ./proposal --text "Ready for review"</code></pre>
+leaf page publish ./proposal --text "Ready for review"</code></pre>
               <pre
                 id="bg-javascript-code"
               ><code class="language-js">// Ask the widget `for` names to pick the option carrying "ship". The button's
@@ -3202,10 +3194,10 @@ gallery/
                 </lf-sample>
               </section>
               <section id="bg-durable-embedding" hidden>
-                <h3>Stamped page in a frame</h3>
+                <h3>Published page in a frame</h3>
                 <p id="bg-durable-frame-guide">
                   Open the earlier map decision, then open its Threads. This is the
-                  gallery's ordinary stamped v2, with its durable history and original
+                  gallery's ordinary published v2, with its durable history and original
                   text. Reloading the frame keeps that version; it is not a temporary
                   practice copy. Its scheme, hostname, and port match this page; another
                   origin cannot frame it.
@@ -3216,10 +3208,10 @@ gallery/
                 <iframe
                   id="bg-durable-frame"
                   src="about:blank"
-                  title="The gallery's stamped v2 map decision"
+                  title="The gallery's published v2 map decision"
                   loading="lazy"
                   hidden
-                  style="width: 100%; height: 460px; border: 1px solid var(--lf-border)"
+                  style="width: 100%; height: 460px; border: 1px solid var(--lf-rule)"
                 ></iframe>
               </section>
               <script type="module">
@@ -3321,15 +3313,16 @@ gallery/
               <p id="bg-shot-guide">
                 Sample labels invented content. Pair starts the comparison, with both
                 run lists whole at the same scale; click either image to open its
-                original. Resize the window to inspect the paired layout. Choose Slider
-                and drag its divider to compare the same location. Pixels shows the
-                changed pixels; the … menu holds its color key, the scale choices and
-                Outline changes, which marks regions in Pair and Slider. Compare Fit
-                with 100%: scrolling either image in Pair at 100% moves both to the same
-                location. In Slider, a fully hidden image's label loses its shading. An
-                outline preserves the image's colors inside each border. The controls
-                stay in place across views and scales. Tab reaches the chosen view and
-                each other control, and the arrow keys choose the next view.
+                original, or Alt-click it to comment on that image alone. Resize the
+                window to inspect the paired layout. Choose Slider and drag its divider
+                to compare the same location. Pixels shows the changed pixels; the …
+                menu holds its color key, the scale choices and Outline changes, which
+                marks regions in Pair and Slider. Compare Fit with 100%: scrolling
+                either image in Pair at 100% moves both to the same location. In Slider,
+                a fully hidden image's label loses its shading. An outline preserves the
+                image's colors inside each border. The controls stay in place across
+                views and scales. Tab reaches the chosen view and each other control,
+                and the arrow keys choose the next view.
               </p>
               <lf-shot
                 id="bg-shot"

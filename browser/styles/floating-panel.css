@@ -9,10 +9,9 @@
    `--lf-font-message`; none of it takes the page's prose face. Rejected: its own 13px and
    12px, which put its qualifiers half a pixel larger than the headings and statuses
    it shares with the other lists. Three inks: the ink, the muted (`--lf-muted`, tokens.css)
-   for what qualifies a line, as every list's does, and the
-   accent for what is on the user, with the empty field's words a step dimmer
-   (`--lf-quiet`, tokens.css), as every empty box's are. The user chose a dim status,
-   so a status that reports reads in `--lf-quiet`, the dimmest words in the panel. A
+   for what qualifies a line, as every list's does, and the accent for what is on the user.
+   Empty fields and reporting statuses also read in `--lf-muted`, the dimmest words in the
+   panel. A
    report of trouble that the page retries on its own reads red, dimmer than an error
    (`data-lf-tone="blocked"`, below). Every row is one line. */
 :where(.lf-chrome) {
@@ -33,7 +32,7 @@
     --lf-ring: var(--lf-fp-ring);
     /* The icon's tile: square, and as tall as a row of one line, so folding and
        unfolding that row move the box's left edge and width and never its top. */
-    --lf-fp-folded: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+    --lf-fp-folded: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
     /* The narrowest the icon or the row's ✕ stands, larger under a finger. */
     --lf-fp-aim: 32px;
     /* A press's face: as tall as a line of answers holding only words, so a press
@@ -66,23 +65,16 @@
     /* Room kept above (or below when flipped) the card for `.lf-fp-peek`, so tall
        expanded or seated panels never clip the pill or overlap `.lf-fp-head`. An
        on-screen keyboard's room belongs to the words being written (below). */
-    --lf-fp-peek-room: calc(var(--lf-line) + 12px);
+    --lf-fp-peek-room: calc(var(--lf-control-height) + 12px);
   }
   /* The panel's motion: container transitions for collapse/expand, Widen panel, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
-     (`height: auto` at rest). The icon's gestures (`panel/icon-gestures.ts`,
-     `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
-     pose a tone holds settles in as long. */
+     (`height: auto` at rest). The icon's gestures live on `.lf-fp-icon` below so seated
+     `<lf-icon>` instances inherit them too (`panel/icon-gestures.ts`). */
   .lf-floating-panel {
     --lf-motion-panel-fold-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --lf-motion-panel-fold: 260ms;
     --lf-motion-view-in: 90ms;
-    --lf-motion-icon-nod: 320ms;
-    --lf-motion-icon-shake: 360ms;
-    --lf-motion-icon-perk: 320ms;
-    --lf-motion-icon-sway: 420ms;
-    --lf-motion-icon-twirl: 420ms;
-    --lf-motion-icon-beckon: 400ms;
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
@@ -225,7 +217,7 @@
   }
   /* The panel's presses wear their roles' faces (controls.css), as every surface's
      do, and the panel sets only their density: a word stands a press tall
-     (`--lf-line`, below, where words stand) and a symbol in a view the same
+     (`--lf-control-height`, below, where words stand) and a symbol in a view the same
      (`--lf-symbol-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. Questions' cards stand their ring inside their edge, since the panel's
@@ -237,7 +229,7 @@
   }
   .lf-fp-work-item[data-lf-walked] {
     border-radius: var(--lf-r);
-    background: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
   }
   @media (forced-colors: active) {
     .lf-fp-work-item[data-lf-walked] {
@@ -247,7 +239,7 @@
 
   /* ---------- the row ---------- */
   /* One alignment for the whole row: everything in it, the field's presses
-     included, stands on the row's foot and is a line tall (`--lf-line`), so a field
+     included, stands on the row's foot and is a line tall (`--lf-control-height`), so a field
      grown to several lines keeps them beside its last. The line and the row's padding
      are the theme's, which reserves the row at the window's foot (`--lf-floating-row`).
      Whatever takes the field's place, the editor, page search or the seated comment
@@ -267,7 +259,7 @@
      for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
      symbols, so a reader can tell it from the panel that receives keys. An open view
      keeps its usual look. The words keep their colour, because the status is already
-     at AA's 4.5:1 (`--lf-quiet`) and any dimming would take it below. A live sample's
+     at AA's 4.5:1 (`--lf-muted`) and any dimming would take it below. A live sample's
      panel shows this state whenever the page around it holds focus, so readers see it
      often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground, which
      the light scheme reaches at 0.7. Rejected: the whole row at 0.55, which put the
@@ -305,9 +297,21 @@
      would cover the ring's corners, and so stands clear of the panel's edge by the
      row's padding less the ring. */
   .lf-fp-icon {
-    --lf-symbol-action-face: var(--lf-line);
+    --lf-symbol-action-face: var(--lf-control-height);
     --lf-ring-at: 0px;
     --lf-motion-icon-pose: 400ms;
+    --lf-motion-icon-notice: 260ms;
+    --lf-motion-icon-walk: 240ms;
+    --lf-motion-icon-send: 360ms;
+    --lf-motion-icon-resolve: 350ms;
+    --lf-motion-icon-miss: 230ms;
+    --lf-motion-icon-error: 440ms;
+    --lf-motion-icon-delivery: 520ms;
+    --lf-motion-icon-version: 640ms;
+    --lf-motion-icon-reply: 500ms;
+    --lf-motion-icon-new-question: 580ms;
+    --lf-motion-icon-questions-empty: 680ms;
+    --lf-motion-icon-sap: 2200ms;
     --lf-icon-size: 19px;
     --lf-icon-at: calc(var(--lf-icon-size) / 2 + 2px);
     flex: none;
@@ -316,17 +320,55 @@
   .lf-fp-icon > svg[data-lf-symbol="leaf"] {
     inline-size: var(--lf-icon-size);
     block-size: var(--lf-icon-size);
-    transition:
-      rotate var(--lf-motion-icon-pose) ease-in-out,
-      scale var(--lf-motion-icon-pose) ease-in-out;
+    :is(
+      [data-lf-part="leaf"],
+      [data-lf-part="blade"],
+      [data-lf-part="lobe-left"],
+      [data-lf-part="lobe-right"]
+    ) {
+      transform-box: view-box;
+      transform-origin: 0px 0px;
+    }
+    [data-lf-part="leaf"] {
+      transition:
+        rotate var(--lf-motion-icon-pose) var(--lf-motion-ease),
+        scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
+      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    :is([data-lf-part^="line-"], [data-lf-part^="glint-line-"]) {
+      transform-box: fill-box;
+      transform-origin: left center;
+      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
   }
-  /* While the agent is away the icon droops, a pose it holds as long as the tone does.
-     It is set in the transform's own parts, which the gestures' transform plays over
-     (panel/icon-gestures.ts, `MOTIONS`), and under reduced motion it stands without
-     settling in (state.css). The user picked it. */
+  /* While the agent works, a stepped sap pulse rises up the midrib channel (~11 steps/s,
+     matching `lf-sheen`'s 24-step cadence so idle pages avoid 60 fps SVG repaints),
+     pausing when the document is hidden. Reduced motion collapses the duration via state.css. */
+  .lf-fp-icon[data-lf-tone="working"] > svg[data-lf-symbol="leaf"] .lf-midrib-glint {
+    stroke: currentColor;
+    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) steps(24) infinite;
+  }
+  :root[data-lf-unshown]
+    .lf-fp-icon[data-lf-tone="working"]
+    > svg[data-lf-symbol="leaf"]
+    .lf-midrib-glint {
+    animation-play-state: paused;
+  }
+  /* While the agent is away the icon droops from its stem via individual rotate/scale
+     properties so gestures animating `transform` compose without snapping upright. */
   .lf-fp-icon[data-lf-tone="away"] > svg[data-lf-symbol="leaf"] {
-    rotate: 18deg;
-    scale: 0.92;
+    [data-lf-part="leaf"] {
+      rotate: 20deg;
+      scale: 0.96;
+    }
+    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
+      scale: 0.89 1;
+    }
+    [data-lf-part^="line-"] {
+      scale: 0.82 1;
+    }
   }
   /* An error waiting unseen in the Leaf menu (panel/menu.ts, `errorsWaiting`):
      one dot, on the icon's corner, the Menu tab's and the menu's Errors, so it leads
@@ -421,7 +463,7 @@
     flex: 1;
     align-items: center;
     min-width: 0;
-    min-height: var(--lf-line);
+    min-height: var(--lf-control-height);
   }
   .lf-floating-panel[data-lf-search] .lf-fp-field {
     border-radius: var(--lf-r);
@@ -437,7 +479,7 @@
     height: auto;
     border: 0;
     background: none;
-    padding: calc((var(--lf-line) - 1lh) / 2) 6px;
+    padding: calc((var(--lf-control-height) - 1lh) / 2) 6px;
     font: var(--lf-font-ui);
     color: var(--lf-ink);
   }
@@ -485,12 +527,12 @@
     display: flex;
     flex: none;
     align-items: center;
-    min-height: var(--lf-line);
+    min-height: var(--lf-control-height);
     margin-inline-end: var(--lf-clear);
     gap: 0;
   }
   .lf-fp-actions .lf-symbol-action {
-    --lf-symbol-action-face: calc(var(--lf-line) - 2 * var(--lf-clear));
+    --lf-symbol-action-face: calc(var(--lf-control-height) - 2 * var(--lf-clear));
   }
   /* Expanding the panel (panel/panel-state.js, `panelExpanded`): in a thread view,
      Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`,
@@ -514,7 +556,7 @@
     .lf-fp-field
     .lf-compose-field
     > leaf-text {
-    min-height: min(6lh + var(--lf-line) - 1lh, 19dvh);
+    min-height: min(6lh + var(--lf-control-height) - 1lh, 19dvh);
     max-height: calc(0.75 * var(--lf-window-shown));
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
@@ -739,7 +781,7 @@
     max-height: none;
   }
   .lf-fp-field .lf-compose-field {
-    --lf-compose-pad-block: calc((var(--lf-line) - var(--lf-field-row)) / 2);
+    --lf-compose-pad-block: calc((var(--lf-control-height) - var(--lf-field-row)) / 2);
     --lf-compose-pad-inline-start: var(--lf-thread-text-inset);
     /* The box round the words, which they stand in by the row's padding at its start,
        ends at the field's own edge. */
@@ -747,7 +789,7 @@
     --lf-field-ground: var(--lf-fp-surface);
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
-     box's face (`--lf-quiet`, text-field.js): the agent's status, whose turn a thread is,
+     box's face (`--lf-muted`, text-field.js): the agent's status, whose turn a thread is,
      and, once the caret is in, the field's word. A passing notice is news, so it reads
      a step brighter until it passes. While the agent works, its status carries the sheen
      that marks work under way (surfaces.css), from its own dim face to ink and back.
@@ -798,7 +840,7 @@
     }
   }
   .lf-fp-field leaf-text[data-lf-says="notice"] .lf-compose-placeholder-words {
-    color: var(--lf-muted);
+    color: var(--lf-ink);
   }
   /* An error the field says stands in its status's place, in the danger's ink, until
      the user's first edit (transport/errors.js). One about the field's editor covers it as at any
@@ -813,8 +855,10 @@
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-compose-placeholder-words {
-    /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
-    --lf-sheen-rest: 0.62;
+    /* The status rests in the muted ink, which stands where ink at 64% does on the
+       light paper and where ink at 75% does on the dark, so the sheen rests between
+       the two. */
+    --lf-sheen-rest: 0.69;
     --lf-sheen-ink: var(--lf-ink);
     animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
   }
@@ -839,7 +883,7 @@
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-fp-status-prefix {
-    color: var(--lf-quiet);
+    color: var(--lf-muted);
   }
   /* A walk's stops as pips at the start of the panel's fields (records/walk-pips.ts,
      `StopPips`), in
@@ -1059,16 +1103,15 @@
     --lf-fp-asks: var(--lf-danger-ink);
   }
   /* A report in the blocked tone, a server the page can't reach or one answering with
-     its own error, reads in the danger's ink mixed with the quiet face. The words are
+     its own error, reads in the danger's ink mixed with `--lf-muted`. The words are
      red, so they agree with the icon, and greyer and dimmer than an error, since the
-     page retries on its own. Mixing with the quiet face rather than with transparency
-     keeps them above AA's 4.5:1 on the panel's ground. Rejected: the danger's ink at
-     the quiet face's 62% strength, which read 3.0:1. */
+     page retries on its own. Mixing with `--lf-muted` rather than with transparency
+     keeps them above AA's 4.5:1 on the panel's ground. */
   .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks])
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-compose-placeholder-words {
-    color: color-mix(in srgb, var(--lf-danger-ink) 60%, var(--lf-quiet));
+    color: color-mix(in srgb, var(--lf-danger-ink) 60%, var(--lf-muted));
   }
   /* Leaf's words are set in italic, as a stage direction stands apart from the lines
      spoken: its account of the agent's state, an error, a notice, or an instruction
@@ -1085,7 +1128,7 @@
      (panel/panel-nav.js, `fieldExit`), a symbol (controls.css) a line tall and the
      icon's width, so its ✕ stands as close to the field's end as the icon does. */
   .lf-fp-row > .lf-fp-exit {
-    --lf-symbol-action-face: var(--lf-line);
+    --lf-symbol-action-face: var(--lf-control-height);
     flex: none;
   }
   /* A view's Close at the end of its head line or its tabs (panel/panel-view.js,
@@ -1145,7 +1188,7 @@
     /* When folded, the card itself is the icon's tile, so the brief cleared confirmation
        washes the tile rather than drawing a second frame inside it. */
     &[data-lf-cleared] .lf-fp-card {
-      background: var(--lf-ok-wash);
+      background: var(--lf-ok-tint);
       --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
@@ -1294,7 +1337,7 @@
      row's own presses' (`--lf-reach-room`), so a press between the two lands on the
      one the user is nearer. */
   .lf-fp-controls {
-    --lf-line: var(--lf-fp-press);
+    --lf-control-height: var(--lf-fp-press);
     /* The room the line keeps for a press and Close after the tabs (below). */
     --lf-fp-aux-room: calc(2 * var(--lf-fp-press) + 2px);
     --lf-fp-controls-gap: 4px;
@@ -1402,7 +1445,7 @@
      presses beside them do. The strip scrolls, which would clip a reach beyond its box,
      so it keeps the reach's room, or its tabs' focus ring's where that is wider, inside
      its box and takes none in the row. Each tab is a word whose `aria-pressed` the theme
-     draws as selected (controls.css), a tab's line tall (`--lf-line`).
+     draws as selected (controls.css), a tab's line tall (`--lf-control-height`).
 
      A tab's words stand as far inside its frame as the field's words stand inside
      the field (`--lf-thread-text-inset`, surfaces.css), and the strip hangs into the
@@ -1411,7 +1454,7 @@
      so active pills stay symmetric and overflow straight into horizontal scroll. */
   .lf-fp-filters {
     --lf-fp-tab: 26px;
-    --lf-line: var(--lf-fp-tab);
+    --lf-control-height: var(--lf-fp-tab);
     --lf-fp-filter-reach: max(
       var(--lf-focus-ring-room),
       (var(--lf-aim-floor) - var(--lf-fp-tab)) / 2
@@ -1601,7 +1644,7 @@
      Showing stand on one baseline, as a row's name and end do (controls.css,
      `.lf-row`); centred each in its own box, the smaller Showing stood higher. */
   .lf-fp-version {
-    --lf-line: var(--lf-fp-press);
+    --lf-control-height: var(--lf-fp-press);
     align-items: baseline;
   }
   /* The press has no value, key or chevron, so its words take the first column alone,
@@ -1609,14 +1652,29 @@
      does. The name reads over its note in weight and ink. */
   .lf-fp-version > .lf-fp-item {
     grid-row: 1;
-    align-items: center;
+    align-items: baseline;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-end {
     display: none;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+  }
+  .lf-fp-version-main {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lf-fp-version-date {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    text-align: end;
+    white-space: nowrap;
   }
   /* A row cuts its words to the panel's width, and its hover says them whole. A
      pointer that can't hover never reads that, so under one a row says its words
@@ -1630,11 +1688,24 @@
       display: block;
       margin-inline-start: 0;
     }
+    .lf-fp-version-main {
+      display: contents;
+    }
+    .lf-fp-version-main > .lf-fp-note {
+      grid-column: 1 / -1;
+      display: block;
+      margin-block-start: 2px;
+      margin-inline-start: 0;
+    }
+    .lf-fp-version-date {
+      grid-area: 1 / 2;
+    }
   }
   .lf-fp-version > :is(.lf-fp-compare, .lf-fp-showing) {
     grid-area: 1 / end;
     justify-self: end;
     position: relative;
+    margin-inline-start: 8px;
   }
   /* Showing says which revision the page shows, in the user's ink its row wears as the
      user's location (controls.css); Compare stays a quiet press, a word (controls.css),
@@ -1655,7 +1726,8 @@
     max-height: 8lh;
     overflow-y: auto;
     color: var(--lf-ink);
-    font: var(--lf-font-code);
+    font: var(--lf-font-small);
+    font-family: var(--lf-mono);
     white-space: pre-wrap;
   }
   /* The errors the user has met (panel/errors-list.js, `errorsListView`): each says what
@@ -1688,7 +1760,7 @@
     font: var(--lf-font-small);
   }
   .lf-fp-error {
-    --lf-line: var(--lf-fp-press);
+    --lf-control-height: var(--lf-fp-press);
   }
   .lf-fp-error-press {
     flex: none;
@@ -1769,7 +1841,7 @@
     display: flex;
     align-items: baseline;
     column-gap: 10px;
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     @media (pointer: coarse) {
       display: grid;
     }
@@ -1943,7 +2015,7 @@
      reaches apart, since each answer's reach stands `--lf-reach-room` past its face
      under a finger (surfaces.css). */
   .lf-fp-answers {
-    --lf-line: var(--lf-fp-press);
+    --lf-control-height: var(--lf-fp-press);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1955,7 +2027,7 @@
     color: var(--lf-ok-ink);
   }
   /* Discuss and Reply are words in the qualifying size, as Compare is,
-     which stands them the line's height exactly (`--lf-line`, above). */
+     which stands them the line's height exactly (`--lf-control-height`, above). */
   .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
   }
@@ -2118,7 +2190,7 @@
   @media (pointer: coarse) {
     .lf-floating-panel {
       --lf-fp-aim: var(--lf-aim-floor);
-      --lf-fp-press: var(--lf-line);
+      --lf-fp-press: var(--lf-control-height);
     }
     /* On a phone an open view covers most of the page, so a swipe past its end would
        move the page out of the user's sight. */
@@ -2144,7 +2216,7 @@
     transition: background-color var(--lf-motion-disclosure);
   }
   &.lf-fp-seat[data-lf-cleared] {
-    background: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated] {
     position: relative;
@@ -2158,7 +2230,7 @@
     transition: opacity var(--lf-motion-disclosure);
   }
   .lf-fp-icon[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
-    box-shadow: 0 0 0 2px var(--lf-ok-wash);
+    box-shadow: 0 0 0 2px var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated][data-lf-unfocused] {
     opacity: 0.55;
@@ -2267,7 +2339,7 @@
     }
     .lf-fp-row {
       flex-shrink: 1;
-      min-height: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+      min-height: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
     }
     :is(.lf-fp-field, .lf-fp-editors, .lf-fp-box, .lf-fp-reply-outlet),
     .lf-fp-reply-outlet .lf-thread-reply,
@@ -2368,5 +2440,15 @@
   to {
     opacity: 0;
     translate: 0 14px;
+  }
+}
+@keyframes lf-runtime-4f3c2a8d-icon-sap {
+  from {
+    stroke-dashoffset: 42;
+    opacity: 0.92;
+  }
+  to {
+    stroke-dashoffset: -115;
+    opacity: 0.92;
   }
 }

@@ -92,7 +92,8 @@ lf-inbox {
   }
 
   .lf-inbox-title {
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
     white-space: nowrap;
   }
@@ -171,13 +172,13 @@ lf-inbox {
 
   .lf-inbox-group-toggle {
     padding: var(--lf-sp-1) var(--lf-sp-2);
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
   }
 
   .lf-inbox-group-count {
     margin-inline-start: auto;
     font-variant-numeric: tabular-nums;
-    color: var(--lf-quiet);
+    color: var(--lf-muted);
   }
 
   .lf-inbox-rows {
@@ -227,7 +228,8 @@ lf-inbox {
   .lf-inbox-row-title {
     flex: 1 1 0;
     min-inline-size: 0;
-    font: var(--lf-font-heading);
+    font: var(--lf-font-small);
+    font-weight: 600;
     color: var(--lf-ink);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -239,7 +241,7 @@ lf-inbox {
     align-items: center;
     flex-wrap: wrap;
     gap: var(--lf-sp-1);
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 
@@ -300,7 +302,7 @@ lf-inbox {
     display: inline-flex;
     align-items: center;
     padding: 0 var(--lf-sp-2);
-    min-block-size: var(--lf-line);
+    min-block-size: var(--lf-control-height);
     border: 1px solid transparent;
     border-radius: var(--lf-r);
     font: var(--lf-font-ui);

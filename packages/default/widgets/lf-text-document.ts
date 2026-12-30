@@ -113,7 +113,7 @@ import {
   asReadingRegion,
   Busy,
   type DataOrigin,
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -189,7 +189,7 @@ const BLOCKS =
 // marked while they still stand, and stays with the file it was made on. The marks name
 // where the text came from (`origin`).
 const marks = (key: string, file: string | null, origin: DataOrigin | null) =>
-  datumMarks(key, origin, { identity: file ? `${key}:${file}` : key });
+  itemMarks(key, origin, { identity: file ? `${key}:${file}` : key });
 
 // Each picture of the Markdown preview is a datum of its own, keyed by the path the
 // file gives it, with a count after a path an earlier picture took. A picture has no
@@ -1502,7 +1502,7 @@ export const TextDocument = Html.component({
         Navigate.make({
           to: {
             reference: "for",
-            datum: `${key}:${line}`,
+            item: `${key}:${line}`,
             success: "",
             missing: `${name} is no longer available.`,
             focus: true,

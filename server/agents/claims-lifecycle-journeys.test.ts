@@ -30,7 +30,7 @@ import {
   runScrubbed,
   writeStub,
 } from "../platform/launcher-test-helpers";
-import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import {
@@ -156,38 +156,39 @@ describe("agents/claims-lifecycle-journeys", () => {
     { tags: ["integration"] },
   );
 
-  it.live("concurrent fresh page init serializes under serving.lock", () =>
+  it.live("concurrent fresh page init serializes on the page directory lock", () =>
     withJourney("leaf-claims-init-race-", ({ root, env, p, fs }) =>
       Effect.gen(function* () {
         const page = yield* canonicalPath(p.join(root, "concurrent-page"));
-        const servingLockPath = p.join(page, SERVING_LOCK);
         const entered = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
-        const holdingLeases = Layer.effect(
-          Leases,
+        const holdingFileLock = Layer.effect(
+          FileLock,
           Effect.gen(function* () {
-            const real = yield* Leases;
+            const real = yield* FileLock;
             let held = false;
-            return Leases.of({
+            return FileLock.of({
               ...real,
-              acquireServing: (dirPath, opts) =>
-                real.acquireServing(dirPath, opts).pipe(
-                  Effect.tap(() =>
-                    !held && dirPath === page
-                      ? Effect.gen(function* () {
-                          held = true;
-                          yield* Deferred.succeed(entered, undefined);
-                          yield* Deferred.await(release);
-                        })
-                      : Effect.void,
-                  ),
-                ),
+              withLock: (filePath, use, opts) =>
+                !held && filePath === page && opts?.directory === true
+                  ? real.withLock(
+                      filePath,
+                      (lock) => {
+                        held = true;
+                        return Deferred.succeed(entered, undefined).pipe(
+                          Effect.andThen(Deferred.await(release)),
+                          Effect.andThen(use(lock)),
+                        );
+                      },
+                      opts,
+                    )
+                  : real.withLock(filePath, use, opts),
             });
           }),
-        ).pipe(Layer.provide(Leases.layer));
+        ).pipe(Layer.provide(FileLock.layer));
 
         const firstFiber = yield* cmdInit(page).pipe(
-          Effect.provide(Layer.merge(makeRealLiveLayer(env), holdingLeases), {
+          Effect.provide(Layer.merge(makeRealLiveLayer(env), holdingFileLock), {
             local: true,
           }),
           Effect.forkScoped,
@@ -199,21 +200,19 @@ describe("agents/claims-lifecycle-journeys", () => {
 import { Effect, Layer } from "effect";
 import { LiveLayer } from "./server/live-layer.ts";
 import { FileLock } from "./server/platform/file-lock.ts";
-import { Leases } from "./server/platform/leases.ts";
 import { cmdInit } from "./server/pages/vendoring.ts";
 let hit = false;
-const intercepted = Layer.effect(Leases, Effect.gen(function* () {
-  const real = yield* Leases;
-  const locks = yield* FileLock;
-  return Leases.of({ ...real, acquireServing: (dirPath, opts) => Effect.gen(function* () {
-    if (!hit && dirPath === ${JSON.stringify(page)}) {
+const intercepted = Layer.effect(FileLock, Effect.gen(function* () {
+  const real = yield* FileLock;
+  return FileLock.of({ ...real, withLock: (filePath, use, opts) => Effect.gen(function* () {
+    if (!hit && filePath === ${JSON.stringify(page)} && opts?.directory === true) {
       hit = true;
-      if (!(yield* locks.probeHeld(${JSON.stringify(servingLockPath)}))) throw new Error("bypassed serving.lock");
+      if (!(yield* real.probeHeld(${JSON.stringify(page)}))) throw new Error("bypassed page directory lock");
       yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
     }
-    return yield* real.acquireServing(dirPath, opts);
+    return yield* real.withLock(filePath, use, opts);
   }) });
-})).pipe(Layer.provide(Layer.mergeAll(Leases.layer, FileLock.layer).pipe(Layer.provide(BunServices.layer))));
+})).pipe(Layer.provide(FileLock.layer.pipe(Layer.provide(BunServices.layer))));
 const layer = Layer.merge(LiveLayer.pipe(Layer.provideMerge(BunServices.layer)), intercepted);
 await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(layer)));`;
         const second = yield* spawnBunProbe(probeScript, { env });
@@ -303,7 +302,6 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             url: null,
             questions: null,
             threads: null,
-            restarting: false,
             harness: null,
             claim_session: null,
             session_name: null,
@@ -367,9 +365,10 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             return { pg, orig, started, claimBefore: yield* claims.read(pg) };
           });
 
-          // 1. Failed delivery adapter preparation (start & run).
+          // 1. Foreign session and failed delivery adapter preparation leave existing claim & server untouched.
           const s1 = yield* startOwn("failed-delivery");
           const svcBefore = yield* svcs.readService(s1.pg);
+          const unheldPg = yield* createJourneyPage(p.join(root, "unheld-delivery"));
           const emptyBin = p.join(root, "empty-bin");
           yield* fs.makeDirectory(emptyBin, { recursive: true });
           const badEnv = {
@@ -394,12 +393,12 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
               harness: cx,
               ...(useServe ? { serve: () => Effect.die("must not reach serve") } : {}),
             };
-            const err = yield* startPage(s1.pg, opts).pipe(
+            const foreignErr = yield* startPage(s1.pg, opts).pipe(
               Effect.provide(badLayer, { local: true }),
               Effect.flip,
             );
-            assert.instanceOf(err, RefusedError);
-            assert.include(err.reason, "cannot find the `codex` executable");
+            assert.instanceOf(foreignErr, RefusedError);
+            assert.include(foreignErr.reason, "is held by session s1");
             assert.deepStrictEqual(yield* claims.read(s1.pg), s1.claimBefore);
             assert.deepStrictEqual(yield* svcs.readService(s1.pg), svcBefore);
             assert.strictEqual(yield* runningServerUrl(s1.pg), s1.started.url);
@@ -407,9 +406,17 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
               (yield* Effect.promise(() => fetch(s1.started.url))).status,
               200,
             );
+
+            const adapterErr = yield* startPage(unheldPg, {
+              ...opts,
+              claim: { ...take, page: unheldPg },
+            }).pipe(Effect.provide(badLayer, { local: true }), Effect.flip);
+            assert.instanceOf(adapterErr, RefusedError);
+            assert.include(adapterErr.reason, "cannot find the `codex` executable");
+            assert.isNull(yield* claims.read(unheldPg));
           }
 
-          // 2. Failed serving preparation (layer refusal & cancel).
+          // 2. Failed layer check preserves prior claim; claim-first start publishes before serve runs.
           const s2 = yield* startOwn("failed-prep");
           yield* cmdStop(s2.pg);
           yield* svcs.writeService(s2.pg, {
@@ -427,6 +434,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           assert.deepStrictEqual(yield* claims.read(s2.pg), s2.claimBefore);
           yield* writeLayer(s2.pg);
 
+          const expectedNext = { ...nextClaim, ts: s2.claimBefore!.claim.ts };
           const cancelled = yield* startPage(s2.pg, {
             alongside: true,
             claim: nextClaim,
@@ -434,7 +442,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             serve: () =>
               claims.read(s2.pg).pipe(
                 Effect.tap((c) =>
-                  Effect.sync(() => assert.deepStrictEqual(c, s2.claimBefore)),
+                  Effect.sync(() => assert.deepStrictEqual(c?.claim, expectedNext)),
                 ),
                 Effect.andThen(Effect.interrupt),
               ),
@@ -442,7 +450,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           assert.isTrue(
             Exit.isFailure(cancelled) && Cause.hasInterruptsOnly(cancelled.cause),
           );
-          assert.deepStrictEqual(yield* claims.read(s2.pg), s2.claimBefore);
+          assert.deepStrictEqual((yield* claims.read(s2.pg))?.claim, expectedNext);
 
           // 3. Session ended or resumed before publish leaves persistent page unclaimed.
           for (const then of ["ended", "resumed"] as const) {
@@ -520,7 +528,10 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           );
           assert.isTrue(PlatformError.isPlatformError(pubErr));
           assert.include(String(pubErr), "service cannot be published");
-          assert.deepStrictEqual(yield* claims.read(s4.pg), s4.claimBefore);
+          assert.deepStrictEqual((yield* claims.read(s4.pg))?.claim, {
+            ...intent,
+            ts: s4.claimBefore!.claim.ts,
+          });
           assert.isFalse(
             yield* (yield* FileLock).probeHeld(p.join(s4.pg, SERVER_LOCK)),
           );
@@ -650,7 +661,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
   );
 
   it.live(
-    "async prompt start avoids duplicates, respects stop, stays quiet under serving.lock, and recovers killed replacement",
+    "async prompt start deduplicates to one survivor, respects stop, and recovers killed replacement",
     () =>
       withJourney("leaf-lifecycle-async-", ({ root, env, p }) =>
         Effect.gen(function* () {
@@ -669,9 +680,10 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             for (let i = 0; i < 3; i++) {
               assert.strictEqual(yield* withExpiredBudget(promptHook()), "", then);
             }
+            // Superseded detached starters exit via `service.json.serverId`, leaving one survivor.
             const pids = yield* eventually(
               serverPidsFor(page).pipe(
-                Effect.map((l) => (l.length > 0 ? l : undefined)),
+                Effect.map((l) => (l.length === 1 ? l : undefined)),
               ),
             );
             assert.strictEqual(pids.length, 1, `duplicate server for ${then}`);
@@ -693,37 +705,19 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             }
           }
 
-          const watchPage = yield* createJourneyPage(p.join(root, "watching"));
-          yield* claimSession(watchPage);
-          yield* writeServiceRecord(watchPage, freeLoopbackPort());
-          const watchOut = yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* (yield* Leases).acquireServing(watchPage);
-              const emitted = yield* withExpiredBudget(promptHook());
-              assert.isUndefined(yield* svcs.runningServer(watchPage));
-              return emitted;
-            }),
-          );
-          assert.strictEqual(watchOut, "");
-
           const killed = yield* createJourneyPage(p.join(root, "killed"));
           yield* stopOnScopeExit(killed);
           yield* claimSession(killed);
           yield* leafOk(["server", "start", killed], env);
           const before = (yield* svcs.runningServer(killed))!;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const lock = yield* (yield* Leases).acquireServing(killed);
-              const clear = svcs
-                .readService(killed)
-                .pipe(
-                  Effect.flatMap((s) =>
-                    svcs.writeService(killed, { ...s!, enabled: false, serverId: "" }),
-                  ),
-                );
-              yield* withRestartingServer(killed, lock, clear);
-            }),
-          );
+          const clear = svcs
+            .readService(killed)
+            .pipe(
+              Effect.flatMap((s) =>
+                svcs.writeService(killed, { ...s!, enabled: false, serverId: "" }),
+              ),
+            );
+          yield* withRestartingServer(killed, clear);
           const cur = (yield* svcs.readService(killed))!;
           yield* svcs.writeService(killed, { ...cur, enabled: true, serverId: "" });
           assert.isUndefined(yield* svcs.runningServer(killed));

@@ -329,13 +329,13 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "f",
     subject: { kind: "thread", id: "th" },
     state: "waiting",
-    reason: "pickup_failed",
+    reason: "delivery_failed",
     delivered: true,
   });
   const handedBack = thread(
     record("update", "user", {
       state: "waiting",
-      reason: "pickup_failed",
+      reason: "delivery_failed",
       workflow: "f",
     }),
     { workflows: [failed] },
@@ -697,7 +697,7 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
   assert.equal(pluralKind(KINDS["question"]), "Questions");
   assert.equal(pluralKind(KINDS.sent), "Queued updates");
   assert.equal(countedKind(KINDS.comment, 2), "2 threads");
-  assert.equal(countedKind(KINDS.restated, 2), "2 rewritten");
+  assert.equal(countedKind(KINDS.invalidated, 2), "2 rewritten");
   assert.equal(countedKind(KINDS["question"], 2), "2 questions");
   assert.equal(countedKind(KINDS.user, 2), "2 of my changes");
   assert.equal(countedKind(KINDS.activity, 3), "3 working");
@@ -709,7 +709,7 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
 
 test("railOnlyRow identifies status-only rows while preserving interactive pins", () => {
   // Status-only rows stay rail-only (even alongside a widget-owned ThreadMark thread).
-  for (const kind of ["question", "sent", "pickup", "waiting", "activity"]) {
+  for (const kind of ["question", "sent", "delivery", "waiting", "activity"]) {
     assert.equal(
       railOnlyRow(
         inventory({ items: [marker("s", kind, { act: { kind: "reveal" } })] }),

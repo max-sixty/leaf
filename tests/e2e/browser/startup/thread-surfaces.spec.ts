@@ -68,13 +68,13 @@ const SEAT_EVENTS = [
       [SEAT_ROOTS[1]!, "broken", "second"],
       [SEAT_ROOTS[2]!, "healthy", "first"],
     ] as const
-  ).map(([id, element, datum]) => ({
+  ).map(([id, element, item]) => ({
     id,
     kind: "comment" as const,
     author: "user" as const,
     revision: 1,
-    text: `Discuss ${element} ${datum}`,
-    anchor: { element, datum },
+    text: `Discuss ${element} ${item}`,
+    anchor: { element, item },
   })),
   {
     id: "surface-reply",
@@ -426,7 +426,7 @@ test("moving a datum seat keeps the active anchored comment box focus and caret"
           author: "user",
           revision: 1,
           text: "Widget thread",
-          anchor: { element: "seat", datum: "row" },
+          anchor: { element: "seat", item: "row" },
         },
       ],
     },
@@ -512,7 +512,7 @@ test("widget comment buttons, headingless groups, and targeted compose stay clea
       {
         head:
           "<style>.compact{margin:0;font-size:.84rem;line-height:1.2}" +
-          ".compact-padded{padding-block:4px;border-bottom:1px solid var(--lf-border)}" +
+          ".compact-padded{padding-block:4px;border-bottom:1px solid var(--lf-rule)}" +
           ".compact-body{margin:0;font-size:.74rem;line-height:1.32}" +
           ".tall{margin:0;font-size:2.4rem;line-height:1.4}</style>",
       },
@@ -715,7 +715,6 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   const preview = page.locator("#lf-margin-preview");
   const faint = await tokenColour(page, "--lf-faint");
   const ink = await tokenColour(page, "--lf-ink");
-  const ink2 = await tokenColour(page, "--lf-ink-2");
   const accent = await tokenColour(page, "--lf-accent");
 
   await expect(notesMark).toHaveCSS("color", faint);
@@ -871,7 +870,7 @@ test("ThreadMark owns widget threads without a duplicate margin pin", async ({
   ).toBeVisible();
   await page.mouse.move(0, 0);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await expect(shotMark).toHaveCSS("color", ink2);
+  await expect(shotMark).toHaveCSS("color", ink);
   await expect(page.locator('[data-lf-margin-for="shot-compare"]')).toHaveCount(0);
 
   await shotMark.click();

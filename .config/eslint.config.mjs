@@ -64,8 +64,8 @@ const runtimePrimitives = [
 // reaches it. Only names in use are listed — `open`, `top`, `parent`, `origin`, `escape`
 // are locals here, and declaring the browser's copies would hide exactly the lost import
 // this rule is for. A new global is added when the hook refuses it, except `fetch`: the
-// runtime asks the page's server through `executeHttp` / `readServed` / `streamHttp`
-// (browser/runtime/transport/http.ts), which name the page.
+// runtime asks the page's server through `ServerClient` (browser/runtime/transport/server-client.ts)
+// or `leafHttp` (browser/runtime/transport/leaf-http.ts), which name the page.
 const browserGlobals = Object.fromEntries(
   [
     "AbortController",
@@ -216,7 +216,7 @@ const browserGlobalsRule = {
               node: identifier,
               message:
                 identifier.name === "fetch"
-                  ? "Ask the page's server through `executeHttp`, `readServed`, or `streamHttp` (browser/runtime/transport/http.ts), which name the page."
+                  ? "Ask the page's server through `ServerClient` (browser/runtime/transport/server-client.ts) or `leafHttp` (browser/runtime/transport/leaf-http.ts), which name the page."
                   : `\`${identifier.name}\` is not in \`browserGlobals\` (eslint.config.mjs): import it or read \`window.${identifier.name}\`.`,
             });
         }
@@ -1716,7 +1716,7 @@ export default [
         "error",
         {
           allowDoubleCast: [
-            // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
+            // Dynamic custom-element member installs (`declare`).
             "browser/runtime/effect-widget.js",
             // Bridges Observable Plot's undocumented internal mark/tip renderer shape.
             "packages/default/widgets/chart-points.js",

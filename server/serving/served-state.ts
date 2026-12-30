@@ -75,7 +75,11 @@ const ServedThread = named(
     anchor: ServedAnchor,
     gone_element: doc(
       Schema.NullOr(
-        Schema.Struct({ tag: Schema.String, name: Schema.String, says: Schema.String }),
+        Schema.Struct({
+          tag: Schema.String,
+          name: Schema.String,
+          excerpt: Schema.String,
+        }),
       ),
       "The element the thread is about, where the active revision doesn't hold it, as the message that placed the thread on it recorded it (`activity.goneElement`); else null.",
     ),
@@ -141,7 +145,7 @@ const ServedProjection = named(
               "The record of the action as it stands, which the browser folds rather than the event's own detail: a revision that rewrote a member of the set an `attribute` record holds leaves the set without that member.",
           }),
           scope: Schema.Literals(["page", "thread"]),
-          restated: Strings,
+          invalidated: Strings,
           rank: doc(
             NullableString,
             "The rank a revision since this move's own translated it to (`projection.translatedRanks`), which places its unit in place of its detail's rank; null where none did.",
@@ -289,9 +293,10 @@ const ServedReading = named(
             Schema.String,
             "The version's address below the page's root, as `/versions/v2.html`.",
           ),
+          ts: doc(Schema.String, "When the version was stamped."),
         }),
       ),
-      "Each stamped version with its revision and address (`revisions.versionDescriptors`).",
+      "Each stamped version with its revision, address, and stamp time (`revisions.versionDescriptors`).",
     ),
     revision_labels: doc(
       Schema.Record(Schema.String, Schema.String),
@@ -307,7 +312,7 @@ const ServedReading = named(
     ),
     source_error: doc(
       NullableString,
-      "Why activating the page's authored source failed once handed over (`activity.sourceHandedOver`), or null while valid or before a live claimant hands the save over.",
+      "Why activating the page's authored source failed once handed over (`activity.sourceHandedOff`), or null while valid or before a live claimant hands the save over.",
     ),
     data: doc(
       Schema.Struct({
@@ -320,16 +325,16 @@ const ServedReading = named(
       Schema.Record(Schema.String, Schema.Struct({ label: Schema.String })),
       "Each bound file, by binding (`page-inputs.boundFiles`): its label, the name the browser shows for it, an unreadable file's included. The file itself is the source under the binding's id in `data`, whose run moves with each write.",
     ),
-    handover: doc(
+    handoff: doc(
       Schema.Struct({
         ts: Schema.optionalKey(
           doc(
             Schema.String,
-            "When the agent last handed the page over; absent before the first `handover`.",
+            "When the agent last handed the page off; absent before the first `handoff`.",
           ),
         ),
       }),
-      "When the agent last handed the page over (`activity.handover`), as `presence.ts` reads it; that module owns the presence fields below.",
+      "When the agent last handed the page off (`activity.handoff`), as `presence.ts` reads it; that module owns the presence fields below.",
     ),
     listening: doc(
       Schema.Boolean,
@@ -544,7 +549,7 @@ export const ServedFinding = named(
   "Finding",
   Schema.Struct({
     code: Schema.String,
-    severity: Schema.Literals(["error", "advice"]),
+    severity: Schema.Literals(["error", "warning"]),
     at: Schema.optionalKey(Schema.String),
     values: Schema.optionalKey(AnyObject),
   }),

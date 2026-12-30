@@ -319,7 +319,7 @@ for (const place of ["a scroller at its end", "margin", "panel"] as const)
       );
       const root = await appendComment(served, "Keep the shipping order visible.", {
         anchor: nested
-          ? { element: "patch", datum: lineKey("app.py", "new", 'return "new"') }
+          ? { element: "patch", item: lineKey("app.py", "new", 'return "new"') }
           : { element: "plan" },
       });
       const page = await openPage(

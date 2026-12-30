@@ -129,7 +129,7 @@ import {
   Announce,
   asReadingRegion,
   Busy,
-  datumMarks,
+  itemMarks,
   defineWidget,
   type DrawnKeys,
   drawRoot,
@@ -686,10 +686,10 @@ function heldFor(key: string, data: SourceProps) {
   return { coordinate, entry };
 }
 
-// What Leaf calls a datum the diff hasn't drawn (`datumLabel`, an option of
+// What Leaf calls a datum the diff hasn't drawn (`itemLabel`, an option of
 // `defineWidget`): a line by its number, as its row's label does, and one the data no
 // longer holds by its words.
-const datumLabel = (key: string, data: SourceProps) => {
+const itemLabel = (key: string, data: SourceProps) => {
   const coordinate = readDiffCoordinate(key);
   if (!coordinate || coordinate.source) return null;
   if (coordinate.file) return fileLabel(coordinate);
@@ -1683,7 +1683,7 @@ export const FindPlace = Command.make(
       const here = active !== host && host?.contains(active) ? active : null;
       const stopOf = (node: Element | null | undefined) => ({
         path: node?.closest<HTMLElement>(".lf-diff-file")?.dataset.lfPath ?? null,
-        key: node?.closest<HTMLElement>("[data-lf-hunk-head]")?.dataset.lfDatum ?? null,
+        key: node?.closest<HTMLElement>("[data-lf-hunk-head]")?.dataset.lfItem ?? null,
       });
       const heads = [
         ...body.querySelectorAll(".lf-diff-file:not([hidden]) [data-lf-hunk-head]"),
@@ -1713,7 +1713,7 @@ export const Land = Command.make(
         unit === "file"
           ? file
           : file?.querySelector(
-              `[data-lf-hunk-head][data-lf-datum="${CSS.escape(key)}"]`,
+              `[data-lf-hunk-head][data-lf-item="${CSS.escape(key)}"]`,
             );
       if (!file || !box) return Component.noop;
       land(box, unit === "file" ? (headerOf(file) ?? file) : box);
@@ -1739,7 +1739,7 @@ export const FocusRow = Command.make(
       const target = file?.querySelector(
         gap !== null
           ? `[data-lf-gap="${CSS.escape(gap)}"] [data-lf-expand="both"]`
-          : `[data-lf-hunk-row] > [data-lf-datum="${CSS.escape(line ?? "")}"]`,
+          : `[data-lf-hunk-row] > [data-lf-item="${CSS.escape(line ?? "")}"]`,
       );
       if (target) Focus.to(target, "return");
       return Component.noop;
@@ -1842,7 +1842,7 @@ const answering = ({ type, target }: Event) => {
 // file's row or in its conversation, taps on a Comment that slid from under the finger and
 // lazy path tooltips.
 // What a datum not drawn is called and what stands for it are the module's
-// (`datumLabel`, `standIn`).
+// (`itemLabel`, `standIn`).
 //
 // It also hands the user on where a new patch takes away the node they stood on in a
 // file, which drops them to the page's body: Effect UI keeps only the nodes it still
@@ -2162,7 +2162,7 @@ function lineRow(
         .attrs({
           ...row.attrs,
           style: `--lf-code-hang: ${row.hang}`,
-          ...datumMarks(row.key, source === null ? null : { source }, {
+          ...itemMarks(row.key, source === null ? null : { source }, {
             label: lineLabel(coordinate),
           }),
           ...(row.head && { "data-lf-hunk-head": "" }),
@@ -2185,9 +2185,9 @@ function threadOutlet(h: H, key: string, about: DiffCoordinate) {
       `lf-diff-thread-outlet lf-ui${about.file ? " lf-diff-file-thread-outlet" : ""}`,
     )
     .attr("data-lf-gen", "1")
-    .attr("data-lf-thread-datum", key)
+    .attr("data-lf-thread-item", key)
     .attr("aria-label", `Thread on ${about.file ? fileLabel(about) : lineLabel(about)}`)
-    .children(ThreadCards(h, { key: `cards:${key}`, props: { datum: key } }));
+    .children(ThreadCards(h, { key: `cards:${key}`, props: { item: key } }));
 }
 
 // The wrapper of an authored `<lf-diff-note>` under its line or at a foot. Keeping
@@ -2419,7 +2419,7 @@ function fileEntry(h: H, props: FileProps) {
   } = props;
   const { path } = source;
   const summary: FileSummary = "file" in source ? source.file.record : { path };
-  const head = datumMarks(fileKey(path), after === null ? null : { source: after }, {
+  const head = itemMarks(fileKey(path), after === null ? null : { source: after }, {
     label: fileLabel({ path }),
   });
   const fileSeat = fileKey(path);
@@ -3456,9 +3456,9 @@ export const Diff = Html.component({
       $.evolve({
         refused: (refused) => ({ ...refused, [path]: { fileKey, message } }),
       }),
-    PressedLineComment: ($, { key }) => $.run(ComposeThread.make({ datum: key })),
+    PressedLineComment: ($, { key }) => $.run(ComposeThread.make({ item: key })),
     PressedFileComment: ($, { path }) =>
-      $.run(ComposeThread.make({ datum: fileKey(path) })),
+      $.run(ComposeThread.make({ item: fileKey(path) })),
     PressedStep: ($, step) => $.run(FindPlace.make(step)),
     // The walk starts in the file the user is in and goes on through the ones after it,
     // so a closed file opens only once the step has reached it: a user on the last hunk
@@ -3530,8 +3530,8 @@ const DiffThreads = UiAtom.family(
         seats.add(datum);
         if (!resolved) unresolved.add(datum);
       }
-      const { element, datum } = composing?.exact ? composing.anchor : {};
-      if (datum && element === regionId) seats.add(datum);
+      const { element, item } = composing?.exact ? composing.anchor : {};
+      if (item && element === regionId) seats.add(item);
       return {
         commentable,
         seatDatums: [...seats].sort(),
@@ -3593,6 +3593,6 @@ const DiffHost = Html.component({
 
 export default defineWidget("lf-diff", DiffHost, {
   kept: ["filter", "folds", "expanded", "active"],
-  datumLabel,
+  itemLabel,
   standIn,
 });

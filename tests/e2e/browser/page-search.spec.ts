@@ -255,11 +255,11 @@ async function searchingFromB(page: Page, url: string) {
     await page.goBack();
     await shownTab(page, "B");
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(300);
-    await expect.poll(() => selected(page)).toEqual(picked);
     expect(await entry(page)).toEqual({ hash: "#b", length: length + 1 });
     await expect(field).toHaveCount(0);
     // A press before the step has ended goes on from the entry it leaves.
     await page.waitForFunction(() => !window.navigation.transition);
+    expect(await selection(page)).toBe("");
     if (searched)
       await consumeBrowserErrors(page, { code: "words-left-screen", words: searched });
   };
@@ -304,7 +304,8 @@ for (const width of [1200, 390])
       await returned();
       await page.goForward();
       await shownTab(page, "C");
-      await expect.poll(() => selection(page)).toBe("zephyr");
+      await page.waitForFunction(() => !window.navigation.transition);
+      expect(await selection(page)).toBe("");
       await page.keyboard.press("n");
       await shownTab(page, "D");
       expect(await entry(page)).toEqual({ hash: "#d", length: length + 1 });

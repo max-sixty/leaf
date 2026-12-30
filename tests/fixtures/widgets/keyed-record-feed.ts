@@ -2,7 +2,7 @@
  * record's id and update, whose durable identity is the record's id. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -38,7 +38,7 @@ const Feed = Html.component({
             h.p
               .key(`${row.id}-${row.updated}`)
               .attrs(
-                datumMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }),
+                itemMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }),
               )
               .children(`${row.label} ${row.updated}`),
           ),

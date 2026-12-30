@@ -17,7 +17,16 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { Context, Effect, Layer, Queue, Stream } = await import("/vendor/effect-ui.js");
+const {
+  Context,
+  Effect,
+  FetchHttpClient,
+  HttpClient,
+  HttpClientResponse,
+  Layer,
+  Queue,
+  Stream,
+} = await import("/vendor/effect-ui.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -1269,3 +1278,79 @@ effectTest(
       assert.equal(applicationState.peek().reach.reach, "reached");
     }),
 );
+
+test("followNews streams SSE through an injected HttpClient with cache no-store and aborts when hidden", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  let visible = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visible,
+  });
+  t.after(() => delete document.visibilityState);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("globalThis.fetch must not run when HttpClient is injected");
+  });
+  heldTimers(t);
+
+  const server = newsServer(() => "di-initial");
+  const newsRequests = [];
+  const mockHttp = HttpClient.make((request, url, signal, fiber) => {
+    const init = Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit);
+    if (url.pathname === "/api/news") {
+      newsRequests.push({
+        cache: init?.cache,
+        headers: { ...request.headers },
+        signal,
+      });
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, server.open(url.href, { signal })),
+      );
+    }
+    if (url.pathname === "/api/state")
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, Response.json(state("di-moved"))),
+      );
+    return Effect.succeed(
+      HttpClientResponse.fromWeb(request, new Response(null, { status: 204 })),
+    );
+  });
+
+  const clientLayer = ServerClient.layer.pipe(
+    Layer.provide(Layer.succeed(HttpClient.HttpClient, mockHttp)),
+  );
+  const revisions = Layer.succeed(
+    Versions,
+    /** @type {any} */ ({
+      prepareActivation: () => Effect.succeed(null),
+      rereads: Stream.empty,
+    }),
+  );
+  const appLayer = Layer.succeed(StateApplication, {
+    stateInHand: () => readAtom(runtimeAtoms.state),
+    receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+    settle: (commit) => Effect.sync(commit),
+  }).pipe(Layer.provideMerge(revisions), Layer.provideMerge(clientLayer));
+  t.after(
+    provideDocumentLayer(document, StateFeed.layer.pipe(Layer.provideMerge(appLayer))),
+  );
+
+  Effect.runFork(
+    getService(StateFeed).startFeed({ state: state("di-initial"), fault: null }),
+  );
+  await settle();
+
+  assert.equal(newsRequests.length, 1);
+  assert.equal(newsRequests[0].cache, "no-store");
+  assert.equal(newsRequests[0].headers["b3"], undefined);
+  assert.equal(newsRequests[0].headers["traceparent"], undefined);
+  assert.equal(newsRequests[0].signal.aborted, false);
+
+  server.say("di-moved");
+  await settle();
+  assert.equal(readAtom(runtimeAtoms.reading), "di-moved");
+
+  visible = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await settle();
+  assert.equal(newsRequests[0].signal.aborted, true);
+});

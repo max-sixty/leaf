@@ -44,7 +44,7 @@ they are in and the secondary controls named below.
   While an on-screen keyboard is up, the room it leaves belongs to the words being
   written, and a notice that stands until it is answered shows once the keyboard has gone.
 - **Shared containers determine control dimensions.** Where several modes of a surface
-  share a row or a field, a token sets the height of that row or field (`--lf-line` for
+  share a row or a field, a token sets the height of that row or field (`--lf-control-height` for
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
   There a message draws at once. What they read stays, and the reply box moves down by
@@ -123,9 +123,7 @@ they are in and the secondary controls named below.
 - **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
   second use would make unnecessary, and put no explanation ahead of what it explains,
   even where first-time readers do better with them.
-- **A control takes only its own room.** It joins a line already there or a corner the
-  surface's content leaves free, and never gets a strip, a row or padding of its own.
-  What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
+- What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
   in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
@@ -194,8 +192,9 @@ page and never in a tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only a mark of work in progress runs on: the sheen, or
-  the turning ring in Fleet. Script plays
+- An animation ends by itself. Only a mark of work in progress runs on: the sheen, the
+  icon's midrib sap pulse (both pause when the document is hidden), or the turning ring
+  in Fleet. Script plays
   motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
   setting.
 

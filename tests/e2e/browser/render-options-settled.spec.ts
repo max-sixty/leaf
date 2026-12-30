@@ -57,7 +57,7 @@ test("a reconnected settled question restores its comparison reading", async ({
   );
   // Version-diff counts wear neutral chip ink/ground, never the user's green.
   const chipBg = await tokenColour(page, "--lf-chip");
-  const chipInk = await tokenColour(page, "--lf-ink-2");
+  const chipInk = await tokenColour(page, "--lf-ink");
   const chip = page.locator("#transport .lf-settled-diff");
   await expect(chip).toHaveCSS("background-color", chipBg);
   await expect(chip).toHaveCSS("color", chipInk);
@@ -243,7 +243,7 @@ test("a settled question names the option chosen in words over a pick made after
     2,
     asked
       .replace('id="cards"', 'id="cards" settled')
-      .replace('id="c-redis"', 'id="c-redis" restated')
+      .replace('id="c-redis"', 'id="c-redis" invalidated')
       .replace('id="c-pg"', 'id="c-pg" selected'),
     "Took Postgres, as you said in chat",
   );

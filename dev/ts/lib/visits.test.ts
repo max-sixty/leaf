@@ -138,7 +138,7 @@ describe("admitLogEvents & arm-scoped server helpers", () => {
     await run(
       runArmLeaf(REPO_ROOT, scratch, [
         "page",
-        "stamp",
+        "publish",
         pageDir,
         "--text",
         "Initial draft",

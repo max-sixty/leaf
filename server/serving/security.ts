@@ -12,7 +12,6 @@ import { sha256Hex } from "../storage/state-home";
 export const MAX_BODY_SIZE = ByteSize.mebibytes(10);
 export const MAX_POSTED_BYTES = ByteSize.toNumberUnsafe(MAX_BODY_SIZE);
 export const KEY_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
-export const STRICT_COOKIE_SUFFIX = "_strict";
 
 export const NO_KEY_MESSAGE = "open the link your agent gave you; it carries the key";
 export const ANOTHER_PAGE_MESSAGE =
@@ -79,7 +78,7 @@ export const keyCookieName = (token: string): string =>
 export interface KeyCookieSpec {
   readonly name: string;
   readonly value: string;
-  readonly sameSite: "lax" | "strict" | "none";
+  readonly sameSite: "lax" | "none";
   readonly secure: boolean;
   readonly partitioned: boolean;
 }
@@ -97,67 +96,49 @@ const namesOwnMachine = (host: string): boolean => {
 };
 
 /**
- * Compute the `Set-Cookie` policies that hold the handover key in a browser.
+ * Compute the `Set-Cookie` policy that holds the handover key in a browser.
  */
-export const keyCookieSpecs = (
+export const keyCookieSpec = (
   token: string,
   headers: Headers.Headers,
   scheme: string,
-): ReadonlyArray<KeyCookieSpec> => {
+): KeyCookieSpec => {
   const name = keyCookieName(token);
   const dest = headers["sec-fetch-dest"] ?? "";
   const framed = dest === "iframe" || dest === "frame";
   const loopback = namesOwnMachine(headers["host"] ?? "");
   if (framed && (loopback || headers["sec-fetch-site"] === "cross-site")) {
-    return [
-      {
-        name,
-        value: token,
-        sameSite: "none",
-        secure: true,
-        partitioned: true,
-      },
-    ];
+    return {
+      name,
+      value: token,
+      sameSite: "none",
+      secure: true,
+      partitioned: true,
+    };
   }
   const isHttps = scheme === "https";
-  const prefix = isHttps ? "__Secure-" : "";
-  return [
-    {
-      name: `${prefix}${name}`,
-      value: token,
-      sameSite: "lax",
-      secure: isHttps,
-      partitioned: false,
-    },
-    {
-      name: `${prefix}${name}${STRICT_COOKIE_SUFFIX}`,
-      value: token,
-      sameSite: "strict",
-      secure: isHttps,
-      partitioned: false,
-    },
-  ];
+  return {
+    name: `${isHttps ? "__Secure-" : ""}${name}`,
+    value: token,
+    sameSite: "lax",
+    secure: isHttps,
+    partitioned: false,
+  };
 };
 
-export const checkKeyAuthorization = (
+/** How a request presents the key: in its link, in the browser's cookie, or not at all. */
+export const presentedKey = (
   token: string,
   queryToken: string,
   cookies: Readonly<Record<string, string>>,
-  countedCookie: string | null,
-): { readonly authorized: boolean; readonly setCookie: boolean } => {
-  if (queryToken.length > 0 && timingSafeEqualString(queryToken, token)) {
-    return { authorized: true, setCookie: true };
-  }
-  if (countedCookie === null) {
-    return { authorized: false, setCookie: false };
-  }
-  for (const candidate of [countedCookie, `__Secure-${countedCookie}`]) {
-    const presented = cookies[candidate];
-    if (presented !== undefined && timingSafeEqualString(presented, token)) {
-      return { authorized: true, setCookie: false };
-    }
-  }
-  return { authorized: false, setCookie: false };
+): "link" | "cookie" | null => {
+  if (queryToken.length > 0 && timingSafeEqualString(queryToken, token)) return "link";
+  const name = keyCookieName(token);
+  const held = [name, `__Secure-${name}`].some((candidate) => {
+    const value = cookies[candidate];
+    return value !== undefined && timingSafeEqualString(value, token);
+  });
+  return held ? "cookie" : null;
 };
 
 export interface EffectiveRequestOrigin {
@@ -245,6 +226,18 @@ button.addEventListener("click", () => {
 say("copy", "Copy code");
 `;
 
+const noticeHtml = (heading: string, body: string): string =>
+  "<!doctype html><html lang=en><meta charset=utf-8>" +
+  "<meta name=viewport content='width=device-width,initial-scale=1'>" +
+  "<meta name=color-scheme content='light dark'>" +
+  `<title>Leaf — ${heading.toLowerCase()}</title>` +
+  "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
+  "margin:18vh auto;padding:0 1.25rem}" +
+  "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
+  "pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;" +
+  "padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);" +
+  `border-radius:6px}${COPY_STYLE}</style><h1>${heading}</h1>${body}\n`;
+
 export const noKeyHtml = (options?: {
   readonly linkCommand?: string | undefined;
   readonly symbolsScript?: string | undefined;
@@ -257,17 +250,14 @@ export const noKeyHtml = (options?: {
         "</button></pre>" +
         `<script type=module>${options.symbolsScript}${COPY_SCRIPT}</script>`
       : "Ask your agent.</p>";
-  return (
-    "<!doctype html><html lang=en><meta charset=utf-8>" +
-    "<meta name=viewport content='width=device-width,initial-scale=1'>" +
-    "<meta name=color-scheme content='light dark'>" +
-    "<title>Leaf — key required</title>" +
-    "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
-    "margin:18vh auto;padding:0 1.25rem}" +
-    "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
-    "pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;" +
-    "padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);" +
-    `border-radius:6px}${COPY_STYLE}</style>` +
-    `<h1>Key required</h1><p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}\n`
+  return noticeHtml(
+    "Key required",
+    `<p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}`,
   );
 };
+
+/** For a browser that has the key, at an address that names another page. */
+export const ANOTHER_PAGE_HTML = noticeHtml(
+  "Another page",
+  `<p>${ANOTHER_PAGE_MESSAGE}</p>`,
+);

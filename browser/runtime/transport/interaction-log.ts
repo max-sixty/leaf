@@ -6,10 +6,13 @@
 import {
   Context,
   Effect,
+  FetchHttpClient,
   FiberHandle,
+  HttpClient,
+  HttpClientRequest,
+  HttpClientResponse,
   Layer,
   Schedule,
-  Schema,
 } from "/vendor/effect-ui.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
@@ -21,7 +24,7 @@ import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
 import { builtIn, isNativeLayer } from "../shared/shadow-tree.js";
 import { objectIds, tabId } from "../base/ids.js";
-import { executeHttp } from "./http.js";
+import { leafHttp } from "./leaf-http.js";
 
 type Interaction = { type: string; [field: string]: unknown };
 type QueuedInteraction = { body: string; bytes: number; repetitive: boolean };
@@ -53,10 +56,6 @@ const repetitive = new Set([
   "touchmove",
   "compositionupdate",
 ]);
-class InteractionPostError extends Schema.TaggedError<
-  InteractionPostError,
-  { readonly brand: unique symbol }
->()("InteractionPostError", { status: Schema.Number }) {}
 
 const encoder = new window.TextEncoder();
 const nodeIdentity = objectIds();
@@ -219,6 +218,7 @@ export class InteractionLog extends Context.Service<
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const { secret } = yield* UserInputs;
+      const http = leafHttp(yield* HttpClient.HttpClient);
       // A document with no declared root has no server to record to (an interactive
       // export, or a file opened on its own), and a read-only local snapshot server
       // discards interaction batches (`server/serving/assets.ts`).
@@ -275,16 +275,19 @@ export class InteractionLog extends Context.Service<
       // Beacon always includes credentials; explicit fetch semantics also work from
       // an opaque sample, whose capability URL is its authority rather than cookies.
       const post = (body: string, keepalive: boolean) =>
-        executeHttp(
-          url,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body,
-            credentials: "same-origin",
-            keepalive,
-          },
-          (response) => Effect.succeed({ status: response.status, ok: response.ok }),
+        Effect.scoped(
+          http
+            .execute(
+              HttpClientRequest.post(url).pipe(
+                HttpClientRequest.bodyText(body, "application/json"),
+              ),
+            )
+            .pipe(
+              Effect.provideService(FetchHttpClient.RequestInit, {
+                credentials: "same-origin",
+                keepalive,
+              }),
+            ),
         );
 
       const flushOnce = () =>
@@ -312,8 +315,7 @@ export class InteractionLog extends Context.Service<
               if (response.status === 404) sendToHost({ type: "gone" });
               return;
             }
-            if (!response.ok)
-              return yield* new InteractionPostError({ status: response.status });
+            yield* HttpClientResponse.filterStatusOk(response);
             queue.splice(0, count);
           }).pipe(
             Effect.ensuring(

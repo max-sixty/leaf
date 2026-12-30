@@ -17,7 +17,7 @@
   display: none;
 }
 :host(.lf-file-tree-rows) [role="treeitem"][data-item-focused="true"]:not(:focus) {
-  background-color: var(--lf-ok-wash);
+  background-color: var(--lf-ok-tint);
 }
 /* A list all in view shows its search only once a letter typed on a row opens it. */
 :host([data-lf-all-in-view]) [data-file-tree-search-container][data-open="false"] {
@@ -56,7 +56,7 @@
   padding-block: 2px;
   max-block-size: calc(2lh + 4px);
   overflow: hidden;
-  font: var(--lf-font-file);
+  font: var(--lf-font-small);
 }
 :host(.lf-file-tree-rows) [data-item-section="content"] > :first-child,
 :host(.lf-file-tree-rows) [data-item-section="content"] > :first-child * {

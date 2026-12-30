@@ -40,14 +40,14 @@ const MyWorkReading = UiAtom.share(
       group.map((item, i) => prompt(item, i > 0)),
     );
 
-    const gates = get(gatingTasks);
+    const blocks = get(gatingTasks);
     const waiting = unanswered
       .filter(isWaitingWidget)
-      .map((q) => ({ id: q.id, name: nameOf(get, q), tasks: gates.open.get(q.id) }));
+      .map((q) => ({ id: q.id, name: nameOf(get, q), tasks: blocks.open.get(q.id) }));
     const finished = work.answered.map((question) => ({
       id: question.id,
       name: nameOf(get, question),
-      answer: question.answer?.says ?? "",
+      answer: question.answer?.summary ?? "",
       dropped: question.outcome === "dropped",
     }));
     return {

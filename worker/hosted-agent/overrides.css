@@ -4,7 +4,7 @@ nav.example-nav {
   display: flex;
   gap: var(--lf-sp-3);
   padding: var(--lf-sp-2) var(--lf-col-pad) 0;
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
 }
 nav.example-nav a {
   padding-block: 5px;
@@ -69,7 +69,7 @@ lf-playground:not([data-lf-playground-chosen]) .demo-choice {
   padding: var(--lf-sp-3) !important;
   color: var(--lf-ink) !important;
   background: var(--lf-card) !important;
-  border: 1px solid var(--lf-border) !important;
+  border: 1px solid var(--lf-rule) !important;
   border-radius: var(--lf-r) !important;
 }
 .demo-choice-after > :is(p, button) {

@@ -81,7 +81,7 @@ export function loadShadowRules() {
 async function readShadowRules() {
   const { runtimeResource } = await import("../state/context.js");
   // The address names the sheet's bytes, so the request names no page, as the page's own
-  // requests do (transport/http.js, `pageFetch`).
+  // requests do (transport/leaf-http.js, `leafHttp`).
   const response = await window.fetch(runtimeResource("/shadow.css"));
   if (!response.ok)
     throw new Error(`leaf: shadow.css failed to load (${response.status})`);

@@ -22,7 +22,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   Draft,
   drawRoot,
@@ -107,13 +107,13 @@ const shortWhen = (ts) => {
 const Threads = UiAtom.share(
   Atom.make((get) =>
     readThreads(get).threads.map((thread) => {
-      const msgs = (thread.msgs ?? []).filter((m) => !m.ephemeral && !m.emoji);
+      const msgs = (thread.msgs ?? []).filter((m) => !m.progress && !m.emoji);
       const userMsg = msgs.find((m) => m.author === "user") ?? msgs[0];
       const agentMsg = msgs.findLast((m) => m.author === "agent") ?? null;
       return {
         id: thread.id,
         title: thread.title ?? "",
-        datum: thread.anchor?.datum ?? "",
+        item: thread.anchor?.item ?? "",
         element: thread.anchor?.element ?? "",
         quote: thread.anchor?.quote ?? "",
         resolved: Boolean(thread.resolved),
@@ -131,7 +131,7 @@ const Threads = UiAtom.share(
 
 const threadFor = (threads, { id, datums = [] }) =>
   (id && threads.find((t) => t.id === id)) ||
-  threads.find((t) => t.datum && datums.includes(t.datum)) ||
+  threads.find((t) => t.item && datums.includes(t.item)) ||
   null;
 
 const Drag = { visit: Schema.String, day: Schema.String };
@@ -631,7 +631,7 @@ const press = ({ h, live }, message, cls = "") =>
     .attr("type", "button")
     .attr("disabled", live ? undefined : "")
     .on("click", message);
-const datum = (key, label) => datumMarks(key, null, { identity: key, label });
+const datum = (key, label) => itemMarks(key, null, { identity: key, label });
 
 // ---- The box -------------------------------------------------------------------------
 

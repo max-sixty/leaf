@@ -84,9 +84,9 @@ function placeName(
   anchor: CompleteUnion<NonNullable<ServedHistoryRow["anchor"]>> | null | undefined,
   about: ServedHistoryRow["about"],
 ): Inline {
-  if (anchor?.quote && !anchor.datum && about !== "design")
+  if (anchor?.quote && !anchor.item && about !== "design")
     return quotedInline(anchor.quote, NAME);
-  if (anchor?.part || anchor?.datum || about === "design")
+  if (anchor?.part || anchor?.item || about === "design")
     return excerptInline(anchorLabel(get, anchor, about), NAME);
   return nameById(get, anchor?.element ?? null);
 }
@@ -173,7 +173,7 @@ function describe(
     case "report":
       return { what: `reported ${quoted(row.value)} on`, widget: row.widget };
     case "version":
-      return { what: `stamped v${row.version}` };
+      return { what: `published v${row.version}` };
   }
 }
 

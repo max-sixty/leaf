@@ -510,7 +510,7 @@ const comment = (
   id: string,
   text: string,
   element: string,
-  place: { readonly quote?: string; readonly datum?: string } = {},
+  place: { readonly quote?: string; readonly item?: string } = {},
 ): LogEvent => ({
   kind: "comment",
   author: "user",
@@ -528,7 +528,7 @@ const CONTEXT_LINES = range(16).filter((line) => line % 4 !== 3);
 
 const lineComment = (id: string, t: number, element: string, line: number): LogEvent =>
   comment(id, `A question ${t} about this line?`, element, {
-    datum: JSON.stringify(["steps.py", "new", `step_${line} = ${line}`]),
+    item: JSON.stringify(["steps.py", "new", `step_${line} = ${line}`]),
   });
 
 const answer = (t: number): LogEvent => ({
@@ -862,6 +862,7 @@ export const COLLECTIONS: Readonly<Record<string, Collection>> = {
   batch: makeCollection(() => proseSections(64), {
     log: (n) => range(n).map(sectionComment),
   }),
+  neighbors: makeCollection(() => askSections(4)),
 };
 
 // The pages the browser reads by default; any other page is one more name here.

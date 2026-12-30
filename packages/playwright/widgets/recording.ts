@@ -26,12 +26,12 @@ export const PHASES = {
 };
 type Phase = keyof typeof PHASES;
 export type Picture = Recording["images"][number] & {
-  readonly datum: string;
+  readonly item: string;
   readonly time: number;
   readonly label: string;
 };
 type Call = RecordedAction & {
-  readonly datum: string;
+  readonly item: string;
   readonly start: number;
   readonly finish: number;
   readonly time: number;
@@ -175,7 +175,7 @@ function index(trace: Recording, children: readonly SourceNode[]) {
       const kind =
         image.kind === "frame" ? "Captured frame" : `${PHASES[image.phase]} checkpoint`;
       const label = `${pageNames.get(image.pageId)} · ${kind} · ${clock(time)}`;
-      return [image.id, { ...image, datum: idOf("image", image.id), time, label }];
+      return [image.id, { ...image, item: idOf("image", image.id), time, label }];
     }),
   );
   const inOrder = [...pictures.values()].toSorted(byTime);
@@ -190,7 +190,7 @@ function index(trace: Recording, children: readonly SourceNode[]) {
     const sent = action.phases.action?.timestamp ?? endTime ?? startTime;
     return {
       ...action,
-      datum: idOf("action", action.id),
+      item: idOf("action", action.id),
       start: since(stream, startTime),
       finish: since(stream, endTime ?? startTime),
       time: since(stream, sent),
@@ -222,12 +222,12 @@ function index(trace: Recording, children: readonly SourceNode[]) {
       };
     });
     pointsOf.set(call.id, points);
-    targets.set(call.datum, { label: call.title, point: points[0]! });
+    targets.set(call.item, { label: call.title, point: points[0]! });
     for (const point of points) {
       const label = `${call.title} · ${PHASES[point.phase!]}`;
       targets.set(point.id, { label, point });
       if (point.picture)
-        targets.set(point.picture.datum, {
+        targets.set(point.picture.item, {
           label: point.picture.label,
           point,
           picture: point.picture.id,
@@ -246,7 +246,7 @@ function index(trace: Recording, children: readonly SourceNode[]) {
     .map((picture): Point => {
       const { stream, pageId, time } = picture;
       const none = { call: null, phase: null, tree: null };
-      return { id: picture.datum, stream, pageId, time, picture, ...none };
+      return { id: picture.item, stream, pageId, time, picture, ...none };
     });
   for (const point of frames)
     targets.set(point.id, {

@@ -277,7 +277,7 @@ test.describe("marks at rest and picked", () => {
     await page.locator("h1").click();
     expect(await greenEdges(page, "c-redis")).toEqual(THIN);
     expect(await ground(page.locator("#c-redis"))).toBe(
-      await tokenColour(page, "--lf-ok-wash"),
+      await tokenColour(page, "--lf-ok-tint"),
     );
     await expectSelectedMark(page.locator("#c-redis .lf-pick"));
 
@@ -297,7 +297,7 @@ test.describe("marks at rest and picked", () => {
     await rows.locator("h1").click();
     expect(await greenEdges(rows, "wh-day")).toEqual(THIN);
     expect(await ground(rows.locator("#wh-day"))).toBe(
-      await tokenColour(rows, "--lf-ok-wash"),
+      await tokenColour(rows, "--lf-ok-tint"),
     );
     await expectSelectedMark(rows.locator("#wh-day .lf-pick"));
   });
@@ -748,7 +748,7 @@ test.describe("marks at rest and picked", () => {
         {
           head: `<style>
 .opt-line { display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
-  font: var(--lf-font-widget); }
+  font: var(--lf-font-ui); }
 #tight-wrap { width: 580px; }
 </style>`,
         },
@@ -964,7 +964,11 @@ test.describe("check pop", () => {
       expect(await heldPops()).toEqual([
         {
           ...popOf("card-b"),
-          duration: await motionTiming.call("motionTime", page, "--lf-motion-mark"),
+          duration: await motionTiming.call(
+            "motionTime",
+            page,
+            "--lf-motion-disclosure",
+          ),
           easing: await motionTiming.call("motionEasing", page, "--lf-motion-ease"),
           frames: [
             { transform: expect.stringContaining("scale(") as unknown, opacity: "0" },

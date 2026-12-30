@@ -4,7 +4,7 @@
  *
  * - an act on the verb that the widget's `question` names answers it, and any other
  *   leaves its question as it was;
- * - a version marking an element `restated` takes that element out of each of the
+ * - a version marking an element `invalidated` takes that element out of each of the
  *   user's decisions resting on it, a set losing it as a member and any other decision
  *   going, and brings back no decision the user had replaced;
  * - that version asks the question again, until the user's next answer to it.
@@ -51,11 +51,11 @@ const group = (
   options = "abc",
   opts: {
     readonly multiple?: boolean;
-    readonly restated?: ReadonlyArray<string>;
+    readonly invalidated?: ReadonlyArray<string>;
   } = {},
 ): string => {
-  const restated = new Set(opts.restated ?? []);
-  const marked = (id: string) => (restated.has(id) ? " restated" : "");
+  const invalidated = new Set(opts.invalidated ?? []);
+  const marked = (id: string) => (invalidated.has(id) ? " invalidated" : "");
   const inner = [...options]
     .map(
       (option) =>
@@ -102,7 +102,7 @@ const rewrote = (
   version: 1,
   revision: 2,
   text: "Rewrote the question.",
-  restated: [...ids],
+  invalidated: [...ids],
   ...overrides,
 });
 
@@ -164,7 +164,7 @@ const formAction = (
 
 describe("records/restatement (pure-fold widget answers across versions)", () => {
   test("a rewritten option clears a single choice and its prior pick, leaving undo empty", () => {
-    const documents = { 1: group(), 2: group("abc", { restated: ["b"] }) };
+    const documents = { 1: group(), 2: group("abc", { invalidated: ["b"] }) };
     const events = [picked(["a"]), picked(["b"]), rewrote(["b"])];
     const state = reading(documents, events);
     expect(standing(state, CHOOSE)).toBeNull();
@@ -177,7 +177,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   });
 
   test("a rewritten option the user moved away from asks again with the current pick kept", () => {
-    const documents = { 1: group(), 2: group("abc", { restated: ["a"] }) };
+    const documents = { 1: group(), 2: group("abc", { invalidated: ["a"] }) };
     const state = reading(documents, [picked(["a"]), picked(["b"]), rewrote(["a"])]);
     expect(standing(state, CHOOSE)).toEqual(["b"]);
     expect(asks(state)).toBe(true);
@@ -191,7 +191,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     (rewritten, kept) => {
       const documents = {
         1: group("abc", { multiple: true }),
-        2: group("abc", { multiple: true, restated: [rewritten] }),
+        2: group("abc", { multiple: true, invalidated: [rewritten] }),
       };
       const state = reading(documents, [
         marked(["a"]),
@@ -243,7 +243,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       );
     const documents = {
       1: plan('<p id="budget">£4,000.</p>'),
-      2: plan('<p id="budget" restated>£6,000.</p>'),
+      2: plan('<p id="budget" invalidated>£6,000.</p>'),
     };
     const approval = {
       kind: "action",
@@ -277,7 +277,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   test("a rewritten option never brings back an option the user unpicked", () => {
     const documents = {
       1: group("abc", { multiple: true }),
-      2: group("abc", { multiple: true, restated: ["b"] }),
+      2: group("abc", { multiple: true, invalidated: ["b"] }),
     };
     const state = reading(documents, [
       marked(["a"]),
@@ -299,7 +299,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     expect(answered(question(state, 1))).toBe(true);
   });
 
-  test("a step added without restated leaves a checklist answered", () => {
+  test("a step added without invalidated leaves a checklist answered", () => {
     const documents = {
       1: group("ab", { multiple: true }),
       2: group("abc", { multiple: true }),
@@ -311,7 +311,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   test("restating a group asks again with every pick kept", () => {
     const documents = {
       1: group("ab", { multiple: true }),
-      2: group("abc", { multiple: true, restated: ["choice"] }),
+      2: group("abc", { multiple: true, invalidated: ["choice"] }),
     };
     const state = reading(documents, [
       marked(["a", "b"]),
@@ -331,7 +331,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   });
 
   test("a pick from a tab on the older version asks again", () => {
-    const documents = { 1: group(), 2: group("abc", { restated: ["choice"] }) };
+    const documents = { 1: group(), 2: group("abc", { invalidated: ["choice"] }) };
     const state = reading(documents, [
       rewrote(["choice"]),
       picked(["c"], { revision: 2 }),
@@ -344,7 +344,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   test("a late pick holding a rewritten option keeps the rest", () => {
     const documents = {
       1: group("abc", { multiple: true }),
-      2: group("abc", { multiple: true, restated: ["b"] }),
+      2: group("abc", { multiple: true, invalidated: ["b"] }),
     };
     const state = reading(documents, [rewrote(["b"]), marked(["a", "b"])]);
     expect(standing(state, MARK)).toEqual(["a"]);
@@ -389,7 +389,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   });
 
   test("undoing every pick since a question was asked again leaves it asked", () => {
-    const documents = { 1: group(), 2: group("abc", { restated: ["b"] }) };
+    const documents = { 1: group(), 2: group("abc", { invalidated: ["b"] }) };
     const askedAgain = [picked(["a"]), rewrote(["b"])];
     const pickB = picked(["b"], { revision: 2 });
     const pickC = picked(["c"], { revision: 2 });
@@ -423,12 +423,10 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     expect(asks(lateState)).toBe(true);
 
     // Asked a second time, restating b clears the earlier pick too rather than restoring a.
-    const twiceState = reading({ ...documents, 3: group("abc", { restated: ["b"] }) }, [
-      ...askedAgain,
-      pickB,
-      rewrote(["b"], { revision: 3, version: 2 }),
-      undo("e3"),
-    ]);
+    const twiceState = reading(
+      { ...documents, 3: group("abc", { invalidated: ["b"] }) },
+      [...askedAgain, pickB, rewrote(["b"], { revision: 3, version: 2 }), undo("e3")],
+    );
     expect(standing(twiceState, CHOOSE, 3)).toBeNull();
     expect(asks(twiceState, 3)).toBe(true);
   });
@@ -436,17 +434,17 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   test.each([false, true])(
     "a rewritten form keeps what changed since it was sent (late=%s)",
     (late) => {
-      const page = (worktop: string, restated = "") =>
+      const page = (worktop: string, invalidated = "") =>
         leafPage(
           "Kitchen",
-          `<lf-playground id="choice"${restated}><form>
+          `<lf-playground id="choice"${invalidated}><form>
 <label>Worktop <input name="worktop" value="${worktop}"></label>
 <label>Tap <input name="tap" value="brass"></label></form>
 <output name="summary">Build it.</output></lf-playground>`,
         );
       const documents: Record<number, string> = {
         1: page("laminate"),
-        2: page("oak", " restated"),
+        2: page("oak", " invalidated"),
       };
       const changed = formAction("tune", { worktop: "quartz", tap: "copper" });
       const arrivals = late
@@ -488,15 +486,15 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   );
 
   test("a rewritten field takes back a send and keeps its tuned values", () => {
-    const page = (restated = "") =>
+    const page = (invalidated = "") =>
       leafPage(
         "Kitchen",
-        `<lf-playground id="choice"><form><p id="tops"${restated}>
+        `<lf-playground id="choice"><form><p id="tops"${invalidated}>
 <label>Worktop <input name="worktop" value="laminate"></label></p>
 <label>Tap <input name="tap" value="brass"></label><button>Send</button></form>
 <output name="summary">Build it.</output></lf-playground>`,
       );
-    const state = playgroundReading({ 1: page(), 2: page(" restated") }, [
+    const state = playgroundReading({ 1: page(), 2: page(" invalidated") }, [
       formAction("tune", SENT, 1),
       formAction("choose", SENT),
       rewrote(["tops"]),
@@ -512,11 +510,11 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   });
 
   test("a question rewritten inside an accepted proposal leaves the proposal accepted", () => {
-    const page = (restated = "") =>
+    const page = (invalidated = "") =>
       leafPage(
         "Plan",
         `<lf-suggestion id="add"><ins><lf-options id="when">
-<lf-option id="may"${restated}>May</lf-option><lf-option id="june">June</lf-option>
+<lf-option id="may"${invalidated}>May</lf-option><lf-option id="june">June</lf-option>
 </lf-options></ins></lf-suggestion>`,
       );
     const accepted = {
@@ -525,7 +523,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       verb: "decide",
       detail: { outcome: "accept" },
     };
-    const state = reading({ 1: page(), 2: page(" restated") }, [
+    const state = reading({ 1: page(), 2: page(" invalidated") }, [
       accepted,
       rewrote(["may"]),
     ]);
@@ -554,12 +552,12 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
   });
 
   test.each([false, true])(
-    "undoing both picks oldest-first asks again (restated=%s)",
-    (restated) => {
+    "undoing both picks oldest-first asks again (invalidated=%s)",
+    (invalidated) => {
       const documents = { 1: group(), 2: group() };
-      const revision = restated ? 2 : 1;
+      const revision = invalidated ? 2 : 1;
       const events: Array<Record<string, unknown>> = [
-        ...(restated ? [rewrote(["choice"])] : []),
+        ...(invalidated ? [rewrote(["choice"])] : []),
         picked(["a"], { id: "first", revision }),
         picked(["b"], { id: "second", revision }),
         { kind: "undo", undoes: "first" },

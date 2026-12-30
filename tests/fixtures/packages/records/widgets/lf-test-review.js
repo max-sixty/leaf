@@ -1,13 +1,13 @@
-/* A run's cases, one shown at a time: the fixture for threads seated on a datum
+/* A run's cases, one shown at a time: the fixture for threads seated on an item
  * that keeps its identity across new values. A case not shown is
  * `hidden="until-found"`, and opens on `beforematch`, as Leaf's travel and the
  * browser's find open it.
- * The shown case renders `ThreadCards({ datum })`, seating threads and the comment box
+ * The shown case renders `ThreadCards({ item })`, seating threads and the comment box
  * on it; hidden cases render no thread seat, so their threads stay in the margin. A
  * case titled `Cannot be drawn` makes its view throw, as a widget's code can. */
 import { Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -83,7 +83,7 @@ const TestReview = Html.component({
               .key(id)
               .class("test-case")
               .attrs(
-                datumMarks(id, origin, {
+                itemMarks(id, origin, {
                   identity: id,
                   label: title,
                 }),
@@ -95,7 +95,7 @@ const TestReview = Html.component({
                 active
                   ? ThreadCards(h, {
                       key: "threads",
-                      props: { datum: id, class: "test-threads lf-ui" },
+                      props: { item: id, class: "test-threads lf-ui" },
                     })
                   : h.div
                       .key("threads-empty")

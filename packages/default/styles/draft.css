@@ -7,7 +7,7 @@ lf-draft {
   display: block;
   --lf-draft-pad-block: 10px;
   --lf-draft-inset: 14px;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-draft-pad-block) var(--lf-draft-inset);
   margin: var(--lf-block-gap) 0;
@@ -34,7 +34,7 @@ lf-draft > .lf-markdown-body {
 }
 .lf-markdown-body:empty::before {
   content: "Empty";
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
   font-style: italic;
 }
 /* A draft's body stands its blocks as its field draws their lines

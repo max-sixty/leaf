@@ -104,6 +104,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-thread", "fleet", fleet.fleetThread, {
     region: "lf-fleet",
   }),
+  makeState("fleet-chat", "fleet", fleet.fleetChat, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-summary-answered", "fleet", fleet.fleetSummaryAnswered, {
     region: "lf-fleet",
   }),
@@ -508,9 +511,6 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("playground-tall-stage", "alert-thresholds", widgets.playgroundTallStage),
   makeState("playground-short-window", "release-query", widgets.pageEnd, {
     window: win(844, 390),
-  }),
-  makeState("margin-gallery", "feature-gallery", widgets.marginGallery, {
-    window: WINDOWS.phone,
   }),
   makeState("release-draft", "release-notes", widgets.draftEdit),
   makeState("gallery-draft-edit", "feature-gallery", widgets.galleryDraftEdit, {

@@ -22,7 +22,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -182,7 +182,7 @@ const recordSet = (settings, change = {}) => {
   };
   return RecordAction.make({
     verb: "limits",
-    says: "Changed the limits",
+    summary: "Changed the limits",
     detail: {
       says: settingWords(next),
       pace: next.pace,
@@ -197,7 +197,7 @@ const recordSet = (settings, change = {}) => {
   }).pipe(Command.asNoop);
 };
 const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, says: detail.says.split(/[.:] /)[0] }).pipe(
+  RecordAction.make({ verb, detail, summary: detail.says.split(/[.:] /)[0] }).pipe(
     Command.asNoop,
   );
 const nameOf = ({ street, hood }) => `${street}, ${hood}`;
@@ -773,7 +773,7 @@ const Hunt = Html.component({
       ),
     // What was handed over before this still stands.
     Unsent: ($) => $.run(UndoAction.make({ verb: "handover" }).pipe(Command.asNoop)),
-    Asked: ($, { id }) => $.run(ComposeThread.make({ datum: id })),
+    Asked: ($, { id }) => $.run(ComposeThread.make({ item: id })),
     Thread: ($, { id }) => $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
     Travelled: ($, { id, key }) => {
       if (key === "saturday")
@@ -1285,7 +1285,7 @@ const threadFor = (reading, id) => {
   const open = reading.threads.filter(
     (t) =>
       !t.resolved &&
-      (t.anchor?.datum === id || t.anchor?.identity === id) &&
+      (t.anchor?.item === id || t.anchor?.identity === id) &&
       t.msgs?.some((m) => m.author === "user"),
   );
   return (
@@ -1355,7 +1355,7 @@ function row(h, home, reading, more, full = true, shownThreads = null) {
     .key(id)
     .class(`${home.pick === "see" ? "row picked" : "row"}${ex ? " has-ex" : ""}`)
     .attrs(
-      datumMarks(id, null, {
+      itemMarks(id, null, {
         identity: id,
         label: `${place.street}, ${place.hood}`,
       }),
@@ -1459,7 +1459,7 @@ function news(h, reading, shownThreads) {
       .key(key)
       .class(ex ? "news-ex" : "")
       .attrs(
-        datumMarks(`${home.id}/news`, null, {
+        itemMarks(`${home.id}/news`, null, {
           identity: `${home.id}/news`,
           label: `${home.place.street}: news`,
         }),
@@ -1845,7 +1845,7 @@ function onePlace(h, reading, home) {
       .key("place")
       .class("place")
       .attrs(
-        datumMarks(id, null, {
+        itemMarks(id, null, {
           identity: id,
           label: `${place.street}, ${place.hood}`,
         }),
@@ -2039,7 +2039,7 @@ function onePlace(h, reading, home) {
                   h.span.class("on").children(` ${H.dayName(on).slice(0, 3)}`),
                 );
             }),
-            ThreadCards(h, { key: "threads", props: { datum: id } }),
+            ThreadCards(h, { key: "threads", props: { item: id } }),
             h.button
               .key("say")
               .class("act")
@@ -2499,7 +2499,7 @@ function saturday(h, reading, plan) {
     h.div
       .key("sat-wrap")
       .attrs(
-        datumMarks("saturday", null, {
+        itemMarks("saturday", null, {
           identity: "saturday",
           label: `${day}’s round`,
         }),
@@ -2528,7 +2528,7 @@ function saturday(h, reading, plan) {
                   h.li
                     .key(home.id)
                     .attrs(
-                      datumMarks(`${home.id}/visit`, null, {
+                      itemMarks(`${home.id}/visit`, null, {
                         identity: `${home.id}/visit`,
                         label: `${home.place.street} on ${day}`,
                       }),
@@ -2662,7 +2662,7 @@ function saturday(h, reading, plan) {
         h.div
           .key("sat-threads")
           .class("said")
-          .children(ThreadCards(h, { key: "threads", props: { datum: "saturday" } })),
+          .children(ThreadCards(h, { key: "threads", props: { item: "saturday" } })),
       ),
   ];
 }

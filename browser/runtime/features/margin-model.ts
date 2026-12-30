@@ -52,7 +52,7 @@ type State = ContributionState;
 type UserAttention = { word: Words; reason: string };
 /** What a press on an item does, which the item carries as data
  *  (features/annotation-inventory.js, `makeItemActs`): open its thread, resume its
- *  draft, or run its package's reading, each named by the item itself; walk to a
+ *  draft, or run its contributed reading, each named by the item itself; walk to a
  *  question; or bring the entry's target into view with what to say there, a
  *  change's toggling its card first. A change is named by its place among the
  *  comparison's changes (`index`), which are made afresh each time the comparison is
@@ -311,13 +311,13 @@ export const railChoices = <O extends Offer>(entry: MarginRow<O>) =>
 const STATUS_KINDS = new Set<Kind>([
   "question",
   "sent",
-  "pickup",
+  "delivery",
   "waiting",
   "activity",
 ]);
 /** Whether `entry` carries only status/attention readings that draw in the open desktop
  *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, notices,
- *  threads, drafts, changes, and package readings still pin off-rail. */
+ *  threads, drafts, changes, and contributed readings still pin off-rail. */
 export function railOnlyRow<O extends Offer>(entry: MarginRow<O>): boolean {
   if (
     entry.controls.length > 0 ||

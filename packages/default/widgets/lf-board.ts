@@ -519,7 +519,7 @@ function send(
     RecordAction.make({
       verb: "move",
       detail: move,
-      says: `${to.column === from ? "Reordered in" : "Moved to"} ${labelOf(columns, to.column)}`,
+      summary: `${to.column === from ? "Reordered in" : "Moved to"} ${labelOf(columns, to.column)}`,
     }).pipe(Command.as(BoardMessage.CompletedRecordAction())),
   );
 }

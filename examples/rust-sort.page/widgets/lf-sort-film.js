@@ -50,7 +50,7 @@ const PHASE_NAME = {
   done: "Sorted",
 };
 const PHASE_COLOR = {
-  scan: colors.ink2,
+  scan: colors.ink,
   insert: colors.warn,
   stack: colors.mark,
   merge: colors.accent,

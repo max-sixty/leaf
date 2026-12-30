@@ -10,7 +10,7 @@ header h1 {
 .asked {
   margin: 0;
   text-wrap: balance;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 .quality {
   display: flex;
@@ -35,7 +35,7 @@ header h1 {
   margin: 0;
   min-width: 25rem;
   font-variant-numeric: tabular-nums;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 .quiet,
 .ask {
@@ -229,7 +229,7 @@ lf-blocks {
     --bar: linear-gradient(
       90deg,
       var(--lf-accent) calc(var(--reach) / 2 + (100% - var(--reach)) * var(--part, 0.1)),
-      var(--lf-border) 0
+      var(--lf-rule) 0
     );
     --handle: radial-gradient(circle, var(--lf-accent) 13.5px, transparent 14px);
     height: var(--reach);

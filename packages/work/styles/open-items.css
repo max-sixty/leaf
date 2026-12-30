@@ -4,7 +4,7 @@
 
 lf-open-items {
   container-type: inline-size;
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
   color: var(--lf-ink);
 }
 
@@ -24,12 +24,14 @@ lf-open-items {
 }
 
 .lf-oi-heading {
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   color: var(--lf-ink);
 }
 
 .lf-oi-summary {
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -42,7 +44,8 @@ lf-open-items {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-1);
+  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-control-height))
+    var(--lf-sp-1);
   margin-block-end: var(--lf-sp-2);
 }
 
@@ -94,7 +97,8 @@ lf-open-items .lf-oi-filter {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--lf-muted);
@@ -110,7 +114,7 @@ lf-open-items .lf-oi-filter {
 
 .lf-oi-section[data-lf-oi-kind="call"] .lf-oi-section-title,
 .lf-oi-section[data-lf-oi-kind="proposal"] .lf-oi-section-title {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 
 .lf-oi-section[data-lf-oi-kind="done"] .lf-oi-section-title {
@@ -156,7 +160,7 @@ lf-open-item {
   padding-inline: var(--lf-sp-1);
   border-radius: calc(var(--lf-r) / 2);
   overflow-wrap: anywhere;
-  transition: background var(--lf-motion-mark) var(--lf-motion-ease);
+  transition: background var(--lf-motion-disclosure) ease-out;
 }
 
 .lf-oi-row + .lf-oi-row,
@@ -197,7 +201,7 @@ lf-open-item + lf-open-item {
 
 .lf-oi-mark[data-lf-oi-kind="call"],
 .lf-oi-mark[data-lf-oi-kind="proposal"] {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 
 .lf-oi-mark[data-lf-oi-kind="done"] {
@@ -215,6 +219,7 @@ lf-open-item + lf-open-item {
 
 .lf-oi-item-title {
   margin: 0;
+  font: var(--lf-font-ui);
   font-weight: 500;
   color: var(--lf-ink);
   min-inline-size: 0;
@@ -231,6 +236,7 @@ lf-open-item[data-lf-oi-state="dismissed"] .lf-oi-item-title {
 lf-open-items .lf-oi-title-link {
   text-align: start;
   font: var(--lf-font-ui);
+  font-weight: 500;
   padding: 0;
 }
 
@@ -288,7 +294,8 @@ lf-open-item > details > summary {
 }
 
 .lf-oi-status {
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
   color: var(--lf-muted);
 }
 
@@ -324,7 +331,8 @@ lf-open-item > details > summary {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-1);
+  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-control-height))
+    var(--lf-sp-1);
   align-self: start;
 }
 
@@ -335,7 +343,8 @@ lf-open-item > details > summary {
 }
 
 .lf-oi-take-hint {
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
   color: var(--lf-accent);
 }
 
@@ -374,7 +383,8 @@ lf-open-items .lf-oi-link {
   gap: 4px;
   min-block-size: var(--lf-aim-floor);
   padding-inline: var(--lf-sp-1);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -423,7 +433,7 @@ lf-open-items .lf-oi-link {
 .lf-oi-clear {
   margin: var(--lf-sp-2) 0;
   color: var(--lf-muted);
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
 }
 
 @container (width < 34rem) {

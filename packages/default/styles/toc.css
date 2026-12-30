@@ -19,7 +19,8 @@ lf-toc {
 }
 /* The closed toggle's box, before it draws. */
 lf-toc:empty {
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   min-block-size: max(calc(1lh + 14px), var(--lf-aim-floor));
 }
 lf-toc[data-lf-toc-empty] {
@@ -56,7 +57,7 @@ lf-toc ol {
 lf-toc li {
   /* The words start where the toggle's do, past its chevron (controls.css), and the
      marks hang 4px into the margin, clear of them. */
-  --lf-toc-indent: calc(4px + 0.9 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
+  --lf-toc-indent: calc(4px + 1.05 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
   position: relative;
   inset-inline-start: -4px;
   margin: 0;
@@ -70,8 +71,9 @@ lf-toc a {
   padding: max(2px, (var(--lf-aim-floor) - 1lh) / 2) 0;
 }
 lf-toc .lf-toc-start a {
-  font: var(--lf-font-title);
-  color: var(--lf-ink-2);
+  font: var(--lf-font-ui);
+  font-weight: 600;
+  color: var(--lf-ink);
 }
 @media screen {
   lf-toc :is(a[aria-current="location"], [data-lf-toc-match="active"] > a) {
@@ -223,7 +225,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-block: 0;
         inset-inline-start: 0;
         width: 1px;
-        background: var(--lf-border);
+        background: var(--lf-rule);
       }
       /* One pixel tall, which its animation scales to the part in view. */
       lf-toc .lf-toc-window {
@@ -303,7 +305,8 @@ html:not([data-lf-interactive]) [data-lf-view] {
         -webkit-line-clamp: 1;
       }
       lf-toc .lf-toc-rows[data-lf-compact] .lf-toc-start a {
-        font: var(--lf-font-heading);
+        font: var(--lf-font-small);
+        font-weight: 600;
       }
       /* The track's part of each row, so a pointer resting on the rule is on its link. */
       lf-toc .lf-toc-link::before {
@@ -344,7 +347,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
   lf-toc .lf-toc-marker,
   lf-toc li::after {
     forced-color-adjust: none;
-    --lf-border: CanvasText;
+    --lf-rule: CanvasText;
     --lf-muted: CanvasText;
     --lf-toc-mark: CanvasText;
     --lf-ground: Canvas;

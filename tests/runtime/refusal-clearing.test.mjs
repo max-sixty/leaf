@@ -155,7 +155,7 @@ const okResponse = (body, events = []) => {
             spec,
             scope: "page",
             value: e.detail?.value ?? e.verb,
-            restated: [],
+            invalidated: [],
             rank: null,
             in_force: true,
           }
@@ -192,17 +192,17 @@ const refuseResponse = (error = "refused here") =>
 
 const errorMessages = () => readAtom(errorsAtom).map(({ message }) => message);
 
-const action = (widget, verb, detail, says) => ({
+const action = (widget, verb, detail, summary) => ({
   kind: "action",
   widget,
   verb,
   detail,
-  says,
+  summary,
   revision: 1,
 });
-const pick = (id, says) => action("roof", "choose", { value: [id] }, says);
-const move = (unit, value, rank = "0i", says = "Moved to Done") =>
-  action("jobs", "move", { unit, value, rank }, says);
+const pick = (id, summary) => action("roof", "choose", { value: [id] }, summary);
+const move = (unit, value, rank = "0i", summary = "Moved to Done") =>
+  action("jobs", "move", { unit, value, rank }, summary);
 const acceptFence = action(
   "fence",
   "decide",
@@ -299,7 +299,7 @@ effectTest(
             widget: "sign",
             verb: "edit",
             detail: { value: "Soon: Shed going up in April." },
-            says: "Edited sign",
+            summary: "Edited sign",
             attempt,
             revision: 1,
           })).answer,

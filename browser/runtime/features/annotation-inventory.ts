@@ -19,7 +19,7 @@
    writes into a target rename its entry, though they move none of its threads.
 
    An item says what a press on it does as data (`ItemAct`), beside what it is: the
-   thread it opens, the draft it resumes and the package reading it runs are its own,
+   thread it opens, the draft it resumes and the contributed reading it runs are its own,
    and the act adds the question it walks to or what to say as it reveals its target.
    `makeItemActs` runs an act through the owners that do it, so the margin and the Page
    Map run every press the same way.
@@ -310,7 +310,7 @@ export function createAnnotationInventory({
       // renderer replacing it (records/projection/data.js).
       const projection = node.matches(DATUM) ? drawingWidget(node)?.id : undefined;
       if (projection) {
-        from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
+        from = `item:${projection}/${node.getAttribute("data-lf-item")}:`;
         break;
       }
       const id = builtIn(node, "id");
@@ -480,7 +480,7 @@ export function createAnnotationInventory({
     { agent }: InventoryReading,
     receipt: Workflow | null | undefined,
   ): {
-    kind: "waiting" | "activity" | "pickup" | "sent";
+    kind: "waiting" | "activity" | "delivery" | "sent";
     word: Said;
     context: Words | null;
   } | null {
@@ -496,7 +496,7 @@ export function createAnnotationInventory({
           : receipt.state === "running"
             ? "activity"
             : receipt.delivered
-              ? "pickup"
+              ? "delivery"
               : "sent",
       word,
       context: said.length ? said : null,
@@ -603,7 +603,7 @@ export function createAnnotationInventory({
     let best = null;
     for (const { thread, placement } of filed) {
       const onItsRow =
-        placement.element?.getAttribute("data-lf-datum") === thread.anchor?.datum;
+        placement.element?.getAttribute("data-lf-item") === thread.anchor?.item;
       if (!chrome && !onItsRow && standsIn(thread.anchor, placement)) continue;
       const part =
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
@@ -832,7 +832,7 @@ export function createAnnotationInventory({
       // The margin leaves an answer's Queued and Delivered to the widget that asked
       // (`delivered`).
       const drawn =
-        ["sent", "pickup"].includes(face.kind) &&
+        ["sent", "delivery"].includes(face.kind) &&
         !receipt.unclaimed &&
         declarationFor(byId(entry.e.widget))?.question === entry.e.verb &&
         answers(entry);
@@ -997,7 +997,7 @@ export function createAnnotationInventory({
       for (const item of offered.reading.readings) {
         const kind = item.kind ?? "action";
         if (!KINDS[kind]) throw new TypeError(`Unknown margin reading kind: ${kind}`);
-        // A package's reading is never a marker, so never a thread, whatever else it
+        // A contributed reading is never a marker, so never a thread, whatever else it
         // carries.
         group.items.push({
           ...item,
@@ -1145,7 +1145,7 @@ export const actGoes = ({ kind }: ItemAct) =>
   kind === "thread" || kind === "draft" || kind === "question";
 
 /** Runs a press on an item as its act says (`ItemAct`), through the owners that do each:
- *  open its thread, resume its draft, walk to its question, run its package's reading,
+ *  open its thread, resume its draft, walk to its question, run its contributed reading,
  *  or bring the entry's target into view with what to say there, a change's toggling
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */

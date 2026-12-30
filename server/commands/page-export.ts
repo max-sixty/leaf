@@ -36,7 +36,7 @@ export const pageExportCommand = resultCommand(
       Flag.withSchema(PositiveInt),
       Flag.optional,
       Flag.withDescription(
-        "The stamped version to export (default: the saved source, as the page now shows it; a save not yet live goes live).",
+        "The published version to export (default: the saved source, as the page now shows it; a save not yet live goes live).",
       ),
     ),
     runtime: Flag.Boolean("runtime").pipe(

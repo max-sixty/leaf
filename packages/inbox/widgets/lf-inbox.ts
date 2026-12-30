@@ -296,7 +296,9 @@ export const Inbox = Html.component({
             decision: decision.key,
             as: nowParked ? parkSignature(decision) : null,
           },
-          says: nowParked ? `Parked ${decision.title}` : `Unparked ${decision.title}`,
+          summary: nowParked
+            ? `Parked ${decision.title}`
+            : `Unparked ${decision.title}`,
         }).pipe(Command.asNoop),
       );
     },

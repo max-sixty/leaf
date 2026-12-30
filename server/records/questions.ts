@@ -70,7 +70,7 @@ const settleByWords = (record: QuestionRecord, answer: FoldedMessage | null): vo
       ...(text !== undefined ? { text } : {}),
       ...(emoji !== undefined ? { emoji } : {}),
     },
-    ...((text ?? emoji) ? { says: (text ?? emoji)! } : {}),
+    ...((text ?? emoji) ? { summary: (text ?? emoji)! } : {}),
     event: eventReference(answer),
   };
 };
@@ -154,7 +154,7 @@ export const heldBy = <T extends WorkRecord>(
     );
   return (anchor) => {
     const element = String(anchor.element);
-    const drawn = Object.hasOwn(anchor, "datum") || Object.hasOwn(anchor, "part");
+    const drawn = Object.hasOwn(anchor, "item") || Object.hasOwn(anchor, "part");
     return about(anchor).filter((record) =>
       record.source.id === element
         ? !drawn
@@ -212,12 +212,12 @@ const markDiscussed = (
 export const applyTaskGates = (
   records: ReadonlyArray<QuestionRecord>,
   openOwnTasks: ReadonlyArray<
-    Readonly<{ readonly gates?: ReadonlyArray<string> | undefined }>
+    Readonly<{ readonly blocks?: ReadonlyArray<string> | undefined }>
   >,
 ): void => {
   const gated = new Set<string>();
   for (const task of openOwnTasks) {
-    for (const target of task.gates ?? []) gated.add(target);
+    for (const target of task.blocks ?? []) gated.add(target);
   }
   if (gated.size === 0) return;
   for (const record of records) {
@@ -283,7 +283,7 @@ const reduceQuestions = (params: {
         value: spec.record ? foldedValue(answer, spec) : answer.detail,
         event: eventReference(answer),
         ...(ownWords(answer).length > 0 ? { words: ownWords(answer) } : {}),
-        ...(answer.says !== undefined ? { says: answer.says } : {}),
+        ...(answer.summary !== undefined ? { summary: answer.summary } : {}),
       },
       end: null,
       ...stands,
@@ -344,7 +344,7 @@ const followings = (thread: FoldedThread): Map<string, Following> => {
     if (
       message.author === "user" &&
       Boolean(message.text || message.emoji) &&
-      !message.ephemeral
+      !message.progress
     ) {
       answer = message;
     }

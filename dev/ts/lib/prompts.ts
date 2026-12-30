@@ -80,7 +80,7 @@ interface ThreadMessage {
   readonly author: string;
   readonly agent?: string;
   readonly text: string;
-  readonly ephemeral?: boolean;
+  readonly progress?: boolean;
 }
 
 const message = (
@@ -88,7 +88,7 @@ const message = (
   identity: string,
   author: string,
   text: string,
-  more?: { readonly ephemeral?: boolean },
+  more?: { readonly progress?: boolean },
 ): ThreadMessage => ({
   id: identity,
   seq,
@@ -115,7 +115,7 @@ const SAID: ReadonlyArray<ThreadMessage> = [
     "Could it poll less often? Check what the lease allows.",
   ),
   message(4, "515ced89", "agent", "checking what the lease allows", {
-    ephemeral: true,
+    progress: true,
   }),
   message(
     5,
@@ -126,7 +126,7 @@ const SAID: ReadonlyArray<ThreadMessage> = [
   ),
   message(6, "e2b85c17", "user", "What happens to a worker that renews late?"),
   message(7, "70c4b9e3", "agent", "checking how a late renewal is handled", {
-    ephemeral: true,
+    progress: true,
   }),
 ];
 

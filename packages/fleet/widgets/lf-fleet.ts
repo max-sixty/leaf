@@ -210,9 +210,9 @@ import type {
   DataFleetSessions,
 } from "../../../browser/types/contract.js";
 import { GlideRows } from "./glide.js";
-import { MAIN, mainMarks } from "./messages.js";
+import { ChatNews, LIST, mainMarks } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
-import { statusMark, waitingMarks } from "./marks.js";
+import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
 
 const LivePages = UiAtom.share(
@@ -615,7 +615,7 @@ const recordPark = (entry: RailEntry, as: string | null) =>
   RecordAction.make({
     verb: "park",
     detail: { entry: entry.key, as },
-    says: as ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
+    summary: as ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
   }).pipe(Command.asNoop);
 
 function resurfacedWords(entries: readonly RailEntry[]): string | null {
@@ -1787,6 +1787,7 @@ const Fleet = Html.component({
       onChange: () => FleetMessage.PagesChanged(),
     },
     threads: Threads,
+    chatNews: ChatNews,
   },
 }).make({
   init: ({ props }): FleetModel => ({
@@ -1805,7 +1806,7 @@ const Fleet = Html.component({
       () => "both" as const,
     ),
     summaryAt: 0,
-    summaryThread: MAIN,
+    summaryThread: LIST,
     railHidden: props.kept?.railHidden === true,
     railOverlayOpen: false,
     quietOpen: props.kept?.quietOpen === true,
@@ -2005,7 +2006,7 @@ const Fleet = Html.component({
         RecordAction.make({
           verb,
           detail: { request, asked, ...detail },
-          says,
+          summary: says,
         }).pipe(Command.asNoop),
       ),
     ToggleSweep: ($) => {
@@ -2091,7 +2092,7 @@ const Fleet = Html.component({
         RecordAction.make({
           verb: "launch",
           detail: { request: attempt, asked, prompt },
-          says: "Asked for a new session",
+          summary: "Asked for a new session",
           attempt,
         }).pipe(
           Command.map((outcome) =>
@@ -2340,6 +2341,7 @@ const Fleet = Html.component({
             .children(
               symbolSvg(h, "summary", "lf-fleet-summary-icon"),
               h.span.class("lf-fleet-row-title").children("Summary"),
+              threadsForYou(h, h.reads.chatNews),
               questions > 0
                 ? h.span
                     .class("lf-fleet-summary-count")

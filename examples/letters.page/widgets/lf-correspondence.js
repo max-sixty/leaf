@@ -31,7 +31,7 @@ import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   Announce,
   asReadingRegion,
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -203,7 +203,7 @@ const leftMailById = (post, key) => {
 // ---- Commands ------------------------------------------------------------------------
 
 const record = (verb, detail, says) =>
-  RecordAction.make({ verb, detail, says }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: says }).pipe(Command.asNoop);
 const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
 
@@ -581,7 +581,7 @@ const Threads = UiAtom.share(
           thread.msgs.findLast((message) => message.author === "agent") ?? null;
         return {
           id: thread.id,
-          datum: thread.anchor?.datum ?? "",
+          item: thread.anchor?.item ?? "",
           asking: thread.leading?.next_actor === "user",
           unread: Object.keys(thread.unread ?? {}).length > 0,
           count: thread.msgs.length,
@@ -597,10 +597,8 @@ const Threads = UiAtom.share(
 
 const threadsForLetter = (threads, letter) =>
   (threads ?? []).filter(
-    ({ datum }) =>
-      datum === letter.id ||
-      datum.startsWith(`${letter.id}/`) ||
-      letter.byId.has(datum),
+    ({ item }) =>
+      item === letter.id || item.startsWith(`${letter.id}/`) || letter.byId.has(item),
   );
 
 const Correspondence = Html.component({
@@ -1276,7 +1274,7 @@ function person(h, model, letter, post) {
         .key("head")
         .class("head")
         .attrs(
-          datumMarks(letter.id, null, {
+          itemMarks(letter.id, null, {
             identity: letter.id,
             label: `About ${letter.name}`,
           }),
@@ -1829,7 +1827,7 @@ const isSettled = (letter, state, point) =>
 const isCareful = inDanger;
 
 function exchanges(h, threads, datum, todayIso = "") {
-  const list = (threads ?? []).filter((each) => each.datum === datum);
+  const list = (threads ?? []).filter((each) => each.item === datum);
   if (!list.length) return null;
   const sameDayAsPost = (ts) =>
     Boolean(ts && todayIso && ts.slice(0, 10) === todayIso.slice(0, 10));
@@ -1905,7 +1903,7 @@ function pointView(h, model, letter, point, n, diary, post) {
   return h.article
     .key(point.id)
     .class(cls.filter(Boolean).join(" "))
-    .attrs(datumMarks(key, null, { identity: key, label: `${letter.name}: ${title}` }))
+    .attrs(itemMarks(key, null, { identity: key, label: `${letter.name}: ${title}` }))
     .on("pointerenter", Msg.Lit({ point: point.id }))
     .on("pointerleave", Msg.Lit({ point: null }))
     .children(
@@ -2186,7 +2184,7 @@ function theirs(h, model, letter, post) {
     .ref(Letter)
     .class(`letter ${kind}`)
     .attrs(
-      datumMarks(message.id, null, {
+      itemMarks(message.id, null, {
         identity: message.id,
         label: spoken(letter, message),
       }),
@@ -2238,7 +2236,7 @@ function yours(h, model, letter, post, diary) {
   const behind = leftBehind(letter, state, parts, reply);
   const { over: typed } = retyped(letter, state, reply);
   const key = `${letter.id}/reply`;
-  const marks = datumMarks(key, null, {
+  const marks = itemMarks(key, null, {
     identity: key,
     label: `Your reply to ${letter.name}`,
   });
@@ -2675,7 +2673,7 @@ function mailbox(h, post) {
                 return h.li
                   .key(mail)
                   .attrs(
-                    datumMarks(mail, null, {
+                    itemMarks(mail, null, {
                       identity: mail,
                       label: `${name}: ${subject}`,
                     }),
@@ -2720,7 +2718,7 @@ function yesterdays(h, post, id) {
       h.article
         .class("letter yours")
         .attrs(
-          datumMarks(id, null, {
+          itemMarks(id, null, {
             identity: id,
             label: `Yesterday’s letter to ${each.name}`,
           }),

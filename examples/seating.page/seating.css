@@ -50,11 +50,6 @@
   --cool: light-dark(#bccbd6, #52626f);
   --sheet: light-dark(#fffdf8, #2a1d17);
 }
-/* Leaf's quietest words would read under 4.5:1 in this ink. */
-[part~="panel"],
-[part~="comment-box"] {
-  --lf-quiet: color-mix(in srgb, var(--lf-ink) 70%, transparent);
-}
 body {
   margin: 0;
   background: var(--lf-ground);

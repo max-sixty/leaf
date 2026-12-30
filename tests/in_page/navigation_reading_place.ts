@@ -8,7 +8,6 @@ import {
   capturePlace,
   fitsWhole,
   landingBand,
-  pageRange,
   readingBlock,
   readingRegionFor,
   reloadAt,
@@ -101,15 +100,15 @@ let noted: Place | null = null;
  *  words it quotes, and the top of the datum's element in the window, each null where
  *  it has none. */
 export function notePlace(): {
-  datum: string | null;
+  item: string | null;
   quote: string | null;
   datumTop: number | null;
 } {
   const place = capturePlace();
   noted = place;
-  const datum = place?.datum ?? null;
+  const datum = place?.item ?? null;
   return {
-    datum,
+    item: datum,
     quote: place?.quote ?? null,
     datumTop: datum
       ? (document.getElementById(datum)?.getBoundingClientRect().top ?? null)
@@ -478,18 +477,6 @@ export function landingRead(target: Element) {
     offsets: ownScrollers(target).map((box) => [box.scrollLeft, box.scrollTop]),
     history: entry(),
   };
-}
-
-/** The words the page's own reading of the selection finds (`pageRange`), or null
- *  with nothing selected. */
-export function selectedWords(): string | null {
-  const selection = getSelection();
-  return selection?.rangeCount ? (pageRange(selection)?.toString() ?? null) : null;
-}
-
-/** Whether the page's reading of the selection finds `words`. */
-export function selects(words: string): boolean {
-  return selectedWords() === words;
 }
 
 /** Start a navigation to `#slow` that never ends, ask for a rename to `#renamed`

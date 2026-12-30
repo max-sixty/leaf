@@ -9,8 +9,8 @@
  * - `ACCESS` (`access.json`, mode `0o600`): the machine-wide access token
  *   minted once under `access.lock`.
  * - `PREVIEW` (`preview.json`): developer preview chrome metadata.
- * - `pageAccess`, `runningServer`, `restartingService`, `pageOrigin`,
- *   `pageRoot`, `pageUrl`, and `linkCommand`.
+ * - `pageAccess`, `runningServer`, `pageOrigin`, `pageRoot`, `pageUrl`, and
+ *   `linkCommand`.
  */
 import {
   Context,
@@ -35,7 +35,7 @@ import {
   readEnv,
   shellQuote,
 } from "../platform/util";
-import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { readMachineSettings, settingsPath } from "../source/layer";
 import { canonicalPath, isAbsentError } from "../storage/files";
@@ -184,9 +184,6 @@ export interface PageServicesService {
     },
   ) => Effect.Effect<PageAddress, RefusedError | PlatformError.PlatformError>;
   readonly runningServer: (
-    canonicalPageDir: string,
-  ) => Effect.Effect<ServiceRecord | undefined, PlatformError.PlatformError>;
-  readonly restartingService: (
     canonicalPageDir: string,
   ) => Effect.Effect<ServiceRecord | undefined, PlatformError.PlatformError>;
   readonly linkCommand: (host: string, port: number) => string;
@@ -346,17 +343,6 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         return heldServerId === service.serverId ? service : undefined;
       });
 
-      const restartingService = Effect.fn("PageServices.restartingService")(function* (
-        canonicalPageDir: string,
-      ): Effect.fn.Return<ServiceRecord | undefined, PlatformError.PlatformError> {
-        const service = yield* readService(canonicalPageDir);
-        if (service === undefined) return undefined;
-        const held = yield* fileLock.probeHeld(
-          pathService.join(canonicalPageDir, SERVING_LOCK),
-        );
-        return held ? service : undefined;
-      });
-
       return PageServices.of({
         readSettings,
         readService,
@@ -367,7 +353,6 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         isPreview,
         pageAccess,
         runningServer,
-        restartingService,
         linkCommand: (host, port) => formatLinkCommand(host, port, home.accessPath),
       });
     }),

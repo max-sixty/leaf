@@ -326,6 +326,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     events: Effect.succeed(events),
     drafts: Effect.succeed(drafts),
     otherPages: Effect.succeed([]),
+    otherPage: () => Effect.undefined,
     newsToken: Effect.succeed(readingToken),
     stateFor,
     formatStateDelivery: (state, held) =>

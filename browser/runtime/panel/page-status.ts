@@ -17,6 +17,7 @@ import {
   Effect,
   Equal,
   Html,
+  HttpClientResponse,
   Mount,
   Schema,
   Stream,
@@ -32,7 +33,6 @@ import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
 import { startupFailedAtom } from "../readings/presentation.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { Errors } from "../transport/errors.js";
-import { readServed } from "../transport/http.js";
 import { ServerClient } from "../transport/server-client.js";
 
 // ---------- status ----------
@@ -98,8 +98,12 @@ const PaintTab = Mount.make(
   { args: { tone: Schema.String } },
   (mark: HTMLElement, _first, changes) =>
     Effect.gen(function* () {
-      const svg = yield* readServed(runtimeResource("/icon.svg"), (response) =>
-        response.text(),
+      const { http } = yield* ServerClient;
+      const svg = yield* Effect.scoped(
+        http.get(runtimeResource("/icon.svg")).pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap((response) => response.text),
+        ),
       );
       const icon = new DOMParser().parseFromString(
         svg,
@@ -159,7 +163,7 @@ export const tellStatusLayer = TellStatus.toLayer(
       Effect.sync(() => {
         hold(blocked);
         if (announce !== null) say.announce(announce);
-        if (pickUp) say.gesture("pickup");
+        if (pickUp) say.gesture("delivery");
       });
   }),
 );

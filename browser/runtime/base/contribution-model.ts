@@ -118,7 +118,7 @@ const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 const kinds = {
   action: { label: "Action", symbol: "dot", priority: -1 },
   change: { label: "Change", symbol: "change", priority: 0 },
-  restated: {
+  invalidated: {
     label: "Rewritten",
     plural: "Rewritten",
     symbol: "change",
@@ -143,10 +143,10 @@ const kinds = {
     indication: true,
     voice: "leaf",
   },
-  pickup: {
+  delivery: {
     label: "Delivered",
     plural: "Delivered updates",
-    symbol: "pickup",
+    symbol: "delivered",
     priority: 3,
     indication: true,
     voice: "leaf",
@@ -400,7 +400,7 @@ export function normalizeContributionReading(reading: ReadingOptions, owner: str
     entries: Object.freeze(normalizedEntries),
     // A reading carries only the fields a reading declares. The margin item made from
     // it (features/annotation-inventory.js) also holds what only Leaf's own readings
-    // say, such as a thread's `unread` and `userAttention`, so a package's field of
+    // say, such as a thread's `unread` and `userAttention`, so a contributed field of
     // that name would paint Leaf's marks.
     readings: Object.freeze(
       readings.map(({ id, text, kind }) =>

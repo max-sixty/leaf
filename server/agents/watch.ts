@@ -189,6 +189,7 @@ export const checkServerState = (
   pageDir: string,
   servers: Map<string, ServerStatus>,
   pageServices: PageServices["Service"],
+  options?: { readonly graceFirstLook?: boolean | undefined },
 ) =>
   Effect.gen(function* () {
     const service = yield* pageServices.readService(pageDir);
@@ -209,7 +210,12 @@ export const checkServerState = (
       upMs,
       dueMs: nowMs + Duration.toMillis(untilNext),
     });
-    return { lost: false, revive: running === undefined };
+    // Background watchers wake on claim publish before `startPage` starts the server, and
+    // any caller skips an already-in-flight `starting-` transition for one interval.
+    const grace =
+      nowMs === upMs &&
+      (options?.graceFirstLook === true || service.serverId.startsWith("starting-"));
+    return { lost: false, revive: running === undefined && !grace };
   });
 
 export interface CmdWaitResult {
@@ -488,7 +494,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 if (!claimantMatches(holder?.claim, harness)) return;
                 if ((yield* writeRefusal(txn.pageDir)) !== null) return;
                 yield* txn.appendAdmitted(
-                  { kind: "handover", author: "agent" },
+                  { kind: "handoff", author: "agent" },
                   { voice },
                 );
               }),
@@ -603,7 +609,9 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
               if (holder === null || holder.claim.id !== harness.session) {
                 return { kind: "skip" as const };
               }
-              const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
+              const srv = yield* checkServerState(txn.pageDir, servers, pageServices, {
+                graceFirstLook: true,
+              });
               if (srv.revive) {
                 return { kind: "revive" as const };
               }

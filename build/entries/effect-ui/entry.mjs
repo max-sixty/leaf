@@ -6,6 +6,14 @@ export * as Context from "effect/Context";
 export { Digest } from "effect/crypto";
 export * as Effect from "effect/Effect";
 export { Hex, Sse } from "effect/encoding";
+export {
+  FetchHttpClient,
+  HttpBody,
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+  HttpClientResponse,
+} from "effect/http";
 export * as Equal from "effect/Equal";
 export * as Equivalence from "effect/Equivalence";
 export * as Exit from "effect/Exit";

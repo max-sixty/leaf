@@ -14,7 +14,9 @@ import {
   Command,
   type Context,
   Effect,
+  HttpClientError,
   Layer,
+  Option,
   Schema,
   Semaphore,
 } from "/vendor/effect-ui.js";
@@ -23,7 +25,12 @@ import { ThreadActions } from "../records/thread/actions.js";
 import { documentContextFor } from "../base/document-context.js";
 import { fileRequestError } from "./file-api.js";
 import { Notifications } from "../transport/notifications.js";
-import { RequestError, ServerClient } from "../transport/server-client.js";
+import {
+  type JsonEndpoint,
+  type JsonRequestOptions,
+  RequestError,
+  ServerClient,
+} from "../transport/server-client.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { drawingOf } from "../readings/references.js";
 import { readAtom } from "../base/state-atom.js";
@@ -38,7 +45,7 @@ import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 import type { Wrote } from "../records/pending/dispatch.js";
-import type { ServedFileSnapshot } from "../../types/contract.js";
+import type { ApiContracts, ServedFileSnapshot } from "../../types/contract.js";
 import { exceptionError } from "../lib/exception.js";
 
 /** What became of a recorded gesture. */
@@ -66,7 +73,7 @@ export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAc
   args: {
     verb: Schema.String,
     detail: Schema.Record(Schema.String, Schema.Unknown),
-    says: Schema.optional(Schema.String),
+    summary: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
   },
   success: Delivery,
@@ -83,7 +90,7 @@ const Destination = Schema.Union([
   Schema.Struct({ work: Schema.String }),
   Schema.Struct({ nextQuestionIn: Schema.String }),
   Schema.Struct({
-    datum: Schema.String,
+    item: Schema.String,
     reference: Schema.String,
     success: Schema.String,
     missing: Schema.String,
@@ -118,7 +125,7 @@ export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread",
 
 export class ComposeThread extends Command.Service<ComposeThread>()(
   "leaf/ComposeThread",
-  { args: { datum: Schema.optional(Schema.String) } },
+  { args: { item: Schema.optional(Schema.String) } },
 ) {}
 
 /** A press of the widget's `ThreadMark` (threads.js): it toggles the thread card or
@@ -132,7 +139,7 @@ const ThreadActionPayload = Schema.Union([
     kind: Schema.Literal("start"),
     text: Schema.String,
     anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-    datum: Schema.optional(Schema.String),
+    item: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
   }),
   Schema.Struct({
@@ -287,11 +294,14 @@ class HostRequestError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("HostRequestError", { message: Schema.String }) {}
 
-const postJson = (body: unknown): RequestInit => ({
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
+const decodeStaleFile = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ current: BoundFile })),
+);
+
+const clientError = (error: unknown) =>
+  exceptionError(
+    HttpClientError.isHttpClientError(error) ? (error.cause ?? error) : error,
+  );
 
 /** The page sends answers in the order pressed. The layers below are built for each
  *  widget, so its one queue stands outside them. */
@@ -299,59 +309,56 @@ const answerTurn = Semaphore.makeUnsafe(1);
 
 const hostRequestLayers = Layer.unwrap(
   Effect.map(ServerClient, (client) => {
-    const liveRequest = <T>(
-      path: string,
-      init: RequestInit,
-      what: string,
+    const liveRequest = <K extends JsonEndpoint>(
+      endpoint: K,
+      options: JsonRequestOptions<K>,
       offlineMessage: string,
-      onError: (error: unknown) => Error = exceptionError,
-    ): Effect.Effect<T, Error> =>
+      onError: (error: unknown) => Error = clientError,
+    ): Effect.Effect<ApiContracts[K]["response"], Error> =>
       Effect.suspend(() =>
         serverReachable(readAtom)
-          ? client
-              .requestJson<T>(client.pageUrl(path), init, what)
-              .pipe(Effect.mapError(onError))
+          ? client.requestJson(endpoint, options).pipe(Effect.mapError(onError))
           : Effect.fail(new HostRequestError({ message: offlineMessage })),
-      );
-    const fileRequest = <T>(binding: string, options?: RequestInit) =>
-      liveRequest<T>(
-        `api/files/${encodeURIComponent(binding)}`,
-        { cache: "no-store", ...options },
-        "file",
-        "File editing is available in live pages.",
-        fileRequestError,
       );
     return Layer.mergeAll(
       // One generation against the host's model, independent of page state and data. The
       // server owns credentials and request validation; a failed request is never retried
       // here, since it may already have incurred a charge.
       Generate.toLayer(({ input, instructions, schema }) =>
-        liveRequest<typeof Generate.success.Type>(
-          "api/llm",
-          postJson({
-            input,
-            ...(instructions !== undefined && { instructions }),
-            schema,
-          }),
-          "LLM generation",
+        liveRequest(
+          "POST /api/llm",
+          {
+            body: {
+              input,
+              ...(instructions !== undefined && { instructions }),
+              schema,
+            },
+            what: "LLM generation",
+          },
           "LLM generation is available in live pages.",
         ),
       ),
       // A page names an explicit host grant; credentials and HTTP policy stay there.
       // Fetching neither changes page state nor retries a failed request.
       FetchFromConnection.toLayer(({ connection, path }) =>
-        liveRequest<typeof FetchFromConnection.success.Type>(
-          `api/connections/${encodeURIComponent(connection)}`,
-          postJson({ path }),
-          "HTTP connection",
+        liveRequest(
+          "POST /api/connections/:name",
+          {
+            params: { name: connection },
+            body: { path },
+            what: "HTTP connection",
+          },
           "HTTP connections are available in live pages.",
         ),
       ),
       AnswerQuestion.toLayer(({ page, ...answer }) =>
-        liveRequest<{ ok: true }>(
-          `api/pages/${encodeURIComponent(page)}/answer`,
-          postJson(answer),
-          "answer",
+        liveRequest(
+          "POST /api/pages/:key/answer",
+          {
+            params: { key: page },
+            body: answer,
+            what: "answer",
+          },
           "Another page can be answered from a live page.",
           (error) =>
             error instanceof RequestError && error.said !== undefined
@@ -362,7 +369,16 @@ const hostRequestLayers = Layer.unwrap(
       // The server answers a binding the page lacks as no file, keeping the console clean
       // for a designed state; the editor still shows it as unavailable.
       ReadFile.toLayer(({ binding }) =>
-        fileRequest<ServedFileSnapshot | null>(binding).pipe(
+        liveRequest(
+          "GET /api/files/:name",
+          {
+            params: { name: binding },
+            init: { cache: "no-store" },
+            what: "file",
+          },
+          "File editing is available in live pages.",
+          fileRequestError,
+        ).pipe(
           Effect.filterOrFail(
             (file): file is ServedFileSnapshot => file !== null,
             () =>
@@ -379,7 +395,17 @@ const hostRequestLayers = Layer.unwrap(
       // written the file and then failed, as a host that keeps the page elsewhere does when
       // its store refuses the commit.
       SaveFile.toLayer(({ binding, revision, text }) =>
-        fileRequest<ServedFileSnapshot>(binding, postJson({ revision, text })).pipe(
+        liveRequest(
+          "POST /api/files/:name",
+          {
+            params: { name: binding },
+            body: { revision, text },
+            init: { cache: "no-store" },
+            what: "file",
+          },
+          "File editing is available in live pages.",
+          fileRequestError,
+        ).pipe(
           // `fileRequestError` passes on a `RequestError` only where the server said why.
           Effect.catchIf(
             (error): error is RequestError =>
@@ -387,7 +413,7 @@ const hostRequestLayers = Layer.unwrap(
             (error) =>
               Effect.succeed({
                 refused: error.message,
-                current: error.current ?? null,
+                current: Option.getOrNull(decodeStaleFile(error.body))?.current ?? null,
               }),
           ),
         ),
@@ -448,9 +474,9 @@ export const leafServicesLayer = (
     ComposeThread.toLayer(
       Effect.gen(function* () {
         const threads = yield* ThreadActions;
-        return ({ datum }) =>
+        return ({ item }) =>
           Effect.sync(() => {
-            threads.composeThread(identity, datum);
+            threads.composeThread(identity, item);
           });
       }),
     ),
@@ -473,8 +499,8 @@ export const leafServicesLayer = (
             switch (action.kind) {
               case "start": {
                 let anchor = action.anchor as Anchor | undefined;
-                if (!anchor && action.datum !== undefined) {
-                  const resolved = datumAnchorFor(identity, action.datum);
+                if (!anchor && action.item !== undefined) {
+                  const resolved = datumAnchorFor(identity, action.item);
                   if (!resolved) return null;
                   anchor = resolved;
                 }
@@ -585,7 +611,7 @@ export const leafServicesLayer = (
                 drawing && elementNamed(readAtom, to.nextQuestionIn, drawing);
               if (region) void navigation.nextWithin(region);
             } else
-              void navigation.navigateToDatum(identity, to.reference, to.datum, {
+              void navigation.navigateToDatum(identity, to.reference, to.item, {
                 focus: to.focus ?? false,
                 success: to.success,
                 missing: to.missing,

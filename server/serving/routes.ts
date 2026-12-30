@@ -266,7 +266,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const verMap = yield* ctx.source.versionRevisionsMap;
         const rev = verMap.get(version);
         if (rev === undefined) {
-          return yield* httpError("not stamped yet; run `leaf page stamp` first", 404);
+          return yield* httpError(
+            "not published yet; run `leaf page publish` first",
+            404,
+          );
         }
         return yield* serveDocument(rev, version);
       }),
@@ -580,9 +583,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           "an answer names its question, choice and reading",
         );
         const { key } = yield* HttpRouter.params;
-        const page = (yield* ctx.source.otherPages).find(
-          ({ page_key }) => page_key === key,
-        );
+        const page = key === undefined ? undefined : yield* ctx.source.otherPage(key);
         if (page === undefined) return yield* jsonError("That page has closed", 404);
         const said = yield* handOn(page, answer);
         return jsonFor(ServedAnswerOrRefusal, said.body, said.status);

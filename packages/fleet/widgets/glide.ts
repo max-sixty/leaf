@@ -4,7 +4,7 @@
  * When the reader leaves the rail or looks away from it, the rows held there while they
  * were in it move to their places (`syncRailOrder`), and each row or band head whose
  * place changed glides from where it stood (`motion`, over the theme's
- * `--lf-motion-mark`), so the eye can follow the move. The Model counts each
+ * `--lf-motion-disclosure`), so the eye can follow the move. The Model counts each
  * such release (`glide`); any other change to the rail's order redraws at once, since
  * the user made it or it arrived while they read.
  *
@@ -37,7 +37,7 @@ const rowsIn = (rail: HTMLElement) => [
 // keep its screen offset relative to the holder to skip gliding heads that stay pinned
 // in place. A rail out of sight holds no places.
 function placesIn(rail: HTMLElement): Places {
-  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks > ul") ?? rail;
+  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks-rows") ?? rail;
   if (!list.checkVisibility()) return NOWHERE;
   const listTop = list.getBoundingClientRect().top;
   const railTop = rail.getBoundingClientRect().top;
@@ -76,7 +76,7 @@ function glided(rail: HTMLElement, before: Places): Places {
         { transform: `translateY(${from.layout - to.layout}px)` },
         { transform: "none" },
       ],
-      motionTime("--lf-motion-mark", row),
+      motionTime("--lf-motion-disclosure", row),
     );
   }
   return after;

@@ -2,11 +2,7 @@
    form Leaf reads markup in: the page's DOM, an authored Source and the server's parse.
    Each reader says what counts as a child, so the DOM's leaves out the chrome Leaf
    draws. Internal tag/word helpers stay in `shared/element-title.js`. */
-import {
-  childOf,
-  HEADING_TAGS,
-  type MarkupReader,
-} from "../shared/element-title.js";
+import { childOf, HEADING_TAGS, type MarkupReader } from "../shared/element-title.js";
 
 export type { MarkupReader };
 

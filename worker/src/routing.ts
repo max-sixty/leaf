@@ -253,3 +253,13 @@ export async function readBoundedText(
   }
   return raw + decoder.decode();
 }
+
+/** A text's JSON value, or undefined where it holds none. */
+export function jsonValue(text: string | null): unknown {
+  if (text === null) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}

@@ -82,13 +82,6 @@ import {
 import { hex } from "./routing";
 import { syncSchedulerContext } from "./services";
 
-export class PageStoreError extends Schema.TaggedError<
-  PageStoreError,
-  { readonly brand: unique symbol }
->()("PageStoreError", {
-  message: Schema.String,
-}) {}
-
 // The lowercase hex SHA-256 of `bytes`: a chunk's name, a publication's identity,
 // and the container-response body integrity check (`index.ts`).
 export async function sha256Hex(bytes: BufferSource): Promise<string> {
@@ -263,9 +256,7 @@ export class PageStore {
 
   private checkRoot(root: string, manifest: WebsitePages): void {
     if (!(root in manifest.pages))
-      throw new PageStoreError({
-        message: "publication does not name a page in this website release",
-      });
+      throw new Error("publication does not name a page in this website release");
   }
 
   async prepare(
@@ -321,13 +312,9 @@ export class PageStore {
     decodeDigest(name);
     const actual = await sha256Hex(bytes);
     if (actual !== name)
-      throw new PageStoreError({
-        message: "page storage chunk digest does not match bytes",
-      });
+      throw new Error("page storage chunk digest does not match bytes");
     if (!this.references(true).includes(name)) {
-      throw new PageStoreError({
-        message: "page storage chunk has no staged owner",
-      });
+      throw new Error("page storage chunk has no staged owner");
     }
     this.storage.sql.exec(
       "INSERT OR IGNORE INTO leaf_blobs VALUES (?, ?)",
@@ -365,12 +352,9 @@ export class PageStore {
         )
         .toArray();
       if (pages[0]?.identity !== commit.identity)
-        throw new PageStoreError({ message: "page publication was not staged" });
+        throw new Error("page publication was not staged");
       const missing = this.missing(this.references(true, root));
-      if (missing.length)
-        throw new PageStoreError({
-          message: `missing page storage chunk ${missing[0]}`,
-        });
+      if (missing.length) throw new Error(`missing page storage chunk ${missing[0]}`);
       this.erase(root, false);
       for (const table of ["leaf_pages", "leaf_files", "leaf_responses"]) {
         this.storage.sql.exec(
@@ -410,16 +394,11 @@ export class PageStore {
     return row ? decodeDraftsStoreJson(row.drafts) : null;
   }
 
-  private readChunk(name: string): Effect.Effect<Uint8Array, PageStoreError> {
-    return Effect.suspend(() => {
+  private readChunk(name: string): Effect.Effect<Uint8Array> {
+    return Effect.sync(() => {
       const bytes = this.blob(name);
-      return bytes === null
-        ? Effect.fail(
-            new PageStoreError({
-              message: "published page storage chunk disappeared",
-            }),
-          )
-        : Effect.succeed(new Uint8Array(bytes));
+      if (bytes === null) throw new Error("published page storage chunk disappeared");
+      return new Uint8Array(bytes);
     });
   }
 
@@ -428,7 +407,7 @@ export class PageStore {
   // `.cancel()` releases `names` synchronously through `syncSchedulerContext`.
   private holdStream(
     names: readonly string[],
-    stream: Stream.Stream<Uint8Array, PageStoreError | Tar.TarError>,
+    stream: Stream.Stream<Uint8Array, Tar.TarError>,
   ): ReadableStream<Uint8Array> {
     this.deliveries.add(names);
     return Stream.toReadableStreamWith(
@@ -516,12 +495,12 @@ export class PageStore {
 
   /** The response the page's last commit captured at `path`, or null where it captured
    * none under the manifest's release. */
-  responseEffect(
+  response(
     root: string,
     path: string,
     request: Request,
     manifest: WebsitePages,
-  ): Effect.Effect<Response | null, PageStoreError> {
+  ): Effect.Effect<Response | null> {
     const self = this;
     return Effect.gen(function* () {
       const [response] = self.storage.sql
@@ -558,10 +537,7 @@ export class PageStore {
           if (each._tag === "Event") said.push(each);
         }).feed(yield* Effect.promise(() => new Response(body).text()));
         const event = said.find((each) => each.event === "news");
-        if (event === undefined)
-          return yield* new PageStoreError({
-            message: "a saved news stream said no news",
-          });
+        if (event === undefined) throw new Error("a saved news stream said no news");
         const news = {
           ...decodeJsonObject(event.data),
           drafts: { store: drafts.store, version: drafts.version },
@@ -590,18 +566,5 @@ export class PageStore {
       }
       return new Response(body, { headers });
     });
-  }
-
-  response(
-    root: string,
-    path: string,
-    request: Request,
-    manifest: WebsitePages,
-  ): Promise<Response | null> {
-    return Effect.runPromise(
-      this.responseEffect(root, path, request, manifest).pipe(
-        Effect.provideContext(syncSchedulerContext),
-      ),
-    );
   }
 }

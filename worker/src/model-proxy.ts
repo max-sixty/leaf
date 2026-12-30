@@ -18,18 +18,12 @@ import * as Exit from "effect/Exit";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Sse from "effect/encoding/Sse";
 
 import { HOSTED_MODEL } from "../server/constants";
 import { errorName, leafAgentLog } from "./agent";
-import { readBoundedText } from "./routing";
-import { ModelUpstream, WorkerEnv, type WorkerSessionServices } from "./services";
-
-class ModelUpstreamError extends Schema.TaggedError<
-  ModelUpstreamError,
-  { readonly brand: unique symbol }
->()("ModelUpstreamError", { cause: Schema.Unknown }) {}
+import { jsonValue, readBoundedText } from "./routing";
+import { syncSchedulerContext, WorkerEnv } from "./services";
 
 interface ModelRequestFields {
   containerId: string;
@@ -104,34 +98,19 @@ const isHostedRequest = Schema.is(
 // share. The longest thread Codex keeps before it compacts is about 1 MB, and the
 // largest picture it attaches about 7 MB.
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
-const SSE_PARSE_OPTIONS = { maxEventSize: MAX_REQUEST_BYTES * 2 } as const;
 
-function jsonValue(text: string | null): unknown {
-  if (text === null) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
+function modelRequestFields(request: Request, containerId: string): ModelRequestFields {
+  const metadata = decodeTurnMetadata(
+    jsonValue(request.headers.get("x-codex-turn-metadata")),
+  );
+  return {
+    containerId,
+    modelRequestId: crypto.randomUUID(),
+    requestKind: metadata.request_kind,
+    threadId: metadata.thread_id,
+    turnId: metadata.turn_id,
+  };
 }
-
-const modelRequestFields = (
-  request: Request,
-  containerId: string,
-): Effect.Effect<ModelRequestFields, never, SecureRandom.SecureRandom> =>
-  Effect.gen(function* () {
-    const metadata = decodeTurnMetadata(
-      jsonValue(request.headers.get("x-codex-turn-metadata")),
-    );
-    const modelRequestId = yield* (yield* SecureRandom.SecureRandom).uuidV4();
-    return {
-      containerId,
-      modelRequestId,
-      requestKind: metadata.request_kind,
-      threadId: metadata.thread_id,
-      turnId: metadata.turn_id,
-    };
-  });
 
 /** What OpenAI lets the site's account ask for in a minute, and what is left of it. */
 function accountLimits(headers: Headers): Record<string, number> {
@@ -154,46 +133,50 @@ const modelLog = (
   fields: Record<string, unknown> = {},
 ): Effect.Effect<void> => leafAgentLog(event, { ...request, ...fields });
 
-// Pull-driven Effect Stream rather than a TransformStream so a cancel from Codex
-// (such as ending a turn whose stream went silent) interrupts the fiber, cancels the
-// upstream reader, and records the bytes received and idle time via `Stream.onExit`.
-const observeModelBody = Effect.fnUntraced(function* (
+/** Reads a streamed response's text as it comes, and gives the data of its first event
+ * past the opening ones once that has arrived. */
+function firstOutputReader(): (text: string) => string | undefined {
+  let output: string | undefined;
+  const parser = Sse.makeParser((each) => {
+    if (output !== undefined || each._tag !== "Event") return;
+    const { type } = decodeResponseEvent(jsonValue(each.data));
+    if (type !== undefined && !OPENING_EVENTS.has(type)) output = each.data;
+  });
+  return (text) => {
+    parser.feed(text);
+    return output;
+  };
+}
+
+// A pull source, so a cancel from Codex, such as the container ending a turn whose
+// stream went silent, is logged with the bytes received and how long the body had been
+// quiet.
+function observeModelBody(
   body: ReadableStream<Uint8Array>,
   request: ModelRequestFields,
   started: number,
   status: number,
   upstreamRequestId: string | null,
-) {
-  const context = yield* Effect.context<never>();
+): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
+  const firstOutput = firstOutputReader();
+  let logged = false;
   let bytes = 0;
-  let firstOutput = true;
   let lastChunk = started;
-  const parsed: Array<Sse.Event> = [];
-  // Ignore `Sse.Retry` directives instead of treating them as errors.
-  const parser = Sse.makeParser((each) => {
-    if (each._tag === "Event") parsed.push(each);
-  }, SSE_PARSE_OPTIONS);
-
-  const flushFirstOutput = Effect.gen(function* () {
-    while (parsed.length > 0) {
-      const { data } = parsed.shift()!;
-      if (!firstOutput || !data || data === "[DONE]") continue;
-      const event = decodeResponseEvent(jsonValue(data));
-      if (event.type !== undefined && !OPENING_EVENTS.has(event.type)) {
-        const now = yield* Clock.currentTimeMillis;
-        yield* modelLog("model_response_first_output", request, {
-          durationMs: now - started,
-          responseEvent: event.type,
-          outputType: event.item?.type,
-          upstreamRequestId,
-        });
-        firstOutput = false;
-      }
-    }
-  });
-
-  const stream = Stream.fromReadableStream({
+  const read = (text: string, now: number) =>
+    Effect.suspend(() => {
+      const output = firstOutput(text);
+      if (output === undefined) return Effect.void;
+      logged = true;
+      const event = decodeResponseEvent(jsonValue(output));
+      return modelLog("model_response_first_output", request, {
+        durationMs: now - started,
+        responseEvent: event.type,
+        outputType: event.item?.type,
+        upstreamRequestId,
+      });
+    });
+  return Stream.fromReadableStream({
     evaluate: () => body,
     onError: (cause) => cause,
   }).pipe(
@@ -201,100 +184,43 @@ const observeModelBody = Effect.fnUntraced(function* (
       Effect.gen(function* () {
         lastChunk = yield* Clock.currentTimeMillis;
         bytes += chunk.byteLength;
-        if (firstOutput) {
-          parser.feed(decoder.decode(chunk, { stream: true }));
-          yield* flushFirstOutput;
-        }
+        if (!logged) yield* read(decoder.decode(chunk, { stream: true }), lastChunk);
       }),
     ),
     Stream.onExit((exit) =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
+        const fields = { durationMs: now - started, status, bytes, upstreamRequestId };
         if (Exit.isSuccess(exit)) {
-          if (firstOutput) {
-            parser.feed(`${decoder.decode()}\n\n`);
-            yield* flushFirstOutput;
-          }
-          yield* modelLog("model_response_completed", request, {
-            durationMs: now - started,
-            status,
-            bytes,
-            upstreamRequestId,
-          });
+          if (!logged) yield* read(`${decoder.decode()}\n\n`, now);
+          yield* modelLog("model_response_completed", request, fields);
         } else if (Cause.hasInterruptsOnly(exit.cause)) {
           yield* modelLog("model_response_cancelled", request, {
-            durationMs: now - started,
+            ...fields,
             idleMs: now - lastChunk,
-            status,
-            bytes,
-            upstreamRequestId,
           });
         }
       }),
     ),
+    Stream.toReadableStreamWith(syncSchedulerContext, {
+      strategy: { highWaterMark: 0 },
+    }),
   );
-
-  return Stream.toReadableStreamWith(stream, context, {
-    strategy: { highWaterMark: 0 },
-  });
-});
+}
 
 /** OpenAI's rate-limit error, where a streamed response says that in place of output. */
-const refusalInStream = (
+async function refusalInStream(
   body: ReadableStream<Uint8Array>,
-): Effect.Effect<string | undefined> =>
-  Effect.gen(function* () {
-    const decoder = new TextDecoder();
-    const events: Array<Sse.Event> = [];
-    // `Sse.makeParser` lets us skip `Sse.Retry` directives instead of aborting
-    // parsing before a rate-limit error event arrives.
-    const parser = Sse.makeParser((each) => {
-      if (each._tag === "Event") events.push(each);
-    }, SSE_PARSE_OPTIONS);
-
-    const inspect = (): {
-      readonly refusal: string | undefined;
-    } | null => {
-      while (events.length > 0) {
-        const { data } = events.shift()!;
-        const event = jsonValue(data);
-        const { type } = decodeResponseEvent(event);
-        if (type !== undefined && OPENING_EVENTS.has(type)) continue;
-        return { refusal: isRateLimitError(event) ? data : undefined };
-      }
-      return null;
-    };
-
-    let outcome: { readonly refusal: string | undefined } | null = null;
-    yield* Stream.fromReadableStream({
-      evaluate: () => body,
-      onError: (cause) => cause,
-      // `body` is branch 1 of `response.body.tee()`. Per WHATWG Streams, awaiting
-      // branch 1's `.cancel()` blocks until branch 2 also cancels (deadlocking
-      // before branch 2 is cancelled or streamed), so release the lock here and
-      // cancel branch 1 without awaiting the combined tee cancel promise.
-      releaseLockOnEnd: true,
-    }).pipe(
-      Stream.map((chunk) => {
-        parser.feed(decoder.decode(chunk, { stream: true }));
-        outcome = inspect();
-        return outcome;
-      }),
-      Stream.takeUntil((found) => found !== null),
-      Stream.runDrain,
-      Effect.ignore,
-      Effect.ensuring(
-        Effect.sync(() => {
-          void body.cancel().catch(() => {});
-        }),
-      ),
-    );
-    if (outcome === null) {
-      parser.feed(`${decoder.decode()}\n\n`);
-      outcome = inspect();
-    }
-    return outcome?.refusal;
-  });
+): Promise<string | undefined> {
+  const firstOutput = firstOutputReader();
+  const refusal = (output: string | undefined) =>
+    isRateLimitError(jsonValue(output ?? null)) ? output : undefined;
+  for await (const text of body.pipeThrough(new TextDecoderStream())) {
+    const output = firstOutput(text);
+    if (output !== undefined) return refusal(output);
+  }
+  return refusal(firstOutput("\n\n"));
+}
 
 /** The seconds a refused request's 429 asks for in `retry-after`, which Codex waits out
  * before each try. OpenAI asks for one, in which one more request would fit, so on a
@@ -310,7 +236,7 @@ const retrySeconds = Random.nextIntBetween(3, 9);
 export const proxyModelRequest = (
   request: Request,
   containerId: string,
-): Effect.Effect<Response, unknown, WorkerSessionServices> =>
+): Effect.Effect<Response, never, WorkerEnv> =>
   Effect.gen(function* () {
     const env = yield* WorkerEnv;
     const url = new URL(request.url);
@@ -332,22 +258,19 @@ export const proxyModelRequest = (
       });
     }
     const started = yield* Clock.currentTimeMillis;
-    const modelRequest = yield* modelRequestFields(request, containerId);
+    const modelRequest = modelRequestFields(request, containerId);
     yield* modelLog("model_request_started", modelRequest);
     const headers = new Headers(request.headers);
     headers.set("Authorization", `Bearer ${env.OPENAI_API_KEY}`);
     headers.delete("Content-Length");
-    const upstreamFetch = yield* ModelUpstream;
-    const response = yield* Effect.tryPromise({
-      try: () =>
-        upstreamFetch(new Request(request, { headers, body: JSON.stringify(asked) })),
-      catch: (cause) => new ModelUpstreamError({ cause }),
-    }).pipe(
-      Effect.tapError((error) =>
+    const response = yield* Effect.promise(() =>
+      fetch(new Request(request, { headers, body: JSON.stringify(asked) })),
+    ).pipe(
+      Effect.tapDefect((error) =>
         Effect.gen(function* () {
           yield* modelLog("model_request_failed", modelRequest, {
             durationMs: (yield* Clock.currentTimeMillis) - started,
-            error: errorName(error.cause),
+            error: errorName(error),
           });
         }),
       ),
@@ -372,7 +295,7 @@ export const proxyModelRequest = (
     const refusal =
       response.status === 429
         ? yield* Effect.promise(() => new Response(opening).text())
-        : yield* refusalInStream(opening);
+        : yield* Effect.promise(() => refusalInStream(opening));
     if (refusal !== undefined) {
       yield* Effect.promise(() => body.cancel());
       const retryAfter = yield* retrySeconds;
@@ -390,12 +313,8 @@ export const proxyModelRequest = (
         },
       });
     }
-    const observed = yield* observeModelBody(
-      body,
-      modelRequest,
-      started,
-      response.status,
-      upstreamRequestId,
+    return new Response(
+      observeModelBody(body, modelRequest, started, response.status, upstreamRequestId),
+      response,
     );
-    return new Response(observed, response);
   });

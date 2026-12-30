@@ -42,6 +42,7 @@
 
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import * as Clock from "effect/Clock";
+import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -49,7 +50,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import type {
   Event,
   ServedEventResponse,
@@ -75,7 +75,6 @@ import {
 import {
   deliverDocumentAnswer,
   PageStore,
-  PageStoreError,
   prepareStateDelivery,
   readDraftsSave,
   readPublication,
@@ -98,6 +97,7 @@ import {
   COPY_KEPT,
   copyCookies,
   isPrivatePageRequest,
+  jsonValue,
   needsPageSlash,
   hex,
   pageRoute,
@@ -112,15 +112,7 @@ import {
   sessionReference,
   type PageRoute,
 } from "./routing";
-import {
-  runWorker,
-  WorkerEnv,
-  WorkerExecution,
-  WorkerLog,
-  type Env,
-  type WorkerServices,
-  type WorkerSessionServices,
-} from "./services";
+import { runWorker, WorkerEnv, type Env } from "./services";
 
 export type { Env } from "./services";
 
@@ -199,76 +191,36 @@ class ContainerStartError extends Schema.TaggedError<
   exitCode: Schema.optionalKey(Schema.Finite),
 }) {}
 
-class ContainerDisconnectedError extends Schema.TaggedError<
-  ContainerDisconnectedError,
+// An attempt at a request that ended with no answer to forward: the response the visitor
+// gets in its place (`summary: detail`, at `status`), and what the log says.
+class LostAttemptError extends Schema.TaggedError<
+  LostAttemptError,
   { readonly brand: unique symbol }
->()("ContainerDisconnectedError", {
+>()("LostAttemptError", {
+  source: Schema.Literals(["start", "disconnected", "corrupted"]),
+  summary: Schema.String,
   detail: Schema.String,
+  status: Schema.Finite,
 }) {}
 
-class ContainerCorruptedError extends Schema.TaggedError<
-  ContainerCorruptedError,
-  { readonly brand: unique symbol }
->()("ContainerCorruptedError", {
-  detail: Schema.String,
-}) {}
-
-type ContainerAttemptError =
-  | ContainerStartError
-  | ContainerDisconnectedError
-  | ContainerCorruptedError;
+const connectionLost = (cause: unknown) =>
+  new LostAttemptError({
+    source: "disconnected",
+    summary: "Lost the container's connection",
+    detail: errorDetail(cause),
+    status: 500,
+  });
 
 const decodeExitCode = Schema.decodeUnknownOption(
   Schema.Struct({ exitCode: Schema.Finite }),
 );
 
 function startError(cause: unknown): ContainerStartError {
-  if (cause instanceof ContainerStartError) return cause;
   const decoded = decodeExitCode(cause);
   return new ContainerStartError({
     message: errorDetail(cause),
     ...(Option.isSome(decoded) && { exitCode: decoded.value.exitCode }),
   });
-}
-
-function attemptErrorStatus(error: ContainerAttemptError): number {
-  switch (error._tag) {
-    case "ContainerStartError":
-      // One the platform couldn't place is a wait the tab sits out; one that ran and
-      // exited is a fault the tab shows (`host/state-feed.js`).
-      return error.exitCode === undefined ? 503 : 500;
-    case "ContainerDisconnectedError":
-      return 500;
-    case "ContainerCorruptedError":
-      return 502;
-  }
-}
-
-function attemptErrorFailure(error: ContainerAttemptError): HttpFailure {
-  switch (error._tag) {
-    case "ContainerStartError":
-      return { source: "start", detail: error.message };
-    case "ContainerDisconnectedError":
-      return { source: "disconnected", detail: error.detail };
-    case "ContainerCorruptedError":
-      return { source: "corrupted", detail: error.detail };
-  }
-}
-
-function attemptErrorResponse(error: ContainerAttemptError): Response {
-  const status = attemptErrorStatus(error);
-  switch (error._tag) {
-    case "ContainerStartError":
-      return new Response(`Failed to start container: ${error.message}`, { status });
-    case "ContainerDisconnectedError":
-      return new Response(`Lost the container's connection: ${error.detail}`, {
-        status,
-      });
-    case "ContainerCorruptedError":
-      return new Response(`Corrupted container response body: ${error.detail}`, {
-        status,
-      });
-  }
 }
 
 /** The session object's name for itself, which its container's outbound requests carry. */
@@ -400,16 +352,8 @@ export class VisitorSession extends DurableObject<Env> {
 
   private pageStoreEffect(
     request: Request,
-  ): Effect.Effect<
-    Response,
-    PageStoreError | SiteManifestError,
-    WorkerSessionServices
-  > {
+  ): Effect.Effect<Response, SiteManifestError, WorkerEnv> {
     const self = this;
-    const toStoreError = (cause: unknown): PageStoreError =>
-      cause instanceof PageStoreError
-        ? cause
-        : new PageStoreError({ message: errorDetail(cause) });
     return Effect.gen(function* () {
       const { own: manifest } = yield* heldReleases;
       if (request.headers.get("Leaf-Release") !== manifest.release) {
@@ -425,19 +369,13 @@ export class VisitorSession extends DurableObject<Env> {
         const body = yield* Effect.promise(() => request.json());
         const publication = readPublication(body);
         return Response.json(
-          yield* Effect.tryPromise({
-            try: () => self.pages.prepare(publication, manifest),
-            catch: toStoreError,
-          }),
+          yield* Effect.promise(() => self.pages.prepare(publication, manifest)),
         );
       }
       const digest = blobDigest(path);
       if (digest !== null && request.method === "PUT") {
         const bytes = yield* Effect.promise(() => request.arrayBuffer());
-        yield* Effect.tryPromise({
-          try: () => self.pages.saveBlob(digest, bytes),
-          catch: toStoreError,
-        });
+        yield* Effect.promise(() => self.pages.saveBlob(digest, bytes));
         return new Response(null, { status: 204 });
       }
       if (request.method === "PUT" && path === STORE_PATHS.publication) {
@@ -477,11 +415,7 @@ export class VisitorSession extends DurableObject<Env> {
     );
   }
 
-  private startEffect(): Effect.Effect<
-    void,
-    ContainerStartError,
-    WorkerSessionServices
-  > {
+  private startEffect(): Effect.Effect<void, ContainerStartError, WorkerEnv> {
     const self = this;
     const container = this.ctx.container!;
     return Effect.gen(function* () {
@@ -529,8 +463,8 @@ export class VisitorSession extends DurableObject<Env> {
 
   // Share one in-flight start or recovery across concurrent requests on this session.
   private shareStart(
-    operation: Effect.Effect<void, ContainerStartError, WorkerSessionServices>,
-  ): Effect.Effect<void, ContainerStartError, WorkerSessionServices> {
+    operation: Effect.Effect<void, ContainerStartError, WorkerEnv>,
+  ): Effect.Effect<void, ContainerStartError, WorkerEnv> {
     const self = this;
     return Effect.suspend(() => {
       if (self.starting !== null) return Deferred.await(self.starting);
@@ -538,9 +472,10 @@ export class VisitorSession extends DurableObject<Env> {
       self.starting = deferred;
       return operation.pipe(
         Effect.onExit((exit) =>
-          Effect.sync(() => {
-            if (self.starting === deferred) self.starting = null;
-          }).pipe(Effect.andThen(Deferred.done(deferred, exit))),
+          Effect.suspend(() => {
+            self.starting = null;
+            return Deferred.done(deferred, exit);
+          }),
         ),
       );
     });
@@ -549,11 +484,7 @@ export class VisitorSession extends DurableObject<Env> {
   // The start or recovery in progress, begun by the first request that needs it. A
   // running container that lost a connection is given until its health route answers
   // again, and is stopped if it never does, so the next request starts another.
-  private recoveredEffect(): Effect.Effect<
-    void,
-    ContainerStartError,
-    WorkerSessionServices
-  > {
+  private recoveredEffect(): Effect.Effect<void, ContainerStartError, WorkerEnv> {
     return this.shareStart(
       this.readyEffect().pipe(Effect.tapError(() => this.destroyIfRunning())),
     );
@@ -613,11 +544,7 @@ export class VisitorSession extends DurableObject<Env> {
     });
   }
 
-  private runningEffect(): Effect.Effect<
-    void,
-    ContainerStartError,
-    WorkerSessionServices
-  > {
+  private runningEffect(): Effect.Effect<void, ContainerStartError, WorkerEnv> {
     return Effect.suspend(() =>
       this.starting !== null || !this.ctx.container!.running
         ? this.shareStart(this.startEffect())
@@ -628,17 +555,28 @@ export class VisitorSession extends DurableObject<Env> {
   // One attempt at the container's answer, starting the container where it is stopped.
   private attemptEffect(
     request: Request,
-  ): Effect.Effect<Response, ContainerAttemptError, WorkerSessionServices> {
+  ): Effect.Effect<Response, LostAttemptError, WorkerEnv> {
     const self = this;
     return Effect.gen(function* () {
-      yield* self.runningEffect();
+      yield* self.runningEffect().pipe(
+        Effect.mapError(
+          ({ message, exitCode }) =>
+            new LostAttemptError({
+              source: "start",
+              summary: "Failed to start container",
+              detail: message,
+              // One the platform couldn't place is a wait the tab sits out; one that ran
+              // and exited is a fault the tab shows (`host/state-feed.js`).
+              status: exitCode === undefined ? 503 : 500,
+            }),
+        ),
+      );
       const response = yield* Effect.tryPromise({
         try: () =>
           self.ctx
             .container!.getTcpPort(PORT)
             .fetch(request.url.replace(/^https:/, "http:"), request),
-        catch: (error) =>
-          new ContainerDisconnectedError({ detail: errorDetail(error) }),
+        catch: connectionLost,
       });
       // Verify bodies the container stamped with `Leaf-Body-SHA256` before forwarding
       // them out of the container TCP relay, and strip the internal digest header.
@@ -646,12 +584,14 @@ export class VisitorSession extends DurableObject<Env> {
       if (expectedDigest === null) return response;
       const bytes = yield* Effect.tryPromise({
         try: () => response.arrayBuffer(),
-        catch: (error) =>
-          new ContainerDisconnectedError({ detail: errorDetail(error) }),
+        catch: connectionLost,
       });
       const actualDigest = yield* Effect.promise(() => sha256Hex(bytes));
       if (actualDigest !== expectedDigest) {
-        return yield* new ContainerCorruptedError({
+        return yield* new LostAttemptError({
+          source: "corrupted",
+          summary: "Corrupted container response body",
+          status: 502,
           detail: `digest mismatch (${bytes.byteLength} bytes, expected ${expectedDigest.slice(0, 12)}, got ${actualDigest.slice(0, 12)})`,
         });
       }
@@ -665,9 +605,7 @@ export class VisitorSession extends DurableObject<Env> {
     });
   }
 
-  private forwardEffect(
-    request: Request,
-  ): Effect.Effect<Response, never, WorkerSessionServices> {
+  private forwardEffect(request: Request): Effect.Effect<Response, never, WorkerEnv> {
     const self = this;
     return Effect.gen(function* () {
       // A tab sends these with nobody using it.
@@ -689,30 +627,17 @@ export class VisitorSession extends DurableObject<Env> {
             ? request.clone()
             : null;
 
-      let current = request;
-      return yield* Effect.suspend(() => self.attemptEffect(current)).pipe(
-        Effect.retry({
-          times: 1,
-          while: (error) =>
+      return yield* self.attemptEffect(request).pipe(
+        Effect.catchIf(
+          ({ source }) => replay !== null && source !== "start",
+          (error) =>
             Effect.gen(function* () {
-              const canRetry =
-                replay !== null &&
-                (error._tag === "ContainerDisconnectedError" ||
-                  error._tag === "ContainerCorruptedError");
-              if (!canRetry) return false;
-              yield* logHttpError(
-                request,
-                attemptErrorStatus(error),
-                attemptErrorFailure(error),
-                true,
-              );
-              if (error._tag === "ContainerDisconnectedError") {
-                yield* self.recoveredEffect().pipe(Effect.ignore);
-              }
-              current = replay;
-              return true;
+              yield* logHttpError(request, error.status, error, true);
+              if (error.source === "disconnected")
+                yield* Effect.ignore(self.recoveredEffect());
+              return yield* self.attemptEffect(replay!);
             }),
-        }),
+        ),
         Effect.tap((response) =>
           response.status >= 500
             ? // The Leaf server names the session on its own answers (`Leaf-Session`,
@@ -730,12 +655,13 @@ export class VisitorSession extends DurableObject<Env> {
             : Effect.void,
         ),
         Effect.catch((error) =>
-          logHttpError(
-            request,
-            attemptErrorStatus(error),
-            attemptErrorFailure(error),
-            false,
-          ).pipe(Effect.as(attemptErrorResponse(error))),
+          logHttpError(request, error.status, error, false).pipe(
+            Effect.as(
+              new Response(`${error.summary}: ${error.detail}`, {
+                status: error.status,
+              }),
+            ),
+          ),
         ),
       );
     });
@@ -745,9 +671,7 @@ export class VisitorSession extends DurableObject<Env> {
     return runWorker(this.env, this.fetchEffect(request));
   }
 
-  private fetchEffect(
-    request: Request,
-  ): Effect.Effect<Response, unknown, WorkerSessionServices> {
+  private fetchEffect(request: Request): Effect.Effect<Response, unknown, WorkerEnv> {
     const self = this;
     return Effect.gen(function* () {
       const url = new URL(request.url);
@@ -798,7 +722,7 @@ export class VisitorSession extends DurableObject<Env> {
           }
           // A response saved under another release names that release's files, so the
           // deployed release's container answers in its place.
-          const response = yield* self.pages.responseEffect(
+          const response = yield* self.pages.response(
             route.root,
             path,
             request,
@@ -823,15 +747,13 @@ function errorDetail(error: unknown): string {
 // A container's exit, with the runtime's reason where it gives one, such as an idle
 // stop or an exit code.
 const logContainerStop = (reason: unknown): Effect.Effect<void> =>
-  Effect.flatMap(WorkerLog, (logger) =>
-    logger.log({
-      component: "leaf-container",
-      event: "container_stopped",
-      ...(reason !== null && {
-        detail: errorDetail(reason),
-      }),
+  Console.log({
+    component: "leaf-container",
+    event: "container_stopped",
+    ...(reason !== null && {
+      detail: errorDetail(reason),
     }),
-  );
+  });
 
 const logHttpError = (
   request: Request,
@@ -839,75 +761,49 @@ const logHttpError = (
   failure: HttpFailure,
   retried: boolean,
 ): Effect.Effect<void> =>
-  Effect.flatMap(WorkerLog, (logger) =>
-    logger.error({
-      component: "leaf-container",
-      event: "http_error",
-      method: request.method,
-      status,
-      ...failure,
-      retried,
-    }),
-  );
-
-class PageStoreCallError extends Schema.TaggedError<
-  PageStoreCallError,
-  { readonly brand: unique symbol }
->()("PageStoreCallError", { cause: Schema.Unknown }) {}
+  Console.error({
+    component: "leaf-container",
+    event: "http_error",
+    method: request.method,
+    status,
+    source: failure.source,
+    ...("detail" in failure && { detail: failure.detail }),
+    retried,
+  });
 
 class SiteManifestError extends Schema.TaggedError<
   SiteManifestError,
   { readonly brand: unique symbol }
 >()("SiteManifestError", { message: Schema.String }) {}
 
-class InvalidSampleIdError extends Schema.TaggedError<
-  InvalidSampleIdError,
-  { readonly brand: unique symbol }
->()("InvalidSampleIdError", {}) {}
-
 /** Every request a session's container sends out. The session object that started the
  * container names itself in `props`, so no URL, cookie or header the container sends
  * selects another visitor's records. */
 export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
   fetch(request: Request): Promise<Response> {
-    const { session } = this.ctx.props;
-    return runWorker(
-      this.env,
-      this.ctx,
-      Effect.gen(function* () {
-        const env = yield* WorkerEnv;
-        const execution = yield* WorkerExecution;
-        switch (new URL(request.url).hostname) {
-          case PAGE_STORE_HOST:
-            return yield* Effect.tryPromise({
-              try: () =>
-                env.PAGES.get(env.PAGES.idFromString(session)).pageStore(request),
-              catch: (cause) => new PageStoreCallError({ cause }),
-            }).pipe(
-              // A handler that throws reaches the container as a connection closed without
-              // a response, so answer with the store's reason for the container to log.
-              Effect.catch((error) =>
-                Effect.succeed(new Response(errorDetail(error.cause), { status: 500 })),
-              ),
-            );
-          case MODEL_HOST:
-            // A turn asks the model something every few seconds, so one that runs on after
-            // its visitor went quiet keeps its container.
-            execution.waitUntil(env.PAGES.get(env.PAGES.idFromString(session)).stay());
-            return yield* proxyModelRequest(request, session);
-          default:
-            return new Response("Origin is disallowed", { status: 520 });
-        }
-      }),
-    );
+    const { ctx, env } = this;
+    const { session } = ctx.props;
+    switch (new URL(request.url).hostname) {
+      case PAGE_STORE_HOST:
+        // A handler that throws reaches the container as a connection closed without a
+        // response, so answer with the store's reason for the container to log.
+        return env.PAGES.get(env.PAGES.idFromString(session))
+          .pageStore(request)
+          .catch((error: unknown) => new Response(errorDetail(error), { status: 500 }));
+      case MODEL_HOST:
+        // A turn asks the model something every few seconds, so one that runs on after
+        // its visitor went quiet keeps its container.
+        ctx.waitUntil(env.PAGES.get(env.PAGES.idFromString(session)).stay());
+        return runWorker(env, proxyModelRequest(request, session));
+      default:
+        return Promise.resolve(new Response("Origin is disallowed", { status: 520 }));
+    }
   }
 }
 
-const randomSessionId: Effect.Effect<string, never, SecureRandom.SecureRandom> =
-  Effect.gen(function* () {
-    const random = yield* SecureRandom.SecureRandom;
-    return hex(yield* random.randomBytes(16));
-  });
+function randomSessionId(): string {
+  return hex(crypto.getRandomValues(new Uint8Array(16)));
+}
 
 function siteUpdating(): Response {
   return new Response(
@@ -939,14 +835,7 @@ async function passiveEvent(
   request: Request,
 ): Promise<typeof passiveEventSchema.Type | null> {
   const raw = await readBoundedText(request.clone(), MAX_PASSIVE_EVENT_BYTES);
-  if (raw === null) return null;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  return Option.getOrNull(decodePassiveEvent(value));
+  return Option.getOrNull(decodePassiveEvent(jsonValue(raw)));
 }
 
 // The runtime sends no read until its session is active (`records/thread/read.js`), so this
@@ -979,7 +868,7 @@ const recordPageFault = (
   reference: string,
 ): Effect.Effect<Response> =>
   Effect.gen(function* () {
-    yield* (yield* WorkerLog).log({
+    yield* Console.log({
       component: "leaf-page-error",
       event: "browser_page_error",
       reference,
@@ -1000,36 +889,23 @@ type InteractionIdentity =
   | { reference: string; sampleReference?: never }
   | { sampleReference: string; reference?: never };
 
-function parseJsonValue(raw: string): Option.Option<unknown> {
-  try {
-    return Option.some(JSON.parse(raw) as unknown);
-  } catch {
-    return Option.none();
-  }
-}
-
-const recordInteractions = <R = never>(
+const recordInteractions = (
   request: Request,
   route: PageRoute,
   identity: InteractionIdentity,
   release: string,
-  admitted: (batch: InteractionProjection) => Effect.Effect<void, never, R> = () =>
-    Effect.void,
-): Effect.Effect<Response, never, R> =>
+  admitted: (batch: InteractionProjection) => void = () => undefined,
+): Effect.Effect<Response> =>
   Effect.gen(function* () {
     const raw = yield* Effect.promise(() =>
       readBoundedText(request, MAX_INTERACTION_BYTES),
     );
     if (raw === null)
       return new Response("interaction batch is too large", { status: 413 });
-    const parsed = parseJsonValue(raw);
-    if (Option.isNone(parsed)) {
-      return new Response("invalid interaction batch", { status: 400 });
-    }
-    const batch = projectInteractionBatch(parsed.value);
+    const batch = projectInteractionBatch(jsonValue(raw));
     if (batch === null)
       return new Response("invalid interaction batch", { status: 400 });
-    yield* (yield* WorkerLog).log({
+    yield* Console.log({
       component: "leaf-interaction",
       event: "client_batch",
       ...identity,
@@ -1037,7 +913,7 @@ const recordInteractions = <R = never>(
       release,
       ...batch,
     });
-    yield* admitted(batch);
+    admitted(batch);
     return new Response(null, { status: 204 });
   });
 
@@ -1358,11 +1234,11 @@ const headFor = (request: Request) =>
 
 const handleEdgeFetch = (
   incoming: Request,
-): Effect.Effect<Response, Error, WorkerServices> =>
+  ctx: ExecutionContext,
+): Effect.Effect<Response, Error, WorkerEnv> =>
   Effect.gen(function* () {
     let request = incoming;
     const env = yield* WorkerEnv;
-    const execution = yield* WorkerExecution;
     const requestStarted = yield* Clock.currentTimeMillis;
     const url = new URL(request.url);
     const pathname = url.pathname;
@@ -1447,10 +1323,9 @@ const handleEdgeFetch = (
           headers: sampleCorsHeaders(request.headers),
         });
       }
-      const maybeId = yield* Effect.try({
-        try: () => env.PAGES.idFromString(sampleTarget),
-        catch: () => new InvalidSampleIdError(),
-      }).pipe(Effect.option);
+      const maybeId = yield* Effect.option(
+        Effect.try(() => env.PAGES.idFromString(sampleTarget)),
+      );
       if (Option.isNone(maybeId)) {
         return new Response("not found", {
           status: 404,
@@ -1501,28 +1376,26 @@ const handleEdgeFetch = (
       return new Response("leaf.page takes no posts from other sites", { status: 403 });
 
     const active = marked === scope;
-    const sessionId = existing ?? (yield* randomSessionId);
+    const sessionId = existing ?? randomSessionId();
     const privateContainer = containerId(sessionId, scope);
     const reference = sessionReference(sessionId);
     if (request.method === "POST" && route.inside === "api/interaction") {
       if (existing === null) {
         return new Response("interaction batch has no page session", { status: 400 });
       }
-      const interactionRoute = route;
       return yield* recordInteractions(
         request,
-        interactionRoute,
+        route,
         { reference },
         manifest.release,
-        (batch) =>
-          Effect.gen(function* () {
-            if (active && batch.entries.some(({ trusted }) => trusted))
-              execution.waitUntil(env.PAGES.getByName(privateContainer).stay());
-            if (startsTyping(batch))
-              yield* execution.waitUntilEffect(
-                prewarmContainer(privateContainer, reference, interactionRoute.root),
-              );
-          }),
+        (batch) => {
+          if (active && batch.entries.some(({ trusted }) => trusted))
+            ctx.waitUntil(env.PAGES.getByName(privateContainer).stay());
+          if (startsTyping(batch))
+            ctx.waitUntil(
+              runWorker(env, prewarmContainer(privateContainer, reference, route.root)),
+            );
+        },
       );
     }
     // Reader snapshots are disposable context, not a gesture that opens private state.
@@ -1636,23 +1509,20 @@ const handleEdgeFetch = (
       request.headers.delete("Leaf-View-Revision");
     }
     const answered = askSession(env, privateContainer, request);
-    const activeRoute = route;
-    const activeManifest = manifest;
     const handOver = (response: Response): Effect.Effect<void, never, WorkerEnv> =>
       Effect.gen(function* () {
         const accepted = yield* Effect.promise(() => acceptedEvent(response));
         if (accepted) {
           // The release of the container that admitted it.
-          const admitting =
-            response.headers.get("Leaf-Release") ?? activeManifest.release;
-          recordAcceptedEvent(env, activeRoute, admitting, reference, accepted);
+          const admitting = response.headers.get("Leaf-Release") ?? manifest.release;
+          recordAcceptedEvent(env, route, admitting, reference, accepted);
         }
         if (accepted?.needsReply) {
           const sourceId = request.headers.get("CF-Connecting-IP") ?? sessionId;
           const params = {
             containerId: privateContainer,
             reference,
-            route: activeRoute.root,
+            route: route.root,
             eventId: accepted.event.id,
             sourceId,
           };
@@ -1667,12 +1537,7 @@ const handleEdgeFetch = (
       });
     if (request.method === "POST" && route.inside === "api/event") {
       const copy = answered.then((response) => response.clone());
-      yield* execution.waitUntilEffect(
-        Effect.flatMap(
-          Effect.promise(() => copy),
-          handOver,
-        ),
-      );
+      ctx.waitUntil(copy.then((accepted) => runWorker(env, handOver(accepted))));
       yield* Effect.promise(() => copy);
     }
     const response = yield* Effect.promise(() => answered);
@@ -1728,6 +1593,6 @@ const handleEdgeFetch = (
 
 export default {
   fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    return runWorker(env, ctx, handleEdgeFetch(request));
+    return runWorker(env, handleEdgeFetch(request, ctx));
   },
 };

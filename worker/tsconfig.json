@@ -51,8 +51,7 @@
               "diagnosticSeverity": {
                 "globalDate": "off",
                 "globalTimers": "off",
-                "nodeBuiltinImport": "off",
-                "processEnv": "off"
+                "nodeBuiltinImport": "off"
               }
             }
           },

@@ -38,11 +38,7 @@ import type { Presence } from "../../server/agents/presence";
 import { capturePageSnapshot } from "../../server/pages/snapshot";
 import type { FileLockError, LockTimeoutError } from "../../server/platform/file-lock";
 import { SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../../server/platform/leases";
-import {
-  RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../../server/platform/refusals";
+import { RefusedError, type RecordCorruptError } from "../../server/platform/refusals";
 import { elapsedMs, readEnv } from "../../server/platform/util";
 import {
   type HeldActivation,
@@ -196,26 +192,9 @@ export const pageStoreHttpClientLayer: Layer.Layer<
   }),
 );
 
-const decodeJsonBytes = <A, I>(
-  bytes: Uint8Array,
-  schema: Schema.Codec<A, I>,
-  label: string,
-): Effect.Effect<A, RestoreCorruptError> =>
-  Effect.try({
-    try: () => JSON.parse(textDecoder.decode(bytes)) as unknown,
-    catch: (cause) =>
-      new RestoreCorruptError({
-        message: `${label} is not valid JSON: ${errorMessage(cause)}`,
-      }),
-  }).pipe(
-    Effect.flatMap((parsed) =>
-      Schema.decodeUnknownEffect(schema)(parsed).pipe(
-        Effect.mapError(
-          (err) => new RestoreCorruptError({ message: `${label}: ${err.message}` }),
-        ),
-      ),
-    ),
-  );
+const decodeStoreRecords = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(StoreRecordsSchema),
+);
 
 /** Build one scoped DO store client with base URL, `Leaf-Release`, and full-body timeout. */
 const makeStoreClient = (
@@ -368,13 +347,6 @@ const pageDirectory = Effect.fnUntraced(function* (
 const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
   store: StoreClient,
 ) {
-  const mapTarError = <E>(err: Tar.TarError | E): RestoreCorruptError | E =>
-    Tar.isTarError(err)
-      ? new RestoreCorruptError({
-          message: `corrupt page restore TAR: ${err.message}`,
-        })
-      : err;
-
   return yield* store.readRecords((stream) =>
     Effect.gen(function* () {
       let snapshot: StoreRecords | undefined;
@@ -382,25 +354,27 @@ const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
 
       yield* stream.pipe(
         Stream.pipeThroughChannel(Tar.decode()),
-        Stream.mapError(mapTarError),
         Stream.runForEach((entry) =>
           Effect.gen(function* () {
-            const data = yield* Stream.mkUint8Array(entry.body).pipe(
-              Effect.mapError(mapTarError),
-            );
-            if (snapshot === undefined) {
-              if (
-                entry.header.path !== STORE_RECORDS_FILE ||
-                entry.header.type !== "File"
-              ) {
-                return yield* new RestoreCorruptError({
-                  message: "page restore snapshot has no records",
-                });
-              }
-              snapshot = yield* decodeJsonBytes(
-                data,
-                StoreRecordsSchema,
-                `page restore ${STORE_RECORDS_FILE}`,
+            const data = yield* Stream.mkUint8Array(entry.body);
+            if (
+              entry.header.path === STORE_RECORDS_FILE &&
+              entry.header.type === "File"
+            ) {
+              const text = yield* Effect.try({
+                try: () => textDecoder.decode(data),
+                catch: (cause) =>
+                  new RestoreCorruptError({
+                    message: `page restore ${STORE_RECORDS_FILE}: ${cause instanceof Error ? cause.message : String(cause)}`,
+                  }),
+              });
+              snapshot = yield* decodeStoreRecords(text).pipe(
+                Effect.mapError(
+                  (err) =>
+                    new RestoreCorruptError({
+                      message: `page restore ${STORE_RECORDS_FILE}: ${err.message}`,
+                    }),
+                ),
               );
               return;
             }
@@ -431,7 +405,15 @@ const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
         }
       }
       return { snapshot, blobs };
-    }),
+    }).pipe(
+      Effect.catchTag("TarError", (err) =>
+        Effect.fail(
+          new RestoreCorruptError({
+            message: `corrupt page restore TAR: ${err.message}`,
+          }),
+        ),
+      ),
+    ),
   );
 });
 
@@ -597,50 +579,47 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   );
   const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
 
-  const capturedEntries = yield* Effect.forEach(
-    [...paths].sort(),
-    (relPath) =>
-      Effect.gen(function* () {
-        const fullUrl = new URL(`${pageRoot}/${relPath}`, SITE_ORIGIN);
-        const insidePath = `/${relPath.split("?", 1)[0]!}`;
-        const decodedInside = safeUnquote(insidePath);
-        const routedRequest = HttpServerRequest.fromWeb(
-          new Request(fullUrl.toString()),
-        ).modify({
-          url: `${insidePath}${fullUrl.search}`,
-        });
+  const capturedEntries = yield* Effect.forEach([...paths].sort(), (relPath) =>
+    Effect.gen(function* () {
+      const fullUrl = new URL(`${pageRoot}/${relPath}`, SITE_ORIGIN);
+      const insidePath = `/${relPath.split("?", 1)[0]!}`;
+      const decodedInside = safeUnquote(insidePath);
+      const routedRequest = HttpServerRequest.fromWeb(
+        new Request(fullUrl.toString()),
+      ).modify({
+        url: `${insidePath}${fullUrl.search}`,
+      });
 
-        const ctx = hostedPageRequest(manifest, root, {
-          source: snapshotSource,
-          liveSamples: emptySamples,
-          requestUrl: fullUrl,
-          runtime,
-          shutdownSignal,
-          dispatch,
-          noteEventFindings: undefined,
-          onFault: undefined,
-        });
+      const ctx = hostedPageRequest(manifest, root, {
+        source: snapshotSource,
+        liveSamples: emptySamples,
+        requestUrl: fullUrl,
+        runtime,
+        shutdownSignal,
+        dispatch,
+        noteEventFindings: undefined,
+        onFault: undefined,
+      });
 
-        let response = yield* dispatch(ctx, routedRequest);
-        if (response.status !== 200) {
-          return yield* new RefusedError({
-            reason: `cannot publish saved page response ${relPath}: ${response.status}`,
-          });
-        }
-        response = stampStandardHeaders(response, {
-          "Leaf-Session": "active",
-          "Leaf-Release": manifest.release,
-          ...(shouldCarryDeliveryHeaders(decodedInside)
-            ? { "Leaf-Server": serverId }
-            : {}),
+      let response = yield* dispatch(ctx, routedRequest);
+      if (response.status !== 200) {
+        return yield* new RefusedError({
+          reason: `cannot publish saved page response ${relPath}: ${response.status}`,
         });
+      }
+      response = stampStandardHeaders(response, {
+        "Leaf-Session": "active",
+        "Leaf-Release": manifest.release,
+        ...(shouldCarryDeliveryHeaders(decodedInside)
+          ? { "Leaf-Server": serverId }
+          : {}),
+      });
 
-        const clientRes = HttpServerResponse.toClientResponse(response);
-        const bodyBytes = new Uint8Array(yield* clientRes.arrayBuffer);
-        const headers: Record<string, string> = { ...clientRes.headers };
-        return [relPath, { headers, ...chunkBytes(bodyBytes, blobs) }] as const;
-      }),
-    { concurrency: UPLOADS },
+      const clientRes = HttpServerResponse.toClientResponse(response);
+      const bodyBytes = new Uint8Array(yield* clientRes.arrayBuffer);
+      const headers: Record<string, string> = { ...clientRes.headers };
+      return [relPath, { headers, ...chunkBytes(bodyBytes, blobs) }] as const;
+    }),
   );
 
   return Object.fromEntries(capturedEntries) as PagePublication["responses"];
@@ -905,22 +884,11 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
       Schedule.exponential(retryBase),
       Schedule.spaced(retryCap),
     ]);
-    const settleWithRetry = Ref.get(closedRef).pipe(
-      Effect.flatMap((closed) =>
-        closed
-          ? Effect.void
-          : Effect.suspend(() =>
-              settleSafely(pageDir, root).pipe(
-                Effect.flatMap((ok) => (ok ? Effect.void : Effect.fail(undefined))),
-              ),
-            ).pipe(
-              Effect.retry({
-                schedule: retrySchedule,
-                while: () => Ref.get(closedRef).pipe(Effect.map((c) => !c)),
-              }),
-              Effect.ignore,
-            ),
-      ),
+    const settleWithRetry = settleSafely(pageDir, root).pipe(
+      Effect.repeat({
+        schedule: retrySchedule,
+        until: (saved) => Effect.map(Ref.get(closedRef), (closed) => saved || closed),
+      }),
     );
 
     return Effect.scoped(

@@ -9,6 +9,7 @@
  * whose fields `worker/README.md`, "Hosted turns", describes.
  */
 
+import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
@@ -22,7 +23,7 @@ import {
   type AgentStart,
 } from "../server/protocol";
 import { askSession } from "./routing";
-import { WorkerEnv, WorkerLog } from "./services";
+import { WorkerEnv } from "./services";
 
 interface AgentTaskParams {
   containerId: string;
@@ -32,7 +33,7 @@ interface AgentTaskParams {
   sourceId: string;
 }
 
-const decodeAgentAnswer = Schema.decodeUnknownEffect(AgentAnswerSchema);
+const decodeAgentAnswer = Schema.decodeUnknownSync(AgentAnswerSchema);
 
 type AgentAsk =
   | ({ action: "start" } & AgentStart)
@@ -66,10 +67,7 @@ type AgentTaskError = AgentRequestLostError | AgentAnswerError | RateLimiterErro
 export const leafAgentLog = (
   event: string,
   fields: Record<string, unknown>,
-): Effect.Effect<void> =>
-  Effect.flatMap(WorkerLog, (logger) =>
-    logger.log({ component: "leaf-agent", event, ...fields }),
-  );
+): Effect.Effect<void> => Console.log({ component: "leaf-agent", event, ...fields });
 
 export function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "unknown";
@@ -161,25 +159,13 @@ const askContainer = (
     Effect.retry({ times: 1, while: ({ _tag }) => _tag === "AgentRequestLostError" }),
     Effect.flatMap((response) =>
       Effect.tryPromise({
-        try: () => response.json(),
+        try: async () => decodeAgentAnswer(await response.json()).status,
         catch: (cause) =>
           new AgentAnswerError({
             message: `website agent ${ask.action} gave an unreadable answer`,
             cause,
           }),
       }),
-    ),
-    Effect.flatMap((raw) =>
-      decodeAgentAnswer(raw).pipe(
-        Effect.map(({ status }) => status),
-        Effect.mapError(
-          (cause) =>
-            new AgentAnswerError({
-              message: `website agent ${ask.action} gave an unreadable answer`,
-              cause,
-            }),
-        ),
-      ),
     ),
   );
 

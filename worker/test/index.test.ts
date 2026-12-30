@@ -1,38 +1,8 @@
-import { Effect, Stream } from "effect";
-import { Tar } from "effect/encoding";
 import type { ServedState } from "../../browser/types/contract.js";
 import { ReadableStream } from "node:stream/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sqliteStorage } from "./sqlite";
-
-async function unpackTarStream(
-  body: globalThis.ReadableStream<Uint8Array>,
-): Promise<
-  Array<{ readonly header: { readonly name: string }; readonly data: Uint8Array }>
-> {
-  return Effect.runPromise(
-    Effect.gen(function* () {
-      const entries: Array<{
-        readonly header: { readonly name: string };
-        readonly data: Uint8Array;
-      }> = [];
-      yield* Stream.fromReadableStream({
-        evaluate: () => body,
-        onError: (cause) => cause,
-      }).pipe(
-        Stream.pipeThroughChannel(Tar.decode()),
-        Stream.runForEach((entry) =>
-          Stream.mkUint8Array(entry.body).pipe(
-            Effect.map((data) => {
-              entries.push({ header: { name: entry.header.path }, data });
-            }),
-          ),
-        ),
-      );
-      return entries;
-    }),
-  );
-}
+import { readTar } from "./tar";
 
 const forwardedContainerFetch = vi.hoisted(() =>
   vi.fn(async (_request: Request) => new Response("container")),
@@ -2772,6 +2742,11 @@ describe("website page agent", () => {
         .mockRejectedValueOnce(new Error(lost));
       expect((await session.fetch(new Request(url))).status).toBe(500);
       expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
+      expect(
+        log.mock.calls
+          .slice(1)
+          .map(([record]) => (record as { retried: boolean }).retried),
+      ).toEqual([true, false]);
 
       forwardedContainerFetch.mockClear();
       forwardedContainerFetch.mockRejectedValueOnce(new Error(lost));
@@ -3435,18 +3410,15 @@ describe("website page agent", () => {
       const snapshot = async () => {
         const answer = await ask("/records");
         expect(answer.headers.get("Content-Type")).toBe("application/x-tar");
-        return unpackTarStream(answer.body!);
+        return readTar(answer.body!);
       };
       const entries = await snapshot();
-      expect(entries.map(({ header }) => header.name)).toEqual([
-        "records.json",
-        digest,
-      ]);
-      expect(JSON.parse(new TextDecoder().decode(entries[0]!.data!))).toEqual({
+      expect(entries.map(({ name }) => name)).toEqual(["records.json", digest]);
+      expect(JSON.parse(new TextDecoder().decode(entries[0]!.data))).toEqual({
         records: { "/examples/triage-board": publication.record },
         drafts: { "/examples/triage-board": drafts },
       });
-      expect(new TextDecoder().decode(entries[1]!.data!)).toBe("private saved bytes");
+      expect(new TextDecoder().decode(entries[1]!.data)).toBe("private saved bytes");
       expect(idFromString.mock.calls.every(([id]) => id === "trusted-owner")).toBe(
         true,
       );
@@ -3481,7 +3453,7 @@ describe("website page agent", () => {
         expect(write.status).toBe(409);
       }
       const held = await snapshot();
-      expect(JSON.parse(new TextDecoder().decode(held[0]!.data!)).drafts).toEqual({
+      expect(JSON.parse(new TextDecoder().decode(held[0]!.data)).drafts).toEqual({
         "/examples/triage-board": drafts,
       });
     } finally {
@@ -3783,6 +3755,32 @@ describe("website page agent", () => {
         upstreamRequestId: "upstream-request",
       });
       expect(upstreamCancelled).toBe(true);
+    } finally {
+      logged.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("logs and rethrows upstream model fetch failures with their original error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Network connection lost.");
+      }),
+    );
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      await expect(
+        outbound(modelRequest(), environment(), { containerId: "user-container" }),
+      ).rejects.toThrow("Network connection lost.");
+      const records = logged.mock.calls.map(
+        ([record]) => record as Record<string, unknown>,
+      );
+      expect(records.map((record) => record.event)).toEqual([
+        "model_request_started",
+        "model_request_failed",
+      ]);
+      expect(records[1]).toMatchObject({ error: "TypeError" });
     } finally {
       logged.mockRestore();
       vi.unstubAllGlobals();

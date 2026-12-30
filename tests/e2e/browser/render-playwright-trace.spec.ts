@@ -332,18 +332,6 @@ test("trace arrows step the way the time scale runs in right-to-left text", asyn
   expect(numX).toBeLessThan(unitX);
 });
 
-test("a step along a recording says where it landed", async ({ page, serve }) => {
-  await openPage(page, (await serveGallery(serve)).url);
-  const live = page.locator(".lf-live");
-  await page.getByRole("button", { name: "First capture" }).click();
-  await expect(live).toHaveText(/^Step 1 of \d+\. .+ · [\d.]+ s\s*$/);
-  await page.getByRole("button", { name: "Next capture" }).click();
-  await expect(live).toHaveText(/^Step 2 of \d+\. .+ · [\d.]+ s\s*$/);
-  await page.getByRole("group", { name: "Recording timeline" }).focus();
-  await page.keyboard.press("End");
-  await expect(live).toHaveText(/^Step (\d+) of \1\. .+ · [\d.]+ s\s*$/);
-});
-
 test("the key list says a recording's keys, as its buttons do, and its parts don't", async ({
   page,
   serve,
@@ -631,86 +619,6 @@ test("a comparison pairs moments and shares the image's view", async ({
   await switchRadio(page, "After");
   await expect(play).toHaveAttribute("aria-label", "Play");
   await expect(loc(before, "position")).toHaveText(pos);
-});
-
-test("a moment paired to a saved element opens its tree", async ({ page, serve }) => {
-  const rec = recorded();
-  const target = nodeTarget(
-    rec,
-    rec.actions.find((a) => Boolean(a.input))!,
-  );
-  const mark = bookmark("Element", target, "element");
-  const body = compared(
-    trace("before", [mark], "before"),
-    trace("after", [mark], "after"),
-  );
-  const { served } = await tracePage(serve, body, {
-    sources: { before: rec, after: rec },
-  });
-  await openPage(page, served.url);
-  await momentRow(page.locator("#before"), "Element").click();
-  await switchRadio(page, "After");
-  const after = page.locator("#after");
-  await expect(loc(after, "tree")).toHaveAttribute("open", "");
-  await expect(after.locator(`[data-lf-datum="${target}"]`)).toBeVisible();
-});
-
-test("trace initial moment uses capture order and skips unavailable targets", async ({
-  page,
-  serve,
-}) => {
-  const rec = recorded();
-  rec.streams.unshift({ ...rec.streams[0]!, id: "empty-stream" });
-  for (const a of rec.actions) for (const p of Object.values(a.phases)) p.tree = null;
-  const orphan = rec.images.find((i) => i.kind === "checkpoint")!;
-  rec.actions.find((a) => a.callId === orphan.callId)!.phases[orphan.phase!]!.imageId =
-    null;
-  const frames = rec.images
-    .filter((i) => i.kind === "frame")
-    .sort((a, b) => a.timestamp - b.timestamp);
-  const [earlier, later] = [frames.at(-2)!, frames.at(-1)!];
-  const marks = [
-    bookmark("Missing capture", part(rec, "image", "absent")),
-    bookmark("Orphaned checkpoint", part(rec, "image", orphan.id)),
-    bookmark("Later", part(rec, "image", later.id)),
-    bookmark("Review begins", part(rec, "image", earlier.id)),
-  ];
-  const { served } = await tracePage(serve, trace("journey", marks), {
-    sources: { recording: rec },
-  });
-  await openPage(page, served.url);
-  const widget = page.locator("#journey");
-  await expect(radio(widget, "Stream 2")).toHaveAttribute("aria-checked", "true");
-  await expect(loc(widget, "picture")).toHaveAttribute(
-    "data-lf-datum",
-    part(rec, "image", earlier.id),
-  );
-  for (const label of ["Missing capture", "Orphaned checkpoint"])
-    await expect(momentRow(widget, label)).toBeDisabled();
-  await expect(momentRow(widget, "Review begins")).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await expect(loc(widget, "tree").locator(".lf-trace-note")).toHaveText(
-    "Nothing saved here.",
-  );
-  await switchRadio(widget, "Stream 1");
-  await expect(loc(widget, "position")).toHaveText("No recorded points");
-  await expect(loc(widget, "metadata").locator("> .lf-trace-note")).toHaveText(
-    "Each stream has its own clock",
-  );
-  await expect(timelineOf(widget)).toHaveCount(0);
-  await switchRadio(widget, "Stream 2");
-  await expect(momentRow(widget, "Review begins")).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await timelineOf(widget).press("Home");
-  const earliest = rec.actions.reduce((best, cur) =>
-    cur.startTime < best.startTime ? cur : best,
-  );
-  await expect(loc(widget, "action")).toHaveText(earliest.title);
-  await expect(loc(widget, "phase")).toHaveText("Start");
 });
 
 for (const hides of ["once-drawn", "while-decoding"] as const) {

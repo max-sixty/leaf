@@ -63,10 +63,11 @@ const taken = (editor, view, text) => {
 
 test("Undo after a write on other lines takes back the reader's typing alone", () => {
   for (const [to, texts] of [
-    // Above, below, and both.
+    // Above, below, both, and inserted above with a change below.
     ["new\none\nuser\nthree\n", ["new\none\ntwo\nthree\n"]],
     ["one\nuser\nthree\nnew\n", ["one\ntwo\nthree\nnew\n"]],
     ["ONE\nuser\nTHREE\n", ["ONE\ntwo\nTHREE\n"]],
+    ["new\none\nuser\nTHREE!\n", ["new\none\ntwo\nTHREE!\n"]],
   ]) {
     const { editor, view } = editorOf("one\ntwo\nthree\n");
     type(view, 4, 7, "user");
@@ -100,6 +101,23 @@ test("Undo after a write on a line the reader typed in brings back that line, th
     "agent\n\nthree\n",
     "user\n\nthree\n",
   ]);
+});
+
+test("Undo brings back a line the reader was typing in as another write took it out", () => {
+  const start = "4.2 Delivery\n\n4.3 Waiting.\n\n5. Charges\n";
+  const withMine = "4.2 Delivery\n\n4.3 Waiting. No more\n\n5. Charges\n";
+  const removed = "4.2 Delivery\n\n5. Charges\n";
+  const { editor, view } = editorOf(start);
+  const at = start.indexOf("4.3 Waiting.") + "4.3 Waiting.".length;
+  view.dispatch({
+    changes: { from: at, to: at, insert: " No more" },
+    selection: { anchor: at + " No more".length },
+    userEvent: "input.type",
+  });
+  editor.follow(removed);
+  const head = view.state.selection.main.head;
+  type(view, head, head, " than this");
+  assert.deepEqual(undone(view.state).slice(1), [removed, withMine, start]);
 });
 
 test("Each of two writes in a row on a line the reader typed in is a step of its own", () => {

@@ -245,8 +245,9 @@ test("search Enter skips a keyed directory and guarded presses, and closed-searc
   await setFiles({
     files: [
       { path: "src/", key: "src-dir" },
-      { path: "src/a.py", key: "a" },
-      { path: "tests/b.py", key: "b" },
+      { path: "src/alpha.py", key: "src/alpha.py" },
+      { path: "tests/alpha.py", key: "tests/alpha.py" },
+      { path: "docs/beta.py", key: "docs/beta.py" },
     ],
   });
   const mounted = mountTreeWidget("enter-files", ' for="viewer"');
@@ -276,23 +277,47 @@ test("search Enter skips a keyed directory and guarded presses, and closed-searc
     await settle();
   };
 
-  await type("a");
+  input.focus();
+  await type("alpha");
+  assert.equal(input.getAttribute("placeholder"), "Find…");
   await key(input, "Enter");
   await key(input, "Enter", { repeat: true });
   await key(input, "Enter", { metaKey: true });
   await key(input, "Enter", { isComposing: true });
-  assert.deepEqual(opened, ["a"]);
+  assert.equal(input.value, "alpha");
+  assert.deepEqual(opened, ["src/alpha.py"]);
+
+  // Stepping down in the filtered list and pressing Enter opens the next matching file.
+  await key(input, "ArrowDown");
+  await key(input, "Enter");
+  assert.deepEqual(opened, ["src/alpha.py", "tests/alpha.py"]);
+
+  // Matching a directory starts active-descendant on the first file inside it; an empty
+  // match ignores Enter; stepping onto the directory selects it without opening it.
+  await type("src");
+  assert.match(input.getAttribute("aria-activedescendant") ?? "", /src%2Falpha\.py$/);
+  await type("no-such-file");
+  assert.equal(deepAll(mounted.element(), '[role="treeitem"]').length, 0);
+  await key(input, "Enter");
+  assert.deepEqual(opened, ["src/alpha.py", "tests/alpha.py"]);
 
   await type("src");
   await key(input, "ArrowDown");
   assert.match(input.getAttribute("aria-activedescendant") ?? "", /src%2F$/);
   await key(input, "Enter");
-  assert.deepEqual(opened, ["a"]);
+  assert.equal(
+    deepAll(mounted.element(), '[data-item-path="src/"]')[0]?.getAttribute(
+      "aria-selected",
+    ),
+    "true",
+  );
+  assert.deepEqual(opened, ["src/alpha.py", "tests/alpha.py"]);
 
   await key(input, "Escape");
+  assert.equal(input.value, "");
   const target = /** @type {HTMLElement} */ (
     deepAll(mounted.element(), '[role="treeitem"]').find(
-      (item) => item.getAttribute("aria-label") === "b.py",
+      (item) => item.getAttribute("aria-label") === "beta.py",
     )
   );
   target.focus();
@@ -301,5 +326,5 @@ test("search Enter skips a keyed directory and guarded presses, and closed-searc
   await key(target, "Enter");
   target.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true }));
   await settle();
-  assert.deepEqual(opened, ["a", "b"]);
+  assert.deepEqual(opened, ["src/alpha.py", "tests/alpha.py", "docs/beta.py"]);
 });

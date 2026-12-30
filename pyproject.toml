@@ -48,9 +48,9 @@ clonable = "clonable"
 udid = "udid"
 # Chrome's first-run experience, as its `--disable-fre` switch names it.
 fre = "fre"
-# A variable in Pele's minified bundle that an edit in build/vendor.mjs names.
+# A variable in Pele's minified bundle that an edit in build/vendor.ts names.
 ue = "ue"
-# markdown-it's table row token, which an edit in build/vendor.mjs names.
+# markdown-it's table row token, which an edit in build/vendor.ts names.
 tro = "tro"
 # Two names in the example pages: Ines, and Boston's Savin Hill.
 ines = "ines"

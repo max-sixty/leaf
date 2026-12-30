@@ -1505,27 +1505,14 @@ export default [
   {
     // Build tools share private runtime declarations with the browser rather than
     // duplicating them. The public facade boundary applies to page consumers.
-    files: ["build/**/*.mjs", "worker/*.mjs", ".config/eslint.config.mjs"],
+    files: ["build/**/*.{mjs,ts}", "worker/*.mjs", ".config/eslint.config.mjs"],
     rules: entryBoundary,
   },
   {
-    // Compiler tests load their newly generated temporary output. Those paths
-    // are build results, not authored browser imports hiding dependency edges.
-    files: ["build/**/*.test.mjs"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...publicRuntimeSyntax.filter(
-          (rule) => rule.selector !== 'ImportExpression:not([source.type="Literal"])',
-        ),
-      ],
-    },
-  },
-  {
-    // The browser framework's and runtime's own fold tests exercise private owners,
-    // which the facade rule would forbid; the entry stays out of reach, because a
-    // test is not a page and booting one would import the whole layer to read one fold.
-    files: ["tests/runtime/**/*.mjs", "build/browser/**/*.test.mjs"],
+    // The runtime's own fold tests exercise private owners, which the facade rule
+    // would forbid; the entry stays out of reach, because a test is not a page and
+    // booting one would import the whole layer to read one fold.
+    files: ["tests/runtime/**/*.mjs"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -1548,7 +1535,7 @@ export default [
     },
   },
   {
-    // Runtime tests exercise browser owners; compiler tests run in Node.
+    // Runtime tests exercise browser owners; build tests run in Bun.
     files: ["tests/runtime/**/*.mjs"],
     languageOptions: { globals: browserGlobals },
   },

@@ -4,8 +4,8 @@
    document no host frames.
 
    The host's layer provides `SamplePort` (host/sample-child.js): its `messages` start
-   the port as the Subscription of the page the host frames starts reading them
-   (host/sample-child.js, `HostedSample`), and a transferred port holds what the host
+   the port as the document root's Subscription starts reading them
+   (host/sample-child.js, `hostMessages`), and a transferred port holds what the host
    sent until then, in order (HTML's channel messaging), so nothing the host says is
    dropped before the page can hear it. The page's Commands send through the service,
    on the same port. The owners outside the root's tree that tell the host something,

@@ -7040,23 +7040,34 @@ test("a sample child wears the playground's values from its first paint", async 
   serve,
 }) => {
   const LOUD = "rgb(200, 0, 0)";
+  const FALLBACK = "rgb(12, 34, 56)";
   await openDoc(
     serve,
     page,
     "sample playground",
     `
+<style>
+  #tone label span { color: ${FALLBACK}; }
+  @container style(--lf-playground-field-tone: loud) { #tone label span { color: ${LOUD}; } }
+</style>
 <h1>Tone playground</h1>
 <p id="host-note">The page around the playground.</p>
 <lf-group id="tone-ask" label="Which tone?"><h2 id="tone-ask-h">Which tone?</h2>
   <lf-playground id="tone-playground" controls="top">
     <form><fieldset id="tone"><legend>Tone</legend>
-      <label><input type="radio" name="tone" value="quiet" checked> Quiet</label>
-      <label><input type="radio" name="tone" value="loud"> Loud</label>
+      <label><input type="radio" name="tone" value="quiet" checked> <span>Quiet</span></label>
+      <label id="tone-loud"><input type="radio" name="tone" value="loud"> <span>Loud</span></label>
+      <label id="tone-none"><input type="radio" name="tone" value=""> <span>None</span></label>
     </fieldset><button>Use these settings</button></form>
     <lf-sample id="tone-sample" label="tone sample"><template id="tone-page" data-sample>
-      <style>:root[data-lf-playground-field-tone="loud"] p { color: ${LOUD}; }</style>
+      <style>
+        :root[data-lf-playground-field-tone="loud"] #child-note,
+        :root[data-lf-playground-field-tone="loud"] #child-draft p { color: ${LOUD}; }
+        @container style(--lf-playground-field-tone: loud) { #child-prop { color: ${LOUD}; } }
+      </style>
       <h1>Child page</h1>
       <p id="child-note">The page the candidate restyles.</p>
+      <p id="child-prop">The property the candidate restyles.</p>
       <lf-draft id="child-draft"><pre>A draft the candidate restyles too.</pre></lf-draft>
     </template></lf-sample>
     <output name="summary">Use the <output for="tone"></output> tone.</output>
@@ -7069,6 +7080,9 @@ test("a sample child wears the playground's values from its first paint", async 
   await page.getByRole("radio", { name: "Quiet", exact: true }).press("ArrowRight");
   await expect(root).toHaveAttribute(`${FIELD}tone`, "loud");
   await expect(child.locator("#child-note")).toHaveCSS("color", LOUD);
+  await expect(child.locator("#child-prop")).toHaveCSS("color", LOUD);
+  await expect(page.locator("#tone-loud span")).toHaveCSS("color", LOUD);
+  await expect(page.locator("#tone-none span")).toHaveCSS("color", FALLBACK);
   await expect(page.locator("#host-note")).not.toHaveCSS("color", LOUD);
 
   // The next child notes the color its words show in each frame, while its parent's first
@@ -7078,7 +7092,9 @@ test("a sample child wears the playground's values from its first paint", async 
     const shown: string[] = [];
     (window as PaintedWindow).shown = shown;
     const look = () => {
-      for (const words of document.querySelectorAll("#child-note, #child-draft p"))
+      for (const words of document.querySelectorAll(
+        "#child-note, #child-prop, #child-draft p",
+      ))
         if (words.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
           shown.push(getComputedStyle(words).color);
       requestAnimationFrame(look);

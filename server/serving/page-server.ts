@@ -72,11 +72,9 @@ import {
   KEY_COOKIE_MAX_AGE_SECONDS,
   MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
-  STRICT_COOKIE_SUFFIX,
-  askToOpenHtml,
-  checkKeyAuthorization,
   keyCookieName,
-  keyCookieSpecs,
+  keyCookieSpec,
+  presentedKey,
   noKeyHtml,
   resolveEffectiveOrigin,
   shouldCarryDeliveryHeaders,
@@ -570,10 +568,9 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
 
     let authorized = true;
     let setCookie = false;
-    let typed = false;
     let keyed = false;
-    // The browser has the key, and the address it used is why it was refused.
-    let held = false;
+    // The browser has the key, and the address it used names another page.
+    let anotherPage = false;
     let redirectTo: string | undefined;
 
     if (requiresKey) {
@@ -581,29 +578,23 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       const sentByPage = (request.headers["referer"] ?? "").includes(
         `${basePageRoot}/`,
       );
-      const baseCookie = keyCookieName(token);
-      let countedCookie: string | null = baseCookie;
-      if (opensTab && !addressed && !sentByPage) {
-        const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
-        countedCookie =
-          namesNoPage && byUser ? `${baseCookie}${STRICT_COOKIE_SUFFIX}` : null;
-      }
-      const auth = checkKeyAuthorization(
+      const key = presentedKey(
         token,
         rawUrl.searchParams.get("t") ?? "",
         request.cookies,
-        countedCookie,
       );
-      authorized = auth.authorized;
+      // At an address that names no page, the cookie opens this one, whoever sent the
+      // browser there. The maintainer chose that over asking the user first
+      // (source/validation.md, "Delivery policy").
+      anotherPage =
+        key === "cookie" && opensTab && !addressed && !sentByPage && !namesNoPage;
+      authorized = key !== null && !anotherPage;
       if (authorized) {
-        typed = !auth.setCookie && countedCookie !== baseCookie;
-        setCookie = auth.setCookie || (method === "GET" && decodedPagePath === "/");
+        setCookie = key === "link" || (method === "GET" && decodedPagePath === "/");
         keyed = true;
         if (opensTab && sentByPage && !addressed) {
           redirectTo = `${effectivePageRoot}${encodedPagePath}${rawUrl.search}`;
         }
-      } else if (opensTab) {
-        held = checkKeyAuthorization(token, "", request.cookies, baseCookie).authorized;
       }
     }
 
@@ -623,11 +614,11 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const produceResponse = Effect.gen(function* () {
       if (!authorized) {
         if (opensTab && !decodedPagePath.startsWith("/api/")) {
-          if (held) {
-            return HttpServerResponse.text(
-              namesNoPage ? askToOpenHtml(`${effectivePageRoot}/`) : ANOTHER_PAGE_HTML,
-              { status: 401, contentType: "text/html; charset=utf-8" },
-            );
+          if (anotherPage) {
+            return HttpServerResponse.text(ANOTHER_PAGE_HTML, {
+              status: 401,
+              contentType: "text/html; charset=utf-8",
+            });
           }
           const service = yield* pageServices
             .readService(source.pageDir)
@@ -720,27 +711,16 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       path: decodedPagePath,
       isSample,
       transformResponse: (res) => {
-        let out = res;
-        if (setCookie) {
-          for (const spec of keyCookieSpecs(token, request.headers, effective.scheme)) {
-            out = HttpServerResponse.setCookieUnsafe(out, spec.name, spec.value, {
-              path: "/",
-              maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
-              httpOnly: true,
-              sameSite: spec.sameSite,
-              secure: spec.secure,
-              partitioned: spec.partitioned,
-            });
-          }
-        }
-        if ((typed || held) && out.headers["content-security-policy"] === undefined) {
-          out = HttpServerResponse.setHeader(
-            out,
-            "Content-Security-Policy",
-            "frame-ancestors 'none'",
-          );
-        }
-        return out;
+        if (!setCookie) return res;
+        const spec = keyCookieSpec(token, request.headers, effective.scheme);
+        return HttpServerResponse.setCookieUnsafe(res, spec.name, spec.value, {
+          path: "/",
+          maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
+          httpOnly: true,
+          sameSite: spec.sameSite,
+          secure: spec.secure,
+          partitioned: spec.partitioned,
+        });
       },
       observePageDir: () => (source.writable ? source.pageDir : undefined),
       findingCodes: () => eventFindingCodes,

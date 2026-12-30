@@ -862,6 +862,7 @@ export const COLLECTIONS: Readonly<Record<string, Collection>> = {
   batch: makeCollection(() => proseSections(64), {
     log: (n) => range(n).map(sectionComment),
   }),
+  neighbors: makeCollection(() => askSections(4)),
 };
 
 // The pages the browser reads by default; any other page is one more name here.

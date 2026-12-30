@@ -54,6 +54,35 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     await expect(oi.locator(".lf-oi-section")).toHaveCount(6);
   });
 
+  await test.step("Dismiss all on Calls records one dismiss event and undoes in one Cmd+Z", async () => {
+    const before = (await served.readEvents()).length;
+    await oi
+      .locator('.lf-oi-section[data-lf-oi-kind="call"]')
+      .getByRole("button", { name: "Dismiss all" })
+      .click();
+    await expectCounts(oi, { call: 0 });
+    await expect
+      .poll(async () => {
+        const added = (await served.readEvents()).slice(before);
+        const dismisses = added.filter((e) => e["verb"] === "dismiss");
+        return dismisses.length === 1 ? dismisses[0]?.["detail"] : null;
+      })
+      .toEqual({ value: ["oi-two-pass", "oi-retry-order"] });
+
+    // One undo chord restores both calls together.
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+    await expectCounts(oi, { call: 2 });
+    await told(page);
+  });
+
+  await test.step("Decision row opens its question on click", async () => {
+    const decisionSection = oi.locator('.lf-oi-section[data-lf-oi-kind="decision"]');
+    await decisionSection
+      .getByRole("button", { name: /When should we roll back\?/ })
+      .click();
+    await expect(page.locator("#oi-rollback-group")).toBeInViewport();
+  });
+
   await test.step("Take selects the recommended option and shows it once in In progress until finished", async () => {
     await oi.locator(".lf-oi-take", { hasText: "Staff only" }).click();
     await expectCounts(oi, {
@@ -65,9 +94,9 @@ test("unifies all categories, takes recommendations, acts without duplication, d
       done: 3,
     });
     await expect(page.locator("#oi-staff")).toHaveAttribute("selected", "");
-    const doingRow = oi.locator('.lf-oi-section[data-lf-oi-kind="doing"] .lf-oi-row', {
-      hasText: "Who gets the new search index first?",
-    });
+    const doingRow = oi
+      .locator('.lf-oi-section[data-lf-oi-kind="doing"]')
+      .getByRole("button", { name: /Who gets the new search index first\?/ });
     await expect(doingRow).toContainText("Staff only");
 
     // Once the agent completes the update task, it moves cleanly into Done.
@@ -124,7 +153,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
       "Taken up",
     );
     await expect(
-      oi.locator('.lf-oi-section[data-lf-oi-kind="doing"] .lf-oi-row', {
+      oi.locator('.lf-oi-section[data-lf-oi-kind="doing"] .lf-oi-list > *', {
         hasText: "Take up: Add a Stop button on active runs",
       }),
     ).toHaveCount(0);
@@ -167,7 +196,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
       "Reversing",
     );
     await expect(
-      oi.locator('.lf-oi-section[data-lf-oi-kind="doing"] .lf-oi-row', {
+      oi.locator('.lf-oi-section[data-lf-oi-kind="doing"] .lf-oi-list > *', {
         hasText: "Reverse: Kept existing retry backoff order",
       }),
     ).toHaveCount(0);
@@ -231,6 +260,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
       ),
     ).toBe(true);
 
+    const beforeDone = (await served.readEvents()).length;
     await oi
       .locator('.lf-oi-section[data-lf-oi-kind="done"]')
       .getByRole("button", { name: "Dismiss all" })
@@ -243,6 +273,15 @@ test("unifies all categories, takes recommendations, acts without duplication, d
       proposal: 2,
       done: 0,
     });
+    // Mixed authored (3) + logged (2) Done records 2 set events (dismiss + clear), not 5.
+    await expect
+      .poll(async () => {
+        const added = (await served.readEvents())
+          .slice(beforeDone)
+          .filter((e) => e["verb"] === "dismiss" || e["verb"] === "clear");
+        return added.map((e) => e["verb"]).sort();
+      })
+      .toEqual(["clear", "dismiss"]);
 
     await page.reload();
     await expect(oi).toBeVisible();
@@ -259,6 +298,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     const foldSummary = fold.locator("> summary");
     await expect(foldSummary).toContainText("6");
     await foldSummary.click();
+    await expect(fold.getByRole("button", { name: "Restore all" })).toBeVisible();
     await fold
       .locator("lf-open-item#oi-two-pass")
       .getByRole("button", { name: "Restore" })
@@ -274,7 +314,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     await told(page);
   });
 
-  await test.step("invalidated brings a dismissed call back", async () => {
+  await test.step("invalidated brings back only the invalidated member of a dismissed set", async () => {
     await oi
       .locator("lf-open-item#oi-two-pass")
       .getByRole("button", { name: "Dismiss" })
@@ -282,12 +322,12 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     await expectCounts(oi, { call: 0 });
     await expect
       .poll(async () => {
-        const last = (await served.readEvents()).at(-1);
-        const detail = last?.["detail"] as Record<string, unknown> | undefined;
-        return (
-          last?.["verb"] === "dismiss" &&
-          detail?.["item"] === "oi-two-pass" &&
-          detail?.["dismissed"] === true
+        const last = (await served.readEvents()).findLast(
+          (e) => e["verb"] === "dismiss",
+        );
+        const value = (last?.["detail"] as { value?: string[] } | undefined)?.value;
+        return Boolean(
+          value?.includes("oi-two-pass") && value?.includes("oi-merged-412"),
         );
       })
       .toBe(true);
@@ -302,7 +342,8 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     expect(nextRev).toBe(2);
     await page.getByRole("button", { name: /Open latest/ }).click();
     await expect(oi).toBeVisible();
-    await expectCounts(oi, { call: 1 });
+    // oi-two-pass returns to Calls while the other dismissed authored items stay dismissed.
+    await expectCounts(oi, { call: 1, done: 0 });
   });
 });
 

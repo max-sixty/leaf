@@ -14,12 +14,10 @@ lf-playground {
  * it (lib/symbols.js, `check` and `delivered`). The sheet draws it, since a page script
  * that rewrites a button's or label's words would take out an element of the widget's.
  *
- * Sent options and presets draw the badge on `::before` alone (`mask-composite: exclude`)
- * so `::after` keeps the control's touch reach on coarse pointers. Segmented radios and
- * presets sit on the trailing corner so an unselected pill or borderless preset never
- * attaches to the previous pill's corner; plain radio and checkbox labels sit on their
- * leading corner beside the input, since full-width labels stretch across their card.
- * The submit button uses `::before` + `::after` for its ringed edited face, extending
+ * Segmented radios and presets draw a 16px trailing-corner badge on `::before` alone
+ * (`mask-composite: exclude`) so `::after` keeps their 44px touch reach on coarse
+ * pointers and an unselected pill never attaches to the previous pill's corner. The
+ * submit button uses `::before` + `::after` for its ringed edited face, extending
  * `::after` to the aim floor on touch. */
 [data-lf-playground-sent] {
   --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
@@ -113,33 +111,76 @@ lf-playground {
     mask-position: right 2.5px top 2.5px;
   }
 }
-/* Plain radio and checkbox labels outside a segmented group place a compact badge on
- * the leading corner of their input, clear of rows above and tracking taller touch labels. */
-label[data-lf-playground-sent] {
-  --lf-playground-badge: 12px;
-  --lf-playground-badge-y: calc(50% - 13px);
-  --lf-playground-badge-x: -2px;
-
+/* Plain radios and checked checkboxes outside segmented groups place an opaque sent mark
+ * directly over their input: solid green while checked, and green-ringed on a deselected
+ * radio, matching the submit button's chosen and edited faces. An unchecked sent checkbox
+ * leaves its empty box uncovered (outlined in green beside green words) so it never reads
+ * as checked or floats a badge over neighboring rows. `::before` anchors to the in-flow
+ * input (falling back inside the trailing top corner when page CSS hides the input with
+ * `position: absolute`, as on custom radio tiles), and `::after` locks onto `::before`
+ * via `anchor(inside)`. */
+label[data-lf-playground-sent]:not(:has(input:checked)),
+button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
+  color: var(--lf-ok-ink);
+}
+label[data-lf-playground-sent]:has(input[type="checkbox"]):not(:has(input:checked)) {
   &::before {
-    inset-inline: var(--lf-playground-badge-x) auto;
+    content: none;
   }
-  &:not(:has(> input:checked)) {
-    color: var(--lf-ok-ink);
+  & input[type="checkbox"] {
+    border-color: var(--lf-ok);
   }
+}
+label[data-lf-playground-sent]:where(
+    :has(input:is([type="radio"], [type="checkbox"]:checked))
+  ) {
+  --lf-playground-plain-mark: 1;
+  anchor-scope: --lf-playground-mark, --lf-playground-badge;
 }
 @container style(--lf-radio-group: 1) {
   fieldset > label[data-lf-playground-sent]:has(> input[type="radio"]) {
-    --lf-playground-badge: 16px;
-    --lf-playground-badge-y: -7px;
-    --lf-playground-badge-x: 0px;
-
-    &::before {
-      inset-inline: auto var(--lf-playground-badge-x);
-    }
+    --lf-playground-plain-mark: 0;
   }
 }
-button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
-  color: var(--lf-ok-ink);
+@container style(--lf-playground-plain-mark: 1) {
+  label[data-lf-playground-sent] input:is([type="radio"], [type="checkbox"]) {
+    anchor-name: --lf-playground-mark;
+  }
+  label[data-lf-playground-sent]::before {
+    --lf-playground-badge: max(16px, anchor-size(height, 16px));
+    anchor-name: --lf-playground-badge;
+    position-anchor: --lf-playground-mark;
+    inset-block: calc(anchor(center, 12px) - var(--lf-playground-badge) / 2) auto;
+    inset-inline: calc(
+        anchor(center, calc(100% - 12px)) - var(--lf-playground-badge) / 2
+      )
+      auto;
+    mask-image: none;
+  }
+  label[data-lf-playground-sent]:has(input[type="checkbox"])::before {
+    border-radius: calc(var(--lf-r) / 2);
+  }
+  label[data-lf-playground-sent]::after {
+    content: "";
+    position: absolute;
+    position-anchor: --lf-playground-badge;
+    inset: anchor(inside);
+    z-index: 1;
+    background: var(--lf-ground);
+    mask: var(--lf-playground-ticks);
+    pointer-events: none;
+    forced-color-adjust: none;
+    print-color-adjust: exact;
+  }
+  label[data-lf-playground-sent]:not(:has(input:checked))::before {
+    box-sizing: border-box;
+    border: 1.5px solid var(--lf-ok);
+    background: var(--lf-card);
+  }
+  label[data-lf-playground-sent]:not(:has(input:checked))::after {
+    background: var(--lf-ok);
+    mask: var(--lf-playground-ticks) center / calc(100% - 4px) no-repeat;
+  }
 }
 /* While a preset is under the pointer or the keys, the options and settings it leaves out
  * fade, so all it sets stands out, on already or not. The user chose this over any mark

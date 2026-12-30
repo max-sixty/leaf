@@ -2349,6 +2349,148 @@ test("sent options inside another widget stay marked, and touch controls keep th
   });
 });
 
+test("plain choice sent marks track their input, stay together on hidden-input tiles, and themed grid buttons keep start alignment", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "Plain choice marks and grid buttons",
+    `<style>
+  .preset-btn {
+    display: grid;
+    grid-template-rows: auto auto;
+    align-content: start;
+    inline-size: 220px;
+    padding: 8px 10px;
+    border: 1px solid var(--lf-border);
+    background: var(--lf-card);
+    text-align: start;
+  }
+  .grid-choice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 8px;
+    padding: 4px 6px;
+  }
+  .grid-choice small { grid-column: 2; }
+  .tile-choice {
+    position: relative;
+    display: block;
+    overflow: hidden;
+    inline-size: 120px;
+    block-size: 54px;
+    border: 1px solid var(--lf-border);
+  }
+  .tile-choice input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+  }
+</style>
+<lf-playground id="pg" label="Choose">
+  <form>
+    <button type="button" id="preset-a" class="preset-btn" commandfor="pg" command="--set" value="mode=b">
+      <strong>Short</strong><small>detail</small>
+    </button>
+    <fieldset>
+      <legend>Grid radio</legend>
+      <label id="mode-a" class="grid-choice"><input type="radio" name="mode" value="a" /><span>First</span><small>Line one<br />Line two<br />Line three</small></label>
+      <label id="mode-b" class="grid-choice"><span><input type="radio" name="mode" value="b" checked /></span><span>Second</span><small>Line one<br />Line two<br />Line three</small></label>
+    </fieldset>
+    <label id="flag-on"><input type="checkbox" name="flag" checked /> Keep flag</label>
+    <fieldset>
+      <legend>Tile radio</legend>
+      <label id="tile-a" class="tile-choice"><input type="radio" name="tile" value="a" /><b>A</b></label>
+      <label id="tile-b" class="tile-choice"><input type="radio" name="tile" value="b" checked /><b>B</b></label>
+    </fieldset>
+    <button type="submit">Pick</button>
+  </form>
+</lf-playground>`,
+  );
+
+  // A themed page button switching to `display: grid` starts flush-left rather than centering.
+  const insetLeft = await page.locator("#preset-a").evaluate((el) => {
+    const s = getComputedStyle(el);
+    const title = el.querySelector("strong")!;
+    return (
+      title.getBoundingClientRect().left -
+      el.getBoundingClientRect().left -
+      parseFloat(s.borderLeftWidth) -
+      parseFloat(s.paddingLeft)
+    );
+  });
+  expect(Math.abs(insetLeft)).toBeLessThan(2);
+
+  await sending(page, "plain choices", () =>
+    page.locator("#pg button[type=submit]").click(),
+  );
+
+  const badgeGeometry = (selector: string) =>
+    page.locator(selector).evaluate((label) => {
+      const input = label.querySelector("input")!;
+      const labelRect = label.getBoundingClientRect();
+      const inputRect = input.getBoundingClientRect();
+      const before = getComputedStyle(label, "::before");
+      const after = getComputedStyle(label, "::after");
+      return {
+        labelWidth: labelRect.width,
+        inputCenterX: inputRect.left - labelRect.left + inputRect.width / 2,
+        inputCenterY: inputRect.top - labelRect.top + inputRect.height / 2,
+        beforeSize: parseFloat(before.inlineSize),
+        beforeTop: parseFloat(before.top),
+        beforeLeft: parseFloat(before.left),
+        beforeContent: before.content,
+        beforeMask: before.maskImage,
+        beforeRadius: before.borderTopLeftRadius,
+        afterContent: after.content,
+        afterTop: parseFloat(after.top),
+        afterLeft: parseFloat(after.left),
+      };
+    });
+
+  // In-flow multi-line radio (wrapped in a span) and checked checkbox anchor an opaque
+  // choice-sized badge over their input.
+  for (const [sel, isBox] of [
+    ["#mode-b", false],
+    ["#flag-on", true],
+  ] as const) {
+    const g = await badgeGeometry(sel);
+    expect(g.beforeSize).toBeGreaterThanOrEqual(16);
+    expect(g.beforeMask).toBe("none");
+    expect(g.afterContent).not.toBe("none");
+    expectNear(g.beforeLeft + g.beforeSize / 2, g.inputCenterX, 2);
+    expectNear(g.beforeTop + g.beforeSize / 2, g.inputCenterY, 2);
+    expectNear(g.afterLeft, g.beforeLeft, 1);
+    expectNear(g.afterTop, g.beforeTop, 1);
+    if (isBox) expect(g.beforeRadius).not.toBe("50%");
+    else expect(g.beforeRadius).toBe("50%");
+  }
+
+  // Unchecking a sent checkbox leaves its empty box uncovered and drops the tick badge so
+  // it never reads as still checked or floats a badge over neighboring rows.
+  await page.locator("#flag-on").click();
+  await rendered(page);
+  const uncheckedFlag = await badgeGeometry("#flag-on");
+  expect(uncheckedFlag.beforeContent).toBe("none");
+  expect(uncheckedFlag.afterContent).toBe("none");
+
+  // Hidden position:absolute radio tile falls back inside its trailing top corner with
+  // ::before and ::after locked together, staying clear of the top-left label.
+  await page.locator("#tile-a").click();
+  await rendered(page);
+  const tile = await badgeGeometry("#tile-b");
+  expect(tile.beforeSize).toBeGreaterThanOrEqual(16);
+  expectNear(tile.afterLeft, tile.beforeLeft, 1);
+  expectNear(tile.afterTop, tile.beforeTop, 1);
+  expect(tile.beforeLeft).toBeGreaterThan(tile.labelWidth / 2);
+  expect(tile.beforeLeft + tile.beforeSize).toBeLessThanOrEqual(tile.labelWidth);
+  expect(tile.beforeTop).toBeGreaterThanOrEqual(0);
+});
+
 test("a nested playground keeps its controls to itself", async ({ page, serve }) => {
   await openDoc(
     serve,

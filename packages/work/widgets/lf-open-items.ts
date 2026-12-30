@@ -39,6 +39,8 @@ import {
   UndoAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { nameOf, readWork, sourceById } from "/runtime/widget-api.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
@@ -409,29 +411,16 @@ function categoryMark(h: Html.H<Message>, category: Category) {
   );
 }
 
-type UnitEntry = Readonly<{
-  detail?: Readonly<Record<string, unknown>> | undefined;
-  undoable?: boolean | undefined;
-  event?: string | undefined;
-}>;
-
-const unitEntries = (
-  state: typeof widgetProps.state.Type | undefined,
-): Readonly<Record<string, UnitEntry>> => {
-  const held = state?.act;
-  return held && "units" in held
-    ? (held.units as Readonly<Record<string, UnitEntry>>)
-    : {};
-};
+type OpenItemsState = WidgetStateFor<"lf-open-items">;
 
 /** What stands dismissed: the ids `dismiss` records, and the keys `clear` does. */
 const dismissedIn = (
-  state: typeof widgetProps.state.Type | undefined,
+  state: OpenItemsState | undefined,
   verb: "dismiss" | "clear",
-): ReadonlySet<string> => {
-  const held = state?.[verb]?.detail ?? {};
-  return new Set((verb === "dismiss" ? held.value : held.finished) as string[] | null);
-};
+): ReadonlySet<string> =>
+  new Set(
+    verb === "dismiss" ? state?.dismiss?.detail.value : state?.clear?.detail.finished,
+  );
 
 const setSummary = (dismissed: boolean, items: readonly (typeof ItemRef.Type)[]) => {
   const verb = dismissed ? "Dismissed" : "Restored";
@@ -460,7 +449,10 @@ const focusAfter = (list: readonly string[], index: number, fallback: string) =>
 
 const OpenItems = Html.component({
   name: "OpenItems",
-  props: Schema.Struct(widgetProps),
+  props: Schema.Struct({
+    ...widgetProps,
+    state: Schema.optional(objectRef<WidgetStateFor<"lf-open-items">>()),
+  }),
   model: Schema.Null,
   message: Message,
   reads: {
@@ -548,7 +540,7 @@ const OpenItems = Html.component({
     const canAct = !readonly && Boolean(state?.act?.available);
     const dismissedIds = dismissedIn(state, "dismiss");
     const clearedKeys = dismissedIn(state, "clear");
-    const actUnits = unitEntries(state);
+    const actUnits = state?.act?.units ?? {};
 
     const authored = readAuthored(children);
     const activeCalls: AuthoredEntry[] = [];
@@ -576,10 +568,7 @@ const OpenItems = Html.component({
 
     for (const item of authored) {
       const act = actUnits[item.id];
-      const actKind =
-        act?.detail?.action === "take" || act?.detail?.action === "reverse"
-          ? act.detail.action
-          : null;
+      const actKind = act?.detail.action ?? null;
       if (dismissedIds.has(item.id)) {
         const doneTask = actKind ? findTaskFor(doneTasksOnly, act?.event) : undefined;
         if (doneTask) claimedTaskIds.add(doneTask.id);

@@ -436,7 +436,7 @@ async function gesture(page: Page, scroller: Locator, by: number) {
 }
 
 /** What a paint over the page's targets is made of, by the places the write watch names. */
-const PAINT = /lf-(chip-seat|key-chips|key-badge|paint-|legend|inspect|aim|drawing)/;
+const PAINT = /lf-(badge-slot|key-chips|key-badge|paint-|legend|inspect|aim|drawing)/;
 
 const paintModes = {
   design: async (page: Page) => {

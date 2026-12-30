@@ -108,7 +108,7 @@ export type InputDeclaration = NonNullable<WidgetDeclaration["inputs"]>[string];
 /** The data one declared input of an element reads: the page source or the widget its
  *  authored attributes bind it to (`source` names the attribute holding a page source's
  *  id, and `reference` the one holding a widget's, as `INPUT_BINDINGS` in
- *  server/source/registry.ts does), its contract, and, for an input `Seat` delivers as
+ *  server/source/registry.ts does), its contract, and, for an input `WidgetHost` delivers as
  *  a prop, the place in that value the widget's module selects from them (`select`,
  *  `[]` for the whole value); or null where markup binds it to nothing. Delivery and
  *  readiness (`host/data.ts`) both read this one answer. */

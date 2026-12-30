@@ -75,12 +75,12 @@ import {
   THREAD_CARD,
   ThreadOutlets,
 } from "./records/thread/outlets.js";
-import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { ThreadOutlet, OutletThreads } from "./records/thread/inline.js";
 import { putAwayDraftsAtom } from "./records/draft-editors.js";
 import { standsFor } from "./dom/press.js";
 import { openMarkOutlet } from "./records/thread/destination.js";
 import { AnchoredCommentBox } from "./annotations/composing/box-view.js";
-import { boxElement, boxOnWidget, CommentSeat } from "./annotations/composing/box.js";
+import { boxElement, boxOnWidget, CommentOutlet } from "./annotations/composing/box.js";
 import { annotationInventory } from "./features/annotation-inventory.js";
 import {
   awaitingUser,
@@ -143,7 +143,7 @@ const NO_THREADS: readonly never[] = Object.freeze([]);
  *  outlet (records/thread/outlets.js), so a widget draws one where it shows an item's
  *  threads now, and one for each item. `hold` labels the second send a comment box
  *  standing in it offers, which holds the widget while the thread is open. It draws
- *  the threads seated in it (records/thread/inline.js, `SeatThreads`), then the row the
+ *  the threads seated in it (records/thread/inline.js, `OutletThreads`), then the row the
  *  comment box stands in. */
 const ThreadCardsNoDeps = Html.component({
   name: "leaf/ThreadCards",
@@ -164,8 +164,8 @@ const ThreadCardsNoDeps = Html.component({
         hold: hold ?? null,
       }),
     },
-    seats: { provider: OutletSeat, select: (_model, { item }) => item ?? "" },
-    comment: CommentSeat,
+    seats: { provider: ThreadOutlet, select: (_model, { item }) => item ?? "" },
+    comment: CommentOutlet,
   },
 }).make({
   init: () => null,
@@ -174,7 +174,7 @@ const ThreadCardsNoDeps = Html.component({
     const id = h.id("outlet");
     const seat = h.reads.seats.get(id);
     return contents(h, [
-      SeatThreads(h, {
+      OutletThreads(h, {
         key: "outlet",
         props: {
           outlet: id,

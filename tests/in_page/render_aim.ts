@@ -89,7 +89,7 @@ export function pageMarkup(): string {
       for (const g of c.querySelectorAll("[data-lf-gen]")) g.textContent = "";
       if (c instanceof HTMLElement && c.dataset.lfGen !== undefined) c.textContent = "";
       for (const el of [c, ...c.querySelectorAll("*")]) {
-        el.classList.remove("lf-binding-seat");
+        el.classList.remove("lf-binding-slot");
         for (const paint of paints) el.removeAttribute(paint);
         if (
           !(

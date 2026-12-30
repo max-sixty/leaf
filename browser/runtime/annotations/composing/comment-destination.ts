@@ -59,7 +59,7 @@ import {
   boxHoldsWork,
   CommentBox,
   commentKeys,
-  commentSeatAtom,
+  commentOfferAtom,
   responseOffer,
 } from "./box.js";
 import { selectedWords, selectsPageWords } from "./capture.js";
@@ -299,7 +299,7 @@ const boxKeys = Atom.make((get): readonly KeyScope[] => {
           ? [
               {
                 command: "comment.options",
-                keys: options.open || get(commentSeatAtom)?.hold ? [] : ["Tab"],
+                keys: options.open || get(commentOfferAtom)?.hold ? [] : ["Tab"],
                 title: "other responses",
                 does: runsIf(options.opens),
               },

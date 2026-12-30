@@ -1521,7 +1521,7 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
     await watchedBrowser.newPage({ nativeFrames: true }),
     served.url,
   );
-  const icon = page.locator("#seat .lf-fp-icon[data-lf-seated]");
+  const icon = page.locator("#seat .lf-fp-icon[data-lf-anchored]");
   await expect(icon.locator(".lf-fp-badge")).toHaveText("1");
   await page.evaluate(() => {
     (window as QuestionsWindow).__lfSpoken = [];

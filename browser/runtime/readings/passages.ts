@@ -146,7 +146,7 @@ import {
   GENERATED,
   generatedNode,
   generatedOver,
-  isWidgetHost,
+  isWidgetTag,
   MESSAGE_BODY,
   SAID,
   UI_MARKS,
@@ -288,7 +288,7 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: string }>;
 // Which slot an outcome retires is one rule this and the server's reading
 // (server/source/passages.ts) share (shared/suggestion.js). Which outcome stands is the
 // application's reading of the log and this tab's own gestures, so the readings take it
-// from the publisher, as each widget's `Seat` does (host/widget-seat.js,
+// from the publisher, as each widget's `WidgetHost` does (host/widget-host.js,
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
 // module wrote where the log decided nothing silences no words.
 //
@@ -563,7 +563,7 @@ export const holdsEditedValue = (segments: readonly Segment[]) =>
 // directly under it or in the `AUTHORED` container its view drew.
 const opaqueHost = (el: Element | null): boolean =>
   el !== null &&
-  isWidgetHost(el) &&
+  isWidgetTag(el) &&
   upgrades(el.localName) &&
   !registry[el.localName]?.verbatim;
 const opaque = (el: Element) => {
@@ -602,7 +602,7 @@ function enter(
   inFrame: boolean = true,
 ): ReadingContext {
   const marked = el.hasAttributes() && el.matches(MARKS);
-  const host = inFrame && isWidgetHost(el);
+  const host = inFrame && isWidgetTag(el);
   const sourced = drawnFrom(el) !== null;
   const explicitOwn = marked && el.matches(OWN);
   const markedGen =

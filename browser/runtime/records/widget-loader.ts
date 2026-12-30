@@ -21,7 +21,7 @@ const widgetUrl = (tag: string) =>
 // A widget's component, the `export default` of its module, which loads the first time
 // a seat draws the tag. Its type names no requirements, as this module stands below the
 // services `defineWidget` admits; the seat that draws it names those its own Layer
-// provides (host/widget-seat.js, `SeatedWidget`).
+// provides (host/widget-host.js, `LazyWidgetComponent`).
 type Widget = Component.Mountable.Members<any, any, never>;
 
 // `import()` rejects without saying where a syntax error is. A script of the same address

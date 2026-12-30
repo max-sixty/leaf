@@ -40,7 +40,7 @@
 
    The view that draws a scrollable block holds it, from the Mount on the block
    (`ReadingRegion`'s `scrollable`, reading-regions.js): the authored tree for a page's or a
-   message's block, the Seat for a widget its declaration bounds, and a widget's own view
+   message's block, the WidgetHost for a widget its declaration bounds, and a widget's own view
    through `asReadingRegion`. The Mount holds the block (`holdBound`) while its view
    bounds it, holding it afresh when the bound changes, and the hold watches the block
    for what it holds, its size and its own hidden state. A `data-lf-scrollable` no view draws,

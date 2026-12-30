@@ -197,7 +197,7 @@ function wordedLine(target: Element) {
   return wordsBeside(target, line) ? line : null;
 }
 // The lane a target's bars stand in, which a pin's seat keeps clear of
-// (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
+// (margin-placement.js, `candidatesBy`): `CLEAR` outside the marks round what the
 // target draws and round each box about it whose marks reach the lane
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
 // right-to-left text, and outside its table's marks for a cell or its line's for a

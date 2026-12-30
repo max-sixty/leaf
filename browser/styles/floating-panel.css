@@ -406,7 +406,7 @@
   }
   :is(
       .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-icon,
-      .lf-fp-icon[data-lf-seated]
+      .lf-fp-icon[data-lf-anchored]
     )
     > .lf-badges
     > :not(.lf-fp-badge) {
@@ -416,7 +416,7 @@
   /* An error's dot stands beside news's, outside the leaf, so news keeps its corner. */
   :is(
       .lf-floating-panel:not([data-lf-rest="mark"]) .lf-fp-icon,
-      .lf-fp-icon[data-lf-seated]
+      .lf-fp-icon[data-lf-anchored]
     )
     > .lf-badges
     > .lf-fp-error-dot:has(+ [data-lf-shown]) {
@@ -2275,12 +2275,12 @@
   }
   /* ---------- anchored to a page-owned `<lf-icon>` seat ---------- */
   /* The active `<lf-icon>` owns the seat's outer box (`idioms.css`,
-     `panel/icon.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
+     `panel/icon.js`) and renders `<span class="lf-chrome lf-fp-anchor">` wrapping
      the real `.lf-fp-icon` button (`panel/panel.js`, `Icon`), so the button
      sits as a descendant of `.lf-chrome` (matching this block, `chrome-guard.css`,
      `page-control-face.css`, and `inChrome()`) while forwarding `color-scheme`, custom
      properties, `border-radius`, `:hover`, Tab order, and stacking from the seat. */
-  &.lf-chrome.lf-fp-seat {
+  &.lf-chrome.lf-fp-anchor {
     display: flex;
     inline-size: 100%;
     block-size: 100%;
@@ -2290,10 +2290,10 @@
     color-scheme: inherit;
     transition: background-color var(--lf-motion-disclosure);
   }
-  &.lf-fp-seat[data-lf-cleared] {
+  &.lf-fp-anchor[data-lf-cleared] {
     background: var(--lf-ok-tint);
   }
-  .lf-fp-icon[data-lf-seated] {
+  .lf-fp-icon[data-lf-anchored] {
     position: relative;
     inline-size: 100%;
     block-size: 100%;
@@ -2304,25 +2304,25 @@
     --lf-ring-at: var(--lf-focus-ring-inset);
     transition: opacity var(--lf-motion-disclosure);
   }
-  .lf-fp-icon[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
+  .lf-fp-icon[data-lf-anchored][data-lf-cleared] > .lf-badges > .lf-fp-badge {
     box-shadow: 0 0 0 2px var(--lf-ok-tint);
   }
-  .lf-fp-icon[data-lf-seated][data-lf-unfocused] {
+  .lf-fp-icon[data-lf-anchored][data-lf-unfocused] {
     opacity: 0.55;
   }
   @media (hover: hover) {
-    .lf-fp-icon[data-lf-seated][data-lf-unfocused]:hover {
+    .lf-fp-icon[data-lf-anchored][data-lf-unfocused]:hover {
       opacity: 1;
     }
   }
-  .lf-fp-icon[data-lf-seated]::after {
+  .lf-fp-icon[data-lf-anchored]::after {
     inset: 0;
   }
-  .lf-fp-icon[data-lf-seated] > .lf-badges {
+  .lf-fp-icon[data-lf-anchored] > .lf-badges {
     inset: var(--lf-clear) var(--lf-clear) 50% calc(50% - var(--lf-icon-at));
     --lf-badge-reach: 0px;
   }
-  .lf-fp-icon[data-lf-seated] > .lf-badges > * {
+  .lf-fp-icon[data-lf-anchored] > .lf-badges > * {
     box-shadow: none;
   }
   /* The panel and its passing notices stand on whichever side of the seat has more of

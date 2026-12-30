@@ -526,7 +526,7 @@ export function anchorStyle(
   at: Box | null = anchor && anchorBox(anchor),
   visibility = "always",
 ) {
-  // Unframed chips (`visibility !== "always"`, `.lf-chip-seat` with `pointer-events: none`)
+  // Unframed chips (`visibility !== "always"`, `.lf-badge-slot` with `pointer-events: none`)
   // fall back to their last seated coordinates so a revision replacing their anchor does
   // not produce a 1-frame -9999px jump before the next paint removes the seat.
   const from = (side: "left" | "top", length: number) =>

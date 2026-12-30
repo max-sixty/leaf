@@ -10,7 +10,7 @@ import type {
   Locator,
   Page,
 } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
+import type * as PanelStatus from "../../../../dev/in_page/panel_status.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
   painted,
@@ -35,7 +35,7 @@ import {
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 
-const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelStatus>("dev/in_page/panel_status.js");
 export const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 
 export const BOX = ".lf-response-control";

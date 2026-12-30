@@ -1233,7 +1233,7 @@ for (const [what, change] of [
 // learns that id only at its next read. (Last in the file: the answer it adopts leaves
 // the document admitted, which no test after it could capture again.) Until then the thread stands where its pending
 // name stood, found by the key the answer keeps, so a seat drawing it by its placement
-// (records/thread/outlets.js, `seatedIn`) holds it through the answer.
+// (records/thread/outlets.js, `outletForThread`) holds it through the answer.
 test("a thread the log answers stands where it stood under its pending name until placement reads it again", () => {
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';

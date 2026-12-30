@@ -601,7 +601,7 @@ export const BlockControls = Html.component({
 });
 
 /** Where each document Copy stands over its block once shown, so a margin pin keeps off
- *  it (pin-seating.js, `coverIn`) and takes no press meant for it: at the block's
+ *  it (pin-placement.js, `coverIn`) and takes no press meant for it: at the block's
  *  top-right corner, `--lf-block-control-inset` inside both edges, at the size its rules
  *  give it (integration.css, `.lf-code-copy`). A block the browser doesn't draw, as in a
  *  closed disclosure, has none, and is asked nothing (shared/shadow-tree.js, `drawn`). A

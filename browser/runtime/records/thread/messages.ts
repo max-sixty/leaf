@@ -726,7 +726,7 @@ export const draftWords = (draft: ListedDraft, get: AtomRead): Inline => {
 };
 // Each wording of an agent's authored message parses once into immutable `SourceNode`s
 // and an inert `sourceBox` (for closed-thread element metadata). Every surface drawing
-// the message mounts its own `Seat` widgets from those shared `SourceNode`s backed by
+// the message mounts its own `WidgetHost` widgets from those shared `SourceNode`s backed by
 // the shared `WidgetState`, `Kept`, and `Views` atoms, with per-drawing `Output` scoped
 // by `DrawingScope` (`transcript.ts`).
 // An edit redraws the message with the new wording's `SourceNode`s; local DOM state

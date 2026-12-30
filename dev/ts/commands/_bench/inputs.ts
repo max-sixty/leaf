@@ -493,7 +493,7 @@ const chipsHalfway =
     await until(
       tab.page,
       (sel: string) =>
-        [...document.querySelectorAll(`${sel} .lf-chip-seat`)].some((seat) =>
+        [...document.querySelectorAll(`${sel} .lf-badge-slot`)].some((seat) =>
           seat.checkVisibility(),
         ),
       `${layer} never drew a chip`,

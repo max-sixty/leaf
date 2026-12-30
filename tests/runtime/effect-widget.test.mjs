@@ -1,5 +1,5 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
-   runtime/host/widget-seat.js): seated mounts, WidgetState and data
+   runtime/host/widget-host.js): seated mounts, WidgetState and data
    updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
    `renderSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
    `Busy`, `ShowFailure`, `renderHost`, `declare()`, `Kept` tab storage, and
@@ -82,7 +82,7 @@ import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { isAuthoredNode, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
+import { isAuthoredNode, drawnFrom, isWidgetTag } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onLocationChange } from "/runtime/dom/focus.js";
 import {
@@ -1047,17 +1047,17 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const plain = at(host, `#plain-${tags}`);
       assert.equal(drawnFrom(plain), section);
-      assert.equal(isWidgetHost(plain), false);
+      assert.equal(isWidgetTag(plain), false);
       assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
       // Words are drawn from no element of their own.
       assert.equal(drawnFrom(at(plain, "p").firstChild), null);
       const tag = at(host, loading);
       assert.equal(tag.hasAttribute("inert"), true);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       const failed = at(host, `${failing}[data-lf-failed]`);
       assert.equal(drawnFrom(failed), broken);
-      assert.equal(isWidgetHost(failed), true);
+      assert.equal(isWidgetTag(failed), true);
     }
     assert.notEqual(
       at(drawings[0], `#plain-${tags}`),
@@ -1070,7 +1070,7 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const tag = at(host, `${loading}[data-lf-rendered]`);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       // What the widget's view draws comes from no Source of the page's.
       assert.equal(drawnFrom(at(tag, "output")), null);
     }
@@ -1116,7 +1116,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     const outerTag = /** @type {Element} */ (host.querySelector(outer));
     const innerTag = /** @type {Element} */ (host.querySelector(inner));
     assert.equal(drawnFrom(outerTag), first[0]);
-    assert.equal(isWidgetHost(innerTag), true);
+    assert.equal(isWidgetTag(innerTag), true);
     assert.equal(drawingWidget(innerTag), outerTag);
     assert.equal(
       drawingWidget(/** @type {Element} */ (innerTag.querySelector("span[data-k]"))),
@@ -1129,7 +1129,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     await settled();
     assert.equal(host.querySelector(outer), outerTag, "the revision keeps the widget");
     assert.equal(drawnFrom(outerTag), next[0]);
-    assert.equal(isWidgetHost(outerTag), true);
+    assert.equal(isWidgetTag(outerTag), true);
     assert.equal(host.querySelector(inner), innerTag);
     assert.equal(drawnFrom(innerTag), sourceAt(next, 0, 1));
     assert.equal(drawingWidget(innerTag), outerTag);
@@ -1917,7 +1917,7 @@ test("a view that gives renderHost what stands in the root, not the root, is tol
   }
 });
 
-test("a widget that omits renderHost or returns another Html.Element fails into SeatFailure and recovers when it draws its root", async () => {
+test("a widget that omits renderHost or returns another Html.Element fails into WidgetHostFailure and recovers when it draws its root", async () => {
   const OmitRoot = Html.component({
     name: "OmitRoot",
     props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
@@ -1966,7 +1966,7 @@ test("a widget that omits renderHost or returns another Html.Element fails into 
     assert.equal(errors.length, 1);
     assert.match(errors[0], new RegExp(`<${tag}>.*renderHost`));
 
-    // Returning a different Html.Element from renderHost's callback also fails into SeatFailure.
+    // Returning a different Html.Element from renderHost's callback also fails into WidgetHostFailure.
     await pushData({ [id]: "impostor" });
     await whenApplicationPresented();
     assert.equal(
@@ -1976,7 +1976,7 @@ test("a widget that omits renderHost or returns another Html.Element fails into 
     assert.equal(errors.length, 2);
     assert.match(errors[1], new RegExp(`<${tag}>.*renderHost`));
 
-    // Calling renderHost and discarding its return value also fails into SeatFailure.
+    // Calling renderHost and discarding its return value also fails into WidgetHostFailure.
     await pushData({ [id]: "discard" });
     await whenApplicationPresented();
     assert.equal(
@@ -1994,7 +1994,7 @@ test("a widget that omits renderHost or returns another Html.Element fails into 
     assert.equal(recovered.hasAttribute("data-lf-rendered"), true);
     assert.equal(shown(recovered), "ok");
 
-    // Dropping renderHost on a later update transitions back into SeatFailure.
+    // Dropping renderHost on a later update transitions back into WidgetHostFailure.
     await pushData({ [id]: "omit" });
     await whenApplicationPresented();
     const failedAgain = mountedTree.host.querySelector(tag);

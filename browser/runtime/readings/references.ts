@@ -77,7 +77,7 @@ export function widgetAround(
 }
 
 /** The widget `attribute` on the widget `caller` names, read from `Source` (by scoped
- *  `id`, or by Seat `key` for un-id'd widgets): in the caller's own drawing where the
+ *  `id`, or by WidgetHost `key` for un-id'd widgets): in the caller's own drawing where the
  *  caller's message holds the id, and otherwise on the page. */
 export function referencedWidget(
   caller: WidgetIdentity,

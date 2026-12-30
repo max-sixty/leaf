@@ -1,6 +1,6 @@
 /* A document owns one text and its source/preview readings. The text is its `value`,
  * which Leaf sets from a bound source or widget output, or from the `<pre>` the page
- * wrote when the markup binds neither (host/widget-seat.js). A value
+ * wrote when the markup binds neither (host/widget-host.js). A value
  * may name its file beside the text, which the caption shows and the readings' identity
  * carries (`marks`). Optional previews switch between Preview and Source tabs with
  * keyboard, reveal, and tab memory. A document takes its text's height,
@@ -78,7 +78,7 @@
  *   view draws: the runs it draws, their color, the drawn heights a new size leaves
  *   out of date, and the line length it measures for `update`.
  *
- * `Seat` marks `data-lf-rendered` on the element the view draws once the first drawing
+ * `WidgetHost` marks `data-lf-rendered` on the element the view draws once the first drawing
  * stands.
  *
  * Rejected simpler alternatives (maintainer decision):

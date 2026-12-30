@@ -111,11 +111,7 @@ const payloadServerInputs = (
       ["leaf.js"],
       ["runtime"],
     );
-    const probes = yield* readTreePaths(
-      path.join(resolved, "server", "render"),
-      [],
-      ["render-probes"],
-    );
+    const probes = walkFiles(path.join(resolved, "server", "render", "render-probes"));
     return [...workerInputs(resolved), ...browserSource, ...kernel, ...probes];
   });
 

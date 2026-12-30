@@ -32,7 +32,7 @@ export default {
     "{browser,packages/*}/widgets/lf-*.ts",
     "{docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
     // The render check's probes, and the script an export draws its page with.
-    "server/render/render-probes/*.js",
+    "server/render/render-probes/*.ts",
     "server/pages/static-export.js",
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",

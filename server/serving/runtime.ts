@@ -23,6 +23,7 @@ import {
 import { compiledFolder } from "../platform/compiled";
 import { RefusedError } from "../platform/refusals";
 import { hashKernelInputsFromFs, readShipped } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import {
   canonicalJsonBytes,
   parseSourceDocument,
@@ -275,13 +276,12 @@ const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
   const probeRoot = pathService.join(rootDir, "server", "render", "render-probes");
   const entries = yield* fs.readDirectoryEntries(probeRoot);
   const probes = new Map<string, Uint8Array>();
-  for (const name of entries
-    .filter((entry) => entry.name.endsWith(".js") && entry.name !== "driver.js")
-    .map((entry) => entry.name)
+  for (const name of servedNames(entries.map((entry) => entry.name))
+    .filter((name) => name.endsWith(".js") && name !== "driver.js")
     .sort()) {
     probes.set(
       `/${RENDER_PROBES_DIR}/${name}`,
-      yield* fs.readFile(pathService.join(probeRoot, name)),
+      yield* readShipped(pathService.join(probeRoot, name)),
     );
   }
   if (probes.size === 0) {

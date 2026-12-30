@@ -795,7 +795,7 @@ export async function previewParts(
 }
 
 /** How far the page scrolls sideways, as the render check reads it (`rootOverflow`
- *  in `server/render/render-probes/layout.js`). */
+ *  in `server/render/render-probes/layout.ts`). */
 export function rootOverflow(page: Page): Promise<number> {
   return evaluateProbe<number>(page, "rootOverflow");
 }

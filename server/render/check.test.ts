@@ -421,7 +421,7 @@ describe("render/check end-to-end (real browsers)", () => {
                 "server",
                 "render",
                 "render-probes",
-                "index.js",
+                "index.ts",
               ),
             );
             const asyncProbe = yield* renderRevision(browser, pageUrl, {

@@ -1,5 +1,5 @@
 /* A widget with a recorded value whose drawing throws once its state is set again as an
- * equal copy, as the render check's replay sets it (render-probes/replay.js). */
+ * equal copy, as the render check's replay sets it (render-probes/replay.ts). */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,

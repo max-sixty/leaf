@@ -60,7 +60,7 @@
     "../runtime/lib/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
-    "../../server/render/render-probes/*.js",
+    "../../server/render/render-probes/*.ts",
     "../../server/pages/static-export.js",
     "../../build/entries/**/*.mjs",
     "../../tests/in_page/*.ts",

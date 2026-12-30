@@ -16,27 +16,22 @@
 import { inChrome, pageDocument } from "/runtime/check-api.js";
 import { drawnElements, treesUnder } from "/runtime/lib/shadow-tree.js";
 
-/** @template {Document | ShadowRoot | Element} Root
- * @param {Root} root @returns {(Root | ShadowRoot)[]} */
-export const openRoots = (root) => treesUnder(root);
+export const openRoots = <Root extends Document | ShadowRoot | Element>(
+  root: Root,
+): (Root | ShadowRoot)[] => treesUnder(root);
 
 // What the browser draws of the page (`drawnElements` in runtime/lib/shadow-tree.js). Two
 // readings can share one walk, as each geometry sample does.
-export const drawnPage = () => {
+export const drawnPage = (): Element[] => {
   const page = pageDocument();
   return page ? drawnElements(page).filter((element) => !inChrome(element)) : [];
 };
 
-/**
- * Per-call Map cache for read-only probe walks; holds no cross-call state.
- * @template T
- * @param {(el: Element) => T} read
- */
-export const memo = (read) => {
-  /** @type {Map<Element, T>} */
-  const cache = new Map();
-  return (/** @type {Element} */ el) => {
-    if (cache.has(el)) return /** @type {T} */ (cache.get(el));
+/** Per-call Map cache for read-only probe walks; holds no cross-call state. */
+export const memo = <T>(read: (el: Element) => T): ((el: Element) => T) => {
+  const cache = new Map<Element, T>();
+  return (el: Element) => {
+    if (cache.has(el)) return cache.get(el) as T;
     const value = read(el);
     cache.set(el, value);
     return value;

@@ -51,7 +51,7 @@ declare global {
       import("../runtime/base/sample-protocol.js").SampleConnection
     >;
     /** Hears each set of outputs a widget publishes, with what its registry entry declares
-     *  of them, where a checking browser defines it (render-probes/outputs.js). */
+     *  of them, where a checking browser defines it (render-probes/outputs.ts). */
     lfOutputPublished?: (
       published: import("../runtime/state/widget-output.js").PublishedOutput,
       declared: Readonly<Record<string, { contract: string }>>,

@@ -26,7 +26,7 @@ import {
   skipped,
 } from "/runtime/lib/shadow-tree.js";
 import { contentsRects, DRAWING } from "/runtime/lib/shown-box.js";
-import { at as element, place } from "./locate.js";
+import { at as element, place, type Place } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
 import { clippedControls, sealedAxes } from "./reachability.js";
 import { coveredWords, shrunkLabelReading } from "./words.js";
@@ -34,8 +34,7 @@ import { coveredWords, shrunkLabelReading } from "./words.js";
 // The items a flex or grid box lays out: its children the page put there and the box
 // places, which leaves out what is not drawn, what is out of flow, and the layer's own
 // generated boxes. `tests/in_page/framing.ts` reads the same items.
-/** @param {Element} box */
-export const laidOutItems = (box) =>
+export const laidOutItems = (box: Element): Element[] =>
   [...builtIn(box, "children")].filter((child) => {
     if (child.matches(LEAF_DRAWN)) return false;
     const c = getComputedStyle(child);
@@ -44,21 +43,20 @@ export const laidOutItems = (box) =>
 
 // Whether the window hides what runs past it sideways, by the root's own overflow or by
 // the `body`'s it takes where the root has none.
-const windowHides = () => {
+const windowHides = (): boolean => {
   const root = getComputedStyle(pageScroller);
   const { overflowX } =
     root.overflow === "visible" ? getComputedStyle(document.body) : root;
   return /^(hidden|clip)$/.test(overflowX);
 };
 // How far the user can scroll the page sideways.
-export const rootOverflow = () =>
+export const rootOverflow = (): number =>
   windowHides() ? 0 : pageScroller.scrollWidth - pageScroller.clientWidth;
-/** @param {Element} el */
-const at = (el) => (el === pageScroller ? "the window" : element(el));
+const at = (el: Element): string => (el === pageScroller ? "the window" : element(el));
 // A direct document child granted a wider track by its own declared width.
 // Holders request their own width; a wide child alone stays inside its holder.
-/** @param {CSSStyleDeclaration} style */
-const breaksOut = (style) => style.getPropertyValue("--lf-breakout").trim() === "1";
+const breaksOut = (style: CSSStyleDeclaration): boolean =>
+  style.getPropertyValue("--lf-breakout").trim() === "1";
 
 const MAX_OVERFLOWING = 3;
 
@@ -68,21 +66,17 @@ const MAX_OVERFLOWING = 3;
 // and does not expand `scrollWidth`). Leaves out what stops at the edge of a box that
 // `named` already reports, and is null where that is all of it. Called only when
 // `rootOverflow() > 0`.
-/**
- * @param {Element[]} drawn
- * @param {Element[]} named
- * @returns {{at: string, past: number}[] | null}
- */
-function overflowCulprits(drawn, named) {
+function overflowCulprits(
+  drawn: Element[],
+  named: Element[],
+): { at: string; past: number }[] | null {
   const rtl = getComputedStyle(pageScroller).direction === "rtl";
   const scrollLeft = pageScroller.scrollLeft;
   const edge = rtl ? -scrollLeft : pageScroller.clientWidth - scrollLeft;
-  /** @param {number} left @param {number} right */
-  const reach = (left, right) => (rtl ? edge - left : right - edge);
-  /** @type {Map<Element, boolean>} */
-  const skip = new Map();
-  /** @param {Element} el @returns {boolean} */
-  const excluded = (el) => {
+  const reach = (left: number, right: number): number =>
+    rtl ? edge - left : right - edge;
+  const skip = new Map<Element, boolean>();
+  const excluded = (el: Element): boolean => {
     const cached = skip.get(el);
     if (cached !== undefined) return cached;
     const { position } = getComputedStyle(el);
@@ -102,8 +96,7 @@ function overflowCulprits(drawn, named) {
     skip.set(el, out);
     return out;
   };
-  /** @type {{el: Element, past: number, boxFar: number, innerPast: number}[]} */
-  const hits = [];
+  const hits: { el: Element; past: number; boxFar: number; innerPast: number }[] = [];
   for (const el of drawn) {
     if (el === pageScroller || !inPage(el) || excluded(el)) continue;
     const box = el.getBoundingClientRect();
@@ -135,8 +128,7 @@ function overflowCulprits(drawn, named) {
       innerPast: Math.round(Math.max(boxFar - inset, textFar)),
     });
   }
-  /** @type {Map<Element, number>} */
-  const deepest = new Map();
+  const deepest = new Map<Element, number>();
   for (const { el, past } of hits) {
     for (let a = renderedParent(el); a && a !== pageScroller; a = renderedParent(a)) {
       if ((deepest.get(a) ?? -Infinity) >= past) break;
@@ -154,10 +146,8 @@ function overflowCulprits(drawn, named) {
       ),
   );
   if (leaves.length && !unnamed.length) return null;
-  /** @type {{at: string, past: number}[]} */
-  const widest = [];
-  /** @type {Element[]} */
-  const picked = [];
+  const widest: { at: string; past: number }[] = [];
+  const picked: Element[] = [];
   for (const { el, past } of unnamed) {
     if (picked.some((p) => renderedUnder(el, p))) continue;
     picked.push(el);
@@ -192,8 +182,7 @@ export function outOfReach() {
 // their findings while removing the protocol round trips between fields. Resize and
 // rendering completion belong to the caller, so a sample neither advances the page nor
 // waits for a different layout.
-/** @param {string[]} open */
-export function geometryReading(open) {
+export function geometryReading(open: string[]) {
   const drawn = drawnPage();
   const overflow = rootOverflow();
   const { found: misplaced, named } = misplacements();
@@ -215,8 +204,7 @@ export function geometryReading(open) {
 // widget arranges its own contents, so neither a widget nor one in it that declares a
 // width of its own, as a diagram does, is words. A figure's caption belongs to its
 // figure rather than prose flow.
-/** @param {Element} el */
-function takesItsWords(el) {
+function takesItsWords(el: Element): boolean {
   const holder = el.parentElement;
   if (!holder || el.localName.includes("-")) return false;
   const box = holder.getBoundingClientRect();
@@ -285,25 +273,23 @@ function containedSpace() {
 // members, since a pane's or a tab's content is the page's; a widget's own box is the
 // widget's business and is not read, and nothing Leaf generates is. Each box comes back
 // with its place under `body`, a selector another load of the same page resolves to the
-// same box, and the name every finding uses (locate.js). It stops at a closed box, such as
+// same box, and the name every finding uses (locate.ts). It stops at a closed box, such as
 // a disclosure, whose arrangement no window shows until the user opens it.
-/** @param {string[]} open */
-function arrangedBoxes(open) {
+function arrangedBoxes(open: string[]) {
   const page = pageDocument();
   if (!page) return [];
   const opens = new Set(open);
-  /** @type {[Element, string][]} */
-  const boxes = [];
-  const authoredIn = (/** @type {Element} */ el) =>
+  const boxes: [Element, string][] = [];
+  const authoredIn = (el: Element) =>
     el.querySelector(":scope > [data-lf-authored], :scope > * > [data-lf-authored]");
   const pathBetween = (
-    /** @type {Element} */ ancestor,
-    /** @type {Element} */ descendant,
-    /** @type {string} */ basePath,
-  ) => {
+    ancestor: Element,
+    descendant: Element,
+    basePath: string,
+  ): string => {
     const steps = [];
     for (
-      let at = /** @type {Element | null} */ (descendant);
+      let at: Element | null = descendant;
       at && at !== ancestor;
       at = at.parentElement
     ) {
@@ -315,7 +301,7 @@ function arrangedBoxes(open) {
     }
     return basePath + steps.reverse().join("");
   };
-  const walk = (/** @type {Element} */ el, /** @type {string} */ path) => {
+  const walk = (el: Element, path: string): void => {
     if (!inPage(el) || el.matches(LEAF_DRAWN)) return;
     const widget = el.localName.includes("-");
     if (widget && !opens.has(el.localName)) return;
@@ -336,8 +322,7 @@ function arrangedBoxes(open) {
       .filter((r) => r.width > 0 && r.height > 0)
       .map((r) => Math.round(r.top));
     if (tops.length < 2) return [];
-    /** @type {{top: number, count: number}[]} */
-    const rows = [];
+    const rows: { top: number; count: number }[] = [];
     for (const top of tops) {
       const row = rows.find((r) => Math.abs(r.top - top) <= 2);
       if (row) row.count++;
@@ -371,8 +356,7 @@ export function overflowingRegions() {
     getComputedStyle(main).getPropertyValue("--lf-full-height").trim() !== "1"
   )
     return [];
-  /** @param {Element} host */
-  const screenRegion = (host) =>
+  const screenRegion = (host: Element): boolean =>
     host.matches(AUTHORED_PANE) ||
     (host.parentElement === main && host.getAttribute("data-lf-scroll") === "layout");
   return readingRegions().flatMap((region) => {
@@ -436,14 +420,19 @@ export function overflowingRegions() {
 // overlaps every breakout that scrolls under it, so one reading at the top cannot tell
 // which is at fault.
 
-/**
- * @param {Element} main
- * @param {number} shellLeft
- * @param {number} shellRight
- * @param {Iterable<Element>} descendants
- * @param {{styleOf: (el: Element) => CSSStyleDeclaration, rectOf: (el: Element) => DOMRectReadOnly}} readers
- */
-function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rectOf }) {
+function marginReading(
+  main: Element,
+  shellLeft: number,
+  shellRight: number,
+  descendants: Iterable<Element>,
+  {
+    styleOf,
+    rectOf,
+  }: {
+    styleOf: (el: Element) => CSSStyleDeclaration;
+    rectOf: (el: Element) => DOMRectReadOnly;
+  },
+) {
   const style = styleOf(main);
   const box = rectOf(main);
   // The column, its content box, sets what stands in the margin. What a block may
@@ -459,15 +448,13 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
   const right = gutter === null ? colRight : Math.max(colRight, shellRight - gutter);
   // Logical floats compute to whichever physical or logical token was written, so
   // resolve them against the element's own direction.
-  /** @param {CSSStyleDeclaration} s */
-  const floatSide = (s) =>
+  const floatSide = (s: CSSStyleDeclaration): "left" | "right" =>
     s.float === "left" || s.float === "right"
       ? s.float
       : (s.float === "inline-start") === (s.direction !== "rtl")
         ? "left"
         : "right";
-  /** @param {Element} el */
-  const isMarginContent = (el) => {
+  const isMarginContent = (el: Element): boolean => {
     const s = styleOf(el);
     if (s.position === "absolute") {
       const b = rectOf(el);
@@ -505,7 +492,25 @@ function marginReading(main, shellLeft, shellRight, descendants, { styleOf, rect
 // `overflow`.
 export const misplacedBoxes = () => misplacements().found;
 
-function misplacements() {
+type Misplacement =
+  | {
+      past: number;
+      item?: string;
+      kind?: "inline" | "svg-child";
+      built?: boolean;
+      host?: string;
+      container?: string;
+    }
+  | { marginContent: string }
+  | { across: number; down: number; built?: boolean };
+
+type MisplacementFinding = Misplacement & {
+  code: string;
+  at: string;
+  place: Place;
+};
+
+function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // shownBand is the runtime's own: what a container lets the user see of what it
   // holds, or nothing where it shows all of it. Imported rather than restated, so the
   // band a handover is refused against and the band the page paints to cannot come
@@ -520,7 +525,6 @@ function misplacements() {
   // hidden with opacity or visibility has no box a user can lose. checkVisibility()
   // ignores both properties unless they are requested, so a hidden margin label would
   // look like compact-width overflow.
-  /** @type {NodeListOf<Element & {parentElement: HTMLElement}>} */
   const descendants = main.querySelectorAll("*");
   const pageBox = memo(
     (el) =>
@@ -566,10 +570,8 @@ function misplacements() {
   // A fixed box answers for itself wherever it stands, as a badge pinned to the
   // window's corner across the column's edge does: it hangs off the window, so it can
   // never scroll the page sideways, and where it sits is the author's call.
-  /** @param {Element} el */
-  const pinned = (el) => styleOf(el).position === "fixed";
-  /** @type {(el: Element) => boolean} */
-  const ancestorAnswered = memo((el) => {
+  const pinned = (el: Element): boolean => styleOf(el).position === "fixed";
+  const ancestorAnswered: (el: Element) => boolean = memo((el) => {
     if (el === main) return false;
     if (isMarginContent(el) || pinned(el)) return true;
     const band = bandOf(el);
@@ -578,8 +580,7 @@ function misplacements() {
     if (band && band.left >= left - 1 && band.right <= right + 1) return true;
     return el.parentElement ? ancestorAnswered(el.parentElement) : false;
   });
-  /** @param {Element} el */
-  const answeredFor = (el) =>
+  const answeredFor = (el: Element): boolean =>
     isMarginContent(el) ||
     pinned(el) ||
     (el.parentElement ? ancestorAnswered(el.parentElement) : false);
@@ -589,14 +590,12 @@ function misplacements() {
   // and wrong in the direction that costs: a child that paints past its own widget's
   // box does not grow that box, so exempting the subtree makes the widget's rect prove
   // something about itself alone.
-  /** @type {(el: Element) => Element | null} */
-  const insideWide = memo((el) => {
+  const insideWide: (el: Element) => Element | null = memo((el) => {
     const a = el.parentElement;
     if (!a || a === main) return null;
     return isWide(a) ? a : insideWide(a);
   });
-  /** @param {Element} el */
-  const draws = (el) => {
+  const draws = (el: Element): boolean => {
     const s = styleOf(el);
     return (
       s.backgroundImage !== "none" ||
@@ -609,14 +608,18 @@ function misplacements() {
     );
   };
   // How far a box stands past the band from `start` to `end`.
-  /** @param {{left: number, right: number}} box @param {number} start @param {number} end */
-  const outside = (box, start, end) =>
-    Math.round(Math.max(box.right - end, start - box.left));
+  const outside = (
+    box: { left: number; right: number },
+    start: number,
+    end: number,
+  ): number => Math.round(Math.max(box.right - end, start - box.left));
   // Unpainted padding can hold an outward focus ring without putting content in the
   // margin. Read the content box in that case, including direct text whose indent
   // may carry it back into the padding. Descendant elements get their own readings.
-  /** @param {Element} el @param {DOMRectReadOnly} box */
-  const contentBounds = (el, box) => {
+  const contentBounds = (
+    el: Element,
+    box: DOMRectReadOnly,
+  ): { left: number; right: number } => {
     const s = getComputedStyle(el);
     if (draws(el) || s.boxShadow !== "none") return box;
     if (!parseFloat(s.paddingLeft) && !parseFloat(s.paddingRight)) return box;
@@ -644,8 +647,7 @@ function misplacements() {
     }
     return { left, right };
   };
-  /** @type {Map<Element, [number, boolean, Element | null]>} */
-  const over = new Map();
+  const over = new Map<Element, [number, boolean, Element | null]>();
   for (const el of descendants) {
     if (!pageBox(el) || !visible(el)) continue;
     const wide = isWide(el);
@@ -667,8 +669,7 @@ function misplacements() {
       // Only the part drawn through ancestor clips can occupy the column's margin.
       // A clip extended by blank padding still contains its off-screen content.
       let { left: visibleLeft, right: visibleRight } = contentBounds(el, b);
-      /** @type {Element | null} */
-      let ancestor = el.parentElement;
+      let ancestor: Element | null = el.parentElement;
       for (; ancestor && ancestor !== main; ancestor = ancestor.parentElement) {
         const band = bandOf(ancestor);
         if (!band) continue;
@@ -688,30 +689,24 @@ function misplacements() {
   // minimum is still `auto`, so its words can offer `min-width: 0` first. Where that
   // isn't what holds the item out, as in a fixed track or beside a sibling that pushed
   // it, the next check reports it again and the other remedies still stand.
-  /** @param {Element} el @returns {{item?: string}} */
-  const asItem = (el) => {
+  const asItem = (el: Element): { item?: string } => {
     const display = el.parentElement ? getComputedStyle(el.parentElement).display : "";
     const item = ["flex", "grid"].find((kind) => display.includes(kind));
     return item && getComputedStyle(el).minInlineSize === "auto" ? { item } : {};
   };
-  /** @param {Element} el @returns {{kind?: "inline" | "svg-child"}} */
-  const boxKind = (el) => {
+  const boxKind = (el: Element): { kind?: "inline" | "svg-child" } => {
     if (isSVG(el)) return el.ownerSVGElement ? { kind: "svg-child" } : {};
     return getComputedStyle(el).display === "inline" && !el.matches(DRAWING)
       ? { kind: "inline" }
       : {};
   };
   // Each finding is a record (`../findings.ts`) carrying its element's place
-  // (locate.js) beside its code, so a reader that takes this pass at several widths
+  // (locate.ts) beside its code, so a reader that takes this pass at several widths
   // (the gate's sweep) can tell one fault met again from a new one by those two,
   // whatever pixel count the width gives it.
-  /** @typedef {{past: number, item?: string, kind?: "inline" | "svg-child", built?: boolean, host?: string, container?: string} | {marginContent: string} | {across: number, down: number, built?: boolean}} Misplacement */
-  /** @type {(Misplacement & {code: string, at: string, place: ReturnType<typeof place>})[]} */
-  const found = [];
-  /** @type {Element[]} */
-  const standingOut = [];
-  /** @param {Element} el @param {string} code @param {Misplacement} values */
-  const report = (el, code, values) => {
+  const found: MisplacementFinding[] = [];
+  const standingOut: Element[] = [];
+  const report = (el: Element, code: string, values: Misplacement): void => {
     found.push({ code, at: at(el), place: place(el), ...values });
     if ("past" in values) standingOut.push(el);
   };
@@ -719,8 +714,7 @@ function misplacements() {
   // package's (`built`): the page's own scroll class names the page's boxes only. With
   // no version source to read, every box counts as the page's.
   const served = servedElements();
-  /** @param {Element} el */
-  const built = (el) =>
+  const built = (el: Element): { built?: boolean } =>
     served.size && el !== pageScroller && !served.has(el) ? { built: true } : {};
   for (const [el, [past, wide, host]] of over) {
     if ([...over.keys()].some((other) => other !== el && other.contains(el))) continue;
@@ -780,10 +774,9 @@ function misplacements() {
   // showing, which is nothing an "overlaps at all" reading would have objected to.
   // A box's blank padding is no loss, so what is asked is where its content stands.
   const windowScrolls = !windowHides();
-  /** @param {Element} box @param {CSSStyleDeclaration} s */
-  const scrolls = (box, s) =>
+  const scrolls = (box: Element, s: CSSStyleDeclaration): boolean =>
     box === pageScroller ? windowScrolls : userScrollport(s.overflowX);
-  const lost = new Map();
+  const lost = new Map<Element, [number, Element]>();
   // Up the containing blocks rather than the markup, since those are the boxes that
   // hold this one: an absolutely-placed box hangs off the nearest ancestor that
   // establishes one, and a static box it happens to be written inside clips it not at
@@ -792,8 +785,7 @@ function misplacements() {
   // content-visibility each establish a containing block too — but Chrome returns
   // those as well, agreeing with where the box lands, so the property list a reader
   // reaches for here is already in the one call. A fixed box hangs off none of them.
-  /** @param {Element} el */
-  const holder = (el) => {
+  const holder = (el: Element): Element | null => {
     const s = styleOf(el);
     return s.position === "absolute"
       ? el instanceof HTMLElement
@@ -803,8 +795,9 @@ function misplacements() {
         ? null
         : el.parentElement;
   };
-  /** @type {(el: Element) => [Element, NonNullable<ReturnType<typeof shownBand>>] | null} */
-  const nearestClip = memo((el) => {
+  const nearestClip: (
+    el: Element,
+  ) => [Element, NonNullable<ReturnType<typeof shownBand>>] | null = memo((el) => {
     const a = holder(el);
     if (!a) return null;
     const band = bandOf(a);
@@ -820,7 +813,7 @@ function misplacements() {
     // reachability readings; declaring a drawing does not make a lost press reachable.
     if (
       el.closest("svg") ||
-      styleOf(el.parentElement).getPropertyValue("--lf-drawing").trim() === "1"
+      styleOf(el.parentElement!).getPropertyValue("--lf-drawing").trim() === "1"
     )
       continue;
     const b = rectOf(el);
@@ -837,8 +830,7 @@ function misplacements() {
     // its leading edge is asked — and asked from scroll position zero, since where
     // the container happens to be scrolled while the gate reads it says nothing
     // about where its content ends.
-    /** @param {{left: number, right: number}} box */
-    const pastClip = ({ left, right }) =>
+    const pastClip = ({ left, right }: { left: number; right: number }) =>
       Math.round(
         !scrolls(a, s)
           ? Math.max(band.left - left, right - band.right)
@@ -884,8 +876,7 @@ function misplacements() {
     if (!sealed.across && !sealed.down) continue;
     if (el.clientWidth < 2 || el.clientHeight < 2) continue;
     const line = parseFloat(s.lineHeight) || 1.2 * parseFloat(s.fontSize);
-    /** @param {number} extent @param {number} room */
-    const cut = (extent, room) =>
+    const cut = (extent: number, room: number): number =>
       extent - room >= line / 2 ? Math.round(extent - room) : 0;
     const across =
       sealed.across && s.textOverflow === "clip" && !named.has(el)
@@ -898,7 +889,7 @@ function misplacements() {
     if (across || down) report(el, "clipped-content", { across, down, ...built(el) });
   }
   // One finding per fault where two elements share a name, as their words would be.
-  const seen = new Set();
+  const seen = new Set<string>();
   const distinct = found.filter(({ place: _place, ...finding }) => {
     const key = JSON.stringify(finding);
     return !seen.has(key) && seen.add(key);

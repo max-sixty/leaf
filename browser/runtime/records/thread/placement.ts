@@ -1,12 +1,9 @@
 /* Placement for threads: the page's order, which the walks and the marks share, and
    the part of the page a thing stands in (`partOver`).
 
-   Questions groups every item under the part its subject stands in (`partOver` of the
-   element it is about): questions, conversations and tasks alike. A link's preview
-   names a place by its own name, else by the part it stands in. So for a thread on a
-   whole section, the preview names the section and Questions says where that section
-   stands: the preview says what a place is, Questions where it is, and they agree wherever
-   a place has no name of its own. */
+   A question's line in Questions that would say nothing more names the part its question
+   stands in (`partOver`), and a link's preview names a place by its own name, else by
+   that part. */
 import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
   addressableLabel,
@@ -421,7 +418,7 @@ export function headingAfter(heading: Element) {
 // What names the part of the page, or of a message's markup, a node stands in: the
 // heading over it, else the nearest element holding it that the authoring contract
 // names (readings/addressable-names.js, `ownNaming`), or null where none does. Questions'
-// bands and a link's preview read it as the header says, and a question's arrival
+// lines and a link's preview read it as the header says, and a question's arrival
 // (features/question-view.js, `arrivalRegion`) lands on it.
 //
 // From the node's innermost container out, the nearest part wins: in each, the last
@@ -440,7 +437,7 @@ export function headingAfter(heading: Element) {
 // in its header heads the page's sections. The container is what "the heading over
 // this" means: a question's own heading stands inside the question, so it heads neither
 // the question, which it follows, nor the next question, which its container does not
-// hold. The question stands in the part around it, which is where Questions groups it;
+// hold. The question stands in the part around it, which its line in Questions names;
 // what a heading counts as its own also takes in the element it titles
 // (`conversationsAbout`). A heading the reader cannot see, as in a tab not selected,
 // still heads its part, so a part's name does not change as the page shows or hides it;

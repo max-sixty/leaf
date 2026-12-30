@@ -112,7 +112,6 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
   play: [path("m5 3 7 5-7 5z")],
   previous: [path("m10 3.5-4.5 4.5 4.5 4.5")],
   // How a list is arranged: its lines, shortening, the choosers' symbol.
-  arrange: [path("M3 4.5h10M3 8h7M3 11.5h4")],
   all: [path("M3 4h6M3 8h6M3 12h6M12 8v4M10 10h4")],
   // An update's receipt, as a messenger marks a message: one tick once Leaf holds it
   // (`sent`, Queued), two once the agent has taken it in (`pickup`, Delivered), drawn
@@ -225,7 +224,6 @@ export function setSymbol(svg: Element, symbol: string) {
 const ACTIONS: Record<string, { name: string; symbol: string }> = {
   accept: { name: "Accept", symbol: "check" },
   add: { name: "Add", symbol: "add" },
-  arrange: { name: "Arrange", symbol: "arrange" },
   back: { name: "Back", symbol: "previous" },
   cancel: { name: "Cancel", symbol: "cross" },
   close: { name: "Close", symbol: "cross" },

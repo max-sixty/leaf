@@ -199,7 +199,7 @@ test("current question marks its margin reading and chrome names it by its headi
     await pressKeys(page, "g", "Shift+q");
     await panelSettled(page, true, "work-list");
     const row = page.locator(`${panelView("work-list")} .lf-fp-work-item`).first();
-    await expect(row.locator(".lf-fp-work-title, .lf-fp-prompt").first()).toHaveText(
+    await expect(row.locator(".lf-fp-work-name")).toHaveText(
       "Which jobs are worth starting?",
     );
     await page.keyboard.press("Escape");

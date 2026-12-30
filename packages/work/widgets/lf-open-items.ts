@@ -18,11 +18,9 @@ import {
   Command,
   Effect,
   Html,
-  Mount,
   Option,
   Renderer,
   Schema,
-  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -49,7 +47,6 @@ import {
   sourceById,
 } from "/runtime/widget-api.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
-import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
   drawInline,
@@ -375,20 +372,6 @@ const Message = UiSchema.TaggedEnum({
 });
 type Message = typeof Message.Type;
 
-const ReportProblems = Mount.makeStream(
-  "OpenItemsReportProblems",
-  { args: { problems: Schema.Array(Schema.String) } },
-  (root: HTMLElement, _initial, changes) =>
-    changes.pipe(
-      Stream.tap(({ problems }) =>
-        Effect.sync(() => {
-          for (const problem of problems) reportFailure(root, new Error(problem));
-        }),
-      ),
-      Stream.drain,
-    ),
-);
-
 function categoryMark(h: Html.H<Message>, category: Category) {
   if (category === "decision") return symbolSvg(h, "inbox", "lf-oi-symbol");
   if (category === "doing") return symbolSvg(h, "ring", "lf-oi-symbol");
@@ -444,28 +427,14 @@ const actSays = (action: ActKind, label: string) =>
 
 const readAuthored = (children: readonly SourceNode[] | undefined) => {
   const items: AuthoredEntry[] = [];
-  const problems: string[] = [];
-  const seen = new Set<string>();
   for (const node of (children ?? []).filter(isAuthoredItem)) {
     const { id, kind, label, for: forId } = node.attrs;
-    if (!id) {
-      problems.push(
-        "An lf-open-item has no id, so it cannot be dismissed or acted on.",
-      );
-    } else if (seen.has(id)) {
-      problems.push(`Duplicate lf-open-item id “${id}”.`);
-    } else if (kind !== "call" && kind !== "proposal" && kind !== "done") {
-      problems.push(
-        `lf-open-item #${id} must declare kind="call", "proposal", or "done".`,
-      );
-    } else if (!label) {
-      problems.push(`lf-open-item #${id} needs a non-empty label.`);
-    } else {
-      seen.add(id);
-      items.push({ node, id, kind, label, forId: forId || null });
+    if (!id || !label || (kind !== "call" && kind !== "proposal" && kind !== "done")) {
+      continue;
     }
+    items.push({ node, id, kind, label, forId: forId || null });
   }
-  return { items, problems };
+  return items;
 };
 
 const focusAfter = (list: readonly string[], index: number, fallback: string) =>
@@ -552,7 +521,7 @@ const OpenItems = Html.component({
     const isDismissed = (key: string) =>
       dismissedUnits[key]?.detail?.dismissed === true;
 
-    const { items: authored, problems } = readAuthored(children);
+    const authored = readAuthored(children);
     const activeCalls: AuthoredEntry[] = [];
     const activeProposals: AuthoredEntry[] = [];
     const activeAuthoredDone: AuthoredEntry[] = [];
@@ -897,7 +866,6 @@ const OpenItems = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(OpenItemsRoot)
-        .onMount(ReportProblems({ problems }))
         .attr("role", "region")
         .attr("aria-label", "Open items")
         .children(

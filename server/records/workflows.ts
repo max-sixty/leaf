@@ -4,8 +4,8 @@
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
-import { turnMessage } from "../../browser/runtime/lib/thread-readings";
-import { collection } from "../../browser/runtime/lib/work-status";
+import { turnMessage } from "../../browser/runtime/shared/thread-readings";
+import { collection } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";

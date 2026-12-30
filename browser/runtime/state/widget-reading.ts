@@ -7,7 +7,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { applicationState, selectPart } from "./semantic-state.js";
 import { settlementIn, type Settlement } from "./registry.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import type { SourceElement } from "./page-source.js";
 import type { WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";

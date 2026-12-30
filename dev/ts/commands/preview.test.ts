@@ -189,8 +189,8 @@ describe("preview CLI validation", () => {
 describe("preview fixtures, media, data, and export", () => {
   it("exports a page directory source using its held package copy", async () => {
     const tmp = makeTemp();
-    const pkgCopy = path.join(tmp, "page-src", "package-copies", "table");
-    cpSync(path.join(REPO_ROOT, "packages", "table"), pkgCopy, {
+    const pkgCopy = path.join(tmp, "page-src", "package-copies", "verdict");
+    cpSync(path.join(REPO_ROOT, "tests", "fixtures", "packages", "verdict"), pkgCopy, {
       recursive: true,
     });
     const source = write(
@@ -199,7 +199,7 @@ describe("preview fixtures, media, data, and export", () => {
     );
     write(
       path.join(tmp, "page-src", "layer.json"),
-      JSON.stringify({ packages: ["./package-copies/table"] }),
+      JSON.stringify({ packages: ["./package-copies/verdict"] }),
     );
 
     const pkgs = await runLive(sourcePackages(source, REPO_ROOT));

@@ -940,6 +940,27 @@ export async function playgroundSent(
   await ctx.expect(page.locator(".lf-fp-badge[data-lf-shown]")).toBeVisible();
 }
 
+/** A playground sent on one preset and then reset, showing the edited button's ringed
+ *  corner mark and the sent marks on the previously sent preset and radio options. */
+export async function playgroundEdited(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const pg = page.locator("#focus-playground");
+  await pg.scrollIntoViewIfNeeded();
+  await page.locator("#preset-brackets").click();
+  const send = pg.locator("[data-lf-playground-submit]");
+  await send.click();
+  await ctx.expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await pg.locator('button[type="reset"]').click();
+  await ctx.expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+  await pg.locator(":scope > form:first-of-type").evaluate((form) => {
+    form.scrollTop = 0;
+  });
+  await page.mouse.move(0, 0);
+  await settle(page);
+}
+
 export async function playgroundTallStage(page: Playwright.Page): Promise<void> {
   const choice = page.locator("#alert-board label:has(> input[type=radio])").last();
   await choice.scrollIntoViewIfNeeded();

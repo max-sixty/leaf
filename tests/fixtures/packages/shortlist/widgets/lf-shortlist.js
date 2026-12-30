@@ -1,4 +1,4 @@
-/* Compiled from lf-shortlist.ts by build/typescript.mjs; edit that file. */ // <lf-shortlist>: candidates the user picks from, each pick its own recorded action.
+// <lf-shortlist>: candidates the user picks from, each pick its own recorded action.
 //
 // Every change comes in one way, a `--toggle` invoker command whose button's value names
 // a candidate: the authored buttons here send it, and so may any other widget. Each toggle
@@ -20,26 +20,28 @@ import {
   drawRoot,
   drawSource,
   RecordAction,
-
-
   sourceText,
   WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
+/** @typedef {import("/runtime/effect-widget.js").SourceElement} SourceElement */
+/** @typedef {import("/runtime/effect-widget.js").SourceNode} SourceNode */
+
 const Message = UiSchema.TaggedEnum({
   Toggled: { key: Schema.String },
 });
+/** @typedef {typeof Message.Type} Msg */
+const ShortlistPropsSchema = Schema.Struct({ ...widgetProps });
+/** @typedef {typeof ShortlistPropsSchema.Type} ShortlistProps */
+/** @typedef {{ key: string; name: string }} Candidate */
 
-const ShortlistProps = Schema.Struct({ ...widgetProps });
-
-
-
-/** Extract `{ key, name }` for every authored `<button value="...">` inside `nodes`. */
-function collectCandidates(
-  nodes                                   ,
-  out              = [],
-) {
+/**
+ * Extract `{ key, name }` for every authored `<button value="...">` inside `nodes`.
+ * @param {readonly SourceNode[] | undefined} nodes
+ * @param {Candidate[]} [out]
+ */
+function collectCandidates(nodes, out = []) {
   for (const node of nodes ?? []) {
     if (typeof node === "string") continue;
     const key = node.attrs.value;
@@ -52,7 +54,11 @@ function collectCandidates(
   return out;
 }
 
-const isPicked = (props                , key        ) => {
+/**
+ * @param {ShortlistProps} props
+ * @param {string} key
+ */
+const isPicked = (props, key) => {
   const pick = props.state?.pick;
   return Boolean(pick && "units" in pick && pick.units[key]?.detail.picked);
 };
@@ -61,40 +67,46 @@ const isPicked = (props                , key        ) => {
 const ListenToggle = Mount.makeStream(
   "ListenShortlistToggle",
   {},
-  (host             ) =>
-    Stream.callback     ((queue) =>
-      Effect.gen(function* () {
-        const signal = yield* Effect.abortSignal;
-        host.addEventListener(
-          "command",
-          (event) => {
-            if (!(event instanceof CommandEvent) || event.command !== "--toggle")
-              return;
-            const { source } = event;
-            if (source instanceof HTMLButtonElement && source.value)
-              Queue.offerUnsafe(queue, Message.Toggled({ key: source.value }));
-          },
-          { signal },
-        );
-      }),
+  /** @param {HTMLElement} host */
+  (host) =>
+    Stream.callback(
+      /** @param {Queue.Queue<Msg, import("/vendor/effect-ui.js").Cause.Done>} queue */
+      (queue) =>
+        Effect.gen(function* () {
+          const signal = yield* Effect.abortSignal;
+          host.addEventListener(
+            "command",
+            (event) => {
+              if (!(event instanceof CommandEvent) || event.command !== "--toggle")
+                return;
+              const { source } = event;
+              if (source instanceof HTMLButtonElement && source.value)
+                Queue.offerUnsafe(queue, Message.Toggled({ key: source.value }));
+            },
+            { signal },
+          );
+        }),
     ),
 );
 
-// Each candidate button says whether it is picked; text stands as authored.
-const drawShortlist = (
-  h             ,
-  nodes                       ,
-  props                ,
-) =>
+/**
+ * Each candidate button says whether it is picked; text stands as authored.
+ * @param {Html.H<Msg>} h
+ * @param {readonly SourceNode[]} nodes
+ * @param {ShortlistProps} props
+ */
+const drawShortlist = (h, nodes, props) =>
   nodes.map((node) =>
     typeof node === "string" ? node : drawShortlistElement(h, node, props),
   );
 
-function drawShortlistElement(
-  h             ,
-  node               ,
-  props                ,
-)                                     {
+/**
+ * @param {Html.H<Msg>} h
+ * @param {SourceElement} node
+ * @param {ShortlistProps} props
+ * @returns {ReturnType<typeof drawSource<Msg>>}
+ */
+function drawShortlistElement(h, node, props) {
   const key = node.attrs.value;
   if (node.tag === "button" && key !== undefined) {
     return drawSource(h, node, {
@@ -107,7 +119,7 @@ function drawShortlistElement(
 
 const Shortlist = Html.component({
   name: "Shortlist",
-  props: ShortlistProps,
+  props: ShortlistPropsSchema,
   model: Schema.Struct({}),
   message: Message,
   reads: {

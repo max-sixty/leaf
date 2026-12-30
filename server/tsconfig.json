@@ -57,5 +57,6 @@
       }
     ]
   },
-  "include": ["**/*.ts", "../tests/served-records.ts"]
+  "include": ["**/*.ts", "../tests/served-records.ts"],
+  "exclude": ["render/render-probes"]
 }

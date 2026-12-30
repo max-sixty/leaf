@@ -13,6 +13,7 @@ import { readLayerPackages, readPackage } from "../source/layer";
 import { composeLayerFiles, readPublicModules } from "../source/layer-sheets";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
 import { pluginRoot } from "./plugin-root";
+import { readRenderProbe } from "./render-host";
 import { readShipped } from "./shipped-js";
 import { servedNames } from "./ts-names";
 
@@ -108,6 +109,13 @@ describe("platform/shipped-js", () => {
             yield* Effect.exit(readShipped(pathService.join(root, "broken.js"))),
           ),
         ).toBe(true);
+
+        // Classic-script render probes strip cleanly to executable JS and cache by source.
+        const driver = readRenderProbe("driver.ts");
+        expect(driver).toContain("__leafRenderDriver");
+        expect(driver).not.toContain("LoadingState");
+        expect(() => new Function(driver)).not.toThrow();
+        expect(readRenderProbe("driver.ts")).toBe(driver);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

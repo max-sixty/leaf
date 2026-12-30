@@ -4,7 +4,7 @@ import { clippingAxes } from "/runtime/lib/rect.js";
 import { closedOver } from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
-import { at, atItem, place, unique } from "./locate.js";
+import { at, atItem, place, type Place, unique } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
 
 // Words the page draws in the same place as other words, such as a settled group's
@@ -77,9 +77,9 @@ export function coveredWords({
   holdLabelLines = true,
 } = {}) {
   const { runs, painted } = wordRuns(document.body, { holdFloating, holdHidden });
-  /** @type {Record<string, unknown>[]} */
-  const found = [];
+  const found: Record<string, unknown>[] = [];
   const shown = runs.map((run, order) => ({ ...run, order }));
+  type ShownRun = (typeof shown)[number];
   // Two runs can cover each other only if their boxes overlap by more than the 2px of
   // slack in height. So the runs are taken from the top of the page down, and each is
   // compared only with the earlier ones whose boxes reach more than 2px below its top:
@@ -88,10 +88,8 @@ export function coveredWords({
   //
   // What a run paints lies within the box it is laid out in, so only a pair whose laid
   // out boxes overlap is asked what each paints: on most pages, none.
-  /** @type {typeof shown} */
-  let open = [];
-  /** @type {[typeof shown[number], typeof shown[number]][]} */
-  const pairs = [];
+  let open: ShownRun[] = [];
+  const pairs: [ShownRun, ShownRun][] = [];
   for (const run of [...shown].sort((a, b) => a.laid.top - b.laid.top)) {
     open = open.filter((other) => other.laid.bottom - run.laid.top > 2);
     for (const other of open)
@@ -128,7 +126,7 @@ export function coveredWords({
     found.push({
       code: "covered-words",
       at: atItem(a.el),
-      // Both elements' places (locate.js), so the gate's sweep meets the same pair
+      // Both elements' places (locate.ts), so the gate's sweep meets the same pair
       // again at another width and tells it from another pair sharing a name.
       place: [place(a.el), place(b.el)],
       words: a.text,
@@ -141,24 +139,30 @@ export function coveredWords({
 
 // Two boxes share more than the two pixels a line's leading or a rounding can account
 // for, across and down (`coveredWords`'s header).
-/** @param {import("/runtime/base/box.js").Box} a @param {import("/runtime/base/box.js").Box} b */
-const overlaps = (a, b) =>
+const overlaps = (a: DOMRectReadOnly, b: DOMRectReadOnly): boolean =>
   Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
   Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
 
-/** @typedef {{el: Element, label: Element | null, text: string, node: Text, laid: DOMRect}} WordRun */
+export interface WordRun {
+  el: Element;
+  label: Element | null;
+  text: string;
+  node: Text;
+  laid: DOMRect;
+}
 
 // Each run of words under `root` that shows, with the box it is laid out in (`laid`),
 // and `painted`, which reads the part of that box a run paints, or null for none.
 // `tests/in_page/rendered_words.ts` reads the same runs.
-/** @param {Element | null} root */
-export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
-  /** @type {WordRun[]} */
-  const runs = [];
+export function wordRuns(
+  root: Element | null,
+  { holdFloating = true, holdHidden = true } = {},
+) {
+  const runs: WordRun[] = [];
   const styleOf = memo((el) => getComputedStyle(el));
-  const outOfFlow = (/** @type {CSSStyleDeclaration} */ style) =>
+  const outOfFlow = (style: CSSStyleDeclaration): boolean =>
     style.position === "absolute" || style.position === "fixed";
-  const floating = (/** @type {Element} */ el) => {
+  const floating = (el: Element): boolean => {
     // The offer may be only one contribution inside a shared positioned host. Walk
     // its actual ancestry rather than jumping from offer to offer, so the geometry
     // owner can remain a generated container without making its children's words
@@ -177,8 +181,7 @@ export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) 
   // words, not a content clip; stop before body just as the control reachability probe
   // does. The walk below stays in the light DOM, so the climb does too. The climb is
   // read once for each element, however many lines it lays out.
-  /** @param {DOMRect | null} box @param {DOMRect} bounds */
-  const within = (box, bounds) => {
+  const within = (box: DOMRect | null, bounds: DOMRect): DOMRect | null => {
     if (!box) return null;
     const left = Math.max(box.left, bounds.left);
     const right = Math.min(box.right, bounds.right);
@@ -188,10 +191,8 @@ export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) 
       ? new DOMRect(left, top, right - left, bottom - top)
       : null;
   };
-  /** @type {Map<Element, DOMRect[] | null>} */
-  const climbs = new Map();
-  /** @type {(ancestor: Element | null) => DOMRect[] | null} */
-  const climb = (ancestor) => {
+  const climbs = new Map<Element, DOMRect[] | null>();
+  const climb = (ancestor: Element | null): DOMRect[] | null => {
     if (!ancestor || ancestor === document.body) return [];
     if (climbs.has(ancestor)) return climbs.get(ancestor) ?? null;
     const style = styleOf(ancestor);
@@ -219,13 +220,12 @@ export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) 
     // the real one, so there the climb stops and keeps the rect whole, over-reporting
     // a cover being this reading's safe direction. A fixed box answers to the
     // viewport alone.
-    /** @type {DOMRect[] | null} */
-    let rest;
+    let rest: DOMRect[] | null;
     if (style.position === "fixed") {
       rest = [];
     } else if (style.position === "absolute") {
-      /** @type {Element | null} */
-      const holder = ancestor instanceof HTMLElement ? ancestor.offsetParent : null;
+      const holder: Element | null =
+        ancestor instanceof HTMLElement ? ancestor.offsetParent : null;
       rest = !holder || styleOf(holder).position === "static" ? [] : climb(holder);
     } else {
       rest = climb(ancestor.parentElement);
@@ -243,8 +243,7 @@ export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) 
   // writing can lay the text's length along the rect's height, and an untrimmed rect
   // over-reports, the safe side.
   const metrics = canvas2D(document.createElement("canvas"));
-  /** @type {(el: Element) => boolean} */
-  const transformed = memo((el) => {
+  const transformed: (el: Element) => boolean = memo((el) => {
     const { transform, rotate, scale } = styleOf(el);
     return (
       transform !== "none" ||
@@ -254,8 +253,7 @@ export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) 
     );
   });
   let lastFont = "";
-  /** @param {Element} el @param {string} data */
-  const measureInk = (el, data) => {
+  const measureInk = (el: Element, data: string): TextMetrics | null => {
     if (el.closest("svg")) return null;
     const style = styleOf(el);
     if (!style.writingMode.startsWith("horizontal") || transformed(el)) return null;
@@ -267,8 +265,7 @@ export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) 
     const text = labelWords(data);
     return metrics.measureText(`${text}${text.toUpperCase()}${text.toLowerCase()}`);
   };
-  /** @param {WordRun} run */
-  const ink = ({ el, node, laid: drawn }) => {
+  const ink = ({ el, node, laid: drawn }: WordRun): DOMRect => {
     const m = measureInk(el, node.data);
     if (!m) return drawn;
     const span = m.fontBoundingBoxAscent + m.fontBoundingBoxDescent;
@@ -284,24 +281,19 @@ export function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) 
   // A light-DOM range can have geometry inside a slot in a closed shadow
   // disclosure. On screen, use the same rendered ancestry as fragment reveal.
   const hideClosed = holdHidden && !matchMedia("print").matches;
-  /** @param {WordRun} run */
-  const painted = (run) => {
+  const painted = (run: WordRun): DOMRect | null => {
     if (hideClosed && closedOver(run.node)) return null;
     const clips = climb(run.el);
     if (!clips) return null;
-    /** @type {DOMRect | null} */
-    let box = ink(run);
+    let box: DOMRect | null = ink(run);
     for (const bounds of clips) box = within(box, bounds);
     return box;
   };
   if (!root) throw new Error("The text reading has no document element");
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   // A text walk visits text nodes.
-  for (
-    let node = /** @type {Text} */ (walk.nextNode());
-    node;
-    node = /** @type {Text} */ (walk.nextNode())
-  ) {
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    if (!(node instanceof Text)) continue;
     const el = node.parentElement;
     if (
       !node.data.trim() ||
@@ -328,12 +320,21 @@ const SHRUNK_LABEL_THRESHOLD_PX = 10;
 // A label counts as shrunk only when scaled below 85% of its authored font-size.
 const SHRUNK_LABEL_MAX_SCALE = 0.85;
 
-/** @param {Element[]} [drawn] what the browser draws of the page (`drawnPage`) */
-export function shrunkLabelReading(drawn = drawnPage()) {
+/** What the browser draws of the page (`drawnPage`). */
+export function shrunkLabelReading(drawn: Element[] = drawnPage()) {
   return {
     threshold_px: SHRUNK_LABEL_THRESHOLD_PX,
     drawings: shrunkLabels(SHRUNK_LABEL_THRESHOLD_PX, drawn),
   };
+}
+
+interface ShrunkDrawing {
+  at: string;
+  place: Place;
+  labels: number;
+  drawn?: number;
+  set?: number;
+  words?: string;
 }
 
 // Labels a drawing shrank past reading. An inline <svg> states its size in its own
@@ -368,11 +369,9 @@ export function shrunkLabelReading(drawn = drawnPage()) {
 // <defs>; a run laid out under visibility or opacity has a box and paints nothing. The
 // `hidden` attribute is no separate case: on an HTML ancestor it is display: none, and on
 // an SVG element Chrome draws the words anyway.
-/** @param {number} floor @param {Element[]} drawn */
-function shrunkLabels(floor, drawn) {
-  const chrome = (/** @type {Element} */ el) => {
-    /** @type {Element | null} */
-    let node = el;
+function shrunkLabels(floor: number, drawn: Element[]): ShrunkDrawing[] {
+  const chrome = (el: Element): boolean => {
+    let node: Element | null = el;
     for (; node;) {
       if (node.closest(".lf-chrome")) return true;
       const root = node.getRootNode();
@@ -380,9 +379,7 @@ function shrunkLabels(floor, drawn) {
     }
     return false;
   };
-  /** @typedef {{at: string, place: import("./locate.js").Place, labels: number, drawn?: number, set?: number, words?: string}} ShrunkDrawing */
-  /** @type {Map<SVGSVGElement, ShrunkDrawing>} */
-  const drawings = new Map();
+  const drawings = new Map<SVGSVGElement, ShrunkDrawing>();
   for (const svg of drawn) {
     if (!(svg instanceof SVGSVGElement) || svg.ownerSVGElement) continue;
     for (const text of svg.querySelectorAll("text")) {
@@ -390,11 +387,8 @@ function shrunkLabels(floor, drawn) {
       // Only native SVG text has the geometry this reading measures.
       if (!(text instanceof SVGTextElement) || chrome(text)) continue;
       const walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
-      for (
-        let node = /** @type {Text} */ (walk.nextNode());
-        node;
-        node = /** @type {Text} */ (walk.nextNode())
-      ) {
+      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+        if (!(node instanceof Text)) continue;
         const words = node.data.trim();
         // Inside an SVG `text`, so an SVG element.
         const holder = node.parentElement;
@@ -413,16 +407,15 @@ function shrunkLabels(floor, drawn) {
         const ctm = holder.getScreenCTM();
         if (!ctm) continue;
         const set = parseFloat(getComputedStyle(holder).fontSize);
-        const drawn = set * Math.hypot(ctm.c, ctm.d);
-        if (drawn >= floor || drawn >= set * SHRUNK_LABEL_MAX_SCALE) continue;
-        /** @type {ShrunkDrawing} */
-        const found = drawings.get(svg) ?? {
+        const drawnSize = set * Math.hypot(ctm.c, ctm.d);
+        if (drawnSize >= floor || drawnSize >= set * SHRUNK_LABEL_MAX_SCALE) continue;
+        const found: ShrunkDrawing = drawings.get(svg) ?? {
           at: at(svg),
           place: place(svg),
           labels: 0,
         };
         found.labels += 1;
-        const shown = Math.round(drawn * 10) / 10;
+        const shown = Math.round(drawnSize * 10) / 10;
         if (found.drawn === undefined || shown < found.drawn)
           Object.assign(found, {
             drawn: shown,

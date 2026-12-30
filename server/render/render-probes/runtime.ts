@@ -15,9 +15,9 @@ import { openRoots } from "./open-roots.js";
 export { startNearWork } from "/runtime/check-api.js";
 
 // The runtime has started once its chrome, the floating panel, is in the page.
-export const runtimeStarted = () =>
+export const runtimeStarted = (): boolean =>
   document.querySelector(".lf-floating-panel") !== null;
-export const upgraded = () => document.body.dataset.lfUpgraded === "1";
+export const upgraded = (): boolean => document.body.dataset.lfUpgraded === "1";
 
 // Finite animations delay final geometry reads. Infinite ambient animation, such as the
 // status indicator, does not. `finiteMotion` is the render check's shared reading of that
@@ -30,7 +30,7 @@ export const upgraded = () => document.body.dataset.lfUpgraded === "1";
 // isn't running, so neither is in it. Only an animation on a document timeline runs
 // on the clock: Firefox 159 gave a message head's view-timeline animation a finite end,
 // where Chromium gives a percentage.
-const finiteMotion = () =>
+const finiteMotion = (): Animation[] =>
   openRoots(document)
     .flatMap((root) => root.getAnimations())
     .filter((animation) => {
@@ -45,7 +45,7 @@ const finiteMotion = () =>
       return target?.checkVisibility() !== false;
     });
 
-export const moving = () =>
+export const moving = (): string[] =>
   finiteMotion().map((animation) => {
     const effect = animation.effect;
     const target = effect instanceof KeyframeEffect ? effect.target : null;
@@ -57,13 +57,13 @@ export const moving = () =>
 // new width's rules change eases from the value the old width set. A load's reading
 // waits its motion out (`pageSettled`); the gate's sweep finishes what a resize started
 // instead, which ends on the same page, and says how many it finished.
-export function finishMoving() {
+export function finishMoving(): number {
   const motion = finiteMotion();
   for (const animation of motion) animation.finish();
   return motion.length;
 }
 
-export function finishAtTop() {
+export function finishAtTop(): boolean {
   const finished = finishMoving();
   const scrolled = Boolean(window.scrollY || window.scrollX);
   if (scrolled) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -73,12 +73,11 @@ export function finishAtTop() {
 // Whether the motion `finiteMotion` reads has ended within each element a selector
 // names, shadow trees included; a selector naming nothing reads as at rest. A test reads
 // one surface's geometry once that surface rests, while motion elsewhere runs on.
-export const restingIn = (/** @type {string[]} */ ...selectors) => {
+export const restingIn = (...selectors: string[]): boolean => {
   const roots = selectors.flatMap((selector) => document.querySelector(selector) ?? []);
   return !finiteMotion().some((animation) => {
     const effect = animation.effect;
-    /** @type {Node | null} */
-    let node = effect instanceof KeyframeEffect ? effect.target : null;
+    let node: Node | null = effect instanceof KeyframeEffect ? effect.target : null;
     while (node && !roots.some((root) => root === node))
       node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null);
     return node !== null;
@@ -87,7 +86,7 @@ export const restingIn = (/** @type {string[]} */ ...selectors) => {
 
 // Whether a widget says it is still drawing: `aria-busy` on `<tag>`, which Leaf sets
 // while the widget loads or its view places a `Busy`.
-const widgetBusy = () =>
+const widgetBusy = (): boolean =>
   openRoots(document)
     .flatMap((root) => [...root.querySelectorAll('[aria-busy="true"]')])
     .some((element) => declarationFor(element));
@@ -95,12 +94,13 @@ const widgetBusy = () =>
 // The page is settled once nothing is moving and no widget is still drawing: no finite
 // animation, no scroll in flight, such as a landing's glide, which is no animation and
 // moves every box it scrolls, and no widget `aria-busy`.
-export const pageSettled = () => moving().length === 0 && !scrolling() && !widgetBusy();
+export const pageSettled = (): boolean =>
+  moving().length === 0 && !scrolling() && !widgetBusy();
 
 // Every post this tab has made to /api/event has ended, the page's error reports
 // among them, and no gesture's attempt waits to be sent behind one that has
 // (`runtime/transport/traffic.js`). A page that has posted nothing paints no ledger.
-export function sendsAcked() {
+export function sendsAcked(): boolean {
   const traffic = document.documentElement.dataset.lfTraffic;
   if (traffic === undefined) return true;
   const { sends, acked, pending } = JSON.parse(traffic);
@@ -110,7 +110,7 @@ export function sendsAcked() {
 // The threads whose messages carry authored markup, whose widgets render only where the
 // thread is drawn: in its margin card, or in the floating panel's thread view where
 // nothing on the page shows it. The gate opens each in turn to read them.
-export const threadsHoldingMarkup = () =>
+export const threadsHoldingMarkup = (): string[] =>
   readThreads(readAtom)
     .threads.filter((thread) =>
       thread.msgs.some((message) => message.body.kind === "authored"),
@@ -120,22 +120,24 @@ export const threadsHoldingMarkup = () =>
 // Open one thread where a reader would find it, without moving focus or the page.
 // A probe is synchronous, so the opening's answer is kept for `threadOpening` to read:
 // null while it runs, then whether it drew the thread, or the error it threw.
-/** @typedef {{shown: boolean, error?: string}} OpeningAnswer */
-/** @type {{key: string, answer: OpeningAnswer | null} | null} */
-let opening = null;
-/** @param {string} key */
-export function openThreadToCheck(key) {
-  /** @type {{key: string, answer: OpeningAnswer | null}} */
-  const current = { key, answer: null };
+interface OpeningAnswer {
+  shown: boolean;
+  error?: string;
+}
+
+let opening: { key: string; answer: OpeningAnswer | null } | null = null;
+
+export function openThreadToCheck(key: string): void {
+  const current: { key: string; answer: OpeningAnswer | null } = { key, answer: null };
   opening = current;
   getService(ThreadActions)
     .threadActions.open(key, { focus: false, travel: false })
     .then(
-      (/** @type {unknown} */ destination) =>
-        (current.answer = { shown: Boolean(destination) }),
-      (/** @type {unknown} */ error) =>
+      (destination: unknown) => (current.answer = { shown: Boolean(destination) }),
+      (error: unknown) =>
         (current.answer = { shown: false, error: exceptionText(error) }),
     );
 }
-export const threadOpening = (/** @type {string} */ key) =>
+
+export const threadOpening = (key: string): OpeningAnswer | null =>
   opening?.key === key ? opening.answer : null;

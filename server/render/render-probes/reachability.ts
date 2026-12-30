@@ -1,7 +1,7 @@
 import { inPage, shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { builtIn, closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
-import { at, place, unique } from "./locate.js";
+import { at, place, type Place, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
 // The axes on which a box clips what it holds and offers the user no way in, asked of
@@ -14,10 +14,12 @@ import { openRoots } from "./open-roots.js";
 // containment clips both axes while `overflow` computes `visible` (`misplacedBoxes`
 // reads the same fact for its ancestors), and it denies the way in exactly where the
 // axis has no scroller of its own.
-/** @param {CSSStyleDeclaration} style */
-export function sealedAxes(style) {
+export function sealedAxes(style: CSSStyleDeclaration): {
+  across: boolean;
+  down: boolean;
+} {
   const contained = /paint|strict|content/.test(style.contain);
-  const sealed = (/** @type {string} */ overflow) =>
+  const sealed = (overflow: string): boolean =>
     overflow === "hidden" ||
     overflow === "clip" ||
     (contained && !userScrollport(overflow));
@@ -46,14 +48,22 @@ export function sealedAxes(style) {
 // whole point is to be read and not seen. A control a widget draws in its shadow root
 // is offered the same way, and the climb to what clips it goes as the box is drawn:
 // a slotted node through its slot, a root's top through its host.
-/** Whether `el` is inert, so offered to no one, as in a preview that a press opens.
- *  @param {Element | null} el */
-function inert(el) {
+/** Whether `el` is inert, so offered to no one, as in a preview that a press opens. */
+function inert(el: Element | null): boolean {
   for (let a = el; a; a = renderedParent(a)) if (a.hasAttribute("inert")) return true;
   return false;
 }
+
 export function clippedControls() {
-  const out = [];
+  const out: {
+    code: string;
+    at: string;
+    place: Place;
+    control: string;
+    id: string;
+    by: string;
+    lost: number;
+  }[] = [];
   const offers = openRoots(document).flatMap((root) => [
     ...root.querySelectorAll("[data-lf-offer]"),
   ]);
@@ -135,7 +145,7 @@ export function clippedControls() {
 // answer to where an element is.
 export function unmarkableElements() {
   const HTML = "http://www.w3.org/1999/xhtml";
-  const found = [];
+  const found: { code: string; at: string; w: number; h: number }[] = [];
   for (const el of document.querySelectorAll("[id]")) {
     // The document's own elements, which is what an anchor can name and a walk can step
     // to. A rendered diagram's insides are none of those — they are one picture, whose
@@ -189,19 +199,18 @@ export const deadLabels = () =>
 // whenever a comment does. The thread chrome around a message is out of scope: a widget
 // in a reply is markup the event log holds, not the document; its own chrome is not.
 export function unreachableWords() {
-  const found = [];
+  const found: { code: string; at: string; words: string }[] = [];
   // The lf-* element something stands in, if any. A .lf-ui is a widget's own
   // chrome by standing in one of these, and the runtime's layer stands in none —
   // but a widget riding a message stands in the layer, so which of the two a
   // .lf-ui is has to be asked of the .lf-ui and never of the words beneath it,
   // which are inside a widget either way.
-  /** @param {Element | null} el */
-  const widget = (el) => {
+  const widget = (el: Element | null): Element | null => {
     for (let a = el; a; a = a.parentElement) if (a.tagName.startsWith("LF-")) return a;
     return null;
   };
   // The anchor pass's own rule: the nearest element that answers wins.
-  const speaks = (/** @type {Element} */ el) =>
+  const speaks = (el: Element): boolean =>
     Boolean(el.closest(".lf-ui, [data-lf-said]")?.matches("[data-lf-said]"));
   // Where a control's own words may sit: the control a widget declared (data-lf-offer,
   // asked instead of the role it wears, because a tab wears role="tab" rather than a
@@ -217,11 +226,8 @@ export function unreachableWords() {
   // any .lf-ui is passed over below.
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   // A text walk visits text nodes.
-  for (
-    let n = /** @type {Text} */ (walk.nextNode());
-    n;
-    n = /** @type {Text} */ (walk.nextNode())
-  ) {
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (!(n instanceof Text)) continue;
     const el = n.parentElement;
     if (!n.data.trim() || !el) continue;
     // Whose the .lf-ui is, per `widget` above. A widget's own chrome is read
@@ -247,7 +253,7 @@ export function unreachableWords() {
     // the reveal — a
     // hidden="until-found" word the user finds is a word this check sees
     // again, at the moment it is on screen. The sibling check that asks
-    // what a box shows (render-probes/words.js) spells the same pair.
+    // what a box shows (render-probes/words.ts) spells the same pair.
     if (el.closest(".lf-quiet, [hidden]")) continue;
     found.push({
       code: "chrome-words",

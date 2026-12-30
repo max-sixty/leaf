@@ -14,17 +14,15 @@ import {
   recordKernelInput,
   sha256Bytes,
 } from "./compiled";
+import { stripTypeScript } from "./render-host";
 import { getOrInsert } from "./util";
 
-const transpiler = new Bun.Transpiler({ loader: "ts" });
 const textEncoder = new TextEncoder();
 
 /** Stripped bytes keyed by TypeScript source text, so a process strips each once. */
 const strippedCache = new Map<string, Uint8Array>();
 
-/** Strip TypeScript types from `source`, returning browser-loadable JavaScript. */
-export const stripTypeScript = (source: string): string =>
-  transpiler.transformSync(source);
+export { stripTypeScript };
 
 const isNotFound = (err: PlatformError.PlatformError): boolean =>
   err.reason._tag === "NotFound";

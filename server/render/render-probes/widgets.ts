@@ -12,12 +12,17 @@ import {
   visualParts,
 } from "/runtime/check-api.js";
 import { innermostAt, under, upFrom } from "/runtime/lib/shadow-tree.js";
+import type { WidgetDeclaration } from "../../../browser/types/contract.js";
 import { at as locate } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
 const PAINT_PROBE = "--_leaf-render-paint-value";
-/** @param {HTMLElement | SVGElement} element @param {string} property @param {string} value */
-const validPaint = (element, property, value) => {
+
+const validPaint = (
+  element: HTMLElement | SVGElement,
+  property: string,
+  value: string,
+): boolean => {
   const hadStyle = element.hasAttribute("style");
   const prior = element.style.getPropertyValue(PAINT_PROBE);
   const priority = element.style.getPropertyPriority(PAINT_PROBE);
@@ -32,11 +37,9 @@ const validPaint = (element, property, value) => {
   }
 };
 
-/** @param {Element} element */
-const renderedAt = (element) => {
-  const ancestors = [];
-  /** @type {Element | null} */
-  let current = element;
+const renderedAt = (element: Element) => {
+  const ancestors: Element[] = [];
+  let current: Element | null = element;
   for (; current;) {
     ancestors.push(current);
     current = upFrom(current);
@@ -66,9 +69,16 @@ export function invalidPaints() {
     "stop-color",
     "stroke",
   ];
-  const found = [];
-  /** @param {Element} element @returns {element is SVGElement} */
-  const svgElement = (element) => element.namespaceURI === "http://www.w3.org/2000/svg";
+  const found: {
+    code: string;
+    at: string;
+    part: string;
+    element: string;
+    property: string;
+    value: string;
+  }[] = [];
+  const svgElement = (element: Element): element is SVGElement =>
+    element.namespaceURI === "http://www.w3.org/2000/svg";
   for (const root of openRoots(document))
     for (const element of root.querySelectorAll(
       "[color], [fill], [flood-color], [lighting-color], [stop-color], [stroke], [style]",
@@ -94,8 +104,9 @@ export function invalidPaints() {
 
 // state/visual-parts.js reads each declaration, so a part the gate accepts is one the page
 // can anchor and travel to.
-/** @param {Readonly<Record<string, import("../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
-export const invalidVisualProviders = (declarations) =>
+export const invalidVisualProviders = (
+  declarations: Readonly<Record<string, WidgetDeclaration>>,
+) =>
   Object.entries(declarations)
     .filter(([, entry]) => entry.visual)
     .flatMap(([tag]) =>
@@ -115,8 +126,9 @@ export const invalidVisualProviders = (declarations) =>
 // out for one nothing has drawn. The parts are those the page's picker offers
 // (`visualParts`), so a visual that admits none lists none. A widget with no id can't be
 // named, so it is left out.
-/** @param {Readonly<Record<string, import("../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
-export const drawnVisuals = (declarations) =>
+export const drawnVisuals = (
+  declarations: Readonly<Record<string, WidgetDeclaration>>,
+) =>
   Object.fromEntries(
     Object.keys(declarations)
       .flatMap((tag) => [...document.querySelectorAll(`${tag}[id]`)])
@@ -140,9 +152,8 @@ const PRESSES_PER_WIDGET = 24;
 
 /** What to call a control in a finding: the words it says, up to the first forty. A
  * field's own words are what it holds, or a select's options, so a field goes by what
- * names it.
- * @param {HTMLElement} control */
-const pressName = (control) => {
+ * names it. */
+const pressName = (control: HTMLElement): string => {
   const field = takesLetters(control) || control.localName === "input";
   for (const said of [
     control.getAttribute("aria-label"),
@@ -167,12 +178,10 @@ const pressName = (control) => {
 // enabled, and, once scrolled into view, what a pointer meets at its centre, so nothing
 // such as an open popover covers it. The reading says where to press it, and for a
 // control that takes typed words (`typesText`), words that fit it.
-/** @param {string[]} tags @param {[string, string][]} pressed */
-export function nextPress(tags, pressed) {
+export function nextPress(tags: string[], pressed: [string, string][]) {
   const own = new Set(tags);
   const done = new Set(pressed.map(([owner, name]) => `${owner} ${name}`));
-  /** @type {Map<string, number>} */
-  const presses = new Map();
+  const presses = new Map<string, number>();
   for (const [owner] of pressed) presses.set(owner, (presses.get(owner) ?? 0) + 1);
   for (const root of openRoots(document))
     for (const control of root.querySelectorAll(DIRECT_PRESSES)) {
@@ -183,8 +192,7 @@ export function nextPress(tags, pressed) {
         inChrome(control)
       )
         continue;
-      /** @type {Element | null} */
-      let holder = control;
+      let holder: Element | null = control;
       while (holder && !holder.localName.startsWith("lf-")) holder = upFrom(holder);
       if (!holder || !own.has(holder.localName)) continue;
       const owner = locate(holder);

@@ -698,12 +698,16 @@ describe("bench server formatting & CLI resolution", () => {
     const chromeRec = createRecord("asks", 64, "head", 0, "chromium");
     chromeRec.readings = {
       "load cpu": 123.456,
+      "load fcp": 310.123,
+      "load presented": 345.678,
+      "load queue": 1.2,
+      "load ttfb": 18.4,
       "click cpu": 12.345,
       "click shown": 45.678,
       "load blocks": 9000,
     };
     const ffRec = createRecord("asks", 64, "head", 0, "firefox");
-    ffRec.readings = { "load cpu": 200.123, "scroll cpu": 5.555 };
+    ffRec.readings = { "load cpu": 200.123, "load fcp": 420.5, "scroll cpu": 5.555 };
 
     const dir = makeTemp();
     writeFileSync(
@@ -732,9 +736,12 @@ describe("bench server formatting & CLI resolution", () => {
     }>;
     expect(charted).toEqual([
       { name: "asks: load cpu", unit: "ms", value: 123.46 },
+      { name: "asks: load fcp", unit: "ms", value: 310.12 },
+      { name: "asks: load presented", unit: "ms", value: 345.68 },
       { name: "asks: click cpu", unit: "ms", value: 12.35 },
       { name: "asks: click shown", unit: "ms", value: 45.68 },
       { name: "asks in Firefox: load cpu", unit: "ms", value: 200.12 },
+      { name: "asks in Firefox: load fcp", unit: "ms", value: 420.5 },
       { name: "asks in Firefox: scroll cpu", unit: "ms", value: 5.56 },
     ]);
     expect(COUNT_FLOORS["blocks"]).toBe(1000);

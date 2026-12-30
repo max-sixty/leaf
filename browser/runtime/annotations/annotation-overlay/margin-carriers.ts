@@ -75,7 +75,7 @@ export type CarrierHome = {
   readonly key: string;
   readonly rows: string[];
 };
-export type RowHome = { readonly kind: "row"; readonly row: string };
+type RowHome = { readonly kind: "row"; readonly row: string };
 export type CutHome = {
   readonly kind: "cut";
   readonly key: string;

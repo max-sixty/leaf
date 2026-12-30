@@ -118,7 +118,7 @@ import type { readThreadRecords } from "../../state/thread/model.js";
 import type { ThreadActs } from "./actions.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
-export type MessageReading = ReturnType<typeof messageReading>;
+type MessageReading = ReturnType<typeof messageReading>;
 export type WorkingMessage = {
   who: string;
   position: number;

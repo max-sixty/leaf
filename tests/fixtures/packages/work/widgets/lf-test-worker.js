@@ -1,4 +1,4 @@
-/* Compiled from lf-test-worker.ts by build/typescript.mjs; edit that file. */ /* A worker fixture draws its reported state and the report's note from its own
+/* A worker fixture draws its reported state and the report's note from its own
  * `state`, independent of the Atlas example's composition. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
@@ -17,7 +17,7 @@ const TestWorker = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const verb = /** @type {any} */ (h.props.state)?.state;
+    const verb = h.props.state?.state;
     const stateWord =
       typeof verb?.value === "string" ? verb.value : (h.props.attrs?.state ?? "");
     const note = typeof verb?.detail?.text === "string" ? verb.detail.text : "";

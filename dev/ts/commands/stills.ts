@@ -1,6 +1,6 @@
 /**
  * Screenshot UI states on a base's runtime and this working tree's, and show which ones
- * changed, comparing pixels via `packages/default/widgets/image-difference.js` and
+ * changed, comparing pixels via `packages/default/widgets/image-difference.ts` and
  * reporting computed style, matched declaration (Chromium CDP), and geometry differences.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -13,6 +13,7 @@ import {
   scopedRenderContext,
   scopedRenderPage,
 } from "../../../server/render/probes.ts";
+import { readStrippedTs } from "../../../tests/e2e/harness/in-page.ts";
 import { readRings } from "../../../tests/e2e/harness/ring-reader.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { AUTHORED_CLASSES } from "../../../server/source/html.ts";
@@ -53,7 +54,7 @@ import {
 } from "../lib/visits.ts";
 
 const DEFAULT_PACKAGE = path.join(REPO_ROOT, "packages", "default");
-const DIFFERENCE = path.join(DEFAULT_PACKAGE, "widgets", "image-difference.js");
+const DIFFERENCE = path.join(DEFAULT_PACKAGE, "widgets", "image-difference.ts");
 const ORIGIN = "http://stills.invalid";
 const CROP_MARGIN = 32;
 const SCALE = 2;
@@ -392,7 +393,10 @@ const scopedDifferences = (out: string) =>
         const reqPath = route.request().url().slice(ORIGIN.length);
         const pkgFile = path.join(DEFAULT_PACKAGE, reqPath.replace(/^\/+/, ""));
         if (reqPath === "/image-difference.js")
-          await route.fulfill({ path: DIFFERENCE, contentType: "text/javascript" });
+          await route.fulfill({
+            body: readStrippedTs(DIFFERENCE),
+            contentType: "text/javascript",
+          });
         else if (reqPath.startsWith("/vendor/") && existsSync(pkgFile))
           await route.fulfill({ path: pkgFile });
         else if (runtime.has(reqPath)) {

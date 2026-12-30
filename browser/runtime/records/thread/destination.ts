@@ -193,7 +193,7 @@ export type OpenPrimary = (
 export type ThreadReader = "page" | "primary" | "card" | null;
 /** The thread opening: the thread the user asked to open, by its key, and the reader they
  *  asked for (the header). */
-export type Asked = { readonly key: string; readonly reader: ThreadReader };
+type Asked = { readonly key: string; readonly reader: ThreadReader };
 /** Where the open thread is drawn (the header): in the primary, a widget's seat or the
  *  margin's card; and whether Leaf placed it in the primary (`placed`), which it does
  *  only until the page can draw it. */

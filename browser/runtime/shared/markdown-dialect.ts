@@ -24,7 +24,7 @@ const MARK = /^(?:(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)|#{1,6}$)/;
 
 const WEB_PROTOCOLS = new Set(["http:", "https:", "mailto:"]);
 
-export type DialectTokenSource = {
+type DialectTokenSource = {
   source?: [number, number];
   markers?: [number, number, number][];
   url?: string | null;

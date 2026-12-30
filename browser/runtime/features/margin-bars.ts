@@ -100,7 +100,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
   CHANGE_CARD,
@@ -126,7 +126,7 @@ import { reveal } from "../dom/widget-elements.js";
 import { buttonAttributes } from "../lib/controls.js";
 import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { followLayout, leafSurface } from "../readings/passages.js";
+import { leafSurface } from "../readings/passages.js";
 import {
   inkedBox,
   landingBand,
@@ -562,13 +562,10 @@ export const removedTarget = (get: AtomRead, node: Element, place: Element) => {
 // stands.
 const NameStandIn = relatedNote("MarginBars.gap", gapElements, { presents: false });
 
-const resized = eventInvalidation(window, "resize");
 // Where the boxes stand that the view draws (`paintAtom`, for the gap `ringed` names),
 // each watching the boxes it reads, whose size a revision rewording a block changes.
 const barsPaint = Atom.family((ringed: string | null) =>
   Atom.make((get): SetPaint => {
-    followLayout(get, document);
-    get(resized);
     const { items } = get(paintAtom(ringed));
     return {
       items: () =>

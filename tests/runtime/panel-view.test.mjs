@@ -141,7 +141,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   modePreview: null,
   exit: null,
   icon: { name: "Threads · Idle", tone: "", expanded: false },
-  badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
+  badges: { unseen: false, news: 0, newsUserTurn: false, kept: 0, questions: 0 },
   peek: null,
   keys: [],
   callbacks: null,
@@ -709,7 +709,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
 test("leaf news dot wears data-lf-turn='user' only when unread news waits on the user", () => {
   scene(
     baseProps({
-      badges: { unseen: false, news: 1, newsOnUser: true, kept: 0, onUser: 1 },
+      badges: { unseen: false, news: 1, newsUserTurn: true, kept: 0, questions: 1 },
     }),
     (s) => {
       const dot = s.get(Locator.attr("class", "lf-fp-news-dot lf-unread-dot"));
@@ -720,7 +720,7 @@ test("leaf news dot wears data-lf-turn='user' only when unread news waits on the
   );
   scene(
     baseProps({
-      badges: { unseen: false, news: 1, newsOnUser: false, kept: 0, onUser: 1 },
+      badges: { unseen: false, news: 1, newsUserTurn: false, kept: 0, questions: 1 },
     }),
     (s) => {
       const dot = s.get(Locator.attr("class", "lf-fp-news-dot lf-unread-dot"));
@@ -736,9 +736,9 @@ test("leaf cleared confirmation reuses the count badge for a check mark", () => 
       badges: {
         unseen: false,
         news: 0,
-        newsOnUser: false,
+        newsUserTurn: false,
         kept: 0,
-        onUser: 0,
+        questions: 0,
         cleared: true,
       },
     }),

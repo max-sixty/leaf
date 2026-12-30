@@ -27,7 +27,7 @@ components, state, data, and keyboard commands.
   box that only scrolls sideways takes `name: ""`, which fades its cut edges. To adjust
   that fade, set `data-lf-scroll-fade="end"` (no fade over a sticky start column) or
   `"soft"` (wider partial fade for drawings). For an
-  authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `drawSource`. Where
+  authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `renderSource`. Where
   the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone,
   so that the page scrolls on from the box's edge.
 - **A sticky header** stands at `top: var(--lf-top)`, below what already sticks there.

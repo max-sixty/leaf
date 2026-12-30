@@ -9,7 +9,7 @@ import { Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -71,7 +71,7 @@ const TestReview = Html.component({
       ? model.shown
       : (cases[0]?.id ?? null);
     const target = shown !== model.shown ? shown : null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(
           ShowTarget({ target }).pipe(Mount.map((id) => Message.ShowCase({ id }))),

@@ -5,8 +5,8 @@ import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { WidgetField } from "/runtime/widget-api.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -42,9 +42,9 @@ const RowNotes = Html.component({
   view: (h) => {
     const { id = "", attrs } = h.props;
     const by = attrs?.["by"] ?? "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
-        drawSource(h, h.props.children ?? []),
+        renderSource(h, h.props.children ?? []),
         h.div.children(
           ["oak", "elm"].map((row) =>
             h.div

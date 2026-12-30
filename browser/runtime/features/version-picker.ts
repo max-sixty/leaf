@@ -22,7 +22,7 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { registerPageControl } from "../base/page-controls.js";
 import { registered } from "../lib/effect-helpers.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import {

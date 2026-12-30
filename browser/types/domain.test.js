@@ -88,11 +88,11 @@ function boundary(app, event, thread, post, actionForWidget) {
 }
 void boundary;
 
-/** @param {typeof import("../runtime/state/activity-words.js").pageStatus} pageStatus
- * @param {typeof import("../runtime/state/activity-words.js").statusModel} statusModel
+/** @param {typeof import("../runtime/state/status-copy.js").pageStatus} pageStatus
+ * @param {typeof import("../runtime/state/status-copy.js").statusModel} statusModel
  * @param {import("../runtime/base/state-atom.js").AtomRead} get
- * @param {Parameters<typeof import("../runtime/state/activity-words.js").pageStatus>[1]} state
- * @param {Parameters<typeof import("../runtime/state/activity-words.js").statusModel>[1]} queues
+ * @param {Parameters<typeof import("../runtime/state/status-copy.js").pageStatus>[1]} state
+ * @param {Parameters<typeof import("../runtime/state/status-copy.js").statusModel>[1]} queues
  * @param {typeof import("../runtime/records/thread/workflow.js").workflowWord} workflowWord */
 function wordingBoundary(pageStatus, statusModel, get, state, queues, workflowWord) {
   // @ts-expect-error The server's status detail is text, not an unchecked value.

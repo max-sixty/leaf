@@ -3,7 +3,7 @@
 import { Command, Component, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -31,7 +31,7 @@ const ItemLink = Html.component({
       ),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button
           .on("click", Message.Clicked())

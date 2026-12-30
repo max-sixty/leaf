@@ -25,8 +25,8 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   Focus,
@@ -852,16 +852,16 @@ const Screening = Html.component({
   view: (h, model) => {
     const data = h.props.search?.value;
     if (!data?.papers.length)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           data
             ? h.p.class("wait").children("The search found nothing yet.")
-            : (h.props.children ?? []).map((child) => drawSource(h, child)),
+            : (h.props.children ?? []).map((child) => renderSource(h, child)),
         ),
       );
     const desk = deskOf(h.reads.desk);
     const all = standing(h.props, meant(drafted(desk, model.open, h.reads.draft)));
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.class(`at-${model.open ? "one" : desk}`).children(
         criteria(h, model, all),
         h.div

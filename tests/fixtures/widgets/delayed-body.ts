@@ -5,8 +5,8 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { keepsText } from "/runtime/lib/keeps.js";
@@ -51,12 +51,12 @@ const DelayedBody = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
           .onMount(DelayedSync({ value: h.props.state?.edit?.value ?? "" }))
-          .children(drawSource(h, h.props.children ?? [])),
+          .children(renderSource(h, h.props.children ?? [])),
       ),
     ),
 });

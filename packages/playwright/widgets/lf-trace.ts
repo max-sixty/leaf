@@ -33,8 +33,8 @@ import {
   itemMarks,
   declare,
   defineWidget,
-  type DrawnRow,
-  drawRoot,
+  type RenderedRow,
+  renderHost,
   InputReading,
   Kept,
   ScrollIntoView,
@@ -663,7 +663,7 @@ const keyed = (
   title: string,
   message: Msg | null,
   travels = false,
-): DrawnRow<Msg> => ({
+): RenderedRow<Msg> => ({
   id: `trace.${id}`,
   keys: [keys],
   title,
@@ -1409,7 +1409,7 @@ export const Trace = Html.component({
       model.canvas,
     ]);
     const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attrs(
           label

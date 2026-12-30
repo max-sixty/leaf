@@ -36,7 +36,7 @@ import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
   COMMENT_HINT,
-  leafSays,
+  leafText,
   REOPEN_HINT,
   REPLY_HINT,
   voiceOf,
@@ -58,7 +58,7 @@ import {
   comparisonChangesAtom,
 } from "../features/version.js";
 import { actionName } from "../lib/symbols.js";
-import { counted, excerptWords } from "../lib/words.js";
+import { counted, excerptWords } from "../lib/text-format.js";
 import { sectionsInView } from "../readings/reading-place.js";
 import type { Hint, HintView } from "../records/field-frame.js";
 import type { BoxPress } from "./field-readings.js";
@@ -78,7 +78,7 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { PanelStore } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
-import { type DrawnThread, panelDrawnAtom } from "../records/thread/card.js";
+import { type RenderedThread, panelDrawnAtom } from "../records/thread/card.js";
 import { datedWords, RESOLVED } from "../records/thread/workflow.js";
 import { walkStops, type WalkStops } from "../records/walk-pips.js";
 import { restingWalk, shownWalk, type WalkReading } from "../records/walk-position.js";
@@ -306,7 +306,7 @@ const ABSENT: FieldReading = Object.freeze({
 // still says that it reopens it (events.md), since the Resolved that says so at rest
 // goes with the caret.
 const whereTo = (thread: { resolved: unknown } | null) =>
-  leafSays(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
+  leafText(!thread ? COMMENT_HINT : thread.resolved ? REOPEN_HINT : REPLY_HINT);
 
 export const createField = Effect.fnUntraced(function* (
   // The thread a page comment starts, shown in the panel (threads.js).
@@ -379,15 +379,15 @@ export const createField = Effect.fnUntraced(function* (
   // `fieldHint`). A mode is named in the row's mode chip (`modeName`).
   const STATUS_PREFIX_PARTS: readonly [
     string,
-    (get: AtomRead) => ReturnType<typeof leafSays> | null,
+    (get: AtomRead) => ReturnType<typeof leafText> | null,
   ][] = [
-    ["reload", (get) => (get(reloadOwedAtom) ? leafSays(LEAF_UPDATED) : null)],
+    ["reload", (get) => (get(reloadOwedAtom) ? leafText(LEAF_UPDATED) : null)],
     [
       "version",
       (get) => {
         const { ready, shown } = get(versionsAtom).latest;
         const said = ready ?? shown;
-        return said === null ? null : leafSays(said);
+        return said === null ? null : leafText(said);
       },
     ],
     [
@@ -395,7 +395,7 @@ export const createField = Effect.fnUntraced(function* (
       (get) => {
         const base = get(comparisonBaseAtom);
         return base
-          ? leafSays(
+          ? leafText(
               `${counted(get(comparisonChangesAtom).length, "change")} since ${base.name}`,
             )
           : null;
@@ -403,7 +403,7 @@ export const createField = Effect.fnUntraced(function* (
     ],
     [
       "annotations",
-      (get) => (get(annotationsHiddenAtom) ? leafSays("Annotations hidden") : null),
+      (get) => (get(annotationsHiddenAtom) ? leafText("Annotations hidden") : null),
     ],
   ];
   const STANDING = new Set(STATUS_PREFIX_PARTS.map(([about]) => about));
@@ -579,7 +579,7 @@ export const createField = Effect.fnUntraced(function* (
   // which the reply box's words read (`face`).
   function fieldReading(
     key: string | null,
-    drawn: DrawnThread | null = null,
+    drawn: RenderedThread | null = null,
     get: AtomRead = read,
   ): FieldReading {
     const thread = key ? threadByKey(key, get(threadStateAtom)) : null;
@@ -661,7 +661,7 @@ export const createField = Effect.fnUntraced(function* (
   // (`drawn`), held news included, as its Resolve says it. The mode the user is in
   // stands in the mode chip, beside its ✕ (`panelProps`, drawn by `FloatingPanelView`).
   function replyTurn(
-    drawn: DrawnThread,
+    drawn: RenderedThread,
     reading: FieldReading,
     get: AtomRead,
   ): Hint | null {
@@ -670,7 +670,7 @@ export const createField = Effect.fnUntraced(function* (
     // reached (`clearFor`), names that stop alone: the user is at it now, not at this
     // thread's turn.
     if (reading.pips && !inPanel(get)) return null;
-    const settled = drawn.resolvedBy ? leafSays(drawn.resolvedBy) : RESOLVED;
+    const settled = drawn.resolvedBy ? leafText(drawn.resolvedBy) : RESOLVED;
     const word = drawn.resolved
       ? settled
       : drawn.leading && datedWords(drawn.leading.word, drawn.leading.since);

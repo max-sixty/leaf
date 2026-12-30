@@ -4,7 +4,7 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -37,7 +37,7 @@ const Feed = Html.component({
   update: {},
   view: (h) => {
     const value = h.props.value?.value ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.span
           .onMount(RecordDelivery({ id: h.props.id ?? "", value }))

@@ -1,4 +1,4 @@
-/* What the status says for each served activity reading (`state/activity-words.js`).
+/* What the status says for each served activity reading (`state/status-copy.js`).
 
    Every case starts from the activity the server sends for a page a live session holds
    (`served.mjs`), changing only the fields the case is about, and reads it at the moment
@@ -11,7 +11,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 
-import { pageStatus, statusModel } from "/runtime/state/activity-words.js";
+import { pageStatus, statusModel } from "/runtime/state/status-copy.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { ServerClock } from "/runtime/state/clock.js";

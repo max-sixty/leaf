@@ -2,7 +2,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -19,7 +19,7 @@ const HostKeys = Html.component({
   init: () => ({ count: 0 }),
   update: { Counted: ($) => $.evolve({ count: (count) => count + 1 }) },
   view: (h, { count }) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,

@@ -5,7 +5,7 @@
  * an anchor on it shows (`sectionLabelWith`). Each reads authored words through the passage
  * reader, so generated chrome never names anything. The word for an element's kind is
  * its widget module's where it gives one (`kindWord`), else the library's
- * (lib/element-word.js, `addressableWord`).
+ * (lib/element-label.js, `addressableWord`).
  *
  * A name and a label are read by one rule from either form of an element (`Nameable`):
  * the element the page draws, or the authored Source a widget reads while it draws. A
@@ -47,7 +47,7 @@ import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { openingTitle } from "../lib/element-title.js";
 import { childOf } from "../shared/element-title.js";
-import { addressableWord } from "../lib/element-word.js";
+import { addressableWord } from "../lib/element-label.js";
 import { upFrom } from "../lib/composed-tree.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
@@ -78,7 +78,7 @@ export const addressableSays = (addressable: Element | null | undefined) =>
 /** The word for an element's kind as Leaf names it, read through `get`: the
  *  `aria-roledescription` its author gave it, else the word its widget's module gives
  *  its kind from its Source (`word`), as a suggestion is a rewrite, else the library's
- *  (lib/element-word.js, `addressableWord`). */
+ *  (lib/element-label.js, `addressableWord`). */
 export const kindWordWith = (get: AtomRead, node: Nameable | null | undefined) => {
   if (!node) return "";
   const role = attributeOf(node, "aria-roledescription");
@@ -125,7 +125,7 @@ const attributeOf = (node: Nameable, name: string) =>
   ((drawn(node) ? node.getAttribute(name) : node.attrs[name]) ?? "").trim();
 // The words a child of a drawn element holds bare, or null where it is an element: a
 // run of text, or the span a widget's view draws one in (readings/authored-tree.js,
-// `drawSource`).
+// `renderSource`).
 const bareWords = (child: Node) =>
   child.nodeType === Node.TEXT_NODE ||
   (child instanceof Element && child.getAttribute(AUTHORED) === "text")

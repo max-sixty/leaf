@@ -3,7 +3,7 @@
  * ships, whose combobox draws its ring around the field and whose options are slotted
  * beside it in a listbox it opens. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
 
@@ -122,7 +122,7 @@ const ShadowFocus = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageShadow()))),
+  view: (h) => renderHost(h, (root) => root.children(h.div.onMount(StageShadow()))),
 });
 
 export default defineWidget("lf-shadow-focus", ShadowFocus);

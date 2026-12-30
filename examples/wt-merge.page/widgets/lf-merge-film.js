@@ -24,7 +24,7 @@ import {
 import {
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
   ScrollIntoView,
   WidgetOutput,
   widgetProps,
@@ -548,7 +548,7 @@ export const MergeFilm = Html.component({
       at: "host",
       rows: filmKeys(word, Boolean(part)),
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(FilmRoot)
         .onMount(HearSeek({ chapters: Object.keys(run.starts) }))

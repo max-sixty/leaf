@@ -13,7 +13,7 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
@@ -54,7 +54,7 @@ const TestSurface = Html.component({
     SetSeated: (_$, { seated }) => ({ seated }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })

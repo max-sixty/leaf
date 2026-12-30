@@ -43,9 +43,9 @@ import {
   Announce,
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
   Kept,
-  quietWord,
+  srOnly,
   type SourceElement,
   type SourceNode,
   SourceNodes,
@@ -76,7 +76,7 @@ import {
   AXIS_LABEL_CHROME as LABEL_CHROME,
 } from "/runtime/lib/time-axis.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 
 type TimelineRun = {
   readonly label: string;
@@ -593,7 +593,7 @@ export const Timeline = Html.component({
       h.span
         .class("lf-timeline-step-lane")
         .children(
-          quietWord(h, lane.abbr ? lane.label : null),
+          srOnly(h, lane.abbr ? lane.label : null),
           lane.abbr
             ? h.span.attr("aria-hidden", "true").children(lane.abbr)
             : lane.label,
@@ -637,7 +637,7 @@ export const Timeline = Html.component({
     };
     // A click on a chart mark or label enters the timeline's key scope without adding
     // a stop before its controls in Tab order, unless its author gave it a stop.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attr("tabindex", h.props.attrs?.tabindex ?? "-1")
         .onMount(
@@ -776,7 +776,7 @@ export const Timeline = Html.component({
                                     : { gridColumn: String(column + 2) },
                                 )
                                 .children(
-                                  quietWord(
+                                  srOnly(
                                     h,
                                     run === null ? null : reading.runs[run]?.label,
                                   ),

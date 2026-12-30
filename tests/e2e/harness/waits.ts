@@ -614,7 +614,10 @@ export async function panelVersions(
   page: Page,
   options?: PressOptions,
 ): Promise<Locator> {
-  await pressVisible(page, await panelControl(page, "versions", options), options);
+  const row = await panelControl(page, "versions", options);
+  // A short window's menu scrolls to it.
+  await row.scrollIntoViewIfNeeded();
+  await pressVisible(page, row, options);
   await panelSettled(page, true, "versions");
   return page.locator(panelView("versions"));
 }

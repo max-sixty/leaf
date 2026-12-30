@@ -1169,7 +1169,7 @@ const tipping = (host: HTMLElement) =>
   aims(host, {
     things:
       'form fieldset > :is(label:has(> input[type="radio"][value]), [command="--set"]), form fieldset:has(> label > input[type="radio"][value], > [command="--set"]) > legend',
-    shown: () => host.querySelector(".lf-preview, .lf-playground-pictures") !== null,
+    shown: () => host.querySelector(".lf-playground-pictures") !== null,
     rest: REST_MS,
   }).pipe(
     Stream.map((option) => {

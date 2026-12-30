@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story } from "effect/ui/testing";
-import { Atom, Component, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, Component, Effect, HttpClient, Layer } from "/vendor/effect-ui.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -15,7 +15,11 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 
-globalThis.fetch = () => Promise.resolve(new Response(null, { status: 204 }));
+// Avoid real network fetches when happy-dom loads `/shadow.css` for `<leaf-text>`.
+window.fetch = async (url) => {
+  assert.ok(String(url).endsWith("/shadow.css"), `unexpected window.fetch(${url})`);
+  return new Response("", { status: 200, headers: { "content-type": "text/css" } });
+};
 
 // HappyDOM dispatches `selectionchange` synchronously inside `Selection.collapse`,
 // which re-enters CodeMirror's `EditorView.update` whenever CodeMirror syncs the DOM
@@ -50,6 +54,7 @@ const { readAtom } = await import("/runtime/base/state-atom.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { runtimeAtoms } = await import("/runtime/state/context.js");
 const { adoptRegistry } = await import("/runtime/state/registry.js");
+const { pageSourceAtom } = await import("/runtime/state/page-source.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { freshKey, walkSource } = await import("/runtime/readings/authored-tree.js");
 const { stageAuthoredStates } = await import("/runtime/records/projection/authored.js");
@@ -57,7 +62,6 @@ const { stageWidgetDescriptors } =
   await import("/runtime/records/widget-descriptors.js");
 const { Delivery, sendingLayer } = await import("/runtime/host/delivery.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
-const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 const { MAC } = await import("/runtime/lib/keys.js");
 const { wordsText } = await import("/runtime/base/voice.js");
@@ -97,29 +101,16 @@ const { playTest } = await import("./effect-test.mjs");
 const { drawSettled, mountTree } = await import("./mount-tree.mjs");
 const { registerTestWidget } = await import("./test-widgets.mjs");
 const { settled } = await import("./timing.mjs");
-const { servedState } = await import("../served.mjs");
+const { clearBrowserStorage, createPageServer, documentServicesLayer } =
+  await import("./in-process-page.mjs");
+const { servedRegistry } = await import("../served.mjs");
 
 document.documentElement.style.setProperty("--lf-motion-fold", "180ms");
 document.documentElement.style.setProperty("--lf-motion-flash", "200ms");
 document.documentElement.style.setProperty("--lf-motion-ease", "ease");
 
 registerTestWidget("lf-draft", DraftWidget);
-
-const EDIT_SPEC = { unit: "widget", record: { kind: "body" }, writer: "user" };
-const DRAFT_REGISTRY = {
-  $layer: { identity: "lf-draft-story" },
-  $modules: { "lf-draft": "/widgets/lf-draft.js" },
-  "lf-draft": {
-    content: "markdown",
-    verbatim: true,
-    outputs: { text: { contract: "text-document" } },
-    verbs: { edit: EDIT_SPEC },
-  },
-  $states: {
-    "lf-draft": { edit: { writer: "user", definition: EDIT_SPEC } },
-  },
-};
-adoptRegistry(DRAFT_REGISTRY);
+adoptRegistry(servedRegistry());
 
 const props = {
   id: "plan",
@@ -858,202 +849,43 @@ const keptInBrowser = () =>
       .map((entry) => [entry.ctx, entry.record]),
   );
 
-let globalSeq = 0;
-let globalRevision = 0;
 /** @type {(() => Promise<void>) | null} */
 let activeAppCleanup = null;
 
 /** Mount `<lf-draft>` widget(s) through the real `Seat` + `DraftHost` + `<leaf-text>` +
- *  `Delivery` + `Drafts` + `Undo` + `WritingResume` pipeline against an in-memory server
- *  mirroring `/api/event`, `/api/draft`, and `/api/drafts`.
- *  @param {{ after: (fn: () => unknown) => void, mock: any }} t
+ *  `Delivery` + `Drafts` + `Undo` + `WritingResume` pipeline against the canonical
+ *  in-process page server (`createPageServer`) via Effect `HttpClient` DI.
+ *  @param {{ after: (fn: () => unknown) => void }} t
  *  @param {Record<string, string>} initialDrafts */
 async function mountDraftApp(t, initialDrafts) {
   if (activeAppCleanup) await activeAppCleanup();
   document.body.setAttribute("data-lf-presented", "");
+  clearBrowserStorage();
 
-  // In-memory server state for events & drafts.
-  let revision = ++globalRevision;
-  let authored = { ...initialDrafts };
-  /** @type {any[]} */
-  const events = [];
-  /** @type {Map<string, any>} */
-  const serverDrafts = new Map();
-  let draftVersion = 0;
-  const storeId = `store-${++globalSeq}`;
+  const server = createPageServer({ html: draftMarkup(initialDrafts) });
+  const peer = server.peer();
+  let http = server.createHttp();
+  /** @type {ReturnType<typeof http.hold> | null} */
+  let eventHold = null;
+  /** @type {ReturnType<typeof http.hold> | null} */
+  let draftReadHold = null;
+  let inFlight = 0;
 
-  let offlineEvents = false;
-  let offlineDrafts = false;
-  /** @type {boolean} */
-  let holdEvents = false;
-  /** @type {{ body: any, resolve: (res: Response) => void }[]} */
-  const heldEvents = [];
-  /** @type {boolean} */
-  let holdDraftReads = false;
-  /** @type {(() => void)[]} */
-  const heldDraftReadWaiters = [];
-  /** @type {Promise<unknown>[]} */
-  const pendingDraftFetches = [];
-
-  const clearStorage = () => {
-    for (const key of Object.keys(localStorage))
-      if (
-        key.includes("lf-unsent:") ||
-        key.includes("lf-writing-place") ||
-        key.includes("lf-gestures")
-      )
-        localStorage.removeItem(key);
-  };
-  clearStorage();
-
-  const computeProjection = () => {
-    const undoneIds = new Set(
-      events.filter((e) => e.kind === "undo").map((e) => e.undoes),
+  const trackClient = (/** @type {typeof http.client} */ base) =>
+    base.pipe(
+      HttpClient.transformResponse((effect) =>
+        Effect.sync(() => {
+          inFlight += 1;
+        }).pipe(
+          Effect.andThen(effect),
+          Effect.ensuring(
+            Effect.sync(() => {
+              inFlight -= 1;
+            }),
+          ),
+        ),
+      ),
     );
-    const activeActions = events.filter(
-      (e) => e.kind === "action" && !undoneIds.has(e.id),
-    );
-    /** @type {Map<string, any>} */
-    const latestByWidget = new Map();
-    for (const e of activeActions) latestByWidget.set(e.widget, e);
-    // Include every active (non-undone) edit in `projection.entries` as the real server
-    // does (`server/records/folds.ts`) so an optimistic undo of the newest edit falls
-    // back to the prior standing edit immediately.
-    const entries = activeActions.map((e) => ({
-      event: e,
-      coordinate: [e.widget, e.widget, e.verb],
-      spec: EDIT_SPEC,
-      scope: "page",
-      value: e.detail.value,
-      invalidated: [],
-      rank: null,
-      in_force: true,
-    }));
-    const desired = [...latestByWidget.values()].map(({ id }) => id);
-    const undo = events
-      .filter((e) => e.kind !== "undo" && !undoneIds.has(e.id))
-      .reverse()
-      .map((event, i) => ({ event, newest: i === 0 }));
-    return { entries, desired, undo };
-  };
-
-  const buildState = () => {
-    const s = ++globalSeq;
-    const { entries, desired, undo } = computeProjection();
-    const state = servedState({
-      taken: s,
-      reading: `r-${s}`,
-      active: { revision },
-      events: [...events],
-      browser: {
-        basis: { through_seq: s },
-        views: {
-          1: {
-            basis: { through_seq: s },
-            undo,
-            document: {
-              projection: {
-                entries,
-                desired,
-              },
-            },
-          },
-        },
-      },
-    });
-    if (revision !== 1) {
-      const cloned = structuredClone(state.browser.views["1"]);
-      cloned.basis.revision = revision;
-      state.browser.views[String(revision)] = cloned;
-      delete state.browser.views["1"];
-    }
-    return state;
-  };
-
-  const admitEvent = (/** @type {any} */ body) => {
-    const s = ++globalSeq;
-    const event = {
-      id: `ev-${s}`,
-      seq: s,
-      revision,
-      author: "user",
-      ts: "2026-12-01T00:00:00Z",
-      ...body,
-      ...(body.kind === "action"
-        ? { meaning: { state: { origin: "lf-draft", ...EDIT_SPEC } } }
-        : {}),
-    };
-    if (body.kind === "action" || body.kind === "undo") events.push(event);
-    // Settling the draft attempt on the server mirrors `server/serving/drafts.ts`
-    // once an action lands.
-    if (body.kind === "action" && body.attempt) {
-      for (const [ctx, rec] of serverDrafts) {
-        if (rec.attempt === body.attempt) {
-          serverDrafts.delete(ctx);
-          draftVersion += 1;
-        }
-      }
-    }
-    return { event, state: buildState() };
-  };
-
-  const answerDraftFetch = async (
-    /** @type {string} */ path,
-    /** @type {any} */ init,
-  ) => {
-    if (path === "/api/drafts") {
-      if (offlineDrafts) throw new TypeError("Failed to fetch");
-      if (holdDraftReads)
-        await new Promise((resolve) =>
-          heldDraftReadWaiters.push(() => resolve(undefined)),
-        );
-      return Response.json({
-        store: storeId,
-        version: draftVersion,
-        drafts: Object.fromEntries(serverDrafts),
-      });
-    }
-    if (offlineDrafts) throw new TypeError("Failed to fetch");
-    const { context, expect, record } = JSON.parse(String(init?.body));
-    const current = serverDrafts.get(context) ?? null;
-    const written = current === null || expect.includes(current.attempt);
-    if (written) {
-      draftVersion += 1;
-      if (record.settled) serverDrafts.delete(context);
-      else serverDrafts.set(context, { ...record, version: draftVersion });
-    }
-    return Response.json({
-      written,
-      store: storeId,
-      version: draftVersion,
-      record: serverDrafts.get(context) ?? null,
-    });
-  };
-
-  t.mock.method(globalThis, "fetch", (url, init) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction")
-      return Promise.resolve(new Response(null, { status: 204 }));
-    if (path === "/api/draft" || path === "/api/drafts") {
-      const p = answerDraftFetch(path, init);
-      pendingDraftFetches.push(p);
-      return p;
-    }
-    if (path === "/api/event") {
-      if (offlineEvents) return Promise.reject(new TypeError("Failed to fetch"));
-      const body = JSON.parse(String(init?.body));
-      if (holdEvents) {
-        return new Promise((resolve) => {
-          heldEvents.push({ body, resolve });
-        });
-      }
-      const { event, state } = admitEvent(body);
-      return Promise.resolve(
-        Response.json({ ok: true, event, needs_reply: false, state }),
-      );
-    }
-    return Promise.resolve(new Response(null, { status: 404 }));
-  });
 
   const container = document.createElement("div");
   const chromeHost = document.createElement("div");
@@ -1072,18 +904,19 @@ async function mountDraftApp(t, initialDrafts) {
       ]),
   });
 
-  const captureDoc = () => {
+  const captureDoc = (rev = server.activeRevision) => {
     const scratch = document.createElement("div");
-    scratch.innerHTML = draftMarkup(authored);
+    scratch.innerHTML = server.htmlOf(rev);
+    documentRuntime.registry.set(pageSourceAtom, walkSource(scratch));
     const authoredStates = stageAuthoredStates(scratch);
     const descriptors = stageWidgetDescriptors(scratch, {
       kind: "page",
-      revision,
+      revision: rev,
     });
     return {
       ...applicationState.peek().document,
-      revision,
-      registry: DRAFT_REGISTRY,
+      revision: rev,
+      registry: server.registry,
       authored: authoredStates,
       descriptors,
     };
@@ -1113,6 +946,7 @@ async function mountDraftApp(t, initialDrafts) {
   let chrome = null;
 
   const startDocumentLayers = () => {
+    const baseServices = documentServicesLayer(server, trackClient(http.client));
     const appLayer = Layer.succeed(StateApplication, {
       stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (state) =>
@@ -1123,7 +957,7 @@ async function mountDraftApp(t, initialDrafts) {
     });
     const deliveryLayer = Delivery.layer({ accountRefused: () => {} }).pipe(
       Layer.provideMerge(appLayer),
-      Layer.provideMerge(coreServicesLayer),
+      Layer.provideMerge(baseServices),
     );
     const sending = sendingLayer.pipe(Layer.provideMerge(deliveryLayer));
     const travel = Layer.succeed(
@@ -1166,7 +1000,7 @@ async function mountDraftApp(t, initialDrafts) {
       Layer.succeed(WritingResume, getService(WritingResume)),
       Layer.succeed(Drafts, getService(Drafts)),
     );
-    tree = mountTree(container, sourceOf(draftMarkup(authored)), {
+    tree = mountTree(container, sourceOf(server.htmlOf(server.activeRevision)), {
       keys: true,
       layer: viewLayer,
     });
@@ -1175,30 +1009,23 @@ async function mountDraftApp(t, initialDrafts) {
     setViewportRects();
   };
 
-  adoptRegistry(DRAFT_REGISTRY);
-  applicationState.identify(revision);
-  assert.equal(applicationState.adopt(buildState(), captureDoc()), true);
+  documentRuntime.registry.reset();
+  documentRuntime.registry.mount(Atom.make((get) => get(errorsAtom)));
+  adoptRegistry(server.registry);
+  applicationState.identify(server.activeRevision);
+  assert.equal(applicationState.adopt(server.state(), captureDoc()), true);
   startDocumentLayers();
   await mountView();
 
-  const draftsSettled = async () => {
-    if (holdDraftReads) {
-      await settled();
-      await drawSettled();
-      return;
-    }
-    for (let seen = -1; seen !== pendingDraftFetches.length;) {
-      seen = pendingDraftFetches.length;
-      await Promise.allSettled(pendingDraftFetches);
-      await settled();
-    }
-    await drawSettled();
-  };
+  const heldCount = () =>
+    (eventHold?.queued.length ?? 0) + (draftReadHold?.queued.length ?? 0);
 
   const flushAll = async () => {
-    await draftsSettled();
-    await settled();
-    await drawSettled();
+    for (let i = 0; i < 40; i += 1) {
+      await settled();
+      await drawSettled();
+      if (inFlight <= heldCount()) break;
+    }
     setViewportRects();
   };
 
@@ -1207,13 +1034,16 @@ async function mountDraftApp(t, initialDrafts) {
     if (closed) return;
     closed = true;
     if (activeAppCleanup === cleanup) activeAppCleanup = null;
+    eventHold?.release();
+    draftReadHold?.release();
+    http.closeStreams();
     chrome?.close();
     chrome = null;
     tree?.close();
     tree = null;
     restoreDocLayer();
     documentRuntime.registry.reset();
-    clearStorage();
+    clearBrowserStorage();
     await settled();
     container.remove();
     chromeHost.remove();
@@ -1304,10 +1134,11 @@ async function mountDraftApp(t, initialDrafts) {
   };
 
   const publish = async (/** @type {Record<string, string>} */ nextDrafts) => {
-    revision = ++globalRevision;
-    authored = { ...nextDrafts };
-    assert.equal(applicationState.adopt(buildState(), captureDoc()), true);
-    tree?.revise(sourceOf(draftMarkup(authored)));
+    const nextRev = server.activeRevision + 1;
+    server.publish(nextRev, draftMarkup(nextDrafts), { broadcast: false });
+    applicationState.identify(nextRev);
+    assert.equal(applicationState.adopt(server.state(), captureDoc(nextRev)), true);
+    tree?.revise(sourceOf(server.htmlOf(nextRev)));
     await flushAll();
   };
 
@@ -1316,25 +1147,27 @@ async function mountDraftApp(t, initialDrafts) {
   const reopen = async () => {
     window.dispatchEvent(new Event("pagehide"));
     await settled();
+    eventHold?.release();
+    eventHold = null;
+    draftReadHold?.release();
+    draftReadHold = null;
+    http.closeStreams();
     chrome?.close();
     tree?.close();
     restoreDocLayer();
     await settled();
     documentRuntime.registry.reset();
-    offlineEvents = false;
-    offlineDrafts = false;
+    documentRuntime.registry.mount(Atom.make((get) => get(errorsAtom)));
+    http = server.createHttp();
+    inFlight = 0;
     const served = document.createElement("script");
     served.id = "lf-drafts";
     served.type = "application/json";
-    served.textContent = JSON.stringify({
-      store: storeId,
-      version: draftVersion,
-      drafts: Object.fromEntries(serverDrafts),
-    });
+    served.textContent = JSON.stringify(server.readDrafts());
     document.head.append(served);
-    adoptRegistry(DRAFT_REGISTRY);
-    applicationState.identify(revision);
-    applicationState.adopt(buildState(), captureDoc());
+    adoptRegistry(server.registry);
+    applicationState.identify(server.activeRevision);
+    assert.equal(applicationState.adopt(server.state(), captureDoc()), true);
     startDocumentLayers();
     served.remove();
     await mountView();
@@ -1342,7 +1175,8 @@ async function mountDraftApp(t, initialDrafts) {
   };
 
   const syncDraftsFromServer = async () => {
-    getService(Drafts).syncDrafts({ store: storeId, version: draftVersion });
+    const { store, version } = server.readDrafts();
+    getService(Drafts).syncDrafts({ store, version });
     await flushAll();
   };
 
@@ -1352,44 +1186,37 @@ async function mountDraftApp(t, initialDrafts) {
     /** @type {any} */ extraDetail = {},
   ) => {
     const ctx = widgetDraft(id, "edit");
-    const existing = serverDrafts.get(ctx);
-    const attempt = existing?.attempt ?? `remote-${++globalSeq}`;
-    const { event, state } = admitEvent({
-      kind: "action",
-      widget: id,
-      verb: "edit",
-      attempt,
-      detail: { value: text, ...extraDetail },
-      summary: "Edited the draft",
-    });
-    if (serverDrafts.has(ctx)) {
-      serverDrafts.delete(ctx);
-      draftVersion += 1;
-    }
-    applicationState.adopt(state);
+    const existing = server.readDrafts().drafts[ctx];
+    const attempt = existing?.attempt ?? peer.attempt();
+    const [status, body] = peer.action(
+      id,
+      "edit",
+      { value: text, ...extraDetail },
+      { summary: "Edited the draft", attempt },
+    );
+    assert.equal(status, 200, JSON.stringify(body));
+    applicationState.adopt(body.state);
     await syncDraftsFromServer();
-    return event;
+    return body.event;
   };
 
   const remoteUndo = async (
     /** @type {any} */ targetEvent,
     /** @type {{ storeUndone?: { text: string, over: string, unmerged?: any[] } }} */ opts = {},
   ) => {
-    const { state } = admitEvent({ kind: "undo", undoes: targetEvent.id });
+    const [status, body] = peer.undo(targetEvent.id);
+    assert.equal(status, 200, JSON.stringify(body));
     if (opts.storeUndone) {
       const uCtx = `widget:undone ${targetEvent.attempt ?? targetEvent.id} edit:${targetEvent.widget}`;
-      draftVersion += 1;
-      serverDrafts.set(uCtx, {
-        attempt: `remote-u-${++globalSeq}`,
-        text: opts.storeUndone.text,
+      peer.writeDraft(uCtx, opts.storeUndone.text, {
         payload: {
           over: opts.storeUndone.over,
           ...(opts.storeUndone.unmerged ? { unmerged: opts.storeUndone.unmerged } : {}),
         },
-        version: draftVersion,
+        broadcast: false,
       });
     }
-    applicationState.adopt(state);
+    applicationState.adopt(body.state);
     await syncDraftsFromServer();
   };
 
@@ -1398,17 +1225,11 @@ async function mountDraftApp(t, initialDrafts) {
     /** @type {string} */ text,
     /** @type {object | undefined} */ payload,
   ) => {
-    draftVersion += 1;
-    serverDrafts.set(ctx, {
-      attempt: `remote-d-${++globalSeq}`,
-      text,
-      ...(payload ? { payload } : {}),
-      version: draftVersion,
-    });
+    peer.writeDraft(ctx, text, { payload, broadcast: false });
     await syncDraftsFromServer();
   };
 
-  const actionEvents = () => events.filter((e) => e.kind === "action");
+  const actionEvents = () => server.events.filter((e) => e.kind === "action");
   const actionValues = () => actionEvents().map((e) => e.detail.value);
   const actionUnmerged = () => actionEvents().map((e) => e.detail.unmerged ?? []);
 
@@ -1435,33 +1256,41 @@ async function mountDraftApp(t, initialDrafts) {
     actionEvents,
     actionValues,
     actionUnmerged,
-    heldEvents,
+    get heldEvents() {
+      return eventHold?.queued ?? [];
+    },
     setHoldEvents: (/** @type {boolean} */ on) => {
-      holdEvents = on;
+      if (on) {
+        if (!eventHold) eventHold = http.hold("/api/event");
+      } else {
+        eventHold?.release();
+        eventHold = null;
+      }
     },
     setOffline: (/** @type {boolean} */ on) => {
-      offlineEvents = on;
-      offlineDrafts = on;
+      http.setOffline(on);
     },
     setHoldDraftReads: (/** @type {boolean} */ on) => {
-      holdDraftReads = on;
-      if (!on) for (const fn of heldDraftReadWaiters.splice(0)) fn();
+      if (on) {
+        if (!draftReadHold) draftReadHold = http.hold("/api/drafts");
+      } else {
+        draftReadHold?.release();
+        draftReadHold = null;
+      }
     },
     admitHeld: async (/** @type {number} */ index = 0) => {
-      const next = heldEvents.splice(index, 1)[0];
+      const next = eventHold?.queued.splice(index, 1)[0];
       assert.ok(next, "expected a held /api/event request");
-      const { event, state } = admitEvent(next.body);
-      next.resolve(Response.json({ ok: true, event, needs_reply: false, state }));
+      next.continue();
       await flushAll();
-      return event;
     },
     refuseHeld: async (
       /** @type {string} */ error = "refused",
       /** @type {number} */ index = 0,
     ) => {
-      const next = heldEvents.splice(index, 1)[0];
+      const next = eventHold?.queued.splice(index, 1)[0];
       assert.ok(next, "expected a held /api/event request");
-      next.resolve(Response.json({ ok: false, final: true, error }, { status: 400 }));
+      next.fulfill(400, { ok: false, final: true, error });
       await flushAll();
     },
   };
@@ -1487,9 +1316,9 @@ test("in-flight save taken back before refusal leaves no failed save, and a save
   await app.openEdit("taken");
   await app.write("taken", "Other words.");
   await app.refuseHeld("refused first edit", 0);
-  app.setHoldEvents(false);
-  // Let any queued undo settle cleanly.
+  // Refuse any queued undo before releasing the hold.
   while (app.heldEvents.length) await app.refuseHeld("already gone", 0);
+  app.setHoldEvents(false);
 
   assert.equal(app.toolBtn("taken", "save").getAttribute("aria-label"), "Save");
   assert.equal(app.editorEl("taken")?.value, "Other words.");

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator } from "effect/ui/testing";
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -34,18 +34,22 @@ globalThis.matchMedia = window.matchMedia = (query) => {
 await import("./boot.mjs");
 const { RecordAction, UndoAction } = await import("/runtime/effect-widget.js");
 const { getService } = await import("/runtime/base/document-context.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { pageControls } = await import("/runtime/base/page-controls.js");
 const { runtimeAtoms } = await import("/runtime/state/context.js");
 const { adoptRegistry } = await import("/runtime/state/registry.js");
+const { pageSourceAtom } = await import("/runtime/state/page-source.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { freshKey, walkSource } = await import("/runtime/readings/authored-tree.js");
+const { stageAuthoredStates } = await import("/runtime/records/projection/authored.js");
+const { stageWidgetDescriptors } =
+  await import("/runtime/records/widget-descriptors.js");
 const { contributionEntries } = await import("/runtime/features/contributions.js");
 const { askedFocus } = await import("/runtime/features/contribution-controls.js");
 const { acceptAll } = await import("/runtime/features/question-view.js");
 const { Delivery, sendingLayer } = await import("/runtime/host/delivery.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
-const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { announcementAtom, noticeReadingAtom } =
   await import("/runtime/transport/notifications.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
@@ -60,31 +64,15 @@ const { Suggestion, default: SuggestionWidget } =
 const { acts, answering } = await import("./acts.mjs");
 const { effectTest, playTest, provideDocumentTestLayer, storyTest } =
   await import("./effect-test.mjs");
+const { createPageServer, documentServicesLayer } =
+  await import("./in-process-page.mjs");
 const { drawSettled, mountTree } = await import("./mount-tree.mjs");
 const { registerTestWidget } = await import("./test-widgets.mjs");
 const { settled } = await import("./timing.mjs");
-const { servedState, servedWorkListRow } = await import("../served.mjs");
+const { servedRegistry } = await import("../served.mjs");
 
 registerTestWidget("lf-suggestion", SuggestionWidget);
-
-const DECIDE_SPEC = { unit: "widget", record: { kind: "value" } };
-const SUGGESTION_DECL = {
-  content: "members",
-  inline: true,
-  question: "decide",
-  verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
-};
-const SUGGESTION_REGISTRY = {
-  $layer: { identity: "lf-suggestion-story" },
-  $modules: { "lf-suggestion": "/widgets/lf-suggestion.js" },
-  "lf-suggestion": SUGGESTION_DECL,
-  "lf-old": { owners: ["lf-suggestion"], inline: true },
-  "lf-new": { owners: ["lf-suggestion"], inline: true },
-  $states: {
-    "lf-suggestion": { decide: { writer: "user", definition: {} } },
-  },
-};
-adoptRegistry(SUGGESTION_REGISTRY);
+adoptRegistry(servedRegistry());
 
 /** Parse authored HTML into `SourceNode[]` as Leaf's runtime hands a widget.
  * @param {string} markup */
@@ -125,16 +113,40 @@ const highlightCount = (/** @type {Element} */ root, /** @type {string} */ name)
   [...(CSS.highlights.get(name) ?? [])].filter((r) => root.contains(r.startContainer))
     .length;
 
+/** Adopt a canonical `createPageServer` state and document metadata into `applicationState`. */
+function adoptServerDoc(server, state = server.state()) {
+  const rev = server.activeRevision;
+  const scratch = document.createElement("div");
+  scratch.innerHTML = server.htmlOf(rev);
+  adoptRegistry(server.registry);
+  documentRuntime.registry.set(pageSourceAtom, walkSource(scratch));
+  applicationState.identify(rev);
+  applicationState.adopt(state, {
+    ...applicationState.peek().document,
+    revision: rev,
+    registry: server.registry,
+    authored: stageAuthoredStates(scratch),
+    descriptors: stageWidgetDescriptors(scratch, { kind: "page", revision: rev }),
+  });
+}
+
 /** Mount authored markup containing `<lf-suggestion>` through Leaf's real `Seat` +
- *  `drawRoot` + `SuggestionMount` pipeline (`mountTree`).
+ *  `drawRoot` + `SuggestionMount` pipeline (`mountTree`) backed by `createPageServer`.
  *  @param {{ after: (fn: () => unknown) => void }} t
  *  @param {string} markup
- *  @param {{ layer?: any, keys?: boolean }} [options] */
+ *  @param {{ layer?: any, keys?: boolean, server?: ReturnType<typeof createPageServer> }} [options] */
 async function mountSuggestionMarkup(
   t,
   markup,
-  { layer = Layer.empty, keys = false } = {},
+  { layer = Layer.empty, keys = false, server: existingServer } = {},
 ) {
+  const server = existingServer ?? createPageServer({ html: `<main>${markup}</main>` });
+  const peer = server.peer();
+  if (!existingServer) {
+    documentRuntime.registry.reset();
+    documentRuntime.registry.mount(askedFocus);
+  }
+  adoptServerDoc(server);
   const container = document.createElement("div");
   document.body.append(container);
   const tree = mountTree(container, sourceChildren(markup), { keys, layer });
@@ -142,13 +154,32 @@ async function mountSuggestionMarkup(
     tree.close();
     await settled();
     container.remove();
+    documentRuntime.registry.reset();
   });
   await drawSettled();
   return {
+    server,
+    peer,
     container,
     element: () =>
       /** @type {HTMLElement | null} */ (container.querySelector("lf-suggestion")),
+    decide: async (id, outcome) => {
+      const [status, body] = peer.action(id, "decide", { outcome });
+      assert.equal(status, 200, JSON.stringify(body));
+      applicationState.adopt(body.state);
+      await drawSettled();
+      return body.event;
+    },
+    undoEvent: async (ev) => {
+      const [status, body] = peer.undo(ev.id);
+      assert.equal(status, 200, JSON.stringify(body));
+      applicationState.adopt(body.state);
+      await drawSettled();
+    },
     revise: async (nextMarkup) => {
+      const nextRev = server.activeRevision + 1;
+      server.publish(nextRev, `<main>${nextMarkup}</main>`, { broadcast: false });
+      adoptServerDoc(server);
       tree.revise(sourceChildren(nextMarkup));
       await drawSettled();
     },
@@ -264,7 +295,6 @@ test("word-level emphasis highlights partial rewrites, clears on settlement, res
     "<lf-old>Refill every feeder each morning.</lf-old>" +
     "<lf-new>The cameras watch seed levels overnight instead.</lf-new>" +
     "</lf-suggestion>";
-  adoptSuggestionsState(["sug-partial"]);
   const mounted = await mountSuggestionMarkup(t, partialMarkup, {
     layer: noopDispatchLayer(),
   });
@@ -272,8 +302,7 @@ test("word-level emphasis highlights partial rewrites, clears on settlement, res
   assert.ok(highlightCount(mounted.container, "lf-sug-ins") >= 1);
 
   // Settling clears word emphasis and marks lf-old retired.
-  adoptSuggestionsState(["sug-partial"], [], { "sug-partial": "accept" });
-  await drawSettled();
+  const accepted = await mounted.decide("sug-partial", "accept");
   assert.equal(mounted.element()?.getAttribute("data-lf-state"), "accept");
   assert.equal(
     mounted.element()?.querySelector("lf-old")?.hasAttribute("data-lf-retired"),
@@ -283,8 +312,7 @@ test("word-level emphasis highlights partial rewrites, clears on settlement, res
   assert.equal(highlightCount(mounted.container, "lf-sug-ins"), 0);
 
   // Undoing restores word emphasis and clears retirement.
-  adoptSuggestionsState(["sug-partial"]);
-  await drawSettled();
+  await mounted.undoEvent(accepted);
   assert.equal(mounted.element()?.getAttribute("data-lf-state"), null);
   assert.ok(highlightCount(mounted.container, "lf-sug-del") >= 1);
   assert.ok(highlightCount(mounted.container, "lf-sug-ins") >= 1);
@@ -302,7 +330,6 @@ test("a pointer decision without button focus hands focus to Undo, and a remote 
     '<lf-old><p>Fill the feeder. <button id="was" type="button">Log a fill</button></p></lf-old>' +
     '<lf-new><p>Fill the feeder when half-empty. <button id="now" type="button">Log a check</button></p></lf-new>' +
     "</lf-suggestion>";
-  adoptSuggestionsState(["sug-focus"]);
   const mounted = await mountSuggestionMarkup(t, slotMarkup, {
     layer: noopDispatchLayer(recorded),
   });
@@ -317,15 +344,13 @@ test("a pointer decision without button focus hands focus to Undo, and a remote 
   assert.equal(recorded.length, 1);
   assert.equal(recorded[0].detail.outcome, "accept");
 
-  adoptSuggestionsState(["sug-focus"], [], { "sug-focus": "accept" });
-  await drawSettled();
+  const accepted = await mounted.decide("sug-focus", "accept");
   assert.equal(readAtom(askedFocus)?.ask.offered, offered);
   assert.equal(readAtom(askedFocus)?.ask.key, "undo");
   assert.equal(readAtom(askedFocus)?.ask.cause, "return");
 
   // Reset back to pending.
-  adoptSuggestionsState(["sug-focus"]);
-  await drawSettled();
+  await mounted.undoEvent(accepted);
 
   // 2. Remote decision while focus stands inside the kept slot does NOT steal focus.
   const wasBtn = mounted.container.querySelector("#was");
@@ -333,20 +358,17 @@ test("a pointer decision without button focus hands focus to Undo, and a remote 
   wasBtn.focus();
   wasBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   const beforeKeptReject = readAtom(askedFocus)?.ask;
-  adoptSuggestionsState(["sug-focus"], [], { "sug-focus": "reject" });
-  await drawSettled();
+  const rejected = await mounted.decide("sug-focus", "reject");
   assert.equal(readAtom(askedFocus)?.ask, beforeKeptReject);
 
   // 3. Remote decision while focus stands inside the retired slot hands focus to Undo.
-  adoptSuggestionsState(["sug-focus"]);
-  await drawSettled();
+  await mounted.undoEvent(rejected);
   const nowBtn = mounted.container.querySelector("#now");
   assert.ok(nowBtn);
   nowBtn.focus();
   nowBtn.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
   const beforeRetiredReject = readAtom(askedFocus)?.ask;
-  adoptSuggestionsState(["sug-focus"], [], { "sug-focus": "reject" });
-  await drawSettled();
+  await mounted.decide("sug-focus", "reject");
   const afterAsk = readAtom(askedFocus)?.ask;
   assert.notEqual(afterAsk, beforeRetiredReject);
   assert.equal(afterAsk?.offered, offered);
@@ -376,7 +398,6 @@ test("Suggestion names its own authored words ignoring runtime DOM chrome, falls
     '<lf-old><p id="was">Retry twice.</p></lf-old>' +
     '<lf-new><p id="now">Retry three times.</p></lf-new>' +
     "</lf-suggestion>";
-  adoptSuggestionsState(["sug-named"]);
   const mounted = await mountSuggestionMarkup(t, namedMarkup, {
     layer: noopDispatchLayer(recorded, undos),
     keys: true,
@@ -417,8 +438,7 @@ test("Suggestion names its own authored words ignoring runtime DOM chrome, falls
   });
 
   // Transition with reduced motion: animate must NOT be called.
-  adoptSuggestionsState(["sug-named"], [], { "sug-named": "reject" });
-  await drawSettled();
+  const rejected = await mounted.decide("sug-named", "reject");
   assert.deepEqual(animated, []);
 
   // Pressing "1" on the margin control now withdraws the rejection via Undo.
@@ -429,8 +449,7 @@ test("Suggestion names its own authored words ignoring runtime DOM chrome, falls
   await drawSettled();
   assert.deepEqual(undos, [{ verb: "decide" }]);
 
-  adoptSuggestionsState(["sug-named"]);
-  await drawSettled();
+  await mounted.undoEvent(rejected);
 
   // 2. Accept with normal motion calls foldBlock/animate on lf-old and ignores DOM chrome.
   reducedMotion = false;
@@ -444,180 +463,47 @@ test("Suggestion names its own authored words ignoring runtime DOM chrome, falls
     detail: { outcome: "accept" },
     summary: "Accepted suggested change: Retry three times.",
   });
-  adoptSuggestionsState(["sug-named"], [], { "sug-named": "accept" });
-  await drawSettled();
+  const accepted = await mounted.decide("sug-named", "accept");
   assert.deepEqual(animated, ["lf-old"]);
 
   // 3. Deletion-only suggestion falls back its margin target to parentElement once accepted,
   //    and withdraws entries when undoable becomes false.
-  adoptSuggestionsState(["sug-named"]);
+  await mounted.undoEvent(accepted);
   await mounted.revise(
     '<lf-suggestion id="sug-named"><lf-old>Check the thermostat every Sunday.</lf-old></lf-suggestion>',
   );
   const deletionOffer = contributionFor("sug-named");
   assert.ok(deletionOffer);
   assert.equal(deletionOffer.target(), mounted.element());
-  adoptSuggestionsState(["sug-named"], [], { "sug-named": "accept" });
-  await drawSettled();
+  await mounted.decide("sug-named", "accept");
   assert.equal(deletionOffer.target(), mounted.container);
   assert.equal(
     deletionOffer.reading.entries[0]?.accessibleLabel,
     "Undo accepting the suggested deletion: Check the thermostat every Sunday.",
   );
 
-  adoptSuggestionsState(
-    ["sug-named"],
-    [],
-    { "sug-named": "accept" },
-    { undoable: false },
-  );
+  const nonUndoable = mounted.server.state();
+  nonUndoable.browser.views[String(mounted.server.activeRevision)].undo = [];
+  applicationState.adopt(nonUndoable);
   await drawSettled();
   assert.deepEqual(deletionOffer.reading.entries, []);
 });
 
 // ---------- 4. Accept all, optimistic state, refusal rollback, ambiguous retry, refused Undo ----------
 
-let seq = 100;
-const makeQuestion = (id, outcome = null) => ({
-  id: `widget:${id}`,
-  source: { kind: "widget", id, tag: "lf-suggestion" },
-  thread: null,
-  message: null,
-  prompt: { text: `Change ${id}`, target: id },
-  answer: outcome ? { event: { id: `ev-${id}` } } : null,
-  end: null,
-  next_actor: outcome ? null : "user",
-  state: outcome ? "ended" : "waiting",
-  reason: null,
-  outcome: outcome ? "done" : null,
-  answered: outcome !== null,
-});
-
-function adoptSuggestionsState(
-  ids,
-  events = [],
-  outcomes = {},
-  { undoable = true } = {},
-) {
-  const effectiveEvents = events.length
-    ? events
-    : Object.entries(outcomes).map(([widget, outcome], i) => ({
-        id: `ev-${widget}-${i + 1}`,
-        seq: i + 1,
-        kind: "action",
-        widget,
-        verb: "decide",
-        detail: { outcome },
-        author: "user",
-        revision: 1,
-        ts: "2026-12-30T00:00:00Z",
-      }));
-  const questions = ids.map((id) => makeQuestion(id, outcomes[id] ?? null));
-  const pendingRows = questions
-    .filter((q) => !q.answered)
-    .map((q) =>
-      servedWorkListRow(q, {
-        kind: "question",
-        owner: "user",
-        subject: { kind: "widget", id: q.source.id },
-      }),
-    );
-  const doneRows = questions
-    .filter((q) => q.answered)
-    .map((q) =>
-      servedWorkListRow(q, {
-        kind: "question",
-        owner: "user",
-        subject: { kind: "widget", id: q.source.id },
-      }),
-    );
-  const entries = effectiveEvents
-    .filter((e) => e.kind === "action")
-    .map((event) => ({
-      event,
-      coordinate: [event.widget, event.widget, "decide"],
-      spec: DECIDE_SPEC,
-      scope: "page",
-      value: event.detail.outcome,
-      invalidated: [],
-      rank: null,
-      in_force: true,
-    }));
-  const basisSeq = ++seq;
-  const state = servedState({
-    taken: basisSeq,
-    reading: `sug-${basisSeq}`,
-    events: effectiveEvents,
-    browser: {
-      basis: { through_seq: basisSeq },
-      views: {
-        1: {
-          basis: { through_seq: basisSeq },
-          questions,
-          work_lists: { questions: pendingRows, done: doneRows },
-          undo: undoable
-            ? effectiveEvents
-                .filter((e) => e.kind === "action")
-                .map((event, idx, arr) => ({ event, newest: idx === arr.length - 1 }))
-                .reverse()
-            : [],
-          document: {
-            projection: {
-              entries,
-              desired: entries.map(({ event }) => event.id),
-            },
-          },
-        },
-      },
-    },
-  });
-  adoptRegistry(SUGGESTION_REGISTRY);
-  applicationState.identify(1);
-  const doc = {
-    ...applicationState.peek().document,
-    registry: SUGGESTION_REGISTRY,
-    authored: new Map(
-      ids.map((id) => [
-        id,
-        {
-          tag: "lf-suggestion",
-          specs: new Map([["decide", DECIDE_SPEC]]),
-          positions: {},
-          state: { decide: { action: null, value: null, detail: {} } },
-        },
-      ]),
-    ),
-    descriptors: new Map(
-      ids.map((id) => [
-        id,
-        {
-          id,
-          tag: "lf-suggestion",
-          document: { kind: "page", revision: 1 },
-          declaration: SUGGESTION_DECL,
-          quoted: false,
-        },
-      ]),
-    ),
-  };
-  applicationState.adopt(state, doc);
-}
-
 test("Accept all tracks pending suggestions and invokes accept() on each pending suggestion", (t) =>
   Effect.gen(function* () {
     const ids = ["sug-refill", "sug-thistle", "sug-in-card"];
     const recorded = [];
-    adoptSuggestionsState(ids);
     const markup = ids
       .map(
         (id) =>
           `<lf-suggestion id="${id}"><lf-old>Old ${id}.</lf-old><lf-new>New ${id}.</lf-new></lf-suggestion>`,
       )
       .join("");
-    yield* Effect.promise(() =>
+    const mounted = yield* Effect.promise(() =>
       mountSuggestionMarkup(t, markup, { layer: noopDispatchLayer(recorded) }),
     );
-    yield* Effect.addFinalizer(() => Effect.sync(() => adoptSuggestionsState([])));
 
     const anchorLayer = Layer.succeed(AnchorTravel, {
       openPageThread: async () => null,
@@ -630,8 +516,7 @@ test("Accept all tracks pending suggestions and invokes accept() on each pending
     assert.equal(acceptControl()?.label, "Accept all (3)");
 
     // Accepting one decrements the count to 2.
-    adoptSuggestionsState(ids, [], { "sug-refill": "accept" });
-    yield* Effect.promise(() => drawSettled());
+    yield* Effect.promise(() => mounted.decide("sug-refill", "accept"));
     assert.equal(acceptControl()?.label, "Accept all (2)");
 
     // Pressing Accept all invokes the real SuggestionMount `accept()` only on the 2 remaining pending suggestions.
@@ -646,11 +531,8 @@ test("Accept all tracks pending suggestions and invokes accept() on each pending
     );
 
     // Once all 3 are settled, Accept all disappears from page controls.
-    adoptSuggestionsState(ids, [], {
-      "sug-refill": "accept",
-      "sug-thistle": "accept",
-      "sug-in-card": "accept",
-    });
+    yield* Effect.promise(() => mounted.decide("sug-thistle", "accept"));
+    yield* Effect.promise(() => mounted.decide("sug-in-card", "accept"));
     assert.equal(acceptControl(), null);
   }).pipe(Effect.scoped, Effect.runPromise));
 
@@ -658,66 +540,14 @@ effectTest(
   "optimistic acceptance stays plain while held, refusal returns to pending with notice, ambiguous failure retries with same attempt, and refused Undo keeps rejected state",
   (t) =>
     Effect.gen(function* () {
-      const realFetch = globalThis.fetch;
-      let mode = "hold";
-      let heldGate = null;
-      const posted = [];
-      let eventSeq = 0;
-      const serverEvents = [];
-
-      globalThis.fetch = async (url, init) => {
-        const pathname = new URL(String(url)).pathname;
-        if (pathname !== "/api/event") return new Response(null, { status: 204 });
-        const body = JSON.parse(String(init?.body ?? "{}"));
-        posted.push(body);
-        if (mode === "hold") {
-          heldGate = Promise.withResolvers();
-          const decision = await heldGate.promise;
-          heldGate = null;
-          return decision(body);
-        }
-        if (mode === "refuse-undo" && body.kind === "undo") {
-          return Response.json(
-            { ok: false, final: true, error: "refused before append" },
-            { status: 400 },
-          );
-        }
-        if (mode === "ambiguous-once") {
-          mode = "ok";
-          throw new TypeError("Failed to fetch");
-        }
-        const admitted = {
-          ...body,
-          id: `ev-${++eventSeq}`,
-          seq: eventSeq,
-          author: "user",
-          ts: "2026-12-30T00:00:00Z",
-        };
-        if (body.kind === "undo") {
-          const idx = serverEvents.findIndex((e) => e.id === body.undoes);
-          if (idx >= 0) serverEvents.splice(idx, 1);
-        } else {
-          serverEvents.push(admitted);
-        }
-        const activeAction = serverEvents.findLast((e) => e.kind === "action");
-        const outcome = activeAction?.detail?.outcome ?? null;
-        adoptSuggestionsState(
-          ["sug"],
-          [...serverEvents],
-          outcome ? { sug: outcome } : {},
-        );
-        return Response.json({
-          ok: true,
-          event: admitted,
-          needs_reply: false,
-          state: readAtom(runtimeAtoms.state),
-        });
-      };
+      const markup =
+        '<lf-suggestion id="sug"><lf-old><p id="was">Retry twice.</p></lf-old><lf-new><p id="now">Retry three times.</p></lf-new></lf-suggestion>';
+      const server = createPageServer({ html: `<main>${markup}</main>` });
+      const http = server.createHttp();
+      documentRuntime.registry.reset();
+      documentRuntime.registry.mount(Atom.make((get) => get(errorsAtom)));
       t.after(() => {
-        globalThis.fetch = realFetch;
-        for (const entry of applicationState.peek().unresolved)
-          applicationState.refuse(entry.event.attempt);
-        adoptSuggestionsState([]);
+        http.closeStreams();
       });
 
       const appLayer = Layer.succeed(StateApplication, {
@@ -732,7 +562,7 @@ effectTest(
           }),
         ),
         Layer.provideMerge(appLayer),
-        Layer.provideMerge(coreServicesLayer),
+        Layer.provideMerge(documentServicesLayer(server, http.client)),
       );
       yield* provideDocumentTestLayer(fullDelivery);
 
@@ -741,8 +571,6 @@ effectTest(
         send: sending.send,
         post: sending.post,
       });
-
-      adoptSuggestionsState(["sug"]);
 
       const dispatchLayer = commandDispatchLayer.pipe(
         Layer.provide(
@@ -757,13 +585,10 @@ effectTest(
       );
 
       const mounted = yield* Effect.promise(() =>
-        mountSuggestionMarkup(
-          t,
-          '<lf-suggestion id="sug"><lf-old><p id="was">Retry twice.</p></lf-old><lf-new><p id="now">Retry three times.</p></lf-new></lf-suggestion>',
-          { layer: dispatchLayer },
-        ),
+        mountSuggestionMarkup(t, markup, { layer: dispatchLayer, server }),
       );
       const sync = () => Effect.promise(() => drawSettled());
+      const eventPosts = () => http.requests.filter((r) => r.path === "/api/event");
 
       const offered = contributionFor("sug");
       assert.ok(offered);
@@ -771,7 +596,7 @@ effectTest(
 
       // 1. Optimistic accept while POST is held: Accept/Reject gone, Undo enabled immediately,
       //    no aria-busy on host, data-lf-state="accept" set, lf-old retired.
-      mode = "hold";
+      const acceptHold = http.hold("/api/event");
       offered.registration.activate("accept");
       yield* sync();
       assert.deepEqual(entryKeys(), ["undo"]);
@@ -785,13 +610,13 @@ effectTest(
 
       // 2. Refusal (400 final) returns to pending, restores Accept/Reject, clears data-lf-state,
       //    announces Not saved.
-      assert.ok(heldGate, "POST /api/event is held");
-      heldGate.resolve(() =>
-        Response.json(
-          { ok: false, final: true, error: "refused before append" },
-          { status: 400 },
-        ),
-      );
+      const heldAccept = yield* Effect.promise(() => acceptHold.next());
+      heldAccept.fulfill(400, {
+        ok: false,
+        final: true,
+        error: "refused before append",
+      });
+      acceptHold.release();
       yield* sync();
       assert.deepEqual(entryKeys(), ["accept", "reject"]);
       assert.equal(mounted.element()?.getAttribute("data-lf-state"), null);
@@ -809,20 +634,23 @@ effectTest(
       // 3. Ambiguous network error retries with the exact same `attempt`, keeping accepted
       //    state plain (no Accept/Reject) while retrying, then settles cleanly and announces
       //    via the live region without showing a visible notice.
-      const beforeRetry = posted.length;
-      mode = "ambiguous-once";
+      const beforeRetry = eventPosts().length;
+      const retryHold = http.hold("/api/event");
       document.body.focus();
       offered.registration.activate("accept");
+      const failedPost = yield* Effect.promise(() => retryHold.next());
+      failedPost.fail("Failed to fetch");
+      retryHold.release();
       yield* sync();
       assert.deepEqual(entryKeys(), ["undo"]);
       assert.equal(mounted.element()?.getAttribute("data-lf-state"), "accept");
       yield* TestClock.adjust("5 seconds");
       yield* sync();
-      const retryBatch = posted.slice(beforeRetry);
+      const retryBatch = eventPosts().slice(beforeRetry);
       assert.equal(retryBatch.length, 2, "ambiguous decision retried once");
       assert.equal(
-        retryBatch[0].attempt,
-        retryBatch[1].attempt,
+        retryBatch[0].body.attempt,
+        retryBatch[1].body.attempt,
         "retry reused the exact same attempt",
       );
       assert.deepEqual(entryKeys(), ["undo"]);
@@ -834,7 +662,6 @@ effectTest(
       assert.equal(readAtom(noticeReadingAtom).visible, false);
 
       // Undo the accepted decision cleanly back to pending.
-      mode = "ok";
       offered.registration.activate("undo");
       yield* sync();
       assert.deepEqual(entryKeys(), ["accept", "reject"]);
@@ -851,7 +678,10 @@ effectTest(
         /^Undo rejecting/,
       );
 
-      mode = "refuse-undo";
+      const stopRefuse = http.refuse("/api/event", {
+        status: 400,
+        body: { ok: false, final: true, error: "refused before append" },
+      });
       offered.registration.activate("undo");
       yield* sync();
       assert.deepEqual(entryKeys(), ["undo"]);
@@ -862,7 +692,7 @@ effectTest(
         `expected Undo failed, got errors=${JSON.stringify(readAtom(errorsAtom))} notice=${JSON.stringify(readAtom(noticeReadingAtom))}`,
       );
 
-      mode = "ok";
+      stopRefuse();
       offered.registration.activate("undo");
       yield* sync();
       assert.deepEqual(entryKeys(), ["accept", "reject"]);

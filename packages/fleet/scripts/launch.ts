@@ -57,6 +57,25 @@ const ANTIGRAVITY_MODEL = "pro";
 // page media, which Leaf names by the digest of its bytes.
 const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}\.[a-z0-9]+)\)/g;
 
+/** What a session is told beside the prompt. */
+type Notes = Readonly<{
+  /** Where it works, for a caller that leaves that to the session. */
+  place?: string;
+  /** How the user follows it. */
+  shown?: string;
+}>;
+
+/** `Notes.shown` for a session that answers a request made in Fleet, which it can't see
+ *  from where it runs. */
+export const SHOWN = `\
+The user follows this session in Leaf's Fleet, which shows a session by the Leaf page it
+serves and the questions open on that page. What you say only in this conversation doesn't
+show there, and neither does a developer preview. So once you have a result for them, or
+need something from them, put it on a Leaf page of your own.`;
+
+const joined = (...notes: readonly (string | null | undefined)[]) =>
+  notes.filter(Boolean).join("\n\n");
+
 const git = (directory: string, env: Environment, ...args: readonly string[]) =>
   run(["git", "-C", directory, ...args], env);
 
@@ -108,10 +127,11 @@ type Start = (
   prompt: string,
   model: string | null,
   env: Environment,
-  note: string | null,
+  notes: Notes,
 ) => Promise<string | null>;
 
-const startClaudeCode: Start = async (cwd, prompt, model, env, note) => {
+const startClaudeCode: Start = async (cwd, prompt, model, env, notes) => {
+  const note = joined(notes.place, notes.shown);
   const options = [
     ...(model ? ["--model", model] : []),
     ...(note ? ["--append-system-prompt", note] : []),
@@ -128,7 +148,7 @@ const startClaudeCode: Start = async (cwd, prompt, model, env, note) => {
   return /\bclaude attach (\S+)/.exec(stdout)?.[1] ?? null;
 };
 
-const startCodex: Start = async (cwd, prompt, model, env, note) => {
+const startCodex: Start = async (cwd, prompt, model, env, notes) => {
   // The App Server has to exit before the app opens the chat, since Codex lets one
   // process write a chat.
   const thread: string = await withCodex(cwd, env, async (request) => {
@@ -149,7 +169,7 @@ const startCodex: Start = async (cwd, prompt, model, env, note) => {
             {
               type: "input_text",
               text:
-                note ??
+                joined(notes.place, notes.shown) ||
                 "This chat was started from Leaf's Fleet. " +
                   "The first user message carries its request.",
             },
@@ -172,7 +192,7 @@ const startCodex: Start = async (cwd, prompt, model, env, note) => {
   return thread;
 };
 
-const startAntigravity: Start = async (cwd, prompt, model, env, note) => {
+const startAntigravity: Start = async (cwd, prompt, model, env, notes) => {
   const endpoint = await antigravityEndpoint();
   const here = canonical(cwd);
   const main = canonical(worktrees(cwd, env)[0]?.path ?? cwd);
@@ -184,7 +204,8 @@ const startAntigravity: Start = async (cwd, prompt, model, env, note) => {
   const place =
     `Work in \`${cwd}\`: this conversation doesn't open there, so run every ` +
     `command and edit every file there (\`git -C\`).`;
-  const beside = note ?? (project && here === main ? null : place);
+  const elsewhere = project && here === main ? null : place;
+  const beside = joined(notes.place ?? elsewhere, notes.shown);
   // A slash command opens the message it is in, so the user's words come first.
   const text = beside ? `${prompt}\n\n---\n\n${beside}` : prompt;
   const created = await antigravityCall(endpoint, "CreateConversation", {
@@ -224,7 +245,7 @@ function textField(request: Readonly<Record<string, unknown>>, name: string) {
   return value.trim() || null;
 }
 
-async function start(request: unknown, page: string, note: string | null) {
+async function start(request: unknown, page: string, notes: Notes) {
   if (typeof request !== "object" || request === null || Array.isArray(request))
     throw new FleetError("the request must be a JSON object");
   const field = (name: string) => textField(request as Record<string, unknown>, name);
@@ -247,20 +268,20 @@ async function start(request: unknown, page: string, note: string | null) {
   let cwd = canonical(expandHome(repo));
   if (!isDirectory(cwd)) throw new FleetError(`${cwd} is not a directory`);
   if (branch) cwd = worktree(cwd, branch, env);
-  return { session_id: await begin(cwd, words, model, env, note), cwd };
+  return { session_id: await begin(cwd, words, model, env, notes), cwd };
 }
 
-/** The result of starting a session for `request`, from the Fleet page at `page`. `note`
- *  reaches the session beside the prompt, which stays first and as the user wrote it, so
+/** The result of starting a session for `request`, from the Fleet page at `page`. `notes`
+ *  reach the session beside the prompt, which stays first and as the user wrote it, so
  *  that a slash command opening it still runs. */
 export async function launchSession(
   request: unknown,
   page: string,
-  note: string | null = null,
+  notes: Notes = {},
 ) {
   const harness = (request as { harness?: unknown } | null)?.harness ?? null;
   try {
-    return { ok: true as const, harness, ...(await start(request, page, note)) };
+    return { ok: true as const, harness, ...(await start(request, page, notes)) };
   } catch (error) {
     if (!(error instanceof FleetError)) throw error;
     return { ok: false as const, harness, error: error.message };
@@ -293,6 +314,7 @@ export async function main(args: readonly string[]): Promise<number> {
     ? await launchSession(
         asked ? { ...Object(request), prompt: asked.detail["prompt"] } : request,
         page,
+        { shown: SHOWN },
       )
     : {
         ok: false as const,

@@ -111,7 +111,6 @@ import { mergeBase, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
 import {
-  compileTypescript,
   diffSnapshots,
   reconcileSnapshot,
   snapshotWatched,
@@ -553,7 +552,6 @@ export const refreshPreview = (
   Effect.gen(function* () {
     const leafRunner: LeafRunner = (args, inputText) =>
       runLeaf(launcher, runtime, args, inputText);
-    yield* compileTypescript(runtime);
     yield* refreshComposition(source);
     const fixture = yield* readFixture(source, { runtime, runLeaf: leafRunner });
     const seeds = literalSeeds(fixture);
@@ -721,7 +719,6 @@ export const servePreview = (
         state.authored = record.input.authored;
       }
 
-      yield* compileTypescript(runtime);
       state.serving = yield* readServingIdentity.pipe(Effect.mapError(asUserError));
 
       const devtools =
@@ -907,7 +904,6 @@ export const exportPreview = (
       const leafRunner: LeafRunner = (args, inputText) =>
         runLeaf(launcher, runtime, args, inputText);
       const fs = yield* FileSystem.FileSystem;
-      yield* compileTypescript(runtime);
       const outDir = yield* evidenceDirectory(path.join(tmpRoot, "exports"));
       const staging = yield* fs
         .makeTempDirectoryScoped({ directory: tmpRoot, prefix: "preview-export-" })
@@ -946,7 +942,6 @@ export const serveVersions = (
     const relToRoot = path.relative(resolvedRoot, resolvedSource);
     const baseRef = base || (yield* mergeBase());
     const baseCommit = yield* armCommit(baseRef);
-    yield* compileTypescript(REPO_ROOT);
     const dir = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "preview-base"));
     const baseDir = yield* extractCommittedArm(baseCommit, dir);
 

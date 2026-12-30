@@ -19,6 +19,9 @@
       "acorn": [
         "./acorn.js"
       ],
+      "amaro": [
+        "./amaro.js"
+      ],
       "diff": [
         "./effect.js"
       ],

@@ -773,9 +773,6 @@ class SiteManifestError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("SiteManifestError", { message: Schema.String }) {}
 
-/** Every request a session's container sends out. The session object that started the
- * container names itself in `props`, so no URL, cookie or header the container sends
- * selects another visitor's records. */
 /** A container's page-store request as the session object receives it. It holds only
  * structured-cloneable values because the runtime retries a call to a Durable Object
  * that a dropped connection failed only when it can send the call again, and it can't
@@ -796,6 +793,9 @@ async function storeCall(request: Request): Promise<StoreCall> {
   };
 }
 
+/** Every request a session's container sends out. The session object that started the
+ * container names itself in `props`, so no URL, cookie or header the container sends
+ * selects another visitor's records. */
 export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
   fetch(request: Request): Promise<Response> {
     const { ctx, env } = this;

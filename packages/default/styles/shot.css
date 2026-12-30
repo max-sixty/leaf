@@ -83,7 +83,7 @@ lf-shot {
     var(--lf-shot-alone) + 2px + 2 * var(--lf-shot-frame-room),
     min(
       var(--lf-shot-row),
-      (100cqi - 48px - 2 * var(--lf-shot-in-stack) - var(--lf-shot-row-edges) + 1px) *
+      (var(--lf-room) - 2 * var(--lf-shot-in-stack) - var(--lf-shot-row-edges) + 1px) *
         9999
     )
   );

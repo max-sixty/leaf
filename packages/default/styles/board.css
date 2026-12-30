@@ -202,8 +202,8 @@ lf-card {
    the child after it is still the card's first. */
 @media screen {
   html[data-lf-interactive] lf-board:not(:where([data-lf-readonly]) *) {
-    --lf-grip-room: max(28px, var(--lf-aim-floor));
-    --lf-grip-block: 28px;
+    --lf-grip-room: max(var(--lf-symbol-action-face), var(--lf-aim-floor));
+    --lf-grip-block: var(--lf-symbol-action-face);
   }
   /* An empty column still has a place to drop a card. */
   html[data-lf-interactive]

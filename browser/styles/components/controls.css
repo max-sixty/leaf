@@ -816,8 +816,9 @@ input[data-lf-voice="leaf"]::placeholder {
  * across document and shadow trees, and is drawn only here: a press's ink, ground,
  * frame and lift, keyed by its role's class and the attributes it declares, its states
  * and the variants control-faces.js names. A package places a control and may set its
- * type and density and the line a word or an answer stands (`--lf-control-height`), but
- * restates none of its face, so a surface's own presses, the floating panel's included,
+ * type and density, the line a word or an answer stands (`--lf-control-height`), or a
+ * symbol's face (`--lf-symbol-action-face`), but restates none of its face, so a
+ * surface's own presses, the floating panel's included,
  * stand beside its neighbours' alike (`test_a_press_wears_its_role_s_face_alone`). The response face wears the response
  * bar's shared frame (response.css), as the field there does.
  *

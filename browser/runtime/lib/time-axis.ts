@@ -22,7 +22,7 @@
  *     h.div.class("my-lane").children(
  *       h.span
  *         .class("my-bar")
- *         .attr("style", `--my-at: ${start / duration}; --my-length: ${(end - start) / duration}`),
+ *         .attr("style", `left: ${axisLeft(start / duration)}; --my-length: ${(end - start) / duration}`),
  *     ),
  *   );
  * ```
@@ -33,7 +33,6 @@
  * .my-grid { position: absolute; inset: 22px 0 0; pointer-events: none; }
  * .my-bar {
  *   position: absolute;
- *   left: calc(var(--my-edge) + var(--my-at) * (100% - 2 * var(--my-edge)));
  *   inset-block: 4px;
  *   inline-size: calc(var(--my-length) * (100% - 2 * var(--my-edge)));
  *   background: var(--lf-accent);
@@ -311,6 +310,10 @@ export function axisMarks(
   };
 }
 
+/** CSS `left` value placing a mark at fraction `at` (0..1) inside `edge` pixels on each end. */
+export const axisLeft = (at: number | string, edge = AXIS_EDGE): string =>
+  `calc(${edge}px + ${at} * (100% - ${2 * edge}px))`;
+
 /** Draws ticks or gridlines from `axisMarks` as Effect UI `<span>`s positioned along
  *  the axis inside `edge` pixels on each end. */
 export const drawAxisMarks = <Msg>(
@@ -324,9 +327,7 @@ export const drawAxisMarks = <Msg>(
       .class(mark.class)
       .attr("data-lf-major", mark.major ? "" : undefined)
       .attr("data-lf-flip", mark.flip ? "" : undefined)
-      .style({
-        left: `calc(${edge}px + ${mark.at} * (100% - ${2 * edge}px))`,
-      })
+      .style({ left: axisLeft(mark.at, edge) })
       .children(mark.label),
   );
 

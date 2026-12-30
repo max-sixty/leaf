@@ -60,10 +60,7 @@ lf-motion {
     font: inherit;
   }
   :scope [part~="play"] {
-    inline-size: max(var(--lf-control-height), var(--lf-aim-floor));
-    block-size: var(--lf-control-height);
-    min-inline-size: max(var(--lf-control-height), var(--lf-aim-floor));
-    min-block-size: var(--lf-control-height);
+    --lf-symbol-action-face: var(--lf-control-height);
   }
   @container (width <= 30rem) {
     :scope > [part~="controls"] {

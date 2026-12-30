@@ -124,10 +124,6 @@ lf-event::before {
    the event's time on the axis in the line's coordinates (`.lf-timeline-on-axis`);
    only the label and mark take presses. */
 .lf-timeline-on-axis {
-  --lf-timeline-x: calc(
-    var(--lf-timeline-edge, 0px) + var(--lf-timeline-at, 0) *
-      (100% - 2 * var(--lf-timeline-edge, 0px))
-  );
   position: absolute;
   left: var(--lf-timeline-x);
 }

@@ -45,8 +45,8 @@ lf-tabs[data-lf-views] > lf-tab {
 
 @position-try --lf-tabstrip-above {
   position-area: block-start span-inline-end;
-  margin-block: 12px 4px;
-  max-block-size: min(40rem, max(12rem, calc(100% - 12px - 4px)));
+  margin-block: var(--lf-landing-room) 4px;
+  max-block-size: min(40rem, max(12rem, calc(100% - var(--lf-landing-room) - 4px)));
 }
 @position-try --lf-tabstrip-below-fit {
   position-area: block-end span-inline-end;
@@ -55,8 +55,8 @@ lf-tabs[data-lf-views] > lf-tab {
 }
 @position-try --lf-tabstrip-above-fit {
   position-area: block-start span-inline-end;
-  margin-block: 12px 4px;
-  max-block-size: calc(100% - 12px - 4px);
+  margin-block: var(--lf-landing-room) 4px;
+  max-block-size: calc(100% - var(--lf-landing-room) - 4px);
 }
 
 @media screen {
@@ -73,7 +73,7 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-tabstrip-pad: 8px;
       --lf-tab-corner: calc(var(--lf-r) - 1px);
       --lf-tab-ring-out: 0px;
-      --lf-tab-list-gap: 12px;
+      --lf-tab-list-gap: var(--lf-landing-room);
     }
     lf-tabs[data-lf-views] {
       position: relative;
@@ -247,11 +247,9 @@ lf-tabs[data-lf-views] > lf-tab {
         scrollbar-width: none;
         scroll-padding-block: 4rem;
         --lf-top: 0px;
+        --lf-top-covered: 0px;
         --lf-head-inset: initial;
         --lf-holds-height: 1;
-        & [role="tab"] {
-          scroll-margin-top: var(--lf-focus-ring-room);
-        }
       }
       & > .lf-tabstrip:not(:popover-open) {
         position: static;
@@ -440,10 +438,7 @@ lf-tabs[data-lf-views] > lf-tab {
       scrollbar-width: thin;
       --lf-ground: var(--lf-field);
       &::backdrop {
-        background: light-dark(
-          color-mix(in srgb, var(--lf-ink) 14%, transparent),
-          color-mix(in srgb, var(--lf-ground) 55%, transparent)
-        );
+        background: var(--lf-shade);
       }
     }
     /* A backdrop of a popover takes no press, so a tap on the shaded page would close the
@@ -465,6 +460,7 @@ lf-tabs[data-lf-views] > lf-tab {
           overscroll-behavior: contain;
           scrollbar-gutter: stable;
           --lf-top: var(--lf-top-start);
+          --lf-top-covered: var(--lf-top-start);
           --lf-holds-height: 1;
         }
       }
@@ -503,7 +499,7 @@ lf-tabs[data-lf-views] > lf-tab {
     lf-tabs[flow="page"][data-lf-views] {
       --lf-tabstrip-pad: 0px;
       --lf-tab-corner: 0px;
-      --lf-tab-ring-out: calc(var(--lf-focus-ring-room) + 3px);
+      --lf-tab-ring-out: var(--lf-focus-region-room);
       & > lf-tab {
         padding: var(--lf-sp-4) 0 0;
       }

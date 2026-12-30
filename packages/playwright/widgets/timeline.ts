@@ -19,6 +19,7 @@ import { clamp } from "/runtime/lib/rect.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import {
   assignRows,
+  axisLeft,
   axisMarks,
   drawAxisMarks,
   AXIS_TICK_SPACING as SPACING,
@@ -98,7 +99,8 @@ export function revealed(view: TimelineWindow, time: number, place: number) {
     : view;
 }
 
-const on = (duration: number, time: number) => `--lf-trace-at: ${time / duration}`;
+const on = (duration: number, time: number) =>
+  `--lf-trace-axis-x: ${axisLeft(time / duration, EDGE)}`;
 const barStyle = (duration: number, { start, end }: Bar) =>
   `${on(duration, start)}; --d: ${(end - start) / duration}`;
 const picks = (lane: Lane, { id }: Mark, current: boolean) => ({

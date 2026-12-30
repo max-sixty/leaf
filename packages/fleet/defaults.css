@@ -81,10 +81,7 @@ lf-fleet {
     position: absolute;
     inset: 0;
     z-index: 2;
-    background: light-dark(
-      color-mix(in srgb, var(--lf-ink) 14%, transparent),
-      color-mix(in srgb, var(--lf-ground) 55%, transparent)
-    );
+    background: var(--lf-shade);
   }
 
   /* Room for the head's three groupings, and for a row's title and its marks. */

@@ -95,6 +95,9 @@ lf-file-editor {
    * warning's tone (controls.css). Its press spans the header's whole height instead,
    * through the header's padding, without reaching past it into the editor; the inline
    * floor still holds. */
+  :scope .lf-file-editor-status {
+    --lf-symbol-action-face: 1lh;
+  }
   :scope .lf-file-editor-retry,
   :scope .lf-file-editor-conflict {
     /* On its edge (tokens.css, "Where it stands"): it fills the header's line. */
@@ -102,10 +105,6 @@ lf-file-editor {
   }
   :scope .lf-file-editor-retry {
     font: inherit;
-    inline-size: max(1lh, var(--lf-aim-floor));
-    block-size: 1lh;
-    min-inline-size: max(1lh, var(--lf-aim-floor));
-    min-block-size: 1lh;
   }
   :scope .lf-file-editor-conflict {
     align-self: stretch;

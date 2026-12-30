@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import "./boot.mjs";
+import { axisLeft } from "/runtime/lib/time-axis.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { settled as drawn } from "./timing.mjs";
@@ -324,10 +325,10 @@ test("Compared runs share one axis and one playhead, each headed by its name", (
     drawing
       .eventElement(id)
       .querySelector(".lf-timeline-mark")
-      .style.getPropertyValue("--lf-timeline-at");
+      .style.getPropertyValue("--lf-timeline-x");
   assert.deepEqual(
     ["before-write", "after-write", "before-done", "after-done"].map(at),
-    ["0.5", "0.5", "0.625", "1"],
+    [0.5, 0.5, 0.625, 1].map((n) => axisLeft(n)),
   );
   // One step holds every run's event at that moment.
   assert.deepEqual(

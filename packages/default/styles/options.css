@@ -517,6 +517,7 @@ lf-options > [part~="write"] > [part~="circle"] {
 lf-options > [part~="write"] {
   box-sizing: border-box;
   min-block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad) + 2px);
+  /* Subtract `.lf-compose-field`'s default 8px/10px padding (`response.css`). */
   padding-block: calc(var(--lf-option-pad) - 8px);
   padding-inline-start: calc(
     var(--lf-option-pad-inline) + var(--lf-option-lead) - 10px

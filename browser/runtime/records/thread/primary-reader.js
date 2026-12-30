@@ -246,15 +246,9 @@ const openPartRewriteLayer = OpenPartRewrite.toLayer(
     const registry = yield* AtomRegistry.AtomRegistry;
     return ({ widget, thread, id }) =>
       Effect.sync(() => {
-        const shown = registry.get(partsShownAtom(thread));
-        const drawn = registry.get(drawnMessagesAtom([widget, thread]));
-        const outlet = drawn?.get(id);
-        const message =
-          outlet && shown?.messages.find((item) => !item.progress && item.key === id);
-        if (message)
-          openRewrite(message.key, threadScopes(outlet).messages, message.thread, {
-            walked: true,
-          });
+        const outlet = registry.get(drawnMessagesAtom([widget, thread]))?.get(id);
+        if (outlet)
+          openRewrite(id, threadScopes(outlet).messages, thread, { walked: true });
       });
   }),
 );

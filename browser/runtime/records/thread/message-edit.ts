@@ -63,10 +63,10 @@
    takes no Tab stop in every thread the user opened. A resolved card shows no reply
    box; Enter on it reopens it into that box, as replying there starts, since a saved
    rewrite reopens it anyway, and ↑ goes on from there. Every reader that draws a
-   message offers its rewrite, a package's primary thread view drawing it on its own as Feed
-   mode does among them, sharing ↑ (`previousEditableMessage`) and landing (`landRewrite`). Resume writing
-   (`g i`) opens a rewrite whose words were kept on the message where a message part
-   opens (`openRewriteAt`). Opening brings the editor into view. Enter and Mod+s save;
+   message offers its rewrite, a package's primary thread view drawing it on its own as
+   Feed mode does among them, sharing ↑ (`previousEditableMessage`) and landing
+   (`landRewrite`). Resume writing (`g i`) opens a rewrite whose words were kept on the
+   message where a message part opens (`openRewriteAt`). Opening brings the editor into view. Enter and Mod+s save;
    Discard closes it and throws away changed words; Escape and Back close it while
    keeping changed words (showing an "Edit kept" notice and an "unsaved edit" badge until
    reopened or resumed); opening another rewrite in the thread puts this one aside,

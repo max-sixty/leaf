@@ -37,7 +37,6 @@ import {
   handOn,
   keepPlace,
   modalDialog,
-  openingHandles,
   placeHere,
 } from "../records/dialog-opening.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
@@ -215,15 +214,16 @@ const AboutOpeningSchema = Schema.Struct({
 });
 
 const aboutOpening = Atom.make                     (null).pipe(Atom.keepAlive);
-const aboutHandles = openingHandles                                       ();
+// Where dismissal hands the user back to: a live node, so it stays out of the opening.
+const aboutReturn = Atom.make                (null).pipe(Atom.keepAlive);
 
 const openingAbout = Atom.writable(
   () => null,
   (context, _      ) => {
     const get           = (atom) => context.get(atom);
-    const key = aboutHandles.open({ returnTo: focused(get) });
+    context.set(aboutReturn, focused(get));
     context.set(aboutOpening, {
-      key,
+      key: (context.get(aboutOpening)?.key ?? 0) + 1,
       report: aboutReport(get, get(errorsAtom)),
       rows: aboutRows(get),
       place: placeHere(),
@@ -272,17 +272,12 @@ const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
 const DialogRef = Html.ref("About.dialog", "dialog");
 const CloseRef = Html.ref("About.close", "button");
 
-export const KeepPlace = keepPlace("About.place", aboutOpening, {
-  handles: aboutHandles,
-});
+export const KeepPlace = keepPlace("About.place", aboutOpening);
 
-const DismissAbout = Command.make(
-  "About.dismiss",
-  { args: { key: Schema.Number } },
-  ({ key }) =>
-    handOn(readAtom, DialogRef, () =>
-      handBack(aboutHandles.get(key)?.returnTo ?? null),
-    ).pipe(Effect.as(Component.noop)),
+const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
+  handOn(readAtom, DialogRef, () => handBack(readAtom(aboutReturn))).pipe(
+    Effect.as(Component.noop),
+  ),
 );
 
 const rowView = (h   , { label, value, copies, note }                      ) =>
@@ -319,9 +314,7 @@ export const AboutPage = Html.component({
     Dismissed: ($) =>
       $.model.closing
         ? $.model
-        : $.evolve({ closing: true }).run(
-            DismissAbout.make({ key: $.props.opening.key }),
-          ),
+        : $.evolve({ closing: true }).run(DismissAbout.make({})),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, { closing }) =>

@@ -118,7 +118,6 @@ import {
   landRewrite,
   openedRewrite,
   openRewrite,
-  previousEditableMessage,
   releaseRewrite,
   rewriteField,
   saveRewrite,
@@ -1704,7 +1703,7 @@ export const ThreadMessages = Html.component({
     const { messages, summaries, keptOpen, working, surface, arrived, awaited, keys } =
       h.props;
     const rows = transcriptRows(messages, summaries, working);
-    const editableMessages = messages.filter((message) => !message.progress);
+    let previousEditable                = null;
     // The messages each copy key acts on while the user is in none: the latest for Copy,
     // the opening one for Copy link (thread-keys.ts, `MessageKeys`).
     const latest = rows.findLast((row) => row.kind === "message");
@@ -1745,10 +1744,8 @@ export const ThreadMessages = Html.component({
             }
           : ALONE;
         const folded = row.summary !== null && !expanded.has(row.summary);
-        const previous =
-          keys && row.message.editable
-            ? previousEditableMessage(editableMessages, row.message.key)
-            : null;
+        const previous = row.message.editable ? previousEditable : null;
+        if (row.message.editable) previousEditable = row.message.key;
         return ThreadMessage(h, {
           key: `message:${row.message.key}`,
           props: {
@@ -1763,7 +1760,7 @@ export const ThreadMessages = Html.component({
             },
             keys: null,
             previousEdit:
-              previous && keys ? { key: previous.key, drawing: keys.scope } : null,
+              previous && keys ? { key: previous, drawing: keys.scope } : null,
             delegatedFocus: surface === "margin",
             leaving: h.props.leaving,
           },

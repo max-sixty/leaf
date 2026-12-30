@@ -138,7 +138,6 @@ import {
 import {
   SAY_BOX,
   SAY_ROW,
-  THREAD,
   THREAD_SAY_ROW,
   threadPart,
   wholeThread,
@@ -455,8 +454,8 @@ const CardWork = Mount.makeStream(
                     ?.closest(SAY_ROW) ?? null)
                 : node.querySelector(THREAD_SAY_ROW);
 
-            // The transcript the view draws once the card's acts stand, and the box that
-            // scrolls it, where one does (`boxed`): its own, or the panel's view.
+            // The transcript the view draws, and the box that scrolls it, where one does
+            // (`boxed`): its own, or the panel's view.
             let list: HTMLElement | null = null;
             const transcript = () =>
               (list ??= node.querySelector<HTMLElement>(
@@ -725,14 +724,11 @@ const EditMessage = Command.make(
   ({ id, thread }) =>
     Effect.gen(function* () {
       const node = yield* cardNode;
-      const message = node
-        ? [
-            ...node.querySelectorAll(`.lf-msg[data-lf-message="${CSS.escape(id)}"]`),
-          ].find((el) => el.closest(THREAD) === node)
-        : null;
-      const drawn = message && messageAround(message);
-      if (drawn?.key === id && drawn.scope)
-        openRewrite(id, drawn.scope, thread, { walked: true });
+      const message = node?.querySelector(
+        `.lf-msg[data-lf-message="${CSS.escape(id)}"]`,
+      );
+      const drawing = messageAround(message ?? null)?.scope;
+      if (drawing) openRewrite(id, drawing, thread, { walked: true });
       return Component.noop;
     }),
 );

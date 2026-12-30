@@ -1340,7 +1340,7 @@ export function frameView(frame: HTMLIFrameElement, within: Box) {
 // stops watching.
 const coverListeners = new Set<() => void>();
 export const announceRoom = () => {
-  for (const listener of [...coverListeners]) listener();
+  for (const listener of coverListeners) listener();
 };
 // Chrome the room is measured against changing the box it covers, which its owner
 // announces (`announceRoom`): what a box placed in that room hears beside the scrolls

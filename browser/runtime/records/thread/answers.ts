@@ -31,7 +31,7 @@
    once that draw has committed. It draws New reply as `awaits` says, and calls
    `awaitedDrawn` once it has. */
 import { nextRender } from "../../lib/frame-pass.js";
-import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
+import { focusDestination, focused, onLocationChange } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { keeps } from "../../lib/keeps.js";
 import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
@@ -133,7 +133,7 @@ export function threadAnswers({
     if (watched?.scroller === scroller) return;
     stopWatching();
     scroller.addEventListener("scroll", look, { passive: true });
-    const stopMoves = onCurrentLocation(() => void nextRender(look));
+    const stopMoves = onLocationChange(() => void nextRender(look));
     const stopSizes = watchHeld(scroller, look);
     watched = {
       scroller,
@@ -268,7 +268,7 @@ export function threadAnswers({
   // gone and before those it adds are in, which pulls back a box standing near its end.
   // The box goes back where it stood, less the height that left above the last message,
   // which scroll anchoring has already taken off.
-  function standAgain(scroller: HTMLElement, { top, last, lastTop }: Measured) {
+  function restoreScrollTop(scroller: HTMLElement, { top, last, lastTop }: Measured) {
     if (readerScrolls(scroller)) return;
     const stood = top + Math.min(0, (last?.offsetTop ?? 0) - lastTop);
     if (scroller.scrollTop < stood) setScroll(scroller, { top: stood });
@@ -375,7 +375,7 @@ export function threadAnswers({
       const prior = drawn;
       drawn = model;
       const scroller = box();
-      if (scroller && measured) standAgain(scroller, measured);
+      if (scroller && measured) restoreScrollTop(scroller, measured);
       const drew = new Set(prior?.messages.map(({ key }) => key));
       const arrived =
         prior && scroller

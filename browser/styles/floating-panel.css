@@ -840,7 +840,7 @@
   .lf-floating-panel:is([data-lf-asks], [data-lf-tone="blocked"])
     .lf-fp-field
     leaf-text[data-lf-says="status"]
-    .lf-fp-standing {
+    .lf-fp-status-prefix {
     color: var(--lf-quiet);
   }
   /* A walk's stops as pips at the start of the panel's fields (records/walk-pips.ts,

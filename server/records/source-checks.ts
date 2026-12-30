@@ -953,7 +953,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   } else if (candidateResult.failure._tag === "RefusedError") {
     const typed = refusedErrorToFindings(candidateResult.failure, "layer-unavailable");
     const incompatible = typed.some(
-      (f) => f.code === "foreign-layer" || f.code === "newer-layer",
+      (f) => f.code === "older-protocol" || f.code === "newer-protocol",
     );
     if (incompatible) {
       return {

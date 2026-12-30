@@ -2,9 +2,9 @@
  * Page inputs, file-stamp readings, and scoped filesystem change feed.
  *
  * Declares every path inside and outside a page directory that moves its
- * reading token (`isPageInput`, `unleasedPageReadingMeta`, `pageReading`,
- * `sourceReading`), joins file stamps with presence fingerprints
- * (`joinReading`), and provides one shared scoped watcher (`openWatchFeed`)
+ * reading token (`isPageInput`, `unleasedPageFingerprintMeta`, `pageFingerprint`,
+ * `sourceFingerprint`), joins file stamps with presence fingerprints
+ * (`joinFingerprint`), and provides one shared scoped watcher (`openWatchFeed`)
  * that arms `FileSystem.watch` before the caller's first read, filters out
  * `UNWATCHED` noise, coalesces wakes via `Queue.sliding(1)`, and re-reads
  * file stamps every 2 s to recover from dropped OS events, refused watches,
@@ -442,7 +442,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
 const hashStamps = (stamps: ReadonlyArray<readonly [string, unknown]>): string =>
   sha256Hex(JSON.stringify(stamps)).slice(0, 16);
 
-export const joinReading = (filesToken: string, presenceToken: string): string =>
+export const joinFingerprint = (filesToken: string, presenceToken: string): string =>
   `${filesToken}.${presenceToken}`;
 
 /**
@@ -530,33 +530,33 @@ const outsideStamps = Effect.fnUntraced(function* (
  * Unleased page reading token together with the files outside `pageDir` it covers, and
  * whether the page binds any of them.
  */
-export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReadingMeta")(
-  function* (
-    pageDir: string,
-    options?: { readonly canonical?: boolean | undefined },
-  ): Effect.fn.Return<
-    {
-      readonly reading: string;
-      readonly files: ReadonlyArray<string>;
-      readonly binds: boolean;
-    },
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | StateHome
-  > {
-    const own = yield* pageStamps(pageDir);
-    const { binds, files, stamps } = yield* outsideStamps(
-      pageDir,
-      options?.canonical === true,
-    );
-    return { reading: hashStamps([...own, ...stamps]), files, binds };
+export const unleasedPageFingerprintMeta = Effect.fn(
+  "pageInputs.unleasedPageFingerprintMeta",
+)(function* (
+  pageDir: string,
+  options?: { readonly canonical?: boolean | undefined },
+): Effect.fn.Return<
+  {
+    readonly reading: string;
+    readonly files: ReadonlyArray<string>;
+    readonly binds: boolean;
   },
-);
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | StateHome
+> {
+  const own = yield* pageStamps(pageDir);
+  const { binds, files, stamps } = yield* outsideStamps(
+    pageDir,
+    options?.canonical === true,
+  );
+  return { reading: hashStamps([...own, ...stamps]), files, binds };
+});
 
 /**
  * Page reading token taken under `events.jsonl`'s exclusive lock so it never
  * observes a half-written append.
  */
-export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
+export const pageFingerprint = Effect.fn("pageInputs.pageFingerprint")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string,
@@ -569,7 +569,7 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
   return yield* fileLock.withLock(
     pathService.join(canonicalDir, EVENTS_FILE),
     () =>
-      unleasedPageReadingMeta(canonicalDir, { canonical: true }).pipe(
+      unleasedPageFingerprintMeta(canonicalDir, { canonical: true }).pipe(
         Effect.map((r) => r.reading),
       ),
     { openExisting: true },
@@ -579,7 +579,7 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
 /**
  * A token for the page's files, leaving out its log and session lock files.
  */
-export const sourceReading = Effect.fn("pageInputs.sourceReading")(function* (
+export const sourceFingerprint = Effect.fn("pageInputs.sourceFingerprint")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string,

@@ -705,10 +705,10 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // (the gate's sweep) can tell one fault met again from a new one by those two,
   // whatever pixel count the width gives it.
   const found: MisplacementFinding[] = [];
-  const standingOut: Element[] = [];
+  const overflowing: Element[] = [];
   const report = (el: Element, code: string, values: Misplacement): void => {
     found.push({ code, at: at(el), place: place(el), ...values });
-    if ("past" in values) standingOut.push(el);
+    if ("past" in values) overflowing.push(el);
   };
   // A box the page's source didn't write is a module's, so the remedy for it is the
   // package's (`built`): the page's own scroll class names the page's boxes only. With
@@ -894,5 +894,5 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
     const key = JSON.stringify(finding);
     return !seen.has(key) && seen.add(key);
   });
-  return { found: distinct, named: standingOut };
+  return { found: distinct, named: overflowing };
 }

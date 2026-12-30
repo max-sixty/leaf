@@ -22,7 +22,7 @@
    no mode, though it lasts until the user shows it again: it changes what the page
    shows, not what a key or the panel's field does. So the field keeps taking words, and
    its standing words say the layer is hidden ("Annotations hidden", panel/field.ts,
-   `STANDING_PARTS`); a mode's chip would take the field's place.
+   `STATUS_PREFIX_PARTS`); a mode's chip would take the field's place.
 
    This module alone sets the atom, as the toggle runs, and the document's root draws
    `data-lf-annotations-hidden` on `.lf-chrome` at its next flush (`document-root.js`)

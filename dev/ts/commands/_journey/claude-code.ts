@@ -362,11 +362,11 @@ export const makeClaudeCode = (
   });
 
   const approve = Effect.gen(function* () {
-    if ((yield* state) !== "terminal") return;
+    if ((yield* state) !== "awaiting_user") return;
     const prompt = asked(yield* screen);
     yield* press("Enter");
     yield* holdsWithin(
-      state.pipe(Effect.map((s) => s !== "terminal")),
+      state.pipe(Effect.map((s) => s !== "awaiting_user")),
       10,
       Effect.sleep("100 millis"),
     );

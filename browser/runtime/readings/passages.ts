@@ -2291,7 +2291,7 @@ export const widgetData = (source: Element) => pageWalk().data(source);
 
 // A declared shadow stage is part of its document's words — `textNodesUnder` walks into
 // one at its host's place in the string — and no observer crosses the boundary on its
-// own. shadow-stage.js, which is the only door a `shadow` root is built through, hands
+// own. shadow-root.js, which is the only door a `shadow` root is built through, hands
 // each one here each time it stages it. The first time forgets the reading of the
 // document the root stands in, which was read without it, and tells what the root
 // brought as a change everywhere, its ids included (`watchRoot`); from then on the

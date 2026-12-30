@@ -122,7 +122,7 @@
     return opened;
   }
   // What stands in the page and only a script can work: the icon's seat, and what a
-  // view holder draws to open one of its views.
+  // view switcher draws to open one of its views.
   const IDLE = "lf-icon, [data-lf-views] > [data-lf-offer]";
   async function refold() {
     for (const [fold, open] of folds) fold.open = open;

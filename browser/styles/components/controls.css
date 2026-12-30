@@ -301,7 +301,7 @@ svg.lf-picked {
     color: Canvas;
   }
 }
-/* A symbol that marks where work stands wears its tone (runtime/lib/standing-mark.js). */
+/* A symbol that marks where work stands wears its tone (runtime/lib/status-mark.js). */
 svg[data-lf-symbol][data-lf-tone="ok"] {
   color: var(--lf-ok);
 }

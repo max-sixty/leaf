@@ -70,7 +70,7 @@ export {
   ReadFile,
   RecordAction,
   SaveFile,
-  TakeBack,
+  UndoAction,
   type LeafServices,
 } from "./host/leaf-services.js";
 export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";

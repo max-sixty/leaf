@@ -6,7 +6,7 @@ type PresenceState = {
 
 /** Whether no session holds the local page `state` reads. A hosted copy (`publication`)
  * stays on call while idle. */
-export const isUnheld = (state: PresenceState) =>
+export const isUnclaimed = (state: PresenceState) =>
   state !== null && !state.publication && state.activity.presence === "gone";
 
 /** Whether the session holding the local page `state` reads is away and cannot be woken

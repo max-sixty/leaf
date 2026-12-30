@@ -210,7 +210,7 @@ export async function panelStatusTerminal(
     Object.assign(activity, {
       presence: "here",
       state: "running",
-      step: { kind: "terminal", since: null },
+      step: { kind: "awaiting_user", since: null },
     });
   };
   const state = (await client.state()) as Record<string, unknown>;

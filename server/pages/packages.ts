@@ -254,7 +254,7 @@ import {
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 
 // A widget's module: references/extending-leaf.md in the Leaf skill.
@@ -282,7 +282,7 @@ const Choice = Html.component({
     const button = (value, label) => {
       const pressed = choose?.value === value;
       return h.button
-        .attrs(pressAttributes("answer"))
+        .attrs(buttonAttributes("answer"))
         .attr("aria-pressed", String(pressed))
         .attr("aria-disabled", String(!choose?.available))
         .attr("title", pressed && choose?.delivered ? "Delivered" : undefined)

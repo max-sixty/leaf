@@ -63,7 +63,7 @@ export async function standingBox(
   document.body.append(host);
   const nodes = { host, card, stage, field, editorSeat, restBox: host };
   const unstand = standNodes(nodes);
-  // The box's host is the page's primary reader while it stands, as the panel's is.
+  // The box's host is the page's primary thread view while it stands, as the panel's is.
   const detach = attachChromePrimary({
     owner: host,
     open: () => {},

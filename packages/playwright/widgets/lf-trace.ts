@@ -51,7 +51,7 @@ import {
 import {
   actionPress,
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
 import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
@@ -767,7 +767,7 @@ function MomentList(
         listed.map((one) => {
           const at = one.point ? clock(one.point.time) : "Unavailable";
           const drawn = h.button
-            .attrs(pressAttributes("row", "lf-trace-bookmark"))
+            .attrs(buttonAttributes("row", "lf-trace-bookmark"))
             .attrs({
               disabled: quoted ? "" : undefined,
               "aria-disabled": one.point || quoted ? undefined : "true",

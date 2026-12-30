@@ -127,7 +127,7 @@ export const undoError = (
 
 // --- Standing withdrawn messages & thread structure ---
 
-const standingWithdrawn = (
+const retainedWithdrawn = (
   events: ReadonlyArray<EventRecord>,
   withdrawn: ReadonlySet<string>,
 ): Set<string> => {
@@ -155,7 +155,7 @@ export const unshown = (
   events: ReadonlyArray<EventRecord>,
   withdrawn: ReadonlySet<string>,
 ): Set<string> => {
-  const kept = standingWithdrawn(events, withdrawn);
+  const kept = retainedWithdrawn(events, withdrawn);
   const out = new Set<string>();
   for (const id of withdrawn) {
     if (!kept.has(id)) out.add(id);
@@ -818,7 +818,7 @@ export const buildThreads = (
   const struct = structure ?? threadStructure(events);
   const withdrawn = struct.withdrawn;
   const messageKinds = kindsDeclaring("message");
-  const standing = standingWithdrawn(events, withdrawn);
+  const standing = retainedWithdrawn(events, withdrawn);
   const undos = new Map<string, EventMap["undo"]>();
   for (const e of events) {
     if (e.kind === "undo" && standing.has(e.undoes)) {

@@ -44,7 +44,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { onCurrentLocation } from "/runtime/widget-api.js";
+import { onLocationChange } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { measure } from "/runtime/lib/shown-box.js";
@@ -360,7 +360,7 @@ const ChartSurface = Mount.makeStream(
           node.addEventListener(type, touched, { signal, passive: true });
 
         const unlistenFocus = host
-          ? onCurrentLocation((target, cause) => {
+          ? onLocationChange((target, cause) => {
               if (target !== host) return;
               queueMicrotask(() => {
                 if (

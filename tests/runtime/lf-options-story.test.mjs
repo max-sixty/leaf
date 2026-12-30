@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept, RecordAction, TakeBack } from "/runtime/effect-widget.js";
+import { Kept, RecordAction, UndoAction } from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
   Options,
@@ -338,9 +338,12 @@ test("a pick changed after Done takes the answer back, once", () => {
       .resolve(RecordAction, Component.noop);
     // The double-click that pick began was for a word, so its answer stands again.
     s.send({ _tag: "ReachedForWords" })
-      .expectExact(TakeBack.make({ verb: "mark" }), TakeBack.make({ verb: "choose" }))
-      .resolve(TakeBack, Component.noop)
-      .resolve(TakeBack, Component.noop);
+      .expectExact(
+        UndoAction.make({ verb: "mark" }),
+        UndoAction.make({ verb: "choose" }),
+      )
+      .resolve(UndoAction, Component.noop)
+      .resolve(UndoAction, Component.noop);
   });
   tell({ multiple: true, state: marked(["ship", "hold"], [], takenBack) }, (s) =>
     s

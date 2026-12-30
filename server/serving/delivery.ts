@@ -36,7 +36,7 @@ import {
   safeUnquote,
 } from "../source/urls";
 import {
-  FIRST_ANSWER_OPEN,
+  INITIAL_STATE_OPEN,
   SOURCE_TEMPLATE_CLOSE,
   SOURCE_TEMPLATE_OPEN,
   jsonScript,
@@ -709,7 +709,7 @@ export const composeDocument = (options: {
   readonly document: SourceDocument;
   readonly revision: number;
   readonly version: number | null;
-  readonly executable: string;
+  readonly reloadDigest: string;
   readonly resources: ReadonlyMap<string, ServingResource>;
   readonly registry: RegistryObject;
   readonly delivery: Delivery;
@@ -718,7 +718,7 @@ export const composeDocument = (options: {
     document: doc,
     revision,
     version,
-    executable,
+    reloadDigest,
     resources,
     registry,
     delivery,
@@ -791,7 +791,7 @@ export const composeDocument = (options: {
 
   const identityMetas =
     runtimeElement("meta", { name: "lf-revision", content: String(revision) }) +
-    runtimeElement("meta", { name: "lf-executable", content: executable }) +
+    runtimeElement("meta", { name: "lf-reload-digest", content: reloadDigest }) +
     (version !== null
       ? runtimeElement("meta", { name: "lf-version", content: String(version) })
       : "");
@@ -832,7 +832,7 @@ export const composeDocument = (options: {
     (hasRuntime ? deliverySheets(resources, delivery.address, mode) : "") +
     (delivery.head ?? "") +
     (delivery.answer !== undefined
-      ? `${FIRST_ANSWER_OPEN}${jsonScript(delivery.answer)}</script>`
+      ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
       : "") +
     (hasRuntime
       ? runtimeElement("script", {

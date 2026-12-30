@@ -75,7 +75,7 @@ import {
   focusDestination,
   focused,
   lastPlace,
-  onCurrentLocation,
+  onLocationChange,
 } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { ariaKeys } from "../dom/keyboard/bindings.js";
@@ -84,7 +84,7 @@ import {
   ScopeKeys,
   type ScopeKeysParts,
 } from "../dom/keyboard/shown-keys.js";
-import { actionPress, pressAttributes } from "../lib/controls.js";
+import { actionPress, buttonAttributes } from "../lib/controls.js";
 import {
   contents,
   keepsFocus,
@@ -127,7 +127,7 @@ import { menuView, menuWalkStops } from "./menu-view.js";
 import { PANEL_SCOPE, panelNodes, standIcon, standView } from "./panel-nodes.js";
 import { standsFor } from "../dom/press.js";
 import { declareView } from "./thread.js";
-import { StandPageBox } from "./field.js";
+import { MountPageComposer } from "./field.js";
 import {
   PANEL_EVENTS,
   PanelAct,
@@ -328,7 +328,7 @@ export const PanelFocus = Mount.makeStream(
                 );
               };
               tell(focused(readAtom));
-              return onCurrentLocation((node) => tell(node));
+              return onLocationChange((node) => tell(node));
             }),
             (stop) => Effect.sync(stop),
           ),
@@ -415,7 +415,7 @@ const fieldBox = (
     ? h.div
         .key("page")
         .class("lf-fp-box")
-        .onMount(StandPageBox())
+        .onMount(MountPageComposer())
         .children(
           CommentField(h, {
             key: PAGE_DRAFT,
@@ -470,7 +470,7 @@ const peekContent = (h: H, peek: FloatingPanelProps["peek"]) => {
   if (peek.kind === "notice")
     return peek.opens
       ? h.button
-          .attrs(pressAttributes("inline", "lf-fp-peek-press"))
+          .attrs(buttonAttributes("inline", "lf-fp-peek-press"))
           .attr("data-lf-bare", "")
           .on("click", FloatingPanelMessage.PressedNotice())
           .children(statusNodes(h, peek.words))

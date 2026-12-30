@@ -14,7 +14,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { FinishDrawing } from "/runtime/readings/code-dressing.js";
+import { FinishDrawing } from "/runtime/readings/code-highlighting.js";
 import { Busy, drawRoot, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";

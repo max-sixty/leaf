@@ -1,5 +1,5 @@
 /* A widget's shadow stage: the open shadow root a `shadow` widget's Mount has a
-   third-party library draw into (`shadowStage`), which Leaf dresses and watches as one
+   third-party library draw into (`mountShadowRoot`), which Leaf dresses and watches as one
    of its own. Retained nodes stay connected; authored light children are removed after
    the renderer has read them. WebKit unloads shadow iframes on replaceChildren(), so
    children leave individually. Each stage hears the native layers that open in it, whose
@@ -42,7 +42,7 @@ function dress(root: ShadowRoot) {
   return style;
 }
 
-export function shadowStage(host: Element, nodes: Iterable<Node>) {
+export function mountShadowRoot(host: Element, nodes: Iterable<Node>) {
   const root = host.shadowRoot ?? stageFor(host);
   watchArrivalsIn(root);
   // Keep retained nodes connected, preserving their focus and widget lifecycle.

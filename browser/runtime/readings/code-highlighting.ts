@@ -23,7 +23,7 @@ import { typesetFormulas } from "./formulas.js";
  *  off the colouring the dressing painted there: a Mount that dresses its own nodes
  *  releases it as its scope closes, since the colouring outlives the nodes it paints
  *  until released. A page script may leave it unreleased. */
-export const dressCode = (
+export const highlightCode = (
   root: Document | DocumentFragment | Element,
 ): Promise<() => void> => {
   boxLines(root);
@@ -57,7 +57,7 @@ export const dressEach = <Args>(
       place(args);
       return FiberHandle.run(
         dressing,
-        finish(Effect.promise(() => dressCode(element))),
+        finish(Effect.promise(() => highlightCode(element))),
       );
     });
     return Component.noop;

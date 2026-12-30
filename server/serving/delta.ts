@@ -1,7 +1,7 @@
 /**
  * What a state answer leaves out for a tab that names what it holds: with
- * `Leaf-Held-Basis`, everything but the changes since the reading it names
- * (`ServedTail` in `served-state.ts`, completed by `completeState` in
+ * `Leaf-State-Key`, everything but the changes since the reading it names
+ * (`ServedDelta` in `served-state.ts`, completed by `completeState` in
  * `browser/runtime/transport/server-client.ts`); with `Leaf-Data-Version`, the data
  * sources.
  *
@@ -19,7 +19,7 @@ export const REMEMBERED = 16;
 
 type Json = Readonly<Record<string, unknown>>;
 
-export type TailPatchOp =
+export type DeltaPatchOp =
   | { readonly at: ReadonlyArray<string>; readonly value: unknown }
   | { readonly at: ReadonlyArray<string> }
   | {
@@ -27,7 +27,7 @@ export type TailPatchOp =
       readonly by: "self" | "id" | "event";
       readonly items?: ReadonlyArray<unknown> | undefined;
       readonly changed?:
-        | ReadonlyArray<readonly [string, ReadonlyArray<TailPatchOp>]>
+        | ReadonlyArray<readonly [string, ReadonlyArray<DeltaPatchOp>]>
         | undefined;
       readonly dropped?: ReadonlyArray<string> | undefined;
       readonly after?: ReadonlyArray<readonly [string, string | null]> | undefined;
@@ -58,7 +58,7 @@ const listChange = (
   held: ReadonlyArray<unknown>,
   now: ReadonlyArray<unknown>,
   at: ReadonlyArray<string>,
-): ReadonlyArray<TailPatchOp> => {
+): ReadonlyArray<DeltaPatchOp> => {
   for (const by of ["self", "id", "event"] as const) {
     const before = itemsNamed(held, by);
     const after = itemsNamed(now, by);
@@ -103,11 +103,11 @@ const changesBetween = (
   held: unknown,
   now: unknown,
   at: ReadonlyArray<string>,
-): ReadonlyArray<TailPatchOp> => {
+): ReadonlyArray<DeltaPatchOp> => {
   if (held === now) return [];
   if (Array.isArray(held) && Array.isArray(now)) return listChange(held, now, at);
   if (!isJsonObject(held) || !isJsonObject(now)) return [{ at, value: now }];
-  const changes: Array<TailPatchOp> = [];
+  const changes: Array<DeltaPatchOp> = [];
   for (const [key, value] of Object.entries(now)) {
     const before = own(held, key);
     if (value !== undefined && value !== before)
@@ -142,7 +142,7 @@ const compared = ({ events: _events, ...state }: Json): Json => {
 };
 
 /** `op` with the value of a data source in place of the revision it was compared by. */
-const withSourceValue = (op: TailPatchOp, sources: Json): TailPatchOp => {
+const withSourceValue = (op: DeltaPatchOp, sources: Json): DeltaPatchOp => {
   const [root, field, name, part] = op.at;
   if (!("value" in op) || root !== "data" || field !== "sources") return op;
   const entry = sources[name!];
@@ -152,16 +152,16 @@ const withSourceValue = (op: TailPatchOp, sources: Json): TailPatchOp => {
     : op;
 };
 
-export interface TailStore {
+export interface DeltaStore {
   /**
    * Name `state` in `browser.basis.key`, remember it, and return the changes since
-   * the reading `heldBasis` names while that is still among the last `REMEMBERED`,
+   * the reading `stateKey` names while that is still among the last `REMEMBERED`,
    * or else the whole `state` (without its sources when `heldDataVersion` matches).
    */
   readonly formatDelivery: (
     state: Json,
     options?: {
-      readonly heldBasis?: string | undefined;
+      readonly stateKey?: string | undefined;
       readonly heldDataVersion?: string | undefined;
     },
   ) => Json;
@@ -180,13 +180,13 @@ export const withoutHeldData = (
     : state;
 };
 
-/** Create one `TailStore` holding at most `REMEMBERED` readings. */
-export const makeTailStore = (): TailStore => {
+/** Create one `DeltaStore` holding at most `REMEMBERED` readings. */
+export const makeDeltaStore = (): DeltaStore => {
   const readings = new Map<string, { throughSeq: number; reading: Json }>();
 
   return {
     formatDelivery: (state, options) => {
-      const { heldBasis, heldDataVersion } = options ?? {};
+      const { stateKey, heldDataVersion } = options ?? {};
       const browser = state["browser"];
       let whole = state;
       if (isJsonObject(browser) && isJsonObject(browser["basis"])) {
@@ -195,10 +195,10 @@ export const makeTailStore = (): TailStore => {
         whole = { ...state, browser: { ...browser, basis: { ...basis, key } } };
 
         const reading = compared(state);
-        const held = heldBasis !== undefined ? readings.get(heldBasis) : undefined;
-        if (heldBasis !== undefined && held !== undefined) {
-          readings.delete(heldBasis);
-          readings.set(heldBasis, held);
+        const held = stateKey !== undefined ? readings.get(stateKey) : undefined;
+        if (stateKey !== undefined && held !== undefined) {
+          readings.delete(stateKey);
+          readings.set(stateKey, held);
         }
         readings.set(key, { throughSeq: Number(basis["through_seq"] ?? 0), reading });
         for (const oldest of readings.keys()) {
@@ -213,7 +213,7 @@ export const makeTailStore = (): TailStore => {
           ].map((op) => withSourceValue(op, sourcesOf(state)));
           const events = Array.isArray(state["events"]) ? state["events"] : [];
           return {
-            since: { key: heldBasis },
+            since: { key: stateKey },
             patch,
             events: events.filter((event) => event.seq > held.throughSeq),
           };

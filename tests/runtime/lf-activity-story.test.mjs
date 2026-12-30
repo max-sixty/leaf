@@ -11,7 +11,7 @@ import { OpenThread } from "/runtime/threads.js";
 import {
   Activity,
   ActivityHistory,
-  Standing,
+  LiveFragments,
 } from "../../packages/default/widgets/lf-activity.js";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
@@ -115,7 +115,7 @@ test("paper shows the history as served, before it is ready and past held rows",
     const s = yield* HtmlScene.make(Activity, props);
     // The rows link nowhere: a thread's row is a button, and no row names a widget.
     s.shared(ActivityHistory, { ready: false, current: served });
-    s.shared(Standing, []);
+    s.shared(LiveFragments, []);
     // The list scrolls inside a bounded feed, marked as a scroll surface.
     s.expect(Locator.className("lf-activity-list")).toHaveAttribute(
       "data-lf-scroll",

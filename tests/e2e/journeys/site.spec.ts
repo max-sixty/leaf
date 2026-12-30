@@ -65,7 +65,7 @@ const PAPER = {
 const PHONE = { width: 390, height: 844 } as const;
 
 const FIRST_ANSWER_RE =
-  /(<script[^>]*data-lf-first-answer[^>]*>)([\s\S]*?)(<\/script>)/;
+  /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/;
 
 const COUNT_PROBES = `
 window.__lfProbes = {asked: 0, handled: 0};

@@ -43,9 +43,9 @@ test("a frame's own document is its page's question", () => {
     assert.equal(reports(code), 0, code);
 });
 
-test("whether the user stands in a scope is currentLocationIn's question", () => {
+test("whether the user stands in a scope is isLocationWithin's question", () => {
   assert.equal(reports("if (panel.contains(focused(readAtom))) go();"), 1);
   assert.equal(reports("if (panel.contains(focused(readAtom, document))) go();"), 1);
-  assert.equal(reports("if (currentLocationIn(readAtom, panel)) go();"), 0);
+  assert.equal(reports("if (isLocationWithin(readAtom, panel)) go();"), 0);
   assert.equal(reports("if (panel.contains(node)) go();"), 0);
 });

@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Command, Flag } from "effect/cli";
-import { payloadProvenance } from "../../../../server/source/layer.ts";
+import { installProvenance } from "../../../../server/source/layer.ts";
 import { copyWorkingTree, PAYLOAD } from "../../lib/arms.ts";
 import { asUserError, userError } from "../../lib/cli.ts";
 import { ISOLATED_BUN_FLAGS, runInherited } from "../../lib/process.ts";
@@ -28,7 +28,7 @@ export const prepareDistribution = Effect.fn("site.distribution.prepare")(functi
     [...ISOLATED_BUN_FLAGS, path.join(output, "server", "platform", "join-runtime.ts")],
     { cwd: path.join(output, "browser") },
   );
-  const producer = yield* payloadProvenance({ root: REPO_ROOT }).pipe(
+  const producer = yield* installProvenance({ root: REPO_ROOT }).pipe(
     Effect.mapError(asUserError),
   );
   fs.writeFileSync(

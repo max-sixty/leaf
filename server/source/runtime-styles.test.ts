@@ -573,7 +573,7 @@ const DRESSERS: Readonly<Record<string, readonly [role: number, classes: number]
   offerContentElement: [1, 2],
   actionClass: [0, 1],
   selectableAttributes: [2, 1],
-  pressAttributes: [0, 1],
+  buttonAttributes: [0, 1],
   actionPress: [1, 2],
 };
 

@@ -6,7 +6,7 @@
  */
 import { Predicate, type Types } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/words";
-import { ended, on } from "../../browser/runtime/lib/work-standing";
+import { ended, on } from "../../browser/runtime/lib/work-status";
 import { getOrInsert } from "../platform/util";
 import type { SourceDocument } from "../source/html";
 import { collapse, pagePassages } from "../source/passages";
@@ -28,7 +28,7 @@ import {
   type WorkRecord,
   eventReference,
   isOpen,
-} from "./standing";
+} from "./work-status";
 import {
   type FoldedThread,
   coordinateKey,

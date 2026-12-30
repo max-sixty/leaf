@@ -97,7 +97,7 @@ declare global {
     lfArrivalsOutstanding?: typeof import("../runtime/readings/presentation.js").arrivalsOutstanding;
     lfRenderingState?: typeof import("../runtime/base/rendering.js").renderingState;
     lfPaintsAsked?: typeof import("../runtime/dom/arrivals.js").paintsAsked;
-    lfPresentationStanding?: typeof import("../runtime/state/semantic-state.js").presentationStanding;
+    lfRenderReadiness?: typeof import("../runtime/state/semantic-state.js").renderReadiness;
     lfObserveQueuedWork?: typeof import("../runtime/lib/queued-work.js").observeQueuedWork;
     lfObserveWidgetPreparations?: typeof import("../runtime/base/rendering.js").observePreparations;
     lfNativeLayers?: typeof import("../runtime/dom/layer-stack.js").nativeLayers;

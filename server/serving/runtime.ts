@@ -40,7 +40,7 @@ import {
   packagesBase,
   packageStamp,
   type PayloadProvenance,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
@@ -57,7 +57,7 @@ import {
   artifactVocabularyInputs,
   cacheGetOrLast,
   type CapturedResource,
-  executableIdentity,
+  reloadDigest,
   type RevisionArtifact,
 } from "../source/revisions";
 import {
@@ -122,7 +122,7 @@ export interface ExecutingArtifact {
   readonly identity: string;
   readonly layerIdentity: string;
   readonly layerDigest: string;
-  readonly executable: string;
+  readonly reloadDigest: string;
   readonly registry: ComposedRegistry;
   readonly browserRegistryBytes: Uint8Array;
   readonly widgetAliases: Readonly<Record<string, string>>;
@@ -562,7 +562,7 @@ export class ServingRuntime extends Context.Service<
       const probes = yield* readProbes(rootDir);
       const fsCtx = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
       const producer = yield* Effect.cached(
-        Effect.provideContext(payloadProvenance({ root: rootDir }), fsCtx).pipe(
+        Effect.provideContext(installProvenance({ root: rootDir }), fsCtx).pipe(
           Effect.orElseSucceed(() => ({})),
         ),
       );
@@ -760,7 +760,7 @@ export class ServingRuntime extends Context.Service<
               ),
               layerIdentity: layer.identity,
               layerDigest: layer.digest,
-              executable: executableIdentity(document, artifact),
+              reloadDigest: reloadDigest(document, artifact),
               registry,
               browserRegistryBytes,
               widgetAliases,

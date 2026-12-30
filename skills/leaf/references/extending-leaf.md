@@ -131,7 +131,7 @@ Draw Markdown that the widget holds as the page would:
 `drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
 `lf-draft.ts` does. To keep the user's focus in it as the words change, pass the last
 `markdownSource` result in place of `key`. For code that a Mount writes, call
-`dressCode(node)` to colour it, and the function it resolves to as the Mount ends.
+`highlightCode(node)` to colour it, and the function it resolves to as the Mount ends.
 
 In a widget sent in a reply, `h.props.surface` is `"message"`. Leave out a text field
 there that would stand above the thread's own reply box.
@@ -145,11 +145,11 @@ rest in the tab.
 
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
-| An answer, a move, an edit               | a verb: `RecordAction` writes it, `TakeBack` undoes it, `h.props.state` holds it    |
+| An answer, a move, an edit               | a verb: `RecordAction` writes it, `UndoAction` undoes it, `h.props.state` holds it  |
 | Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
-| Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-page-views` for Back                 |
+| Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
 | Data that changes while the page is open | an `inputs` entry, bound to a `data/` source                                        |
 | How long ago something happened          | Leaf's `lf-age`: `Html.customElement({ tag: "lf-age" })`, given a `datetime`        |
 
@@ -205,8 +205,8 @@ const Message = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
 });
-const SaveWords = Command.make(
-  "SaveWords",
+const SaveDraft = Command.make(
+  "SaveDraft",
   { args: { id: Schema.String, text: Schema.String } },
   ({ id, text }) =>
     Effect.sync(() => {
@@ -216,7 +216,7 @@ const SaveWords = Command.make(
 );
 
 // in `update`:
-Edited: ($, { value }) => $.run(SaveWords.make({ id: $.props.id, text: value })),
+Edited: ($, { value }) => $.run(SaveDraft.make({ id: $.props.id, text: value })),
 Sent: ($, { text, attempt }) =>
   $.run(
     RecordAction.make({ verb: "answer", detail: { value: text }, attempt }).pipe(
@@ -409,7 +409,7 @@ id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
 `.lf-resolved-threads` and `.lf-resolved-summary`.
 
 To draw whole conversations in a layout of your own, mount
-`PrimaryReader({ ready, release })` on an element of the widget's view, and draw a
+`PrimaryThreadView({ ready, release })` on an element of the widget's view, and draw a
 `ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its key,
 or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
 `Threads` with the threads to lay out, and `Open` with one to show. Once you have drawn

@@ -74,7 +74,7 @@ import {
   type DrawnVisualPart,
   drawnVisuals,
 } from "../records/render-reading";
-import { type WorkRecord, answered, isOpen } from "../records/standing";
+import { type WorkRecord, answered, isOpen } from "../records/work-status";
 import { seenRevision, unreadContent } from "../records/read-state";
 import {
   activeSummaries,
@@ -122,7 +122,7 @@ const ActiveRevisionSchema = Schema.Struct({
   version: Schema.NullOr(Schema.Int),
   url: Schema.String,
   label: Schema.String,
-  executable: Schema.String,
+  reload_digest: Schema.String,
   activated_at: Schema.String,
   file: Schema.String.annotateKey({
     description: "captured HTML path below the page directory",
@@ -218,7 +218,7 @@ const WidgetReportSchema = Schema.Struct({
   seq: Schema.Int,
   agent: Schema.NullOr(Schema.String),
   session: Schema.NullOr(Schema.String),
-  disposition: Schema.Literals(["effective", "outranked", "settled"]),
+  disposition: Schema.Literals(["effective", "superseded", "settled"]),
 }).annotate({ identifier: "WidgetReport" });
 
 const GrantedFileEntrySchema = Schema.Struct({
@@ -274,7 +274,7 @@ const WorkflowSchema = Schema.StructWithRest(
     task: Schema.NullOr(Schema.String),
     state: Schema.String,
     reason: Schema.NullOr(Schema.String),
-    taken_in: Schema.Boolean,
+    delivered: Schema.Boolean,
     subject: AnyRecord,
     thread: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),

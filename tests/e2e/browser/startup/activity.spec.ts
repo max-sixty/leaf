@@ -154,11 +154,11 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   // grey in the tab, which is the whole of what the user can see of it from a tab strip.
   await served.run(["session", "end", sessionId]);
   await told(page);
-  const unheld = await waitForTabTone(page, "", "unheld");
+  const unclaimed = await waitForTabTone(page, "", "unclaimed");
   expect(
     [working, awaits],
-    `a page nothing holds wears a tab claiming a session (${unheld})`,
-  ).not.toContain(unheld);
+    `a page nothing holds wears a tab claiming a session (${unclaimed})`,
+  ).not.toContain(unclaimed);
 
   // And the mark itself is an image the browser will render, which a string comparison
   // cannot prove.
@@ -189,7 +189,7 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   ).toBeGreaterThan(0);
 });
 
-test("an unheld page asks once updates wait, warns at once while away, and clears when taking input", async ({
+test("an unclaimed page asks once updates wait, warns at once while away, and clears when taking input", async ({
   isolatedSession,
   page,
   serve,
@@ -206,7 +206,7 @@ test("an unheld page asks once updates wait, warns at once while away, and clear
   await expect(icon).not.toHaveAttribute("data-lf-tone", /.+/);
 
   await writeField(composer, "Anyone listening?");
-  await sending(page, "the unheld comment", () =>
+  await sending(page, "the unclaimed comment", () =>
     page.keyboard.press("ControlOrMeta+Enter"),
   );
 

@@ -63,7 +63,11 @@ import {
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
-import { pressAttributes, searchFieldMarks, searchFieldView } from "../lib/controls.js";
+import {
+  buttonAttributes,
+  searchFieldMarks,
+  searchFieldView,
+} from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { chosenMatch } from "./panel-helpers.js";
@@ -643,7 +647,7 @@ const pressRow = (
     h,
     h.button
       .ref(RowRef.at(action.key))
-      .attrs(pressAttributes("row", "lf-page-map-action"))
+      .attrs(buttonAttributes("row", "lf-page-map-action"))
       .attrs(marks)
       .on("click", PageMapMessage.Pressed({ key: action.key }))
       .onMount(PresentRow({ action }))

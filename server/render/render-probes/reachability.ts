@@ -217,7 +217,7 @@ export function unreachableWords() {
   // put their words: a button holds its own, an input cannot, and HTML's answer is an
   // element beside it. lf-shot's flip is a checkbox, so that it keeps working in a page
   // whose script is gone. The line counting a passage's comments is one of these too —
-  // the runtime builds it with `pressAttributes`, as a widget builds its own.
+  // the runtime builds it with `buttonAttributes`, as a widget builds its own.
   const CONTROL = `button, ${TEXT_BOX}, input, select, label, a[href], [data-lf-offer]`;
   // The page and Leaf's chrome, where a widget riding a message stands; text outside
   // any .lf-ui is passed over below.

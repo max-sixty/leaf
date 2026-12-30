@@ -33,7 +33,7 @@ import { inChrome } from "../../base/ui-marks.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { pageCommand } from "../../dom/keyboard/key-scopes.js";
-import { pageModeStands } from "../../dom/page-modes.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
 import { pressHeld } from "../../dom/press.js";
 import { declaredRoot } from "../../dom/shadow.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -49,19 +49,19 @@ import {
   paintAim,
 } from "../../readings/target-paint.js";
 import { DocumentConfig } from "../../state/context.js";
-import { designStands, designTarget, takesDesignPress } from "../design-mode.js";
+import { isDesignModeActive, designTarget, takesDesignPress } from "../design-mode.js";
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { capturing, CommentBox } from "./box.js";
-import { heldTarget } from "./held.js";
+import { longPressTarget } from "./long-press.js";
 import { choosingTarget, pointsAtTarget, SelectMode } from "./select-mode.js";
 
 /** Whether Draw mode or Capture area stands, which take every press on the page. */
 export const pointerModeStands = (get: AtomRead) =>
-  pageModeStands(get, "draw") || pageModeStands(get, "capture-area");
+  isPageModeActive(get, "draw") || isPageModeActive(get, "capture-area");
 /** Whether a press on the page marks it, with no key held. */
 export const pressesMarkPage = (get: AtomRead) =>
-  pointerModeStands(get) || designStands(get) || choosingTarget(get);
+  pointerModeStands(get) || isDesignModeActive(get) || choosingTarget(get);
 
 const AIM_MODIFIER = "Alt";
 const modifierHeld = createStateAtom(false);
@@ -71,7 +71,7 @@ export const pointerMoved = invalidation();
 const pointerLeft = eventInvalidation(document, "pointerout");
 // Whether ⌥ aims: not in Design mode, whose own presses comment, except under Select mode.
 const aims = (get: AtomRead) =>
-  !pointerModeStands(get) && (!designStands(get) || choosingTarget(get));
+  !pointerModeStands(get) && (!isDesignModeActive(get) || choosingTarget(get));
 const showsAim = (get: AtomRead) =>
   aims(get) && (get(modifierHeld.atom) || pointsAtTarget(get));
 
@@ -133,9 +133,9 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
       // page rather than the press, since the two can answer differently on an edge two
       // boxes share, and the user presses on what the box marks.
       const armedTarget = (get: AtomRead, hit: Element | null) => {
-        const at = designStands(get) ? hit : onPage(hit);
+        const at = isDesignModeActive(get) ? hit : onPage(hit);
         const target =
-          at && (designStands(get) ? designTarget(at, margin) : aimTargetAt(at));
+          at && (isDesignModeActive(get) ? designTarget(at, margin) : aimTargetAt(at));
         return target ? { target, at } : null;
       };
 
@@ -143,9 +143,9 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         for (const move of [pageMoved, pointerMoved, pointerLeft]) get<unknown>(move);
         const { x, y } = pointerAt();
         const pointerMode = pointerModeStands(get);
-        const design = designStands(get);
+        const design = isDesignModeActive(get);
         const shows = showsAim(get);
-        const held = get(heldTarget);
+        const held = get(longPressTarget);
         if (held)
           return {
             ...NOTHING,
@@ -216,7 +216,7 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
             const target = captured(designTarget(source, margin));
             return () => target && commentOn(target);
           }
-          const on = designStands()
+          const on = isDesignModeActive()
             ? designTarget(source, margin)
             : onPage(event.target instanceof Element ? event.target : null);
           const takes = choosing || event.getModifierState(AIM_MODIFIER);

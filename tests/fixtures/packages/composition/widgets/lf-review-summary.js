@@ -7,7 +7,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 
 /** @typedef {import("/runtime/effect-widget.js").WidgetKeys} WidgetKeys */
 
@@ -73,7 +73,7 @@ const ReviewSummary = Html.component({
     const button = (keys, outcome, words) =>
       keys
         .control(h.button, `review.${outcome}`)
-        .attrs(pressAttributes("word", `review-${outcome}`))
+        .attrs(buttonAttributes("word", `review-${outcome}`))
         .attr("aria-disabled", available ? undefined : "true")
         .style({ position: "relative" })
         .on("click", Message.Reviewed({ outcome }))

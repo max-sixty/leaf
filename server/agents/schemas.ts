@@ -217,7 +217,7 @@ export interface ResolvedClaim {
 }
 
 const LiveTurnSchema = Schema.Struct({
-  state: Schema.Literals(["busy", "terminal", "idle"]),
+  state: Schema.Literals(["busy", "awaiting_user", "idle"]),
   since: Schema.NonEmptyString,
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;

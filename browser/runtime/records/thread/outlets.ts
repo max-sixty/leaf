@@ -59,7 +59,7 @@ export const SeatOffer = Schema.Struct({
   hold: Schema.NullOr(Schema.String),
 });
 export type SeatOffer = typeof SeatOffer.Type;
-/** What a primary reader's part offers (threads.js, `ThreadPart`; primary-reader.js):
+/** What a primary thread view's part offers (threads.js, `ThreadPart`; primary-reader.js):
  *  an id of its own, and the part of a thread, by the thread's key, it draws: the whole
  *  thread, one message of it, by the message's key, or its reply box. */
 const PartOffer = Schema.Struct({
@@ -140,7 +140,7 @@ const markAtom = Atom.family((widget: string) =>
  *  each by its datum, null for the widget's own, read through `get`. */
 export const outletsOf = (get: AtomRead, widget: string) => get(byDatumAtom(widget));
 /** The outlets of parts of threads the page widget with id `widget` draws now, read
- *  through `get`, which say what its primary reader draws. */
+ *  through `get`, which say what its primary thread view draws. */
 export const partsOf = (get: AtomRead, widget: string) => get(partsAtom(widget));
 /** The `<ThreadMark />` outlet the page widget with id `widget` offers now, or null. */
 export const markOf = (get: AtomRead, widget: string) => get(markAtom(widget));

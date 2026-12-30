@@ -15,7 +15,7 @@ export const canRenew = Effect.fn("renewal.canRenew")(function* (
   pageDir: string,
   harness: HarnessInstance | null,
 ) {
-  if ((yield* writeRefusal(pageDir))?.code !== "foreign-layer") return false;
+  if ((yield* writeRefusal(pageDir))?.code !== "older-protocol") return false;
   const holder = yield* (yield* Claims).holder(pageDir);
   return holder === null || claimantMatches(holder.claim, harness);
 });

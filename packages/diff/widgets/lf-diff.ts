@@ -120,7 +120,7 @@ import {
   afterPresentation,
   focusDestination,
   langForPath,
-  onCurrentLocation,
+  onLocationChange,
   onPress,
   retainUserIntent,
   scrollerFor,
@@ -151,7 +151,7 @@ import {
 import {
   actionPress,
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
@@ -1931,7 +1931,7 @@ const Connect = Mount.makeStream(
         // The node the user stands on in a file, and the file's path. Leaf carries them
         // itself where they stand in a thread.
         let standing: { node: Element; path: string } | null = null;
-        const stopStanding = onCurrentLocation((at, cause) => {
+        const stopStanding = onLocationChange((at, cause) => {
           if (cause === "drop") return;
           const file = at?.closest<HTMLElement>(".lf-diff-file");
           standing =
@@ -2126,7 +2126,7 @@ function gutter(
       .children(cells);
   return h.button
     .attrs(
-      pressAttributes(
+      buttonAttributes(
         "gutter",
         "lf-diff-line-number lf-diff-comment lf-diff-line-comment",
       ),

@@ -8,7 +8,7 @@
  * the apparatus stood (browser/AGENTS.md, "The page holds still under the user's aim").
  *
  * So each such note stands on a shelf in the chrome, which the view drawing it draws
- * (`.lf-details-shelf`), and its element names it as its details, ARIA's relation for an
+ * (`.lf-aria-details-host`), and its element names it as its details, ARIA's relation for an
  * annotation, which the browser exposes on the element's accessibility node; screen
  * readers differ in how they announce it and whether they offer a move to its target.
  * That relation is the only trace on the element. It is written through element
@@ -23,7 +23,7 @@
  * attribute empty, so an attribute that is anything else was written by the page: first
  * as authored, or by a revision that keeps the element and patches its attributes to the
  * new source, which takes the relation off with it. So each element names its notes again
- * once a revision of the page's source has drawn (`ShelfRelations`), and the value it
+ * once a revision of the page's source has drawn (`DetailsHostRelations`), and the value it
  * finds is the authored one to keep ahead of the notes and to restore when the last of
  * them goes.
  *
@@ -53,7 +53,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { RUNTIME_PROJECTED_ATTRIBUTE } from "../base/page-paint.js";
 import { declareSide } from "../records/current-target.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onLocationChange } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { visualAt } from "../readings/anchor-resolution.js";
 import { paintProxyRing } from "../readings/target-paint.js";
@@ -93,7 +93,7 @@ function standsFor(node: Element) {
 }
 declareSide((_get, node) => standsFor(node));
 // A proxy shows nothing of its own, so the user is where what it stands for is.
-standsAt(".lf-details-shelf *", standsFor);
+standsAt(".lf-aria-details-host *", standsFor);
 
 // The element the proxy ring stands round, null while it stands nowhere.
 let ringed: Element | null = null;
@@ -108,7 +108,7 @@ function ring() {
   const part = target && visualAt(target, { unclaimed: false })?.part;
   paintProxyRing("shelf", target, part?.element === target ? part.surface : target);
 }
-onCurrentLocation((node) => {
+onLocationChange((node) => {
   if (node && noteOf(node)?.presents && standsFor(node)) {
     reveal(standsFor(node), retainUserIntent());
     // What the reveal opened may have drawn the target anew.
@@ -220,7 +220,7 @@ const focusedStandsFor = Atom.make((get) => {
 /** Each element names its notes again once a revision of the page's source has drawn,
  *  since a revision writing the element's `aria-details` takes the relation off; and the
  *  ring follows what the focused note stands for (`focusedStandsFor`). */
-export const ShelfRelations = flushSubscription(
+export const DetailsHostRelations = flushSubscription(
   "leaf/DetailsShelf",
   (registry) => {
     let revised = false;

@@ -271,7 +271,7 @@ describe("records/activation", () => {
         const saved = Effect.fnUntraced(function* (file: string, text: string) {
           yield* fs.writeFileString(pathService.join(authored, file), text);
           return yield* withActivatedPage(pageDir, ({ activeReading }) =>
-            Effect.succeed(activeReading!.executable),
+            Effect.succeed(activeReading!.reloadDigest),
           );
         });
 

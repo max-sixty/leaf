@@ -202,7 +202,7 @@ test("a navigation step to an undrawn thread target defers preview.open until sc
   ]);
 });
 
-test("a superseded navigation step to an undrawn thread target does not fall back to the primary reader", async (t) => {
+test("a superseded navigation step to an undrawn thread target does not fall back to the primary thread view", async (t) => {
   const host = document.createElement("div");
   host.id = "superseded-host";
   host.style.display = "none";

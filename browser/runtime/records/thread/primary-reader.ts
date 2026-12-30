@@ -1,4 +1,4 @@
-/* The page's primary reader of threads: the one presentation, a package's or the
+/* The page's primary thread view: the one presentation, a package's or the
    floating panel's, that draws threads, or parts of them (records/thread/destination.js,
    `attachPrimary`, `attachChromePrimary`). Each draws its threads in its own view, in
    the document's tree: the floating panel its card of the open thread (panel/thread.js),
@@ -34,7 +34,7 @@
    The reader's card of a thread and its parts of it are each a place of the thread
    (held-news.ts, `READER` and `PARTS`), which holds back news that would move what the
    reader reads. The card measures for itself; the reader measures its parts across
-   them (message-part.ts, `measuringParts`, run by threads.js, `PrimaryReader`). The view
+   them (message-part.ts, `measuringParts`, run by threads.js, `PrimaryThreadView`). The view
    is told each thread as its card or its parts show it (`heldThreadsAtom`), so it lays
    out the turns the parts draw. The notice of what the parts hold stands at the end of
    the head of the part that draws the thread's earliest message, in room every such
@@ -63,7 +63,7 @@ import { getService } from "../../base/document-context.js";
 import { drawingWidget } from "../../base/widget-roots.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { renderedUnder, treesUnder, under } from "../../lib/shadow-tree.js";
-import { currentLocationIn } from "../../dom/focus.js";
+import { isLocationWithin } from "../../dom/focus.js";
 import { elementById } from "../../readings/passages.js";
 import { REPLY_HINT } from "../../base/voice.js";
 import { ThreadActions } from "./actions.js";
@@ -192,7 +192,7 @@ export const heldThreadsAtom = Atom.family((widget: string) =>
 
 /** Shows what the places of each thread a reader draws (`ReaderParts`) hold, its
  *  card's and its parts' (held-news.ts, `showHeld`), as its view asks
- *  (threads.js, `PrimaryReader`'s `release`). A seat drawing the same thread keeps what
+ *  (threads.js, `PrimaryThreadView`'s `release`). A seat drawing the same thread keeps what
  *  it holds back, so its words stay where the user reads them. */
 export const showReaderHeld = ({ whole, parted }: ReaderParts) => {
   for (const key of [...whole, ...parted.keys()]) showHeld(key, [READER, PARTS]);
@@ -205,7 +205,7 @@ const laidOutAtom = Atom.family((_widget: string) =>
   Atom.make(true).pipe(Atom.keepAlive),
 );
 /** The reader's Mount says whether the view of the reader whose widget's id is `widget`
- *  has laid out the threads it last told it of (threads.js, `PrimaryReader`). */
+ *  has laid out the threads it last told it of (threads.js, `PrimaryThreadView`). */
 export const standLaidOut = (widget: string, laidOut: boolean) =>
   documentRuntime.registry.set(laidOutAtom(widget), laidOut);
 const LaidOut = UiAtom.family(laidOutAtom, { name: "ThreadPart.laidOut" });
@@ -284,7 +284,7 @@ const LandsSend = Mount.make(
           if (!sent || !laidOut) return;
           if (sent.n !== landed) {
             landed = sent.n;
-            if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
+            if (isLocationWithin(readAtom, node)) landSend(node, sent.foot);
           }
           if (answer !== null)
             landAnswer(
@@ -519,5 +519,5 @@ export function readerAt(owner: Element) {
       ),
   });
 }
-/** The page's primary reader as a route reaches it (records/thread/destination.js). */
+/** The page's primary thread view as a route reaches it (records/thread/destination.js). */
 export type ReaderDestinations = ReturnType<typeof readerAt>;

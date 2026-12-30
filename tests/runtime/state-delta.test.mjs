@@ -58,7 +58,7 @@ for (const { name, held, tail, whole } of servedTails())
   test(`an answer completes the held reading to the whole answer: ${name}`, () => {
     const holding = { data: held.data, state: held };
     assert.equal(
-      heldHeaders(holding)["Leaf-Held-Basis"],
+      heldHeaders(holding)["Leaf-State-Key"],
       held.browser.basis.key,
       "the request names the reading the tab holds",
     );

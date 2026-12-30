@@ -320,7 +320,7 @@ describe("server/serving/served-page", () => {
       name: "r1-0123456789abcdef",
       activatedAt: NOW,
       htmlRelPath: "revisions/r1.html",
-      executable: "r1-exec",
+      reloadDigest: "r1-exec",
       artifact: {
         html: new TextEncoder().encode(html),
         resources: new Map(),

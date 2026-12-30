@@ -7,14 +7,14 @@ import {
   setRenderedChildren,
 } from "/runtime/dom/dom-children.js";
 import { installMoveSelection } from "/runtime/dom/dom-move.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 
 test("staging again keeps the renderer's sheets and dresses the stage once", () => {
   const host = document.createElement("test-widget");
   document.body.append(host);
   const view = document.createElement("p");
   view.textContent = "Good reading";
-  shadowStage(host, [view]);
+  mountShadowRoot(host, [view]);
   const rendererSheet = new CSSStyleSheet();
   rendererSheet.replaceSync("p { color: red }");
   // An embedded renderer owns its sheet; restaging adds Leaf's apparatus without
@@ -23,10 +23,10 @@ test("staging again keeps the renderer's sheets and dresses the stage once", () 
   for (const words of ["first box", "second box"]) {
     const box = document.createElement("p");
     box.textContent = words;
-    shadowStage(host, [box]);
+    mountShadowRoot(host, [box]);
     assert.equal(box.isConnected, true);
     assert.equal(view.isConnected, false);
-    shadowStage(host, [view]);
+    mountShadowRoot(host, [view]);
     assert.equal(
       host.shadowRoot.adoptedStyleSheets.filter((sheet) => sheet === rendererSheet)
         .length,

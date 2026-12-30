@@ -11,15 +11,19 @@
  * "Sandbox and rate limits", describes the limits.
  */
 
+import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Sse from "effect/encoding/Sse";
 
-import { errorName, leafAgentLog } from "./agent";
 import { HOSTED_MODEL } from "../server/constants";
-import { createParser } from "eventsource-parser";
-import { EventSourceParserStream } from "eventsource-parser/stream";
-import type { Env } from "./index";
-import { readBoundedText } from "./routing";
+import { errorName, leafAgentLog } from "./agent";
+import { jsonValue, readBoundedText } from "./routing";
+import { syncSchedulerContext, WorkerEnv } from "./services";
 
 interface ModelRequestFields {
   containerId: string;
@@ -95,15 +99,6 @@ const isHostedRequest = Schema.is(
 // largest picture it attaches about 7 MB.
 const MAX_REQUEST_BYTES = 16 * 1024 * 1024;
 
-function jsonValue(text: string | null): unknown {
-  if (text === null) return undefined;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
 function modelRequestFields(request: Request, containerId: string): ModelRequestFields {
   const metadata = decodeTurnMetadata(
     jsonValue(request.headers.get("x-codex-turn-metadata")),
@@ -132,14 +127,30 @@ function accountLimits(headers: Headers): Record<string, number> {
   return limits;
 }
 
-function modelLog(
+const modelLog = (
   event: string,
   request: ModelRequestFields,
   fields: Record<string, unknown> = {},
-): void {
-  leafAgentLog(event, { ...request, ...fields });
+): Effect.Effect<void> => leafAgentLog(event, { ...request, ...fields });
+
+/** Reads a streamed response's text as it comes, and gives the data of its first event
+ * past the opening ones once that has arrived. */
+function firstOutputReader(): (text: string) => string | undefined {
+  let output: string | undefined;
+  const parser = Sse.makeParser((each) => {
+    if (output !== undefined || each._tag !== "Event") return;
+    const { type } = decodeResponseEvent(jsonValue(each.data));
+    if (type !== undefined && !OPENING_EVENTS.has(type)) output = each.data;
+  });
+  return (text) => {
+    parser.feed(text);
+    return output;
+  };
 }
 
+// A pull source, so a cancel from Codex, such as the container ending a turn whose
+// stream went silent, is logged with the bytes received and how long the body had been
+// quiet.
 function observeModelBody(
   body: ReadableStream<Uint8Array>,
   request: ModelRequestFields,
@@ -148,86 +159,67 @@ function observeModelBody(
   upstreamRequestId: string | null,
 ): ReadableStream<Uint8Array> {
   const decoder = new TextDecoder();
+  const firstOutput = firstOutputReader();
+  let logged = false;
   let bytes = 0;
-  let firstOutput = true;
-
-  const parser = createParser({
-    onEvent({ data }) {
-      if (!data || data === "[DONE]") return;
-      const event = decodeResponseEvent(jsonValue(data));
-      if (firstOutput && event.type !== undefined && !OPENING_EVENTS.has(event.type)) {
-        modelLog("model_response_first_output", request, {
-          durationMs: Date.now() - started,
-          responseEvent: event.type,
-          outputType: event.item?.type,
-          upstreamRequestId,
-        });
-        firstOutput = false;
-      }
-    },
-  });
-
-  // A pull source rather than a TransformStream, so a cancel from Codex, such as the
-  // container ending a turn whose stream went silent, reaches this observer and is
-  // logged with the bytes received and how long the body had been quiet.
-  const reader = body.getReader();
   let lastChunk = started;
-  let cancelled = false;
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      // Cancelling the upstream reader ends a read still pending here, which is
-      // the cancel's end, not the response's.
-      if (cancelled) return;
-      if (done) {
-        if (firstOutput) {
-          parser.feed(decoder.decode() + "\n\n");
-        }
-        modelLog("model_response_completed", request, {
-          durationMs: Date.now() - started,
-          status,
-          bytes,
-          upstreamRequestId,
-        });
-        controller.close();
-        return;
-      }
-      lastChunk = Date.now();
-      bytes += value.byteLength;
-      if (firstOutput) {
-        parser.feed(decoder.decode(value, { stream: true }));
-      }
-      controller.enqueue(value);
-    },
-    async cancel(reason) {
-      cancelled = true;
-      const now = Date.now();
-      modelLog("model_response_cancelled", request, {
+  const read = (text: string, now: number) =>
+    Effect.suspend(() => {
+      const output = firstOutput(text);
+      if (output === undefined) return Effect.void;
+      logged = true;
+      const event = decodeResponseEvent(jsonValue(output));
+      return modelLog("model_response_first_output", request, {
         durationMs: now - started,
-        idleMs: now - lastChunk,
-        status,
-        bytes,
+        responseEvent: event.type,
+        outputType: event.item?.type,
         upstreamRequestId,
       });
-      await reader.cancel(reason);
-    },
-  });
+    });
+  return Stream.fromReadableStream({
+    evaluate: () => body,
+    onError: (cause) => cause,
+  }).pipe(
+    Stream.tap((chunk) =>
+      Effect.gen(function* () {
+        lastChunk = yield* Clock.currentTimeMillis;
+        bytes += chunk.byteLength;
+        if (!logged) yield* read(decoder.decode(chunk, { stream: true }), lastChunk);
+      }),
+    ),
+    Stream.onExit((exit) =>
+      Effect.gen(function* () {
+        const now = yield* Clock.currentTimeMillis;
+        const fields = { durationMs: now - started, status, bytes, upstreamRequestId };
+        if (Exit.isSuccess(exit)) {
+          if (!logged) yield* read(`${decoder.decode()}\n\n`, now);
+          yield* modelLog("model_response_completed", request, fields);
+        } else if (Cause.hasInterruptsOnly(exit.cause)) {
+          yield* modelLog("model_response_cancelled", request, {
+            ...fields,
+            idleMs: now - lastChunk,
+          });
+        }
+      }),
+    ),
+    Stream.toReadableStreamWith(syncSchedulerContext, {
+      strategy: { highWaterMark: 0 },
+    }),
+  );
 }
 
 /** OpenAI's rate-limit error, where a streamed response says that in place of output. */
 async function refusalInStream(
   body: ReadableStream<Uint8Array>,
 ): Promise<string | undefined> {
-  const events = body
-    .pipeThrough(new TextDecoderStream())
-    .pipeThrough(new EventSourceParserStream());
-  for await (const { data } of events) {
-    const event = jsonValue(data);
-    const { type } = decodeResponseEvent(event);
-    if (type !== undefined && OPENING_EVENTS.has(type)) continue;
-    return isRateLimitError(event) ? data : undefined;
+  const firstOutput = firstOutputReader();
+  const refusal = (output: string | undefined) =>
+    isRateLimitError(jsonValue(output ?? null)) ? output : undefined;
+  for await (const text of body.pipeThrough(new TextDecoderStream())) {
+    const output = firstOutput(text);
+    if (output !== undefined) return refusal(output);
   }
-  return undefined;
+  return refusal(firstOutput("\n\n"));
 }
 
 /** The seconds a refused request's 429 asks for in `retry-after`, which Codex waits out
@@ -235,89 +227,94 @@ async function refusalInStream(
  * crowded day every visitor's Codex comes back at once and runs through its tries
  * (`stream_max_retries`) in two or three minutes. A few seconds, different each time,
  * spreads them out and makes the tries last. */
-const retrySeconds = () => 3 + Math.floor(Math.random() * 7);
+const retrySeconds = Random.nextIntBetween(3, 9);
 
 // The container's only route out: Codex's Responses API request, with the dummy
 // credential the container holds replaced by the Worker's key. Every other request to
 // the host is refused before it leaves. The body forwarded is the reading that was
 // checked, written out again.
-export async function proxyModelRequest(
+export const proxyModelRequest = (
   request: Request,
-  env: Env,
   containerId: string,
-): Promise<Response> {
-  const url = new URL(request.url);
-  if (request.method !== "POST" || url.pathname !== "/v1/responses") {
-    return new Response("blocked website agent request", { status: 403 });
-  }
-  const capacity = await env.MODEL_RATE_LIMITER.limit({ key: containerId });
-  if (!capacity.success) {
-    return new Response("website agent model limit reached", { status: 429 });
-  }
-  const asked = jsonValue(await readBoundedText(request, MAX_REQUEST_BYTES));
-  if (!isHostedRequest(asked)) {
-    return new Response(`the website forwards only ${HOSTED_MODEL} requests`, {
-      status: 403,
-    });
-  }
-  const started = Date.now();
-  const modelRequest = modelRequestFields(request, containerId);
-  modelLog("model_request_started", modelRequest);
-  const headers = new Headers(request.headers);
-  headers.set("Authorization", `Bearer ${env.OPENAI_API_KEY}`);
-  headers.delete("Content-Length");
-  let response: Response;
-  try {
-    response = await fetch(
-      new Request(request, { headers, body: JSON.stringify(asked) }),
+): Effect.Effect<Response, never, WorkerEnv> =>
+  Effect.gen(function* () {
+    const env = yield* WorkerEnv;
+    const url = new URL(request.url);
+    if (request.method !== "POST" || url.pathname !== "/v1/responses") {
+      return new Response("blocked website agent request", { status: 403 });
+    }
+    const capacity = yield* Effect.promise(() =>
+      env.MODEL_RATE_LIMITER.limit({ key: containerId }),
     );
-  } catch (error) {
-    modelLog("model_request_failed", modelRequest, {
-      durationMs: Date.now() - started,
-      error: errorName(error),
+    if (!capacity.success) {
+      return new Response("website agent model limit reached", { status: 429 });
+    }
+    const asked = jsonValue(
+      yield* Effect.promise(() => readBoundedText(request, MAX_REQUEST_BYTES)),
+    );
+    if (!isHostedRequest(asked)) {
+      return new Response(`the website forwards only ${HOSTED_MODEL} requests`, {
+        status: 403,
+      });
+    }
+    const started = yield* Clock.currentTimeMillis;
+    const modelRequest = modelRequestFields(request, containerId);
+    yield* modelLog("model_request_started", modelRequest);
+    const headers = new Headers(request.headers);
+    headers.set("Authorization", `Bearer ${env.OPENAI_API_KEY}`);
+    headers.delete("Content-Length");
+    const response = yield* Effect.promise(() =>
+      fetch(new Request(request, { headers, body: JSON.stringify(asked) })),
+    ).pipe(
+      Effect.tapDefect((error) =>
+        Effect.gen(function* () {
+          yield* modelLog("model_request_failed", modelRequest, {
+            durationMs: (yield* Clock.currentTimeMillis) - started,
+            error: errorName(error),
+          });
+        }),
+      ),
+    );
+    const upstreamRequestId = response.headers.get("x-request-id");
+    yield* modelLog("model_response_headers", modelRequest, {
+      durationMs: (yield* Clock.currentTimeMillis) - started,
+      status: response.status,
+      upstreamRequestId,
+      ...accountLimits(response.headers),
     });
-    throw error;
-  }
-  const upstreamRequestId = response.headers.get("x-request-id");
-  modelLog("model_response_headers", modelRequest, {
-    durationMs: Date.now() - started,
-    status: response.status,
-    upstreamRequestId,
-    ...accountLimits(response.headers),
+    if (response.body === null) {
+      yield* modelLog("model_response_completed", modelRequest, {
+        durationMs: (yield* Clock.currentTimeMillis) - started,
+        status: response.status,
+        bytes: 0,
+        upstreamRequestId,
+      });
+      return response;
+    }
+    const [opening, body] = response.body.tee();
+    const refusal =
+      response.status === 429
+        ? yield* Effect.promise(() => new Response(opening).text())
+        : yield* Effect.promise(() => refusalInStream(opening));
+    if (refusal !== undefined) {
+      yield* Effect.promise(() => body.cancel());
+      const retryAfter = yield* retrySeconds;
+      yield* modelLog("model_response_refused", modelRequest, {
+        durationMs: (yield* Clock.currentTimeMillis) - started,
+        status: response.status,
+        retryAfter,
+        upstreamRequestId,
+      });
+      return new Response(refusal, {
+        status: 429,
+        headers: {
+          "content-type": "application/json",
+          "retry-after": String(retryAfter),
+        },
+      });
+    }
+    return new Response(
+      observeModelBody(body, modelRequest, started, response.status, upstreamRequestId),
+      response,
+    );
   });
-  if (response.body === null) {
-    modelLog("model_response_completed", modelRequest, {
-      durationMs: Date.now() - started,
-      status: response.status,
-      bytes: 0,
-      upstreamRequestId,
-    });
-    return response;
-  }
-  const [opening, body] = response.body.tee();
-  const refusal =
-    response.status === 429
-      ? await new Response(opening).text()
-      : await refusalInStream(opening);
-  if (refusal !== undefined) {
-    await body.cancel();
-    const retryAfter = retrySeconds();
-    modelLog("model_response_refused", modelRequest, {
-      durationMs: Date.now() - started,
-      status: response.status,
-      retryAfter,
-      upstreamRequestId,
-    });
-    return new Response(refusal, {
-      status: 429,
-      headers: {
-        "content-type": "application/json",
-        "retry-after": String(retryAfter),
-      },
-    });
-  }
-  return new Response(
-    observeModelBody(body, modelRequest, started, response.status, upstreamRequestId),
-    response,
-  );
-}

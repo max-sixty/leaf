@@ -200,7 +200,8 @@ it:
 
 The user may withdraw any event of their own that they haven't withdrawn already and
 whose kind `$events.kinds` marks `undoable`, however far the agent has got with it. An
-undo can't be withdrawn. A message with an edit in force is withdrawn only after the edit
+undo can't be withdrawn, and nor can an action that ran a package's script
+(`$verbs.runs`), since an undo wouldn't take back what the script did. A message with an edit in force is withdrawn only after the edit
 is, so a page that hadn't heard of the edit doesn't take its words away.
 
 `undo` names the event it withdraws, and both stay in the log. Every reading skips the
@@ -218,8 +219,9 @@ settles the inputs before it.
 
 The undo shortcut withdraws the user's newest event, leaving aside undos, events already
 withdrawn, `read` and `seen`, or does nothing. Where that event no longer sets anything
-on the page, such as a pick of an option that a later revision restated, the shortcut
-does nothing rather than reach past it to an older one, and a notice says why. The
+on the page, such as a pick of an option that a later revision restated, or can't be
+withdrawn, the shortcut does nothing rather than reach past it to an older one, and a
+notice says so. The
 server serves the list it walks (`../serving/served-page.ts`), and the browser applies
 no rule of its own.
 
@@ -263,7 +265,8 @@ or took back before the agent heard of it, and a quiet act made before an answer
 widget has given since, which sent what it held (`changesSince` in
 `../agents/page-ops.ts`). Beside words of the user's it also carries each quiet act that
 stood as they wrote them, which the words may be about (`goesAlong` in
-`../agents/delivery.ts`). A quiet act in it says `sent: false`. A `resolve` or `reopen` without `attention` goes
+`../agents/delivery.ts`). A quiet act in it says `sent: false`, one that ran a package's script
+(`$verbs.runs`) included. A script that fails is a page error, which has `attention`. A `resolve` or `reopen` without `attention` goes
 in no delivery, since it changes nothing the agent has to do, and the next delivery from
 its thread says whether the thread is closed.
 

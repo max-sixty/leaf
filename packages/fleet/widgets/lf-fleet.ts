@@ -50,18 +50,17 @@
  * whether that stop has left the queue since.
  *
  * New session is one box for the user's words, with no field for a repository, harness,
- * branch or model: Fleet's agent reads those from the words, and decides what they leave
- * out. A launch the user is writing there is Leaf's draft for the `launch` verb, so
+ * branch or model: the session it starts reads those from the words. A launch the user is writing there is Leaf's draft for the `launch` verb, so
  * Escape, a press outside the box, a reload and a revision all keep it. Sending records
  * the `launch` action as that draft's generation, which empties the box once the log
  * takes it and gives the words back if it refuses them. Images pasted into the prompt upload as the
  * page's media, as in a comment, and the launcher gives the session each file's path
- * (`scripts/launch.ts`). The verb asks for the agent's attention:
- * Fleet's agent starts the session and answers in a thread on the page
- * (`instructions/author.md`). End session, beside Park in a session's `···`, saying how
+ * (`scripts/launch.ts`). The verb `runs` `scripts/new-session.ts`, so the session starts
+ * on the press, whatever Fleet's agent is doing, and the request's row stands for it until
+ * its own page takes its place (`fleetRequests`). End session, beside Park in a session's `···`, saying how
  * many pages it takes where the session holds several, records the `end` action
- * naming one of the session's pages, which asks for the agent's attention the same
- * way: Fleet's agent ends that session in its harness, or asks the user first where
+ * naming one of the session's pages, which gives Fleet's agent a task
+ * (`instructions/author.md`): it ends that session in its harness, or asks the user first where
  * ending it would lose work. Close page, in the `···` of each page beneath its
  * session's row, records the `close` action naming that page: Fleet's agent asks the
  * session holding it to close it. No confirmation precedes either press, since the
@@ -194,6 +193,7 @@ import {
   sweepStopLeft,
   sessionKey,
   sessionPlace,
+  sessionsWithoutPage,
   steppingOrder,
   SUMMARY,
   heldGoals,
@@ -615,18 +615,6 @@ const RevealRequest = Mount.make("Fleet.revealRequest", {}, (row: HTMLElement) =
   }),
 );
 
-// The reader leaving the window. Focus moving into the framed page, as a press on a row
-// moves it with the pointer still on the rail, blurs the window too but leaves the
-// document focused.
-const LeftWindow = Subscription.make("Fleet.leftWindow", null, () =>
-  listenEvents<FleetMessage>((send, signal) => {
-    const left = () => {
-      if (!document.hasFocus()) send(FleetMessage.Settle({ glide: true }));
-    };
-    window.addEventListener("blur", left, { signal });
-  }),
-);
-
 const StageMount = makeStageMount<FleetMessage>({
   onReturn: () => FleetMessage.ReturnedFromPage(),
   onFocus: (surface: FocusSurface) => FleetMessage.FocusChanged({ surface }),
@@ -719,8 +707,15 @@ function railOf(
   parked: ParkedMap = readParked(props.state),
 ) {
   const pages = reads.pages ?? NO_PAGES;
-  const requests = fleetRequests(props.state, props.answers?.value, reads.threads);
   const entries = railEntries(pages);
+  const sessions = reads.pages ? runningSessions(props) : [];
+  const agent = props.sessions?.value?.agent ?? null;
+  const requests = fleetRequests(
+    props.state,
+    props.answers?.value,
+    reads.threads,
+    sessionsWithoutPage(sessions, [agent, ...entries.map(({ session }) => session)]),
+  );
   const held = heldFor(model);
   const synced = syncRailOrder(
     entries,
@@ -745,8 +740,8 @@ function railOf(
       quietOpen: model.quietOpen,
       strandedOpen: model.strandedOpen,
       parkedOpen: model.parkedOpen,
-      sessions: reads.pages ? runningSessions(props) : [],
-      agent: props.sessions?.value?.agent ?? null,
+      sessions,
+      agent,
       sessionsOpen: model.sessionsOpen,
     });
   const sections = sectionsBy(group, model.search);
@@ -923,12 +918,13 @@ function parking(reading: RailReading, entry: RailEntry) {
   };
 }
 
-/** The open section drawing the row `key` names (`entryRows`, or a session without a
- *  page by `sessionKey`). */
+/** The open section drawing the row `key` names (`entryRows`, a session without a page by
+ *  `sessionKey`, or a request by its id). */
 const openSectionOf = (sections: readonly RailSection[], key: string) =>
   sections.find(
     (section) =>
       section.drawn.some((entry) => entryRows(entry).includes(key)) ||
+      section.requests.some(({ id }) => id === key) ||
       (section.open && section.sessions.some((session) => sessionKey(session) === key)),
   )?.id ?? null;
 
@@ -1238,6 +1234,8 @@ function drawRow(
       /** What the tooltip says under the row's title, before its age. */
       readonly says: string;
     };
+    /** The thread a press opens, on a row that stands for no page. */
+    readonly thread?: string | null | undefined;
     /** What the menu holds: its head, what waits on the user, what changed and its acts. */
     readonly meta: readonly string[];
     readonly standing?: WorkStatus | null;
@@ -1246,7 +1244,8 @@ function drawRow(
   },
   { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
-  const { lines, place, unparks, press, meta, standing = null, items, acts } = row;
+  const { lines, place, unparks, press, thread, meta, standing = null } = row;
+  const { items, acts } = row;
   const { title, changes = [] } = lines;
   const drawn = rowLines(h, lines, place === "beneath");
   const active = Boolean(press?.own) && selectedKey === key;
@@ -1254,6 +1253,16 @@ function drawRow(
   const popId = h.id("pop", key);
   const label = `Details and actions for ${title}`;
   const face = () => {
+    if (!press && thread) {
+      const opens = FleetMessage.OpenAnswer({ thread });
+      return tooltip(h, rowPress(h, key, false, opens, drawn, readonly), {
+        key: `row:${key}`,
+        side: "inline-end",
+        name: title,
+        detail: lines.subtitle ? [lines.subtitle.text] : [],
+        disabled: readonly || popoverOpen,
+      });
+    }
     if (!press) return h.div.class("lf-fleet-row lf-fleet-unpaged").children(drawn);
     const { page, attention, held, own, says } = press;
     const age = liveAge(h, standing?.ts ?? null);
@@ -1462,30 +1471,36 @@ const sessionName = (session: FleetSession) => session.name || "Untitled session
 
 /** A running session holding no page Fleet lists: a session's row with nothing beneath,
  *  by its name over its harness and where it works, whose menu holds what it has
- *  changed and asks Fleet's agent to get it a page. */
+ *  changed and asks Fleet's agent to get it a page. A session `launch` started goes on in
+ *  that request's row, by its words, whose press says how to open the session. */
 function renderUnpaged(
   h: Html.H<FleetMessage>,
   session: FleetSession,
   options: RowOptions,
+  launch: FleetRequest | null = null,
 ) {
   const { readonly, requests } = options;
-  const key = sessionKey(session);
+  const about = sessionKey(session);
   const name = sessionName(session);
-  const asking = requests.find(({ verb, about }) => verb === "ask" && about === key);
+  const asking = requests.find((one) => one.verb === "ask" && one.about === about);
   const place = sessionPlace(session);
   return drawRow(
     h,
-    key,
+    launch?.id ?? about,
     {
       lines: {
-        mark: null,
-        title: name,
+        mark: launch ? "idle" : null,
+        title: launch?.title ?? name,
+        ...(launch ? { unread: { count: launch.unread ? 1 : 0, onUser: false } } : {}),
         subtitle: asking
           ? requestLine(asking, "Page requested")
-          : { text: place, voice: "interface", tone: "default", dated: false },
-        ts: asking?.asked ?? null,
+          : launch
+            ? requestLine(launch, "Started")
+            : { text: place, voice: "interface", tone: "default", dated: false },
+        ts: asking?.asked ?? launch?.asked ?? null,
         changes: session.changes,
       },
+      thread: launch?.thread,
       meta: [place],
       acts: (popId) =>
         requestActs(
@@ -2128,9 +2143,13 @@ const Fleet = Html.component({
   },
   // Leaving the window or hiding the tab is the reader looking away from the rail even
   // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
+  // Focus moving into the framed page, as a press on a row moves it with the pointer
+  // still on the rail, blurs the window too but leaves the document focused (`within`).
   subscriptions: () => [
     InitialPages,
-    LeftWindow,
+    HtmlSubscription.onWindow("blur", ({ within }) =>
+      within ? undefined : FleetMessage.Settle({ glide: true }),
+    ),
     HtmlSubscription.onVisibility((visible) =>
       visible ? undefined : FleetMessage.Settle({ glide: false }),
     ),
@@ -2408,12 +2427,17 @@ const Fleet = Html.component({
                 .children(h.span.class("lf-fleet-band-label").children(section.label)),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
-                section.requests.map((request) =>
-                  renderRequest(h, request, {
-                    revealed: model.revealed === request.id,
-                    readonly,
-                  }),
-                ),
+                section.requests.map((request) => {
+                  const started = rowOptions.running.find(
+                    ({ session }) => session === request.session,
+                  );
+                  return started
+                    ? renderUnpaged(h, started, rowOptions, request)
+                    : renderRequest(h, request, {
+                        revealed: model.revealed === request.id,
+                        readonly,
+                      });
+                }),
                 section.drawn.flatMap(drawEntry),
                 section.open
                   ? section.sessions.map((session) =>

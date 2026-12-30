@@ -9,7 +9,7 @@ import {
   type SiteManifest,
   type SitePage,
 } from "../server/protocol";
-import type { Env } from "./index";
+import type { Env } from "./services";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
 export const HTTP_SESSION_COOKIE = "leaf-page-local";
@@ -252,4 +252,14 @@ export async function readBoundedText(
     raw += decoder.decode(value, { stream: true });
   }
   return raw + decoder.decode();
+}
+
+/** A text's JSON value, or undefined where it holds none. */
+export function jsonValue(text: string | null): unknown {
+  if (text === null) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }

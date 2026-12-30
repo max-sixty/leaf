@@ -29,7 +29,7 @@ import {
   type HarnessRuntime,
   type HarnessSpec,
   type HookPayload,
-  isRegularFile,
+  savedTranscript,
   linesHolding,
 } from "./types";
 
@@ -174,12 +174,8 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         return newest;
       });
 
-    const chatExists = (session: SessionLifecycle | null): Effect.Effect<boolean> => {
-      const source = session?.transcriptPath;
-      return source !== undefined && source.length > 0
-        ? isRegularFile(fs, source)
-        : Effect.succeed(false);
-    };
+    const chatExists = (session: SessionLifecycle | null): Effect.Effect<boolean> =>
+      savedTranscript(fs, session).pipe(Effect.map((saved) => saved !== undefined));
 
     /**
      * The nearest `codex` above this command. On Linux, Codex's sandbox runs each command
@@ -278,13 +274,10 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
     ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
-        if (
-          record?.transcriptPath !== undefined &&
-          (yield* isRegularFile(fs, record.transcriptPath))
-        ) {
-          return record.transcriptPath;
-        }
-        return yield* findNativeTranscript(sessionId);
+        return (
+          (yield* savedTranscript(fs, record)) ??
+          (yield* findNativeTranscript(sessionId))
+        );
       });
 
     const reconcileTurn = (

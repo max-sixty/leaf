@@ -30,7 +30,7 @@ import {
 import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
-import { PAGE_CLAIM, type PageClaim, type ResolvedClaim } from "./schemas";
+import { PAGE_CLAIM, type PageClaim, type ResolvedClaim, terminalPid } from "./schemas";
 import { isSessionLive, readClaims, Sessions } from "./sessions";
 
 /** Whether `claim` names `harness` (independent of liveness). */
@@ -208,10 +208,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         const canonical = yield* resolveCanonical(pageDir);
         const session = yield* sessions.readLifecycle(claim.id);
         if (!(yield* isActive({ claim, session }))) {
-          const pid =
-            isSessionLive(session) && session.owner.kind === "pid"
-              ? session.owner.pid
-              : undefined;
+          const pid = isSessionLive(session) ? terminalPid(session.owner) : undefined;
           const remedy =
             pid === undefined ? undefined : yield* withFsPath(sandboxRemedy);
           return yield* new RefusedError({

@@ -435,3 +435,58 @@ for (const box of ["card", "panel"] as const) {
     await expectCancelledDraft(page, served, before);
   });
 }
+
+test("send pressed while two pasted pictures upload goes once with both", async ({
+  page,
+  serve,
+}) => {
+  const { served, field } = await openBox(page, serve, "comment");
+  const before = await userMessages(served);
+  const first = await startUpload(page, field);
+  const caught = Promise.withResolvers<Route>();
+  const second = await page.route("**/api/media", (r) => caught.resolve(r));
+  await pastePngFromClipboard(page, 30, 40);
+  await caught.promise;
+  await expect(page.locator(".lf-compose-media-item")).toHaveCount(2);
+  await page.keyboard.press("Enter");
+  await expect(first.send).toHaveAttribute("aria-busy", "true");
+
+  await first.land();
+  await expect(page.locator(".lf-compose-media-item")).toHaveCount(2);
+  await expect(first.send).toHaveAttribute("aria-busy", "true");
+
+  await sending(page, "the message", async () => {
+    const done = page.waitForResponse((r) => r.url().endsWith("/api/media"));
+    await (await caught.promise).continue();
+    await done;
+  });
+  await second.dispose();
+  const added = (await userMessages(served)).slice(before.length);
+  expect(added).toHaveLength(1);
+  expect(added[0]!.split("![Attached image](/media/").length - 1).toBe(2);
+  await consumeBrowserErrors(page, sendSideEffects);
+});
+
+test("an edit that restores a landed picture's draft still takes back the send", async ({
+  page,
+  serve,
+}) => {
+  const { served, field } = await openBox(page, serve, "comment");
+  const first = await startUpload(page, field);
+  await first.land();
+  await expect(page.getByRole("button", { name: "Remove image" })).toHaveCount(1);
+  await page.keyboard.type("x");
+  await expect(field).toHaveJSProperty("value", `${WORDS}x`);
+
+  const second = await startUpload(page, field, null);
+  await page.keyboard.press("Enter");
+  await expect(second.send).toHaveAttribute("aria-busy", "true");
+  await page.keyboard.press("Backspace");
+  await expect(field).toHaveJSProperty("value", WORDS);
+  await expect(second.send).not.toHaveAttribute("aria-busy", "true");
+
+  await second.land();
+  await expect(page.locator(".lf-compose-media-item")).toHaveCount(2);
+  await roundTrip(page);
+  expect(await userMessages(served)).toEqual([]);
+});

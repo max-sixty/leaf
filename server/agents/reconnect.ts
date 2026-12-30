@@ -39,7 +39,7 @@ import type { DeliveryWriteError } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { agentFindings } from "./page-ops";
-import type { PageClaim, ResolvedClaim } from "./schemas";
+import { type PageClaim, type ResolvedClaim, inOtherTerminal } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isSessionLive } from "./sessions";
 
@@ -119,6 +119,11 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       const claims = yield* Claims;
       const pageServices = yield* PageServices;
       const serverControl = yield* ServerControl;
+
+      const openNow = ({ claim, session }: ResolvedClaim) => {
+        const holder = harnesses.fromClaim(claim, session);
+        return holder === null ? Effect.succeed(false) : harnesses.sessionOpen(holder);
+      };
 
       const toServe: ReconnectService["toServe"] = Effect.fn("Reconnect.toServe")(
         function* (harness) {
@@ -378,11 +383,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           options?.replaced && record === null
             ? yield* sessions.readLifecycle(options.replaced)
             : null;
-        const elsewhere =
-          isSessionLive(over) &&
-          over.owner.kind === "pid" &&
-          owner?.kind === "pid" &&
-          over.owner.pid !== owner.pid;
+        const elsewhere = isSessionLive(over) && inOtherTerminal(over.owner, owner);
         if (over !== null && owner !== undefined && !elsewhere) {
           moved = (yield* claims.list(over.id)).map(({ claim }) => claim.page);
           yield* sessions.endSession(over.id);
@@ -414,7 +415,9 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           if (now === null || !(yield* provide(initialized(page)))) continue;
           // A session this process ran before may not have been recorded as ended yet.
           const ended =
-            Equal.equals(now.session?.owner, owner) || !(yield* claims.isActive(now));
+            Equal.equals(now.session?.owner, owner) ||
+            !(yield* claims.isActive(now)) ||
+            !(yield* openNow(now));
           if (!ended) continue;
           const { cwd, id } = now.claim;
           yield* claims.prepare(harness, page, options?.directory ?? cwd).pipe(

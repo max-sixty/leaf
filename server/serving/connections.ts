@@ -9,10 +9,12 @@
 import { BunHttpClient } from "@effect/platform-bun";
 import {
   Bytes,
+  Context,
   Data,
   Duration,
   Effect,
   FileSystem,
+  Layer,
   Path,
   type PlatformError,
   Result,
@@ -368,9 +370,16 @@ const readBody = (
     Effect.map(({ chunks }) => Bytes.concat(chunks)),
   );
 
-const ConnectionHttpClientLayer = BunHttpClient.layerOptions({
-  redirect: "manual",
-});
+/** Outgoing `HttpClient` for page-authored HTTPS connections (`redirect: "manual"`). */
+export class ConnectionHttpClient extends Context.Service<
+  ConnectionHttpClient,
+  HttpClient.HttpClient
+>()("leaf/server/serving/ConnectionHttpClient") {
+  static readonly layer: Layer.Layer<ConnectionHttpClient> = Layer.effect(
+    ConnectionHttpClient,
+    HttpClient.HttpClient,
+  ).pipe(Layer.provide(BunHttpClient.layerOptions({ redirect: "manual" })));
+}
 
 /**
  * Perform one granted authenticated HTTPS GET.
@@ -388,7 +397,7 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  FileSystem.FileSystem | Path.Path | FileLock | ConnectionHttpClient
 > {
   yield* validateName(name);
   const parsed = decodeConnectionRequest(posted);
@@ -442,7 +451,7 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
-      const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+      const client = (yield* ConnectionHttpClient).pipe(HttpClient.withScope);
       const upstream = yield* client.execute(request).pipe(
         Effect.provideService(HttpClient.TracerPropagationEnabled, false),
         Effect.mapError(readFailed),
@@ -480,5 +489,5 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
         body: decoded.success,
       };
     }),
-  ).pipe(Effect.provide(ConnectionHttpClientLayer));
+  );
 });

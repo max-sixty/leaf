@@ -9,8 +9,8 @@
    A stateless Effect UI view (`errorsListView`) rendered directly inside
    `FloatingPanelView` (`panel/panel-view.ts`). Its props are the rows the panel derives
    from the errors it opened with, each with whether it still stands and whether its
-   press can run now, and whether the browser can copy. A copy is About this page's
-   report with that error alone (`aboutReport`). Its events tell the panel of a press
+   press can run now, and whether the browser can copy. A copy is the
+   page details with that error alone (`pageDetails`). Its events tell the panel of a press
    and a dismissal. */
 
 import { readAtom } from "../base/state-atom.js";
@@ -20,7 +20,7 @@ import { PresentCopy } from "../transport/copy-control.js";
 import { actionName } from "../lib/symbols.js";
 
 import { menuRow } from "./menu-row.js";
-import { aboutReport } from "./page-about.js";
+import { detailsText, pageDetails } from "./page-about.js";
 import { PanelEvents } from "./panel-events.js";
 
 
@@ -69,7 +69,7 @@ const errorView =      (
             (press) =>
               press.onMount(
                 PresentCopy({
-                  beforeCopy: () => aboutReport(readAtom, [row]),
+                  beforeCopy: () => detailsText(pageDetails(readAtom, [row])),
                   noun: "error",
                 }),
               ),

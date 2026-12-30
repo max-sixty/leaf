@@ -565,7 +565,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             const r = yield* claims.read(page);
             assert.isTrue(yield* claims.isActive(r), outage);
             assert.deepStrictEqual(r!.session!.owner, {
-              kind: "pid",
+              kind: "conversation",
               pid: process.pid,
             });
             assert.strictEqual(turnIdOf(r!.session), `${outage}-resumed`);

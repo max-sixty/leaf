@@ -114,7 +114,6 @@ import { inlineText, joinInline } from "../../lib/inline.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
-import type { MessageCommands } from "./messages.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
 import type { ThreadActs } from "./actions.js";
 
@@ -472,13 +471,14 @@ export const threadReadingAtom = Atom.family((key: string) =>
   }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 
-export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"> & {
+export type ThreadCommands = {
   reply: { actions: Pick<ThreadActs, "reply" | "edit"> };
-  reaction: Omit<MessageCommands["reaction"], "pressed">;
+  reaction: { actions: Pick<ThreadActs, "setReaction"> };
   resolution: Omit<
     Parameters<typeof changeResolution>[0],
     "parent" | "key" | "resolved" | "prepareLanding" | "read"
   >;
+  showTask: (task: string) => unknown;
 };
 
 // The resolution as the view draws it: Reopen on a resolved thread, naming who resolved

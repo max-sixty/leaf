@@ -116,16 +116,13 @@ import { dropMessageElement, keepMessageElement, messageHolding } from "./select
 import { registeredTag, registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
 import { isNews } from "../../lib/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
-import type { threadRewrites } from "./message-edit.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
-import type { ThreadActs } from "./actions.js";
 
 // A message's words, drawn into `element`, the box the view draws them in, and
 // reconciled as a revision reconciles authored markup (dom/dom-children.js,
@@ -1030,15 +1027,6 @@ export function messageReading(
     reactions: message.reactions,
   });
 }
-
-export type MessageCommands = {
-  reply: {
-    actions: Pick<ThreadActs, "edit">;
-  };
-  reaction: ReactionCommands;
-  edit: ReturnType<typeof threadRewrites>["edit"];
-  showTask: (task: string) => unknown;
-};
 
 // The tint a turn arrives in, a message or a step's face (transcript.js):
 // one phase drives every paint of its ground (surfaces.css, `--lf-msg-arrival`).

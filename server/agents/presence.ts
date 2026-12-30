@@ -213,9 +213,15 @@ export interface LiveFacts {
   readonly live_turn: LiveTurn | null;
   readonly session_name: string | null;
   readonly input_wakes: boolean;
+  /** Whether a process has the session open, so that a wake it couldn't take is sent
+   *  again once one does. The page's server alone reads it. */
+  readonly session_open: boolean;
 }
 
-export interface PagePresence extends Omit<PresenceReading, "live_turn">, LiveFacts {
+/** What a page is served of `LiveFacts`. */
+type ServedFacts = Omit<LiveFacts, "session_open">;
+
+export interface PagePresence extends Omit<PresenceReading, "live_turn">, ServedFacts {
   readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly cursor: number;
   readonly user_unacknowledged: number;
@@ -263,8 +269,8 @@ export const turnEnding = (session: SessionLifecycle | null | undefined): string
   return "null@null";
 };
 
-/** Stable 8-hex fingerprint of `LiveFacts`. */
-export const presenceFingerprint = (facts: LiveFacts): string =>
+/** Stable 8-hex fingerprint of the facts a page is served. */
+export const presenceFingerprint = (facts: ServedFacts): string =>
   sha256Hex(
     JSON.stringify([
       facts.listening,
@@ -450,25 +456,29 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const liveTurn =
           activeHarness !== null ? yield* harnesses.liveTurn(activeHarness) : null;
 
-        const [listening, sessionState, sessionName, inputWakes] = yield* Effect.all(
-          [
-            withProcess
-              ? waitIsLive(pageDir, active !== null ? active.claim.id : null)
-              : Effect.succeed(false),
-            active !== null
-              ? sessions
-                  .readState(active.claim.id)
-                  .pipe(Effect.orElseSucceed(() => null))
-              : Effect.succeed(null),
-            resolved !== null
-              ? harnesses.sessionName(resolved.claim, resolved.session)
-              : Effect.succeed(null),
-            activeHarness !== null
-              ? harnesses.inputWakes(activeHarness)
-              : Effect.succeed(false),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [listening, sessionState, sessionName, inputWakes, open] =
+          yield* Effect.all(
+            [
+              withProcess
+                ? waitIsLive(pageDir, active !== null ? active.claim.id : null)
+                : Effect.succeed(false),
+              active !== null
+                ? sessions
+                    .readState(active.claim.id)
+                    .pipe(Effect.orElseSucceed(() => null))
+                : Effect.succeed(null),
+              resolved !== null
+                ? harnesses.sessionName(resolved.claim, resolved.session)
+                : Effect.succeed(null),
+              activeHarness !== null
+                ? harnesses.inputWakes(activeHarness)
+                : Effect.succeed(false),
+              activeHarness !== null
+                ? harnesses.sessionOpen(activeHarness)
+                : Effect.succeed(false),
+            ],
+            { concurrency: "unbounded" },
+          );
 
         const wake =
           active !== null && active.session !== null
@@ -485,6 +495,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           live_turn: liveTurn,
           session_name: sessionName,
           input_wakes: inputWakes || opening,
+          session_open: open,
         };
       });
 
@@ -496,7 +507,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const withProcess = options?.process ?? true;
         const handed = withProcess ? handoff(events) : {};
         const resolved = withProcess ? yield* claims.read(pageDir) : null;
-        const facts = yield* liveFacts(pageDir, resolved, { process: withProcess });
+        const { session_open: _open, ...facts } = yield* liveFacts(pageDir, resolved, {
+          process: withProcess,
+        });
         const active = facts.session_alive === true ? resolved : null;
         const activeHarness =
           active !== null ? harnesses.fromClaim(active.claim, active.session) : null;

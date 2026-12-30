@@ -26,10 +26,12 @@
  *
  * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
  * always the source, which is what the log holds. A key does what it does in a textarea,
- * except that Return and a fence's closing marks also write whitespace and markers:
- * - Return and Shift+Enter continue the quotes and list items the caret stands in, and on
- *   an empty one leave it. On a blank last line of an open code block they close it and
- *   begin the line below (field-editor-blocks.js, `leaveCode`).
+ * except that Return and a fence's closing marks also write or take whitespace and
+ * markers:
+ * - Return and Shift+Enter continue the quotes and list items the caret stands in. On an
+ *   empty one they take its marker, whether the user or an earlier Return wrote it, and
+ *   leave it. On a blank last line of an open code block they close it and begin the line
+ *   below (field-editor-blocks.js, `leaveCode`).
  * - Closing marks typed at the end of a fence's code move to a line of their own, where
  *   they close it, and a character typed straight after closing marks starts the line
  *   below (field-editor-settling.js, `fenceBreak`), so a fence is left as a code span is,

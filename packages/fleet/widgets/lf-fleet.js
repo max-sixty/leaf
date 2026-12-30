@@ -147,6 +147,7 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted, signedCount } from "/runtime/lib/words.js";
 import {
+  backgroundFlash,
   draft,
   focusDestination,
   readLivePages,
@@ -245,13 +246,13 @@ const Threads = UiAtom.share(
 const RailGroupSchema = Schema.Literals(["attention", "goal", "repo"]);
 const RailBandSchema = Schema.Literals([
   "needs_attention",
+  "unread",
   "working",
   "stranded",
   "quiet",
 ]);
 const RailSlotSchema = Schema.Struct({
   band: RailBandSchema,
-  onlyNews: Schema.Boolean,
   seq: Schema.Number,
 });
 const WaitingSchema = Schema.Struct({
@@ -604,23 +605,13 @@ const DateRequest = Command.make(
 );
 
 // Brings a launch the user just made into the list's view as its row is drawn, with its
-// band's head where the band fits.
+// band's head where the band fits, and flashes it, since the box they sent it from has
+// gone.
 const RevealRequest = Mount.make("Fleet.revealRequest", {}, (row             ) =>
   Effect.sync(() => {
     scrollIntoView(row, { block: "nearest", including: row.closest(".lf-fleet-band") });
+    backgroundFlash(row);
     return FleetMessage.RequestShown();
-  }),
-);
-
-// The reader leaving the window. Focus moving into the framed page, as a press on a row
-// moves it with the pointer still on the rail, blurs the window too but leaves the
-// document focused.
-const LeftWindow = Subscription.make("Fleet.leftWindow", null, () =>
-  listenEvents              ((send, signal) => {
-    const left = () => {
-      if (!document.hasFocus()) send(FleetMessage.Settle({ glide: true }));
-    };
-    window.addEventListener("blur", left, { signal });
   }),
 );
 
@@ -2125,9 +2116,13 @@ const Fleet = Html.component({
   },
   // Leaving the window or hiding the tab is the reader looking away from the rail even
   // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
+  // Focus moving into the framed page, as a press on a row moves it with the pointer
+  // still on the rail, blurs the window too but leaves the document focused (`within`).
   subscriptions: () => [
     InitialPages,
-    LeftWindow,
+    HtmlSubscription.onWindow("blur", ({ within }) =>
+      within ? undefined : FleetMessage.Settle({ glide: true }),
+    ),
     HtmlSubscription.onVisibility((visible) =>
       visible ? undefined : FleetMessage.Settle({ glide: false }),
     ),
@@ -2368,6 +2363,7 @@ const Fleet = Html.component({
       };
       const drawEntry = (entry           ) => {
         const entryParked = isParked(entry, parked);
+        const band = order[entry.key]?.band ?? entry.band;
         const options = {
           ...rowOptions,
           held:
@@ -2380,7 +2376,7 @@ const Fleet = Html.component({
           reason:
             group !== "repo" &&
             !entryParked &&
-            (order[entry.key]?.band ?? entry.band) === "needs_attention"
+            (band === "needs_attention" || band === "unread")
               ? (agentReason(
                   entry.key,
                   ranks,

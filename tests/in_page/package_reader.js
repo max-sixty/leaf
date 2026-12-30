@@ -5,11 +5,10 @@
 import {
   getService,
   heldThreadsAtom,
-  provideDocumentLayer,
   readAtom,
   ThreadActions,
 } from "/runtime/check-api.js";
-import {               Layer } from "/vendor/effect-ui.js";
+import {              } from "/vendor/effect-ui.js";
 
 
 
@@ -28,20 +27,15 @@ const exposed = () => {
  *  registration opens threads through its `reveal`, so a test that replaces it steers
  *  the reader. The reader's module calls this before it defines its widget. */
 export function exposeReader()       {
-  const previous = getService(ThreadActions);
-  provideDocumentLayer(
-    document,
-    Layer.succeed(ThreadActions, {
-      ...previous,
-      registerThreadPresentation: (owner, reveal) => {
-        const held       = { reveal };
-        spec = held;
-        return previous.registerThreadPresentation(owner, (...args) =>
-          held.reveal(...args),
-        );
-      },
-    }),
-  );
+  const actions = getService(ThreadActions);
+  const register = actions.registerThreadPresentation;
+  Object.assign(actions, {
+    registerThreadPresentation: ((owner, reveal, keeps) => {
+      const held       = { reveal };
+      spec = held;
+      return register(owner, (...args) => held.reveal(...args), keeps);
+    })                   ,
+  });
 }
 
 let reveal                                                            = null;

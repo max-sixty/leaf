@@ -2,12 +2,12 @@
  * Adapts to its own inline width (`@container (width < 61.25rem)`, below which the
  * sidebar overlays the framed page rather than narrowing it past what a page's wide
  * content needs) and fills a definite-height parent when `--lf-full-height: 1` is set. */
-/* Shared lavender/plum chrome tint for pages marked `fleet-page` (read by both
- * `chrome.css` for the floating panel/cards and `.lf-fleet-seat` for `<lf-icon>`).
- * Derived from `--lf-ground` with clamped lightness so it stays visible on pure white
- * and near-black grounds alike. */
+/* Lavender tells Fleet's own boxes, and Leaf's icon in its corner (`.lf-fleet-seat`), from
+ * those of the page in the frame. Only a page that marks its root `fleet-page` wears it,
+ * as Fleet's start page does. The clamped lightness keeps it visible on pure white and
+ * near-black grounds alike. */
 :root.fleet-page {
-  --lf-fleet-chrome-paper: oklch(
+  --lf-box-paper: oklch(
     from var(--lf-ground) clamp(0.2, calc(l - 0.04), 0.95) 0.036 290
   );
 }
@@ -581,7 +581,7 @@ lf-fleet {
     inline-size: 2.75rem;
     block-size: 2.75rem;
     border-radius: 0;
-    background: var(--lf-fleet-chrome-paper, var(--lf-ground));
+    background: var(--lf-box-paper, var(--lf-ground));
     box-shadow: inset -1px -1px var(--lf-rule);
   }
 
@@ -910,17 +910,17 @@ lf-fleet {
   /* A message is as wide whatever it says and whichever marks it wears, so it holds still
    * as it sends. */
   .lf-fleet-said {
-    margin-inline-end: 10%;
     display: flex;
     flex-direction: column;
   }
 
+  /* The user's messages wear the ground they wear in Leaf's own threads, across the whole
+   * chat. */
   .lf-fleet-said[data-lf-by="user"] {
-    margin-inline: 10% 0;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--lf-r);
+    margin-inline: -1rem;
+    padding: 0.5rem 1rem;
     /* The message's controls stand on a band of the ground they are over. */
-    --lf-ground: var(--lf-ok-wash);
+    --lf-ground: var(--lf-card);
     background: var(--lf-ground);
   }
 
@@ -1156,16 +1156,16 @@ lf-fleet {
     text-decoration: none;
   }
 
-  /* The New session dialog: Leaf's comment box beside the New button, its first line
-   * level with the button's word, or across the window under the button where less than
-   * its least width is left beside it. The pictures pasted into it hang below, as a
-   * comment on a page hangs them. The sidebar can be put away when Resume writing opens
-   * the box, which then stands under the ribbon. The page behind it stays bright, so the
-   * user can read it as they write. */
+  /* The New session dialog: Leaf's comment box, in the shape of the panel's row. It stands
+   * beside the New button, its first line level with the button's word, or across the
+   * window under the button where less than its least width is left beside it. The
+   * pictures pasted into it hang below, as a comment on a page hangs them. The sidebar can
+   * be put away when Resume writing opens the box, which then stands under the ribbon.
+   * The page behind it stays bright, so the user can read it as they write. */
   .lf-fleet-composer {
     position: fixed;
     position-anchor: --lf-fleet-new;
-    top: calc(anchor(center, 5rem) - 1lh);
+    top: calc(anchor(center, 5rem) - var(--lf-floating-row) / 2);
     left: anchor(right, 0px);
     right: 12px;
     bottom: auto;
@@ -1178,9 +1178,14 @@ lf-fleet {
     overflow: visible;
     border: 0;
     background: none;
+    font: var(--lf-font-message);
   }
 
   .lf-fleet-composer .lf-compose-field {
+    --lf-compose-pad-block: calc((var(--lf-floating-row) - 1lh) / 2 - 1px);
+    --lf-compose-pad-inline-start: 13px;
+    --lf-ring-at: var(--lf-focus-ring-inset);
+    border-radius: var(--lf-r-l);
     box-shadow: var(--lf-raise-2);
   }
 

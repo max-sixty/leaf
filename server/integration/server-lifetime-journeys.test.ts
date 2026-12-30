@@ -51,6 +51,29 @@ const PAGE_HTML =
 
 const PLUGIN_DIRS = ["bin", "browser", "packages", "server"] as const;
 
+/** Antigravity Desktop's language server, as far as Leaf sees it: a process of that name
+ *  that writes where it listens, answers for its conversations, and sends messages. */
+const LANGUAGE_SERVER = `
+import { appendFileSync, writeFileSync } from "node:fs";
+const [mode, ...args] = process.argv.slice(2);
+if (mode === "agentapi") {
+  const { ANTIGRAVITY_LS_ADDRESS: address, ANTIGRAVITY_CSRF_TOKEN: token } = process.env;
+  const message = JSON.stringify({ address, token, args });
+  appendFileSync(process.env.SENT_FILE, message + "\\n");
+} else {
+  const updateTime = new Date().toISOString();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () =>
+      Response.json({ id: "c", state: { runState: "RUN_STATE_IDLE", updateTime } }),
+  });
+  const record = { pid: process.pid, httpPort: server.port, csrfToken: "tok-" + process.pid };
+  writeFileSync(\`\${mode}/hub_\${server.port}.json\`, JSON.stringify(record));
+  console.log(JSON.stringify(record));
+}
+`;
+
 const PROCESS_LISTING_REFUSED =
   '(version 1)(allow default)(deny sysctl-read (sysctl-name "kern.proc.all"))';
 
@@ -1043,7 +1066,6 @@ await watchExited;
               const leases = yield* Leases;
               const home = yield* StateHome;
               const pageServices = yield* PageServices;
-              const fileLock = yield* FileLock;
 
               yield* eventually(
                 leases
@@ -1079,10 +1101,11 @@ await watchExited;
                   restarted,
                 );
               } else {
+                // A server lets its lock go before it records its end.
                 yield* eventually(
-                  fileLock
-                    .probeHeld(p.join(pWatch, SERVER_LOCK))
-                    .pipe(Effect.map((held) => (held ? undefined : true))),
+                  readObservations(pWatch, { types: ["server_exit"] }).pipe(
+                    Effect.map((exits) => (exits.length > 1 ? true : undefined)),
+                  ),
                 );
               }
 
@@ -1551,6 +1574,158 @@ await watchExited;
             ),
           );
         });
+      }),
+  );
+
+  it.live(
+    "serves an Antigravity conversation's page while the app is closed, sends its comment once the app opens, and stops once the conversation is archived",
+    () =>
+      withDir("leaf-jt-agy-", (dir, fs, p) => {
+        const sid = "agy-journey";
+        const userHome = p.join(dir, "home");
+        const appData = p.join(userHome, ".gemini", "antigravity");
+        const sentFile = p.join(dir, "sent.jsonl");
+        const env = {
+          HOME: userHome,
+          XDG_STATE_HOME: p.join(dir, "state"),
+          XDG_CONFIG_HOME: p.join(dir, "config"),
+          LEAF_RENDER_PASS: "off",
+          SENT_FILE: sentFile,
+        };
+        const exe = p.join(dir, "language_server");
+
+        return Effect.gen(function* () {
+          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+          for (const name of ["conversations", "annotations", "daemon"]) {
+            yield* fs.makeDirectory(p.join(appData, name), { recursive: true });
+          }
+          yield* fs.writeFileString(p.join(appData, "conversations", `${sid}.db`), "");
+          const source = p.join(dir, "language-server.ts");
+          yield* fs.writeFileString(source, LANGUAGE_SERVER);
+          const built = Bun.spawnSync(
+            [process.execPath, "build", "--compile", source, "--outfile", exe],
+            { cwd: dir },
+          );
+          assert.strictEqual(built.exitCode, 0, built.stderr.toString());
+          const openApp = Effect.gen(function* () {
+            const app = yield* spawner.spawn(
+              ChildProcess.make(exe, [p.join(appData, "daemon")], {
+                extendEnv: true,
+                stdin: "ignore",
+              }),
+            );
+            const { httpPort } = JSON.parse(yield* waitFirstLine(app.stdout)) as {
+              readonly httpPort: number;
+            };
+            return { app, pid: Number(app.pid), address: `127.0.0.1:${httpPort}` };
+          });
+          const sent = fs.readFileString(sentFile).pipe(
+            Effect.map((text) =>
+              text
+                .trim()
+                .split("\n")
+                .map(
+                  (line) =>
+                    JSON.parse(line) as {
+                      readonly address: string;
+                      readonly token: string;
+                      readonly args: ReadonlyArray<string>;
+                    },
+                ),
+            ),
+            Effect.orElseSucceed(() => []),
+          );
+
+          const page = yield* initPage(p.join(dir, "page"), env);
+          const before = yield* openApp;
+          yield* Effect.gen(function* () {
+            yield* claimPage(page, sid, "antigravity", "Antigravity", {
+              kind: "antigravity",
+              pid: before.pid,
+            });
+            yield* (yield* Sessions).closeTurn(sid);
+          }).pipe(Effect.provide(makeFastLayer(env)));
+          const started = yield* runLeaf(["server", "start", page], {
+            env: { ...env, ANTIGRAVITY_CONVERSATION_ID: sid },
+          });
+          assert.strictEqual(started.exitCode, 0, started.stderr);
+          const { url } = JSON.parse(started.stdout) as { readonly url: string };
+          const at = (path: string) => {
+            const address = new URL(path, url);
+            address.search = new URL(url).search;
+            return address.href;
+          };
+          const answers = Effect.promise(() =>
+            fetch(at("api/state")).then(
+              (response) => response.status,
+              () => "down" as const,
+            ),
+          );
+          const tab = yield* Effect.abortSignal;
+          const news = yield* Effect.promise(() =>
+            fetch(at("api/news"), { signal: tab }),
+          );
+          assert.strictEqual(news.status, 200);
+
+          // The app quits. A comment sent then waits, since nothing can take it.
+          yield* before.app.kill({ killSignal: "SIGKILL" });
+          const posted = yield* Effect.promise(() =>
+            fetch(at("api/event"), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                kind: "comment",
+                attempt: "att_agy_journey_1",
+                revision: 1,
+                anchor: { element: "title" },
+                text: "Is Tuesday still right?",
+              }),
+            }).then((response) => response.json() as Promise<{ readonly ok: boolean }>),
+          );
+          assert.isTrue(posted.ok, JSON.stringify(posted));
+          yield* eventually(
+            readObservations(page, { types: ["wake_failed"] }).pipe(
+              Effect.map((failed) => (failed.length > 0 ? true : undefined)),
+            ),
+          );
+          assert.strictEqual(yield* answers, 200);
+          assert.deepStrictEqual(yield* sent, []);
+
+          // It opens again, as another process at another address, and gets the comment.
+          const after = yield* openApp;
+          yield* eventually(
+            sent.pipe(Effect.map((all) => (all.length > 0 ? true : undefined))),
+          );
+          // Archived while the app is closed, the conversation holds nothing.
+          yield* after.app.kill({ killSignal: "SIGKILL" });
+          yield* fs.writeFileString(
+            p.join(appData, "annotations", `${sid}.pbtxt`),
+            "archived:true",
+          );
+          yield* eventually(
+            answers.pipe(
+              Effect.map((status) => (status === "down" ? true : undefined)),
+            ),
+          );
+          yield* eventually(
+            serverProcsFor(page).pipe(
+              Effect.map((procs) => (procs.length === 0 ? true : undefined)),
+            ),
+          );
+          const messages = yield* sent;
+          assert.deepStrictEqual(
+            messages.map(({ address, token }) => [address, token]),
+            [[after.address, `tok-${after.pid}`]],
+          );
+          assert.include(messages[0]!.args, sid);
+          assert.include(messages[0]!.args.at(-1), page);
+        }).pipe(
+          Effect.ensuring(
+            runLeaf(["server", "stop", p.join(dir, "page")], { env }).pipe(
+              Effect.ignore,
+            ),
+          ),
+        );
       }),
   );
 });

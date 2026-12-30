@@ -63,11 +63,10 @@
    takes no Tab stop in every thread the user opened. A resolved card shows no reply
    box; Enter on it reopens it into that box, as replying there starts, since a saved
    rewrite reopens it anyway, and ↑ goes on from there. Every reader that draws a
-   message offers its rewrite, a package's primary thread view drawing it on its own as Feed
-   mode does among them: one owner per thread (`threadRewrites`) gives each the same
-   ↑, landing and putting aside, over the views that reader draws. Resume writing
-   (`g i`) opens a rewrite whose words were kept on the message where a message part
-   opens (`openRewriteAt`). Opening brings the editor into view. Enter and Mod+s save;
+   message offers its rewrite, a package's primary thread view drawing it on its own as
+   Feed mode does among them, sharing ↑ (`previousEditableMessage`) and landing
+   (`landRewrite`). Resume writing (`g i`) opens a rewrite whose words were kept on the
+   message where a message part opens (`openRewriteAt`). Opening brings the editor into view. Enter and Mod+s save;
    Discard closes it and throws away changed words; Escape and Back close it while
    keeping changed words (showing an "Edit kept" notice and an "unsaved edit" badge until
    reopened or resumed); opening another rewrite in the thread puts this one aside,
@@ -127,8 +126,8 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
 import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { seenRect } from "../../dom/geometry.js";
-import { revealEditor } from "./reply-landing.js";
 import { landSent } from "./landing.js";
+import { THREAD, threadPart } from "./selectors.js";
 import { showHeld } from "./held-news.js";
 import { openFoldOver } from "./summary-ranges.js";
 import { messageAround } from "./thread-keys.js";
@@ -280,69 +279,34 @@ export async function openRewriteAt(landed         , key        , thread        
   return field ?? null;
 }
 
-/** One thread's rewrites as a reader draws them, whatever shape it lays the thread out
- * in: a whole card, or a package's parts, such as Feed mode's one message each. Each
- * message view takes `edit`, as its commands' `edit`.
- *
- * `messages` answers the reader's `MessageReading`s of the thread in its order;
- * `drawing(message)` names the drawing the reader draws the message in (`openRewrite`);
- * `box` answers the thread's reply box, or null where the reader shows none; `home(node)`
- * answers the drawn thread around message `node`, which the user is on once the
- * editor goes where the box is out of view. */
-export function threadRewrites({
-  messages,
-  drawing,
-  box,
-  home,
+/** Whether `item` is a user message with words — the stop `previousEditableMessage`
+ *  lands on before checking whether those words can currently be rewritten. */
+export const hasUserWords = (item                ) =>
+  item.author === "user" && item.body.kind !== "reaction" && Boolean(item.body.text);
+
+/** The user's latest editable words before message `before` in `messages`, which ↑
+ *  opens from the start of a rewrite already open. A message with no words, such as a
+ *  bare drawing, is passed over; none while the words found cannot be rewritten (such as
+ *  a message being withdrawn) rather than older words. */
+export function previousEditableMessage(
+  messages                           ,
+  before        ,
+) {
+  const end = messages.findIndex(({ key }) => key === before);
+  const message = messages.slice(0, Math.max(end, 0)).findLast(hasUserWords);
+  return message?.editable ? message : null;
 }
 
-
-
-
- ) {
-  // The user's latest words the reader draws before message `before`, which ↑ opens
-  // from the start of a rewrite already open. A message with no words, such as a bare
-  // drawing, is passed over; none while the words found cannot be rewritten (such as a
-  // message being withdrawn) rather than older words.
-  const lastEditable = (before        ) => {
-    const all = messages();
-    const end = all.findIndex(({ key }) => key === before);
-    const message = all
-      .slice(0, Math.max(end, 0))
-      .findLast(
-        (item) =>
-          item.author === "user" &&
-          item.body.kind !== "reaction" &&
-          Boolean(item.body.text),
-      );
-    return message?.editable ? message : null;
-  };
-  const walk = (message                                   ) => {
-    const at = message && drawing(message);
-    if (at) openRewrite(message.key, at, message.thread, { walked: true });
-  };
-  return {
-    edit: {
-      // The rung above a rewrite Discard or unchanged Escape takes back is the thread's reply box,
-      // where ↑ came from, while it is in view; a thread showing none, as a resolved
-      // one, or one whose box is off screen, hands the user on as a send does. Coming back
-      // to the empty box begins no reply (replies.js), so an answer that waited shows.
-      land: (message         ) => {
-        const input = box();
-        if (input && seenRect(input, new Map())) focusDestination(input, "return");
-        else landSent(home(message));
-      },
-      // A save lands on the thread, as every send does.
-      saved: (message         ) => landSent(home(message)),
-      // Whether the user has words before message `key` that ↑ from its rewrite opens.
-      hasPrevious: (key        ) => lastEditable(key) !== null,
-      previous: (key        ) => walk(lastEditable(key)),
-      // Opens message `key` as ↑ from the thread's empty reply box does.
-      walk: (key        ) => walk(messages().find((message) => message.key === key)),
-      reveal: (message         , caretLine         ) =>
-        revealEditor(message, caretLine),
-    },
-  };
+/** The rung above a rewrite Discard or unchanged Escape takes back: the thread's reply
+ *  box, where ↑ came from, while it is in view; a thread showing none, as a resolved
+ *  one, or one whose box is off screen, hands the user on as a send does. Coming back
+ *  to the empty box begins no reply (replies.js), so an answer that waited shows. */
+export function landRewrite(message         ) {
+  const home = message.closest(THREAD);
+  if (!home) return;
+  const input = threadPart(home, "reply");
+  if (input && seenRect(input, new Map())) focusDestination(input, "return");
+  else landSent(home);
 }
 
 export function closeRewrite(id        , { discard }                      ) {

@@ -233,7 +233,7 @@ export { ThreadActions } from "./records/thread/actions.js";
 export { heldThreadsAtom } from "./records/thread/primary-reader.js";
 // The errors service whole, for an error a tool raises and then passes (`passErrors`).
 export { Errors } from "./transport/errors.js";
-export { getService, provideDocumentLayer } from "./base/document-context.js";
+export { getService } from "./base/document-context.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { CommandDispatch } from "./records/app-services.js";
 import { getService } from "./base/document-context.js";

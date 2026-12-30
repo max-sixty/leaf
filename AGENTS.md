@@ -211,8 +211,9 @@ the other guides is for.
 `notes/` holds research, and plans for designs under way. Open work, parked designs
 included, lives in GitHub issues. Keep tool config under `.config/` unless a tool
 requires a root file. Commit no binary or large file apart from generated `vendor/`
-bundles; publish images to `max-sixty/leaf-assets` as part of the change, without
-separate approval (`dev/ts/lib/leaf-assets.ts`).
+bundles and `browser/types/public/` declarations; publish images to
+`max-sixty/leaf-assets` as part of the change, without separate approval
+(`dev/ts/lib/leaf-assets.ts`).
 
 ### Where instructions live
 

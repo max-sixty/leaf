@@ -18,6 +18,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { API } from "typescript/async";
+import kernel from "../../browser/runtime/kernel-registry.json" with { type: "json" };
 import { publicRuntimeEntries } from "../../server/platform/runtime-entries.ts";
 import { PUBLIC_TYPES_DIR } from "../dependency-outputs.mjs";
 
@@ -83,7 +84,7 @@ function createExternalPackageFixture() {
   // Package's own local helper and vendored library beside `vendor/local.d.ts`.
   writeFileSync(
     path.join(pkgDir, "widgets/helper.ts"),
-    'export function formatCount(n: number): string { return `${n} items`; }\n',
+    "export function formatCount(n: number): string { return `${n} items`; }\n",
   );
   writeFileSync(
     path.join(pkgDir, "vendor/local.d.ts"),
@@ -96,9 +97,16 @@ function createExternalPackageFixture() {
     path.join(pkgDir, "widgets/lf-metric.ts"),
   );
 
-  // Import every public runtime and vendor module, exercise Effect UI augmentations
-  // (`Html.Host`), recursive `readWork` plan types, CodeMirror statics, globals, and
-  // negative type checks against internal/unprovided/malformed APIs.
+  // Import every public runtime and vendor module declared in `$public-modules`,
+  // exercise Effect UI augmentations (`Html.Host`), recursive `readWork` plan types,
+  // CodeMirror statics, globals, and negative type checks against internal/unprovided/malformed APIs.
+  const publicVendorUrls = kernel["$public-modules"].paths.filter((url) =>
+    url.startsWith("/vendor/"),
+  );
+  const vendorImports = publicVendorUrls.map(
+    (url, index) => `import * as pubVendor${index} from ${JSON.stringify(url)};`,
+  );
+  const vendorRefs = publicVendorUrls.map((_, index) => `pubVendor${index}`).join(", ");
   const runtimeImports = publicRuntimeEntries.map(
     (entry, index) => `import * as pub${index} from "/${entry}";`,
   );
@@ -106,6 +114,7 @@ function createExternalPackageFixture() {
   writeFileSync(
     path.join(pkgDir, "widgets/lf-all-public.ts"),
     [
+      ...vendorImports,
       ...runtimeImports,
       'import { Command, Component, Context, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";',
       'import { computePosition, flip, offset } from "/vendor/floating-ui.esm.js";',
@@ -123,7 +132,7 @@ function createExternalPackageFixture() {
       "// @ts-expect-error public library imports must carry the browser's .js extension",
       'import { actionPress as missingExt } from "/runtime/lib/controls";',
       "",
-      `export const allPublic = [${runtimeRefs}, computePosition, flip, offset, ThreadCards, missingExt];`,
+      `export const allPublic = [${vendorRefs}, ${runtimeRefs}, computePosition, flip, offset, ThreadCards, missingExt];`,
       "",
       "// Positive: modern Set methods (`ESNext`) work alongside strict lib checks.",
       "export const mergedSet: Set<number> = new Set([1]).union(new Set([2]));",
@@ -257,7 +266,10 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
       ],
     ];
     for (const [label, config] of configs) {
-      writeFileSync(path.join(pkgDir, "tsconfig.json"), JSON.stringify(config, null, 2));
+      writeFileSync(
+        path.join(pkgDir, "tsconfig.json"),
+        JSON.stringify(config, null, 2),
+      );
       const run = spawnSync(
         process.execPath,
         [tscBin, "--project", path.join(pkgDir, "tsconfig.json"), "--pretty", "false"],

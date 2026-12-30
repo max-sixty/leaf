@@ -24,8 +24,10 @@ import {
   ScriptTarget,
   type ModuleResolver,
 } from "typescript/async";
+import kernel from "../../browser/runtime/kernel-registry.json" with { type: "json" };
 import { publicRuntimeEntries } from "../../server/platform/runtime-entries.ts";
 import { PUBLIC_TYPES_DIR } from "../dependency-outputs.mjs";
+import { vendorTypePaths } from "../vendor.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const HEADER =
@@ -145,12 +147,19 @@ function collectSpecifiers(
 }
 
 function commentStripEdits(
+  source: string,
   comments: readonly Comment[],
   range: { readonly start: number; readonly end: number },
 ): TextEdit[] {
   const edits: TextEdit[] = [];
   for (const comment of comments) {
     if (comment.start < range.start || comment.end > range.end) continue;
+    // Preserve triple-slash directives (e.g. `/// <reference lib="esnext.disposable" />`).
+    if (
+      comment.type === "Line" &&
+      source.slice(comment.start, comment.start + 3) === "///"
+    )
+      continue;
     edits.push({ start: comment.start, end: comment.end, replacement: "" });
   }
   return edits;
@@ -215,7 +224,7 @@ class NpmDeclarationGraph {
           `Failed to parse npm declaration ${realFile}: ${parsed.errors[0]!.message}`,
         );
       }
-      const edits = commentStripEdits(parsed.comments, {
+      const edits = commentStripEdits(source, parsed.comments, {
         start: 0,
         end: source.length,
       });
@@ -262,7 +271,7 @@ async function buildVendorEntryOutputs(
     if (parsed.errors.length > 0) {
       throw new Error(`Failed to parse ${abs}: ${parsed.errors[0]!.message}`);
     }
-    const edits = commentStripEdits(parsed.comments, {
+    const edits = commentStripEdits(source, parsed.comments, {
       start: 0,
       end: source.length,
     });
@@ -888,7 +897,10 @@ async function buildLeafPublicOutputs(
         }
         const edits = keepComments
           ? []
-          : commentStripEdits(doc.comments, { start: sliceStart, end: stmt.end });
+          : commentStripEdits(doc.source, doc.comments, {
+              start: sliceStart,
+              end: stmt.end,
+            });
         const erasedShape = shouldEraseService(doc, stmt);
         if (erasedShape) {
           usedInternalService = true;
@@ -951,9 +963,34 @@ async function buildLeafPublicOutputs(
 
 /** Generate committed `.d.ts` files for Leaf's public package interface under `browser/types/public/`. */
 export async function publicTypeOutputs(): Promise<Map<string, Buffer>> {
+  const publicVendorUrls = kernel["$public-modules"].paths
+    .filter((url) => url.startsWith("/vendor/"))
+    .sort(codeUnitCompare);
+  const vendorEntries = vendorTypePaths();
+  const packageTsconfig = JSON.parse(
+    readFileSync(path.join(root, "browser/types/tsconfig.package.json"), "utf8"),
+  ) as { readonly compilerOptions?: { readonly paths?: Record<string, string[]> } };
+  const mappedPaths = packageTsconfig.compilerOptions?.paths ?? {};
+  for (const url of kernel["$public-modules"].paths) {
+    if (!Object.hasOwn(mappedPaths, url)) {
+      throw new Error(
+        `Public module "${url}" from kernel-registry.json is missing from browser/types/tsconfig.package.json paths`,
+      );
+    }
+  }
+  for (const prefix of kernel["$public-modules"].prefixes) {
+    if (!Object.hasOwn(mappedPaths, `${prefix}*.js`)) {
+      throw new Error(
+        `Public prefix "${prefix}" from kernel-registry.json is missing "${prefix}*.js" in browser/types/tsconfig.package.json paths`,
+      );
+    }
+  }
+
   const publicUrlOut = new Map<string, string>([
-    ["/vendor/effect-ui.js", `${PUBLIC_TYPES_DIR}/vendor/effect-ui.d.ts`],
-    ["/vendor/floating-ui.esm.js", `${PUBLIC_TYPES_DIR}/vendor/floating-ui.esm.d.ts`],
+    ...publicVendorUrls.map((url): readonly [string, string] => [
+      url,
+      `${PUBLIC_TYPES_DIR}/${url.slice(1).replace(/\.js$/u, ".d.ts")}`,
+    ]),
     ...publicRuntimeEntries.map((entry): readonly [string, string] => [
       `/${entry}`,
       `${PUBLIC_TYPES_DIR}/${entry.replace(/\.js$/u, ".d.ts")}`,
@@ -970,18 +1007,16 @@ export async function publicTypeOutputs(): Promise<Map<string, Buffer>> {
     const npm = new NpmDeclarationGraph(resolver);
     const outputs = new Map<string, Buffer>();
 
-    await buildVendorEntryOutputs(
-      "build/entries/effect-ui/entry.mjs",
-      publicUrlOut.get("/vendor/effect-ui.js")!,
-      npm,
-      outputs,
-    );
-    await buildVendorEntryOutputs(
-      "build/entries/floating-ui/entry.mjs",
-      publicUrlOut.get("/vendor/floating-ui.esm.js")!,
-      npm,
-      outputs,
-    );
+    for (const url of publicVendorUrls) {
+      const entries = vendorEntries[url];
+      if (!entries || entries.length !== 1) {
+        throw new Error(
+          `Public vendor module "${url}" must resolve to one source entry in build/vendor.ts vendorTypePaths()`,
+        );
+      }
+      const entryRel = path.relative(root, entries[0]!).split(path.sep).join("/");
+      await buildVendorEntryOutputs(entryRel, publicUrlOut.get(url)!, npm, outputs);
+    }
     await buildLeafPublicOutputs(npm, publicUrlOut, outputs);
     for (const [outPath, bytes] of await npm.flush()) {
       outputs.set(outPath, bytes);

@@ -14,7 +14,6 @@ lf-activity .lf-activity-head {
   display: flex;
   align-items: center;
   gap: var(--lf-sp-2);
-  block-size: var(--lf-aim-floor);
 }
 /* Its frame, drawn under a pointer or the keys, hangs out past the feed's edge, which
    the arrow keeps in line with the rows. */

@@ -37,6 +37,9 @@ test("a file's name reads as a diff's does in each widget that shows a file", as
         DIFF +
         "</pre></lf-diff>" +
         '<lf-text-document id="capture" label="src/app.py"><pre>new = 1</pre></lf-text-document>' +
+        '<lf-text-document id="guide" label="guide.md" preview="markdown"><pre>' +
+        "&lt;figure&gt;&lt;figcaption&gt;Requests&lt;/figcaption&gt;&lt;/figure&gt;" +
+        "</pre></lf-text-document>" +
         '<lf-prose-diff id="prose" before="before" after="after"></lf-prose-diff>' +
         '<lf-file-editor id="editor" source="notes"></lf-file-editor>',
     ),
@@ -59,6 +62,22 @@ test("a file's name reads as a diff's does in each widget that shows a file", as
     "#editor .lf-file-editor-name > span:last-child",
   ])
     expect(await styleOf(page.locator(name), ...type), name).toEqual(diffs);
+
+  const ground = await styleOf(
+    page.locator("#patch summary").first(),
+    "background-color",
+  );
+  for (const head of [
+    "#capture figcaption",
+    "#prose .lf-prose-diff-head",
+    "#editor .lf-file-editor-head",
+  ])
+    expect(await styleOf(page.locator(head), "background-color"), head).toEqual(ground);
+
+  // A caption in a file's own text is the file's words, not its header.
+  const caption = page.locator("#guide .lf-text-document-preview figcaption");
+  await expect(caption).toHaveText("Requests");
+  expect(await styleOf(caption, "background-color")).not.toEqual(ground);
 });
 
 test("a tally's Next question looks as the floating panel's does", async ({

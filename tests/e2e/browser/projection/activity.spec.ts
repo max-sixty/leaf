@@ -379,11 +379,11 @@ test("activity holds arrivals until the reader reveals them", async ({
     let remaining = 180;
     function readFrame() {
       const reading = document.getElementById("reading");
-      const news = document.querySelector("#feed .lf-activity-toggle");
-      if (reading && news) {
+      const toggle = document.querySelector("#feed .lf-activity-toggle");
+      if (reading && toggle) {
         win.activityFrames!.push({
           line: reading.getBoundingClientRect().y,
-          open: news.getAttribute("aria-expanded"),
+          open: toggle.getAttribute("aria-expanded"),
         });
       }
       if (--remaining) requestAnimationFrame(readFrame);
@@ -412,7 +412,7 @@ test("activity holds arrivals until the reader reveals them", async ({
     expect(Math.abs(frame.line - beforeReplacementY)).toBeLessThanOrEqual(0.5);
   }
 
-  // Generated row targets use the same keyed handoff as the notice.
+  // Generated row targets use the same keyed handoff as the toggle.
   const target = page
     .locator("#feed .lf-activity-row button.lf-activity-target")
     .first();

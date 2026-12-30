@@ -26,7 +26,7 @@ lf-text-document .lf-text-document-view {
 /* The caption is the header a diff gives a file. A file name can take the frame's full
    width, even beyond the reading measure.
    Before the document draws, the host stands in for its frame and caption (below). */
-lf-text-document figcaption,
+lf-text-document .lf-text-document-view > figcaption,
 html[data-lf-interactive]
   lf-text-document:not(
     :has(> .lf-text-document-view:not([hidden])),
@@ -288,6 +288,7 @@ lf-text-document .lf-text-document-listing > pre {
 }
 lf-text-document .lf-text-document-listing::after {
   z-index: 1;
+  border-radius: 0 0 var(--lf-r-in) var(--lf-r-in);
 }
 
 /* Source and preview share one inspection viewport, whose height the preview sets

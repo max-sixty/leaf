@@ -495,8 +495,7 @@ export const Activity = Html.component({
               )
             : null,
         ),
-        // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view
-        // and its focus ring is not clipped by the host.
+        // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view.
         h.ol
           .class("lf-activity-list")
           .attr("data-lf-bound-box", "")

@@ -486,7 +486,7 @@ const seatKey = (node               , drawing               )          => {
   const identity = seatIdentity(node, drawing);
   return Object.freeze({
     ...identity,
-    region: !node.inExhibit && identity.id ? widgetRegion(identity.id, drawing) : null,
+    region: !node.inReadonly && identity.id ? widgetRegion(identity.id, drawing) : null,
   });
 };
 
@@ -942,7 +942,7 @@ const widgetPropsOf = (
 ) => ({
   attrs: ext.node.attrs,
   children: ext.authoredChildren,
-  exhibit: Boolean(ext.node.inExhibit),
+  readonly: Boolean(ext.node.inReadonly),
   surface: ext.scope.kind,
   ...(ext.state !== undefined && { state: ext.state }),
   ...(kept !== undefined && { kept }),

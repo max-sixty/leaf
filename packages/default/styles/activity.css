@@ -34,10 +34,10 @@ lf-activity .lf-activity-list {
   html[data-lf-interactive] lf-activity {
     min-block-size: var(--lf-aim-floor);
   }
-  /* A bounded feed scrolls its list (`data-lf-bound-box`, lf-activity.ts), never the
+  /* A bounded feed scrolls its list (`data-lf-scroll-box`, lf-activity.ts), never the
      host, so the host keeps no room for marks inside it. Its loading view, drawn before
      the list exists, keeps none either, so the feed's first draw moves nothing below it. */
-  lf-activity[data-lf-bound] {
+  lf-activity[data-lf-scrollable] {
     padding: 0;
   }
 }

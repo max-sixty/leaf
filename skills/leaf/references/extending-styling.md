@@ -6,9 +6,9 @@ components, state, data, and keyboard commands.
 
 ## Scrolling, sizing, and motion
 
-- **A log or feed** declares `"bound": "end"`. Leaf caps its height at `--lf-bound`, or
+- **A log or feed** declares `"scrollable": "end"`. Leaf caps its height at `--lf-scroll-height`, or
   `28rem` where that is unset, so give it none in your CSS. To keep a heading outside the
-  part that scrolls, put `data-lf-bound-box` on that part.
+  part that scrolls, put `data-lf-scroll-box` on that part.
 - **Width**: set `container-type: inline-size` on the widget, so that its `@container`
   rules measure its own box rather than the window.
 - **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
@@ -115,7 +115,7 @@ name the widget's tag and its own parts, or it restyles what the author wrote th
 - Leaf draws focus rings. To put one round a frame instead of the field in it, set
   `data-lf-focus-face=""` on the frame, or `"over"` where its content would cover the
   ring, and `data-lf-focus-face="control"` on the field.
-- Turn hover and pressed looks off under `[data-lf-exhibit]`.
+- Turn hover and pressed looks off under `[data-lf-readonly]`.
 
 ### Leaf's chrome
 

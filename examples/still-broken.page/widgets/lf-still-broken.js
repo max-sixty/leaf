@@ -133,7 +133,7 @@ const NONE = Object.freeze({});
 const unitsOf = (props, verb) => props.state?.[verb]?.units ?? NONE;
 const detailOf = (props, verb, n) => unitsOf(props, verb)[n]?.detail ?? null;
 const available = (props, verb) =>
-  !props.exhibit && props.state?.[verb]?.available !== false;
+  !props.readonly && props.state?.[verb]?.available !== false;
 
 const byWord = Object.fromEntries(
   Object.entries(VERDICTS).map(([key, { word }]) => [word, key]),

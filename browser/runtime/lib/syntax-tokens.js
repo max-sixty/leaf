@@ -130,7 +130,7 @@ export async function syntaxNow(lang        ) {
       // The vendored tokenizer's output is data entering, so it is checked once, here,
       // and indexed everywhere after: that the tokens partition the source exactly.
       // Three things rest on it — lf-code numbers its lines by counting newlines in
-      // them, `hi` and each note's `at` address those numbers, and the anchor pass reads
+      // them, `highlight` and each note's `at` address those numbers, and the anchor pass reads
       // the spans as the text the file holds — and a dropped character slides all three
       // with nothing on screen saying so. Failing here fails the block soft to its plain
       // source, and the console error fails the render check, which is what puts it in

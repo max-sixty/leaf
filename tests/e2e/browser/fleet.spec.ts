@@ -641,6 +641,18 @@ test("a launch request stands in the list until its answer is resolved", async (
   };
 
   await launch(PROMPT);
+  const flashes = page
+    .locator(".lf-fleet-request", { hasText: PROMPT })
+    .evaluate((shell) =>
+      shell
+        .getAnimations()
+        .some(({ effect }) =>
+          (effect as KeyframeEffect)
+            .getKeyframes()
+            .some((frame) => "backgroundColor" in frame),
+        ),
+    );
+  expect(await flashes).toBe(true);
   await page.getByRole("searchbox", { name: "Find a page" }).fill("no such page");
   await launch("Reword the docs");
 
@@ -654,7 +666,7 @@ test("a launch request stands in the list until its answer is resolved", async (
 
   // ⌘Z takes back no launch, whose session it wouldn't stop.
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(page.getByText("Undo failed")).toBeVisible();
+  await expect(page.getByText("Undo failed").first()).toBeVisible();
   await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveCount(2);
 
   await page.mouse.move(900, 400);

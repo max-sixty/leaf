@@ -211,7 +211,7 @@ export const TraceComparison = Html.component({
                 optionClass: "lf-trace-source",
                 value: ({ id }) => id,
                 checked: ({ id }) => id === selected,
-                disabled: Boolean(h.props.exhibit),
+                disabled: Boolean(h.props.readonly),
                 onPick: ({ id }) => Message.ChoseSource({ id }),
                 render: (button, { label }) => button.children(label),
               }),

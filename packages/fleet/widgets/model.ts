@@ -18,15 +18,15 @@
  * page, their one row says both.
  *
  * Rail order in Attention grouping (maintainer choice, Fleet agent-order page, 18 Dec
- * 2026): the listing settles an entry's band and, within Needs attention, whether it
- * only has messages to read (`onlyNews`), which puts it after the entries that need an
- * answer or have gone quiet. So answering a session's last question moves it down at
- * once, without waiting for the agent. The agent holding Fleet ranks the sessions
- * within each of those groups (`agentOrder`, from the `fleet-order` data that
+ * 2026): the listing settles an entry's band. Needs attention holds the entries that need
+ * an answer or have gone quiet, and Unread, below it, those that only have messages to
+ * read. So answering a session's last question moves it down at once, without waiting for
+ * the agent. The agent holding Fleet ranks the sessions within each band
+ * (`agentOrder`, from the `fleet-order` data that
  * `scripts/order.ts` writes); a page no session holds keeps Fleet's own order. Whether
  * a session's agent is at work moves no row there, since the rank weighs that beside
  * how much the user's answer matters. One move rule covers both: a change of an
- * existing entry's band or `onlyNews`, like a new order, applies whenever the reader is
+ * existing entry's band, like a new order, applies whenever the reader is
  * outside the sidebar, and while their pointer or focus is in it, or it stands open
  * over the page as on a phone, the move is held (`syncRailOrder`'s `held`) until they
  * leave or look away (`lf-fleet.ts`). An entry held above its own band draws a muted
@@ -42,7 +42,8 @@
  * sessions stand as they would in Attention, those that need the user first, and the
  * folded bands stay as they are, below every goal.
  *
- * An entry in Needs attention shows the agent's reason for its place as its second line
+ * An entry in Needs attention or Unread shows the agent's reason for its place as its
+ * second line
  * while something waits on the user there and nothing changed since the agent read it
  * (`agentReason`): a question asked or answered, or a thread gaining unread messages
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
@@ -70,7 +71,7 @@
  * paler count).
  * A number that counted unread threads whenever nothing waited on the user would keep
  * its figure, with a new meaning, after the user answered the page's last question.
- * Unread threads also put a row in the Needs attention band (`urgencyRank`).
+ * An entry where only unread threads wait stands in the Unread band (`urgencyRank`).
  *
  * What the user asks of Fleet stands in the rail from the press until the thread
  * that answers it is resolved (`fleetRequests`; the maintainer's pick, 20 Dec 2026, over
@@ -115,7 +116,7 @@ export { buildPageTargetUrl, type HostBase };
 
 export type RailGroup = "attention" | "goal" | "repo";
 
-export type RailBand = "needs_attention" | "working" | "stranded" | "quiet";
+export type RailBand = "needs_attention" | "unread" | "working" | "stranded" | "quiet";
 
 export type StatusMark =
   | "detached"
@@ -159,15 +160,12 @@ export type RailEntry = Readonly<{
   pages: readonly [FleetPage, ...FleetPage[]];
   standing: WorkStatus;
   band: RailBand;
-  /** Whether it stands in Needs attention only for messages the user hasn't read. */
-  onlyNews: boolean;
   waiting: Waiting;
   parkSignature: string;
 }>;
 
 export type RailSlot = Readonly<{
   band: RailBand;
-  onlyNews: boolean;
   seq: number;
 }>;
 
@@ -269,9 +267,10 @@ const UNATTACHED_REPO = "No repository";
 
 const BAND_PRIORITY: Readonly<Record<RailBand, number>> = {
   needs_attention: 0,
-  working: 1,
-  stranded: 2,
-  quiet: 3,
+  unread: 1,
+  working: 2,
+  stranded: 3,
+  quiet: 4,
 };
 
 export function parseRepoWorktree(cwd: string | null): {
@@ -410,6 +409,7 @@ function urgencyRank(page: ServedLivePage): number {
 }
 
 function bandForRank(rank: number): RailBand {
+  if (rank === UNREAD_RANK) return "unread";
   if (rank <= 5) return "needs_attention";
   if (rank === 6) return "working";
   if (rank === 8) return "stranded";
@@ -514,7 +514,6 @@ export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
       pages: group,
       standing,
       band: bandForRank(rank),
-      onlyNews: rank === UNREAD_RANK,
       waiting: sessionWaiting(group),
       parkSignature: [
         `${standing.mark}|${standing.ts ?? ""}`,
@@ -584,8 +583,8 @@ function filterRequests(
 }
 
 /** Each unparked entry's slot: a new entry joins the end of its group, and an existing
- *  entry whose band or `onlyNews` changed moves to the end of its new group unless `held`,
- *  when it keeps its slot until a later sync. */
+ *  entry whose band changed moves to the end of its new one unless `held`, when it keeps
+ *  its slot until a later sync. */
 export function syncRailOrder(
   entries: readonly RailEntry[],
   parked: ParkedMap,
@@ -598,11 +597,9 @@ export function syncRailOrder(
   for (const entry of entries) {
     if (isParked(entry, parked)) continue;
     const slot = current[entry.key];
-    const moved =
-      slot && (slot.band !== entry.band || slot.onlyNews !== entry.onlyNews);
-    if (!slot || (moved && !held)) {
+    if (!slot || (slot.band !== entry.band && !held)) {
       nextSeq += 1;
-      next[entry.key] = { band: entry.band, onlyNews: entry.onlyNews, seq: nextSeq };
+      next[entry.key] = { band: entry.band, seq: nextSeq };
     } else {
       next[entry.key] = slot;
     }
@@ -747,6 +744,7 @@ export function buildRailSections(
   } else {
     const buckets: Record<RailBand, RailEntry[]> = {
       needs_attention: [],
+      unread: [],
       working: [],
       stranded: [],
       quiet: [],
@@ -754,17 +752,13 @@ export function buildRailSections(
     const slot = (entry: RailEntry): RailSlot =>
       options.railOrder[entry.key] ?? {
         band: entry.band,
-        onlyNews: entry.onlyNews,
         seq: 0,
       };
     for (const entry of unparked) buckets[slot(entry).band].push(entry);
     const rank = (entry: RailEntry) =>
       options.agentOrder[entry.key]?.rank ?? Number.MAX_SAFE_INTEGER;
     const byPlace = (a: RailEntry, b: RailEntry) =>
-      Number(slot(a).onlyNews) - Number(slot(b).onlyNews) ||
-      rank(a) - rank(b) ||
-      slot(a).seq - slot(b).seq ||
-      compareEntries(a, b);
+      rank(a) - rank(b) || slot(a).seq - slot(b).seq || compareEntries(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
     const folding = (band: "stranded" | "quiet", open: boolean) => {
       const held = buckets[band].filter((entry) => entry.band !== band);
@@ -777,7 +771,11 @@ export function buildRailSections(
     };
 
     if (options.group === "goal") {
-      const active = [...buckets.needs_attention, ...buckets.working];
+      const active = [
+        ...buckets.needs_attention,
+        ...buckets.unread,
+        ...buckets.working,
+      ];
       for (const goal of inGoals(active, options.goals, options.agentOrder))
         add(`goal:${goal.id}`, goal.title, { entries: goal.entries });
     } else {
@@ -785,6 +783,7 @@ export function buildRailSections(
         entries: buckets.needs_attention,
         requests: urgent,
       });
+      add("unread", "Unread", { entries: buckets.unread });
       add("working", "Running", { entries: buckets.working });
     }
     add(
@@ -800,6 +799,7 @@ export function buildRailSections(
         searching ||
           options.quietOpen ||
           (buckets.needs_attention.length === 0 &&
+            buckets.unread.length === 0 &&
             buckets.working.length === 0 &&
             buckets.stranded.length === 0),
       ),
@@ -1229,7 +1229,7 @@ export function nextSweepStop(
 
 /** The page shown once the user parks the entry `key`: the first page of the next entry
  *  after it in order of urgency but those `parked`, wrapping, preferring one that needs
- *  attention, then one at work. */
+ *  attention, then one with messages to read, then one at work. */
 export function pageAfterPark(
   entries: readonly RailEntry[],
   parked: ParkedMap,
@@ -1241,6 +1241,7 @@ export function pageAfterPark(
   );
   const next =
     candidates.find(({ band }) => band === "needs_attention") ??
+    candidates.find(({ band }) => band === "unread") ??
     candidates.find(({ band }) => band === "working") ??
     candidates[0];
   return next?.pages[0] ?? null;

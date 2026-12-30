@@ -329,7 +329,7 @@ function drawRow(
   h             ,
   row     ,
   index        ,
-  hi         ,
+  highlighted         ,
   mark                           ,
   notes                                                ,
 ) {
@@ -341,11 +341,11 @@ function drawRow(
     .key(`row-${index}`)
     .class(elided ? "lf-code-elided" : "lf-code-line")
     .attrs({
-      "data-lf-hi": hi ? "" : undefined,
+      "data-lf-highlighted": highlighted ? "" : undefined,
       "data-lf-at": mark ? "" : undefined,
       "data-lf-has-notes": !elided && noteIndices.length > 0 ? "" : undefined,
     });
-  const quiet = quietWord(h, hi ? "highlighted" : null);
+  const quiet = quietWord(h, highlighted ? "highlighted" : null);
   if (elided) {
     const count = row.to - from + 1;
     return [
@@ -476,7 +476,7 @@ export const Code = Html.component({
     const props = h.props;
     const source = bodyText(props.value);
     const lines = props.attrs?.lines ?? null;
-    const hi = props.attrs?.hi ?? null;
+    const highlight = props.attrs?.highlight ?? null;
     const notes = notesOf(props.children);
     const playhead = props.playhead?.value ?? null;
     const colored = h.queries.colored;
@@ -489,7 +489,7 @@ export const Code = Html.component({
       lines,
       notes,
     );
-    const highlighted = addressedBy(hi);
+    const highlighted = addressedBy(highlight);
     const marked = addressedBy(playhead ?? null);
     let markedAny = false;
     const hasNotes = notes.length > 0;

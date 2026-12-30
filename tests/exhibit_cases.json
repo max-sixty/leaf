@@ -1,7 +1,7 @@
 {
   "registry": {
     "lf-sample": {
-      "exhibit": {
+      "demo": {
         "when": {
           "interactive": [false]
         }
@@ -10,7 +10,7 @@
     "lf-group": {},
     "lf-pick": {},
     "lf-quote": {
-      "exhibit": true
+      "demo": true
     }
   },
   "cases": [

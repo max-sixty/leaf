@@ -190,7 +190,8 @@ const sceneOf = (props, model) => {
   return derive(lookOf(props, model));
 };
 
-const live = (props, verb) => !props.exhibit && Boolean(props.state?.[verb]?.available);
+const live = (props, verb) =>
+  !props.readonly && Boolean(props.state?.[verb]?.available);
 
 /** What stands in the note's field: her words, or the page's from the day. */
 const noteOf = (props, model, scene) => {

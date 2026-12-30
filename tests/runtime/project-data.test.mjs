@@ -657,7 +657,7 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
   const tree = mountTree(
     main,
     parse(
-      '<lf-written id="outer" data-rows="a"><section data-lf-exhibit>' +
+      '<lf-written id="outer" data-rows="a"><section data-lf-readonly>' +
         '<lf-written id="inner" data-rows="a"></lf-written></section></lf-written>' +
         '<lf-written id="twice" data-rows="b b"></lf-written>' +
         '<lf-written data-rows="c"></lf-written>',

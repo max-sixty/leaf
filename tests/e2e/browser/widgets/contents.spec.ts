@@ -711,6 +711,45 @@ test("a widget reaching round a wide block leaves the map its presses", async ({
   await expect(page.locator("#wide")).toBeFocused();
 });
 
+test("the map hides while a wide block crosses it", async ({ page, serve }) => {
+  const served = await serve(
+    contents(
+      "wide",
+      `<h1>Plan</h1>${sections(["One"], 1200)}` +
+        '<table id="narrow" data-width="available"><tr><td>Cell</td></tr></table>' +
+        '<div id="wide" data-width="available" style="height: 300px">Wide</div>' +
+        sections(["Two", "Three"], 1200),
+    ),
+  );
+  await openPage(page, served.baseUrl);
+  await resized(page, 1400, 900);
+  const toc = page.locator("#contents");
+  const map = await boxOf(toc);
+  const wide = await boxOf(page.locator("#wide"));
+  expect(wide.x).toBeLessThan(map.x);
+  const enters = wide.y - map.y - map.height;
+  const leaves = wide.y + wide.height - map.y;
+
+  for (const [top, shows] of [
+    [enters - 20, true],
+    [enters + 20, false],
+    [leaves - 20, false],
+    [leaves + 20, true],
+  ] as const) {
+    await scrolled(page, top);
+    await expect(toc).toHaveCSS("opacity", shows ? "1" : "0");
+  }
+
+  await reveal(page);
+  await scrolled(page, leaves - 100);
+  await expect(toc).toHaveAttribute("data-lf-toc-covered", "");
+  await expect(toc).toHaveCSS("opacity", "1");
+  await page.mouse.move(700, 60);
+  await expect(toc).toHaveCSS("opacity", "0");
+  await toc.getByRole("link", { name: "Three" }).focus();
+  await expect(toc).toHaveCSS("opacity", "1");
+});
+
 test("a label goes to its section and Back returns", async ({ page, serve }) => {
   const served = await serve(
     contents(

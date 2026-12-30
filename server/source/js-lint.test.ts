@@ -41,7 +41,7 @@ describe("source/js-lint", () => {
       [],
     );
 
-    // Scroll writes + bound: "end"
+    // Scroll writes + scrollable: "end"
     assert.deepStrictEqual(js('box.scrollTo({ top: 0, behavior: "instant" });'), []);
     assert.deepStrictEqual(
       js("box.scrollTop = 10;").map((f) => f.code),

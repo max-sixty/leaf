@@ -377,8 +377,15 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
 
   const events = yield* readEvents(canonicalDir);
   const result = yield* checkSource(canonicalDir, events);
+  const errorFiles = new Set(
+    result.errors.map((e) => `${e.code}\0${String(e.values["file"] ?? "")}`),
+  );
   const linted =
-    result.registry !== null ? (yield* cmdLintPagePackages(canonicalDir)).findings : [];
+    result.registry !== null
+      ? (yield* cmdLintPagePackages(canonicalDir)).findings.filter(
+          (f) => !errorFiles.has(`${f.code}\0${String(f.values["file"] ?? "")}`),
+        )
+      : [];
   const badDrafts = yield* unreadableDrafts(canonicalDir);
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),

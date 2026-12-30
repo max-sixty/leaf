@@ -9,7 +9,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Effect, Exit, FileSystem, Layer, Path } from "effect";
 import { readShippedBrowserFacts } from "../pages/packages";
 import { ServingRuntime } from "../serving/runtime";
-import { readLayerPackages, readPackage } from "../source/layer";
+import { readLayerPackages } from "../source/layer";
 import { composeLayerFiles, readPublicModules } from "../source/layer-sheets";
 import { LoadedCopyLayer } from "../storage/loaded-copy";
 import { pluginRoot } from "./plugin-root";
@@ -129,7 +129,7 @@ describe("platform/shipped-js", () => {
   );
 
   it.live(
-    "serves a .ts-only copy of Leaf across shipped readers, skips kernel stripping when dist/kernel is current, isolates user packages, and runs from LoadedCopyLayer after disk removal",
+    "serves a .ts-only copy of Leaf across shipped readers, skips kernel stripping when dist/kernel is current, and runs from LoadedCopyLayer after disk removal",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -159,19 +159,9 @@ describe("platform/shipped-js", () => {
           false,
         );
 
-        // User packages outside Leaf's shipped trees must still ignore `.ts` files.
-        const userPkg = pathService.join(tempRoot, "user-kit");
-        yield* writeTree(userPkg, {
-          "registry.json": "{}\n",
-          "widgets/lf-user.ts": "export const x: number = 1;\n",
-        });
-
         const redirectLayer = redirectPluginRoot(realRoot, tempRoot);
 
         yield* Effect.gen(function* () {
-          const userSnapshot = yield* readPackage(userPkg);
-          expect(userSnapshot.files).toEqual(["registry.json"]);
-
           const browserFacts = yield* readShippedBrowserFacts();
           expect(browserFacts.runtimeProperties.names.size).toBeGreaterThan(0);
           expect(browserFacts.shippedMotionVars.size).toBeGreaterThan(0);

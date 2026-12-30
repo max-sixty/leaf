@@ -140,7 +140,7 @@ const pageLintPackagesCommand = resultCommand(
 ).pipe(
   Command.unlisted,
   Command.withDescription(
-    "Lint a page's local package copies and page/widgets/*.js modules.",
+    "Lint a page's local package copies and page/widgets/ modules.",
   ),
 );
 

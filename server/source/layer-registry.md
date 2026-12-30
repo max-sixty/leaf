@@ -32,20 +32,23 @@ stays in the log and sets nothing, which `page check` and claiming the page say 
 the user decided.
 
 Leaf validates a page's merged vocabulary whenever it reads one, so a package whose
-registry breaks stops every command that reads the page's state or documents. It checks
-the rest of the layer only where it uses it:
+registry breaks stops every command that reads the page's state or documents. A
+declaration is JSON, so hooks, `package check` and the browser can read it without
+running the package's code. Leaf checks the rest of the layer only where it uses it:
 
 - **Stylesheets** are parsed to change the page's selection, and to serve, check, export
   or inspect the page. One that doesn't parse is refused, and the refusal names the
   file. Commands that only read the page go on working.
 - **Modules** are read when a selection changes, and by `leaf package check` and
-  `leaf package install`. One that doesn't parse is refused. So are a widget module that
-  nothing loads, and an import of a layer file that isn't a script or JSON, or that has
-  a query or fragment on its path. An import by bare name, such as `lodash`, or from
-  another site is left to the browser. Leaf's own suite checks the modules of the
-  packages it ships, so no page command reads those. Serving and exporting don't check a
-  module's code. `page check` reports what is wrong in the packages copied into the page
-  and in the page's own widgets, and that alone doesn't fail the check.
+  `leaf package install`. Widget modules may be TypeScript, which Leaf strips to `.js`
+  as it reads them. Leaf refuses a module that doesn't parse, a `.ts` beside a `.js` of
+  the same name, a widget module that nothing loads, and an import of a layer file that
+  isn't a script or JSON, or that has a query or fragment on its path. An import by bare
+  name, such as `lodash`, or from
+  another site is left to the browser. Leaf's own suite checks bundled modules. Serving
+  and exporting read the JavaScript bytes without repeating the package checks.
+  `page check` reports lint findings as advice. A page widget that Leaf cannot strip
+  prevents capture.
 
 Where a package is gone or its registry is broken, hooks skip that page and go on with
 the session's others, and the prompt hook tells the agent what broke and how to repair
@@ -165,7 +168,7 @@ anything a package declared under those names:
 
 - `$modules`: the module that draws each element. Having one is what makes a tag a
   widget that its module draws, rather than one drawn by CSS alone. A page's own
-  `page/widgets/<tag>.js` comes before a package's.
+  `page/widgets/<tag>.js` (or `.ts`, captured as `.js`) comes before a package's.
 - `$states`: for each verb, whether the user or the agent writes it, and the operation
   that an admitted event records in `meaning.state`.
 - The parts of an element's schema that a declaration may leave out: its defaults, the

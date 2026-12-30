@@ -13,7 +13,7 @@ export type SampleAppearance = {
   attributes: Readonly<Record<string, string>>;
   properties: Readonly<Record<string, string>>;
 };
-export type SampleSettings = {
+type SampleSettings = {
   window: boolean;
   appearance?: SampleAppearance | undefined;
 };
@@ -52,7 +52,7 @@ export type SampleNotices = {
 export type SampleListeners = {
   [K in keyof SampleNotices]: Set<(detail: SampleNotices[K]) => unknown>;
 };
-export type SampleNotice = {
+type SampleNotice = {
   [K in keyof SampleNotices]: { type: K } & (SampleNotices[K] extends void
     ? { detail?: never }
     : { detail: SampleNotices[K] });
@@ -62,7 +62,7 @@ export type SampleFailure = {
   message: string;
   stack?: string | undefined;
 };
-export type ChildStatus =
+type ChildStatus =
   | { type: "ready"; detail: SampleReady }
   | { type: "height"; detail: SampleSize }
   | { type: "error"; detail: SampleFailure }

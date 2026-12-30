@@ -89,7 +89,7 @@ export type ThreadItem = AnnotationBase & {
   thread: ThreadRecord;
   drafted?: true;
 };
-export type DraftItem = AnnotationBase & {
+type DraftItem = AnnotationBase & {
   kind: "draft";
   marker?: true;
   draft: string;
@@ -128,7 +128,7 @@ export type ThreadChoice = {
   items: readonly [ThreadItem, ...ThreadItem[]];
   text: string;
 };
-export type DraftChoice = {
+type DraftChoice = {
   key: string;
   kind: "draft";
   items: readonly [DraftItem, ...DraftItem[]];

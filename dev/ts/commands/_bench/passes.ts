@@ -9,6 +9,7 @@ import { median, sum } from "d3";
 import { Effect } from "effect";
 import type * as Playwright from "playwright-core";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
+import { readStrippedTs } from "../../../../tests/e2e/harness/in-page.ts";
 import { armEntries, type ArmName, type Arms } from "../../lib/arms.ts";
 import { loadPage, openTab, WINDOWS } from "../../lib/browser.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
@@ -60,7 +61,7 @@ const QUIET_TRIES = 20;
 // How many rounds the count pass takes at least.
 const COUNT_ROUNDS = 2;
 
-const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "painted.js");
+const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "painted.ts");
 
 /** The cold load's milestones, and its requests by presentation, from `startup.js`. */
 const readLoad = async (page: Playwright.Page): Promise<Record<string, number>> => {
@@ -218,7 +219,7 @@ const onTab = (
           await page.addInitScript(() =>
             performance.setResourceTimingBufferSize(100_000),
           );
-          await page.addInitScript({ path: PAINTED_SCRIPT });
+          await page.addInitScript({ content: readStrippedTs(PAINTED_SCRIPT) });
           const clock = await openMainThreadClock(browser.browserType().name(), page);
           const tab = createTab(page, served, () => waitQuiet(page, clock));
           await tab.leaf(["page", "claim", served.directory]);

@@ -26,7 +26,7 @@ export type FocusEmbedMessage = Readonly<{
   readonly land?: boolean;
 }>;
 
-export type ParentEmbedMessage =
+type ParentEmbedMessage =
   | { readonly type: "leaf-embed"; readonly kind: "hello" }
   | { readonly type: "leaf-embed"; readonly kind: "shown"; readonly shown: boolean }
   | FocusEmbedMessage;

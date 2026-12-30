@@ -193,7 +193,7 @@ test("Versions offers its digits, `l` and `v`, `v` where the row the user is on 
   }
 });
 
-test("a focused thread row lists each of the floating panel's keys once", async () => {
+test("a focused thread row or tab lists each of the floating panel's keys once", async () => {
   const view = await panel(
     baseProps({
       controls: {
@@ -244,22 +244,24 @@ test("a focused thread row lists each of the floating panel's keys once", async 
     }),
   );
   try {
-    await view.focus(".lf-fp-thread");
-    const listed = keyReading(readAtom)
-      .reading.commands.filter(({ section }) => section === "In the floating panel")
-      .map(({ at: { command }, title, keys, label }) => [
-        command,
-        title[0].toUpperCase() + title.slice(1),
-        label ?? keys.map(spell).join(" "),
+    for (const at of [".lf-fp-tab", ".lf-fp-thread"]) {
+      await view.focus(at);
+      const listed = keyReading(readAtom)
+        .reading.commands.filter(({ section }) => section === "In the floating panel")
+        .map(({ at: { command }, title, keys, label }) => [
+          command,
+          title[0].toUpperCase() + title.slice(1),
+          label ?? keys.map(spell).join(" "),
+        ]);
+      assert.deepEqual(listed, [
+        ["panel.floating.threads.find", "Find a thread", "/"],
+        ["panel.floating.rows.previous", "Previous row", "↑"],
+        ["panel.floating.rows.next", "Next row", "↓"],
+        ["panel.floating.rows.first", "First row", "home"],
+        ["panel.floating.rows.last", "Last row", "end"],
+        ["panel.floating.tabs", "Move through the tabs", "← →"],
       ]);
-    assert.deepEqual(listed, [
-      ["panel.floating.threads.find", "Find a thread", "/"],
-      ["panel.floating.rows.previous", "Previous row", "↑"],
-      ["panel.floating.rows.next", "Next row", "↓"],
-      ["panel.floating.rows.first", "First row", "home"],
-      ["panel.floating.rows.last", "Last row", "end"],
-      ["panel.floating.tabs", "Move through the tabs", "← →"],
-    ]);
+    }
   } finally {
     view.close();
   }

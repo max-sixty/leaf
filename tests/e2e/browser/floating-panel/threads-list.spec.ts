@@ -852,3 +852,42 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     await expect(rows.nth(1)).toBeInViewport();
   });
 });
+
+test(
+  "ArrowDown from a pressed tab enters its list and leaves the page where it is",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    for (const text of ["Which build should ship?", "Which day suits the launch?"])
+      await appendComment(served, text, { author: "agent", question: true });
+    await floating(page, served.url);
+    await leafBtn(page).click();
+    const search = page.locator(".lf-fp-search");
+
+    await (await panelTab(page, "Menu")).click();
+    await pressKeys(page, "ArrowDown");
+    const items = viewOf(page, "menu").locator(".lf-fp-item:not(:disabled)");
+    await expect(search).toBeFocused();
+    await expectSelected(items.first());
+    await pressKeys(page, "ArrowDown");
+    await expectSelected(items.nth(1));
+
+    for (const [tab, route, row] of [
+      ["Questions", "work-list", ".lf-fp-work-line"],
+      ["Threads", "threads", ".lf-fp-thread"],
+    ] as const) {
+      await (await panelTab(page, tab)).click();
+      const rows = viewOf(page, route).locator(row);
+      await expect(rows).toHaveCount(2);
+      await pressKeys(page, "ArrowDown");
+      await expect(rows.first()).toBeFocused();
+    }
+
+    await pressKeys(page, "/");
+    await (await panelTab(page, "Threads")).click();
+    await pressKeys(page, "ArrowDown");
+    await expect(search).toBeFocused();
+    await expectSelected(viewOf(page, "threads").locator(".lf-fp-thread").first());
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  },
+);

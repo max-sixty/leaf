@@ -132,6 +132,7 @@ test("the longest details still fit the address GitHub opens", () =>
         key: 1,
         details: pageDetails(get, raised(8, "價".repeat(400))),
         rows: [],
+        failed: true,
         place: null,
       },
     });
@@ -169,53 +170,61 @@ test("a clean page folds four details lines, wires Copy and issue link, and dism
   assert.equal(details[3].value, "reading, diff");
 
   const copied = detailsText(details);
-  sceneTest(AboutPage, { opening: { key: 1, details, rows: [], place: null } }, (s) => {
-    // Opens with Close focused and Details collapsed.
-    s.expectExact(HtmlCommand.Focus);
-    assert.match(JSON.stringify(s.pending[0].command), /About\.close/);
-    s.resolve(HtmlCommand.Focus, { found: true });
-    s.expectMount(KeepPlace({ key: 1 }));
-    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+  sceneTest(
+    AboutPage,
+    { opening: { key: 1, details, failed: false, rows: [], place: null } },
+    (s) => {
+      // Opens with Close focused and Details collapsed.
+      s.expectExact(HtmlCommand.Focus);
+      assert.match(JSON.stringify(s.pending[0].command), /About\.close/);
+      s.resolve(HtmlCommand.Focus, { found: true });
+      s.expectMount(KeepPlace({ key: 1 }));
+      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
 
-    // The four facts stand folded; opening the fold is the browser's.
-    assert.equal(s.get(Locator.tag("details")).attrs.open, undefined);
-    assert.equal(s.all(Locator.tag("dt")).length, 4);
+      // The four facts stand folded; opening the fold is the browser's.
+      assert.equal(s.get(Locator.tag("details")).attrs.open, undefined);
+      assert.equal(s.all(Locator.tag("dt")).length, 4);
 
-    // Open an issue link carries target, rel, and the exact fenced details body.
-    const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
-    assert.equal(link.attrs.target, "_blank");
-    assert.equal(link.attrs.rel, "noreferrer");
-    const issue = new URL(String(link.attrs.href));
-    assert.equal(
-      issue.origin + issue.pathname,
-      "https://github.com/max-sixty/leaf/issues/new",
-    );
-    assert.equal(
-      issue.searchParams.get("body"),
-      `What were you doing when this happened?\n\n\n\`\`\`\n${copied}\n\`\`\``,
-    );
+      // Open an issue link carries target, rel, and the exact fenced details body.
+      const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
+      assert.equal(link.attrs.target, "_blank");
+      assert.equal(link.attrs.rel, "noreferrer");
+      const issue = new URL(String(link.attrs.href));
+      assert.equal(
+        issue.origin + issue.pathname,
+        "https://github.com/max-sixty/leaf/issues/new",
+      );
+      assert.equal(
+        issue.searchParams.get("body"),
+        `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${copied}\n\`\`\``,
+      );
 
-    // Clicking Close triggers Dismissed -> About.dismiss, then dialog close emits RequestedClose.
-    s.click(HtmlLocator.role("button", { name: "Close About this page" }));
-    assert.equal(s.pending.length, 1);
-    assert.equal(s.pending[0].command.name, "About.dismiss");
-    s.resolve(s.pending[0].command, Component.noop);
-    s.expectMount(KeepPlace({ key: 1 }));
-    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
-    s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
-  });
+      // Clicking Close triggers Dismissed -> About.dismiss, then dialog close emits RequestedClose.
+      s.click(HtmlLocator.role("button", { name: "Close About this page" }));
+      assert.equal(s.pending.length, 1);
+      assert.equal(s.pending[0].command.name, "About.dismiss");
+      s.resolve(s.pending[0].command, Component.noop);
+      s.expectMount(KeepPlace({ key: 1 }));
+      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
+    },
+  );
 
   // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss.
-  sceneTest(AboutPage, { opening: { key: 2, details, rows: [], place: null } }, (s) => {
-    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
-    s.expectMount(KeepPlace({ key: 2 }));
-    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
-    s.fire(Locator.tag("dialog"), "cancel");
-    assert.equal(s.pending.length, 1);
-    assert.equal(s.pending[0].command.name, "About.dismiss");
-    s.resolve(s.pending[0].command, Component.noop);
-    s.expectMount(KeepPlace({ key: 2 }));
-    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
-    s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
-  });
+  sceneTest(
+    AboutPage,
+    { opening: { key: 2, details, failed: false, rows: [], place: null } },
+    (s) => {
+      s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+      s.expectMount(KeepPlace({ key: 2 }));
+      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.fire(Locator.tag("dialog"), "cancel");
+      assert.equal(s.pending.length, 1);
+      assert.equal(s.pending[0].command.name, "About.dismiss");
+      s.resolve(s.pending[0].command, Component.noop);
+      s.expectMount(KeepPlace({ key: 2 }));
+      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
+    },
+  );
 });

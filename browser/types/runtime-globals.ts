@@ -6,9 +6,12 @@
 //
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
+import type { LeafTextElement } from "../runtime/annotations/composing/text-field.js";
+import type { ChildStatus } from "../runtime/base/sample-protocol.js";
 
-/** Whether a margin element layout or breakout reading changed what it writes (`readings/content-layout.js`). */
-interface LeafReading {
+declare global {
+  /** Whether a margin element layout or breakout reading changed what it writes (`readings/content-layout.js`). */
+  interface LeafReading {
   changed: boolean;
 }
 
@@ -105,7 +108,7 @@ interface HTMLScriptElement {
 /** The runtime's own elements, by tag, as each module defines it. */
 interface HTMLElementTagNameMap {
   "leaf-floating-panel": HTMLElement;
-  "leaf-text": import("../runtime/annotations/composing/text-field.js").LeafTextElement;
+  "leaf-text": LeafTextElement;
   "lf-icon": HTMLElement;
 }
 
@@ -148,10 +151,7 @@ interface DocumentEventMap {
   "lf-copy-error": Event;
   /** A sample child's request to scroll the page along from its frame (`host/sample.js`). */
   "lf-sample-step": CustomEvent<
-    Extract<
-      import("../runtime/base/sample-protocol.js").ChildStatus,
-      { type: "step" }
-    >["detail"]
+    Extract<ChildStatus, { type: "step" }>["detail"]
   >;
   /** Drawing an element has under way, by the community protocol (`lib/pending-task.js`). */
   "pending-task": import("../runtime/lib/pending-task.js").PendingTaskEvent;
@@ -247,4 +247,5 @@ interface DocumentFragment {
 interface DocumentOrShadowRoot {
   // Chromium exposes this on ShadowRoot; other engines use the owner document.
   getSelection?(): Selection | null;
+}
 }

@@ -9,11 +9,9 @@ import { fileURLToPath } from "node:url";
 import { cssLanguageOptions, cssRules } from "./eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./eslint-js-rules.mjs";
 import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
-import { compiledModules } from "../build/typescript.mjs";
-import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.ts";
 
 const repoRoot = path.dirname(import.meta.dirname);
-const compiledJs = await compiledModules();
 const sourcePattern = (name) => name.replace(/\.js$/, ".ts");
 
 /** Unwrap TypeScript type assertions (`as`, `!`, `satisfies`) around an expression. */
@@ -483,7 +481,11 @@ const runtimeLayers = [
 // so each name is checked against the directory as the config loads.
 for (const { paths } of runtimeLayers)
   for (const name of paths)
-    if (!fs.existsSync(path.join(runtimeRoot, name)))
+    if (
+      !fs.existsSync(path.join(runtimeRoot, name)) &&
+      (name.endsWith("/") ||
+        !fs.existsSync(path.join(runtimeRoot, sourcePattern(name))))
+    )
       throw new Error(`eslint.config.mjs places a missing runtime module: ${name}`);
 // The layer a module stands in, by its path under `runtime/`: exact file paths win
 // over directory prefixes, and more specific directory prefixes win over broader ones.
@@ -1001,10 +1003,36 @@ const cssPlugin = {
   meta: { name: "leaf-css", version: rulesVersion },
   rules: cssRules,
 };
+const browserImportExtensionRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const check = (node) => {
+      const value = node.source?.type === "Literal" ? node.source.value : null;
+      if (
+        typeof value === "string" &&
+        /^\.\.?\//.test(value) &&
+        !/\.(?:js|json)$/.test(value)
+      ) {
+        context.report({
+          node: node.source,
+          message: `Browser relative imports must end in \`.js\` (or \`.json\`): ${value}`,
+        });
+      }
+    };
+    return {
+      ImportDeclaration: check,
+      ImportExpression: check,
+      ExportNamedDeclaration: (node) => node.source && check(node),
+      ExportAllDeclaration: check,
+    };
+  },
+};
+
 const architecturePlugin = {
   meta: { name: "leaf-architecture", version: rulesVersion },
   rules: {
     ...extraArchitectureRules,
+    "browser-import-extension": browserImportExtensionRule,
     "native-layers": nativeLayersRule,
     "scroll-ends": scrollEndsRule,
     "current-location-reads": currentLocationReadsRule,
@@ -1334,7 +1362,6 @@ export default [
       "**/*.d.ts",
       // Ambient browser/module declarations and generated contract/kernel types (`tsc` checks them).
       "browser/types/*.ts",
-      ...compiledJs,
     ],
   },
   { linterOptions: { noInlineConfig: true } },
@@ -1607,6 +1634,7 @@ export default [
       // no `any`, and no cast through `unknown` (dev/in_page/AGENTS.md).
       "architecture/no-ts-suppression": "error",
       "architecture/no-unsafe-cast": "error",
+      "architecture/browser-import-extension": "error",
       "no-restricted-syntax": [
         "error",
         { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
@@ -1683,6 +1711,7 @@ export default [
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/browser-globals": "error",
+      "architecture/browser-import-extension": "error",
       "architecture/press-role": "error",
       "architecture/no-get-animations-mutation": "error",
     },

@@ -2,7 +2,9 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import browserRegistry from "../../browser/registry.json";
-import { pluginRoot, statIfExists } from "../storage/files";
+import { readShipped } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
+import { pluginRoot } from "../storage/files";
 import {
   collectSetProperties,
   extractCssSetProperties,
@@ -32,13 +34,21 @@ describe("source/styles", () => {
           readonly includePrefixes: boolean;
         }> = [];
 
+        const utf8 = new TextDecoder();
         for (const base of roots) {
           const isPackages = base.endsWith("packages");
-          const rels = (yield* fs.glob("**/*.{css,js}", { root: base })).sort();
+          const rawRels = yield* fs.glob("**/*.{css,js,ts}", { root: base });
+          const rels = servedNames(
+            rawRels.filter(
+              (rel) =>
+                !(rel.endsWith(".ts") && isVendorPath(rel)) &&
+                !(!isPackages && rel.startsWith("types/")) &&
+                !(isPackages && /^[^/]+\/scripts\//.test(rel)),
+            ),
+          ).sort();
           for (const rel of rels) {
             const fullPath = pathService.join(base, rel);
-            if ((yield* statIfExists(fullPath))?.type !== "File") continue;
-            const text = yield* fs.readFileString(fullPath);
+            const text = utf8.decode(yield* readShipped(fullPath));
             sources.push({
               kind: rel.endsWith(".css") ? "css" : "js",
               rel: pathService.relative(root, fullPath),

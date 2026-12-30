@@ -24,7 +24,7 @@ import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 const WATCH_PLATFORM_PATH = path.join(REPO_ROOT, "tests", "watch_platform.js");
 const WRITE_WATCH_PATH = path.join(REPO_ROOT, "tests", "write_watch.js");
 const INPUT_WORK_WATCH_PATH = path.join(REPO_ROOT, "tests", "input_work_watch.js");
-const WATCH_RUNTIME_PATH = path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.js");
+const WATCH_RUNTIME_PATH = path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.ts");
 const TSCONFIG_PATHS = path.join(REPO_ROOT, "browser", "types", "tsconfig.paths.json");
 const PROBE_ROOT = path.join(REPO_ROOT, "server", "render", "render-probes");
 const DRIVER_SOURCE_PATH = path.join(PROBE_ROOT, "driver.js");

@@ -24,6 +24,7 @@
  *   drawing (`DRAWING_TAGS`, lib/shown-box.js). */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -39,6 +40,7 @@ import {
   isTokenIdent,
   isTokenString,
 } from "@csstools/css-tokenizer";
+import { buildSync } from "esbuild";
 import { parseSync, Visitor } from "oxc-parser";
 import {
   cssNodes,
@@ -72,16 +74,20 @@ const registry = JSON.parse(
 const tracked = (...patterns) =>
   execFileSync("git", ["ls-files", ...patterns], { cwd: root, encoding: "utf8" })
     .split("\n")
-    .filter((file) => file && !file.includes("/vendor/"));
+    .filter(
+      (file) => file && !file.includes("/vendor/") && existsSync(`${root}${file}`),
+    );
 const server = tracked("server/*.ts", "server/*.js").filter(
   (file) => !file.endsWith(".test.ts"),
 );
 const browser = tracked(
   "browser/*.css",
   "browser/*.js",
+  "browser/*.ts",
   "packages/*.css",
   "packages/*.js",
-);
+  "packages/*.ts",
+).filter((file) => !file.startsWith("browser/types/") && !file.includes("/scripts/"));
 
 // Each `data-lf-` name the files spell, as markup or a selector writes it or as an
 // element's `dataset` reads it, with the files that spell it.
@@ -222,7 +228,15 @@ test("a suggestion slot's phrasing content is the kernel's", async () => {
 const selectorKey = (selector) => selector.replaceAll("'", '"').replaceAll(" ", "");
 
 test("the boxes whose marks stand at a control's gap are the runtime's presses", async () => {
-  const { PRESSES } = await import(`${root}browser/runtime/dom/control-selectors.js`);
+  const { outputFiles } = buildSync({
+    entryPoints: [`${root}browser/runtime/dom/control-selectors.ts`],
+    bundle: true,
+    write: false,
+    format: "esm",
+  });
+  const { PRESSES } = await import(
+    `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`
+  );
   const sheet = await readFile(
     `${root}browser/styles/components/element-marks.css`,
     "utf8",

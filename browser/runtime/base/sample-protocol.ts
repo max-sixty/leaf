@@ -12,7 +12,7 @@ export type SampleAppearance = {
   attributes: Readonly<Record<string, string>>;
   properties: Readonly<Record<string, string>>;
 };
-export type SampleSettings = {
+type SampleSettings = {
   window: boolean;
   appearance?: SampleAppearance | undefined;
 };
@@ -51,7 +51,7 @@ export type SampleNotices = {
 export type SampleListeners = {
   [K in keyof SampleNotices]: Set<(detail: SampleNotices[K]) => unknown>;
 };
-export type SampleNotice = {
+type SampleNotice = {
   [K in keyof SampleNotices]: { type: K } & (SampleNotices[K] extends void
     ? { detail?: never }
     : { detail: SampleNotices[K] });

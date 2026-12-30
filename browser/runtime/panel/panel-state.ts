@@ -106,7 +106,7 @@ export interface PanelUiState {
  *  they stood on in the list (`row`), else the one leading to the view they left
  *  (`left`, by its route's key), else to the list, or to the icon where they left a
  *  reply for nothing else (`icon`). */
-export type PanelEntry = Readonly<{
+type PanelEntry = Readonly<{
   at: string;
   press: boolean;
   coarse: boolean;

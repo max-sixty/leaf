@@ -22,6 +22,7 @@ import {
 } from "../../../server/render/findings.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
 import { SITE_MANIFEST } from "../../../worker/server/constants.ts";
+import { readStrippedTs } from "../../../tests/e2e/harness/in-page.ts";
 import { copyWorkingTree } from "./arms.ts";
 import { waitUntilReady } from "./browser.ts";
 import { evidenceDirectory } from "./cli.ts";
@@ -34,7 +35,7 @@ export const SITE = path.join(REPO_ROOT, ".tmp", "site");
 export const HOSTED_PACKAGE = "worker/hosted-agent";
 
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
-const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
+const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.ts");
 export const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "person.js");
 export const WRANGLER_SERVER = path.join(
   REPO_ROOT,
@@ -183,7 +184,7 @@ async function attachStartupObservers(
   page: Playwright.Page,
 ): Promise<Array<RenderFinding>> {
   await page.addInitScript({ path: STARTUP_SCRIPT });
-  await page.addInitScript({ path: WEBSITE_SCRIPT });
+  await page.addInitScript({ content: readStrippedTs(WEBSITE_SCRIPT) });
   const failures: Array<RenderFinding> = [];
   collectPageErrors(page, failures);
   return failures;

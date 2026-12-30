@@ -748,7 +748,7 @@ function heldReading(
  *  (`folded`); and the summaries it keeps open once it shows the reading as it stands
  *  (`kept`): those it kept, and each arriving over a message the reader is on or
  *  reading (`keptOpenSummaries`). */
-export type Measure = Readonly<{
+type Measure = Readonly<{
   moves: boolean;
   resolution: boolean;
   inside: boolean;
@@ -783,7 +783,7 @@ export type PlaceNews =
  *  release shows it at once, whether the user saw it from inside it as it last measured
  *  (`seen`), which a surface moving the thread away reads (card.ts, `Shown`), and the
  *  drawing that last measured there (`by`). */
-export type Place = Readonly<{
+type Place = Readonly<{
   shown: ShownThread;
   standing: ThreadReading;
   kept: readonly string[];

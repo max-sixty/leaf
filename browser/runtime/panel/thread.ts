@@ -87,7 +87,7 @@ import { ThreadWalk } from "./thread-walk.js";
  *  comes back for, as each opening does first; after the user's own turn, past it, at its
  *  end; and after a press on its held news, at the first message the news showed, among
  *  those not `before` it. */
-export type ThreadLanding =
+type ThreadLanding =
   | { at: "turn" }
   | { at: "end" }
   | { at: "news"; before: ReadonlySet<string> };

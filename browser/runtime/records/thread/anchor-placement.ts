@@ -119,7 +119,7 @@ import type { Segment } from "../../readings/passages.js";
 /** Where anchor placement puts a thread, a saved draft or the comment being composed, as
  * the readers it serves read it. */
 export type Thread = ReturnType<typeof threadList>[number];
-export type ResolvedTarget = CompleteUnion<
+type ResolvedTarget = CompleteUnion<
   import("../../readings/resolved-target.js").ResolvedTarget & { message?: string }
 >;
 export type Placement = ResolvedTarget & {

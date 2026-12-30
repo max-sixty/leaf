@@ -138,17 +138,6 @@ describe("platform/shipped-js", () => {
           pathService.join(tempRoot, "server", "render", "render-probes"),
         );
 
-        // Delete every compiled `.js` with a sibling `.ts`, leaving `.ts` sources
-        // plus plain-JS modules (`syntax-languages.js`, `vendor/*.js`).
-        for (const tree of ["browser", "packages"]) {
-          const base = pathService.join(tempRoot, tree);
-          for (const rel of yield* fs.glob("**/*.js", { root: base })) {
-            const jsPath = pathService.join(base, rel);
-            if (yield* fs.exists(`${jsPath.slice(0, -3)}.ts`)) {
-              yield* fs.remove(jsPath);
-            }
-          }
-        }
         expect(yield* fs.exists(pathService.join(tempRoot, "browser", "leaf.js"))).toBe(
           false,
         );

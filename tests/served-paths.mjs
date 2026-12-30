@@ -34,8 +34,16 @@ const FILES = new Map();
 const ON_DISK = new Set();
 for (const root of ROOTS)
   for (const file of readdirSync(root, { recursive: true })) {
-    FILES.set(`/${file}`, `${root}/${file}`);
-    ON_DISK.add(`${root}/${file}`);
+    const full = `${root}/${file}`;
+    FILES.set(`/${file}`, full);
+    ON_DISK.add(full);
+    if (
+      file.endsWith(".ts") &&
+      !file.endsWith(".d.ts") &&
+      !file.startsWith("vendor/")
+    ) {
+      FILES.set(`/${file.slice(0, -3)}.js`, full);
+    }
   }
 
 // The absolute file path `specifier` names in the file `parent`, or undefined for an
@@ -51,7 +59,7 @@ export function served(specifier, parent) {
   if (composed.test(specifier)) return FILES.get(specifier);
 }
 
-// A runtime or package module's `.ts` source when one exists beside its compiled `.js`.
+// A runtime or package module's `.ts` source when requested by its served `.js` path.
 export function typescriptSource(file) {
   if (!file.endsWith(".js")) return file;
   const root = ROOTS.find((base) => file.startsWith(`${base}/`));

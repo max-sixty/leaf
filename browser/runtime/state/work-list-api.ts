@@ -11,7 +11,7 @@ import type { Atom } from "/vendor/effect-ui.js";
 
 const workListsPart = selectPart((root) => root.effective.work_lists);
 export const workListsAtom = workListsPart.atom;
-export type WorkLists = Atom.Type<typeof workListsAtom>;
+type WorkLists = Atom.Type<typeof workListsAtom>;
 // What waits on the user, as the panel's badge and the tab's title count it: one reading.
 const questionsCountPart = selectPart((root) =>
   root.effective.work_lists.phase === "ready"

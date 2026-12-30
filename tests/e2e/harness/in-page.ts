@@ -7,6 +7,7 @@
  * directly against the `.ts` source with zero codegen and zero `any`. */
 import fs from "node:fs";
 import path from "node:path";
+import { transformSync } from "amaro";
 import type { Frame, JSHandle, Locator, Page, Route } from "playwright/test";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
@@ -14,6 +15,23 @@ const IN_PAGE_PATH = "/__lf_in_page/";
 const IN_PAGE_ROUTE = `**${IN_PAGE_PATH}**`;
 const MODULE_PATTERN = /^(?:[\w-]+\/)*in_page\/[\w-]+\.js$/;
 const ARM_PROBE_PATTERN = /\/favicon\.ico\?lf-interception-armed=\d+$/;
+
+/** Stripped TypeScript keyed by source text, preserving 1:1 line numbers across Node and Bun. */
+const strippedTsCache = new Map<string, string>();
+
+/** Strip TypeScript types from `source`, preserving 1:1 line numbers. */
+export function stripTs(source: string): string {
+  const cached = strippedTsCache.get(source);
+  if (cached !== undefined) return cached;
+  const code = transformSync(source, { mode: "strip-only" }).code;
+  strippedTsCache.set(source, code);
+  return code;
+}
+
+/** Read a `.ts` module from disk and strip its types on demand (cached by source text). */
+export function readStrippedTs(tsPath: string): string {
+  return stripTs(fs.readFileSync(tsPath, "utf8"));
+}
 
 const routedPages = new WeakSet<Page>();
 const armingPages = new WeakMap<Page, Promise<void>>();
@@ -68,7 +86,19 @@ async function fulfillInPage(route: Route): Promise<void> {
     ? pathname.slice(IN_PAGE_PATH.length)
     : "";
   const filePath = path.join(REPO_ROOT, relative);
-  if (!MODULE_PATTERN.test(relative) || !fs.existsSync(filePath)) {
+  if (!MODULE_PATTERN.test(relative)) {
+    await route.fulfill({ status: 404, body: `no in-page module ${relative}` });
+    return;
+  }
+  const tsPath = `${filePath.slice(0, -3)}.ts`;
+  if (fs.existsSync(tsPath)) {
+    await route.fulfill({
+      body: readStrippedTs(tsPath),
+      contentType: "text/javascript",
+    });
+    return;
+  }
+  if (!fs.existsSync(filePath)) {
     await route.fulfill({ status: 404, body: `no in-page module ${relative}` });
     return;
   }
@@ -214,7 +244,7 @@ async function resolveInPage(
   return request.args === undefined ? fn : fn(...inputs, ...request.args);
 }
 
-/** Bind a compiled `tests/in_page/*.js` module to its TypeScript namespace type. */
+/** Bind a `tests/in_page/*.ts` module (requested as `.js`) to its TypeScript namespace type. */
 export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
   if (!MODULE_PATTERN.test(jsRelativePath)) {
     throw new Error(`invalid in-page module path: ${jsRelativePath}`);

@@ -23,6 +23,7 @@ import {
   RENDER_PROBES_DIR,
 } from "../../../../server/serving/runtime.ts";
 import {
+  attributeReferenceSpans,
   elementAttrs,
   htmlElements,
   parseSourceDocument,
@@ -245,10 +246,8 @@ const localTargets = (html: string): Array<string> => {
       const value = attrs[name];
       if (!value) continue;
       if (name === "srcset") {
-        if (value.trimStart().startsWith("data:")) continue;
-        for (const candidate of value.split(",")) {
-          const url = candidate.trim().split(/\s+/)[0];
-          if (url) found.push(url);
+        for (const [start, end] of attributeReferenceSpans(el.tagName, name, value)) {
+          found.push(value.slice(start, end));
         }
       } else {
         found.push(value);

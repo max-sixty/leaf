@@ -11,6 +11,7 @@ import {
   scrollSettled,
   waitForRevision,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 const FEATURE_GALLERY_SOURCE = fs.readFileSync(
   path.join(REPO_ROOT, "examples", "developer", "feature-gallery.html"),
@@ -26,10 +27,7 @@ const HELD_FOLD_REGISTRY = {
   },
 };
 
-const HELD_FOLD_WIDGET = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "held-fold.js"),
-  "utf8",
-);
+const HELD_FOLD_WIDGET = widgetFixture("held-fold");
 
 interface RetainedTabsWindow extends Window {
   __retainedTabs?: Element | null;

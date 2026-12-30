@@ -275,7 +275,7 @@ export const RestPressSchema = Schema.Struct({
   hint: Schema.optional(Schema.Boolean),
   tone: Schema.optional(Schema.Literals(["user", "thread"])),
 });
-export type RestPress = typeof RestPressSchema.Type;
+type RestPress = typeof RestPressSchema.Type;
 
 /** What makes a box hold something to send: any character (`words`), words beyond
  *  space (`text`), as an answer typed under a question, or always, as a rewrite, which an empty box

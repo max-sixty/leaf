@@ -1,8 +1,6 @@
 /** Focus rings and element contours: one unclipped ring per keyboard-focused
  *  control across diffs, tabs, choices, cards, forced colors, reduced motion,
  *  fade-lifted scrollers, and projected marks. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ControlName from "../../../../dev/in_page/control_name.ts";
 import type * as FocusRings from "../../../../dev/in_page/focus_rings.ts";
@@ -28,7 +26,6 @@ import {
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
   panelSettled,
@@ -45,10 +42,7 @@ const controlName = inPage<typeof ControlName>("dev/in_page/control_name.js");
 const focusRings = inPage<typeof FocusRings>("dev/in_page/focus_rings.js");
 const controlsRings = inPage<typeof ControlsRings>("tests/in_page/controls_rings.js");
 
-const BUTTON_PAIRS_WIDGET = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "button-pairs.js"),
-  "utf8",
-);
+const BUTTON_PAIRS_WIDGET = widgetFixture("button-pairs");
 const BUTTON_PAIRS_REGISTRY = {
   "lf-button-pairs": {
     description: "Button pairs test fixture.",

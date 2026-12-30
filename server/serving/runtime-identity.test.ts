@@ -8,7 +8,7 @@ import { pluginRoot } from "../storage/files";
 import { ServingRuntime } from "./runtime";
 import { inDirectory } from "./serving-test-helpers";
 
-/** The identity of this tree with `edited` holding one more byte. */
+/** The identity of this tree with `edited` altered. */
 const identity = Effect.fnUntraced(function* (edited?: string) {
   const fs = yield* FileSystem.FileSystem;
   const target = edited && (yield* Path.Path).join(yield* pluginRoot(), edited);
@@ -25,7 +25,10 @@ const identity = Effect.fnUntraced(function* (edited?: string) {
           Effect.map(fs.readFile(path), (data) => {
             if (path !== target) return data;
             sawTarget = true;
-            return new Uint8Array([...data, 10]);
+            const extra = path.endsWith(".ts")
+              ? new TextEncoder().encode("\nexport const __edited = 1;\n")
+              : new Uint8Array([10]);
+            return new Uint8Array([...data, ...extra]);
           }),
       }),
     ),
@@ -75,7 +78,7 @@ describe("ServingRuntime.identity", () => {
     "browser/styles/components/controls.css",
     "packages/default/styles/tally.css",
     "packages/default/registry.json",
-    "packages/default/widgets/lf-options.js",
+    "packages/default/widgets/lf-options.ts",
     "packages/ui/vendor/ui-faces.css",
   ])("follows %s, which an open page runs", (path) =>
     Effect.gen(function* () {

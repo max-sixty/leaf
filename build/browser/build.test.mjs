@@ -338,11 +338,10 @@ test("checking stale output refuses it without changing any bytes", async (conte
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-browser-build-"));
   context.after(() => rm(scratch, { recursive: true }));
   const paths = "browser/types/tsconfig.paths.json";
-  const edited = "browser/runtime/state/tab-store.js";
   const chunk = "packages/diagram/vendor/chunk-removed.js";
   await mkdir(path.dirname(path.join(scratch, chunk)), { recursive: true });
   const outputs = new Map();
-  for (const name of [paths, edited, `${vendor}/effect-ui.js`]) {
+  for (const name of [paths, `${vendor}/effect-ui.js`]) {
     const bytes = await readFile(path.join(root, name));
     outputs.set(name, bytes);
     const destination = path.join(scratch, name);
@@ -373,20 +372,6 @@ test("checking stale output refuses it without changing any bytes", async (conte
   await writeFile(path.join(scratch, chunk), "");
   await assert.rejects(checkOutputs(outputs, scratch), new RegExp(chunk));
   await rm(path.join(scratch, chunk));
-  // And a module compiled from TypeScript the build no longer compiles.
-  const compiled = "browser/runtime/removed.js";
-  await writeFile(
-    path.join(scratch, compiled),
-    "/* Compiled from removed.ts by build/typescript.mjs; edit that file. */\n",
-  );
-  await assert.rejects(checkOutputs(outputs, scratch), new RegExp(compiled));
-  await rm(path.join(scratch, compiled));
-  // A compiled module edited apart from its TypeScript asks for the edit in the .ts.
-  await writeFile(path.join(scratch, edited), `${outputs.get(edited)}// edited\n`);
-  await assert.rejects(
-    checkOutputs(outputs, scratch),
-    /Move any change made in the \.js.*\n.*state\/tab-store\.js/s,
-  );
 });
 
 test("an upstream adaptation fails the build once its text or its module moves", async () => {

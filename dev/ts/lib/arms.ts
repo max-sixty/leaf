@@ -9,7 +9,6 @@ import path from "node:path";
 import { Duration, Effect, Option, type Scope, Stream } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { ServerRunLineSchema } from "../../../server/commands/server.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
@@ -320,9 +319,9 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
   return dest;
 });
 
-/** Build `head` (snapshot of this working tree with fresh compiled TS) and optional `base`
- *  under `scratch/arms/`, fixing both commits up front and verifying each arm's launcher.
- *  Each arm is a whole tree, or `paths` alone, as `PAYLOAD` for an eval's child agents. */
+/** Build `head` (snapshot of this working tree) and optional `base` under `scratch/arms/`,
+ *  fixing both commits up front and verifying each arm's launcher. Each arm is a whole
+ *  tree, or `paths` alone, as `PAYLOAD` for an eval's child agents. */
 export const chooseArms = Effect.fn("arms.chooseArms")(function* (
   base: string | undefined,
   scratch: string,
@@ -338,7 +337,6 @@ export const chooseArms = Effect.fn("arms.chooseArms")(function* (
     return fs.mkdtempSync(path.join(armsDir, "arm-"));
   });
   yield* copyWorkingTree(headDir, paths);
-  yield* tryAsync(() => ensureTypescriptOutputs(headDir));
   yield* runArmLeaf(headDir, path.join(scratch, "check-head"), ["--root"]);
   const head: Arm = { directory: headDir, commit: headCommit };
   if (baseCommit === undefined) return { head };

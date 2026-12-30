@@ -9,11 +9,10 @@
  * third-party packages, and writes and checks every other committed Node-built output
  * beside them: Leaf's generated page-control and face sheets (`build/styles.mjs`), the
  * page protocol's types, the event records and the served state (`contract-types.mjs`),
- * and the baseline its schemas are held to (`protocol.mjs`), the third-party bundles
- * and the runtime's table of their grammars (`build/vendor.mjs`), and the JavaScript
- * each TypeScript module compiles to (`build/typescript.mjs`). The layer's `vendor/`,
- * each package's, and `server/vendor/` hold nothing else, so a file there that no build
- * writes is stale. Leaf installation, vendoring,
+ * and the baseline its schemas are held to (`protocol.mjs`), and the third-party
+ * bundles and the runtime's table of their grammars (`build/vendor.mjs`). The layer's
+ * `vendor/`, each package's, and `server/vendor/` hold nothing else, so a file there
+ * that no build writes is stale. Leaf installation, vendoring,
  * activation, and export never invoke this tool.
  * The compiler's layer paths are generated into `tsconfig.paths.json` from the
  * package directories, so its CLI and editors resolve the same installed modules.
@@ -36,17 +35,36 @@ import {
 } from "../dependency-outputs.mjs";
 import { styleOutputs } from "../styles.mjs";
 import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.mjs";
-import {
-  checkGeneratedFiles,
-  sourceRoots,
-  staleCompiledModules,
-  typescriptOutputs,
-} from "../typescript.mjs";
 
 const rootURL = new URL("../../", import.meta.url);
 const root = fileURLToPath(rootURL);
 /** The type check's configurations and the declarations of the bundles it reads. */
 const typeRoot = "browser/types";
+
+/** The layer's directory, then each package's in name order. */
+const sourceRoots = async (directory) => [
+  "browser",
+  ...(await readdir(path.join(directory, "packages"), { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => `packages/${name}`)
+    .sort(),
+];
+
+const readOutput = (file) =>
+  readFile(file).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  });
+
+/** Throw with missing or outdated outputs and `orphaned` files under `staleMessage`. */
+async function checkGeneratedFiles(outputs, directory, message, orphaned = []) {
+  const stale = [...orphaned];
+  for (const [name, expected] of outputs) {
+    const actual = await readOutput(path.join(directory, name));
+    if (!actual?.equals(expected)) stale.push(name);
+  }
+  if (stale.length) throw new Error(`${message}:\n${stale.join("\n")}`);
+}
 
 /** Compiler paths for the rooted URLs the layer serves, with the framework's bundles
  * typed from the packages they bundle. */
@@ -148,7 +166,7 @@ async function ownedDirectories(directory) {
 }
 
 export async function checkOutputs(outputs, directory = root) {
-  const stale = await staleCompiledModules(outputs, directory);
+  const stale = [];
   for (const owned of await ownedDirectories(directory))
     for (const file of await readdir(path.join(directory, owned), {
       recursive: true,
@@ -203,14 +221,11 @@ async function main(args) {
         );
       outputs.set(name, bytes);
     }
-  for (const [name, bytes] of await typescriptOutputs()) outputs.set(name, bytes);
 
   if (check) await checkOutputs(outputs);
   else {
     for (const owned of await ownedDirectories(root))
       await rm(path.join(root, owned), { force: true, recursive: true });
-    for (const name of await staleCompiledModules(outputs, root))
-      await rm(path.join(root, name));
     await writeOutputs(outputs);
   }
 }

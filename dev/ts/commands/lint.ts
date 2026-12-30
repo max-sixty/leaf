@@ -10,7 +10,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
-import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
 import { analyzeCss } from "../../../server/source/css.ts";
 import type { SourceFinding } from "../../../server/platform/refusals.ts";
@@ -28,7 +27,8 @@ import {
   packageJsOptions,
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
-import { asUserError, tryAsync } from "../lib/cli.ts";
+import { stripTs } from "../../../tests/e2e/harness/in-page.ts";
+import { asUserError } from "../lib/cli.ts";
 import { isDir, isFile } from "../lib/fixtures.ts";
 import { toPosix } from "../lib/paths.ts";
 import { runChecked } from "../lib/process.ts";
@@ -44,32 +44,34 @@ const allStyleBlocks = (
 // Runtime-internal owners allowed to call the low-level platform primitives directly.
 const ALLOW_FOCUS = new Set([
   // The one placement.
-  "browser/runtime/dom/focus.js",
+  "browser/runtime/dom/focus.ts",
   // The text field's own `focus()`, which the placement calls, hands on to the
   // editor its shadow tree holds.
-  "browser/runtime/annotations/composing/text-field.js",
+  "browser/runtime/annotations/composing/text-field.ts",
   // The shared CodeMirror adapter places its own native editor.
-  "browser/runtime/annotations/editor-view.js",
+  "browser/runtime/annotations/editor-view.ts",
 ]);
 const ALLOW_REVEAL = new Set([
   // Asks for the browser's own reveal only to pan the window to what an on-screen keyboard
   // covers at the page's end. A framed page's window is never covered, so nothing moves
   // the page around it.
-  "browser/runtime/readings/landing-scroll.js",
+  "browser/runtime/readings/landing-scroll.ts",
 ]);
 const ALLOW_SCROLL_ASSIGN = new Set([
   // A carried node's offsets, kept in a record under their own names until its
   // replacement takes them.
-  "browser/runtime/records/carry.js",
+  "browser/runtime/records/carry.ts",
 ]);
 const ALLOW_RENDERING_GLOBALS = new Set([
   // Owns the frame-pass scheduler and size observer wrappers.
-  "browser/runtime/lib/frame-pass.js",
+  "browser/runtime/lib/frame-pass.ts",
   // Counts pending rendering callbacks for Leaf's settled reading.
-  "browser/runtime/base/rendering.js",
+  "browser/runtime/base/rendering.ts",
   // Prepaint runs before the module graph, so it cannot call the scheduler.
-  "browser/runtime/prepaint.js",
+  "browser/runtime/prepaint.ts",
 ]);
+const BROWSER_TS_RE =
+  /^(?:browser\/(?!types\/)|packages\/[^/]+\/(?!scripts\/)|tests\/in_page\/|dev\/in_page\/|tests\/fixtures\/widgets\/).*\.ts$/;
 const BROWSER_PAGE_SIDE_ENTRIES = [
   "base.css",
   "shadow.css",
@@ -131,21 +133,21 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
 
   let targets: Array<string>;
   if (rawPaths.length === 0) {
-    targets = (yield* authoredFiles(root)).filter((p) =>
-      /\.(css|js|mjs|html)$/.test(p),
-    );
+    targets = (yield* authoredFiles(root)).filter((p) => {
+      const rel = toPosix(path.relative(root, p));
+      return (
+        /\.(css|js|mjs|html)$/.test(rel) ||
+        (BROWSER_TS_RE.test(rel) && !rel.endsWith(".d.ts"))
+      );
+    });
   } else {
     const seen = new Set<string>();
     targets = [];
     for (const raw of rawPaths) {
-      let full = path.resolve(root, raw);
+      const full = path.resolve(root, raw);
       if (!isFile(full)) continue;
       const rel = toPosix(path.relative(root, full));
       if (rel.startsWith("../")) continue;
-      if (full.endsWith(".ts")) {
-        const compiled = `${full.slice(0, -3)}.js`;
-        if (isFile(compiled)) full = compiled;
-      }
       if (!seen.has(full)) {
         seen.add(full);
         targets.push(full);
@@ -230,9 +232,12 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
           });
         }
       }
-    } else if (ext === ".js" || ext === ".mjs") {
+    } else if (ext === ".js" || ext === ".mjs" || ext === ".ts") {
       if (parts.includes("vendor")) continue;
-      const js = readFileSync(full, "utf8");
+      if (ext === ".ts" && (rel.endsWith(".d.ts") || !BROWSER_TS_RE.test(rel)))
+        continue;
+      const raw = readFileSync(full, "utf8");
+      const js = ext === ".ts" ? stripTs(raw) : raw;
       if (rel.startsWith("browser/")) {
         findings.push(
           ...lintJs(js, rel, {
@@ -245,7 +250,7 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
         );
       } else if (rel.startsWith("packages/") && parts.length >= 3) {
         const pkgName = parts[1]!;
-        const pkgRel = parts.slice(2).join("/");
+        const pkgRel = parts.slice(2).join("/").replace(/\.ts$/, ".js");
         findings.push(
           ...lintJs(js, rel, packageJsOptions(pkgRel, yield* pkgCtx(pkgName))),
         );
@@ -273,7 +278,6 @@ export default Command.make(
   "lint",
   { paths: Argument.Path("paths").pipe(Argument.variadic()) },
   Effect.fn(function* ({ paths }) {
-    yield* tryAsync(() => ensureTypescriptOutputs(REPO_ROOT));
     const findings = yield* lintRepoFiles(
       REPO_ROOT,
       paths.map((raw) => path.resolve(raw)),
@@ -283,6 +287,6 @@ export default Command.make(
   }),
 ).pipe(
   Command.withDescription(
-    "Check repository CSS, JS, TS (via compiled JS), and authored HTML style blocks.",
+    "Check repository CSS, JS, browser/package TS (stripped in memory), and authored HTML style blocks.",
   ),
 );

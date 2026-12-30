@@ -1,4 +1,4 @@
-/* Compiled from lf-level.ts by build/typescript.mjs; edit that file. */ // <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
+// <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -11,7 +11,12 @@ const Message = UiSchema.TaggedEnum({
   Changed: { value: Schema.String },
 });
 
-const clampValue = (raw        , minStr         , maxStr         ) => {
+/**
+ * @param {string} raw
+ * @param {string | undefined} [minStr]
+ * @param {string | undefined} [maxStr]
+ */
+const clampValue = (raw, minStr, maxStr) => {
   const num = Number(raw);
   if (raw === "" || Number.isNaN(num)) return raw;
   const min = minStr !== undefined && minStr !== "" ? Number(minStr) : -Infinity;

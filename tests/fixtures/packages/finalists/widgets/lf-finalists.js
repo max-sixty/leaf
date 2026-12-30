@@ -1,4 +1,4 @@
-/* Compiled from lf-finalists.ts by build/typescript.mjs; edit that file. */ // lf-finalists: the picked candidates of a shortlist another widget holds.
+// lf-finalists: the picked candidates of a shortlist another widget holds.
 //
 // The widget keeps no picks. `Seat` supplies `value` from the output of the widget its
 // `for` names, again whenever that widget reports a new shortlist or a revision replaces
@@ -14,16 +14,16 @@ import {
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
 
-// The shortlist's `shortlist` output (shortlist/widgets/lf-shortlist.ts).
-
-
-
+// The shortlist's `shortlist` output (shortlist/widgets/lf-shortlist.js).
+/** @typedef {{ readonly candidates?: readonly { key: string; name: string; picked: boolean }[] }} Shortlist */
 
 const Finalists = Html.component({
   name: "Finalists",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(InputReading           ()),
+    value: Schema.optional(
+      /** @type {ReturnType<typeof InputReading<Shortlist>>} */ (InputReading()),
+    ),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,

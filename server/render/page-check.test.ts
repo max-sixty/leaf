@@ -10,7 +10,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { writeFiles } from "../platform/fs-test-helpers";
-import { WIDGET_FIXTURES } from "../source/journey-test-helpers";
+import { readWidgetFixture } from "../source/journey-test-helpers";
 import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
 import { collectPageErrors } from "./console";
 import type { RenderFinding } from "./findings";
@@ -107,8 +107,7 @@ const ownWidget = (tag: string) => ({
   example: `<${tag} id="example"></${tag}>`,
 });
 
-const fixture = (name: string) =>
-  Effect.promise(() => Bun.file(`${WIDGET_FIXTURES}/${name}`).text());
+const fixture = (name: string) => readWidgetFixture(name);
 
 /** A question a playground asks, whose Open preset sets `preset`. */
 const playground = (

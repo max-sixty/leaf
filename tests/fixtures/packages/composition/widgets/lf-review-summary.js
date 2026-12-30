@@ -1,14 +1,15 @@
-/* Compiled from lf-review-summary.ts by build/typescript.mjs; edit that file. */ import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawRoot,
   drawSource,
   RecordAction,
   widgetProps,
-
   withKeys,
 } from "/runtime/effect-widget.js";
 import { pressAttributes } from "/runtime/lib/controls.js";
+
+/** @typedef {import("/runtime/effect-widget.js").WidgetKeys} WidgetKeys */
 
 const Outcome = Schema.Literals(["pass", "fail"]);
 const Message = UiSchema.TaggedEnum({
@@ -64,7 +65,12 @@ const ReviewSummary = Html.component({
             message: Message.Reviewed({ outcome: "fail" }),
           },
         ];
-    const button = (keys            , outcome                     , words        ) =>
+    /**
+     * @param {WidgetKeys} keys
+     * @param {typeof Outcome.Type} outcome
+     * @param {string} words
+     */
+    const button = (keys, outcome, words) =>
       keys
         .control(h.button, `review.${outcome}`)
         .attrs(pressAttributes("word", `review-${outcome}`))

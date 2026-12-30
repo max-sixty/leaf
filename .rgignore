@@ -3,13 +3,4 @@
 /packages/*/vendor/
 /server/vendor/
 /browser/styles/vendor/
-
-# Compiled sibling TypeScript outputs (build/typescript.mjs).
-/browser/leaf.js
-/browser/widgets/*.js
-/packages/*/widgets/*.js
-/tests/fixtures/widgets/*.js
-/tests/fixtures/packages/*/widgets/*.js
-/browser/runtime/**/*.js
-/tests/in_page/*.js
-/dev/in_page/*.js
+/browser/runtime/lib/syntax-languages.js

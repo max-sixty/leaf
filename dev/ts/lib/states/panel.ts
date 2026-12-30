@@ -124,6 +124,12 @@ export async function pageAbout(page: Playwright.Page): Promise<void> {
   await page.locator(".lf-about-dialog .lf-dialog-title").hover();
 }
 
+export async function pageAboutDetails(page: Playwright.Page): Promise<void> {
+  await pageAbout(page);
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.locator(".lf-about-dialog .lf-dialog-title").hover();
+}
+
 export async function panelIcon(page: Playwright.Page): Promise<void> {
   await keyboardModality(page);
   await page.locator(".lf-fp-icon").focus();

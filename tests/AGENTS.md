@@ -112,7 +112,8 @@ Put a new test in the file whose header or name states the behavior it protects,
 starting one where none does.
 
 - One runtime module's own decision is a Bun test in `tests/runtime/` (`dom.mjs`,
-  `tests/served.mjs`); a result that depends on a primitive Bun and Chrome implement
+  `tests/served.mjs`, `effect-test.mjs` for `effectTest`, `storyTest`, `sceneTest`, and
+  `playTest`); a result that depends on a primitive Bun and Chrome implement
   differently, such as `Intl.Segmenter`, is tested in the browser.
 - Where the product already answers a question, use its answer (`rootOverflow`,
   `bin/leaf page events`); read the page through its public entries

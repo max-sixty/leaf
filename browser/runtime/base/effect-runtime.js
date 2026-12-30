@@ -56,11 +56,16 @@ export class Faults extends Context.Service                            ()(
 
 
 
+
+
+
 // Effect's shared default async scheduler, so `Effect.runSync` used to start a fiber
 // synchronously does not leak its sync scheduler (which turns `Effect.sleep(0)` and
 // op-budget yields into microtasks) onto document-scoped services, and the fault queue
 // wakes ServerClient's take on it.
 const scheduler = Context.get(Context.empty(), Scheduler.Scheduler);
+const asyncDispatcher = scheduler.makeDispatcher();
+const defaultLoggers = Context.get(Context.empty(), Logger.CurrentLoggers);
 
 const runtimes = new WeakMap                           ();
 
@@ -81,21 +86,26 @@ export function documentRuntimeFor(doc          )                  {
         .map(String)
         .join(" ");
       const reason = cause.reasons.length ? Cause.squash(cause) : label;
-      setTimeout(() => {
+      asyncDispatcher.scheduleTask(() => {
         if (!reportedFailure(reason))
-          Queue.offerUnsafe(faults, { label: label || "runtime fiber failed", reason });
-      });
+          Queue.offerUnsafe(faults, {
+            label: label || "runtime fiber failed",
+            reason,
+          });
+      }, 0);
     });
+    const context = Context.empty().pipe(
+      Context.add(AtomRegistry.AtomRegistry, registry),
+      Context.add(Reactivity.Reactivity, reactivity),
+      Context.add(Faults, faults),
+      Context.add(Logger.CurrentLoggers, new Set([...defaultLoggers, failures])),
+      Context.add(Scheduler.Scheduler, scheduler),
+    );
     runtime = {
       registry,
       reactivity,
-      layer: Layer.mergeAll(
-        Layer.succeed(AtomRegistry.AtomRegistry, registry),
-        Layer.succeed(Reactivity.Reactivity, reactivity),
-        Layer.succeed(Faults, faults),
-        Logger.layer([failures], { mergeWithExisting: true }),
-        Layer.succeed(Scheduler.Scheduler, scheduler),
-      ),
+      context,
+      layer: Layer.succeedContext(context),
     };
     runtimes.set(doc, runtime);
   }

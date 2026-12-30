@@ -505,7 +505,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         yield* Effect.scoped(
           Effect.gen(function* () {
             const lanePath = home.sessionLeasePath(sid, "fork-lane");
-            const laneLock = yield* leases.takeLease(lanePath, { supersede: true });
+            const laneLock = yield* leases.supersede(lanePath);
             let forking = claude;
             const noted = new Set<string>();
             const looked = new Map<
@@ -546,8 +546,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                 }
 
                 if (forking) {
-                  forking =
-                    Option.isSome(laneLock) && (yield* laneLock.value.stillNamed);
+                  forking = yield* laneLock.stillNamed;
                 }
 
                 yield* feed.sync({

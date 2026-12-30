@@ -97,7 +97,6 @@ const HarnessArgumentSchema = Schema.fromJsonString(
     ]),
     session: Schema.NonEmptyString,
     agent: Schema.String,
-    job: Schema.optionalKey(Schema.String),
     appServerPid: Schema.optionalKey(Schema.Int),
   }),
 );
@@ -162,6 +161,7 @@ export interface HarnessesService {
     harness: HarnessInstance,
   ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly sessionOpen: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly messageIdentity: Effect.Effect<
     { readonly agent: string; readonly session: string } | undefined
   >;
@@ -412,6 +412,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             return yield* proc.pidAlive(sessionOwner.pid);
           case "job":
             return yield* claude.jobLives(sessionOwner.dir);
+          case "conversation":
+            return yield* claude.conversationLives(session, sessionOwner.pid);
           case "app":
             return yield* claude.appLives(sessionId, sessionOwner.recordPath);
           case "codex-chat":
@@ -477,6 +479,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           runtimes[harness.name].watchesBetweenTurns?.() ?? Effect.succeed(false),
         movedFrom: (harness) =>
           runtimes[harness.name].movedFrom?.(harness) ?? Effect.succeed(null),
+        sessionOpen: (harness) =>
+          runtimes[harness.name].sessionOpen?.(harness) ?? Effect.succeed(true),
         inputWakes: (harness) =>
           runtimes[harness.name].inputWakes?.(harness) ?? Effect.succeed(false),
         messageIdentity,

@@ -143,7 +143,7 @@ export const fsyncFd = (fd: number): Effect.Effect<void, PlatformError.PlatformE
   });
 
 /** Flush directory entries on `dirPath` asynchronously so creates and renames survive crashes. */
-export const fsyncDirectory = (
+const fsyncDirectory = (
   dirPath: string,
 ): Effect.Effect<void, PlatformError.PlatformError> =>
   Effect.acquireUseRelease(
@@ -365,7 +365,7 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   );
 });
 
-/** Truncate, write `payload`, and asynchronously `fsync` a held lease descriptor (`server.lock` / leases). */
+/** Truncate and write `payload` to a held lease descriptor (`server.lock` / leases). */
 export const writeLeaseFd = Effect.fn("fsOps.writeLeaseFd")(function* (
   fd: number,
   payload: Uint8Array | string,
@@ -378,9 +378,6 @@ export const writeLeaseFd = Effect.fn("fsOps.writeLeaseFd")(function* (
     },
     catch: (cause) => fdSystemError("writeLease", fd, cause),
   });
-  yield* fsyncFd(fd).pipe(
-    Effect.mapError((err) => fdSystemError("writeLease", fd, err.reason.cause)),
-  );
 });
 
 /** `fstat` one raw file descriptor (size + mtimeMs for log rotation checks). */

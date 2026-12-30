@@ -443,7 +443,7 @@ html[data-lf-layout] {
       --lf-before-presentation: 1;
     }
     /* A sample document paints once it wears what its containing page offered
-     * (runtime/bootstrap.js, runtime/host/sample-child.js).
+     * (runtime/bootstrap.js, runtime/document-root.js).
      * Opacity, because a descendant can make itself visible again but cannot undo its
      * root's opacity; visibility, so what the hold hides takes no press or focus. */
     html[data-lf-sample-connecting] {

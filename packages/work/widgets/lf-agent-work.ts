@@ -64,7 +64,7 @@ const Message = UiSchema.TaggedEnum({
   },
 });
 
-const AgentWork = Html.component({
+export const AgentWork = Html.component({
   name: "AgentWork",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,

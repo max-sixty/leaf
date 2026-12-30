@@ -3,8 +3,9 @@
  *
  * Validates browser event shapes before taking the page transaction, strips
  * server-owned envelope fields (`browser_discard`), admits and appends atomically
- * under `withPageTransaction`, detects `attempt-conflict` (409), and notifies
- * the pluggable `WakeNotifier` service on admitted attention/messages.
+ * under `withPageTransaction`, detects `attempt-conflict` (409), notifies
+ * the pluggable `WakeNotifier` service on admitted attention/messages, and starts the
+ * package script a press runs (`$verbs.runs`) where the server serving the page runs them.
  */
 import { Effect, type FileSystem, type Path, Predicate } from "effect";
 import type { FileLock } from "../platform/file-lock";
@@ -20,18 +21,26 @@ import { makeFinding, personWords } from "../records/findings";
 import { withPageTransaction } from "../records/transaction";
 import {
   asksAgent,
+  type ScriptRun,
+  scriptRun,
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
 } from "../source/registry";
 import { type RevisionCache, loadRevision } from "../source/revisions";
 import { servedEvent } from "./served-page";
+import type {
+  ServedEventResponse,
+  ServedFinding,
+  ServedState,
+  ServedStateOrDelta,
+} from "./served-state";
 import { WakeNotifier } from "./services";
 
 export interface EventRejectionBody {
   readonly ok: false;
   readonly error: string;
-  readonly findings: ReadonlyArray<ReturnType<typeof findingToJson>>;
+  readonly findings: ReadonlyArray<ServedFinding>;
   readonly final: true;
   readonly attempt?: unknown;
 }
@@ -101,18 +110,14 @@ export const eventFault = (
  */
 export const withState = (
   answer: EventAcceptedBody | EventRejectionBody,
-  wholeState: Readonly<Record<string, unknown>>,
-  sentState: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> => {
+  wholeState: ServedState,
+  sentState: ServedStateOrDelta,
+): ServedEventResponse => {
   if (answer.ok) {
-    const activity = wholeState["activity"];
-    const answers =
-      Predicate.isObject(activity) && Array.isArray(activity["answers"])
-        ? activity["answers"]
-        : [];
     return {
       ...answer,
-      needs_reply: answer.needs_reply || answers.includes(answer.event.id),
+      needs_reply:
+        answer.needs_reply || wholeState.activity.answers.includes(answer.event.id),
       state: sentState,
     };
   }
@@ -122,7 +127,11 @@ export const withState = (
 export interface AcceptEventOptions {
   /** Runs immediately after `appendAdmitted` commits and releases `events.jsonl`, before wake/titling/state-fold. */
   readonly onAppended?: Effect.Effect<void> | undefined;
+  readonly runScript?: RunScript | undefined;
 }
+
+/** Start the script of the package declaring `run.tag` for the logged event `id`. */
+export type RunScript = (run: ScriptRun, id: string) => Effect.Effect<void>;
 
 /**
  * Validate and append one browser event.
@@ -173,11 +182,16 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
     Effect.gen(function* () {
       const accepted = yield* tx.appendAdmitted(event);
       const { record } = accepted;
-      if (record.kind !== "action") return { ...accepted, asks: false };
+      if (record.kind !== "action") return { ...accepted, asks: false, run: null };
       const loaded = yield* loadRevision(tx.pageDir, record.revision, tx.events).pipe(
         Effect.orDie,
       );
-      return { ...accepted, asks: asksAgent(loaded.reading.registry, record) };
+      const { registry } = loaded.reading;
+      return {
+        ...accepted,
+        asks: asksAgent(registry, record),
+        run: scriptRun(registry, record),
+      };
     }),
   ).pipe(Effect.result);
 
@@ -190,10 +204,13 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
     return yield* Effect.die(err);
   }
 
-  const { record: admitted, appended, asks } = outcome.success;
+  const { record: admitted, appended, asks, run } = outcome.success;
   if (appended) {
     if (options?.onAppended !== undefined) {
       yield* options.onAppended;
+    }
+    if (run !== null && options?.runScript !== undefined) {
+      yield* options.runScript(run, admitted.id);
     }
     if (requiresAgentAttention(admitted)) {
       yield* wake.wakePage(pageDir, admitted);

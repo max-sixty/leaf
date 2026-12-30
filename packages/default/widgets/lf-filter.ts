@@ -59,7 +59,7 @@ const ScopeMessage = UiSchema.TaggedEnum({
   Collected: { reports: FilterReports },
 });
 
-const FilterScope = Html.component({
+export const FilterScope = Html.component({
   name: "Filter",
   props: Schema.Struct({ visible: Schema.NullOr(Schema.Array(Schema.String)) }),
   model: Schema.Null,
@@ -391,7 +391,7 @@ const applyCriteria = ($: FilterStep, criteria: Criteria) => {
   );
 };
 
-const Filter = Html.component({
+export const Filter = Html.component({
   name: "FilterWidget",
   props: FilterProps,
   model: FilterModel,

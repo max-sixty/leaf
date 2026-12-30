@@ -175,28 +175,35 @@ const DEFAULT_FILE_MODE = 0o600;
 /**
  * Write `data` to `filePath`, using `options.mode` when given (or `0o600` for
  * newly created files, keeping an existing file's mode), and `fsync(2)` the
- * descriptor before closing.
+ * descriptor before closing. With `exclusive: true`, opens with `"wx"` so
+ * existing files are never truncated.
  */
 export const writeFileDurable = Effect.fnUntraced(function* (
   filePath: string,
   data: Uint8Array,
-  options?: { readonly mode?: number | undefined },
+  options?: {
+    readonly mode?: number | undefined;
+    readonly exclusive?: boolean | undefined;
+  },
 ): Effect.fn.Return<void, PlatformError.PlatformError, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;
+  const exclusive = options?.exclusive === true;
   const explicitMode = options?.mode;
   const targetMode =
     explicitMode !== undefined
       ? explicitMode
-      : (yield* statIfExists(filePath)) === undefined
+      : exclusive || (yield* statIfExists(filePath)) === undefined
         ? DEFAULT_FILE_MODE
         : undefined;
   yield* Effect.scoped(
     Effect.gen(function* () {
       const file = yield* fs.open(filePath, {
-        flag: "w",
+        flag: exclusive ? "wx" : "w",
         ...(targetMode !== undefined ? { mode: targetMode } : {}),
       });
-      yield* file.writeAll(data);
+      if (data.byteLength > 0) {
+        yield* file.writeAll(data);
+      }
       if (targetMode !== undefined) yield* fs.chmod(filePath, targetMode);
       yield* file.sync;
     }),
@@ -359,8 +366,9 @@ export const initialized = Effect.fn("files.initialized")(function* (
 });
 
 /**
- * Create `<pageDir>/events.jsonl` durably (with optional initial JSONL lines)
- * and fsync its parent directory.
+ * Create `<pageDir>/events.jsonl` exclusively and durably (with optional initial
+ * JSONL lines) and fsync its parent directory. Fails with `AlreadyExists` if the
+ * log already exists so concurrent initializers never truncate a live log.
  */
 export const startLog = Effect.fn("files.startLog")(function* (
   pageDir: string,
@@ -376,7 +384,7 @@ export const startLog = Effect.fn("files.startLog")(function* (
     lines.length > 0
       ? new TextEncoder().encode(`${lines.join("\n")}\n`)
       : new Uint8Array(0);
-  yield* writeFileDurable(target, payload);
+  yield* writeFileDurable(target, payload, { exclusive: true });
   yield* fsyncDirectories([pageDir]);
 });
 

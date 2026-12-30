@@ -65,7 +65,7 @@ import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
+import { contents } from "../lib/effect-helpers.js";
 import { onPressOutside } from "../lib/press-outside.js";
 import type { Caret } from "../base/held-place.js";
 
@@ -147,11 +147,6 @@ export const leaveCommand = <L extends Element>(
       return Component.noop;
     }),
   );
-
-/** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */
-export const CaretSchema = strictRef<Caret>((value): value is Caret =>
-  Array.isArray(value),
-);
 
 /** The words a dialog's search held as a move ended its opening, with their selection. */
 type HeldWords = { readonly query: string; readonly caret: Caret | null };

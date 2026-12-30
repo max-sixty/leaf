@@ -7,7 +7,6 @@
 // Leaf's prepaint installs each required Window capability before module loading.
 // Element metadata remains optional because ordinary elements do not carry it.
 import type { LeafTextElement } from "../runtime/annotations/composing/text-field.js";
-import type { ChildStatus } from "../runtime/base/sample-protocol.js";
 
 declare global {
   /** Whether a margin element layout or breakout reading changed what it writes (`readings/content-layout.js`). */
@@ -149,8 +148,6 @@ declare global {
     "lf-copy": CustomEvent<{ value: string }>;
     /** A copy control could not copy, from its button (`COPY_FAILED`). */
     "lf-copy-error": Event;
-    /** A sample child's request to scroll the page along from its frame (`host/sample.js`). */
-    "lf-sample-step": CustomEvent<Extract<ChildStatus, { type: "step" }>["detail"]>;
     /** Drawing an element has under way, by the community protocol (`lib/pending-task.js`). */
     "pending-task": import("../runtime/lib/pending-task.js").PendingTaskEvent;
     /** A hold the user has on something in an element, until `complete` settles

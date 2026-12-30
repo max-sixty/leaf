@@ -28,7 +28,7 @@
    threads quote a passage of (`passageRows`). An entry stays the same object from one
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
-import { Atom, Equal, Option, Effect } from "/vendor/effect-ui.js";
+import { Atom, Context, Equal, Option, Effect } from "/vendor/effect-ui.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
@@ -67,7 +67,6 @@ import { currentProjectionAtom } from "../records/projection/state.js";
 import { answers } from "../state/projection/model.js";
 import { declarationFor } from "../state/registry.js";
 import { Notifications } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
 import {
   markedDraftsAtom,
   markedThreadsAtom,
@@ -205,6 +204,19 @@ export type PageMapCommands = {
   ) => unknown;
   pageMapDialogContains: (candidate: Element | null, node: Node | null) => boolean;
 };
+
+export class PageMapDoor extends Context.Service<
+  PageMapDoor,
+  Readonly<{
+    /** Opens the map, on `entry` and the option of it a cluster spilled if any, handing
+     *  the user back to `invoker`, else to where they stand. One that names no entry
+     *  starts on the words a move took from the last one's search, which could hide the
+     *  group another names. */
+    open: PageMapCommands["openPageMap"];
+    /** Whether `node` stands in the map, opened on the entry about `candidate`. */
+    contains: PageMapCommands["pageMapDialogContains"];
+  }>
+>()("leaf/PageMapDoor") {}
 
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
  * replies a resolved one keeps its row for (`standingRepliesAtom`), and those a
@@ -1147,6 +1159,7 @@ export const makeItemActs = Effect.gen(function* () {
   const { openPageThread } = yield* AnchorTravel;
   const { goTo } = yield* PageNavigation;
   const { resumeDraft } = yield* WritingResume;
+  const notifications = yield* Notifications;
   function reveal(entry: InventoryRow, account: string) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
@@ -1155,7 +1168,7 @@ export const makeItemActs = Effect.gen(function* () {
     // a Change margin entry's target is usually already on screen, so the scroll moves
     // nothing and a press that only announced was, to a sighted user, a press that did
     // nothing.
-    getService(Notifications).notice(account);
+    notifications.notice(account);
   }
   return (
     item: AnnotationItem,

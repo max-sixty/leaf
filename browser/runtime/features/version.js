@@ -103,7 +103,7 @@ import {
 } from "../state/page-source.js";
 import { readPageSourceIndex, sourceNodeById } from "../state/widget-output.js";
 import { foldedWidgetsAtom } from "../state/widget-reading.js";
-import { settleDocumentLayout } from "../readings/content-layout.js";
+import { DocumentLayout } from "../readings/content-layout.js";
 import { elementById, leafSurface, pageDocument } from "../readings/passages.js";
 import { sameControl } from "../readings/control-name.js";
 import { recentPlaceInput, underPointer } from "../readings/user-place.js";
@@ -113,7 +113,7 @@ import {
   pageState,
   restoreCarry,
 } from "../records/carry.js";
-import { keepSelectionAcross, reloadAt } from "../records/history.js";
+import { History } from "../records/history.js";
 import {
   buildPageSource,
   planRevision,
@@ -145,7 +145,6 @@ import { Errors } from "../transport/errors.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient,                     } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
 import {
   VersionLoadError,
   revisionBase,
@@ -434,34 +433,36 @@ export const versionToken = (currentStamp               ) =>
 
 
 
-const comparedWith = createStateAtom                       (null);
+
+
+
+
+
+
+
+
+
+
+const comparedWith = createStateAtom                          (null);
 // The change whose card stands open, by its key, which a revision that keeps the change
 // keeps.
 const openedKey = createStateAtom               (null);
-// A base asked for, loaded once however often the page moves on under it.
-const loadedBase = Atom.family((base                ) =>
-  Atom.make(
-    loadBase(base, authoredDocumentEffect).pipe(
-      Effect.provideService(ServerClient, getService(ServerClient)),
-    ),
-  ),
-);
 const loadedAtom = Atom.make((get) => {
-  const base = get(comparedWith.atom);
+  const request = get(comparedWith.atom);
   const drawn = get(pageSourceDrawn.atom);
   const widgets = get(foldedWidgetsAtom);
-  if (!base || !drawn) return Effect.succeed(null);
+  if (!request || !drawn) return Effect.succeed(null);
   return Effect.gen(function* () {
-    const { doc, baseAuthored, baseDocument } = yield* get.result(loadedBase(base));
+    const { doc, baseAuthored, baseDocument } = yield* get.result(request.load);
     const diff = diffWith(doc, baseAuthored, baseDocument, drawn, widgets);
-    return Object.freeze            ({ base, ...diff });
+    return Object.freeze            ({ base: request.base, ...diff });
   }).pipe(withRenderingHold);
 });
 /** The comparison standing, or null: the last one read with the base asked for, which
  *  stands while a revision has it read again. Bases compare by identity, since each ask
  *  makes its own, so asking again for a version compared before clears what stood. */
 export const comparisonAtom = Atom.make((get)                    => {
-  const base = get(comparedWith.atom);
+  const base = get(selectedBaseAtom);
   const loaded = Option.getOrNull(AsyncResult.value(get(loadedAtom)));
   return loaded?.base === base ? loaded : null;
 });
@@ -472,7 +473,9 @@ const NO_CHANGES                    = Object.freeze([]);
 
 
 
-export const selectedBaseAtom = comparedWith.atom;
+export const selectedBaseAtom                                   = Atom.make(
+  (get) => get(comparedWith.atom)?.base ?? null,
+);
 export const comparisonSelectionAtom                                 = Atom.make(
   (get) =>
     Object.freeze({ base: get(selectedBaseAtom), on: get(comparisonAtom) !== null }),
@@ -514,7 +517,7 @@ const tellComparison = ({
     Stream.runForEach((result) =>
       Effect.gen(function* () {
         if (AsyncResult.isFailure(result)) {
-          const base = comparedWith.peek();
+          const base = comparedWith.peek()?.base ?? null;
           if (Cause.hasDies(result.cause))
             yield* Effect.logError("Version comparison failed", result.cause);
           else if (base) errors.raiseError(`${base.name} not loaded`);
@@ -607,9 +610,9 @@ export function toggleChangeCard(change        ) {
 
 export const closeChangeCard = () => openedKey.set(null);
 
-const compareWith = (base                       ) =>
+const compareWith = (request                          ) =>
   Atom.batch(() => {
-    comparedWith.set(base);
+    comparedWith.set(request);
     openedKey.set(null);
   });
 
@@ -620,12 +623,6 @@ const changesMode           = {
   id: "changes",
   ended: () => compareWith(null),
 };
-export function showComparison(base                ) {
-  // Claim the shared page-mode slot before starting the comparison so any other page
-  // mode exits and open views yield (`dom/page-modes.js`).
-  getService(PageModes).enter(changesMode);
-  compareWith(base);
-}
 
 /** How many changes a comparison with `base` would mark, read without marking any, for
  * the revision being read when the count is in. */
@@ -645,30 +642,6 @@ export function changesSince(base                ) {
     }
   });
 }
-
-// A press that ends a comparison says so, as `g H` does when it hides annotations, so a
-// screen reader hears the marks go rather than keeping the comparison's count; the page
-// field's standing words go with it, so it shows where they don't.
-export const endComparison = ({ spoken = true }                       = {}) => {
-  if (comparedWith.peek() === null) return;
-  getService(PageModes).leave("changes");
-  if (spoken)
-    getService(Notifications).notice("Changes hidden", {
-      about: "comparison",
-      stands: (get) => !get(comparisonBaseAtom),
-    });
-};
-
-// A press names one listed revision, so pressing the current one again is the way off
-// it: Compare is a toggle where it is lit and a switch of base where it isn't. Versions
-// opens on its version, so `g V v` is the keyboard's way off, from whichever base.
-export const pressComparison = (revision        ) => {
-  const entry = listed(revision);
-  if (!entry) return;
-  return readAtom(selectedBaseAtom)?.revision === entry.revision
-    ? endComparison()
-    : showComparison(revisionBase(entry));
-};
 
 /** The changes the comparison marks (`changeRuns`), in page order; under `owner` (an
  *  element id string or `SourceElement`), each change with blocks inside it, read
@@ -706,19 +679,6 @@ export function comparisonChanges(
 // new press.
 const latestAsked = createStateAtom(false);
 
-/** Show the live latest revision: on the live page, install it over what the user is
- *  doing; from a pinned one, go to the live page. */
-export function showLatest() {
-  if (!readAtom(runtimeAtoms.active)) return;
-  if (!LIVE_ROOT) location.href = PAGE_ROOT ?? "/";
-  // A reload onto a new Leaf that waits for the user brings the latest page with it.
-  else if (
-    !getService(ServerClient).takeReload() &&
-    !readAtom(runtimeAtoms.showsActive)
-  )
-    latestAsked.set(true);
-}
-
 // A stamped version is historical and always pins. The active working document owns
 // the live root, whether or not that revision has already received a stamp.
 function goVersion(revision        ) {
@@ -727,18 +687,6 @@ function goVersion(revision        ) {
   const url = new URL(pageUrl(target.url.slice(1)));
   url.searchParams.set("pin", "");
   location.href = url.href;
-}
-
-/** Show the version a Versions row names: the one shown ends any comparison, the live
- *  latest installs or opens, and any other opens pinned. */
-export function showVersion(
-  entry                                                                   ,
-) {
-  if (entry.current) {
-    endComparison();
-    if (entry.active && !LIVE_ROOT) showLatest();
-  } else if (entry.active) showLatest();
-  else goVersion(entry.revision);
 }
 
 // ---------- live revisions ----------
@@ -820,6 +768,18 @@ export const revisionWaits = Atom.make((get) => {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 /** Version travel and live revisions for as long as the document's root stands: each
  *  state's admission of a newer revision (`prepareActivation`), which state application
  *  commits (host/state-application.js); the reads a revision kept out asks for as its
@@ -834,20 +794,81 @@ export class Versions extends Context.Service                           ()(
       Versions,
       Effect.gen(function* () {
         const registry = yield* AtomRegistry.AtomRegistry;
+        const documentLayout = yield* DocumentLayout;
         const notifications = yield* Notifications;
         const serverClient = yield* ServerClient;
-        const { edited } = yield* UserInputs;
+        const modes = yield* PageModes;
+        const history = yield* History;
+        const inputs = yield* UserInputs;
         const continuity = yield* createVersionContinuity({
           serverClient,
-          edited,
+          history,
+          inputs,
+          notifications,
           get: (atom) => registry.get(atom),
           signal: yield* Effect.abortSignal,
         });
         yield* tellComparison({
-          modes: yield* PageModes,
+          modes,
           notifications,
           errors: yield* Errors,
         }).pipe(Effect.forkScoped({ startImmediately: true }));
+
+        function showComparison(base                ) {
+          // Claim the shared page-mode slot before starting the comparison so any other
+          // page mode exits and open views yield (`dom/page-modes.js`).
+          modes.enter(changesMode);
+          compareWith({
+            base,
+            load: Atom.make(
+              loadBase(base, authoredDocumentEffect).pipe(
+                Effect.provideService(ServerClient, serverClient),
+              ),
+            ),
+          });
+        }
+        // A press that ends a comparison says so, as `g H` does when it hides annotations,
+        // so a screen reader hears the marks go rather than keeping the comparison's
+        // count; the page field's standing words go with it, so it shows where they don't.
+        const endComparison = ({ spoken = true }                       = {}) => {
+          if (comparedWith.peek() === null) return;
+          modes.leave("changes");
+          if (spoken)
+            notifications.notice("Changes hidden", {
+              about: "comparison",
+              stands: (get) => !get(comparisonBaseAtom),
+            });
+        };
+        // A press names one listed revision, so pressing the current one again is the way
+        // off it: Compare is a toggle where it is lit and a switch of base where it isn't.
+        // Versions opens on its version, so `g V v` is the keyboard's way off, from
+        // whichever base.
+        const pressComparison = (revision        ) => {
+          const entry = listed(revision);
+          if (!entry) return;
+          if (registry.get(selectedBaseAtom)?.revision === entry.revision)
+            endComparison();
+          else showComparison(revisionBase(entry));
+        };
+        function showLatest() {
+          if (!registry.get(runtimeAtoms.active)) return;
+          if (!LIVE_ROOT) location.href = PAGE_ROOT ?? "/";
+          // A reload onto a new Leaf that waits for the user brings the latest page with it.
+          else if (
+            !serverClient.takeReload() &&
+            !registry.get(runtimeAtoms.showsActive)
+          )
+            latestAsked.set(true);
+        }
+        function showVersion(
+          entry                                                                   ,
+        ) {
+          if (entry.current) {
+            endComparison();
+            if (entry.active && !LIVE_ROOT) showLatest();
+          } else if (entry.active) showLatest();
+          else goVersion(entry.revision);
+        }
 
         let unseen                                                       = null;
         yield* registered(() =>
@@ -956,8 +977,8 @@ export class Versions extends Context.Service                           ()(
           const outgoing = shown();
           const outgoingNodes = registry.get(pageSourceAtom);
           const source = pageDocument(doc);
-          const carry = captureCarry(live, outgoing.source);
-          const restoreSelection = keepSelectionAcross();
+          const carry = captureCarry(live, outgoing.source, inputs);
+          const restoreSelection = history.keepSelectionAcross();
           const pointedAt = sameControl(underPointer());
           const restoreFocus = keepFocusAcross();
           if (outgoing.root && !seenAssetRoots.includes(outgoing.root))
@@ -1044,14 +1065,14 @@ export class Versions extends Context.Service                           ()(
                 placeAgain();
               }).pipe(Effect.ensuring(Effect.sync(release)));
               restoreSelection();
-              restoreCarryScroll = restoreCarry(carry.records, carry.held);
+              restoreCarryScroll = restoreCarry(carry.records, inputs, carry.held);
               currentIntent.handoff(restoreFocus);
               show({ ...shown(), source, root: layerRoot(doc) });
             }),
             land: Effect.promise(() =>
               continuity.landContinuity(async () => {
                 continuity.releaseHolds();
-                settleDocumentLayout();
+                documentLayout.settle();
                 host.refreshLayout();
                 if (currentIntent()) {
                   continuity.restoreView(view, currentIntent);
@@ -1087,7 +1108,7 @@ export class Versions extends Context.Service                           ()(
             latestAsked.set(false);
             const marked = new URL(location.href);
             marked.searchParams.set(PRIVATE_REVISION_PARAM, String(target.revision));
-            reloadAt(marked);
+            history.reloadAt(marked);
           }).pipe(
             // The new document owns the continuation. Keeping this activation pending
             // prevents the old realm from applying state while navigation commits.
@@ -1229,7 +1250,12 @@ export class Versions extends Context.Service                           ()(
           installArrival: continuity.installArrival,
           captureView: continuity.captureView,
           captureControls: () =>
-            continuity.departing(pageState(pageDocument(), shown().source)),
+            continuity.departing(pageState(pageDocument(), shown().source, inputs)),
+          showComparison,
+          endComparison,
+          pressComparison,
+          showLatest,
+          showVersion,
         };
       }),
     );

@@ -47,6 +47,7 @@ import {
   Effect,
   Equal,
   Html,
+  Layer,
   Mount,
   Option,
   Queue,
@@ -127,6 +128,7 @@ import { replyShrink } from "./reply-box.js";
 import { openRewrite } from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
+import { Notifications } from "../../transport/notifications.js";
 import {
   inUse,
   landAnswer,
@@ -740,11 +742,10 @@ const LandInReply = Command.make("ThreadCard.landInReply", { args: {} }, () =>
     return Component.noop;
   }),
 );
-const AlreadyResolved = Command.make(
+export class AlreadyResolved extends Command.Service<AlreadyResolved>()(
   "ThreadCard.alreadyResolved",
   { args: { id: Schema.String } },
-  ({ id }) => Effect.sync(() => (sayAlreadyResolved(id), Component.noop)),
-);
+) {}
 /** Resolves or reopens the thread as `press`, a press of its resolution on the surface
  *  `press.surface`, means (`ResolutionPress`): it shows what every place of the thread
  *  holds, then resolves or reopens it, and takes the user on in their walk (folding.ts,
@@ -759,6 +760,7 @@ function pressResolution(
   }: Readonly<{ key: string; id: string; reopen: boolean; surface: string }>,
   { node, landing }: { node: HTMLElement | null; landing: Landing | null },
   commands: ThreadCommands["resolution"],
+  notifications: Context.Service.Shape<typeof Notifications>,
   read: AtomRead,
 ) {
   showHeld(key);
@@ -796,6 +798,7 @@ function pressResolution(
     key,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
+    notifications,
     read,
     ...commands,
   });
@@ -821,29 +824,43 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
     },
   },
 ) {}
-/** What a resolution's press acts by (`ResolutionPress`), which every view drawing one
- *  provides: a card, and the floating panel's head line and field end. */
-export const threadResolution = ResolutionPress.toLayer(
-  Effect.gen(function* () {
-    const { commands } = yield* ThreadActions;
-    const registry = yield* AtomRegistry.AtomRegistry;
-    return (press) =>
-      Effect.gen(function* () {
-        const panel =
-          press.surface === PANEL
-            ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
-            : null;
-        yield* pressResolution(
-          press,
-          panel?.resolving(press.reopen) ?? {
-            node: yield* cardNode,
-            landing: null,
-          },
-          commands.resolution,
-          (atom) => registry.get(atom),
-        );
-      });
-  }),
+/** What a resolution's press acts by (`ResolutionPress`, `AlreadyResolved`), which every
+ *  view drawing one provides: a card, and the floating panel's head line and field end. */
+export const threadResolution = Layer.mergeAll(
+  ResolutionPress.toLayer(
+    Effect.gen(function* () {
+      const { commands } = yield* ThreadActions;
+      const notifications = yield* Notifications;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      return (press) =>
+        Effect.gen(function* () {
+          const panel =
+            press.surface === PANEL
+              ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
+              : null;
+          yield* pressResolution(
+            press,
+            panel?.resolving(press.reopen) ?? {
+              node: yield* cardNode,
+              landing: null,
+            },
+            commands.resolution,
+            notifications,
+            (atom) => registry.get(atom),
+          );
+        });
+    }),
+  ),
+  AlreadyResolved.toLayer(
+    Effect.gen(function* () {
+      const notifications = yield* Notifications;
+      return ({ id }) =>
+        Effect.sync(() => {
+          sayAlreadyResolved(id, notifications);
+          return Component.noop;
+        });
+    }),
+  ),
 );
 
 // ---------------------------------------------------------------------------

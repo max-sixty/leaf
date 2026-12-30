@@ -16,17 +16,17 @@
 
    A test or tool whose browser stands in for the user's says so with an init
    script (dev/scripts/person.js). */
-import { getService } from "../base/document-context.js";
 import { pageShows } from "../base/frame-visibility.js";
-import { ServerClient } from "./server-client.js";
+import type { ServerClientService } from "./server-client.js";
+
+type SessionCheck = Pick<ServerClientService, "sessionIsActive">;
 
 /** Whether a person's browser has the page on screen, perhaps beside the window they
  *  are working in. */
-export const personSeesPage = () =>
-  navigator.webdriver !== true &&
-  getService(ServerClient).sessionIsActive() &&
-  pageShows();
+export const personSeesPage = (serverClient: SessionCheck) =>
+  navigator.webdriver !== true && serverClient.sessionIsActive() && pageShows();
 
 /** Whether a person is in the page: it is on their screen and its window has focus. A
  *  browser standing beside the terminal they type into is seen but not read. */
-export const personIsReading = () => personSeesPage() && document.hasFocus();
+export const personIsReading = (serverClient: SessionCheck) =>
+  personSeesPage(serverClient) && document.hasFocus();

@@ -6,7 +6,7 @@ import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedWorkListRow, servedState } from "../served.mjs";
-import { standingPanel } from "./panel-fixtures.mjs";
+import { panelStore, standingPanel } from "./panel-fixtures.mjs";
 import { answering } from "./acts.mjs";
 
 const { registry } = documentRuntime;
@@ -87,18 +87,17 @@ function serve(
 /** The work lists with the panel's view on `tab`, reading the page's own state. */
 async function listsOver(/** @type {any} */ t, /** @type {"user" | "agent"} */ tab) {
   const { createWorkLists } = await import("/runtime/panel/work-lists.js");
-  const { pushRoute, selectWorkListTab } =
-    await import("/runtime/panel/panel-state.js");
+  const panel = panelStore();
   await standingPanel();
-  pushRoute({ view: "work-list" });
-  selectWorkListTab(tab);
+  panel.pushRoute({ view: "work-list" });
+  panel.selectWorkListTab(tab);
   const workLists = answering(createWorkLists);
   const stops = [workLists.bind(), registry.mount(workLists.list)];
   t.after(() => {
     for (const stop of stops) stop();
     serve({});
   });
-  return { workLists, read: () => registry.get(workLists.list) };
+  return { workLists, panel, read: () => registry.get(workLists.list) };
 }
 const keys = (/** @type {readonly any[]} */ lines) => lines.map(({ key }) => key);
 
@@ -158,8 +157,7 @@ test("a goal in Tasks counts the steps it opens to, the question it waits on amo
   assert.deepEqual(keys(open().steps), ["widget:ask", "step", "broke"]);
   assert.equal(open().count, "1 of 3");
   assert.equal(open().waits, null);
-  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   assert.deepEqual(keys(read().done?.items ?? []), ["dropped"]);
 });
 
@@ -168,7 +166,6 @@ test("a goal left open keeps its steps as they and it finish, and a new one wait
     task("goal", { steps, ...facts });
   serve({ tasks: [goal(["one", "two"]), task("one"), task("two")] });
   const { workLists, read } = await listsOver(t, "agent");
-  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
   workLists.toggleItem("goal");
   serve({
     tasks: [
@@ -193,7 +190,7 @@ test("a goal left open keeps its steps as they and it finish, and a new one wait
       ...["new", "one", "two"].map((id) => task(id, done)),
     ],
   });
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   assert.deepEqual(keys(read().lines), ["goal"]);
   assert.deepEqual(keys(steps()), ["new", "one", "two"]);
   assert.equal(read().done, null);
@@ -226,10 +223,9 @@ test("a folded goal and an open one count an answer alike, and a late one speaks
   workLists.toggleItem("goal");
   assert.equal(line().count, "0 of 1");
 
-  const { closeRoutes, pushRoute } = await import("/runtime/panel/panel-state.js");
   const reopen = () => {
-    closeRoutes();
-    pushRoute({ view: "work-list" });
+    panelStore().closeRoutes();
+    panelStore().pushRoute({ view: "work-list" });
   };
   serveGoal(owed({ state: "stalled" }));
   assert.deepEqual(keys(read().lines), ["run", "goal"]);
@@ -259,9 +255,8 @@ test("a goal that failed says so with its reason, in Tasks and for the open goal
 
   // Under no open goal, it stands where any task that failed does.
   serve({ tasks: [run, part, leaf] });
-  const { closeRoutes, pushRoute } = await import("/runtime/panel/panel-state.js");
-  closeRoutes();
-  pushRoute({ view: "work-list" });
+  panelStore().closeRoutes();
+  panelStore().pushRoute({ view: "work-list" });
   assert.deepEqual(keys(read().lines), ["part", "run"]);
   assert.deepEqual(read().lines[0].said, ["No key"]);
   assert.equal(read().lines[0].whole, true);
@@ -275,8 +270,7 @@ test("Done takes no step from a goal the list holds, which opens to the steps it
   serve({
     tasks: [goal(["one", "new"]), task("one"), task("new", done), task("old", done)],
   });
-  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   assert.deepEqual(keys(read().done?.items ?? []), ["old"]);
   assert.equal(read().lines[0].count, "1 of 2");
   workLists.toggleItem("goal");
@@ -291,8 +285,7 @@ test("Done keeps its lines and an unfolded one its words while Tasks has no rows
   ];
   serve({ tasks: old });
   const { workLists, read } = await listsOver(t, "agent");
-  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   workLists.toggleItem("one");
   const items = () => read().done?.items ?? [];
   assert.deepEqual(keys(items()), ["one", "two"]);
@@ -323,8 +316,7 @@ test("an answer stands once in Tasks, open while the agent owes work on it, and 
     });
   serve({ questions: [answered("second")], tasks: [owed("second"), task("other")] });
   const { workLists, read } = await listsOver(t, "agent");
-  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   assert.deepEqual(keys(read().lines), ["widget:ask", "other"]);
   assert.equal(registry.get(workLists.counts).agent, 2);
   assert.equal(read().lines[0].standing, "waiting");
@@ -339,10 +331,9 @@ test("an answer stands once in Tasks, open while the agent owes work on it, and 
   serve({ questions: [answered("first")], tasks: [task("other")] });
   assert.equal(read().lines[0].standing, "done");
   assert.equal(read().done, null);
-  const { closeRoutes, pushRoute } = await import("/runtime/panel/panel-state.js");
-  closeRoutes();
-  pushRoute({ view: "work-list" });
-  toggleUnfolded("done");
+  panelStore().closeRoutes();
+  panelStore().pushRoute({ view: "work-list" });
+  panelStore().toggleUnfolded("done");
   assert.deepEqual(keys(read().lines), ["other"]);
   assert.deepEqual(keys(read().done?.items ?? []), ["widget:ask"]);
 });
@@ -352,8 +343,7 @@ test("Tasks' lines keep their places as work ends and arrives, and Done keeps wh
   const finished = task("finished", { outcome: "done" });
   serve({ tasks: [...tasks, finished] });
   const { workLists, read } = await listsOver(t, "agent");
-  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   workLists.toggleItem("finished");
   workLists.toggleItem("two");
   serve({
@@ -368,9 +358,9 @@ test("Tasks' lines keep their places as work ends and arrives, and Done keeps wh
   assert.equal(read().lines[0].standing, "done");
   assert.equal(read().lines[1].opened, true);
   assert.deepEqual(keys(read().done?.items ?? []), ["finished"]);
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   assert.equal(read().lines[1].opened, true);
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   assert.equal(read().done?.items[0]?.opened, true);
 });
 
@@ -389,9 +379,8 @@ test("Questions' lines go to the page, keep an answered one in place, and list a
   assert.deepEqual(keys(read().lines), ["widget:a", "widget:b"]);
   assert.equal(read().lines[0].answers.kind, "answered");
 
-  const { closeRoutes, pushRoute } = await import("/runtime/panel/panel-state.js");
-  closeRoutes();
-  pushRoute({ view: "work-list" });
+  panelStore().closeRoutes();
+  panelStore().pushRoute({ view: "work-list" });
   assert.deepEqual(keys(read().lines), ["widget:new", "widget:b"]);
 });
 
@@ -419,8 +408,7 @@ test("a finished line follows its widget's words as a revision changes them", as
   });
   serve({ tasks: [update] });
   const { read } = await listsOver(t, "agent");
-  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
-  toggleUnfolded("done");
+  panelStore().toggleUnfolded("done");
   assert.equal(read().done?.items[0]?.name.name, "Old widget text");
   revise('<main><p id="w1">Renamed widget text</p></main>');
   assert.equal(read().done?.items[0]?.name.name, "Renamed widget text");

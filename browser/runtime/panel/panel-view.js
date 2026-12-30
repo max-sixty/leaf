@@ -29,6 +29,7 @@
    words and undo history of its draft's editing session (records/editor-sessions.js). */
 import { layoutPx } from "../lib/keeps.js";
 import {
+  AlreadyResolved,
   ResolutionPress,
   ThreadCard,
 
@@ -97,11 +98,7 @@ import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { runsIf,                            } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import {
-  PANEL_THREAD_SCOPE,
-  PANEL_THREAD_SCOPES,
-  sayAlreadyResolved,
-} from "../records/thread/landing.js";
+import { PANEL_THREAD_SCOPE, PANEL_THREAD_SCOPES } from "../records/thread/landing.js";
 import { OpenFirstUnread,                   } from "../records/thread/read.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
 import { actionName, symbolSvg } from "../lib/symbols.js";
@@ -499,15 +496,6 @@ const peekContent = (h   , peek                            ) => {
       : null,
   ];
 };
-const SayResolved = Command.make(
-  "FloatingPanel.sayResolved",
-  { args: { thread: Schema.String } },
-  ({ thread }) =>
-    Effect.sync(() => {
-      sayAlreadyResolved(thread);
-      return Component.noop;
-    }),
-);
 // The list walk's rows, as every list walk names them (records/walk-position.ts).
 const WALK_ROWS                    = walkKeys({
   id: "panel.floating.rows",
@@ -1788,7 +1776,7 @@ export const FloatingPanelView = (
         if (!thread) return $.model;
         switch (command) {
           case "thread.resolution.already-resolved":
-            return $.run(SayResolved.make({ thread: thread.id }));
+            return $.run(AlreadyResolved.make({ id: thread.id }));
           case "thread.move":
             return doPress($, PanelEvents.PressedShowOnPage());
           case "thread.news":

@@ -39,8 +39,10 @@
 import { Effect,            } from "/vendor/effect-ui.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";
-import { getService } from "../../base/document-context.js";
-import { Notifications,                  } from "../../transport/notifications.js";
+
+
+
+
 import { onward } from "../walk-position.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inlineWords } from "../../base/voice.js";
@@ -92,9 +94,11 @@ export const changeResolution = Effect.fnUntraced(function* ({
   prepareLanding,
   actions,
   undo,
+  notifications,
   scope,
   read,
 }
+
 
 
 
@@ -122,7 +126,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
       ? "All threads resolved"
       : inlineWords(joinInline(["Resolved ", named], ""));
   const back = undo.offerUndo(attempt);
-  getService(Notifications).notice(said, {
+  notifications.notice(said, {
     about: "resolution",
     stands: (get) => back.stands(get) && !(all && anyOpenThread(get)),
     press: next?.press

@@ -142,15 +142,16 @@ import {
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import {
   arrivedControls,
-  pendingRestoration,
-  retarget,
-  returnToRecord,
-} from "../records/history.js";
 
+
+
+} from "../records/history.js";
 import {                stateOf } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
+
+
 
 import { scrollToFragment } from "./anchor-travel.js";
 import {
@@ -164,7 +165,9 @@ import {
 
 export const createVersionContinuity = Effect.fnUntraced(function* ({
   serverClient,
-  edited,
+  history,
+  inputs,
+  notifications,
   get,
   signal,
 }
@@ -174,7 +177,10 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
 
 
 
+
+
  ) {
+  const { edited } = inputs;
   // A watcher continuity starts stands until its scope closes (`signal`).
   const whileOpen = (remove               ) =>
     signal.addEventListener("abort", remove, { once: true });
@@ -1161,7 +1167,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       if (!intent()) return;
       // The browser aimed its target (`:target`) at the element as it parsed, which
       // the root has since drawn anew (document-root.ts).
-      if (first && aimedAt && location.hash === arrivedAt) retarget();
+      if (first && aimedAt && location.hash === arrivedAt) history.retarget();
       if (
         address?.key != null &&
         !drawing &&
@@ -1238,7 +1244,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     addEventListener(
       "pagehide",
       () => {
-        if (anchoringIsReady() && !pendingRestoration()?.owes())
+        if (anchoringIsReady() && !history.pendingRestoration()?.owes())
           savedViews.set({
             ...captureView(),
             newestShown: Math.max(
@@ -1263,7 +1269,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     }));
     const restoreArrived = (tell = false) => {
       if (!owed.length) return;
-      restoreCarry(unchanged(), new Map(), tell);
+      restoreCarry(unchanged(), inputs, new Map(), tell);
       // A widget may have taken focus as it was drawn, which the arrival keeps.
       currentIntent.handoff(() => {});
     };
@@ -1281,14 +1287,16 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
           root,
           unchanged().filter(
             (record)                       =>
-              "words" in record && !keepTyped(record.words, fieldFor(root, record)),
+              "words" in record &&
+              !keepTyped(record.words, fieldFor(root, record), inputs),
           ),
+          notifications,
         );
         owed = [];
         standWhereLeft();
         stopHearing();
         if (!currentIntent()) return;
-        await returnToRecord(restoration, restoreOnceDrawn);
+        await history.returnToRecord(restoration, restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&

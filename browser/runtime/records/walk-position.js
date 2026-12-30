@@ -40,7 +40,6 @@ import {
   Notifications,
 
 } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
 import {
   isLocationWithin,
   focusDestination,
@@ -243,9 +242,12 @@ const liveWalk = Atom.make((get) => walkPosition(get));
  *  stands, do. The pass can run more than one round in a frame (lib/frame-pass.js), so
  *  a step taken in a later round of it publishes again in that frame, and a null read
  *  in an earlier round retires the walk before that step replaces it. */
+const walkStep = createStateAtom(0);
+
 export const walkPublication = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const notifications = yield* Notifications;
     const run = yield* FiberHandle.makeRuntime       ();
     let frame = 0;
     const dropped = () => {
@@ -272,15 +274,23 @@ export const walkPublication = Layer.effectDiscard(
       }
     };
     yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        registry.subscribe(
+      Effect.sync(() => {
+        const stopWalk = registry.subscribe(
           liveWalk,
           () => {
             frame ||= nextRender(publish);
           },
           { immediate: true },
-        ),
-      ),
+        );
+        const stopStep = registry.subscribe(walkStep.atom, () => {
+          notifications.answerStep();
+          notifications.gesture("walk");
+        });
+        return () => {
+          stopWalk();
+          stopStep();
+        };
+      }),
       (stop) =>
         Effect.sync(() => {
           stop();
@@ -308,9 +318,7 @@ function stepTo(walk         , ends                             ) {
   if (ends?.length && ends.every((end) => end && alreadyShown(end, { ringed: false })))
     return;
   walking.set(walk);
-  const notifications = getService(Notifications);
-  notifications.answerStep();
-  notifications.gesture("walk");
+  walkStep.set(walkStep.peek() + 1);
 }
 
 // A keyboard walk of Leaf's own has arrived. The caller still owns and announces the

@@ -62,7 +62,7 @@ import {
   type SourceNode,
 } from "../state/page-source.js";
 import { readNavigationKind } from "./document-arrival.js";
-import { pushEntry, replaceEntry } from "./history.js";
+import { History, type HistoryService } from "./history.js";
 
 const PAGE_VIEWS = "data-lf-top-level-views";
 
@@ -182,6 +182,7 @@ export const viewsLayer = Layer.effect(
   Views,
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const history = yield* History;
     // The document's scope, which owns each wait for a widget to draw a member.
     const owner = yield* Scope.Scope;
     // Each reveal travel asks for, with the end of its wait for the holder's draw.
@@ -279,7 +280,8 @@ export const viewsLayer = Layer.effect(
       revealed: boolean,
       restored?: Promise<void>,
     ) => {
-      if (member && isPageViews(holder)) name(member, switched && !revealed, revealed);
+      if (member && isPageViews(holder))
+        name(history, member, switched && !revealed, revealed);
       if (!left) return keep(holder, member);
       void preserveReadingRegions(holder, () => {
         leave(holder, left);
@@ -371,14 +373,19 @@ const isPageViews = (holder: Element): boolean =>
   holder.hasAttribute(PAGE_VIEWS) ||
   holder.querySelector(`:scope > [${PAGE_VIEWS}]`) !== null;
 
-function name(member: Element, stepped: boolean, revealed: boolean) {
+function name(
+  history: HistoryService,
+  member: Element,
+  stepped: boolean,
+  revealed: boolean,
+) {
   if (!member.id) return;
   const url = new URL(location.href);
   url.hash = member.id;
   if (stepped) {
-    if (location.hash !== `#${member.id}`) pushEntry(url);
+    if (location.hash !== `#${member.id}`) history.pushEntry(url);
   } else if (!location.hash || (revealed && !holds(member, location.hash)))
-    replaceEntry(url);
+    history.replaceEntry(url);
 }
 
 const holds = (member: Element, fragment: string) => {

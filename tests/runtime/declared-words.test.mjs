@@ -2,6 +2,7 @@
    nothing needs no module: a reading role's ARIA role and name, and a pane's region. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import "./boot.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";

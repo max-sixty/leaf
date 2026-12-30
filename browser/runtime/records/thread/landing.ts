@@ -29,8 +29,7 @@ import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { THREAD, wholeThread } from "./selectors.js";
 import { beginReplyAt, dismissReplyAt } from "./replies.js";
 import { awaitAnswer } from "./reply-landing.js";
-import { getService } from "../../base/document-context.js";
-import { Notifications } from "../../transport/notifications.js";
+import type { NotificationsService } from "../../transport/notifications.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { focusThread, threadIn, threadReplyInput } from "./focus.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -127,11 +126,11 @@ export const PANEL_MESSAGES_SCOPE = "panel.thread.messages";
 export const PANEL_THREAD_SCOPES = `${PANEL_THREAD_SCOPE} ${messageScopes(PANEL_MESSAGES_SCOPE)}`;
 
 /** Say that the thread `id` is resolved already, and offer Reopen while it stays so. */
-export function sayAlreadyResolved(id: string) {
+export function sayAlreadyResolved(id: string, notifications: NotificationsService) {
   const stands = (get: AtomRead) =>
     Boolean(threadNamed(id, get(threadStateAtom))?.resolved);
   if (!stands(readAtom)) return;
-  getService(Notifications).notice("Already resolved", {
+  notifications.notice("Already resolved", {
     stands,
     press: { action: "reopen", command: "thread.resolution.reopen", stands },
   });

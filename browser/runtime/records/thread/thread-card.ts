@@ -476,7 +476,7 @@ export type ThreadCommands = {
   reaction: { actions: Pick<ThreadActs, "setReaction"> };
   resolution: Omit<
     Parameters<typeof changeResolution>[0],
-    "parent" | "key" | "resolved" | "prepareLanding" | "read"
+    "parent" | "key" | "resolved" | "prepareLanding" | "notifications" | "read"
   >;
   showTask: (task: string) => unknown;
 };

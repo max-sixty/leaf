@@ -31,7 +31,7 @@ import { watchScrolls } from "../dom/arrivals.js";
 import { registered } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
-import { scheduleDocumentLayout } from "../readings/content-layout.js";
+import { DocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
 
 export const pageMoved = invalidation();
@@ -62,6 +62,7 @@ export const refreshLayout = () =>
 /** The doors, for as long as a live page's root stands. */
 export const pageGeometryLayer = Layer.effectDiscard(
   Effect.gen(function* () {
+    const documentLayout = yield* DocumentLayout;
     // Scroll does not bubble: one door hears the root, nested page scrollers such as
     // boards and code blocks, and scrollers inside a widget's shadow stage.
     yield* registered(() => watchScrolls(pageScrolled));
@@ -80,7 +81,7 @@ export const pageGeometryLayer = Layer.effectDiscard(
         if (width !== was.width)
           widthFrame ||= nextRender(() => {
             widthFrame = 0;
-            scheduleDocumentLayout();
+            documentLayout.schedule();
             refreshLayout();
           });
         else if (height !== was.height) pageShifted();

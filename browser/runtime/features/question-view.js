@@ -57,7 +57,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { renderedUnder, under, closestAcross } from "../lib/shadow-tree.js";
-import { prepareNavigationStep } from "../records/history.js";
+
 import { showHeld } from "../records/thread/held-news.js";
 import { THREAD, wholeThread } from "../records/thread/selectors.js";
 import { threadLanding } from "../records/thread/placement.js";
@@ -305,7 +305,10 @@ export const acceptAll = Layer.effectDiscard(
 export function createQuestionArrival({
   arrive,
   openPageThread,
-}                                                                               ) {
+  prepareNavigationStep,
+}
+
+ ) {
   const hasRecord = (items                 , candidate             ) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
 

@@ -68,9 +68,8 @@ import { setScroll } from "../dom/arrivals.js";
 import { focusDestination } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
-import { getService } from "../base/document-context.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
-import { UserInputs } from "../dom/user-inputs.js";
+
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
 import {
@@ -101,9 +100,6 @@ import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selecto
 
 
 
-// What the user changed in this document, and the fields that have held a secret.
-const userInputs = () => getService(UserInputs);
-
 /** A control's state as a reload carries it, one kind per control. */
 
 
@@ -123,12 +119,15 @@ const holdsValue = (node         )                                          =>
   node instanceof HTMLElement &&
   (node.matches(TEXT_BOX) ||
     (node instanceof HTMLInputElement && node.type !== "file" && !holdsTick(node)));
-const controlState = (node         )                      => {
+const controlState = (
+  node         ,
+  inputs                                   ,
+)                      => {
   if (node instanceof HTMLDetailsElement) return { open: node.open };
   if (node instanceof HTMLSelectElement)
     return { chosen: [...node.selectedOptions].map((option) => option.value) };
   if (holdsTick(node)) return { checked: node.checked };
-  if (holdsValue(node) && !userInputs().secret(node)) return { value: node.value };
+  if (holdsValue(node) && !inputs.secret(node)) return { value: node.value };
   return null;
 };
 
@@ -359,7 +358,11 @@ const sameField = (one               , other               ) =>
 
 // Capture before replacement. JSON records can cross a reload; held nodes remain local
 // so an in-place install can skip restoration on the nodes it kept.
-export function captureCarry(root            , authored            ) {
+export function captureCarry(
+  root            ,
+  authored            ,
+  inputs                   ,
+) {
   const records = [];
   const held = new Map();
   const regionBodies = new Set(readingRegions().map(({ body }) => body));
@@ -370,9 +373,9 @@ export function captureCarry(root            , authored            ) {
     if (wrote?.localName !== node.localName) continue;
     const record              = { id, name: node.localName };
     const who = identity(node);
-    const state = who.widget && formOf(node) ? null : controlState(node);
-    if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote)))
-      Object.assign(record, { state, changed: userInputs().changed.has(node), ...who });
+    const state = who.widget && formOf(node) ? null : controlState(node, inputs);
+    if (state && JSON.stringify(state) !== JSON.stringify(controlState(wrote, inputs)))
+      Object.assign(record, { state, changed: inputs.changed.has(node), ...who });
     const layer = nativeLayerKind(node);
     if (layer) record.layer = layer;
     if (!skipped(node)) {
@@ -501,9 +504,9 @@ export const fieldFor = (
 // The page's editors the user wrote in, with their words: those its author wrote, a
 // Markdown file's among them (`markdownFileFragment` marks them), or its script put
 // there. A widget keeps the words typed in the fields its own view draws.
-export const captureTyped = ()                          =>
-  [...userInputs().changed].flatMap((node) => {
-    if (!typesText(node) || userInputs().secret(node)) return [];
+export const captureTyped = (inputs                   )                          =>
+  [...inputs.changed].flatMap((node) => {
+    if (!typesText(node) || inputs.secret(node)) return [];
     if (!inPage(node) || !isAuthoredNode(node)) return [];
     const words = said(node);
     const label = labelOf(node);
@@ -518,8 +521,9 @@ export const captureTyped = ()                          =>
 export const pageState = (
   root         ,
   authored            ,
+  inputs                   ,
 )                               => [
-  ...captureCarry(root, authored).records.flatMap(
+  ...captureCarry(root, authored, inputs).records.flatMap(
     ({ id, name, state, changed, widget, field }) =>
       state
         ? [
@@ -533,15 +537,20 @@ export const pageState = (
           ]
         : [],
   ),
-  ...captureTyped().map(([, words]) => words),
+  ...captureTyped(inputs).map(([, words]) => words),
 ];
 
 // Whether `now`, standing where the user typed `words` (`from`, where known, as it
 // stood then), holds them as an editor; they stay the user's there, and the editor they
 // were typed in is theirs no longer (the header). A field that holds a secret now, as
 // one a revision marked so, lets none of them out.
-export const keepTyped = (words        , now                , from          ) => {
-  const { changed, secret } = userInputs();
+export const keepTyped = (
+  words        ,
+  now                ,
+  inputs                   ,
+  from          ,
+) => {
+  const { changed, secret } = inputs;
   const held =
     now !== null &&
     now.isConnected &&
@@ -552,11 +561,11 @@ export const keepTyped = (words        , now                , from          ) =>
   return held;
 };
 
-const tellPage = (node         ) => {
+const tellPage = (node         , inputs                   ) => {
   if (node instanceof HTMLDetailsElement) return;
   if (node instanceof HTMLInputElement && node.type === "radio" && !node.checked)
     return;
-  if (!typesText(node)) userInputs().changed.add(node);
+  if (!typesText(node)) inputs.changed.add(node);
   tellSet(node);
 };
 
@@ -568,6 +577,7 @@ const tellPage = (node         ) => {
 // changed tag is a different control.
 export function restoreCarry(
   records                                                          ,
+  inputs                   ,
   held                               = new Map(),
   tell = false,
 ) {
@@ -589,7 +599,7 @@ export function restoreCarry(
     ) {
       putControlState(arrived, record.state);
       if (tell && record.changed && !record.widget) {
-        tellPage(arrived);
+        tellPage(arrived, inputs);
         told.push([arrived, record.state]);
       }
     }
@@ -604,10 +614,10 @@ export function restoreCarry(
   for (const [node, state] of told)
     if (
       typesText(node) &&
-      JSON.stringify(controlState(node)) !== JSON.stringify(state)
+      JSON.stringify(controlState(node, inputs)) !== JSON.stringify(state)
     ) {
       putControlState(node, state);
-      tellPage(node);
+      tellPage(node, inputs);
     }
   return () => {
     for (const record of positions) {

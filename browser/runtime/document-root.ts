@@ -115,11 +115,12 @@ import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
+import { DocumentLayout } from "./readings/content-layout.js";
 import { PageWalk } from "./readings/passages.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
-import { holdCheckpoint, reloadAt } from "./records/history.js";
+import { History } from "./records/history.js";
 import { SourceDrawn } from "./records/leaf-root.js";
 import { KeepTypedWords } from "./records/typed-words.js";
 import { ReadingPlace } from "./readings/user-place.js";
@@ -530,6 +531,7 @@ const coreTelemetryLayer = Layer.mergeAll(
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
+const coreHistoryLayer = History.layer.pipe(Layer.provideMerge(coreClientLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
@@ -539,13 +541,13 @@ const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLay
  *  application's widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(Drafts.layer, CommentBox.layer, PageWalk.layer).pipe(
+  Layer.mergeAll(Drafts.layer, CommentBox.layer, PageWalk.layer, viewsLayer).pipe(
     Layer.provideMerge(EditorSessions.layer),
-    Layer.provideMerge(coreClientLayer),
+    Layer.provideMerge(coreHistoryLayer),
   ),
+  DocumentLayout.layer,
   pageDressingLayer,
   pendingTasksLayer,
-  viewsLayer,
 );
 
 /** Load and acquire an optional mounting environment inside the active Scope (shared
@@ -681,6 +683,7 @@ export const mountDocument = <Provided = never>(
       Effect.andThen(
         Effect.gen(function* () {
           const registry = yield* AtomRegistry.AtomRegistry;
+          const history = yield* History;
           return yield* mountRoot(
             LeafRoot,
             { ...props, waiting: registry.get(waitingAtom) },
@@ -691,8 +694,8 @@ export const mountDocument = <Provided = never>(
               // The fallback draws over the page, its editors included, so the reload's
               // checkpoint is read first, while the words the user typed still stand.
               fallback: (_failure, h) => {
-                holdCheckpoint();
-                queueMicrotask(() => reloadAt(new URL(location.href)));
+                history.holdCheckpoint();
+                queueMicrotask(() => history.reloadAt(new URL(location.href)));
                 return h.span;
               },
             },

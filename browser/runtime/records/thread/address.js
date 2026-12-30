@@ -66,19 +66,16 @@
    the page wherever the address it was copied from does. Rejected: the share address
    (panel/page-about.js), whose key grants access to every page on the machine, which
    the menu's row says and a link handed around shouldn't carry unannounced. */
-
-import { documentRuntime } from "../../base/effect-runtime.js";
-import { replaceEntry } from "../history.js";
-import { getService } from "../../base/document-context.js";
+import {            AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { registered } from "../../lib/effect-helpers.js";
+import { History,                                   } from "../history.js";
 import { Errors } from "../../transport/errors.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
 import { PENDING } from "../../state/thread/identity.js";
 
-
 import { retainUserIntent,                 } from "../../dom/user-intent.js";
 import { afterPresentation } from "../../readings/presentation.js";
 
-import { readAtom } from "../../base/state-atom.js";
 
 // The query parameter and hash prefix that name the thread an entry shows.
 const THREAD_PARAM = "thread";
@@ -112,9 +109,8 @@ export function messageLink(id        ) {
 
 
 
-export function createThreadAddress({
+export const createThreadAddress = Effect.fnUntraced(function* ({
   shown,
-  registry = documentRuntime.registry,
   putAway,
   openPageThread,
 }
@@ -125,16 +121,19 @@ export function createThreadAddress({
 
 
 
-
  ) {
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const errors = yield* Errors;
+  const history = yield* History;
+
   // The thread an entry's URL names, by its id, or null.
   const named = (url     ) => {
     const name = urlThreadId(url);
-    return name ? (threadNamed(name, readAtom(threadStateAtom))?.id ?? name) : null;
+    return name ? (threadNamed(name, registry.get(threadStateAtom))?.id ?? name) : null;
   };
 
   // `url` naming the thread that stands open now, or none: the one composition of the
-  // address, which every entry history writes takes (records/history.js, `nameThread`).
+  // address, which every entry history writes takes (records/history.js, `attach`).
   function name(url     ) {
     const open = registry.get(shown)?.id ?? null;
     if (named(url) === open) return url;
@@ -147,8 +146,9 @@ export function createThreadAddress({
     else renamed.searchParams.delete(THREAD_PARAM);
     return renamed;
   }
-  // Each change of the thread that stands open renames the entry the user is on.
-  function followOpenThread() {
+  // Each change of the thread that stands open renames the entry the user is on,
+  // subscribed for the lifetime of the caller's scope.
+  const followOpenThread = registered(() => {
     let last                           ;
     return registry.subscribe(
       shown,
@@ -156,19 +156,19 @@ export function createThreadAddress({
         const open = next?.id ?? null;
         const changed = last !== undefined && open !== last;
         last = open;
-        if (changed) replaceEntry();
+        if (changed) history.replaceEntry();
       },
       { immediate: true },
     );
-  }
+  });
 
   function threadOrError(id        ) {
-    const state = readAtom(threadStateAtom);
+    const state = registry.get(threadStateAtom);
     const thread = threadNamed(id, state);
     // Only the page that sent a pending thread knew it by that id. Where its comment came
     // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
     if (!thread && !id.startsWith(PENDING))
-      getService(Errors).raiseError(
+      errors.raiseError(
         state.collection.phase === "offline"
           ? THREADS_OFFLINE
           : "This page has no such thread",
@@ -252,4 +252,4 @@ export function createThreadAddress({
   }
 
   return { followOpenThread, claim, arrive, follow, name };
-}
+});

@@ -23,8 +23,7 @@
 import { Schema } from "/vendor/effect-ui.js";
 import { type AtomRead, stateOf } from "../../base/state-atom.js";
 import { tabEntry } from "../../state/storage.js";
-import { getService } from "../../base/document-context.js";
-import { Notifications } from "../../transport/notifications.js";
+import type { NotificationsService } from "../../transport/notifications.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
 import { THREADS_IN_PANEL_KEY } from "../../state/restore-state.js";
 
@@ -45,11 +44,15 @@ export const threadsInPanel = (get: AtomRead) => get(inPanel.atom);
 // moves that thread back and makes the other choice wherever the user stands when they
 // press it. The field shows the press under the shared field-end rule (`thread.move`;
 // panel/field-readings.ts).
-export function chooseThreadsInPanel(on: boolean, back: () => unknown) {
+export function chooseThreadsInPanel(
+  on: boolean,
+  back: () => unknown,
+  notifications: NotificationsService,
+) {
   if (on === inPanel.peek() || !windowHoldsCard()) return;
   inPanel.set(on);
   const stands = (get: AtomRead) => get(inPanel.atom) === on;
-  getService(Notifications).notice(
+  notifications.notice(
     on ? "Threads open in the panel" : "Threads open beside their passages",
     {
       press: {

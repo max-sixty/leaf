@@ -12,8 +12,6 @@
    it (`dom/native-selection.js`, `pageRange`). A display formula keeps a code block's
    Copy, which copies its LaTeX. A source Temml refuses keeps showing as written, and the
    refusal goes to the page's log, where its agent reads it (`reportPageError`). */
-import { ServerClient } from "../transport/server-client.js";
-import { getService } from "../base/document-context.js";
 import { elementsIn } from "../base/elements-in.js";
 import {
   FORMULA_CLASS,
@@ -33,7 +31,10 @@ const displayed = (code: Element) =>
     (node) => node === code || (node instanceof Text && !node.data.trim()),
   );
 
-export async function typesetFormulas(root: Document | DocumentFragment | Element) {
+export async function typesetFormulas(
+  root: Document | DocumentFragment | Element,
+  reportError?: (err: unknown, context: string) => void,
+) {
   // The root counts, as in every dressing pass: a revision that rewrote one formula
   // brings the `<code>` itself.
   const found = elementsIn(root, FORMULA);
@@ -44,17 +45,14 @@ export async function typesetFormulas(root: Document | DocumentFragment | Elemen
   );
   if (!formulas.length) return;
   const loaded = await loadFormulas((err) => {
-    getService(ServerClient).reportPageError(
-      err,
-      "Temml failed to load, so formulas show their LaTeX",
-    );
+    reportError?.(err, "Temml failed to load, so formulas show their LaTeX");
   });
   if (!loaded) return;
   for (const code of formulas) {
     typesetFormula(code, displayed(code), (err) => {
       // A refusal of the source is the author's to fix, and its message, which quotes
       // the source, is the whole of what they need.
-      getService(ServerClient).reportPageError(
+      reportError?.(
         err instanceof Error && err.name === "ParseError" ? err.message.trim() : err,
         "A formula failed to typeset",
       );

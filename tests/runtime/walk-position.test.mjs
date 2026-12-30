@@ -11,16 +11,7 @@ import test from "node:test";
 import { turns } from "./timing.mjs";
 
 import "./boot.mjs";
-import {
-  AtomRegistry,
-  Effect,
-  Fiber,
-  Layer,
-  Mount,
-  Queue,
-  Stream,
-} from "/vendor/effect-ui.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { Effect, Fiber, Mount, Queue, Stream } from "/vendor/effect-ui.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
@@ -52,6 +43,7 @@ const said = () => walkPosition()?.text ?? null;
  *  @param {import("node:test").TestContext} t @param {Element} stop
  *  @param {ReturnType<typeof hunk>} place */
 async function stand(t, stop, place) {
+  t.after(provideDocumentLayer(document, walkPublication));
   const places = Effect.runSync(Queue.unbounded());
   const fiber = Effect.runFork(
     Effect.scoped(
@@ -254,16 +246,7 @@ test("every walk's stops draw as pips, marked where they have a standing", () =>
 test("a walk follows its reader, and retires once the frame the panel shows finds it null", async (t) => {
   row(t);
   t.after(retireWalk);
-  t.after(
-    provideDocumentLayer(
-      document,
-      walkPublication.pipe(
-        Layer.provide(
-          Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
-        ),
-      ),
-    ),
-  );
+  t.after(provideDocumentLayer(document, walkPublication));
   const stops = createStateAtom({
     stops: ["a", "b"],
     current: /** @type {string | null} */ ("a"),

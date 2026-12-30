@@ -15,8 +15,7 @@ import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedWorkListRow } from "../served.mjs";
 import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
-import { restPanel } from "/runtime/panel/panel-state.js";
-import { standingBox, standingPanel } from "./panel-fixtures.mjs";
+import { panelStore, standingBox, standingPanel } from "./panel-fixtures.mjs";
 import { answering } from "./acts.mjs";
 import { byUser } from "./user-event.mjs";
 import "./first-answer.mjs";
@@ -24,7 +23,7 @@ import "./first-answer.mjs";
 /** The page's field, unfolded, with nothing open above it. */
 async function pageField() {
   await standingPanel();
-  restPanel("row");
+  panelStore().restPanel("row");
   return answering(createField(() => {}));
 }
 

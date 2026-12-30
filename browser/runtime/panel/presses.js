@@ -2,17 +2,16 @@
    its message runs (panel-view.js, `update`), on the parts the panel was made with, which
    provides it (panel.js, `commands`), and on what the page's modules hold. */
 import { AtomRegistry, Command, Effect } from "/vendor/effect-ui.js";
-import { getService } from "../base/document-context.js";
 import { pageControls } from "../base/page-controls.js";
 
-import { pressComparison, showLatest, showVersion } from "../features/version.js";
+import { Versions,                      } from "../features/version.js";
 import { PAGE_DRAFT, saveDraft } from "../records/drafts.js";
 import { PANEL_MESSAGES_SCOPE } from "../records/thread/landing.js";
 import { openRewrite } from "../records/thread/message-edit.js";
 import { walkPosition } from "../records/walk-position.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
 import { noticeReadingAtom, peekPress } from "../transport/notifications.js";
-import { fitView } from "./box-motion.js";
+import { PanelBox,                      } from "./box-motion.js";
 import { fieldWalk, pressReading,                  } from "./field.js";
 
 
@@ -20,28 +19,10 @@ import { openAbout } from "./page-about.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
-import {
-  closePanel,
-  closeThreadSearch,
-  fieldExit,
-  goBack,
-  openPanel,
-  putAwayThen,
-  turnPanelTab,
-} from "./panel-nav.js";
+import { PanelNav,                      } from "./panel-nav.js";
 import { drawnPanelIcon, panelNodes } from "./panel-nodes.js";
 import { FOLD, GROUPS,                 } from "./panel-routes.js";
-import {
-  clearFieldExpanded,
-  dropErrors,
-  offerUnread,
-  openThreadsSearch,
-  panelNow,
-  panelShows,
-  setQuery,
-  toggleExpand,
-  toggleUnfolded,
-} from "./panel-state.js";
+import { PanelStore,                        } from "./panel-state.js";
 
 
 
@@ -51,15 +32,25 @@ export class DoPress extends Command.Service         ()("FloatingPanel.press", {
   args: { press: PanelEvents },
 }) {}
 
+
+
+
+
+
+
+
+
+
 // What each press does; one left out is a type error.
 const actsOf = (
+  { field, icon, keys, thread, threads, workLists }            ,
   {
-    field,
-    icon,
-    keys,
-    thread,
-    threads,
-    workLists,
+    panel,
+    nav,
+    box,
+    errors,
+    versions,
+    get,
   }
 
 
@@ -67,8 +58,11 @@ const actsOf = (
 
 
 
+
+
+
+
    ,
-  get          ,
 ) => {
   // A turn to one of the tabbed view's tabs settles Threads' list as it goes
   // (threads.js, `settle`). An arrow from the list enters the list turned to, as a key
@@ -76,23 +70,23 @@ const actsOf = (
   // strip, stays on the strip, where the view focuses the tab itself.
   const turnTab = (tab            , enters         ) => {
     threads.settle(false);
-    turnPanelTab(tab, { enters });
+    nav.turnPanelTab(tab, { enters });
   };
   return PanelEvents.match({
-    PressedBack: () => goBack(),
-    PressedClose: closePanel,
+    PressedBack: () => nav.goBack(),
+    PressedClose: nav.closePanel,
     PressedShowOnPage: thread.showOpenOnPage,
     EnteredReply: thread.enterReply,
     PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
     PressedNews: ({ thread: id }) => thread.showNews(id),
-    OfferedUnread: offerUnread,
+    OfferedUnread: panel.offerUnread,
     // Expand widens a thread's view, or More room the page's box.
     ToggledExpand: () => {
-      if (panelShows("thread")) fitView();
-      toggleExpand();
+      if (panel.shows("thread")) box.fitView();
+      panel.toggleExpand();
     },
-    UpdatedQuery: ({ value }) => setQuery(value),
-    PressedExit: () => fieldExit(get)?.press(),
+    UpdatedQuery: ({ value }) => panel.setQuery(value),
+    PressedExit: () => nav.fieldExit(get)?.press(),
     PressedIcon: icon.press,
     PressedKey: ({ command }) => keys.press(command),
     // The corner mark folds the panel as the fold command's row does, so its press is
@@ -105,36 +99,36 @@ const actsOf = (
     EnteredTab: ({ tab }) => turnTab(tab, true),
     // `/` in Threads finds a thread; Menu's search stands already.
     AskedFind: () => {
-      if (panelShows("threads")) openThreadsSearch();
+      if (panel.shows("threads")) panel.openThreadsSearch();
     },
     ToggledFind: () =>
-      panelNow().searching ? closeThreadSearch() : openThreadsSearch(),
+      panel.peek().searching ? nav.closeThreadSearch() : panel.openThreadsSearch(),
 
     // ---------- the menu and the lists it leads to ----------
     // A press of a row puts the panel away and then acts, but where the row leads to a
     // list, which opens over the menu.
     PressedErrors: () => {
-      openPanel({ view: "errors", errors: get(errorsAtom) });
-      getService(Errors).seeErrors();
+      nav.openPanel({ view: "errors", errors: get(errorsAtom) });
+      errors.seeErrors();
     },
     PressedGroup: ({ name }) => {
       const group = GROUPS.find((candidate) => candidate.name === name);
-      if (group) openPanel({ view: "group", group });
+      if (group) nav.openPanel({ view: "group", group });
     },
     PressedControl: ({ key, binding }) => {
       if (key === "versions") {
-        openPanel({ view: "versions" });
+        nav.openPanel({ view: "versions" });
         return;
       }
       const entry = pageControls().find((candidate) => candidate.key === key);
-      if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
+      if (entry) nav.putAwayThen(() => entry.press?.(placeBefore(), binding));
     },
     // A copy row copied, which puts the panel away; or the clipboard refused it, after
     // which About this page offers the words to copy by hand.
-    Copied: () => putAwayThen(() => {}),
-    CopyRefused: () => putAwayThen(openAbout),
+    Copied: () => nav.putAwayThen(() => {}),
+    CopyRefused: () => nav.putAwayThen(openAbout),
     PressedFindCommands: ({ query }) =>
-      putAwayThen(() =>
+      nav.putAwayThen(() =>
         openCommandReference({
           held: placeBefore(),
           returnTo: drawnPanelIcon() ?? panelNodes()?.host ?? null,
@@ -144,19 +138,20 @@ const actsOf = (
     PressedAskAgent: ({ words }) => field.askAgent(words),
     // A version's row and its digit show it pinned; `l` opens the live latest revision
     // from an older one, as Open latest does; Compare and `v` compare with it.
-    PressedVersion: (version) => putAwayThen(() => showVersion(version)),
-    PressedLatest: () => putAwayThen(showLatest),
-    PressedCompare: ({ revision }) => putAwayThen(() => pressComparison(revision)),
+    PressedVersion: (version) => nav.putAwayThen(() => versions.showVersion(version)),
+    PressedLatest: () => nav.putAwayThen(versions.showLatest),
+    PressedCompare: ({ revision }) =>
+      nav.putAwayThen(() => versions.pressComparison(revision)),
     PressedError: ({ id }) => {
       const press = get(errorsAtom).find((error) => error.id === id)?.press;
-      if (press) putAwayThen(() => pressReading(press).run());
+      if (press) nav.putAwayThen(() => pressReading(press, get).run());
     },
     // A dismissed error the list stands without from then on; all of them where `id` is
     // null.
     DismissedError: ({ id }) => {
-      dropErrors(id);
-      if (id === null) getService(Errors).dismissErrors();
-      else getService(Errors).dismissError(id);
+      panel.dropErrors(id);
+      if (id === null) errors.dismissErrors();
+      else errors.dismissError(id);
     },
 
     // ---------- threads ----------
@@ -169,7 +164,7 @@ const actsOf = (
       openRewrite(id, PANEL_MESSAGES_SCOPE, key, { walked: true }),
 
     // ---------- the work lists ----------
-    ToggledGroup: ({ key }) => toggleUnfolded(key),
+    ToggledGroup: ({ key }) => panel.toggleUnfolded(key),
     // A press on a line opens its card, or folds it; the view keeps its height where the
     // list allows (work-lists.js, `fitter`).
     ToggledItem: ({ key }) => workLists.toggleItem(key),
@@ -182,7 +177,7 @@ const actsOf = (
     // took back.
     PageEdited: ({ value }) => {
       saveDraft(PAGE_DRAFT, value);
-      if (!value) clearFieldExpanded();
+      if (!value) panel.clearFieldExpanded();
     },
     PageSent: ({ raw, lands }) => field.sendPage(raw, lands),
     PressedSave: field.savePage,
@@ -191,7 +186,7 @@ const actsOf = (
     PressedNotice: () => peekPress(get(noticeReadingAtom))?.(),
     // Open latest on `.lf-fp-peek`, which leaves the view standing in the panel and the
     // words in its field as they are.
-    PressedReady: showLatest,
+    PressedReady: versions.showLatest,
     // A pip at the field's start jumps to its stop; the list may have moved since the frame
     // that drew the pip.
     PressedWalkStop: ({ destination }) => {
@@ -203,10 +198,23 @@ const actsOf = (
 };
 
 /** `DoPress` on the panel's parts, for its view and its icon. */
-export const pressesOn = (parts                              ) =>
+export const pressesOn = (parts            ) =>
   DoPress.toLayer(
-    Effect.map(AtomRegistry.AtomRegistry, (registry) => {
-      const act = actsOf(parts, (atom) => registry.get(atom));
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const panel = yield* PanelStore;
+      const nav = yield* PanelNav;
+      const box = yield* PanelBox;
+      const errors = yield* Errors;
+      const versions = yield* Versions;
+      const act = actsOf(parts, {
+        panel,
+        nav,
+        box,
+        errors,
+        versions,
+        get: (atom) => registry.get(atom),
+      });
       return ({ press }) => Effect.sync(() => void act(press));
     }),
   );

@@ -1,8 +1,14 @@
 /* CSS owns the document's flow and exhibit containment. This
  * document owner reads the sticky header height shared with landing geometry and
  * notifies annotation geometry after the document's native layout has changed. */
+import { Context, Effect, Layer, type Scope } from "/vendor/effect-ui.js";
 import { setRuntimeRootStyle, removeRuntimeRootStyle } from "../state/root-state.js";
-import { nextFrame, nextRender, sizeObserver } from "../lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "../lib/frame-pass.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import { layoutBox, pageDocument } from "./passages.js";
 import { elementFrame } from "../dom/element-frame.js";
@@ -11,52 +17,78 @@ import { shellRight } from "../dom/geometry.js";
 import { inChrome } from "../base/ui-marks.js";
 import { type AtomRead, eventInvalidation } from "../base/state-atom.js";
 
-let documentLayoutOpen = false;
-let pending = 0;
-let lastRead = -1;
-let headSizes: ReturnType<typeof sizeObserver> | null = null;
-let watchedHead: Element | null = null;
-function readDocumentLayout() {
-  const { changed } = readDocumentHeaders();
-  const header = layoutHeader();
-  if (header !== watchedHead) {
-    headSizes ??= sizeObserver(scheduleDocumentLayout);
-    if (watchedHead) headSizes.unobserve(watchedHead);
-    if (header) headSizes.observe(header);
-    watchedHead = header;
-  }
-  if (changed) {
-    layoutChanged(pageDocument());
-  }
-}
-function readFrame(time: number) {
-  pending = 0;
-  if (time === lastRead) {
-    pending = nextFrame(readFrame);
-    return;
-  }
-  lastRead = time;
-  readDocumentLayout();
-}
-export function scheduleDocumentLayout() {
-  if (documentLayoutOpen) pending ||= nextRender(readFrame);
-}
-export function settleDocumentLayout() {
-  if (documentLayoutOpen) readDocumentLayout();
-}
-export function openDocumentLayout() {
-  documentLayoutOpen = true;
-  // A disclosure or popover the page opens can move its prose; one in Leaf's chrome,
-  // such as a preview standing over the page, moves none of it.
-  document.addEventListener(
-    "toggle",
-    (event) => {
-      if (!inChrome(event.target as Node | null)) scheduleDocumentLayout();
-    },
-    { capture: true },
-  );
-  window.addEventListener("resize", scheduleDocumentLayout);
-  readDocumentLayout();
+export type DocumentLayoutService = Readonly<{
+  /** Open document layout observation inside the caller's scope (`page-startup.ts`). */
+  open: Effect.Effect<void, never, Scope.Scope>;
+  /** Schedule a document-layout read on the next frame if observation is open. */
+  schedule: () => void;
+  /** Read document layout synchronously if observation is open. */
+  settle: () => void;
+}>;
+
+export class DocumentLayout extends Context.Service<
+  DocumentLayout,
+  DocumentLayoutService
+>()("leaf/DocumentLayout") {
+  static readonly layer = Layer.sync(DocumentLayout, () => {
+    let active: { schedule: () => void; settle: () => void } | null = null;
+    const open: Effect.Effect<void, never, Scope.Scope> = Effect.gen(function* () {
+      let pending = 0;
+      let lastRead = -1;
+      let watchedHead: Element | null = null;
+      const readDocumentLayout = () => {
+        const { changed } = readDocumentHeaders();
+        const header = layoutHeader();
+        if (header !== watchedHead) {
+          if (watchedHead) headSizes.unobserve(watchedHead);
+          if (header) headSizes.observe(header);
+          watchedHead = header;
+        }
+        if (changed) layoutChanged(pageDocument());
+      };
+      const readFrame = (time: number) => {
+        pending = 0;
+        if (time === lastRead) {
+          pending = nextFrame(readFrame);
+          return;
+        }
+        lastRead = time;
+        readDocumentLayout();
+      };
+      const schedule = () => {
+        pending ||= nextRender(readFrame);
+      };
+      const headSizes = sizeObserver(schedule);
+      const owner = { schedule, settle: readDocumentLayout };
+      const signal = yield* Effect.abortSignal;
+      active = owner;
+      // A disclosure or popover the page opens can move its prose; one in Leaf's chrome,
+      // such as a preview standing over the page, moves none of it.
+      document.addEventListener(
+        "toggle",
+        (event) => {
+          if (!inChrome(event.target as Node | null)) schedule();
+        },
+        { capture: true, signal },
+      );
+      window.addEventListener("resize", schedule, { signal });
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          cancelRender(pending);
+          pending = 0;
+          headSizes.disconnect();
+          watchedHead = null;
+          if (active === owner) active = null;
+        }),
+      );
+      readDocumentLayout();
+    });
+    return DocumentLayout.of({
+      open,
+      schedule: () => active?.schedule(),
+      settle: () => active?.settle(),
+    });
+  });
 }
 
 // Annotations read the browser's resolved prose, never allocate it. The box that

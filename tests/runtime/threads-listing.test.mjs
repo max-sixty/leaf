@@ -9,14 +9,13 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Atom, Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
-import { setQuery, toggleUnfolded } from "/runtime/panel/panel-state.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { createThreads } from "/runtime/panel/threads.js";
 import { answering } from "./acts.mjs";
 import { clearDraft, commentContext, saveDraft } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
-import { standingPanel } from "./panel-fixtures.mjs";
+import { panelStore, standingPanel } from "./panel-fixtures.mjs";
 
 const ThreadsList = Html.component({
   name: "ThreadsListingViewHost",
@@ -112,7 +111,7 @@ test("Threads names and orders what it lists by the page as a script redraws it"
     ]);
 
     // Its search follows the page's names too.
-    setQuery("reworded");
+    panelStore().setQuery("reworded");
     assert.deepEqual(listing.read().open, []);
     await renames("Reworded");
     assert.deepEqual(
@@ -162,7 +161,7 @@ test("only an open thread says New in Threads", async () => {
     }),
   );
   const listing = await threadsView();
-  toggleUnfolded("resolved");
+  panelStore().toggleUnfolded("resolved");
   try {
     const props = listing.read();
     assert.deepEqual(
@@ -186,7 +185,7 @@ test("only an open thread says New in Threads", async () => {
       assert.equal(Locator.textOf(Locator.get(closedRow, markSel)), "");
     }).pipe(Effect.scoped, Effect.runSync);
   } finally {
-    toggleUnfolded("resolved");
+    panelStore().toggleUnfolded("resolved");
     listing.stop();
     applicationState.adopt(servedState());
     document.body.replaceChildren();

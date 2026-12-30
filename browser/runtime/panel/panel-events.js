@@ -2,7 +2,6 @@
    draws): each press or edit is a message of the view's, which does what presses.js says;
    and what happened outside the view that lands the user in it. */
 import { Context, Effect, Layer, PubSub, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { getService } from "../base/document-context.js";
 import { PANEL_TABS } from "./panel-routes.js";
 
 export const TabId = Schema.Literals(PANEL_TABS);
@@ -113,7 +112,3 @@ export const viewChannel =       (service                                  ) =>
     service,
     Effect.acquireRelease(PubSub.unbounded   (), (channel) => PubSub.shutdown(channel)),
   );
-/** Tells the panel's view `act` (`PanelActs`). */
-export const tellView = (act          ) => {
-  PubSub.publishUnsafe(getService(PanelActs), act);
-};

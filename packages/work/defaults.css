@@ -19,7 +19,6 @@ lf-agent-work {
   }
 }
 .lf-work-summary {
-  cursor: pointer;
   padding: var(--lf-sp-2) 0;
   font: var(--lf-font-heading);
 }

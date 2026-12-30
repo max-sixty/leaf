@@ -309,7 +309,7 @@ test("Select mode and page search nest in Design mode and replace Draw mode", as
     await drawing();
     await page.keyboard.press("s");
     await expect(html).not.toHaveAttribute("data-lf-draw-mode", "");
-    await expect(mode).toHaveText("Select");
+    await expect(mode).toHaveText("Pick element");
     await page.keyboard.press("Escape");
     await expect(mode).toBeHidden();
   });
@@ -355,7 +355,7 @@ test("a hint's letter comments on the element it names, without selecting its wo
   const reference = page.locator(".lf-command-reference");
   // The reference is a listbox, so each section is a group its heading names.
   await expect(
-    reference.getByRole("group", { name: "In Select mode", exact: true }).first(),
+    reference.getByRole("group", { name: "In Pick element", exact: true }).first(),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(reference).toBeHidden();

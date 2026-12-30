@@ -95,7 +95,7 @@ test("thread rows name action owed, unread answers, and untitled replies", async
     await page.keyboard.press("Escape");
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+P");
-    const map = page.getByRole("dialog", { name: "Page Map", exact: true });
+    const map = page.getByRole("dialog", { name: "Page outline", exact: true });
     const row = map.getByRole("button", { name: "Open thread: Why forty?, New" });
     await page.keyboard.type("unread");
     await expect(map.locator(".lf-page-map-action:visible")).toHaveCount(1);

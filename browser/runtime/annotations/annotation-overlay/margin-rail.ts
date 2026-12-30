@@ -984,7 +984,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           class: "lf-ui lf-margin-projection",
           "data-lf-gen": "1",
           [KEY_SCOPE]: "margin",
-          "aria-label": `Page Map, ${counted(count, "location")}`,
+          "aria-label": `Page outline, ${counted(count, "location")}`,
           hidden: count === 0 ? "" : undefined,
         })
         .children(

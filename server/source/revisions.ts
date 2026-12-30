@@ -244,7 +244,8 @@ export const revisionLabels = (
       labels[rev] = `v${version}`;
     } else {
       const earlier = stampedRevisions.findLastIndex((stampedRev) => stampedRev < rev);
-      labels[rev] = earlier >= 0 ? `Draft after v${newest[earlier]!}` : "Draft";
+      labels[rev] =
+        earlier >= 0 ? `Unpublished after v${newest[earlier]!}` : "Unpublished";
     }
   }
   return labels;

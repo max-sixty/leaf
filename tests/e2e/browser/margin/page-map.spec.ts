@@ -63,7 +63,7 @@ const commandsRan = inPage<typeof CommandsRan>("tests/in_page/commands_ran.js");
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const marginPageMap = inPage<typeof MarginPageMap>("tests/in_page/margin_page_map.js");
 
-const MAP_SEARCH_NAME = "Find an action, status or location in Page Map";
+const MAP_SEARCH_NAME = "Find an action, status or location in Page outline";
 
 const DUPLICATE_REGION_PAGE = leafPage(
   "duplicate Page Map subjects",
@@ -127,7 +127,7 @@ const pushHashes = async (page: Page) => {
 
 async function openMapDialog(page: Page): Promise<Locator> {
   await openPageMap(page);
-  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Page outline", exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -526,9 +526,9 @@ test("g hints address the visible window while g Shift+P opens the complete map,
 }) => {
   const served = await serve(PAGE_MAP_PAGE, { events: PAGE_MAP_EVENTS });
   await openPage(page, served.url);
-  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Page outline", exact: true });
   const search = mapSearch(dialog);
-  const close = mapButton(dialog, "Close Page Map");
+  const close = mapButton(dialog, "Close Page outline");
   const groups = dialog.locator(".lf-page-map-group:visible");
   const searchField = dialog.locator(".lf-page-map-search");
 
@@ -988,7 +988,7 @@ test("Page Map-only origins do not count as margin entries", async ({
   await expect(marker).toHaveAttribute("aria-label", /^Thread, 1 of 1,/);
   await expect(rowFor(page, "t-mounts")).toHaveCount(0);
   await expect(
-    page.getByRole("navigation", { name: "Page Map, 2 locations" }),
+    page.getByRole("navigation", { name: "Page outline, 2 locations" }),
   ).toHaveCount(1);
   await openMapDialog(page);
   await page.getByRole("button", { name: /^Show Agent’s change · / }).focus();
@@ -1298,7 +1298,7 @@ test(
   async ({ page, serve }) => {
     const served = await serve(NOTED_PAGE);
     await openPage(page, served.url);
-    const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+    const dialog = page.getByRole("dialog", { name: "Page outline", exact: true });
 
     const back = async (mapping: boolean) => {
       await pushHashes(page);
@@ -1515,7 +1515,7 @@ async function openHearing(
  *  focus on the map's first row. */
 async function mapOverOptions(page: Page) {
   await marginPageMap.call("offerDetails", page, 24, false);
-  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Page outline", exact: true });
   const overflow = page.locator(".lf-margin-spill:visible").first();
   const more = page.locator('[data-lf-margin-for="p1"] > .lf-margin-more');
   await expect(more).toBeVisible();

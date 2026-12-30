@@ -238,7 +238,7 @@ export function offerProbe(): void {
       pressed: (activation) =>
         void applied.push([
           activation,
-          document.querySelector<HTMLDialogElement>('dialog[aria-label="Page Map"]')
+          document.querySelector<HTMLDialogElement>('dialog[aria-label="Page outline"]')
             ?.open ?? false,
           keyTaskEnded === keyTask ? "later task" : "same task",
         ]),

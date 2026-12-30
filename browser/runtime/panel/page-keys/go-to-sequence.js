@@ -77,7 +77,7 @@ const GO_TO_DOOR           = {
     { command: GO_TO_OPEN, title: "go to", keys: [GO_TO_KEY], does: "runs" },
     {
       command: "navigation.page-map",
-      title: "Page Map",
+      title: "Page outline",
       keys: [],
       through: { command: GO_TO_OPEN, binding: "Shift+p" },
       does: "runs",

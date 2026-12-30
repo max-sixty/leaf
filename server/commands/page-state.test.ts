@@ -1157,7 +1157,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           [],
           1,
           null,
-          "Draft",
+          "Unpublished",
           "t",
           [],
         ]);

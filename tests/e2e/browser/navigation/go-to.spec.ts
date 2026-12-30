@@ -983,12 +983,12 @@ test("the g chord opens an empty page map", async ({ page, serve }) => {
   await expect(sheet).toBeVisible();
   await expect(
     sheet.getByRole("searchbox", {
-      name: "Find an action, status or location in Page Map",
+      name: "Find an action, status or location in Page outline",
     }),
   ).toBeFocused();
 
   const header = sheet.locator(".lf-dialog-head");
-  const close = header.getByRole("button", { name: "Close Page Map", exact: true });
+  const close = header.getByRole("button", { name: "Close Page outline", exact: true });
   const cross = close.locator('svg[data-lf-symbol="cross"]');
   await expect(cross).toHaveCount(1);
   const headerBox = (await header.boundingBox())!;
@@ -2291,9 +2291,9 @@ test("the jump to the bottom comes back as a Page Map a finger opened over Go-to
   await pressVisible(page, await panelControl(page, "map", "navigate"), {
     touch: true,
   });
-  await expect(page.getByRole("dialog", { name: "Page Map" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Page outline" })).toBeVisible();
   await expect(jump).toHaveCount(0);
-  await page.getByRole("button", { name: "Close Page Map" }).tap();
+  await page.getByRole("button", { name: "Close Page outline" }).tap();
   await expect(jump).toHaveCount(1);
   await expect(chip).toHaveText("G");
 });
@@ -2424,7 +2424,7 @@ test("a destination replaces the view standing, and the Page Map opens over it",
   await goTo("t");
   await panelSettled(page, true, "threads");
   await goTo("p");
-  const map = page.getByRole("dialog", { name: "Page Map", exact: true });
+  const map = page.getByRole("dialog", { name: "Page outline", exact: true });
   await expect(map.getByRole("searchbox")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(map).toBeHidden();

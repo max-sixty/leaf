@@ -183,7 +183,7 @@ where a package answers with the browser's own call instead.
 | A workflow's word, and its progress face on a control; an open task's word                                 | `records/thread/workflow.js` `workflowWord`, `progressFace`, `ownTaskWord`             |
 | Whose turn a thread is, where it stands and its leading record's word                                      | `records/thread/workflow.js` `threadLeading`                                           |
 | A thread's word, which Threads states as its status                                                        | `records/thread/workflow.js` `threadWord`                                              |
-| What a thread's margin entry and Page Map row say of it: its line, turn and receipt                        | `features/margin-model.js` `threadMarks`                                               |
+| What a thread's margin entry and Page outline row say of it: its line, turn and receipt                    | `features/margin-model.js` `threadMarks`                                               |
 | A tooltip's face, place and waits, and the words a control's box cuts short                                | `lib/tooltip.js` `tooltip`, `placedTip`, `titleWhereCut`                               |
 | What a tooltip asks of the page: whether it may open, and the keys that press its control                  | `lib/tooltip.js` `TooltipReading`                                                      |
 | The place a link into the page names, and what the card it opens shows                                     | `annotations/place-preview.js` `linkedPlace`, `readPlace`                              |

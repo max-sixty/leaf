@@ -505,7 +505,7 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     const pick = annotations.locator(
       '.lf-fp-item[data-lf-row="command:select.mode.open"]',
     );
-    await expect(pick).toContainText("Select mode");
+    await expect(pick).toContainText("Pick element");
     await expect(pick.locator("kbd")).toHaveText("s");
     await tabOnto(pick);
     await rendered(page);
@@ -799,7 +799,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     await panelMenu(page);
-    await page.locator(".lf-fp-item", { hasText: "Fold the panel" }).click();
+    await page.locator(".lf-fp-item", { hasText: "Collapse panel" }).click();
     await expectRest(page, "mark");
     await settled(page);
 
@@ -981,7 +981,7 @@ test("a long draft shares the window and leaves an open view its head", async ({
       )
       .toEqual([above, below]);
   }
-  await page.getByRole("button", { name: "More room to write", exact: true }).click();
+  await page.getByRole("button", { name: "Expand composer", exact: true }).click();
   await pressKeys(page, "Escape", "g", "Shift+T");
   const view = viewOf(page, "threads");
   await expect(view).toBeVisible();

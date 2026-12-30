@@ -59,7 +59,7 @@ test("the feature gallery exercises its core journeys", async ({ page, serve }) 
   // Every step on one page takes longer than one test's default time on a loaded runner.
   test.slow();
   const served = await serve.authored(FEATURE_GALLERY);
-  const pageMap = page.getByRole("dialog", { name: "Page Map", exact: true });
+  const pageMap = page.getByRole("dialog", { name: "Page outline", exact: true });
 
   await test.step("a fragment opens the tab holding its section, as each would", async () => {
     await openPage(page, `${served.baseUrl}#bg-external-data`);

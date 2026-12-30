@@ -2511,7 +2511,7 @@ flowchart LR
               <p id="derived-data-summary">
                 The server caches readings per file stamp and sends JSON patches; the
                 browser shares unchanged parts across snapshots so every view—margin,
-                Page Map, panel, activity, and widgets—recomputes only what changed.
+                Page outline, panel, activity, and widgets—recomputes only what changed.
               </p>
               <details id="derived-data-mechanics">
                 <summary>How readings stay fresh and avoid recomputing</summary>
@@ -3288,13 +3288,14 @@ flowchart TD
               changed since that version was stamped, the user's own edits and answers
               included, in Changes mode. Once the page has changed, the version the user
               last saw is labelled <em>last seen</em>. Where no version is that old, the
-              list holds the draft they left as <em>Your last visit</em>, with Compare.
-              Both are compared as the user left them, so what they had done there is no
-              change. Versions opens with that row selected, or else the newest version
-              before the one shown, and <kbd>v</kbd> presses the selected version's
-              Compare, so <kbd>g</kbd> <kbd>V</kbd> <kbd>v</kbd> marks what changed
-              since the user last looked. <kbd>Escape</kbd>, the panel's exit button,
-              Hide, or <kbd>g</kbd> <kbd>V</kbd> <kbd>v</kbd> again clears the marks.
+              list holds the unpublished revision they left as <em>Your last visit</em>,
+              with Compare. Both are compared as the user left them, so what they had
+              done there is no change. Versions opens with that row selected, or else
+              the newest version before the one shown, and <kbd>v</kbd> presses the
+              selected version's Compare, so <kbd>g</kbd> <kbd>V</kbd>
+              <kbd>v</kbd> marks what changed since the user last looked.
+              <kbd>Escape</kbd>, the panel's exit button, Hide, or <kbd>g</kbd>
+              <kbd>V</kbd> <kbd>v</kbd> again clears the marks.
             </p>
             <p id="live-revisions">
               A tab on the live URL installs each new revision, preserving reading
@@ -6044,7 +6045,7 @@ sequenceDiagram
                   <tr>
                     <td><kbd>C</kbd></td>
                     <td>
-                      Focus the comment field, unfolding the panel and leaving an open
+                      Focus the comment field, expanding the panel and leaving an open
                       view or mode.
                     </td>
                   </tr>
@@ -6065,7 +6066,7 @@ sequenceDiagram
                   </tr>
                   <tr>
                     <td><kbd>P</kbd></td>
-                    <td>Open the searchable Page Map.</td>
+                    <td>Open the searchable Page outline.</td>
                   </tr>
                   <tr>
                     <td><kbd>V</kbd></td>
@@ -6432,7 +6433,7 @@ sequenceDiagram
                 </thead>
                 <tbody>
                   <tr>
-                    <td>t, q, or Page Map reaches a destination</td>
+                    <td>t, q, or Page outline reaches a destination</td>
                     <td>
                       A step that succeeds pushes an entry. One that lands where the
                       user already is, with the page still, adds none, and neither does
@@ -6495,8 +6496,8 @@ sequenceDiagram
               </li>
               <li id="phone-gap-exits">
                 <strong>Exits.</strong> The panel’s ✕ leaves an active mode, such as
-                search or Select mode. In Select mode it closes the mode at once, where
-                Escape first takes back a typed hint letter.
+                search or Pick element. In Pick element it closes the mode at once,
+                where Escape first takes back a typed hint letter.
               </li>
               <li id="phone-gap-hover">
                 <strong>Hover detail.</strong> Authored hover explanations need a
@@ -6926,8 +6927,8 @@ flowchart LR
               </p>
             </details>
             <p id="browser-revisions-wait">
-              Installation waits for a pending update’s server response, a drag, Select
-              mode, and any comment, reply, field or selected passage the user is in
+              Installation waits for a pending update’s server response, a drag, Pick
+              element, and any comment, reply, field or selected passage the user is in
               that the revision would replace. A fresh document also waits while the
               user types anywhere. <em>Open latest</em> in the panel, or the Leaf menu's
               row for the newer page, installs the waiting revision without waiting for

@@ -6,7 +6,7 @@
  * publication and comparison signals. The picker owns the complete version list,
  * where each version older than the one shown offers a Compare that marks what
  * changed since it, and names the version the user last saw (host/since-seen.js)
- * "last seen" while the page has changed since it, or lists the draft they left as "Your
+ * "last seen" while the page has changed since it, or lists the unpublished revision they left as "Your
  * last visit" where no version is that old. Versions opens on the revision it
  * offers (`selection.offered`), whose Compare Versions' `v` presses
  * (panel/keys.ts). A lit Compare clears the comparison. The
@@ -83,7 +83,7 @@ export const comparable = (get: AtomRead, revision: number) =>
 // the menu's to say, so every version older than this one offers itself as one.
 //
 // The closed control is a destination, not the menu's account of the working document.
-// Keep it to one stable version token (or Draft) through disclosure and comparison;
+// Keep it to one stable version token (or Unpublished) through disclosure and comparison;
 // those states remain in the menu, class, title, and accessible name. A state arriving
 // with the news therefore cannot resize this control and displace controls to its left.
 // The visible label prefixes this token with Showing; comparisons keep the bare token
@@ -113,13 +113,13 @@ export const versionsOffered = (get: AtomRead) =>
   0;
 // Which revision a page behind the latest shows, in the few words the floating panel's
 // field says before the status: the version and the latest one's number, as in
-// "v2 of 3", or a draft the agent has since revised.
+// "v2 of 3", or an unpublished revision the agent has since revised.
 const shownBehind = (
   active: NonNullable<Atom.Type<typeof runtimeAtoms.active>>,
   currentStamp: number | null,
 ) =>
   currentStamp === null
-    ? "An older draft"
+    ? "An older unpublished revision"
     : active.version === null
       ? `v${currentStamp}`
       : `v${currentStamp} of ${active.version}`;
@@ -270,7 +270,7 @@ function pickerModel(inputs: PickerInputs) {
       }),
       shown: behind ? shownBehind(active, currentStamp) : null,
       // The panel says what is ready, by its number where it has one, and Open latest
-      // takes it. A draft is a newer page here, since the user's own unsent words can
+      // takes it. An unpublished revision is a newer page here, since the user's own unsent words can
       // stand beside it.
       ready:
         behind && LIVE_ROOT

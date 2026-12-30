@@ -612,7 +612,7 @@ function optionGroupProjection<O extends Offer>(
       ? Object.freeze({
           count: hidden,
           first: firstSpilled,
-          label: `Show ${hidden} more in Page Map`,
+          label: `Show ${hidden} more in Page outline`,
         })
       : null,
     visible: Object.freeze(direct),

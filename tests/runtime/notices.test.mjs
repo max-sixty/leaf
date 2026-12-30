@@ -81,7 +81,7 @@ test("news passes with its press, and a gesture's press stays until the next inp
 test("newer news replaces news with no press, and waits behind news with one", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());
-  notice("Updated to Draft after v1", { background: true });
+  notice("Updated to Unpublished after v1", { background: true });
   notice("2 changes since v1", { background: true, press });
   assert.equal(readAtom(noticeReadingAtom).message, "2 changes since v1");
   notice("Updated to v2", { background: true });

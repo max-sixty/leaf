@@ -404,11 +404,11 @@ test("emits dock, tab, search, work list, and thread head events", () => {
       assert.deepEqual(settlePresses(s), [["PressedShow", { key: "widget:rollout" }]]);
       s.click(Locator.attr("data-lf-walk-key", "group:done"));
       assert.deepEqual(settlePresses(s), [["ToggledGroup", { key: "done" }]]);
-      s.click(HtmlLocator.role("button", { name: "More room to write" }));
+      s.click(HtmlLocator.role("button", { name: "Expand composer" }));
       assert.deepEqual(settlePresses(s), [["ToggledExpand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
       assert.deepEqual(settlePresses(s), [["PressedIcon", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Fold the panel" }));
+      s.click(HtmlLocator.role("button", { name: "Collapse panel" }));
       assert.deepEqual(settlePresses(s), [["PressedMinimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       assert.deepEqual(settlePresses(s), [["PressedTab", { tab: "threads" }]]);
@@ -452,7 +452,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
       headBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",
     );
-    assert.equal(rowBtn?.getAttribute("aria-label"), "Less room to write");
+    assert.equal(rowBtn?.getAttribute("aria-label"), "Collapse composer");
     assert.equal(
       rowBtn?.querySelector("svg")?.getAttribute("data-lf-symbol"),
       "collapse",

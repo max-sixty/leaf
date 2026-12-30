@@ -162,8 +162,8 @@ the events that activate and stamp them.
 | **Revision** | An activated source, numbered in order | `revision`, `--revision N`; “r8” |
 | **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
 | **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` |
-| **Draft** (source) | A revision the agent hasn't stamped as a version | `active.version: null`; “Showing Draft” |
-| **Last visit** | The newest draft the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
+| **Unpublished** (source) | A revision the agent hasn't stamped as a version | `active.version: null`; “Unpublished”, “Unpublished after v1”, “Showing Unpublished” |
+| **Last visit** | The newest unpublished revision the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” |
 
@@ -264,7 +264,7 @@ page's own boxes.
 |---|---|---|
 | **Chrome** | What Leaf draws outside authored content | `.lf-chrome` |
 | **Surface** | One of Leaf's own boxes, over the page or inside it, where the user reads or writes | `data-lf-runtime` |
-| **Floating panel** | The box floating at the foot of the window, or at a phone's top for a thread about something low in it: its **row** holds the comment field and the icon, and **folded** it is the icon alone | `panel/panel.ts` |
+| **Floating panel** | The box floating at the foot of the window, or at a phone's top for a thread about something low in it: its **row** holds the comment field and the icon, and collapsed it is the icon alone | `panel/panel.ts`; “Collapse panel”, “Expand panel” |
 | **Icon** | The square control in the window's corner, alone or at the end of the panel's row. It opens Threads, puts the panel's views away, and shows the agent's state, a count and dots | `<lf-icon>`, `icon` in identifiers |
 | **Leaf's mark** | The drawing in `browser/icon.svg`, which the icon and the **tab icon** (the favicon) wear | |
 | **Symbol** | The drawing on a control | `lib/symbols.ts` |
@@ -279,15 +279,15 @@ page's own boxes.
 | **Details host** | The chrome container for the notes an element names through `aria-details` | `aria-details-host.ts` |
 | **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` |
 
-## The margin and Page Map
+## The margin and Page outline
 
 `features/annotation-inventory.ts` holds the page's annotations and contributed actions,
-and two views read it: the margin beside the page and the Page Map dialog.
+and two views read it: the margin beside the page and the Page outline dialog.
 
 | Name | What it is | In each layer |
 |---|---|---|
 | **Annotation inventory** | Every annotation and contributed action on the page, each with the element it is about | |
-| **Page Map** | The searchable dialog listing the inventory | “Page Map” |
+| **Page outline** | The searchable dialog listing the inventory | `page-map`; “Page outline” |
 | **Rail** | The strip right of `main` where margin rows sit | |
 | **Margin row** | A row of entries tied to one target, in the `rail`, as a `pin`, or `withheld` while no part of the target shows | `MarginRow` |
 | **Margin entry** | One ranked action, disclosure or status in a contribution | `ContributionEntry` |
@@ -318,7 +318,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Design mode** | Input becomes design comments | `l`, `about: "design"`; “Design” |
 | **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” |
 | **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” |
-| **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” |
+| **Pick element** | Shows addressable elements until the user picks one | `select-mode`, `s`; “Pick element” |
 | **Long-press target** | The picture, or the part of a chart or drawing, that a finger last held, which the panel's field offers to comment on | `longPressTarget`; “Comment on …” |
 | **Page search** | Filters or steps through text matches | `/` |
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” |

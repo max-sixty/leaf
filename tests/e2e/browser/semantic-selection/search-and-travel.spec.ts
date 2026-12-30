@@ -70,7 +70,7 @@ test("slash finds page text and Enter hands the match to the comment box", async
     await expect(search).toHaveAccessibleName(/^Search page\b/);
     await expect(search.locator(description)).toHaveCount(0);
     await expect(select.locator("kbd")).toHaveText("s");
-    await expect(select).toHaveAccessibleName(/^Select mode\b/);
+    await expect(select).toHaveAccessibleName(/^Pick element\b/);
     await expect(select.locator(description)).toHaveText("Comment on an element");
     await page.keyboard.press("Escape");
   });
@@ -540,7 +540,7 @@ test("search opens from Select mode where the window shows no target", async ({
   await page.waitForFunction(() => document.scrollingElement!.scrollTop > 500);
 
   await page.keyboard.press("s");
-  await expect(page.locator(".lf-fp-mode")).toHaveText("Select");
+  await expect(page.locator(".lf-fp-mode")).toHaveText("Pick element");
   await rendered(page);
   await expect(page.locator(HINT)).toHaveCount(0);
   await page.keyboard.press("/");

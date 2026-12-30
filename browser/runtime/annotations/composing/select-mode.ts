@@ -192,16 +192,15 @@ export function nearestTarget({ x, y }: { x: number; y: number }) {
 }
 
 const walkRows = hintWalkRows(letters);
-/** The way into Select mode. The user chose a row in the menu's Annotations for every
+/** The way into Pick element. The user chose a row in the menu's Annotations for every
  *  pointer, since a mouse user who never learns `s` has no other way to comment on a whole
- *  widget or picture; and the name Select mode, beside Draw and Design mode, over Comment
- *  on an element. */
+ *  widget or picture. */
 export const selectDoor = (get: AtomRead): KeyRow => ({
   command: "select.mode.open",
-  title: "select mode",
+  title: "pick element",
   description: "Comment on an element",
   keys: ["s"],
-  touch: { words: "Select mode", group: "annotate" },
+  touch: { words: "Pick element", group: "annotate" },
   does: runsIf(anchoringIsReady(get) && !isPageModeActive(get, "select-mode")),
 });
 /** The mode's keys while it chooses a target, with page search's way in among them. Escape
@@ -212,9 +211,9 @@ export const selectKeys = (get: AtomRead, searchDoor: KeyRow): KeyScope => {
   return {
     scope: "select-mode",
     stands: "over",
-    title: "In Select mode",
+    title: "In Pick element",
     claims: "all",
-    mode: { says: "Select", exit: "targeting.back" },
+    mode: { says: "Pick element", exit: "targeting.back" },
     rows: [
       {
         command: "select.mode.hint.type",
@@ -234,7 +233,7 @@ export const selectKeys = (get: AtomRead, searchDoor: KeyRow): KeyScope => {
       },
       {
         command: "targeting.back",
-        title: "exit Select mode",
+        title: "exit Pick element",
         keys: typed ? [] : ["Escape"],
         does: "runs",
       },
@@ -324,18 +323,18 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
           void hints.arm((found) =>
             say.announce(
               (get) =>
-                `${found.length ? `Select mode, ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${keysSaid(get)}`,
+                `${found.length ? `Pick element, ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${keysSaid(get)}`,
             ),
           );
         },
         resume: () => {
           releaseFocus();
           hints.invalidate();
-          say.announce((get) => `Select mode. ${keysSaid(get)}`);
+          say.announce((get) => `Pick element. ${keysSaid(get)}`);
         },
         back: () => {
           modes.leave("select-mode", { back: true });
-          say.announce("Select mode closed.");
+          say.announce("Pick element closed.");
         },
         choose,
         press: (command, binding) => {

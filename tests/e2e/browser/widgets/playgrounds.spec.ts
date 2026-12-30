@@ -994,7 +994,7 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
       .join("");
     return leafPage(
       "Kitchens",
-      `<h1>Kitchens</h1><lf-group id="kitchen-ask"><h2>Which kitchen kitchen?</h2><lf-playground id="kitchen" ${again}><form>${worktops}<label>Tap <input name="tap" value="${tap}"></label><button>Send</button></form><output name="summary">Build it.</output></lf-playground></lf-group>`,
+      `<h1>Kitchens</h1><lf-group id="kitchen-ask"><h2>Which kitchen?</h2><lf-playground id="kitchen" ${again}><form>${worktops}<label>Tap <input name="tap" value="${tap}"></label><button>Send</button></form><output name="summary">Build it.</output></lf-playground></lf-group>`,
     );
   };
   const served = await openLive(
@@ -1007,7 +1007,7 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
   const worktop = (name: string) => form.getByRole("radio", { name });
   await tap.fill("brass");
   await worktop("quartz").check();
-  await sending(page, "the kitchen kitchen", () => btn(form, "Send").click());
+  await sending(page, "the kitchen", () => btn(form, "Send").click());
   await tap.press("End");
   const { revision } = await served.publish(
     2,
@@ -2850,7 +2850,7 @@ test("a page's own check holds the form back as the browser does", async ({
 const LONG_NAME = 'Thursday: what can "he" cook?';
 const LONG_NAME_ATTR = LONG_NAME.replaceAll('"', "&quot;");
 // A form whose script sets its fields itself and sends no event for them. `set` gives it
-// a round of values, and it answers the user's own change and the press with the next.
+// a round of values, answering each press with the next.
 const SILENT_PAGE = leafPage(
   "Stalls",
   `<h1>Stalls</h1><lf-playground id="stall" label="Which stall?"><form id="stall-form">

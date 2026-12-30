@@ -2729,6 +2729,8 @@ test("mounted settled explorers, multi-form scene isolation, simultaneous revisi
     assert.equal(save().hasAttribute("data-lf-playground-sent"), true);
     await pg.undo();
     assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
+    assert.equal(pg.container.querySelector('[value="late"]').checked, true);
+    assert.equal(pg.container.querySelector('[name="day"]').value, "Tuesday");
     await pg.setField(pg.container.querySelector('[value="early"]'), true);
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Elm");
     assert.equal(

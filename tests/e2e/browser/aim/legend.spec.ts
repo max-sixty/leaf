@@ -623,7 +623,7 @@ for (const paint of ["inspect", "legend"]) {
         "</head>",
         // The aim's fill would tint the colour the frames are read for.
         `<style>#pane-target { background:${SUBJECT_MARK};` +
-          ` box-shadow:none !important; } ${follower}` +
+          ` --lf-mark:transparent; } ${follower}` +
           ".lf-legend-tag { display: none; }</style></head>",
       ),
       1280,

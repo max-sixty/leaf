@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "strict": false,
+    "exactOptionalPropertyTypes": false,
+    "types": ["node"]
+  },
+  "include": [
+    "../.github/scripts/*.mjs",
+    "../dev/**/*.mjs",
+    "../dev/**/*.cjs",
+    "../worker/*.mjs"
+  ]
+}

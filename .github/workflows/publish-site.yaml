@@ -30,8 +30,8 @@ on:
       # The site build and the deploy gate that verifies it are leaf-dev code.
       - "dev/**"
       - "worker/**"
-      # The site build compiles the runtime through build.mjs, which loads the
-      # rest of build/ (the bundle table, its entries and the registry generators).
+      # The site build compiles the runtime through worker/bundle-runtime.mjs, which loads
+      # build/runtime-bundle.ts (and the rest of build/ owns the committed bundles and schemas).
       - "build/**"
       - "package.json"
       - "pnpm-lock.yaml"

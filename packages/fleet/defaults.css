@@ -878,7 +878,8 @@ lf-fleet {
     display: flex;
     flex-direction: column;
     min-block-size: 0;
-    max-block-size: 40cqb;
+    /* Six rows and part of a seventh, which says there are more. */
+    max-block-size: 15rem;
     padding: var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
   }
@@ -964,7 +965,8 @@ lf-fleet {
   /* The box that starts a thread stands where the thread's own will. */
   .lf-fleet-foot {
     box-sizing: border-box;
-    padding: 0 calc(var(--lf-sp-2) + var(--lf-sp-1)) calc(var(--lf-sp-2) + var(--lf-sp-1));
+    padding: 0 calc(var(--lf-sp-2) + var(--lf-sp-1))
+      calc(var(--lf-sp-2) + var(--lf-sp-1));
   }
 
   .lf-fleet-popover {

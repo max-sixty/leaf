@@ -1984,8 +1984,9 @@ test.describe("the summary", () => {
         view.locator(".lf-fleet-goal").filter({
           has: page.getByRole("heading", { name: title }),
         }),
-      said: (words: string) =>
-        view.locator("[data-lf-said]").filter({ hasText: words }),
+      said: (words: string) => view.locator(".lf-msg").filter({ hasText: words }),
+      talk: (name: string) =>
+        view.locator(".lf-fleet-talk").filter({ hasText: name }).first(),
       show: (side: string) => view.getByRole("radio", { name: side, exact: true }),
     };
   };
@@ -2117,7 +2118,7 @@ test.describe("the summary", () => {
     await live.stop();
   });
 
-  test("the chat holds what each side says, and a reply answers its thread", async ({
+  test("the chat lists the threads, Main first, and shows the one picked", async ({
     page,
     serve,
   }) => {
@@ -2126,63 +2127,111 @@ test.describe("the summary", () => {
     await appendAgentReply(served, "asked-0", "Yes, at noon.");
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, box, said } = summaryOf(page);
+    const { view, box, said, talk } = summaryOf(page);
+    const names = view.locator(".lf-fleet-talk .lf-row-main");
+    await expect(names).toHaveText([
+      "Main",
+      "did it merge?",
+      "which bracket fits?",
+      "New thread",
+    ]);
+    await expect(talk("Main")).toHaveAttribute("aria-current", "true");
 
-    // Another message came between, so the answer names what it answers.
-    const answer = view.locator("[data-lf-said]").last();
-    await expect(answer).toContainText("Yes, at noon.");
-    await expect(answer).toContainText("“did it merge?”");
-
+    // What the user asks in Main goes on in Main.
     await view.focus();
     await page.keyboard.press("a");
     await expect(box).toBeFocused();
     await writeField(box, "what does the bracket hold?");
     await sending(page, "the message", () => page.keyboard.press("Enter"));
-    await expect(said("what does the bracket hold?")).toBeInViewport({ ratio: 1 });
-    await expect(box).toBeFocused();
-
-    await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
     const reply = textField(view, { name: "Reply", exact: true });
+    await expect(reply).toBeFocused();
+    await writeField(reply, "and how much?");
+    await sending(page, "the next", () => page.keyboard.press("Enter"));
+    await expect(reply).toBeFocused();
+    await expect(names).toHaveCount(4);
+    const [main, next] = (await served.readEvents()).slice(-2);
+    expect(main?.["anchor"]).toMatchObject({ element: "fleet", datum: "chat:main" });
+    expect(next?.["parent"]).toBe(main?.id);
+
+    await talk("did it merge?").click();
+    await expect(said("Yes, at noon.")).toBeInViewport({ ratio: 1 });
+    await expect(said("and how much?")).toHaveCount(0);
+    await page.keyboard.press("c");
     await expect(reply).toBeFocused();
     await writeField(reply, "good");
     await sending(page, "the reply", () => page.keyboard.press("Enter"));
-    const sent = (await served.readEvents()).find(({ text }) => text === "good");
-    expect(sent?.["parent"]).toBe("asked-0");
-    await expect(reply).toBeFocused();
-    await view.getByRole("button", { name: "New message" }).click();
+    expect((await served.readEvents()).at(-1)?.["parent"]).toBe("asked-0");
+
+    // One of its own joins at the end, so no row moves.
+    const stood = await boxes(names.first());
+    await talk("New thread").click();
     await expect(box).toBeFocused();
+    await writeField(box, "is the barn camera on?");
+    await sending(page, "the new thread", () => page.keyboard.press("Enter"));
+    await expect(names).toHaveText([
+      "Main",
+      "did it merge?",
+      "which bracket fits?",
+      "is the barn camera on?",
+      "New thread",
+    ]);
+    expect(await boxes(names.first())).toEqual(stood);
+    expect((await served.readEvents()).at(-1)?.["anchor"]).toBeUndefined();
+
+    // Back steps through the threads the user opened.
+    await talk("which bracket fits?").click();
+    await expect(said("which bracket fits?")).toBeVisible();
+    await page.goBack();
+    await expect(said("is the barn camera on?")).toBeVisible();
   });
 
-  for (const name of ["Message", "Reply"] as const)
-    test(`undo in the box a send emptied takes the words back to it (${name})`, async ({
-      page,
-      serve,
-    }) => {
-      const served = await serveGoals(serve);
-      const between = Array.from({ length: 20 }, (_, n) => `between ${n}`);
-      await askEarlier(served, ["did it merge?", ...between]);
-      await appendAgentReply(served, "asked-0", "Yes, at noon.");
-      await listPages(page, PAGES);
-      await openPage(page, withPage(served.url, "summary"));
-      const { view, said } = summaryOf(page);
-      if (name === "Reply")
-        await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
-      const box = textField(view, { name, exact: true });
-      const words = "what does the bracket hold?";
-      await writeField(box, words);
-      await sending(page, "the message", () => page.keyboard.press("Enter"));
-      await expect(said(words)).toHaveCount(1);
-      await expect(box).toHaveJSProperty("value", "");
-      await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
-      await expect(said(words)).toHaveCount(0);
-      await expect(box).toBeFocused();
-      await expect(box).toHaveJSProperty("value", words);
-    });
-
-  test("a message the server refuses goes back ahead of what was typed since", async ({
+  test("a link in a message opens another thread in its place", async ({
     page,
     serve,
   }) => {
+    const served = await serveGoals(serve);
+    await askEarlier(served, ["did it merge?", "which bracket fits?"]);
+    await appendAgentReply(served, "asked-1", "See [the merge](#thread=asked-0).");
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, said, talk } = summaryOf(page);
+    await talk("which bracket fits?").click();
+    await view.getByRole("link", { name: "the merge" }).click();
+    await expect(talk("did it merge?")).toHaveAttribute("aria-current", "true");
+    await expect(said("did it merge?")).toBeVisible();
+  });
+
+  test("a resolved thread leaves the list once the user has read it and gone", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    await askEarlier(served, ["did it merge?", "which bracket fits?"]);
+    await appendAgentReply(served, "asked-0", "Yes, at noon.");
+    await served.appendEvent({
+      kind: "resolve",
+      author: "agent",
+      agent: "Claude",
+      thread: "asked-0",
+    });
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, said, talk } = summaryOf(page);
+    await talk("did it merge?").click();
+    await expect(talk("did it merge?")).not.toHaveAttribute("data-lf-unread");
+    await talk("which bracket fits?").click();
+    await expect(talk("did it merge?")).toBeVisible();
+
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect(talk("did it merge?")).toHaveCount(0);
+    await view.getByRole("button", { name: "1 resolved" }).click();
+    await talk("did it merge?").click();
+    await expect(said("Yes, at noon.")).toBeVisible();
+  });
+
+  test("a message the server refuses goes back to the box", async ({ page, serve }) => {
     const served = await serveGoals(serve);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
@@ -2192,28 +2241,27 @@ test.describe("the summary", () => {
     await page.keyboard.press("Enter");
     const route = await held.next();
     await expect(said("did it merge?")).toHaveCount(1);
-    await page.keyboard.type("and when?");
     await route.fulfill({
       json: { ok: false, final: true, error: "Refused for the test" },
     });
     await held.release();
     await expect(said("did it merge?")).toHaveCount(0);
-    await expect(box).toHaveJSProperty("value", "did it merge?\n\nand when?");
+    await expect(box).toHaveJSProperty("value", "did it merge?");
     await expect(box).toBeFocused();
   });
 
-  test("a comment on a goal names it in the chat", async ({ page, serve }) => {
+  test("a comment on a goal is a thread that names it", async ({ page, serve }) => {
     const served = await serveGoals(serve);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { goal, said } = summaryOf(page);
+    const { view, goal, said, talk } = summaryOf(page);
     await goal(SQUIRRELS.title).getByText(SQUIRRELS.says).click();
     await page.keyboard.press("c");
     await page.keyboard.insertText("which three are left?");
     await sending(page, "the comment", () => page.keyboard.press("Enter"));
-    await expect(said("which three are left?").getByRole("link")).toHaveText(
-      SQUIRRELS.title,
-    );
+    await expect(talk("which three are left?")).toHaveAttribute("aria-current", "true");
+    await expect(said("which three are left?")).toBeVisible();
+    await expect(view.locator(".lf-fleet-about")).toHaveText(SQUIRRELS.title);
   });
 
   test("the switch gives one side the width, and a step to a thread shows the chat", async ({
@@ -2221,14 +2269,13 @@ test.describe("the summary", () => {
     serve,
   }) => {
     const served = await serveGoals(serve);
-    const between = Array.from({ length: 20 }, (_, n) => `between ${n}`);
-    await askEarlier(served, ["one?", ...between, "two?"]);
+    await askEarlier(served, ["one?", "two?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, box, goal, said, show } = summaryOf(page);
+    const { view, box, goal, said, show, talk } = summaryOf(page);
     await expect(show("Both")).toBeChecked();
     await show("Goals").click();
-    await expect(said("one?")).toBeHidden();
+    await expect(talk("one?")).toBeHidden();
     await page.reload();
     await expect(show("Goals")).toBeChecked();
 
@@ -2241,9 +2288,8 @@ test.describe("the summary", () => {
     await page.keyboard.press("t");
     await expect(show("Chat")).toBeChecked();
     await expect(goal(SURVEY.title)).toBeHidden();
-    await expect(view.locator("[data-lf-said]:focus-within")).toBeInViewport({
-      ratio: 1,
-    });
+    await expect(said("one?")).toBeInViewport({ ratio: 1 });
+    await expect(talk("one?")).toHaveAttribute("aria-current", "true");
 
     // A window with room for one side offers no Both.
     await show("Both").click();
@@ -2251,12 +2297,33 @@ test.describe("the summary", () => {
     await expect(show("Both")).toHaveCount(0);
     await expect(show("Goals")).toBeChecked();
     await show("Chat").click();
-    await expect(said("two?")).toBeVisible();
+    await expect(talk("two?")).toBeVisible();
   });
 
   test.describe("as sessions ask and go quiet", () => {
-    // The listing and the agent's own threads change with no input the shift watch hears.
+    // The listing, the agent's own threads and the log's answer to an undo change with no
+    // input the shift watch hears.
     test.use({ watchShifts: false });
+
+    test("undo of a thread's first message returns its words to the box", async ({
+      page,
+      serve,
+    }) => {
+      const served = await serveGoals(serve);
+      await listPages(page, PAGES);
+      await openPage(page, withPage(served.url, "summary"));
+      const { view, box, said, talk } = summaryOf(page);
+      await talk("New thread").click();
+      await writeField(box, "did it merge?");
+      await sending(page, "the message", () => page.keyboard.press("Enter"));
+      await expect(said("did it merge?")).toHaveCount(1);
+      await expect(textField(view, { name: "Reply", exact: true })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
+      await expect(said("did it merge?")).toHaveCount(0);
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "did it merge?");
+    });
 
     test("a request that asks the user something shows in the chat", async ({
       isolatedSession,
@@ -2322,7 +2389,8 @@ test.describe("the summary", () => {
     await askEarlier(served, ["is the sweep on?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, said, goal } = summaryOf(page);
+    const { view, said, goal, talk } = summaryOf(page);
+    await talk("is the sweep on?").click();
     await expect(said("is the sweep on?")).toBeVisible();
 
     await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();

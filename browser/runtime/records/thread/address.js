@@ -2,8 +2,8 @@
    skills/leaf/references/threads.md) or fragment (`#thread=<message-id>`) of an entry's
    URL, the one record of which thread an entry shows. It names the thread whose view
    stands open on the entry, the floating panel's or a margin card's, so a reload, a
-   copied link, Back and Forward each reach the thread view the entry showed, and an
-   embedding host can switch threads in an iframe via `#thread=<id>` without reloading.
+   copied link, Back and Forward each reach the thread view the entry showed. A link on
+   the page, and a host embedding it, open a thread by `#thread=<id>` without reloading.
 
    One composition writes the address (`name`): every entry history writes, a
    route's step, a widget's or a rename, names the thread that stands open as it is
@@ -84,8 +84,8 @@ import { readAtom } from "../../base/state-atom.js";
 const THREAD_PARAM = "thread";
 const THREAD_HASH_PREFIX = `#${THREAD_PARAM}=`;
 
-// The thread or message id named by a `#thread=<id>` hash, or null.
-function hashThreadId(hash        )                {
+/** The thread or message id named by a `#thread=<id>` hash, or null. */
+export function hashThreadId(hash        )                {
   if (!hash.startsWith(THREAD_HASH_PREFIX)) return null;
   const raw = hash.slice(THREAD_HASH_PREFIX.length);
   if (!raw) return null;

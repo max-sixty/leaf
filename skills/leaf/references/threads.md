@@ -32,8 +32,9 @@ needed).
 leaf thread create <page> --element <element-id> --title "Afternoon workshop" --text "…"
 ```
 
-To link to a thread, add `thread=<message-id>` to the page's URL and keep the parameters
-it has.
+To link to a thread from the page or from a message, use `#thread=<message-id>`, which
+opens it where the user is. Elsewhere, add `thread=<message-id>` to the page's URL and
+keep the parameters it has.
 
 ## Write a message
 

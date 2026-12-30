@@ -16,6 +16,7 @@ import { fragmentAddress } from "../../readings/anchor-resolution.js";
 import { elementByIdWith, settledAway } from "../../readings/passages.js";
 import { pageUrl } from "../../state/context.js";
 import { pageLinks } from "../page-markdown.js";
+import { hashThreadId } from "./address.js";
 
 
 import {
@@ -28,9 +29,10 @@ import {
 export const missingReference = (href        ) =>
   `§ ${fragmentId(href)} isn’t in the version shown`;
 
-/** Whether `href` names a place on the page. */
+/** Whether `href` names a place on the page, which a link to a thread doesn't
+ *  (address.js, `follow`). */
 export const pageLink = (href                           )                 =>
-  Boolean(href?.startsWith("#"));
+  Boolean(href?.startsWith("#") && hashThreadId(href) === null);
 
 /** The page's links (`pageLinks`), noting in `links` each place on the page that a
  *  rendering's links name, as the rendering writes it. */

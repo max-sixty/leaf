@@ -118,7 +118,7 @@ import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-stat
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
-import { isNews } from "../../lib/thread-readings.js";
+import { isNews } from "../../shared/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";

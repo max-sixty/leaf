@@ -345,7 +345,7 @@ import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
 import {                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { threadCounts } from "../lib/thread-readings.js";
+import { threadCounts } from "../shared/thread-readings.js";
 import { wordsText } from "../base/voice.js";
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import {

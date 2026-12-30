@@ -414,12 +414,18 @@ const ownerBoundary = {
   "no-restricted-syntax": ["error", ...ownerRuntimeSyntax],
 };
 
-// What a module of the library (browser/runtime/lib/) may import: a /vendor/ bundle or
-// a module beside it in that flat directory, by a path with no `..`, written or
-// percent-encoded, to climb out of either.
-const librarySpecifier = "(?:/vendor/(?!.*(?:\\.\\.|%))|\\./[^/\\\\%]+$)";
+// What a module of the public library (browser/runtime/lib/) may import: a /vendor/
+// bundle, a module beside it in `lib/`, or an internal pure module in `shared/`, with
+// no traversal out of those directories.
+const librarySpecifier =
+  "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./shared)/[^/\\\\%]+$)";
 const LIBRARY_MESSAGE =
-  "The library imports only /vendor/ bundles and its own modules (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs the runtime is not library code.";
+  "The library imports only /vendor/ bundles, its own modules, and internal shared helpers (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs the runtime is not library code.";
+// What an internal shared module (browser/runtime/shared/) may import: a /vendor/
+// bundle, a module beside it in `shared/`, or a public library module in `lib/`.
+const sharedSpecifier = "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./lib)/[^/\\\\%]+$)";
+const SHARED_MESSAGE =
+  "Internal shared modules import only /vendor/ bundles, sibling shared modules, or library modules (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs a runtime owner does not belong in shared/.";
 
 const runtimeRoot = fileURLToPath(new URL("../browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
@@ -477,7 +483,7 @@ const runtimeLayers = [
     paths: runtimePrimitives.filter((name) => name.startsWith("dom/")),
   },
   { name: "State and registry", paths: ["state/"] },
-  { name: "Primitives and the library", paths: ["base/", "lib/"] },
+  { name: "Primitives and the library", paths: ["base/", "lib/", "shared/"] },
 ];
 // A layer naming a module that no longer exists would place a later file of that name,
 // so each name is checked against the directory as the config loads.
@@ -1676,7 +1682,7 @@ export default [
   {
     files: [
       "browser/**/*.ts",
-      "browser/runtime/lib/syntax-languages.js",
+      "browser/runtime/shared/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
     ignores: ["packages/*/scripts/**/*.ts"],
@@ -1720,14 +1726,14 @@ export default [
     },
   },
   {
-    files: ["browser/runtime/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    files: ["browser/runtime/**/*.ts", "browser/runtime/shared/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/motion-plays": "error",
     },
   },
   {
-    files: ["browser/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    files: ["browser/**/*.ts", "browser/runtime/shared/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/kernel-selector-boundaries": "error",
@@ -1736,7 +1742,7 @@ export default [
   {
     files: [
       "browser/**/*.ts",
-      "browser/runtime/lib/syntax-languages.js",
+      "browser/runtime/shared/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
     ignores: ["packages/*/scripts/**/*.ts"],
@@ -1841,9 +1847,10 @@ export default [
         "\\.",
       );
     };
-    const allowed = `^(?:/vendor/|${relative("lib")}/[^/\\\\%]+$|(?:${runtimePrimitives
-      .map(relative)
-      .join("|")})$)`.replaceAll("/", "\\/");
+    const allowed =
+      `^(?:/vendor/|(?:${relative("lib")}|${relative("shared")})/[^/\\\\%]+$|(?:${runtimePrimitives
+        .map(relative)
+        .join("|")})$)`.replaceAll("/", "\\/");
     return {
       files: [`browser/runtime/${sourcePattern(name)}`],
       rules: {
@@ -1857,20 +1864,21 @@ export default [
           {
             selector: `ImportDeclaration[importKind!="type"]:not([source.value=/${allowed}/])`,
             message:
-              "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/) or another primitive may be imported.",
+              "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/), a shared helper (shared/), or another primitive may be imported.",
           },
         ],
       },
     };
   }),
   {
-    // The library of shared web code holds none of the page's state and reaches none
-    // of Leaf's (browser/runtime/AGENTS.md, "The library of shared web code"), so a module of
-    // it names only a /vendor/ bundle and the modules beside it, whether it imports
-    // statically or lazily. That keeps out the runtime, and with it the kernel registry,
-    // which is not in the graph the import graph's check reads. A module holds one
-    // concern, so none gathers the others' exports. Type-only imports erase at compile time and load nothing in the browser.
-    files: ["browser/runtime/lib/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    // The public library of shared web code holds none of the page's state and reaches
+    // no runtime owner (browser/runtime/AGENTS.md, "The library of shared web code"),
+    // so a module of it names only a /vendor/ bundle, a sibling module in `lib/`, or an
+    // internal pure helper in `shared/`, whether imported statically or lazily. That
+    // keeps out the runtime, and with it the kernel registry, which is not in the graph
+    // the import graph's check reads. A module holds one concern, so none gathers the
+    // others' exports. Type-only imports erase at compile time and load nothing in the browser.
+    files: ["browser/runtime/lib/**/*.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -1892,10 +1900,37 @@ export default [
     },
   },
   {
+    // Internal shared modules (browser↔server pure rules and runtime-internal stateless
+    // helpers) sit outside `$public-modules` and likewise reach no runtime owner.
+    files: [
+      "browser/runtime/shared/**/*.ts",
+      "browser/runtime/shared/syntax-languages.js",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...ownerRuntimeSyntax,
+        {
+          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${sharedSpecifier.replaceAll("/", "\\/")}/])`,
+          message: SHARED_MESSAGE,
+        },
+        {
+          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${sharedSpecifier.replaceAll("/", "\\/")}/])`,
+          message: SHARED_MESSAGE,
+        },
+        {
+          selector: "ExportAllDeclaration, ExportNamedDeclaration[source]",
+          message:
+            "An internal shared module re-exports nothing: its importer names the module that holds what it needs.",
+        },
+      ],
+    },
+  },
+  {
     // Thread folding accepts values; it must not obtain them from browser
     // stores or painters. The current derived reading has the same dependency floor.
-    // Of the library, a fold reaches only modules both runtimes share, which take
-    // values too. Type-only imports erase at compile time and add no runtime edge.
+    // Outside `state/` and `base/`, a fold reaches only pure cross-runtime modules,
+    // which take values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
       "browser/runtime/state/projection/model.ts",
       "browser/runtime/records/projection/state.ts",
@@ -1908,7 +1943,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {

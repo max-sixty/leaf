@@ -685,7 +685,7 @@ const ServedDraft = named(
     heldAttempt: Schema.optionalKey(Schema.String),
     version: NonNegativeInt,
   }),
-  "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words, which generations it was joined from (`browser/runtime/lib/draft-parts.ts`) and what its send depends on beside them, with the store's version at that write.",
+  "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words, which generations it was joined from (`browser/runtime/shared/draft-parts.ts`) and what its send depends on beside them, with the store's version at that write.",
 );
 
 named(

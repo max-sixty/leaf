@@ -16,8 +16,8 @@
  */
 import { Option, Result } from "effect";
 import { describe, expect, test } from "vitest";
-import { foldedRecordValue } from "../../browser/runtime/lib/question";
-import { isReactionChip, outletOf } from "../../browser/runtime/lib/thread-readings";
+import { foldedRecordValue } from "../../browser/runtime/shared/question";
+import { isReactionChip, outletOf } from "../../browser/runtime/shared/thread-readings";
 import {
   collection,
   ended,
@@ -25,7 +25,7 @@ import {
   on,
   rowList,
   waitsOnStep,
-} from "../../browser/runtime/lib/work-status";
+} from "../../browser/runtime/shared/work-status";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { parseSourceDocument } from "../source/html";
 import {

@@ -7,7 +7,7 @@ import { immutable } from "../base/snapshot.js";
 
 import { applicationState, selectPart } from "./semantic-state.js";
 import { settlementIn,                 } from "./registry.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 
 
 

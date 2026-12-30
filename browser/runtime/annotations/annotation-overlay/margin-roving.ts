@@ -34,7 +34,7 @@ import {
 } from "../../dom/focus.js";
 import { onLanding } from "../../dom/focus-layers.js";
 import { focusElement } from "../../dom/focus-targets.js";
-import { rove } from "../../lib/roving.js";
+import { rove } from "../../shared/roving.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
 import { keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";

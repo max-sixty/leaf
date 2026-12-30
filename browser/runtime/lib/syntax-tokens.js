@@ -4,7 +4,7 @@
    composes into a page, and a failure is the caller's to report. Leaf colours the
    page's own blocks itself (`highlightCode` in the package API), and `langForPath` there
    names the language a file path means, by the page's composed `$languages` table. */
-import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
+import { syntaxLanguageNames, syntaxLanguages } from "../shared/syntax-languages.js";
 
 // The language a block of code names, by HTML's own convention for it: a class prefixed
 // `language-` on the `<code>` (WHATWG, "The code element"), which every Markdown

@@ -16,7 +16,7 @@ import {
   Result,
   Schema,
 } from "effect";
-import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
+import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,

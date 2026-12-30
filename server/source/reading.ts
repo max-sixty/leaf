@@ -5,7 +5,7 @@
  * derived passages, spoken spans, and asking widgets only for its own
  * immutable `(document, registry)` pair.
  */
-import { stillAsks } from "../../browser/runtime/lib/question";
+import { stillAsks } from "../../browser/runtime/shared/question";
 import {
   type LfElementRecord,
   type SourceDocument,

@@ -20,7 +20,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { turnMessage } from "../../browser/runtime/lib/thread-readings";
+import { turnMessage } from "../../browser/runtime/shared/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { getOrInsert, randomHex } from "../platform/util";

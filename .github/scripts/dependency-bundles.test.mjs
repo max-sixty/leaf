@@ -23,7 +23,7 @@ const serverAlias = "server/vendor/effect-Schema.cjs";
 const serverLicenses = "server/vendor/effect.LICENSES.txt";
 const serverTsconfig = "server/vendor/tsconfig.json";
 const sheet = "browser/styles/vendor/page-controls.css";
-const syntaxLanguages = "browser/runtime/lib/syntax-languages.js";
+const syntaxLanguages = "browser/runtime/shared/syntax-languages.js";
 const compilerPaths = "browser/types/tsconfig.paths.json";
 const head = "original-head";
 const repo = "owner/leaf";
@@ -122,7 +122,7 @@ test("capture includes changed, new and deleted generated files, but rejects sou
     git("init", "-q");
     mkdirSync("browser/vendor", { recursive: true });
     mkdirSync("browser/styles/vendor", { recursive: true });
-    mkdirSync("browser/runtime/lib", { recursive: true });
+    mkdirSync("browser/runtime/shared", { recursive: true });
     mkdirSync("browser/types", { recursive: true });
     mkdirSync("server/vendor", { recursive: true });
     writeFileSync(path, "old");

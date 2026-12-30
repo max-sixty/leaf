@@ -1185,7 +1185,7 @@ async function bundle(spec) {
 
 /**
  * The table of the grammars `syntax` bundles, a library module
- * (`runtime/lib/syntax-languages.js`): a literal import for each, so an export binds
+ * (`runtime/shared/syntax-languages.js`): a literal import for each, so an export binds
  * it, and each name and alias Shiki gives a grammar, which a `language-…` class names,
  * read here so that identifying a block loads no grammar. Both come from this build,
  * which a page's grammars need anyway, so the browser doesn't read `$languages.names`

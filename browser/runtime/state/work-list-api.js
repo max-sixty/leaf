@@ -8,7 +8,7 @@
 import { selectPart } from "./semantic-state.js";
 
 
-import { isTask } from "../lib/work-status.js";
+import { isTask } from "../shared/work-status.js";
 
 const workListsPart = selectPart((root) => root.effective.work_lists);
 export const workListsAtom = workListsPart.atom;

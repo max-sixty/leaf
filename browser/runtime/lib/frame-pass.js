@@ -32,7 +32,7 @@
    playback, uses `nextAnimation` and `cancelAnimation` here instead, and an observer of
    boxes that may move for as long as the page plays says `counted: false`. */
 
-import { enqueueWork, runWork, cancelWork } from "./queued-work.js";
+import { enqueueWork, runWork, cancelWork } from "../shared/queued-work.js";
 
 
 

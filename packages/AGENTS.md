@@ -10,9 +10,11 @@ A package leans on Leaf only through the package interface: the keys of an eleme
 declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
 packages declare, the public modules and the names each exports, and the styling names
 `$public-styling` in `kernel-registry.json` declares (and the idiom classes in
-`browser/registry.json`), with the rules for using all of these. The public modules
-outside the library are listed under `$public-modules` in `kernel-registry.json` (Leaf's
-own runtime modules and the vendored dependencies it names). A package's module may
+`browser/registry.json`), with the rules for using all of these. The public modules are listed under `$public-modules` in `kernel-registry.json`:
+Leaf's own runtime entry points and vendored dependencies (`paths`), plus the public
+library of stateless web code (`prefixes: ["/runtime/lib/"]`). Internal cross-runtime
+rules and runtime-internal helpers live in `browser/runtime/shared/`, outside
+`$public-modules` and not importable by packages. A package's module may
 import any module in the layer, public or not, but the interface is all that another
 author's package can rely on across Leaf updates, so bundled widgets use nothing else.
 

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { rove } from "/runtime/lib/roving.js";
+import { rove } from "/runtime/shared/roving.js";
 
 test("a roving group offers one Tab stop", () => {
   const items = [0, 1, 2].map(() => document.createElement("button"));

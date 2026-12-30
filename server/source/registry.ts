@@ -13,8 +13,8 @@
  * derive states, retractions, and goals.
  */
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
-import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
-import { givesAnswer, isQuiet } from "../../browser/runtime/lib/question";
+import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import { givesAnswer, isQuiet } from "../../browser/runtime/shared/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { KERNEL_PROTOCOL } from "../platform/leases";
@@ -299,9 +299,6 @@ export const VerbSpecSchema = Schema.Struct({
   record: Schema.optionalKey(RecordSpecSchema),
   writer: Schema.optionalKey(Schema.Literal("agent")),
   task: OptTrue,
-  contract: Schema.optionalKey(
-    Schema.Struct({ field: Schema.NonEmptyString, attribute: HtmlName }),
-  ),
   text: OptTrue,
   words: OptTrue,
 }).pipe(
@@ -313,8 +310,8 @@ export const VerbSpecSchema = Schema.Struct({
     Schema.makeFilter((v) => {
       if (v.words && v.record === undefined) return "`words` requires `record`";
       if (v.record !== undefined) {
-        if (v.detail !== undefined || v.contract !== undefined) {
-          return "recorded verb cannot declare `detail` or `contract`";
+        if (v.detail !== undefined) {
+          return "recorded verb cannot declare `detail`";
         }
       } else if (v.detail === undefined) {
         return "verb must declare `detail` or `record`";
@@ -776,15 +773,6 @@ const FINDING_TEMPLATES = {
       `verb \`${v.verb}\` (\`verbs\`) record attribute \`${v.attr}\` must be` +
       " declared a string or string enum; HTML attributes cannot restore another JSON type",
   ),
-  "verb-contract": declared(
-    (v: {
-      readonly verb: string;
-      readonly field: string;
-      readonly attribute: string;
-    }) =>
-      `verb \`${v.verb}\` (\`verbs\`) binds detail field \`${v.field}\` to` +
-      ` attribute \`${v.attribute}\`: the field must be declared and the attribute declared a string`,
-  ),
 };
 
 type TemplateValues<T> = T extends FindingTemplate<infer V> ? V : never;
@@ -1143,9 +1131,6 @@ interface DetailSpec {
   readonly unit?: string | undefined;
   readonly detail?: JsonSchemaObject | undefined;
   readonly record?: RecordSpec | undefined;
-  readonly contract?:
-    | { readonly field: string; readonly attribute: string }
-    | undefined;
   readonly text?: boolean | undefined;
   readonly words?: boolean | undefined;
 }
@@ -1162,10 +1147,6 @@ export const clearsAnswer = (
 export const detailSchema = (
   entry: DetailEntry,
   spec: DetailSpec,
-  options?: {
-    readonly attrs?: Readonly<Record<string, string>> | undefined;
-    readonly registry?: ComposedRegistry | RegistryObject | undefined;
-  },
 ): JsonSchemaObject => {
   const { record } = spec;
   if (record === undefined) {
@@ -1182,30 +1163,6 @@ export const detailSchema = (
           : 0;
         properties[unit] = { ...declaredProp, minLength: Math.max(prevMin, 1) };
       }
-    }
-    const binding = spec.contract;
-    const contractName =
-      binding !== undefined && options?.attrs !== undefined
-        ? options.attrs[binding.attribute]
-        : undefined;
-    if (
-      binding !== undefined &&
-      contractName !== undefined &&
-      contractName.length > 0
-    ) {
-      const dataSection = options?.registry?.["$data"];
-      const contracts =
-        Predicate.isObject(dataSection) && Predicate.isObject(dataSection["contracts"])
-          ? (dataSection["contracts"] as Readonly<Record<string, unknown>>)
-          : {};
-      const contract = contracts[contractName];
-      const selected: JsonSchema =
-        Predicate.isObject(contract) && Predicate.isObject(contract["schema"])
-          ? { $id: `leaf:contract/${contractName}`, ...contract["schema"] }
-          : false;
-      properties[binding.field] = {
-        allOf: [properties[binding.field], selected],
-      };
     }
     return { ...detail, properties };
   }
@@ -1282,16 +1239,12 @@ export const stateDefinition = (
   origin: string,
   entry: DetailEntry,
   spec: DetailSpec,
-  options?: {
-    readonly attrs?: Readonly<Record<string, string>> | undefined;
-    readonly registry?: ComposedRegistry | RegistryObject | undefined;
-  },
 ): StateDefinition =>
   structuredClone({
     origin,
     unit: spec.unit ?? "widget",
     record: spec.record ?? null,
-    detail: semanticSchema(detailSchema(entry, spec, options)) as JsonSchema,
+    detail: semanticSchema(detailSchema(entry, spec)) as JsonSchema,
   });
 
 export interface VisualParts {
@@ -1334,11 +1287,6 @@ const namedAttributes = (
   const found: Array<readonly [string, string]> = [["id", ELEMENT_ID]];
   for (const spec of Object.values(decl.inputs ?? {})) {
     if (spec.source !== undefined) found.push([spec.source, DATA_SOURCE_NAME]);
-  }
-  for (const [, spec] of stateSpecs(decl)) {
-    if (spec.contract !== undefined) {
-      found.push([spec.contract.attribute, DATA_CONTRACT_NAME]);
-    }
   }
   return found;
 };
@@ -1715,18 +1663,6 @@ const validateWidgetRelationsEntry = (
   for (const [verb, spec] of stateSpecs(decl)) {
     if (spec.record === undefined) {
       const detailProps = detailProperties(spec.detail);
-      if (spec.contract !== undefined) {
-        if (
-          !Object.hasOwn(detailProps, spec.contract.field) ||
-          !declaresString(properties[spec.contract.attribute])
-        ) {
-          return fail("verb-contract", {
-            verb,
-            field: spec.contract.field,
-            attribute: spec.contract.attribute,
-          });
-        }
-      }
       if (spec.unit === "widget") continue;
       if (
         !Object.hasOwn(detailProps, spec.unit) ||

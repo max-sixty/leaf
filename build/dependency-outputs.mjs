@@ -10,7 +10,7 @@
 import { styleEntries } from "./styles.mjs";
 
 export const COMPILER_PATHS = "browser/types/tsconfig.paths.json";
-export const SYNTAX_LANGUAGES = "browser/runtime/lib/syntax-languages.js";
+export const SYNTAX_LANGUAGES = "browser/runtime/shared/syntax-languages.js";
 export const SERVER_VENDOR_DIR = "server/vendor";
 export const SERVER_VENDOR_CONFIG = `${SERVER_VENDOR_DIR}/tsconfig.json`;
 

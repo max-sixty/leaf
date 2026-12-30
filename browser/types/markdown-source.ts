@@ -1,9 +1,10 @@
 import "markdown-it";
+import type { TokenSource } from "../runtime/lib/markdown.js";
 
 declare module "markdown-it" {
   interface Token {
     /** Source facts produced by Leaf's parser instrumentation, separate from plugin metadata. */
-    lfSource?: import("../runtime/lib/markdown.js").TokenSource;
+    lfSource?: TokenSource;
   }
   interface StateInline {
     sourcePendingFrom?: number | null;

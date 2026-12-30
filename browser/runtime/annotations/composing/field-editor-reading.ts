@@ -8,7 +8,7 @@
  * `reading` StateField.
  */
 import { StateField } from "/vendor/codemirror.esm.js";
-import { LEAF } from "../../lib/markdown-dialect.js";
+import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../lib/markdown.js";
 import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
 import type { Token } from "markdown-it";

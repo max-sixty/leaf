@@ -10,6 +10,7 @@
  * `browser/types/contract.ts`.
  */
 import { Schema, SchemaAST } from "effect";
+import { LlmRequestSchema } from "../agents/inference/types";
 import { OutsideAnswer } from "../records/choices";
 import { AttemptSchema, DraftPartsSchema } from "../records/drafts-store";
 import { interactionBatch } from "../records/interaction-batch";
@@ -38,12 +39,6 @@ import {
 const AnyObject = Schema.Record(Schema.String, Schema.Unknown);
 
 // --- HTTP JSON request schemas ---
-
-const LlmRequestSchema = Schema.Struct({
-  input: Schema.String,
-  instructions: Schema.optionalKey(Schema.String),
-  schema: AnyObject,
-});
 
 const SamplePostSchema = Schema.Union([
   Schema.Struct({

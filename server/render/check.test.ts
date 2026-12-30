@@ -9,6 +9,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Path } from "effect";
 import { relPkg, runMainCli, runMainProcess } from "../commands/cli-test-helpers";
 import { launchBrowser } from "../platform/playwright";
+import { readWidgetFixture } from "../source/journey-test-helpers";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { runBrowserPageCheck } from "./check";
@@ -579,18 +580,8 @@ describe("render/check end-to-end (real browsers)", () => {
             LEAF_RENDER_VIEWPORT: "fixed",
             LEAF_RENDER_PASS: "off",
           };
-          const fixturesDir = pathService.join(
-            yield* pluginRoot(),
-            "tests",
-            "fixtures",
-            "widgets",
-          );
-          const moodSource = yield* fs.readFileString(
-            pathService.join(fixturesDir, "mood-writer.js"),
-          );
-          const toggleSource = yield* fs.readFileString(
-            pathService.join(fixturesDir, "registered-view-toggle.js"),
-          );
+          const moodSource = yield* readWidgetFixture("mood-writer");
+          const toggleSource = yield* readWidgetFixture("registered-view-toggle");
 
           const pageDir = pathService.join(tmp, "page");
           yield* runMainCli(["page", "init", pageDir], { env });
@@ -859,15 +850,7 @@ describe("render/check end-to-end (real browsers)", () => {
           LEAF_RENDER_VIEWPORT: "fixed",
           LEAF_RENDER_PASS: "off",
         };
-        const outputProofSource = yield* fs.readFileString(
-          pathService.join(
-            yield* pluginRoot(),
-            "tests",
-            "fixtures",
-            "widgets",
-            "output-proof.js",
-          ),
-        );
+        const outputProofSource = yield* readWidgetFixture("output-proof");
 
         const pkgDir = pathService.join(tmp, "sample-output-pkg");
         const pkgInit = yield* runMainCli(["package", "init", pkgDir], { env });
@@ -1029,15 +1012,7 @@ describe("render/check end-to-end (real browsers)", () => {
             LEAF_RENDER_VIEWPORT: "fixed",
             LEAF_RENDER_PASS: "off",
           };
-          const outputProofSource = yield* fs.readFileString(
-            pathService.join(
-              yield* pluginRoot(),
-              "tests",
-              "fixtures",
-              "widgets",
-              "output-proof.js",
-            ),
-          );
+          const outputProofSource = yield* readWidgetFixture("output-proof");
 
           const pkgDir = pathService.join(tmp, "output-package");
           const init = yield* runMainCli(

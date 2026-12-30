@@ -11,6 +11,7 @@ import {
   Option,
   Path,
   type PlatformError,
+  Schedule,
   Schema,
   type Scope,
   Stream,
@@ -404,18 +405,11 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
   yield* drain(handle.stdout);
   yield* drain(handle.stderr);
 
-  const timeoutMs = Duration.toMillis(
-    Duration.fromInputUnsafe(options?.startTimeout ?? APP_SERVER_START_TIMEOUT),
-  );
-  const startMs = yield* Clock.currentTimeMillis;
-
-  while (true) {
-    const exists = yield* fs.exists(socketPath).pipe(Effect.orElseSucceed(() => false));
-    if (exists) {
-      return { endpoint, handle };
+  yield* Effect.gen(function* () {
+    if (yield* fs.exists(socketPath).pipe(Effect.orElseSucceed(() => false))) {
+      return true;
     }
-    const running = yield* handle.isRunning.pipe(Effect.orElseSucceed(() => false));
-    if (!running) {
+    if (!(yield* handle.isRunning.pipe(Effect.orElseSucceed(() => false)))) {
       yield* Effect.yieldNow;
       const tail = outputTail.trim();
       return yield* new RefusedError({
@@ -425,12 +419,22 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
             : "Codex App Server exited before it was ready",
       });
     }
-    const nowMs = yield* Clock.currentTimeMillis;
-    if (nowMs - startMs >= timeoutMs) {
-      return yield* new RefusedError({
-        reason: "Codex App Server did not become ready",
-      });
-    }
-    yield* Effect.sleep(Duration.millis(50));
-  }
+    return false;
+  }).pipe(
+    Effect.repeat({
+      schedule: Schedule.spaced(Duration.millis(50)),
+      until: (ready) => ready,
+    }),
+    Effect.timeoutOrElse({
+      duration: options?.startTimeout ?? APP_SERVER_START_TIMEOUT,
+      orElse: () =>
+        Effect.fail(
+          new RefusedError({
+            reason: "Codex App Server did not become ready",
+          }),
+        ),
+    }),
+  );
+
+  return { endpoint, handle };
 });

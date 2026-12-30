@@ -2750,10 +2750,8 @@ const Fleet = Html.component({
                                   shows: model.summaryShows,
                                   at: model.summaryAt,
                                   thread: model.summaryThread,
+                                  held: inEntries(model),
                                   glide: model.glide,
-                                  receipts: Object.values(
-                                    h.props.answers?.value?.answers ?? {},
-                                  ).map(({ thread }) => thread),
                                 },
                                 onEmit: {
                                   Opened: (question) =>

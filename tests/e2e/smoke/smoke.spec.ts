@@ -1,7 +1,9 @@
 /** The real-browser smoke gate that every pull request and scheduled run keeps. */
+import fs from "node:fs";
 import path from "node:path";
 import { EDITOR_ROOTS, undo } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { readStrippedTs } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
@@ -45,7 +47,12 @@ test("a page opens on the runtime's separate modules, as a checkout serves it", 
   await page.route(/\/(leaf|runtime\/.+)\.js(on)?$/, (route) => {
     const file = /\/((leaf|runtime\/.+)\.js(on)?)$/.exec(route.request().url())![1]!;
     files.add(file);
-    return route.fulfill({ path: path.join(REPO_ROOT, "browser", file) });
+    const target = path.join(REPO_ROOT, "browser", file);
+    if (fs.existsSync(target)) return route.fulfill({ path: target });
+    return route.fulfill({
+      contentType: "text/javascript",
+      body: readStrippedTs(`${target.slice(0, -3)}.ts`),
+    });
   });
   await openPage(page, (await serve.authored("ship-review")).url);
   await expectQuestionsAnswered(page, "1/3");

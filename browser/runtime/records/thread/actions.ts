@@ -223,6 +223,9 @@ export class ThreadActions extends Context.Service<
       open: OpenPrimary,
       keeps?: boolean,
     ) => () => void;
+    /** Close the thread open in the reader under `owner`, whose widget has put its
+     *  conversations out of sight and stays the page's reader. */
+    closeIn: (owner: Element) => void;
     /** Whether `at` stands in a reader that `keeps` the user in the box they send from. */
     keepsWriter: (at: Element | null) => boolean;
     /** Post a comment of the widget `caller`'s and open its thread. An attempt names the

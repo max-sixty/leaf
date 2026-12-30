@@ -1225,13 +1225,34 @@ test(
 
     await page.evaluate(() => history.forward());
     await expect.poll(at).toBe("#end");
-    await page.evaluate(() => history.forward());
+    const finish = await page.evaluateHandle(() => {
+      const held = Promise.withResolvers<void>();
+      window.navigation.addEventListener(
+        "navigate",
+        (event) =>
+          event.intercept({
+            focusReset: "manual",
+            scroll: "manual",
+            handler: () => held.promise,
+          }),
+        { once: true },
+      );
+      history.forward();
+      return held.resolve;
+    });
     await expect(shown).toHaveAttribute("title", "Fit the baffles");
     await expect(shown).toBeFocused();
 
-    // A user stepping through the rows stays on them.
+    // A user who moves to the rows stays on them, before the step finishes too.
     const row = shownRow(page).last();
     await row.focus();
+    await page.evaluate(async (resolve) => {
+      const step = window.navigation.transition;
+      resolve();
+      await step?.finished;
+    }, finish);
+    await rendered(page);
+    await expect(row).toBeFocused();
     await page.keyboard.press("k");
     await expect(shown).toHaveAttribute("title", "Cut the film");
     await page.evaluate(async () => {
@@ -2058,6 +2079,14 @@ test.describe("the summary", () => {
     };
   };
 
+  /** Takes the pointer and the keyboard out of the summary's rows, with a key the shift
+   *  watch hears, since the rows held there glide as the reader leaves. */
+  const leaveRows = async (page: Page) => {
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  };
+
   /** Messages the user sent on Fleet's page, oldest first. */
   const askEarlier = async (served: ServedPage, questions: readonly string[]) => {
     for (const [n, text] of questions.entries())
@@ -2346,9 +2375,7 @@ test.describe("the summary", () => {
     await talk("which bracket fits?").click();
     await expect(talk("did it merge?")).toBeVisible();
 
-    await page.mouse.move(5, 5);
-    await page.keyboard.press("Escape");
-    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await leaveRows(page);
     await expect(talk("did it merge?")).toHaveCount(0);
     await view.getByRole("button", { name: "1 resolved" }).click();
     const stood = await talk("did it merge?").boundingBox();
@@ -2356,6 +2383,40 @@ test.describe("the summary", () => {
     await expect(talk("did it merge?")).toHaveAttribute("aria-current", "true");
     expect(await talk("did it merge?").boundingBox()).toEqual(stood);
     await expect(said("Yes, at noon.")).toBeVisible();
+  });
+
+  test("a thread the agent opened and closed alone stands among the resolved ones", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    const byAgent = { author: "agent", agent: "Claude" } as const;
+    const open = (id: string, text: string) =>
+      served.appendEvent({ id, kind: "comment", revision: 1, text, ...byAgent });
+    const resolve = (thread: string) =>
+      served.appendEvent({ kind: "resolve", thread, ...byAgent });
+    for (const n of [1, 2, 3, 4, 5, 6, 7]) {
+      await open(`done-${n}`, `Reloaded plugin ${n}`);
+      await resolve(`done-${n}`);
+    }
+    await open("feeders", "Two feeders are empty.");
+    await askEarlier(served, ["did it merge?"]);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, talk } = summaryOf(page);
+    const names = view.locator(".lf-fleet-talk .lf-row-main");
+    const listed = ["Main", "Two feeders are empty.", "did it merge?", "New thread"];
+    await expect(names).toHaveText(listed);
+    await expect(view.getByRole("button", { name: "7 resolved" })).toBeVisible();
+
+    // One resolved under the reader keeps its row until they look away.
+    await talk("Main").click();
+    await resolve("feeders");
+    await expect(talk("Two feeders")).toHaveAttribute("data-lf-resolved");
+    await expect(names).toHaveText(listed);
+    await leaveRows(page);
+    await expect(names).toHaveText(["Main", "did it merge?", "New thread"]);
+    await expect(view.getByRole("button", { name: "8 resolved" })).toBeVisible();
   });
 
   test("a message the server refuses goes back to the box", async ({ page, serve }) => {
@@ -2532,6 +2593,56 @@ test.describe("the summary", () => {
       );
     });
   });
+
+  test(
+    "a page shown in its place closes the chat's thread, which Forward and a reload open again",
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serveGoals(serve);
+      await askEarlier(served, ["is the sweep on?"]);
+      await listPages(page, PAGES);
+      await openPage(page, withPage(served.url, "summary"));
+      const { view, box, goal, show } = summaryOf(page);
+      const pageAlone = async (key: string) => {
+        await expect(view).toHaveCount(0);
+        await expect(page).toHaveURL(new RegExp(`page=${key.slice(0, 12)}$`));
+        await expect(page.locator(".lf-fp-view")).toHaveCount(0);
+      };
+      const inThread = view.locator(".lf-fleet-log :focus");
+
+      // A message sent from the chat's box opens its thread there.
+      await writeField(box, "why is it so narrow?");
+      await sending(page, "the message", () => page.keyboard.press("Enter"));
+      await expect(page).toHaveURL(/thread=/);
+      await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+      await pageAlone(CENSUS);
+
+      // So does one a key takes the user to.
+      await page.getByRole("button", { name: "Summary" }).click();
+      await page.keyboard.press("t");
+      await expect(inThread).toContainText("is the sweep on?");
+      // The key's move to the thread is a step of its own.
+      await page.evaluate(() => history.go(-2));
+      await pageAlone(CENSUS);
+      await page.evaluate(() => history.go(2));
+      await expect(inThread).toContainText("is the sweep on?");
+      await page.reload();
+      await waitUntilReady(page);
+      await expect(inThread).toContainText("is the sweep on?");
+
+      // Goals puts the chat away, and Back returns the user to Goals.
+      await show("Goals").click();
+      await expect(page).toHaveURL(/page=summary$/);
+      await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+      await pageAlone(CENSUS);
+      await page.goBack();
+      await expect(show("Goals")).toBeChecked();
+      await page.keyboard.press("t");
+      await expect(inThread).toHaveCount(1);
+      await page.keyboard.press("s");
+      await pageAlone(POLES);
+    },
+  );
 
   test("a page shown in its place gives the threads back to Leaf's panel", async ({
     page,

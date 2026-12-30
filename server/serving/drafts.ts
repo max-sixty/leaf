@@ -24,7 +24,7 @@ import {
 import { type RecordCorruptError } from "../platform/refusals";
 import { admittedAttempts } from "../records/events";
 import { randomHex } from "../platform/util";
-import { withoutParts } from "../../browser/runtime/lib/draft-parts";
+import { withoutParts } from "../../browser/runtime/shared/draft-parts";
 import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
 import { DRAFTS_RECORD } from "../records/drafts-record";
 import type {

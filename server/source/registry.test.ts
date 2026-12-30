@@ -17,7 +17,6 @@ import {
 import { composePageFromSnapshots, readLayerPackages } from "./layer";
 import {
   composeRegistry,
-  DATA_CONTRACT_NAME,
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
@@ -281,7 +280,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       ] as RegistryObject;
       props["about"] = { type: "string" };
       props["source"] = { type: "string" };
-      props["shape"] = { type: "string" };
       props["reading"] = { type: "string" };
       props["restated"] = false;
       named["refers"] = { about: {} };
@@ -290,7 +288,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       named["verbs"] = {
         submit: {
           unit: "widget",
-          contract: { field: "values", attribute: "shape" },
           detail: {
             properties: { values: { type: "object" } },
             required: ["values"],
@@ -325,7 +322,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       });
       assert.strictEqual(stampedProps["about"]?.["pattern"], undefined);
       assert.strictEqual(stampedProps["source"]?.["pattern"], `^${DATA_SOURCE_NAME}$`);
-      assert.strictEqual(stampedProps["shape"]?.["pattern"], `^${DATA_CONTRACT_NAME}$`);
       assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["overruled"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["goal"], { type: "string" });

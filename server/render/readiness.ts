@@ -9,7 +9,7 @@
  * `ProbeTimeoutError`, and any other failure with Playwright's own error.
  */
 import type * as Playwright from "playwright-core";
-import { readRenderProbe, renderProbePath, within } from "../platform/render-host";
+import { readRenderProbe, within } from "../platform/render-host";
 
 export const SERVED_TIMEOUT_MS = 120_000;
 /** How long a page may make no progress towards ready. */
@@ -307,7 +307,7 @@ const diagnosis = async <A>(wait: Wait<A>): Promise<A | undefined> => {
 export const installDriver = async (target: ProbeTarget): Promise<void> => {
   const page = ownerPage(target);
   if (driverInstalledPages.has(page)) return;
-  await answered(() => page.addInitScript({ path: renderProbePath("driver.js") }));
+  await answered(() => page.addInitScript(readRenderProbe("driver.ts")));
   driverInstalledPages.add(page);
 };
 
@@ -319,7 +319,7 @@ const fromDriver = async <A>(
   const first = await answered(read);
   if (first !== null) return first;
   await installDriver(target);
-  await answered(() => target.evaluate(readRenderProbe("driver.js")));
+  await answered(() => target.evaluate(readRenderProbe("driver.ts")));
   const second = await answered(read);
   if (second === null) throw new Error("render-probe driver failed to install");
   return second;

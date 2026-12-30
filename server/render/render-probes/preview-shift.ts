@@ -39,61 +39,59 @@ const GROUP_SELECTOR =
   'fieldset, [role="group"]:not([data-lf-reading-role="group"]), [role="radiogroup"], [role="toolbar"]';
 const VIS = { opacityProperty: true, visibilityProperty: true };
 
-/** @typedef {{
- *   kind: "radio", element: HTMLInputElement, label: string, bar: Element, key: string
- * } | {
- *   kind: "checkbox", element: HTMLInputElement, label: string, bar: Element, key: string
- * } | {
- *   kind: "select", element: HTMLSelectElement, index: number, label: string, bar: Element, key: string
- * } | {
- *   kind: "button", element: HTMLButtonElement, label: string, bar: Element, key: string
- * }} ShiftAction */
+type ShiftAction = { label: string; bar: Element; key: string } & (
+  | { kind: "radio" | "checkbox"; element: HTMLInputElement }
+  | { kind: "select"; element: HTMLSelectElement; index: number }
+  | { kind: "button"; element: HTMLButtonElement }
+);
 
-/** @typedef {{ el: Element, inBar: boolean }} WatchedTarget */
-/** @typedef {{ el: Element, id: string | null, inBar: boolean, box: DOMRect }} WatchedSnapshot */
+interface WatchedTarget {
+  el: Element;
+  inBar: boolean;
+}
 
-/** @typedef {{
- *   bar: Element,
- *   barAt: string,
- *   scope: Element | null,
- *   action: ShiftAction,
- *   exclusivePeers: { el: HTMLButtonElement, key: string }[],
- *   before: WatchedSnapshot[],
- *   scrollX: number,
- *   scrollY: number,
- * }} ActiveStep */
+interface WatchedSnapshot {
+  el: Element;
+  id: string | null;
+  inBar: boolean;
+  box: DOMRect;
+}
 
-/** @type {Set<string>} */
-let tuningTags = new Set();
-/** @type {Set<string>} */
-let doneKeys = new Set();
-/** @type {Map<string, number>} */
-let barCounts = new Map();
+interface ActiveStep {
+  bar: Element;
+  barAt: string;
+  scope: Element | null;
+  action: ShiftAction;
+  exclusivePeers: { el: HTMLButtonElement; key: string }[];
+  before: WatchedSnapshot[];
+  scrollX: number;
+  scrollY: number;
+}
+
+let tuningTags = new Set<string>();
+let doneKeys = new Set<string>();
+let barCounts = new Map<string, number>();
 let totalCount = 0;
-/** @type {ActiveStep | null} */
-let active = null;
+let active: ActiveStep | null = null;
 
-/** @param {Element} el */
-const inLivePage = (el) => inPage(el) && !el.closest(EXCLUDED) && !skipped(el);
+const inLivePage = (el: Element): boolean =>
+  inPage(el) && !el.closest(EXCLUDED) && !skipped(el);
 
-/** Nearest registered tuning host ancestor (or `el` itself), if any.
- * @param {Element} el */
-function tuningHost(el) {
+/** Nearest registered tuning host ancestor (or `el` itself), if any. */
+function tuningHost(el: Element): Element | null {
   if (!tuningTags.size) return null;
-  for (let a = /** @type {Element | null} */ (el); a; a = a.parentElement)
+  for (let a: Element | null = el; a; a = a.parentElement)
     if (tuningTags.has(a.localName)) return a;
   return null;
 }
 
-/** @param {Element} el */
-function dialogFormOf(el) {
+function dialogFormOf(el: Element): Element | null {
   const form = el.closest('form[method="dialog" i]');
   return form && inLivePage(form) ? form : null;
 }
 
-/** Whether `el` belongs to the page or a non-chrome stage widget inside `host`.
- * @param {Element} el @param {Element | null} host */
-const inTargetTree = (el, host) =>
+/** Whether `el` belongs to the page or a non-chrome stage widget inside `host`. */
+const inTargetTree = (el: Element, host: Element | null): boolean =>
   authorWrote(el) ||
   Boolean(
     host &&
@@ -102,25 +100,21 @@ const inTargetTree = (el, host) =>
     !el.closest(LEAF_DRAWN),
   );
 
-/** @param {Element} el */
-const controlVisible = (el) =>
+const controlVisible = (el: Element): boolean =>
   el instanceof HTMLInputElement
     ? el.checkVisibility(VIS) ||
       [...(el.labels ?? [])].some((label) => label.checkVisibility(VIS))
     : el.checkVisibility(VIS);
 
-/** @param {Element} el */
-function measurableBox(el) {
+function measurableBox(el: Element): DOMRect | null {
   if (!el.checkVisibility(VIS)) return null;
   const rect = el.getBoundingClientRect();
   return rect.width > 1 && rect.height > 1 ? rect : null;
 }
 
-/** @param {Element} el */
-const placeKey = (el) => JSON.stringify(place(el));
+const placeKey = (el: Element): string => JSON.stringify(place(el));
 
-/** @param {Element} el */
-function controlLabel(el) {
+function controlLabel(el: Element): string {
   const label = el instanceof HTMLInputElement ? el.labels?.[0] : null;
   const raw = label
     ? says(readAtom, label)
@@ -131,33 +125,28 @@ function controlLabel(el) {
   return clean.length > 48 ? `${clean.slice(0, 47)}…` : clean;
 }
 
-/** @param {HTMLInputElement | HTMLSelectElement} el */
-const eligibleNative = (el) =>
+const eligibleNative = (el: HTMLInputElement | HTMLSelectElement): boolean =>
   !el.disabled && inLivePage(el) && authorWrote(el) && controlVisible(el);
 
-/** Whether `btn` is a switchable toggle button (even if disabled while watched).
- * @param {HTMLButtonElement} btn @param {Element | null} host */
-const isSwitchButton = (btn, host) =>
+/** Whether `btn` is a switchable toggle button (even if disabled while watched). */
+const isSwitchButton = (btn: HTMLButtonElement, host: Element | null): boolean =>
   !btn.matches(NON_SWITCH_BUTTON) &&
   !(btn.form && (btn.type === "submit" || btn.type === "reset")) &&
   inLivePage(btn) &&
   (inTargetTree(btn, host) ||
     Boolean(host && btn.parentElement && authorWrote(btn.parentElement)));
 
-/** @param {HTMLButtonElement} btn @param {Element | null} host */
-const eligibleToggleButton = (btn, host) =>
+const eligibleToggleButton = (btn: HTMLButtonElement, host: Element | null): boolean =>
   !btn.disabled &&
   btn.getAttribute("aria-disabled") !== "true" &&
   controlVisible(btn) &&
   isSwitchButton(btn, host);
 
-/** Bar grouping one or more native inputs inside a dialog form or tuning host.
- * @param {Element[]} controls @param {Element | null} host */
-function controlsBar(controls, host) {
+/** Bar grouping one or more native inputs inside a dialog form or tuning host. */
+function controlsBar(controls: Element[], host: Element | null): Element | null {
   const first = controls[0];
   if (!first) return null;
-  /** @param {Element} box */
-  const holdsAll = (box) => controls.every((el) => box.contains(el));
+  const holdsAll = (box: Element): boolean => controls.every((el) => box.contains(el));
   const dialogForm = dialogFormOf(first);
   if (dialogForm && holdsAll(dialogForm)) return dialogForm;
   if (!host || !holdsAll(host)) return null;
@@ -168,9 +157,8 @@ function controlsBar(controls, host) {
 }
 
 /** Peer container for a `button[aria-pressed]` (stepping out of a single-button
- *  wrapper inside an enclosing group, such as a preset element in a presets bar).
- * @param {HTMLButtonElement} btn */
-function buttonGroupHost(btn) {
+ *  wrapper inside an enclosing group, such as a preset element in a presets bar). */
+function buttonGroupHost(btn: HTMLButtonElement): Element | null {
   const parent = btn.parentElement;
   if (!parent) return null;
   return parent.querySelectorAll("button[aria-pressed]").length === 1 &&
@@ -179,9 +167,12 @@ function buttonGroupHost(btn) {
     : parent;
 }
 
-/** Bar grouping a `button[aria-pressed]`.
- * @param {HTMLButtonElement} btn @param {Element} groupHost @param {Element | null} host */
-function buttonBar(btn, groupHost, host) {
+/** Bar grouping a `button[aria-pressed]`. */
+function buttonBar(
+  btn: HTMLButtonElement,
+  groupHost: Element,
+  host: Element | null,
+): Element | null {
   const dialogForm = dialogFormOf(btn);
   if (dialogForm) return dialogForm;
   const group = groupHost.closest(GROUP_SELECTOR);
@@ -189,10 +180,9 @@ function buttonBar(btn, groupHost, host) {
   return btn.parentElement;
 }
 
-/** Enclosing custom widget host, reading group, or section holding candidate radios.
- * @param {Element} bar */
-function hostScope(bar) {
-  for (let a = /** @type {Element | null} */ (bar); a; a = a.parentElement)
+/** Enclosing custom widget host, reading group, or section holding candidate radios. */
+function hostScope(bar: Element): Element | null {
+  for (let a: Element | null = bar; a; a = a.parentElement)
     if (
       a.localName.includes("-") ||
       a.matches('[data-lf-reading-role="group"], section')
@@ -201,16 +191,15 @@ function hostScope(bar) {
   return bar.parentElement;
 }
 
-/** Single live pass over eligible preview and tuning actions on the current page.
- * @param {Document | Element} page @returns {{ actions: ShiftAction[], buttonGroups: Map<HTMLButtonElement, HTMLButtonElement[]> }} */
-function discoverActions(page) {
-  /** @type {ShiftAction[]} */
-  const actions = [];
-  /** @type {Map<HTMLButtonElement, HTMLButtonElement[]>} */
-  const peerGroups = new Map();
+/** Single live pass over eligible preview and tuning actions on the current page. */
+function discoverActions(page: Document | Element): {
+  actions: ShiftAction[];
+  buttonGroups: Map<HTMLButtonElement, HTMLButtonElement[]>;
+} {
+  const actions: ShiftAction[] = [];
+  const peerGroups = new Map<HTMLButtonElement, HTMLButtonElement[]>();
 
-  /** @type {Map<string, HTMLInputElement[]>} */
-  const radioGroups = new Map();
+  const radioGroups = new Map<string, HTMLInputElement[]>();
   for (const node of page.querySelectorAll('input[type="radio"]')) {
     if (!(node instanceof HTMLInputElement) || !node.name || !eligibleNative(node))
       continue;
@@ -280,8 +269,7 @@ function discoverActions(page) {
     });
   }
 
-  /** @type {Map<Element, HTMLButtonElement[]>} */
-  const buttonGroups = new Map();
+  const buttonGroups = new Map<Element, HTMLButtonElement[]>();
   for (const node of page.querySelectorAll("button[aria-pressed]")) {
     if (!(node instanceof HTMLButtonElement)) continue;
     if (!eligibleToggleButton(node, tuningHost(node))) continue;
@@ -314,12 +302,9 @@ function discoverActions(page) {
   return { actions, buttonGroups: peerGroups };
 }
 
-/** @param {Element} bar @param {Element | null} host @returns {WatchedTarget[]} */
-function collectTargets(bar, host) {
-  /** @type {Map<Element, WatchedTarget>} */
-  const targets = new Map();
-  /** @param {Element} el @param {boolean} inBar */
-  const add = (el, inBar) => {
+function collectTargets(bar: Element, host: Element | null): WatchedTarget[] {
+  const targets = new Map<Element, WatchedTarget>();
+  const add = (el: Element, inBar: boolean) => {
     if (!targets.has(el)) targets.set(el, { el, inBar });
   };
 
@@ -361,14 +346,12 @@ function collectTargets(bar, host) {
       }
     }
 
-    /** @param {Element} el */
-    const stageTarget = (el) =>
+    const stageTarget = (el: Element): boolean =>
       inTargetTree(el, host) &&
       !el.matches(EXCLUDED) &&
       !el.closest('[aria-hidden="true"]');
 
-    /** @param {Element} parent */
-    const walkStage = (parent) => {
+    const walkStage = (parent: Element): void => {
       for (const child of builtIn(parent, "children")) {
         if (child === bar || child.matches(EXCLUDED) || child.matches(STAGE_SKIP))
           continue;
@@ -398,16 +381,13 @@ function collectTargets(bar, host) {
   return [...targets.values()];
 }
 
-/** @param {ShiftAction} action */
-const pressedBoxElement = (action) =>
+const pressedBoxElement = (action: ShiftAction): Element =>
   action.element instanceof HTMLInputElement
     ? (action.element.labels?.[0] ?? action.element)
     : action.element;
 
-/** @param {WatchedTarget[]} targets @returns {WatchedSnapshot[]} */
-function snapshot(targets) {
-  /** @type {WatchedSnapshot[]} */
-  const out = [];
+function snapshot(targets: WatchedTarget[]): WatchedSnapshot[] {
+  const out: WatchedSnapshot[] = [];
   for (const { el, inBar } of targets) {
     if (!el.isConnected) continue;
     const box = measurableBox(el);
@@ -417,8 +397,7 @@ function snapshot(targets) {
   return out;
 }
 
-/** @param {ActiveStep} step */
-function keepScroll(step) {
+function keepScroll(step: ActiveStep): void {
   if (window.scrollX !== step.scrollX || window.scrollY !== step.scrollY) {
     window.scrollTo({
       left: step.scrollX,
@@ -428,8 +407,7 @@ function keepScroll(step) {
   }
 }
 
-/** @param {string[]} [tags] */
-export function previewShiftStart(tags = []) {
+export function previewShiftStart(tags: string[] = []): void {
   tuningTags = new Set(tags);
   doneKeys = new Set();
   barCounts = new Map();
@@ -437,7 +415,7 @@ export function previewShiftStart(tags = []) {
   active = null;
 }
 
-export function previewShiftNext() {
+export function previewShiftNext(): boolean {
   active = null;
   if (totalCount >= MAX_ACTIONS_TOTAL) return false;
   const page = pageDocument();
@@ -492,11 +470,10 @@ export function previewShiftMeasure() {
       doneKeys.add(peer.key);
   }
   keepScroll(step);
-  /** @type {{ el: Element, px: number, direction: string, inBar: boolean } | null} */
-  let worst = null;
+  let worst: { el: Element; px: number; direction: string; inBar: boolean } | null =
+    null;
   const pressedEl = pressedBoxElement(step.action);
-  /** @type {DOMRect | null} */
-  let pressedBefore = null;
+  let pressedBefore: DOMRect | null = null;
   const doc = step.bar.ownerDocument;
   for (const item of step.before) {
     if (item.el === pressedEl) pressedBefore = item.box;

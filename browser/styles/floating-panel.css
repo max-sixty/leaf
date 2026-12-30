@@ -1765,8 +1765,9 @@
       padding-block: 4px;
     }
   }
-  /* A title takes the room it needs up to two thirds, and what was last said of the work
-     what is left. A line as tall as a finger has the room for that under the title. */
+  /* A title and what was last said of the work each stand whole where both fit. Where
+     they don't, that keeps a third of the line, or its own width if less, and the title
+     has the rest. A line as tall as a finger has the room for that under the title. */
   .lf-fp-work-main {
     display: flex;
     align-items: baseline;
@@ -1781,9 +1782,6 @@
     white-space: nowrap;
   }
   @media not (pointer: coarse) {
-    .lf-fp-work-name:has(+ .lf-fp-work-said) {
-      max-width: 68%;
-    }
     /* Cut a hair short, it would wrap. */
     .lf-fp-work-name:has(+ .lf-fp-work-under) {
       flex-shrink: 0;
@@ -1791,20 +1789,16 @@
     }
   }
   .lf-fp-work-said {
-    flex: 1 1 6em;
-    min-width: 0;
+    flex: 1 0 32%;
+    max-width: max-content;
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
   /* What became of an answer keeps its words whole, and the answer gives way to them. */
   .lf-fp-work-item[data-lf-answered] > .lf-row {
-    @media not (pointer: coarse) {
-      .lf-fp-work-name {
-        max-width: 45%;
-      }
-    }
     .lf-fp-work-said {
       display: flex;
+      flex-basis: 55%;
     }
   }
   .lf-fp-handoff {
@@ -1854,7 +1848,8 @@
         max-width: 100%;
       }
       > .lf-fp-work-said {
-        flex: 0 1 auto;
+        flex: none;
+        max-width: 100%;
         white-space: normal;
       }
     }

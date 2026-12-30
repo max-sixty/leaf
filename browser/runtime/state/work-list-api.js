@@ -7,7 +7,7 @@
    list shares. */
 import { selectPart } from "./semantic-state.js";
 
-import { Atom } from "/vendor/effect-ui.js";
+
 import { isTask } from "../lib/work-standing.js";
 
 const workListsPart = selectPart((root) => root.effective.work_lists);
@@ -78,16 +78,6 @@ const planPart = selectPart((root)                      => {
   return goals.filter((goal) => !under.has(goal.id)).map(read);
 });
 export const planAtom = planPart.atom;
-/** Each record of the plan by its id, with the goal it stands under. */
-export const planIndexAtom = Atom.make((get) => {
-  const index = new Map                                                   ();
-  const file = (step          , goal                 ) => {
-    index.set(step.record.id, { step, goal });
-    for (const under of step.steps) file(under, step);
-  };
-  for (const goal of get(planAtom)) file(goal, null);
-  return index;
-});
 
 
 /** The row of a record that stands on no list, as a goal waiting on its step does. */

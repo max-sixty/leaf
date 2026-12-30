@@ -77,15 +77,18 @@ const commentPress =      (
     PanelEvents.PressedComment({ key, target: commentTarget }),
   );
 
-// What an answered question was answered with, and what became of the answer.
+// What an answered question was answered with, and what became of the answer, but where
+// the line's mark says that (`marked`).
 const answeredWords =      (
   h                           ,
   { answers, said }          ,
+  marked = false,
 ) =>
   answers.kind === "answered"
     ? [
         h.span.key("said").class("lf-fp-said").children(voicedNodes(h, said)),
-        answers.handoff &&
+        !marked &&
+          answers.handoff &&
           h.span
             .key("handoff")
             .class("lf-fp-handoff")
@@ -93,10 +96,10 @@ const answeredWords =      (
       ]
     : [];
 
-// What was last said of a line, in the room of what it said as its place was taken: on
-// one line where that was something else, over those words unseen.
+// What was last said of a line, in the room of what it said as it was shown: on one line
+// where that was something else, over those words unseen.
 const saidInRoom =      (h                           , { said, held }          ) =>
-  Equal.equals(said, held)
+  held === null || Equal.equals(said, held)
     ? voicedNodes(h, said)
     : h.span
         .class("lf-fp-work-room")
@@ -258,7 +261,7 @@ const lineView =      (
           .class("lf-fp-work-said")
           .children(
             line.answers.kind === "answered"
-              ? answeredWords(h, line)
+              ? answeredWords(h, line, word !== null && line.standing !== "stalled")
               : line.whole
                 ? saidInRoom(h, line)
                 : voicedNodes(h, said),
@@ -318,6 +321,9 @@ const lineView =      (
           name: h.span.children(named()),
           detail: [
             !opened && said.length ? h.span.children(voicedNodes(h, said)) : null,
+            line.answers.kind === "answered" &&
+              line.answers.handoff &&
+              h.span.children(voicedNodes(h, line.answers.handoff)),
             age && clockTime(age.datetime),
           ].filter((part) => part),
         },

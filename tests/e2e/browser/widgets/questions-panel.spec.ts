@@ -932,6 +932,42 @@ test("Done unfolded at the foot of a list longer than the panel comes into sight
     await expect(onCard(page, id)).toBeInViewport({ ratio: 0.9 });
 });
 
+test("a line cuts neither its title nor its detail while both fit", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(leafPage("Work", "<h1>Work</h1>"));
+  const by = { author: "agent", agent: "Claude" } as const;
+  for (const [id, title, detail] of [
+    ["long-title", "Log every upload with its bank, size and time taken", "Kept"],
+    ["long-detail", "Read files", "Peak memory is 38 MB on a file of 212 MB"],
+  ] as const) {
+    await served.appendEvent({
+      ...by,
+      kind: "task",
+      id,
+      subject: { kind: "page" },
+      title,
+    });
+    await served.appendEvent({
+      ...by,
+      kind: "task_status",
+      item: id,
+      state: "done",
+      detail,
+    });
+  }
+  await openPage(page, served.url);
+  await openQuestions(page);
+  const words = (await showDone(page)).locator(".lf-fp-work-main > *");
+  await expect(words).toHaveCount(4);
+  expect(
+    await words.evaluateAll((all) =>
+      all.map((part) => part.scrollWidth - part.clientWidth),
+    ),
+  ).toEqual([0, 0, 0, 0]);
+});
+
 test("work arriving and ending leaves the lines read while a Done line stands open", async ({
   page,
   serve,

@@ -179,7 +179,7 @@ test("a goal left open keeps its steps as they and it finish, and a new one wait
   });
   const steps = () => read().lines[0].steps;
   assert.deepEqual(keys(steps()), ["one", "two"]);
-  assert.deepEqual(steps()[0].held, []);
+  assert.equal(steps()[0].held, null);
   assert.equal(read().lines[0].count, "1 of 2");
   workLists.toggleItem("goal");
   workLists.toggleItem("goal");
@@ -196,6 +196,70 @@ test("a goal left open keeps its steps as they and it finish, and a new one wait
   assert.deepEqual(keys(read().lines), ["goal"]);
   assert.deepEqual(keys(steps()), ["new", "one", "two"]);
   assert.equal(read().done, null);
+});
+
+test("a folded goal and an open one count an answer alike, and a late one speaks for the goal", async (t) => {
+  const owed = (/** @type {object} */ facts) => ({
+    ...task("pick-ask", facts),
+    source: {
+      kind: "update",
+      id: "pick-ask",
+      subject: { kind: "widget", id: "ask" },
+    },
+    thread: null,
+  });
+  const goal = task("goal", { steps: ["widget:ask"] });
+  const serveGoal = (/** @type {any} */ answer, /** @type {any} */ of = goal) =>
+    serve({
+      questions: [question("ask", true)],
+      tasks: [task("run", { state: "running", text: "Reading" }), of, answer],
+    });
+  serveGoal(owed({}));
+  const { workLists, read } = await listsOver(t, "agent");
+  const line = () =>
+    read().lines.find(({ key }) => key === "goal") ?? assert.fail("no goal");
+  assert.deepEqual(keys(read().lines), ["run", "goal"]);
+  assert.equal(line().count, "0 of 1");
+  workLists.toggleItem("goal");
+  assert.equal(line().count, "0 of 1");
+  workLists.toggleItem("goal");
+  assert.equal(line().count, "0 of 1");
+
+  const { closeRoutes, pushRoute } = await import("/runtime/panel/panel-state.js");
+  const reopen = () => {
+    closeRoutes();
+    pushRoute({ view: "work-list" });
+  };
+  serveGoal(owed({ state: "stalled" }));
+  assert.deepEqual(keys(read().lines), ["run", "goal"]);
+  assert.equal(line().standing, "stalled");
+  assert.match(JSON.stringify(line().said), /Question ask/);
+  reopen();
+  assert.deepEqual(keys(read().lines), ["goal", "run"]);
+
+  // Ended before the agent did what the answer asks, the goal stands open for it.
+  serveGoal(owed({}), task("goal", { steps: ["widget:ask"], outcome: "done" }));
+  reopen();
+  assert.deepEqual(keys(read().lines), ["run", "goal"]);
+  assert.equal(line().standing, "waiting");
+  assert.equal(read().done, null);
+});
+
+test("Done takes no step from a goal the list holds, which opens to the steps it counted", async (t) => {
+  const goal = (/** @type {string[]} */ steps) => task("goal", { steps });
+  const done = { outcome: "done" };
+  serve({ tasks: [goal(["one"]), task("one"), task("old", done)] });
+  const { workLists, read } = await listsOver(t, "agent");
+  serve({
+    tasks: [goal(["one", "new"]), task("one"), task("new", done), task("old", done)],
+  });
+  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
+  toggleUnfolded("done");
+  assert.deepEqual(keys(read().done?.items ?? []), ["old"]);
+  assert.equal(read().lines[0].count, "1 of 2");
+  workLists.toggleItem("goal");
+  assert.equal(read().lines[0].count, "1 of 2");
+  assert.deepEqual(keys(read().lines[0].steps), ["one", "new"]);
 });
 
 test("an answer stands once in Tasks, open while the agent owes work on it, and through an undo to an earlier one", async (t) => {

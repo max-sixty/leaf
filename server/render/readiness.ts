@@ -9,7 +9,7 @@
  * `ProbeTimeoutError`, and any other failure with Playwright's own error.
  */
 import type * as Playwright from "playwright-core";
-import { readRenderProbe, renderProbePath, within } from "../platform/render-host";
+import { readRenderProbe, within } from "../platform/render-host";
 
 export const SERVED_TIMEOUT_MS = 120_000;
 /** How long a page may make no progress towards ready. */
@@ -41,7 +41,7 @@ interface LeafEntryScript {
     readonly localName: string;
     readonly id: string;
   }>;
-  readonly lfPresentationStanding?: () => Readonly<Record<string, unknown>> | null;
+  readonly lfRenderReadiness?: () => Readonly<Record<string, unknown>> | null;
 }
 
 export interface RenderBrowserGlobal {
@@ -206,7 +206,7 @@ const probeOrRefusedFn = (call: ProbeCallArg): unknown => {
   );
 };
 
-export const standingMovedFn = ({
+export const readinessChangedFn = ({
   asked,
   refusable,
   last,
@@ -248,10 +248,10 @@ const paintsAskedFn = (): ReadonlyArray<string> => {
   return (asked ?? []).map((el) => `<${el.localName}${el.id ? ` id=${el.id}` : ""}>`);
 };
 
-const presentationStandingFn = (): Readonly<Record<string, unknown>> | null =>
+const renderReadinessFn = (): Readonly<Record<string, unknown>> | null =>
   (globalThis as unknown as RenderBrowserGlobal).document
     .querySelector("script[data-lf-entry]")
-    ?.lfPresentationStanding?.() ?? null;
+    ?.lfRenderReadiness?.() ?? null;
 
 export const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
   answering:
@@ -307,7 +307,7 @@ const diagnosis = async <A>(wait: Wait<A>): Promise<A | undefined> => {
 export const installDriver = async (target: ProbeTarget): Promise<void> => {
   const page = ownerPage(target);
   if (driverInstalledPages.has(page)) return;
-  await answered(() => page.addInitScript({ path: renderProbePath("driver.js") }));
+  await answered(() => page.addInitScript(readRenderProbe("driver.ts")));
   driverInstalledPages.add(page);
 };
 
@@ -319,7 +319,7 @@ const fromDriver = async <A>(
   const first = await answered(read);
   if (first !== null) return first;
   await installDriver(target);
-  await answered(() => target.evaluate(readRenderProbe("driver.js")));
+  await answered(() => target.evaluate(readRenderProbe("driver.ts")));
   const second = await answered(read);
   if (second === null) throw new Error("render-probe driver failed to install");
   return second;
@@ -460,7 +460,7 @@ const stalledOn = async (target: ProbeTarget, stage: string): Promise<string> =>
   }
   if (stage === "upgraded" || stage === "presented") {
     const standing = await diagnosis((opts) =>
-      target.waitForFunction(presentationStandingFn, undefined, opts),
+      target.waitForFunction(renderReadinessFn, undefined, opts),
     );
     if (!standing) return "";
     const pending = standing["pending"];
@@ -495,7 +495,7 @@ export const waitUntilReady = async (
       standing = await readWhen(
         (opts) =>
           target.waitForFunction(
-            standingMovedFn,
+            readinessChangedFn,
             { asked, refusable: fixedServer, last: standing },
             opts,
           ),

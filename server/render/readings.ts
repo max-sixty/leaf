@@ -5,7 +5,7 @@
  */
 import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import { fieldValues, isQuiet } from "../../browser/runtime/lib/question";
+import { fieldValues, isQuiet } from "../../browser/runtime/shared/question";
 import { sortJsonValue } from "../platform/util";
 import { unreadyFinding, withHoldingPresses } from "./console";
 import {

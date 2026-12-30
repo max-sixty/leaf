@@ -4,7 +4,7 @@
    there: the drawing of the message that holds the widget contributing it draws its
    controls in a group right after the widget, whichever annotation presentation the
    page selects. The widget's seat draws the group beside the widget
-   (host/widget-seat.js, `Seat`), so the group comes and goes with the widget and the
+   (host/widget-host.js, `WidgetHost`), so the group comes and goes with the widget and the
    message's view stays the one owner of its tree. The group draws the controls of the
    contributions whose source is that widget as that drawing drew it (`seated`), faces
    and attributes included (`entryFace`, `entryAttributes`), as the margin's rail draws
@@ -32,7 +32,7 @@ import {
 import { kindWord } from "../readings/addressable-names.js";
 import { compareContributions, spokenSubject } from "../base/contribution-model.js";
 import { drawnFrom, inChrome, MESSAGE_DRAWING } from "../base/ui-marks.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { closestAcross } from "../shared/shadow-tree.js";
 import { contents } from "../lib/effect-helpers.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { annotationInventory } from "./annotation-inventory.js";

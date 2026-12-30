@@ -2,7 +2,7 @@
  * defines, which falls back to black, and one with a property whose fallback resolves
  * to a shipped color. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const Paint = Html.component({
   name: "lf-paint",
@@ -13,7 +13,7 @@ const Paint = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.svg
           .attr("width", "160")

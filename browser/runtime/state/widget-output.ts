@@ -1,5 +1,5 @@
 /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
-   (`kept`, `word`, `says`, `datumLabel`), and canonical
+   (`word`, `says`, `itemLabel`, `standIn`), and canonical
    `Source` index by id.
 
    A producer's `Output` atom lives in its seat's scope (`outputProducer`), so late
@@ -25,7 +25,7 @@ import { settlementOf } from "./widget-reading.js";
 
 /** Scoped identity of a widget instance: its authored id, declared tag, output scope
  *  (distinguishing page, message, and per-drawing copies of the same id), and optional
- *  Seat `key` (`SourceElement.key`, surviving keyed revisions for un-id'd widgets). */
+ *  WidgetHost `key` (`SourceElement.key`, surviving keyed revisions for un-id'd widgets). */
 export type WidgetIdentity = Readonly<{
   id: string;
   tag: string;
@@ -159,21 +159,19 @@ export type StandIn = (
 ) => readonly string[];
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf:
- *  kept names, the
- *  place in each input's value an element reads (`select`, by input name, from the
+ *  the place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names
  *  the widget or an item of its data: the word for its kind (`word`), as
  *  a suggestion is a rewrite, an insertion or a deletion; the words that name it where
  *  its author gave it no name (`says`), as a suggestion says the change it suggests,
  *  read through the caller's `get`; and, for a key the widget hasn't drawn, what it
- *  calls the item (`datumLabel`), or null, and what its data holds for it
+ *  calls the item (`itemLabel`), or null, and what its data holds for it
  *  (`standIn`). */
 export type WidgetMeta = Readonly<{
-  kept?: readonly string[];
   word?: (source: SourceElement) => string;
   says?: (source: SourceElement, get: AtomRead) => string;
-  datumLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;
+  itemLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;
   standIn?: StandIn;
   select?: Readonly<
     Record<string, (attrs: Readonly<Record<string, string>>) => readonly string[]>

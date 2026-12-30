@@ -5,17 +5,18 @@
 import {
   DateTime,
   Effect,
-  type FileSystem,
+  FileSystem,
   Option,
   Path,
   type PlatformError,
   Schema,
 } from "effect";
 import * as parse5 from "parse5";
-import type { FileLock } from "../../platform/file-lock";
+import { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
+import { readAdapterLeaf } from "../../platform/leases";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { htmlElements, isHtmlText } from "../../source/html";
 import type { StateHomeService } from "../../storage/state-home";
@@ -28,7 +29,7 @@ import {
   type HarnessRuntime,
   type HarnessSpec,
   type HookPayload,
-  isRegularFile,
+  savedTranscript,
   linesHolding,
 } from "./types";
 
@@ -173,12 +174,8 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         return newest;
       });
 
-    const chatExists = (session: SessionLifecycle | null): Effect.Effect<boolean> => {
-      const source = session?.transcriptPath;
-      return source !== undefined && source.length > 0
-        ? isRegularFile(fs, source)
-        : Effect.succeed(false);
-    };
+    const chatExists = (session: SessionLifecycle | null): Effect.Effect<boolean> =>
+      savedTranscript(fs, session).pipe(Effect.map((saved) => saved !== undefined));
 
     /**
      * The nearest `codex` above this command. On Linux, Codex's sandbox runs each command
@@ -241,23 +238,27 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
     }): Effect.Effect<string | null> =>
       threadNamesCache.pipe(Effect.map((names) => names.get(claim.id) ?? null));
 
+    const adapterLive = (sessionId: string): Effect.Effect<boolean> =>
+      readAdapterLeaf(home.sessionLeasePath(sessionId, "wait")).pipe(
+        Effect.provideService(FileLock, fileLock),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.map((leaf) => leaf !== undefined),
+      );
+
     const liveTurn = (
       harness: HarnessInstance,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const sessionId = harness.session;
-        const [state, record, adapterLive] = yield* Effect.all([
+        const [state, record, hasAdapter] = yield* Effect.all([
           // Match `Presence.liveFacts`: a damaged wake/dialog state file falls back
           // to null so `/api/state` stays up on Codex pages too.
           sessions.readState(sessionId).pipe(Effect.orElseSucceed(() => null)),
           sessions.readLifecycle(sessionId),
-          fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
+          adapterLive(sessionId),
         ]);
         const dialogSince = state?.dialogSince;
-        if (dialogSince === undefined || !isTurnOpen(record) || !adapterLive) {
+        if (dialogSince === undefined || !isTurnOpen(record) || !hasAdapter) {
           return null;
         }
         const since = DateTime.formatIso(
@@ -265,24 +266,18 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
             ? record.turn.openedAt
             : dialogSince,
         );
-        return { state: "terminal", since };
+        return { state: "awaiting_user", since };
       });
 
     const transcriptPath = (
       sessionId: string,
-    ): Effect.Effect<
-      string | undefined,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
-        if (
-          record?.transcriptPath !== undefined &&
-          (yield* isRegularFile(fs, record.transcriptPath))
-        ) {
-          return record.transcriptPath;
-        }
-        return yield* findNativeTranscript(sessionId);
+        return (
+          (yield* savedTranscript(fs, record)) ??
+          (yield* findNativeTranscript(sessionId))
+        );
       });
 
     const reconcileTurn = (
@@ -347,9 +342,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       harness: HarnessInstance,
       listening: boolean,
     ): Effect.Effect<boolean> =>
-      listening
-        ? fileLock.probeHeld(home.sessionLeasePath(harness.session, "adapter"))
-        : Effect.succeed(false);
+      listening ? adapterLive(harness.session) : Effect.succeed(false);
 
     const runtime: HarnessRuntime = {
       spec: CODEX_SPEC,

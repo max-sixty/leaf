@@ -3,25 +3,22 @@
  * separate press so the reader can go straight to either source. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
+  AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
-import {
-  drawInline,
-  inlineText,
-  joinInline,
-  type Inline,
-} from "/runtime/lib/inline.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import { renderInline, inlineText, joinInline } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
-import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
+import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
   gatingTasks,
   goalNames,
   isWaitingWidget,
   promptAction,
+  questionContext,
   type Item,
 } from "./plan.js";
 
@@ -32,36 +29,25 @@ const MyWorkReading = UiAtom.share(
     const topics = new Map(
       readThreads(get).threads.map((thread) => [thread.id, thread.title]),
     );
-    const prompt = (item: Item, related: boolean) => {
-      const { id, source, thread } = item;
-      const name = nameOf(get, item);
-      const namePlain = inlineText(name);
-      const label = source.kind === "widget" ? nameOf(get, source.id) : "";
-      const context: Inline | null =
-        (inlineText(label) !== namePlain && label) ||
-        goals.get(id) ||
-        (thread && topics.get(thread)) ||
-        null;
-      return {
-        id,
-        name,
-        context: context && inlineText(context) !== namePlain ? context : null,
-        related,
-        action: promptAction(source),
-      };
-    };
+    const prompt = (item: Item, related: boolean) => ({
+      id: item.id,
+      name: nameOf(get, item),
+      context: questionContext(get, item, goals, topics),
+      related,
+      action: promptAction(item.source),
+    });
     const requests = work.questions.flatMap((group) =>
       group.map((item, i) => prompt(item, i > 0)),
     );
 
-    const gates = get(gatingTasks);
+    const blocks = get(gatingTasks);
     const waiting = unanswered
       .filter(isWaitingWidget)
-      .map((q) => ({ id: q.id, name: nameOf(get, q), tasks: gates.open.get(q.id) }));
+      .map((q) => ({ id: q.id, name: nameOf(get, q), tasks: blocks.open.get(q.id) }));
     const finished = work.answered.map((question) => ({
       id: question.id,
       name: nameOf(get, question),
-      answer: question.answer?.says ?? "",
+      answer: question.answer?.summary ?? "",
       dropped: question.outcome === "dropped",
     }));
     return {
@@ -70,14 +56,14 @@ const MyWorkReading = UiAtom.share(
       requests,
       waiting,
       finished,
-      agent: agentName(get),
+      agent: get(AgentName.atom),
     };
   }),
   { name: "MyWork.reading" },
 );
 
 const Message = UiSchema.TaggedEnum({ Open: { id: Schema.String } });
-const MyWork = Html.component({
+export const MyWork = Html.component({
   name: "MyWork",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
@@ -89,12 +75,12 @@ const MyWork = Html.component({
     Open: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
   },
   view: (h) =>
-    drawRoot(h, (root) => {
+    renderHost(h, (root) => {
       const { phase, count, requests, waiting, finished, agent } = h.reads.work;
       const empty = (text: string) => h.p.class("lf-rows-empty").children(text);
       const body = root.attr("role", "region").attr("aria-label", "Questions");
       if (phase !== "ready")
-        return body.children(empty("Questions couldn't be loaded"));
+        return body.children(empty("Questions couldn’t be loaded."));
       return body.children(
         h.div
           .class("lf-work-heading")
@@ -112,19 +98,19 @@ const MyWork = Html.component({
               requests.map(({ id, name, action, context, related }, index) =>
                 h.button
                   .key(id)
-                  .attrs(pressAttributes("row", "lf-my-work-request"))
+                  .attrs(buttonAttributes("row", "lf-my-work-request"))
                   .attr("data-lf-echo", "")
                   .attr("data-lf-related", related ? "" : undefined)
-                  .attr("disabled", h.props.exhibit ? "" : undefined)
+                  .attr("disabled", h.props.readonly ? "" : undefined)
                   .on("click", Message.Open({ id }))
                   .children(
                     context &&
                       inlineText(context) !== inlineText(requests[index - 1]?.context)
                       ? h.span
                           .class("lf-row-main lf-my-work-context")
-                          .children(drawInline(h, context))
+                          .children(renderInline(h, context))
                       : null,
-                    h.span.class("lf-row-main").children(drawInline(h, name)),
+                    h.span.class("lf-row-main").children(renderInline(h, name)),
                     h.span
                       .class("lf-row-end lf-my-work-action")
                       .children(
@@ -134,7 +120,7 @@ const MyWork = Html.component({
                   ),
               ),
             )
-          : empty("No questions"),
+          : empty("No questions."),
         waiting.length
           ? h.details
               .key("waiting")
@@ -149,11 +135,11 @@ const MyWork = Html.component({
                     .key(id)
                     .class("lf-my-work-record")
                     .children(
-                      h.span.children(drawInline(h, name)),
+                      h.span.children(renderInline(h, name)),
                       tasks
                         ? h.span
                             .class("lf-my-work-context")
-                            .children(drawInline(h, joinInline(tasks, " · ")))
+                            .children(renderInline(h, joinInline(tasks, " · ")))
                         : null,
                     ),
                 ),
@@ -173,9 +159,11 @@ const MyWork = Html.component({
                     .key(id)
                     .class("lf-my-work-record")
                     .children(
-                      h.span.class("lf-my-work-context").children(drawInline(h, name)),
+                      h.span
+                        .class("lf-my-work-context")
+                        .children(renderInline(h, name)),
                       answer
-                        ? drawInline(h, answer)
+                        ? renderInline(h, answer)
                         : h.i.children(dropped ? "Dropped" : "Answered"),
                     ),
                 ),

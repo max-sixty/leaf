@@ -1,8 +1,8 @@
 import type { ServedState } from "../../browser/types/contract.js";
 import { ReadableStream } from "node:stream/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { unpackTar } from "modern-tar";
 import { sqliteStorage } from "./sqlite";
+import { readTar } from "./tar";
 
 const forwardedContainerFetch = vi.hoisted(() =>
   vi.fn(async (_request: Request) => new Response("container")),
@@ -33,7 +33,12 @@ vi.mock("cloudflare:workers", () => ({
 
 import { SAMPLE_POLICY } from "../../server/serving/http-policy";
 import { HOSTED_MODEL } from "../server/constants";
-import worker, { SessionOutbound, VisitorSession, type Env } from "../src/index";
+import worker, {
+  SessionOutbound,
+  VisitorSession,
+  type Env,
+  type StoreCall,
+} from "../src/index";
 import { COPY_KEPT, copyCookies, sessionReference } from "../src/routing";
 import { STORE_FORMAT, sha256Hex } from "../src/storage";
 
@@ -48,7 +53,6 @@ const LAYER = "edge-layer";
 const MANIFEST = {
   release: RELEASE,
   scope: SCOPE,
-  drafts_format: "leaf-drafts/51",
   routes: {
     layer: ["runtime", "widgets", "vendor"],
     session: ["media", "revisions", "versions"],
@@ -168,7 +172,7 @@ type CarriedAnswer = {
 
 // An author's own element spelled as the one Leaf writes in the head, and no JSON.
 const AUTHORED_ANSWER =
-  '<script type="application/json" data-lf-first-answer data-lf-runtime>{ mine</script>';
+  '<script type="application/json" data-lf-initial-state data-lf-runtime>{ mine</script>';
 
 // A document as the container composes it, carrying `answer` as the tab's first state
 // answer.
@@ -176,7 +180,7 @@ function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
   const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
   return new Response(
     "<!doctype html><html><head>" +
-      `<script type="application/json" data-lf-first-answer data-lf-runtime>${json}</script>` +
+      `<script type="application/json" data-lf-initial-state data-lf-runtime>${json}</script>` +
       `</head><body><template id="lf-source">${AUTHORED_ANSWER}</template></body></html>`,
     { headers: { "Content-Type": "text/html; charset=utf-8", ...headers } },
   );
@@ -187,7 +191,7 @@ function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
 async function carriedAnswer(document: Response): Promise<CarriedAnswer> {
   const html = await document.text();
   const element =
-    /<script type="application\/json" data-lf-first-answer data-lf-runtime>(.*?)<\/script>/su.exec(
+    /<script type="application\/json" data-lf-initial-state data-lf-runtime>(.*?)<\/script>/su.exec(
       html,
     );
   expect(element).not.toBeNull();
@@ -475,7 +479,7 @@ describe("product-site delivery", () => {
         {
           headers: {
             Origin: "null",
-            "Access-Control-Request-Headers": "Leaf-Held-Basis",
+            "Access-Control-Request-Headers": "Leaf-State-Key",
           },
         },
       ),
@@ -484,9 +488,7 @@ describe("product-site delivery", () => {
     );
     expect(response.status).toBe(500);
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
-      "Leaf-Held-Basis",
-    );
+    expect(response.headers.get("Access-Control-Allow-Headers")).toBe("Leaf-State-Key");
     expect(await response.text()).toBe("Lost the container's connection: reset");
   });
 
@@ -2430,12 +2432,10 @@ async function startedSession(storage: DurableObjectStorage, env = environment()
   return { ctx, session };
 }
 
-// A request a container on this release sends its session's page store.
-function storeRequest(path: string, init: RequestInit = {}) {
-  return new Request(`https://leaf-state.internal${path}`, {
-    ...init,
-    headers: { ...(init.headers as Record<string, string>), "Leaf-Release": RELEASE },
-  });
+// A call a container on this release makes to its session's page store.
+function storeCall(path: string, body: string | Uint8Array): StoreCall {
+  const bytes = typeof body === "string" ? new TextEncoder().encode(body) : body;
+  return { method: "PUT", path, release: RELEASE, body: bytes.slice().buffer };
 }
 
 // Commit `responses` as a page's saved responses, by their paths under its `root`, as
@@ -2457,19 +2457,12 @@ async function savePage(
   }
   const publication = { root, record: {}, responses: saved };
   const prepared = (await (
-    await session.pageStore(
-      storeRequest("/prepare", { method: "PUT", body: JSON.stringify(publication) }),
-    )
+    await session.pageStore(storeCall("/prepare", JSON.stringify(publication)))
   ).json()) as { identity: string; missing: string[] };
   for (const digest of prepared.missing)
-    await session.pageStore(
-      storeRequest(`/blobs/${digest}`, { method: "PUT", body: blobs.get(digest)! }),
-    );
+    await session.pageStore(storeCall(`/blobs/${digest}`, blobs.get(digest)!));
   await session.pageStore(
-    storeRequest("/publication", {
-      method: "PUT",
-      body: JSON.stringify({ root, identity: prepared.identity }),
-    }),
+    storeCall("/publication", JSON.stringify({ root, identity: prepared.identity })),
   );
 }
 
@@ -2568,7 +2561,9 @@ describe("website page agent", () => {
       }));
       const session = new VisitorSession(ctx as never, environment());
       const reads = [1, 2, 3].map(() =>
-        session.fetch(new Request("https://leaf.page/examples/triage-board/api/news")),
+        session.fetch(
+          new Request("https://leaf.page/examples/triage-board/api/stream"),
+        ),
       );
       await vi.waitFor(() => expect(checks).toBe(2));
       listening();
@@ -2606,7 +2601,7 @@ describe("website page agent", () => {
       );
       const session = new VisitorSession(ctx as never, environment());
       const news = await session.fetch(
-        new Request("https://leaf.page/examples/triage-board/api/news"),
+        new Request("https://leaf.page/examples/triage-board/api/stream"),
       );
       expect(await news.text()).toBe("container");
       expect(ctx.container.start).toHaveBeenCalledTimes(2);
@@ -2625,7 +2620,7 @@ describe("website page agent", () => {
       }));
       failing.container.monitor.mockRejectedValue(crashed);
       const response = await new VisitorSession(failing as never, environment()).fetch(
-        new Request("https://leaf.page/examples/triage-board/api/news"),
+        new Request("https://leaf.page/examples/triage-board/api/stream"),
       );
       expect(response.status).toBe(500);
       expect(await response.text()).toBe(
@@ -2660,7 +2655,7 @@ describe("website page agent", () => {
           new Error("there is no container instance that can be provided"),
         );
         const exhausted = await new VisitorSession(slow as never, environment()).fetch(
-          new Request("https://leaf.page/examples/triage-board/api/news"),
+          new Request("https://leaf.page/examples/triage-board/api/stream"),
         );
         expect(exhausted.status).toBe(503);
         expect(slow.container.start).toHaveBeenCalledOnce();
@@ -2719,14 +2714,14 @@ describe("website page agent", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const { session } = await startedSession(storage);
-      const url = "https://leaf.page/examples/triage-board/api/news?private=secret";
+      const url = "https://leaf.page/examples/triage-board/api/stream?private=secret";
       const lost = "Network connection lost.";
       forwardedContainerFetch
         .mockRejectedValueOnce(new Error(lost))
-        .mockResolvedValueOnce(new Response("news"));
+        .mockResolvedValueOnce(new Response("stream"));
       const response = await session.fetch(new Request(url));
       expect(response.status).toBe(200);
-      expect(await response.text()).toBe("news");
+      expect(await response.text()).toBe("stream");
       expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
       expect(log).toHaveBeenCalledExactlyOnceWith({
         component: "leaf-container",
@@ -2745,6 +2740,11 @@ describe("website page agent", () => {
         .mockRejectedValueOnce(new Error(lost));
       expect((await session.fetch(new Request(url))).status).toBe(500);
       expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
+      expect(
+        log.mock.calls
+          .slice(1)
+          .map(([record]) => (record as { retried: boolean }).retried),
+      ).toEqual([true, false]);
 
       forwardedContainerFetch.mockClear();
       forwardedContainerFetch.mockRejectedValueOnce(new Error(lost));
@@ -2945,7 +2945,7 @@ describe("website page agent", () => {
       const reads = await Promise.all(
         [1, 2, 3].map(() =>
           session.fetch(
-            new Request("https://leaf.page/examples/triage-board/api/news"),
+            new Request("https://leaf.page/examples/triage-board/api/stream"),
           ),
         ),
       );
@@ -3037,7 +3037,7 @@ describe("website page agent", () => {
       const page = "https://leaf.page/examples/triage-board";
       now.mockReturnValue(3 * minute);
       for (const [path, method] of [
-        ["news", "GET"],
+        ["stream", "GET"],
         ["state", "GET"],
         ["reader", "POST"],
       ] as const) {
@@ -3053,7 +3053,7 @@ describe("website page agent", () => {
       expect(ctx.container.destroy).toHaveBeenCalledOnce();
       // A container the tab itself starts, for an answer its page is owed, stops too.
       now.mockReturnValue(20 * minute);
-      await session.fetch(new Request(`${page}/api/news`));
+      await session.fetch(new Request(`${page}/api/stream`));
       expect(ctx.container.running).toBe(true);
       expect(await storage.getAlarm()).toBe(30 * minute);
     } finally {
@@ -3118,7 +3118,7 @@ describe("website page agent", () => {
 
   it("sends a tab whose copy has gone back to the published page, and starts nothing", async () => {
     const answer = await worker.fetch(
-      new Request("https://leaf.page/examples/triage-board/api/news", {
+      new Request("https://leaf.page/examples/triage-board/api/stream", {
         headers: { "Leaf-Release": RELEASE, "Leaf-View-Revision": "9" },
       }),
       environment(),
@@ -3191,7 +3191,7 @@ describe("website page agent", () => {
             sources: { notes: { contract: "text", value: "Saved" } },
           },
         }),
-        "api/news": new Response("saved-reading"),
+        "api/stream": new Response("saved-reading"),
         "revisions/r3-private.html": new Response("<p>Private revision</p>"),
       });
       forwardedContainerFetch.mockClear();
@@ -3208,7 +3208,7 @@ describe("website page agent", () => {
       expect(
         await (
           await session.fetch(
-            new Request("https://leaf.page/examples/triage-board/api/news"),
+            new Request("https://leaf.page/examples/triage-board/api/stream"),
           )
         ).text(),
       ).toBe("saved-reading");
@@ -3239,7 +3239,7 @@ describe("website page agent", () => {
       expect(
         await (
           await session.fetch(
-            new Request("https://leaf.page/examples/triage-board/api/news"),
+            new Request("https://leaf.page/examples/triage-board/api/stream"),
           )
         ).text(),
       ).toBe("container");
@@ -3335,6 +3335,7 @@ describe("website page agent", () => {
     try {
       const env = environment();
       const session = new VisitorSession(sessionContext(storage) as never, env);
+      const pageStore = vi.spyOn(session, "pageStore");
       const get = vi.fn(() => session);
       const idFromString = vi.fn((id: string) => id);
       env.PAGES = { get, idFromString } as never;
@@ -3408,21 +3409,21 @@ describe("website page agent", () => {
       const snapshot = async () => {
         const answer = await ask("/records");
         expect(answer.headers.get("Content-Type")).toBe("application/x-tar");
-        return unpackTar(answer.body!);
+        return readTar(answer.body!);
       };
       const entries = await snapshot();
-      expect(entries.map(({ header }) => header.name)).toEqual([
-        "records.json",
-        digest,
-      ]);
-      expect(JSON.parse(new TextDecoder().decode(entries[0]!.data!))).toEqual({
+      expect(entries.map(({ name }) => name)).toEqual(["records.json", digest]);
+      expect(JSON.parse(new TextDecoder().decode(entries[0]!.data))).toEqual({
         records: { "/examples/triage-board": publication.record },
         drafts: { "/examples/triage-board": drafts },
       });
-      expect(new TextDecoder().decode(entries[1]!.data!)).toBe("private saved bytes");
+      expect(new TextDecoder().decode(entries[1]!.data)).toBe("private saved bytes");
       expect(idFromString.mock.calls.every(([id]) => id === "trusted-owner")).toBe(
         true,
       );
+      // The runtime resends a call a dropped connection failed only when its arguments
+      // can be sent again, which a streamed body can't.
+      for (const [call] of pageStore.mock.calls) structuredClone(call);
       // A refusal reaches the container as an answer carrying its reason, which
       // a thrown handler would turn into a closed connection.
       const mismatched = await ask(`/blobs/${digest}`, {
@@ -3454,7 +3455,7 @@ describe("website page agent", () => {
         expect(write.status).toBe(409);
       }
       const held = await snapshot();
-      expect(JSON.parse(new TextDecoder().decode(held[0]!.data!)).drafts).toEqual({
+      expect(JSON.parse(new TextDecoder().decode(held[0]!.data)).drafts).toEqual({
         "/examples/triage-board": drafts,
       });
     } finally {
@@ -3647,13 +3648,13 @@ describe("website page agent", () => {
     };
     const opening = "x".repeat(40_000);
     const refusal = streamed
-      ? [
+      ? `retry: 500\n\n${[
           { type: "response.created", response: opening },
           { type: "response.in_progress", response: opening },
           { type: "error", error },
         ]
           .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-          .join("")
+          .join("")}`
       : JSON.stringify({ error });
     vi.stubGlobal(
       "fetch",
@@ -3756,6 +3757,32 @@ describe("website page agent", () => {
         upstreamRequestId: "upstream-request",
       });
       expect(upstreamCancelled).toBe(true);
+    } finally {
+      logged.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("logs and rethrows upstream model fetch failures with their original error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Network connection lost.");
+      }),
+    );
+    const logged = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      await expect(
+        outbound(modelRequest(), environment(), { containerId: "user-container" }),
+      ).rejects.toThrow("Network connection lost.");
+      const records = logged.mock.calls.map(
+        ([record]) => record as Record<string, unknown>,
+      );
+      expect(records.map((record) => record.event)).toEqual([
+        "model_request_started",
+        "model_request_failed",
+      ]);
+      expect(records[1]).toMatchObject({ error: "TypeError" });
     } finally {
       logged.mockRestore();
       vi.unstubAllGlobals();

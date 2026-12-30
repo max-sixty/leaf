@@ -1,11 +1,11 @@
-/* The walk of what the browser draws (`drawnElements`, lib/shadow-tree.js) asks an
+/* The walk of what the browser draws (`drawnElements`, shared/shadow-tree.js) asks an
    undrawn element that holds nothing only whether it is drawn, since asking its style
    makes the browser style it, and a large page holds thousands, such as each widget's
    `<style>`. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { drawnElements } from "/runtime/lib/shadow-tree.js";
+import { drawnElements } from "/runtime/shared/shadow-tree.js";
 
 // What the walk asks of each element: whether it is drawn, and its style outside that
 // question, which happy-dom answers by reading styles itself (dom.mjs).

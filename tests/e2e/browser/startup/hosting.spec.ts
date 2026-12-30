@@ -190,7 +190,7 @@ test("a website example shows its public session reference and keeps it across f
     ).toHaveText("239383829012");
     expect(
       await copiedText(
-        about.getByRole("button", { name: "Copy Session reference", exact: true }),
+        about.getByRole("button", { name: "Copy session reference", exact: true }),
       ),
     ).toBe("239383829012");
     await page.keyboard.press("Escape");

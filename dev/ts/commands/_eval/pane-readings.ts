@@ -8,7 +8,7 @@
  * none, such as one whose workspace is a later part, reads as `workspace: false` and adds
  * nothing, and so does a screen an author built from its own grid CSS.
  *
- * The render check's `overflowingRegions` (`render-probes/layout.js`) also reads a
+ * The render check's `overflowingRegions` (`render-probes/layout.ts`) also reads a
  * full-height workspace's overflowing regions, but only the panes the page wrote and the
  * Layout's body. A widget's own regions, such as a queue's list and its selected ticket,
  * are most of what a workspace's reader scrolls.

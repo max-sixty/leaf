@@ -18,7 +18,6 @@ import {
   AtomRegistry,
   Command as UiCommand,
   Component,
-  Context,
   Effect,
   Html,
   HtmlCommand,
@@ -31,21 +30,21 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { elementRef, noop, objectRef, registered } from "../lib/effect-helpers.js";
-import type { Caret } from "../base/held-place.js";
+import { noop, objectRef, registered } from "../lib/effect-helpers.js";
+import { CaretSchema, type Caret } from "../base/saved-position.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { blockAt, saysWith } from "../readings/passages.js";
-import { handBack } from "../readings/let-go.js";
+import { returnFocus } from "../readings/focus-return.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";
-import { drawInline } from "../lib/inline.js";
+import { renderInline } from "../lib/inline.js";
 import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { coarsePointer } from "../base/pointer.js";
-import { keepSelectionAcross } from "../records/history.js";
+import { History } from "../records/history.js";
 import {
   landOn,
   listWalkPosition,
@@ -53,7 +52,6 @@ import {
   walkTarget,
 } from "../records/walk-position.js";
 import {
-  CaretSchema,
   DialogEvents,
   EntryPlaceSchema,
   dialogHead,
@@ -63,9 +61,13 @@ import {
   modalDialog,
   placeHere,
 } from "../records/dialog-opening.js";
-import { pressAttributes, searchFieldMarks, searchFieldView } from "../lib/controls.js";
+import {
+  buttonAttributes,
+  searchFieldMarks,
+  searchFieldView,
+} from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { chosenMatch } from "./panel-helpers.js";
 import {
   AskedControlFocus,
@@ -82,18 +84,18 @@ import { agentAtom } from "../state/semantic-state.js";
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import { threadRowParts, threadRowWords } from "../records/thread/messages.js";
-import { closestAcross, isHTML } from "../lib/shadow-tree.js";
+import { closestAcross, isHTML } from "../shared/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { Margin } from "../annotations/overlay.js";
 import { voicedNodes, wordsText } from "../base/voice.js";
 import {
   annotationInventory,
+  PageMapDoor,
   type AnnotationItem as Item,
   type InventoryRow as Entry,
-  type PageMapCommands,
   type SpilledOption,
   actGoes,
   makeItemActs,
@@ -141,7 +143,7 @@ const sheetAtom = Atom.make((get) => {
       ),
     ),
   );
-  return { targets, groups, threads, agent: get(agentAtom) };
+  return { groups, threads, agent: get(agentAtom) };
 });
 export const PageMapSheet = UiAtom.share(sheetAtom, { name: "PageMapSheet" });
 
@@ -187,7 +189,6 @@ export const PageMapFocusedRow = UiAtom.share(focusedRowAtom, {
 // An opening
 // ---------------------------------------------------------------------------
 
-const ElementRefSchema = elementRef();
 /** Where in the map an opening puts the user: on a row, by its key, in the search, or on
  *  Close where a finger's map has no row, with the group to bring into view. */
 const LandingSchema = Schema.Struct({
@@ -197,14 +198,12 @@ const LandingSchema = Schema.Struct({
     Schema.Literals(["search", "close"]),
   ]),
 });
-/** One opening of the map: the entry it opened on, by its key, who dismissal hands the
- *  user back to, where it puts them, the place it opened on, and the words its search
- *  starts on, with their selection. One a move ended (`ended`) keeps only those words,
- *  for the next opening. */
+/** One opening of the map: the entry it opened on, by its key, where it puts the user,
+ *  the place it opened on, and the words its search starts on, with their selection. One
+ *  a move ended (`ended`) keeps only those words, for the next opening. */
 const MapOpeningSchema = Schema.Struct({
   key: Schema.Number,
   entry: Schema.NullOr(Schema.String),
-  returnTo: Schema.NullOr(ElementRefSchema),
   landing: LandingSchema,
   place: EntryPlaceSchema,
   query: Schema.String,
@@ -216,6 +215,12 @@ type MapOpening = typeof MapOpeningSchema.Type;
 /** The map's opening while it stands open, null while it doesn't, or `ended` where a
  *  move ended it with words typed in its search. */
 const mapOpening = Atom.make<MapOpening | null>(null).pipe(Atom.keepAlive);
+/** What dismissal gives the user back, which holds live nodes, so it stays out of the
+ *  opening: where they stood, and the words they had selected. */
+const mapReturn = Atom.make<{
+  readonly returnTo: Element | null;
+  readonly reselect: () => void;
+} | null>(null).pipe(Atom.keepAlive);
 
 const needle = (query: string) => query.trim().toLocaleLowerCase();
 const shows = (group: Group, query: string) => !query || group.search.includes(query);
@@ -273,70 +278,53 @@ const openTargetAtom = Atom.make((get) => {
   return get(annotationInventory.atom).targets.get(opening.entry) ?? null;
 });
 
-export class PageMapDoor extends Context.Service<
-  PageMapDoor,
-  Readonly<{
-    /** Opens the map, on `entry` and the option of it a cluster spilled if any, handing
-     *  the user back to `invoker`, else to where they stand. One that names no entry
-     *  starts on the words a move took from the last one's search, which could hide the
-     *  group another names. */
-    open: PageMapCommands["openPageMap"];
-    /** Whether `node` stands in the map, opened on the entry about `candidate`. */
-    contains: PageMapCommands["pageMapDialogContains"];
-  }>
->()("leaf/PageMapDoor") {
-  static readonly layer = Layer.unwrap(
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const read: AtomRead = (atom) => registry.get(atom);
-      // What selects the user's words again, which holds page nodes, so it goes with
-      // the opening.
-      let reselect: () => void = noop;
-      yield* registered(() =>
-        registry.subscribe(mapOpening, (opening) => {
-          if (!opening || opening.ended) reselect = noop;
-        }),
-      );
-      const door = Layer.succeed(PageMapDoor, {
-        open: (entry = null, { invoker = null, spilled = null } = {}) => {
-          const last = registry.get(mapOpening);
-          const { query, caret } =
-            last?.ended && !entry ? last : { query: "", caret: null };
-          const key = entry?.key ?? null;
-          reselect = keepSelectionAcross();
-          registry.set(mapOpening, {
-            key: (last?.key ?? 0) + 1,
+export const pageMapDoorLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const history = yield* History;
+    const read: AtomRead = (atom) => registry.get(atom);
+    const door = Layer.succeed(PageMapDoor, {
+      open: (entry = null, { invoker = null, spilled = null } = {}) => {
+        const last = registry.get(mapOpening);
+        const { query, caret } =
+          last?.ended && !entry ? last : { query: "", caret: null };
+        const key = entry?.key ?? null;
+        registry.set(mapReturn, {
+          returnTo: invoker ?? focused(read),
+          reselect: history.keepSelectionAcross(),
+        });
+        registry.set(mapOpening, {
+          key: (last?.key ?? 0) + 1,
+          entry: key,
+          landing: landingOf(registry.get(sheetAtom).groups, {
             entry: key,
-            returnTo: invoker ?? focused(read),
-            landing: landingOf(registry.get(sheetAtom).groups, {
-              entry: key,
-              spilled,
-              coarse: coarsePointer.matches,
-              query,
-            }),
-            place: placeHere(),
+            spilled,
+            coarse: coarsePointer.matches,
             query,
-            caret,
-            ended: false,
-          });
-        },
-        contains: (candidate, node) =>
-          candidate !== null &&
-          registry.get(openTargetAtom) === candidate &&
-          Boolean(node && closestAcross(node, "dialog.lf-page-map-dialog")),
-      });
-      const dismiss = DismissMap.toLayer(
-        Effect.succeed(({ land }) =>
-          handOn(read, DialogRef, () => {
-            handBack(land);
-            reselect();
           }),
-        ),
-      );
-      return Layer.merge(door, dismiss);
-    }),
-  );
-}
+          place: placeHere(),
+          query,
+          caret,
+          ended: false,
+        });
+      },
+      contains: (candidate, node) =>
+        candidate !== null &&
+        registry.get(openTargetAtom) === candidate &&
+        Boolean(node && closestAcross(node, "dialog.lf-page-map-dialog")),
+    });
+    const dismiss = DismissMap.toLayer(
+      Effect.succeed(() =>
+        handOn(read, DialogRef, () => {
+          const back = read(mapReturn);
+          returnFocus(back?.returnTo ?? null);
+          back?.reselect();
+        }),
+      ),
+    );
+    return Layer.merge(door, dismiss);
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // The component
@@ -390,11 +378,11 @@ const SEARCH = searchFieldMarks("lf-page-map-search", {
   label: "Find an action, status or location in Page Map",
 });
 
-/** Hand the user back to `land`, else to their reading position, as the map closes
- *  (records/dialog-opening.js, `handOn`), with the words they had selected as it
- *  opened. */
+/** Hand the user back to where the opening stood, else to their reading position, as the
+ *  map closes (records/dialog-opening.js, `handOn`), with the words they had selected as
+ *  it opened. */
 class DismissMap extends UiCommand.Service<DismissMap>()("PageMap.dismiss", {
-  args: { land: Schema.NullOr(ElementRefSchema) },
+  args: {},
 }) {}
 
 /** Run a row's act on an item as the map closes. An act that goes to a thread, a draft or
@@ -406,8 +394,6 @@ class PressMapItem extends UiCommand.Service<PressMapItem>()("PageMap.item", {
   args: {
     item: ItemSchema,
     entry: EntrySchema,
-    target: Schema.NullOr(ElementRefSchema),
-    returnTo: Schema.NullOr(ElementRefSchema),
   },
 }) {}
 
@@ -416,13 +402,17 @@ class PressMapItem extends UiCommand.Service<PressMapItem>()("PageMap.item", {
  *  hold on the entry, and its place for the entry, which the user lands on. */
 export const pressMapItemLayer = PressMapItem.toLayer(
   Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
     const { releaseForMap, mapFocusTarget } = yield* Margin;
     const act = yield* makeItemActs;
-    return ({ item, entry, target, returnTo }) =>
+    return ({ item, entry }) =>
       Effect.gen(function* () {
+        const target =
+          registry.get(annotationInventory.atom).targets.get(entry.key) ?? null;
+        const returnTo = registry.get(mapReturn)?.returnTo ?? null;
         releaseForMap(entry);
         yield* handOn(readAtom, DialogRef, () =>
-          handBack(
+          returnFocus(
             actGoes(item.act) ? null : (mapFocusTarget(entry) ?? target),
             returnTo,
           ),
@@ -433,13 +423,13 @@ export const pressMapItemLayer = PressMapItem.toLayer(
 );
 
 /** Press a contributed row: run its contribution as the map closes, handing the user back
- *  to `returnTo`. A disclosure of other entries unfolds in the map, which may be the only
- *  place they are reachable: the user stands on it, then, where the press opens it, on
- *  the first it names once that row is drawn (`LandAsked`). */
+ *  to where the opening stood. A disclosure of other entries unfolds in the map, which
+ *  may be the only place they are reachable: the user stands on it, then, where the press
+ *  opens it, on the first it names once that row is drawn (`LandAsked`). */
 const PressMapControl = UiCommand.make(
   "PageMap.control",
-  { args: { action: ActionSchema, returnTo: Schema.NullOr(ElementRefSchema) } },
-  ({ action, returnTo }) =>
+  { args: { action: ActionSchema } },
+  ({ action }) =>
     Effect.gen(function* () {
       if (action.kind !== "control") return Component.noop;
       const { key, relation } = action.record;
@@ -450,7 +440,10 @@ const PressMapControl = UiCommand.make(
         focusDestination(control, "move");
         if (!relation.expanded)
           requestControlFocus(source, relation.keys[0]!, "move", "map");
-      } else yield* handOn(readAtom, DialogRef, () => handBack(returnTo));
+      } else
+        yield* handOn(readAtom, DialogRef, () =>
+          returnFocus(readAtom(mapReturn)?.returnTo ?? null),
+        );
       source.registration.activate(key, { origin: control });
       return Component.noop;
     }),
@@ -500,7 +493,7 @@ const SEARCH_KEYS = "page-map-search";
 const searchKeys = (anyRow: boolean, opens: string | null): KeyScope => ({
   scope: SEARCH_KEYS,
   stands: "around",
-  title: "In the Page Map's search",
+  title: "In the Page Map’s search",
   rows: [
     {
       command: "map.search.enter",
@@ -643,7 +636,7 @@ const pressRow = (
     h,
     h.button
       .ref(RowRef.at(action.key))
-      .attrs(pressAttributes("row", "lf-page-map-action"))
+      .attrs(buttonAttributes("row", "lf-page-map-action"))
       .attrs(marks)
       .on("click", PageMapMessage.Pressed({ key: action.key }))
       .onMount(PresentRow({ action }))
@@ -763,7 +756,7 @@ const groupView = (
       h.h3
         .class("lf-rows-head")
         .children(
-          h.span.class("lf-row-main").children(drawInline(h, group.entry.title)),
+          h.span.class("lf-row-main").children(renderInline(h, group.entry.title)),
         ),
       h.lazy(groupRows, group, threads, agent),
     );
@@ -854,34 +847,26 @@ export const PageMap = Html.component({
     },
     Pressed: ($, { key }) => {
       if ($.model.closing) return $.model;
-      const { groups, targets } = $.reads.sheet;
-      const action = groups
+      const action = $.reads.sheet.groups
         .flatMap((group) => group.actions)
         .find((candidate) => candidate.key === key);
       if (!action) return $.model;
-      const { returnTo } = $.props.opening;
       if (action.kind === "item")
         return $.evolve({ closing: true }).run(
           PressMapItem.make({
             item: action.item,
             entry: action.entry,
-            target: targets.get(action.entry.key) ?? null,
-            returnTo,
           }),
         );
       const { record } = action;
       if (record.behavior === "status" || record.disabled) return $.model;
       const unfolds = record.relation?.kind === "entries";
       return (unfolds ? $ : $.evolve({ closing: true })).run(
-        PressMapControl.make({ action, returnTo }),
+        PressMapControl.make({ action }),
       );
     },
     Dismissed: ($) =>
-      $.model.closing
-        ? $.model
-        : $.evolve({ closing: true }).run(
-            DismissMap.make({ land: $.props.opening.returnTo }),
-          ),
+      $.model.closing ? $.model : $.evolve({ closing: true }).run(DismissMap.make({})),
     // A refresh that takes away the row the user stands on, as one that turns an action
     // into a status, or moves it to a group the search's words don't match, hands them
     // to the search: the browser lets go of such a node's focus, and a modal dialog
@@ -960,19 +945,17 @@ export const PageMap = Html.component({
 export const PageMapDialog = dialogSlot("MapOpening", mapOpening, PageMap);
 
 /** The map's row of the page's controls, for as long as a live page's root stands:
- *  offered under Navigate while the map has entries, which a keyboard reaches by `g P`
+ *  offered while the map has entries, which a keyboard reaches by `g P`
  *  (page-keys/go-to-sequence.js) and a pointer reaches from the menu whether or not the
  *  margin rail stands beside the page. */
 export const pageMapRow = Layer.effectDiscard(
   registered(() =>
     registerPageControl({
       key: "map",
-      rank: PAGE_CONTROL_RANK.map,
       label: "Page Map",
       value: (get) => String(get(annotationInventory.atom).entries.length),
       command: "navigation.page-map",
       offered: (get) => get(annotationInventory.atom).entries.length > 0,
-      group: "navigate",
       // Go-to holds the map's door at the page, and opens it as any press of it would.
       press: () => askKey({ scope: "page", command: "navigation.page-map" }),
     }),

@@ -603,9 +603,7 @@ test.describe("under a page mode", () => {
 test("a press away puts the anchored comment box away", async ({ page, serve }) => {
   const served = await serve(PANEL_PAGE);
   await openPage(page, served.url);
-  // The empty box may rest beside the block focus lands on, where the margin has room
-  // for it (`data-lf-rest`); the bar a selection opens is the one a press puts away.
-  const bar = page.locator(".lf-anchored-comment-box:not([data-lf-rest])");
+  const bar = page.locator(".lf-anchored-comment-box");
   const outside = await centre(page.locator("h1"));
 
   await selectWords(page, "#how-store");

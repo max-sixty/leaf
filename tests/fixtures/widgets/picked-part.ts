@@ -1,6 +1,6 @@
 /* A drawing with a control of its own for commenting on the part the user picked. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 
 const Msg = UiSchema.TaggedEnum({ Commented: {} });
@@ -11,9 +11,9 @@ const PickedPart = Html.component({
   message: Msg,
 }).make({
   init: () => null,
-  update: { Commented: ($) => $.run(ComposeThread.make({ datum: "thing:sofa" })) },
+  update: { Commented: ($) => $.run(ComposeThread.make({ item: "thing:sofa" })) },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         ["thing:sofa", "thing:table"].map((id) =>
           h.div

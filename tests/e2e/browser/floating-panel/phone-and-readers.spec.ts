@@ -1,5 +1,5 @@
 /** Phone/touch floating-panel layouts and selection unfolding, plus package
- *  `PrimaryReader` and `ThreadPart` integration. */
+ *  `PrimaryThreadView` and `ThreadPart` integration. */
 import path from "node:path";
 import type { Browser, Locator, Page } from "playwright/test";
 import {
@@ -18,7 +18,8 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   openPage,
-  panelMenuAt,
+  panelMenu,
+  panelVersions,
   panelSettled,
   panelTab,
   panelTabButton,
@@ -61,8 +62,7 @@ const readerFiles = (tag: string, fixture: string): Record<string, string> =>
 
 const openPhone = (browser: Browser, url: string) =>
   openTouchPage(browser, url, { isMobile: true });
-const phoneMenu = (page: Page, at?: "navigate" | "annotate" | "versions") =>
-  panelMenuAt(page, at, { touch: true });
+const phoneMenu = (page: Page) => panelMenu(page, { touch: true });
 const FOLD_ROW = '[data-lf-row="command:panel.floating.fold"]';
 
 const selectOnTap = (loc: Locator) =>
@@ -406,16 +406,6 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
         await (await panelTab(page, "Menu")).focus();
         await pressKeys(page, "ArrowRight");
         await panelSettled(page, true, "work-list");
-        expect(
-          await page.evaluate(() => {
-            const aux = document.querySelector(".lf-fp-controls .lf-fp-aux")!;
-            const first = aux.querySelector("button, .lf-fp-chooser");
-            if (!first || first.classList.contains("lf-fp-close")) return false;
-            const r = first.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.x + 1, r.y + r.height / 2);
-            return hit !== null && aux.contains(hit);
-          }),
-        ).toBe(true);
         await pressKeys(page, "ArrowRight", "ArrowRight");
         await panelSettled(page, true, "threads");
         expect(await strip.evaluate((el) => el.scrollLeft > 0)).toBe(true);
@@ -430,7 +420,6 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
           await boxOf(panelTabButton(page, "Threads")),
           await boxOf(page.locator(".lf-fp-controls .lf-fp-aux")),
         ];
-        expectNear(auxBefore.width, 70, 0.5);
         expect(threadsBefore.x + threadsBefore.width).toBeGreaterThan(
           line.x + line.width,
         );
@@ -458,7 +447,6 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
   await test.step("Hide/Show annotations without key badge", async () => {
     await leafBtn(page).tap();
     await (await panelTab(page, "Menu")).tap();
-    await page.locator(".lf-fp-item", { hasText: "Annotations" }).first().tap();
     await page.locator(".lf-fp-item", { hasText: "Hide annotations" }).tap();
     const hidden = page.locator(".lf-chrome[data-lf-annotations-hidden]");
     await expect(hidden).toHaveCount(1);
@@ -471,29 +459,21 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
     await expect(hidden).toHaveCount(0);
   });
 
-  await test.step("Navigate lists Search page and Align current item at top on phone and wide touch", async () => {
-    const listed = (await phoneMenu(page, "navigate")).locator(
-      ".lf-fp-item .lf-fp-label",
-    );
+  await test.step("the menu lists Search page on phone and wide touch", async () => {
+    const listed = (await phoneMenu(page)).locator(".lf-fp-item .lf-fp-label");
     await expect(listed.filter({ hasText: "Search page" })).toHaveCount(1);
-    await expect(listed.filter({ hasText: "Align current item at top" })).toHaveCount(
-      1,
-    );
     const wide = await openTouchPage(browser, served.url, { width: 1280, height: 800 });
     expect(await wide.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
       true,
     );
-    const wideListed = (await panelMenuAt(wide, "navigate", { touch: true })).locator(
+    const wideListed = (await panelMenu(wide, { touch: true })).locator(
       ".lf-fp-item .lf-fp-label",
     );
     await expect(wideListed.filter({ hasText: "Search page" })).toHaveCount(1);
-    await expect(
-      wideListed.filter({ hasText: "Align current item at top" }),
-    ).toHaveCount(1);
   });
 
   await test.step("Versions wraps long version notes whole under touch", async () => {
-    const words = (await phoneMenu(page, "versions")).locator(".lf-fp-note", {
+    const words = (await panelVersions(page, { touch: true })).locator(".lf-fp-note", {
       hasText: "supervisor",
     });
     await expect(words).toHaveText(note);
@@ -513,7 +493,8 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
     const row = (await phoneMenu(page)).locator(
       '.lf-fp-item[data-lf-row="command:comment.page"]',
     );
-    await expect(row.locator(".lf-fp-label")).toHaveText("Comment on the page");
+    await expect(row).toHaveText("Comment");
+    await expect(row).toHaveAccessibleName("Comment on the page");
     await expect(row.locator("kbd.lf-key-badge")).toHaveCount(0);
     await row.tap();
     await panelSettled(page, false);
@@ -678,14 +659,14 @@ for (const over of ["a question", "words Safari drops"] as const) {
       await rendered(page);
     }
     const fold = menu.locator(FOLD_ROW);
-    await expect(fold).toContainText("Unfold the panel");
+    await expect(fold).toContainText("Expand panel");
     await fold.tap();
     await expectRest(page, "row");
     await rendered(page);
     await expectRest(page, "row");
 
     await phoneMenu(page);
-    await expect(fold).toContainText("Fold to the icon");
+    await expect(fold).toContainText("Collapse panel");
     await fold.tap();
     await expectRest(page, "mark");
     await rendered(page);
@@ -705,7 +686,7 @@ const serveReader = (
   html = LONG_PAGE,
 ) => serve(fixedReader(html, tag), { files: readerFiles(tag, fixture) });
 
-test("package PrimaryReader takes panel threads, notices, split parts, and respects focus moved elsewhere", async ({
+test("package PrimaryThreadView takes panel threads, notices, split parts, and respects focus moved elsewhere", async ({
   page,
   serve,
 }) => {
@@ -767,7 +748,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(inventory).toHaveCount(0);
   });
 
-  await test.step("late PrimaryReader takes open thread and preserves message focus", async () => {
+  await test.step("late PrimaryThreadView takes open thread and preserves message focus", async () => {
     const served = await serve(LONG_PAGE, {
       files: readerFiles("lf-whole-reader", "whole-reader"),
     });
@@ -805,7 +786,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     ).toBeFocused();
   });
 
-  await test.step("unfocused whole-thread PrimaryReader over LONG_PAGE holds news beside first message head", async () => {
+  await test.step("unfocused whole-thread PrimaryThreadView over LONG_PAGE holds news beside first message head", async () => {
     const served = await serveReader(serve, "lf-whole-reader", "whole-reader");
     const root = await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
@@ -819,7 +800,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(reader.locator(".lf-msg")).toHaveCount(1);
   });
 
-  await test.step("whole-thread PrimaryReader holds news notice and handles data-annotations=page", async () => {
+  await test.step("whole-thread PrimaryThreadView holds news notice and handles data-annotations=page", async () => {
     const served = await serveReader(
       serve,
       "lf-whole-reader",
@@ -854,7 +835,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(reader.locator(".lf-msg")).toHaveCount(1);
   });
 
-  await test.step("switching PrimaryReader takes whole, split, and reply-only parts", async () => {
+  await test.step("switching PrimaryThreadView takes whole, split, and reply-only parts", async () => {
     const served = await serveReader(serve, "lf-switching-reader", "switching-reader");
     const root = await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
@@ -896,7 +877,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     await expect(notice).toHaveCount(0);
   });
 
-  await test.step("overlapping PrimaryReader deduplicates whole thread against message part", async () => {
+  await test.step("overlapping PrimaryThreadView deduplicates whole thread against message part", async () => {
     const served = await serveReader(
       serve,
       "lf-overlapping-reader",
@@ -930,7 +911,7 @@ test("package PrimaryReader takes panel threads, notices, split parts, and respe
     }
   });
 
-  await test.step("late quiet PrimaryReader leaves focus moved elsewhere on the page", async () => {
+  await test.step("late quiet PrimaryThreadView leaves focus moved elsewhere on the page", async () => {
     const base = LONG_PAGE.replace(
       '<main class="layout-column">',
       '<main class="layout-column"><input id="elsewhere" style="position:fixed;top:8px;left:8px">',

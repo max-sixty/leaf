@@ -5,19 +5,23 @@
  * (lf-toc.ts), the lens on the rule shows the part in view, and the words show over the
  * page once the map is pointed at, focused or addressed by Go-to.
  *
- * The maintainer chose these: at rest the map stands under a later breakout that
- * reaches the gutter, and over it once revealed; a question's marker has a halo
- * and a thread's has none, so they differ by more than colour; only the section being
- * read fills its marker in the lens's colour; and every marker is an odd number of
- * pixels wide, so it centres on the rule. */
+ * The map hides while a block that reaches the gutter crosses it. The maintainer would
+ * rather see a fault in the map than have core or a Layout do anything for its sake, so
+ * the map makes way for the page and changes only itself.
+ *
+ * The maintainer chose these: a question's marker has a halo and a thread's has none, so
+ * they differ by more than colour; only the section being read fills its marker in the
+ * lens's colour; and every marker is an odd number of pixels wide, so it centres on the
+ * rule. */
 lf-toc {
   display: block;
-  margin: var(--lf-sp-4) 0 30px;
+  margin: var(--lf-block-gap) 0;
 }
 /* The closed toggle's box, before it draws. */
 lf-toc:empty {
-  font: var(--lf-font-heading);
-  min-block-size: max(calc(1lh + 14px), var(--lf-aim-floor));
+  font: var(--lf-font-small);
+  font-weight: 600;
+  min-block-size: max(calc(1lh + 14px), var(--lf-target-min));
 }
 lf-toc[data-lf-toc-empty] {
   display: none;
@@ -35,7 +39,7 @@ lf-toc .lf-toc-disclosure {
 }
 lf-toc .lf-toc-toggle {
   margin: 0;
-  padding: max(7px, (var(--lf-aim-floor) - 1lh) / 2) 0;
+  padding: max(7px, (var(--lf-target-min) - 1lh) / 2) 0;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 lf-toc .lf-toc-rows {
@@ -53,7 +57,7 @@ lf-toc ol {
 lf-toc li {
   /* The words start where the toggle's do, past its chevron (controls.css), and the
      marks hang 4px into the margin, clear of them. */
-  --lf-toc-indent: calc(4px + 0.9 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
+  --lf-toc-indent: calc(4px + 1.05 * var(--lf-text-xs) + 10px * var(--lf-toc-depth));
   position: relative;
   inset-inline-start: -4px;
   margin: 0;
@@ -64,11 +68,12 @@ lf-toc a {
   overflow-wrap: anywhere;
   color: inherit;
   text-decoration: none;
-  padding: max(2px, (var(--lf-aim-floor) - 1lh) / 2) 0;
+  padding: max(2px, (var(--lf-target-min) - 1lh) / 2) 0;
 }
 lf-toc .lf-toc-start a {
-  font: var(--lf-font-title);
-  color: var(--lf-ink-2);
+  font: var(--lf-font-ui);
+  font-weight: 600;
+  color: var(--lf-ink);
 }
 @media screen {
   lf-toc :is(a[aria-current="location"], [data-lf-toc-match="active"] > a) {
@@ -88,7 +93,7 @@ lf-toc .lf-toc-marker {
   --lf-toc-dot: 3px;
   position: absolute;
   z-index: 2;
-  top: calc(max(2px, (var(--lf-aim-floor) - 1lh) / 2) + 0.5lh);
+  top: calc(max(2px, (var(--lf-target-min) - 1lh) / 2) + 0.5lh);
   inset-inline-start: calc((1px - var(--lf-toc-dot)) / 2);
   translate: 0 -50%;
   box-sizing: border-box;
@@ -96,7 +101,7 @@ lf-toc .lf-toc-marker {
   height: var(--lf-toc-dot);
   border: 1px solid var(--lf-toc-mark, var(--lf-muted));
   border-radius: 50%;
-  background: var(--lf-ground) padding-box;
+  background: var(--lf-surface) padding-box;
   pointer-events: none;
 }
 lf-toc li[data-lf-toc-mark] > .lf-toc-marker {
@@ -119,7 +124,7 @@ lf-toc [data-lf-toc-mark="question"] {
 }
 /* oklab keeps the hue, where oklch turns the halo green on warm paper. */
 lf-toc [data-lf-toc-mark="question"] > .lf-toc-marker {
-  box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-ground));
+  box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-surface));
 }
 /* A changed or matching section's stretch, run half its width past each end
    so neighbours join. */
@@ -138,9 +143,7 @@ lf-toc li[data-lf-toc-match="match"]::after {
 lf-toc li[data-lf-toc-match="active"]::after {
   background: var(--lf-ok);
 }
-body:has(> .lf-chrome[data-lf-annotations-hidden])
-  lf-toc
-  li[data-lf-toc-changed]::after {
+body:has(> [data-lf-annotations-hidden]) lf-toc li[data-lf-toc-changed]::after {
   background: transparent;
 }
 @media print {
@@ -178,22 +181,22 @@ html:not([data-lf-interactive]) [data-lf-view] {
         margin-inline: calc(var(--lf-sp-4) + var(--lf-focus-region-room)) 0;
         inline-size: 40px;
         height: var(--lf-toc-height);
-        z-index: 0;
-        transition: z-index var(--lf-motion-fold) step-end;
+        z-index: 5;
       }
       lf-tabs:not([flow="page"]) lf-toc {
         inset-inline-start: anchor(--lf-tab-panel self-start, 0px);
       }
-      /* A widget after the map that is widened to a block in it (layouts.css,
-         `data-lf-reach`) covers the map, so the empty room beside its other blocks lets
-         the pointer through. */
-      [data-lf-layout-box] > lf-toc ~ [data-lf-reach],
-      [data-lf-layout-box] > lf-toc ~ * [data-lf-reach],
-      [data-lf-flow] > lf-toc ~ [data-lf-reach] {
-        pointer-events: none;
-        > * {
-          pointer-events: auto;
-        }
+      /* The block takes the pointer where it stands, and beside other text the map still
+         answers it. An exported file has no script to hide the map or bring it back, so
+         there it stays and only yields the pointer. */
+      html:not([data-lf-interactive]) lf-toc:not(:hover, :focus-within) {
+        z-index: 0;
+      }
+      html[data-lf-interactive]
+        body:not([data-lf-go-to-active])
+        lf-toc[data-lf-toc-covered]:not(:hover, :focus-within) {
+        opacity: 0;
+        z-index: 0;
       }
       lf-toc .lf-toc-nav {
         height: 100%;
@@ -220,7 +223,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-block: 0;
         inset-inline-start: 0;
         width: 1px;
-        background: var(--lf-border);
+        background: var(--lf-rule);
       }
       /* One pixel tall, which its animation scales to the part in view. */
       lf-toc .lf-toc-window {
@@ -243,7 +246,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-block: calc(-1 * var(--lf-sp-4));
         inset-inline-start: 0;
         inline-size: 320px;
-        background: var(--lf-ground);
+        background: var(--lf-surface);
       }
       lf-toc li {
         --lf-toc-indent: calc(14px + 10px * var(--lf-toc-depth));
@@ -255,10 +258,10 @@ html:not([data-lf-interactive]) [data-lf-view] {
       }
       /* Pale enough for the lens to show over a match. */
       lf-toc li[data-lf-toc-match="match"]::after {
-        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-ground));
+        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-surface));
       }
       lf-toc li[data-lf-toc-match="active"]::after {
-        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
+        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-surface));
       }
       lf-toc li[data-lf-toc-off] {
         visibility: hidden;
@@ -300,7 +303,8 @@ html:not([data-lf-interactive]) [data-lf-view] {
         -webkit-line-clamp: 1;
       }
       lf-toc .lf-toc-rows[data-lf-compact] .lf-toc-start a {
-        font: var(--lf-font-heading);
+        font: var(--lf-font-small);
+        font-weight: 600;
       }
       /* The track's part of each row, so a pointer resting on the rule is on its link. */
       lf-toc .lf-toc-link::before {
@@ -318,10 +322,6 @@ html:not([data-lf-interactive]) [data-lf-view] {
         opacity: 0;
         transition: opacity var(--lf-motion-fold) ease-out;
       }
-      lf-toc:is(:hover, :focus-within) {
-        z-index: 5;
-        transition: none;
-      }
       lf-toc:is(:hover, :focus-within) [data-lf-toc-on],
       lf-toc:is(:hover, :focus-within) .lf-toc-rows::after {
         opacity: 1;
@@ -329,10 +329,6 @@ html:not([data-lf-interactive]) [data-lf-view] {
       }
       /* Go-to reads what shows as it arms, so nothing fades in for it. */
       @scope (body[data-lf-go-to-active] lf-toc) {
-        :scope:is(lf-toc) {
-          z-index: 5;
-          transition: none;
-        }
         :scope:is(lf-toc) [data-lf-toc-on],
         :scope:is(lf-toc) .lf-toc-rows::after {
           opacity: 1;
@@ -349,10 +345,10 @@ html:not([data-lf-interactive]) [data-lf-view] {
   lf-toc .lf-toc-marker,
   lf-toc li::after {
     forced-color-adjust: none;
-    --lf-border: CanvasText;
+    --lf-rule: CanvasText;
     --lf-muted: CanvasText;
     --lf-toc-mark: CanvasText;
-    --lf-ground: Canvas;
+    --lf-surface: Canvas;
     --lf-ok: Highlight;
     --lf-warn: Mark;
   }

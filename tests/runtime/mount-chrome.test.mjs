@@ -6,7 +6,8 @@
    reported; and how the document's root mounts, draws and closes (document-root.js). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
+import * as TestClock from "effect/testing/TestClock";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 import {
   Atom,
   AtomRegistry,
@@ -28,8 +29,8 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { onCurrentLocation } from "/runtime/dom/focus.js";
-import { isNode } from "/runtime/lib/shadow-tree.js";
+import { onLocationChange } from "/runtime/dom/focus.js";
+import { isNode } from "/runtime/shared/shadow-tree.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
@@ -75,6 +76,18 @@ const unframed = {
   authored: { lang: null, dir: null, title: "" },
   connection: undefined,
 };
+
+/** Run a scoped boot Effect on a fresh Closeable scope and return its async closer. */
+async function runScopedMount(effect) {
+  const scope = Scope.makeUnsafe();
+  try {
+    await Effect.runPromise(effect.pipe(Scope.provide(scope)));
+  } catch (error) {
+    await Effect.runPromise(Scope.close(scope, Exit.void)).catch(() => {});
+    throw error;
+  }
+  return () => Effect.runPromise(Scope.close(scope, Exit.void));
+}
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { noMarginChrome } from "/runtime/annotations/margin-chrome.js";
 import { PageModes } from "/runtime/dom/page-modes.js";
@@ -359,7 +372,7 @@ test("HtmlCommand.focus on a chrome root routes through Leaf's Html.Host", async
     box.remove();
   });
   const seen = [];
-  const stop = onCurrentLocation((node, cause) => seen.push([node, cause]));
+  const stop = onLocationChange((node, cause) => seen.push([node, cause]));
   t.after(stop);
   const target = box.querySelector(".target");
   const focusCalls = [];
@@ -644,11 +657,8 @@ test("mountDocument draws the page and then the chrome into the parsed body, and
       return Layer.succeedContext(Context.omit(ServerClient)(core));
     }),
   );
-  closeDocument = await mountDocument(
-    withChrome(rootLayer),
-    unframed,
-    Effect.void,
-    Layer.empty,
+  closeDocument = await runScopedMount(
+    mountDocument(withChrome(rootLayer), unframed, Effect.void, Layer.empty),
   );
 
   assert.equal(document.body, body);
@@ -722,37 +732,23 @@ test("mountDocument acquires async DevTools in the mounting Effect environment a
   );
 
   class BootState extends Context.Service()("leaf/TestBootState") {}
-  const scope = Scope.makeUnsafe();
-  const memoMap = Layer.makeMemoMapUnsafe();
-  const coreContext = buildDocumentBaseLayer(
-    document,
-    coreServicesLayer,
-    scope,
-    memoMap,
+  pendingMount = runScopedMount(
+    Effect.gen(function* () {
+      const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
+      const envContext = yield* acquireEnvironment(
+        Effect.succeed(asyncDevToolsLayer),
+        (error) => {
+          throw error;
+        },
+      ).pipe(Effect.provideContext(coreContext));
+      const rootLayer = Layer.succeed(BootState, { ready: true }).pipe(
+        Layer.provideMerge(
+          Layer.succeedContext(Context.merge(coreContext, envContext)),
+        ),
+      );
+      yield* mountDocument(withChrome(rootLayer), unframed, Effect.void, Layer.empty);
+    }),
   );
-  pendingMount = (async () => {
-    const envContext = await acquireEnvironment(
-      scope,
-      memoMap,
-      coreContext,
-      Effect.succeed(asyncDevToolsLayer),
-      (error) => {
-        throw error;
-      },
-    );
-    if (!envContext) return () => Promise.resolve();
-    const rootLayer = Layer.succeed(BootState, { ready: true }).pipe(
-      Layer.provideMerge(Layer.succeedContext(Context.merge(coreContext, envContext))),
-    );
-    return mountDocument(
-      withChrome(rootLayer),
-      unframed,
-      Effect.void,
-      Layer.empty,
-      scope,
-      memoMap,
-    );
-  })();
   await Promise.resolve();
   // While the DevTools iframe loads, the parsed page stands.
   assert.ok(document.getElementById("parsed"));
@@ -833,11 +829,8 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   );
 
   const rootLayer = Layer.mergeAll(probeLayer, coreServicesLayer);
-  closeDocument = await mountDocument(
-    withChrome(rootLayer),
-    unframed,
-    Effect.void,
-    Layer.empty,
+  closeDocument = await runScopedMount(
+    mountDocument(withChrome(rootLayer), unframed, Effect.void, Layer.empty),
   );
 
   assert.equal(getService(ProbeRootService).alive(), true);
@@ -853,135 +846,129 @@ test("lazy runtime layers attach under the root entry scope without trapping fin
   assert.throws(() => getService(ProbeRootService), /Service not found/);
 });
 
-test("readerLayer posts on open/focus/resize, skips webdriver, and aborts listeners on scope close", async (t) => {
-  const canonical = document.createElement("link");
-  canonical.rel = "canonical";
-  canonical.dataset.lfRuntime = "";
-  canonical.href = "https://leaf.test/pages/reader-scope/";
-  document.head.append(canonical);
-  t.after(() => canonical.remove());
+effectTest(
+  "readerLayer posts on open/focus/resize, skips webdriver, and aborts listeners on scope close",
+  (t) =>
+    Effect.gen(function* () {
+      const canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      canonical.dataset.lfRuntime = "";
+      canonical.href = "https://leaf.test/pages/reader-scope/";
+      document.head.append(canonical);
+      t.after(() => canonical.remove());
 
-  const { readerLayer } = await import("/runtime/panel/reader.js");
-  const { DocumentConfig, readDocumentConfig } =
-    await import("/runtime/state/context.js");
-  let width = 1024;
-  const height = 768;
-  let webdriver = false;
-  const priorCw = Object.getOwnPropertyDescriptor(
-    document.documentElement,
-    "clientWidth",
-  );
-  const priorCh = Object.getOwnPropertyDescriptor(
-    document.documentElement,
-    "clientHeight",
-  );
-  const priorWebdriver = Object.getOwnPropertyDescriptor(navigator, "webdriver");
-  Object.defineProperty(document.documentElement, "clientWidth", {
-    configurable: true,
-    get: () => width,
-  });
-  Object.defineProperty(document.documentElement, "clientHeight", {
-    configurable: true,
-    get: () => height,
-  });
-  Object.defineProperty(navigator, "webdriver", {
-    configurable: true,
-    get: () => webdriver,
-  });
+      const { readerLayer } = yield* Effect.promise(
+        () => import("/runtime/panel/reader.js"),
+      );
+      const { DocumentConfig, readDocumentConfig } = yield* Effect.promise(
+        () => import("/runtime/state/context.js"),
+      );
+      let width = 1024;
+      const height = 768;
+      let webdriver = false;
+      const priorCw = Object.getOwnPropertyDescriptor(
+        document.documentElement,
+        "clientWidth",
+      );
+      const priorCh = Object.getOwnPropertyDescriptor(
+        document.documentElement,
+        "clientHeight",
+      );
+      const priorWebdriver = Object.getOwnPropertyDescriptor(navigator, "webdriver");
+      Object.defineProperty(document.documentElement, "clientWidth", {
+        configurable: true,
+        get: () => width,
+      });
+      Object.defineProperty(document.documentElement, "clientHeight", {
+        configurable: true,
+        get: () => height,
+      });
+      Object.defineProperty(navigator, "webdriver", {
+        configurable: true,
+        get: () => webdriver,
+      });
 
-  const posted = [];
-  const priorFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    posted.push({ url: String(url), init });
-    return new Response(null, { status: 204 });
-  };
-  const restore = provideDocumentLayer(document, coreServicesLayer);
-  const viewScope = Scope.makeUnsafe();
-  const driverScope = Scope.makeUnsafe();
-  t.mock.timers.reset();
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  t.after(async () => {
-    t.mock.timers.reset();
-    if (priorCw)
-      Object.defineProperty(document.documentElement, "clientWidth", priorCw);
-    else delete (/** @type {any} */ (document.documentElement).clientWidth);
-    if (priorCh)
-      Object.defineProperty(document.documentElement, "clientHeight", priorCh);
-    else delete (/** @type {any} */ (document.documentElement).clientHeight);
-    if (priorWebdriver) Object.defineProperty(navigator, "webdriver", priorWebdriver);
-    else delete (/** @type {any} */ (navigator).webdriver);
-    globalThis.fetch = priorFetch;
-    await Effect.runPromise(Scope.close(viewScope, Exit.void)).catch(() => {});
-    await Effect.runPromise(Scope.close(driverScope, Exit.void)).catch(() => {});
-    restore();
-  });
+      const posted = [];
+      const priorFetch = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        posted.push({ url: String(url), init });
+        return new Response(null, { status: 204 });
+      };
+      const viewScope = yield* Scope.make();
+      const driverScope = yield* Scope.make();
+      t.after(() => {
+        if (priorCw)
+          Object.defineProperty(document.documentElement, "clientWidth", priorCw);
+        else delete (/** @type {any} */ (document.documentElement).clientWidth);
+        if (priorCh)
+          Object.defineProperty(document.documentElement, "clientHeight", priorCh);
+        else delete (/** @type {any} */ (document.documentElement).clientHeight);
+        if (priorWebdriver)
+          Object.defineProperty(navigator, "webdriver", priorWebdriver);
+        else delete (/** @type {any} */ (navigator).webdriver);
+        globalThis.fetch = priorFetch;
+      });
+      yield* provideDocumentTestLayer(coreServicesLayer);
 
-  const build = (scope) =>
-    Effect.runPromise(
-      Layer.buildWithScope(
-        readerLayer.pipe(
-          Layer.provide(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
-          Layer.provide(Layer.succeedContext(documentContextFor(document))),
-        ),
-        scope,
-      ),
-    );
-  const readerPosts = () => posted.filter((call) => call.url.endsWith("/api/reader"));
+      const build = (scope) =>
+        Layer.buildWithScope(
+          readerLayer.pipe(
+            Layer.provide(Layer.succeed(DocumentConfig, readDocumentConfig(document))),
+            Layer.provide(Layer.succeedContext(documentContextFor(document))),
+          ),
+          scope,
+        );
+      const readerPosts = () =>
+        posted.filter((call) => call.url.endsWith("/api/reader"));
 
-  // A script-driven browser sends nothing.
-  webdriver = true;
-  await build(driverScope);
-  t.mock.timers.tick(500);
-  await setImmediate();
-  window.dispatchEvent(new window.Event("focus"));
-  t.mock.timers.tick(500);
-  await setImmediate();
-  assert.equal(readerPosts().length, 0);
-  await Effect.runPromise(Scope.close(driverScope, Exit.void));
+      // A script-driven browser sends nothing.
+      webdriver = true;
+      yield* build(driverScope);
+      yield* TestClock.adjust(500);
+      window.dispatchEvent(new window.Event("focus"));
+      yield* TestClock.adjust(500);
+      assert.equal(readerPosts().length, 0);
+      yield* Scope.close(driverScope, Exit.void);
 
-  // A human browser posts on mount, resize, and focus, skips zero-sized viewports,
-  // and stops when its scope closes.
-  webdriver = false;
-  await build(viewScope);
-  t.mock.timers.tick(300);
-  await setImmediate();
-  assert.equal(readerPosts().length, 1);
-  assert.deepEqual(JSON.parse(readerPosts()[0].init.body).viewport, {
-    width: 1024,
-    height: 768,
-  });
+      // A human browser posts on mount, resize, and focus, skips zero-sized viewports,
+      // and stops when its scope closes.
+      webdriver = false;
+      yield* build(viewScope);
+      yield* TestClock.adjust(300);
+      assert.equal(readerPosts().length, 1);
+      assert.deepEqual(JSON.parse(readerPosts()[0].init.body).viewport, {
+        width: 1024,
+        height: 768,
+      });
 
-  // Unallocated zero-width viewports (e.g. a sample inside a closed disclosure) send nothing.
-  width = 0;
-  window.dispatchEvent(new window.Event("resize"));
-  t.mock.timers.tick(300);
-  await setImmediate();
-  assert.equal(readerPosts().length, 1);
+      // Unallocated zero-width viewports (e.g. a sample inside a closed disclosure) send nothing.
+      width = 0;
+      window.dispatchEvent(new window.Event("resize"));
+      yield* TestClock.adjust(300);
+      assert.equal(readerPosts().length, 1);
 
-  width = 1440;
-  window.dispatchEvent(new window.Event("resize"));
-  t.mock.timers.tick(300);
-  await setImmediate();
-  assert.equal(readerPosts().length, 2);
-  assert.deepEqual(JSON.parse(readerPosts()[1].init.body).viewport, {
-    width: 1440,
-    height: 768,
-  });
+      width = 1440;
+      window.dispatchEvent(new window.Event("resize"));
+      yield* TestClock.adjust(300);
+      assert.equal(readerPosts().length, 2);
+      assert.deepEqual(JSON.parse(readerPosts()[1].init.body).viewport, {
+        width: 1440,
+        height: 768,
+      });
 
-  window.dispatchEvent(new window.Event("focus"));
-  t.mock.timers.tick(300);
-  await setImmediate();
-  assert.equal(readerPosts().length, 3);
+      window.dispatchEvent(new window.Event("focus"));
+      yield* TestClock.adjust(300);
+      assert.equal(readerPosts().length, 3);
 
-  await Effect.runPromise(Scope.close(viewScope, Exit.void));
-  document.dispatchEvent(new window.Event("visibilitychange"));
-  window.dispatchEvent(new window.Event("focus"));
-  width = 800;
-  window.dispatchEvent(new window.Event("resize"));
-  t.mock.timers.tick(20_000);
-  await setImmediate();
-  assert.equal(readerPosts().length, 3);
-});
+      yield* Scope.close(viewScope, Exit.void);
+      document.dispatchEvent(new window.Event("visibilitychange"));
+      window.dispatchEvent(new window.Event("focus"));
+      width = 800;
+      window.dispatchEvent(new window.Event("resize"));
+      yield* TestClock.adjust(20_000);
+      assert.equal(readerPosts().length, 3);
+    }),
+);
 
 test("deferred document-entry work rejects after root close without creating an orphan entry or crossing into a later root", async (t) => {
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
@@ -1015,11 +1002,8 @@ test("deferred document-entry work rejects after root close without creating an 
   };
 
   resetBody();
-  closeA = await mountDocument(
-    withChrome(coreServicesLayer),
-    unframed,
-    Effect.void,
-    Layer.empty,
+  closeA = await runScopedMount(
+    mountDocument(withChrome(coreServicesLayer), unframed, Effect.void, Layer.empty),
   );
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
@@ -1052,11 +1036,8 @@ test("deferred document-entry work rejects after root close without creating an 
   // Even after a later root B opens, deferred work bound to entryA stays closed and
   // publicMountSample started under A rejects instead of mounting onto B.
   resetBody();
-  closeB = await mountDocument(
-    withChrome(coreServicesLayer),
-    unframed,
-    Effect.void,
-    Layer.empty,
+  closeB = await runScopedMount(
+    mountDocument(withChrome(coreServicesLayer), unframed, Effect.void, Layer.empty),
   );
   const entryB = captureDocumentEntry(document);
   assert.ok(entryB);
@@ -1123,35 +1104,27 @@ test("mountDocument recovers when optional mountEnv fails and reports via onErro
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
 
-  const entryScope = Scope.makeUnsafe();
-  const memoMap = Layer.makeMemoMapUnsafe();
-  const coreContext = buildDocumentBaseLayer(
-    document,
-    coreServicesLayer,
-    entryScope,
-    memoMap,
-  );
-  const serverClient = Context.get(coreContext, ServerClient);
-
   const seenErrors = [];
-  const envContext = await acquireEnvironment(
-    entryScope,
-    memoMap,
-    coreContext,
-    Effect.succeed(Layer.effectDiscard(Effect.fail(new Error("devtools init failed")))),
-    (error) => {
-      seenErrors.push(error);
-      serverClient.reportPageError(error, "Effect UI DevTools failed to start");
-    },
-  );
-  assert.ok(envContext);
-  closeDocument = await mountDocument(
-    withChrome(Layer.succeedContext(Context.merge(coreContext, envContext))),
-    unframed,
-    Effect.void,
-    Layer.empty,
-    entryScope,
-    memoMap,
+  closeDocument = await runScopedMount(
+    Effect.gen(function* () {
+      const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
+      const serverClient = Context.get(coreContext, ServerClient);
+      const envContext = yield* acquireEnvironment(
+        Effect.succeed(
+          Layer.effectDiscard(Effect.fail(new Error("devtools init failed"))),
+        ),
+        (error) => {
+          seenErrors.push(error);
+          serverClient.reportPageError(error, "Effect UI DevTools failed to start");
+        },
+      ).pipe(Effect.provideContext(coreContext));
+      yield* mountDocument(
+        withChrome(Layer.succeedContext(Context.merge(coreContext, envContext))),
+        unframed,
+        Effect.void,
+        Layer.empty,
+      );
+    }),
   );
 
   const reportedLine = await reportedError.promise;
@@ -1210,37 +1183,28 @@ test("defineElement inside rootLayer receives DevTools MessageLog when acquireEn
     { props: { label: "ok" } },
   );
 
-  const scope = Scope.makeUnsafe();
-  const memoMap = Layer.makeMemoMapUnsafe();
-  const coreContext = buildDocumentBaseLayer(
-    document,
-    coreServicesLayer,
-    scope,
-    memoMap,
-  );
-  const envContext = await acquireEnvironment(
-    scope,
-    memoMap,
-    coreContext,
-    Effect.succeed(devEnvLayer),
-    (error) => {
-      throw error;
-    },
-  );
-  assert.ok(envContext);
-  closeDocument = await mountDocument(
-    withChrome(
-      TestElementLayer.pipe(
-        Layer.provideMerge(
-          Layer.succeedContext(Context.merge(coreContext, envContext)),
+  closeDocument = await runScopedMount(
+    Effect.gen(function* () {
+      const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
+      const envContext = yield* acquireEnvironment(
+        Effect.succeed(devEnvLayer),
+        (error) => {
+          throw error;
+        },
+      ).pipe(Effect.provideContext(coreContext));
+      yield* mountDocument(
+        withChrome(
+          TestElementLayer.pipe(
+            Layer.provideMerge(
+              Layer.succeedContext(Context.merge(coreContext, envContext)),
+            ),
+          ),
         ),
-      ),
-    ),
-    unframed,
-    Effect.void,
-    Layer.empty,
-    scope,
-    memoMap,
+        unframed,
+        Effect.void,
+        Layer.empty,
+      );
+    }),
   );
   const beforeConnect = devTags.filter((tag) => tag === "Mounted").length;
   const el = document.createElement("lf-test-env-element");
@@ -1254,12 +1218,13 @@ test("defineElement inside rootLayer receives DevTools MessageLog when acquireEn
   );
 });
 
-test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's services intact", async (t) => {
-  const scopeA = Scope.makeUnsafe();
+test("suspending A's mountEnv, interrupting A, mounting B, and releasing A leaves B's services intact", async (t) => {
+  /** @type {Fiber.Fiber<void, unknown> | undefined} */
+  let fiberA;
   let closeB = () => Promise.resolve();
   t.after(async () => {
     await closeB();
-    await Effect.runPromise(Scope.close(scopeA, Exit.void)).catch(() => {});
+    if (fiberA) await Effect.runPromise(Fiber.interrupt(fiberA)).catch(() => {});
   });
   t.mock.method(globalThis, "reportError", () => {});
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
@@ -1284,56 +1249,57 @@ test("suspending A's mountEnv, closing A, mounting B, and releasing A leaves B's
   let builtAfterImport = 0;
 
   resetBody();
-  const memoA = Layer.makeMemoMapUnsafe();
-  const coreA = buildDocumentBaseLayer(document, coreServicesLayer, scopeA, memoA);
-  const pendingA = (async () => {
-    const envA = await acquireEnvironment(
-      scopeA,
-      memoA,
-      coreA,
+  fiberA = Effect.runFork(
+    Effect.scoped(
       Effect.gen(function* () {
-        acquiredStarted.resolve();
-        yield* Effect.promise(() => gateA.promise);
-        return Layer.effectContext(
-          Effect.sync(() => {
-            builtAfterImport += 1;
-            return Context.make(MessageLog, { enabled: true, record: () => {} });
+        const coreA = yield* buildDocumentBaseLayer(document, coreServicesLayer);
+        const envA = yield* acquireEnvironment(
+          Effect.gen(function* () {
+            acquiredStarted.resolve();
+            yield* Effect.promise(() => gateA.promise);
+            return Layer.effectContext(
+              Effect.sync(() => {
+                builtAfterImport += 1;
+                return Context.make(MessageLog, { enabled: true, record: () => {} });
+              }),
+            );
           }),
+          () => {},
+        ).pipe(Effect.provideContext(coreA));
+        yield* mountDocument(
+          withChrome(
+            Layer.succeed(ServiceA, { id: "A" }).pipe(
+              Layer.provideMerge(Layer.succeedContext(Context.merge(coreA, envA))),
+            ),
+          ),
+          unframed,
+          Effect.void,
+          Layer.empty,
         );
       }),
-      () => {},
-    );
-    if (!envA) return () => Promise.resolve();
-    return mountDocument(
+    ),
+  );
+  await acquiredStarted.promise;
+
+  // Interrupt A while A's environment acquisition is still awaiting, then mount B.
+  await Effect.runPromise(Fiber.interrupt(fiberA));
+  resetBody();
+  closeB = await runScopedMount(
+    mountDocument(
       withChrome(
-        Layer.succeed(ServiceA, { id: "A" }).pipe(
-          Layer.provideMerge(Layer.succeedContext(Context.merge(coreA, envA))),
-        ),
+        Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer),
       ),
       unframed,
       Effect.void,
       Layer.empty,
-      scopeA,
-      memoA,
-    );
-  })();
-  await acquiredStarted.promise;
-
-  // Close A while A's environment acquisition is still awaiting, then mount B.
-  await Effect.runPromise(Scope.close(scopeA, Exit.void));
-  resetBody();
-  closeB = await mountDocument(
-    withChrome(Layer.mergeAll(Layer.succeed(ServiceB, { id: "B" }), coreServicesLayer)),
-    unframed,
-    Effect.void,
-    Layer.empty,
+    ),
   );
   assert.equal(getService(ServiceB).id, "B");
 
-  // Releasing A's import gate must interrupt the scope-owned fiber before building
-  // its Layer or overwriting B in documentEntries.
+  // Releasing A's import gate must not build its Layer or overwrite B in documentEntries.
   gateA.resolve();
-  await pendingA;
+  const exitA = await Effect.runPromise(Fiber.await(fiberA));
+  assert.ok(Exit.isFailure(exitA) && Cause.hasInterruptsOnly(exitA.cause));
   assert.equal(builtAfterImport, 0);
   assert.equal(getService(ServiceB).id, "B");
 });
@@ -1366,11 +1332,8 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
     sealed({ tag: "p", key: "doc-p", attrs: {}, children: ["Body"] }),
   ]);
 
-  closeA = await mountDocument(
-    withChrome(coreServicesLayer),
-    unframed,
-    Effect.void,
-    Layer.empty,
+  closeA = await runScopedMount(
+    mountDocument(withChrome(coreServicesLayer), unframed, Effect.void, Layer.empty),
   );
   const entryA = captureDocumentEntry(document);
   assert.ok(entryA);
@@ -1472,47 +1435,38 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
     ),
   );
 
-  const scope = Scope.makeUnsafe();
-  const memoMap = Layer.makeMemoMapUnsafe();
-  const coreContext = buildDocumentBaseLayer(
-    document,
-    coreServicesLayer,
-    scope,
-    memoMap,
-  );
-  const envContext = await acquireEnvironment(
-    scope,
-    memoMap,
-    coreContext,
-    Effect.succeed(devEnvLayer),
-    (error) => {
-      throw error;
-    },
-  );
-  assert.ok(envContext);
+  closeDocument = await runScopedMount(
+    Effect.gen(function* () {
+      const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
+      const envContext = yield* acquireEnvironment(
+        Effect.succeed(devEnvLayer),
+        (error) => {
+          throw error;
+        },
+      ).pipe(Effect.provideContext(coreContext));
 
-  const source = document.createElement("body");
-  source.innerHTML = "<p>Body</p>";
-  const fragment = document.createDocumentFragment();
-  fragment.append(...[...source.childNodes]);
-  const application = applicationLayer({
-    initialDocument: { source, fragment, scripts: [] },
-    annotationRenderer,
-  });
+      const source = document.createElement("body");
+      source.innerHTML = "<p>Body</p>";
+      const fragment = document.createDocumentFragment();
+      fragment.append(...[...source.childNodes]);
+      const application = applicationLayer({
+        initialDocument: { source, fragment, scripts: [] },
+        annotationRenderer,
+      });
 
-  // Constructing application + overlay must never publish documentEntries or mount chrome early.
-  assert.equal(captureDocumentEntry(document), null);
-  assert.deepEqual(registeredPaths, []);
-  assert.deepEqual(mountedPaths, []);
+      // Constructing application + overlay must never publish documentEntries or mount chrome early.
+      assert.equal(captureDocumentEntry(document), null);
+      assert.deepEqual(registeredPaths, []);
+      assert.deepEqual(mountedPaths, []);
 
-  const baseAndEnv = Context.merge(coreContext, envContext);
-  closeDocument = await mountDocument(
-    application.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv))),
-    unframed,
-    Effect.void,
-    Layer.empty,
-    scope,
-    memoMap,
+      const baseAndEnv = Context.merge(coreContext, envContext);
+      yield* mountDocument(
+        application.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv))),
+        unframed,
+        Effect.void,
+        Layer.empty,
+      );
+    }),
   );
   const publishedEntry = captureDocumentEntry(document);
   assert.ok(publishedEntry);

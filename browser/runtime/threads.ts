@@ -8,11 +8,11 @@
    - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
      specific `message` turn.
    - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
-     widget, or on the row or the part of its picture that `datum` names.
+     widget, or on the row or the part of its picture that `item` names.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
-     widget or its `datum` and the comment box written on them, and draws them.
+     widget or its `item` and the comment box written on them, and draws them.
    - `ThreadMark`: a widget's Thread button, in a margin entry's face, so a thread's mark
      looks the same on a widget as in the margin. At rest (no standing threads or draft on
      the widget) it is a Comment press that opens Leaf's comment box; `aria-expanded`
@@ -21,7 +21,7 @@
      or put away) or a thread stands there it takes standing-ink or thread colour, adds the
      put-away draft dot once the box closes, and leaves no duplicate thread pin in the
      margin.
-   - `PrimaryReader`: declarative streaming Mount registering this widget as the page's
+   - `PrimaryThreadView`: declarative streaming Mount registering this widget as the page's
      primary conversation reader, emitting `Open` requests and held `Threads` readings.
    - `ThreadPart`: a `"thread"`, `"message"`, or `"reply"` part of a thread, which Leaf
      draws where the reader's view draws it, as an ordinary child of the view.
@@ -75,12 +75,12 @@ import {
   THREAD_CARD,
   ThreadOutlets,
 } from "./records/thread/outlets.js";
-import { OutletSeat, SeatThreads } from "./records/thread/inline.js";
+import { ThreadOutlet, OutletThreads } from "./records/thread/inline.js";
 import { putAwayDraftsAtom } from "./records/draft-editors.js";
 import { standsFor } from "./dom/press.js";
 import { openMarkOutlet } from "./records/thread/destination.js";
 import { AnchoredCommentBox } from "./annotations/composing/box-view.js";
-import { boxElement, boxOnWidget, CommentSeat } from "./annotations/composing/box.js";
+import { boxElement, boxOnWidget, CommentOutlet } from "./annotations/composing/box.js";
 import { annotationInventory } from "./features/annotation-inventory.js";
 import {
   awaitingUser,
@@ -88,7 +88,7 @@ import {
   markedOutletOf,
   spokenContext,
   unreadIn,
-  unreadOnUser,
+  unreadUserTurn,
   type ThreadChoice,
 } from "./features/margin-model.js";
 import { actionPress } from "./lib/controls.js";
@@ -117,11 +117,12 @@ export type {
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `composing`, `commentable`, `places` and `datums` are lazy getters that read
- *  through the same `get` as they are read, so a widget's `inputs` follows only what it
- *  reads of them there, and moving the comment box does not invalidate thread-only
- *  readers. `datums` names the datum each thread stands on, by the thread's id, but for a
- *  thread on earlier data. */
+ *  `drafted`, `open`, `composing`, `commentable`, `places` and `items` are lazy getters
+ *  that read through the same `get` as they are read, so a widget's `inputs` follows only
+ *  what it reads of them there, and moving the comment box does not invalidate thread-only
+ *  readers. A page's own reader goes by `open` to put away a thread that Back closed.
+ *  `items` names the item each thread stands on, by the thread's id, but for a thread on
+ *  earlier data. */
 export function readThreads(get: AtomRead): PageThreadsReading;
 export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreadsReading;
 export function readThreads(
@@ -137,17 +138,17 @@ export function readThreads(
 const NO_THREADS: readonly never[] = Object.freeze([]);
 
 /** An outlet in a widget's view where Leaf draws the threads about the widget, or about
- *  its `datum`, and the comment box being written on it:
- *  `ThreadCards(h, { key, props: { datum?, hold?, class? } })`. Drawing it offers the
- *  outlet (records/thread/outlets.js), so a widget draws one where it shows a datum's
- *  threads now, and one for each datum. `hold` labels the second send a comment box
+ *  its `item`, and the comment box being written on it:
+ *  `ThreadCards(h, { key, props: { item?, hold?, class? } })`. Drawing it offers the
+ *  outlet (records/thread/outlets.js), so a widget draws one where it shows an item's
+ *  threads now, and one for each item. `hold` labels the second send a comment box
  *  standing in it offers, which holds the widget while the thread is open. It draws
- *  the threads seated in it (records/thread/inline.js, `SeatThreads`), then the row the
+ *  the threads seated in it (records/thread/inline.js, `OutletThreads`), then the row the
  *  comment box stands in. */
 const ThreadCardsNoDeps = Html.component({
   name: "leaf/ThreadCards",
   props: Schema.Struct({
-    datum: Schema.optional(Schema.String),
+    item: Schema.optional(Schema.String),
     hold: Schema.optional(Schema.String),
     class: Schema.optional(Schema.String),
   }),
@@ -157,14 +158,14 @@ const ThreadCardsNoDeps = Html.component({
     outlets: {
       provider: ThreadOutlets,
       optional: true,
-      report: (_model, { datum, hold }, id) => ({
+      report: (_model, { item, hold }, id) => ({
         outlet: id("outlet"),
-        datum: datum ?? null,
+        item: item ?? null,
         hold: hold ?? null,
       }),
     },
-    seats: { provider: OutletSeat, select: (_model, { datum }) => datum ?? "" },
-    comment: CommentSeat,
+    seats: { provider: ThreadOutlet, select: (_model, { item }) => item ?? "" },
+    comment: CommentOutlet,
   },
 }).make({
   init: () => null,
@@ -173,7 +174,7 @@ const ThreadCardsNoDeps = Html.component({
     const id = h.id("outlet");
     const seat = h.reads.seats.get(id);
     return contents(h, [
-      SeatThreads(h, {
+      OutletThreads(h, {
         key: "outlet",
         props: {
           outlet: id,
@@ -326,7 +327,7 @@ const ThreadMarkControl = Html.component({
             .children(
               entryFace(h, entry, {
                 unread: unreadIn(items) > 0,
-                unreadOnUser: unreadOnUser(items),
+                unreadUserTurn: unreadUserTurn(items),
                 draft: hasDrafts(items) || reading?.draft === "away",
               }),
             ),
@@ -376,11 +377,13 @@ export const ThreadMark = Component.provide(
   Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
 );
 
-/** A part of a thread in a primary reader's view, which Leaf draws there:
+/** A part of a thread in a primary thread view, which Leaf draws there:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
- *  message?, class? } })`, in an element of its own wearing `class`. `thread` names the
- *  thread by its key, and `message` the turn's `key` where `kind` is `"message"`. A whole
- *  thread draws as the thread's card (records/thread/card.js), and a message or the
+ *  message?, hint?, resolves?, class? } })`, in an element of its own wearing `class`.
+ *  `thread` names the thread by its key, and `message` the turn's `key` where `kind` is
+ *  `"message"`. `hint` is what an empty `"reply"` box says. A whole
+ *  thread draws as the thread's card (records/thread/card.js), without its Resolve where
+ *  `resolves` is false because the view offers it (`ThreadAction`), and a message or the
  *  thread's reply box as a part of its own (records/thread/primary-reader.js,
  *  `ReaderPart`). Drawing it offers the part (records/thread/outlets.js), so a reader
  *  draws one where it shows the part now; a part of a thread it also draws whole draws
@@ -391,6 +394,8 @@ const ThreadPartNoDeps = Html.component({
     kind: Schema.Literals(["thread", "message", "reply"]),
     thread: Schema.String,
     message: Schema.optional(Schema.String),
+    hint: Schema.optional(Schema.String),
+    resolves: Schema.optional(Schema.Boolean),
     class: Schema.optional(Schema.String),
   }),
   model: Schema.Null,
@@ -411,7 +416,7 @@ const ThreadPartNoDeps = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const { kind, thread, message } = h.props;
+    const { kind, thread, message, hint, resolves } = h.props;
     const widget = h.reads.widget;
     return h.div
       .key("outlet")
@@ -426,6 +431,8 @@ const ThreadPartNoDeps = Html.component({
                 kind,
                 thread,
                 message: message ?? null,
+                hint,
+                resolves: resolves ?? true,
               },
             })
           : null,
@@ -453,7 +460,7 @@ export type PrimaryEvent =
     };
 
 // The reader the widget drawing it is, for as long as it stands connected: the page's
-// primary reader (records/thread/destination.js) while it stands, which tells the view
+// primary thread view (records/thread/destination.js) while it stands, which tells the view
 // each thread as the reader shows it (`Threads`, records/thread/primary-reader.js,
 // `heldThreadsAtom`) and asks it to show one (`Open`). A token numbers each, which the
 // view echoes in `ready` once it has committed the layout that answers it; a route Leaf
@@ -462,14 +469,30 @@ export type PrimaryEvent =
 // it out, so the page isn't presented before the parts it lays out for it are, whose
 // widgets hold their own. It measures the news of the threads the view draws parts of
 // (message-part.js, `measuringParts`), and advancing `release` shows what the reader's
-// places hold (`showReaderHeld`).
-const PrimaryReaderMount = Mount.makeStream(
-  "PrimaryReader",
+// places hold (`showReaderHeld`). As the widget puts its conversations out of sight
+// (`hidden`), the thread open in it closes, as one does when its view goes
+// (records/thread/destination.js, `closeIn`).
+/** Register this widget as the page's primary thread view:
+ *  `h.section.onMount(PrimaryThreadView({ release: model.layout, ready: model.token }).pipe(Mount.map(...)))`.
+ *  Emits `Open` when Leaf asks to show a thread and `Threads` with each thread as the
+ *  reader shows it, held news and all; the view draws a `ThreadPart` for each part it
+ *  shows. Echoing each event's `token` in `ready` acknowledges the exact committed layout
+ *  (even across deferred view transitions or empty/unchanged layouts), which Leaf waits
+ *  for before it counts the page as presented or a route lands. Advancing `release`
+ *  explicitly releases held thread news. A send lands the user on the thread, as Leaf's
+ *  own views do; with `keeps`, as in a chat, it leaves them in the box they wrote in.
+ *  A widget that can put its conversations out of sight, as a switch between them and
+ *  another view does, says so with `hidden`: the thread open there closes, and the next
+ *  `Open` asks for them again.
+ *  The widget needs an `id`. */
+export const PrimaryThreadView = Mount.makeStream(
+  "PrimaryThreadView",
   {
     args: {
       ready: Schema.Number,
       release: Schema.optional(Schema.Number),
       keeps: Schema.optional(Schema.Boolean),
+      hidden: Schema.optional(Schema.Boolean),
     },
   },
   (
@@ -478,18 +501,24 @@ const PrimaryReaderMount = Mount.makeStream(
       readonly ready: number;
       readonly release?: number | undefined;
       readonly keeps?: boolean | undefined;
+      readonly hidden?: boolean | undefined;
     },
     changes: Stream.Stream<{
       readonly ready: number;
       readonly release?: number | undefined;
+      readonly hidden?: boolean | undefined;
     }>,
-  ): Stream.Stream<PrimaryEvent, never, Scope.Scope | AtomRegistry.AtomRegistry> =>
+  ): Stream.Stream<
+    PrimaryEvent,
+    never,
+    Scope.Scope | AtomRegistry.AtomRegistry | ThreadActions
+  > =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const owner = widgetAt(node);
         if (!owner) return;
         const widget = owner.id;
-        const threads = getService(ThreadActions, owner.ownerDocument);
+        const threads = yield* ThreadActions;
         const registry = yield* AtomRegistry.AtomRegistry;
         const claims = yield* presentationClaims(`reader:${widget}`);
         let tokens = 0;
@@ -497,6 +526,7 @@ const PrimaryReaderMount = Mount.makeStream(
         let ready = args.ready;
         let told = 0;
         let release = args.release;
+        let hidden = args.hidden ?? false;
         // The claim a `Threads` the view has yet to lay out holds.
         let owed: ReturnType<typeof claims.hold> | null = null;
         // The opens waiting on the layout that answers them.
@@ -564,7 +594,7 @@ const PrimaryReaderMount = Mount.makeStream(
             request.signal.addEventListener("abort", open.done, { once: true });
           });
         };
-        // Own `whileConnected` so a replaced primary reader releases in the connection
+        // Own `whileConnected` so a replaced primary thread view releases in the connection
         // batch before the new one registers, and retiring the Mount stops the watch.
         yield* registered(() =>
           whileConnected(owner, () =>
@@ -584,6 +614,8 @@ const PrimaryReaderMount = Mount.makeStream(
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.sync(() => {
             ready = Math.max(ready, next.ready);
+            if (next.hidden && !hidden) threads.closeIn(owner);
+            hidden = next.hidden ?? false;
             if (next.release === release) return;
             release = next.release;
             showReaderHeld(registry.get(readerPartsAtom(widget)));
@@ -592,15 +624,3 @@ const PrimaryReaderMount = Mount.makeStream(
       }),
     ),
 );
-
-/** Register this widget as the page's primary conversation reader:
- *  `h.section.onMount(PrimaryReader({ release: model.layout, ready: model.token }).pipe(Mount.map(...)))`.
- *  Emits `Open` when Leaf asks to show a thread and `Threads` with each thread as the
- *  reader shows it, held news and all; the view draws a `ThreadPart` for each part it
- *  shows. Echoing each event's `token` in `ready` acknowledges the exact committed layout
- *  (even across deferred view transitions or empty/unchanged layouts), which Leaf waits
- *  for before it counts the page as presented or a route lands. Advancing `release`
- *  explicitly releases held thread news. A send lands the user on the thread, as Leaf's
- *  own views do; with `keeps`, as in a chat, it leaves them in the box they wrote in.
- *  The widget needs an `id`. */
-export const PrimaryReader = PrimaryReaderMount;

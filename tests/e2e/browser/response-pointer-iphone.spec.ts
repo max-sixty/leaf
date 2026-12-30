@@ -145,13 +145,13 @@ test("words a finger selects are offered over a standing error", async ({
   };
 
   const dot = page.locator(".lf-fp-icon .lf-fp-error-dot");
-  await renderFloatingPanel.call("raiseError", page, "Unable to copy draft", false);
-  await expect(panelField(page)).toHaveAttribute("placeholder", "Unable to copy draft");
+  await renderFloatingPanel.call("raiseError", page, "Draft not copied", false);
+  await expect(panelField(page)).toHaveAttribute("placeholder", "Draft not copied");
 
   await offerFerry();
   await expect(dot).toBeVisible();
   await page.evaluate(() => getSelection()?.removeAllRanges());
-  await expect(panelField(page)).toHaveAttribute("placeholder", "Unable to copy draft");
+  await expect(panelField(page)).toHaveAttribute("placeholder", "Draft not copied");
   await expect(dot).toBeHidden();
 
   await offerFerry();
@@ -401,7 +401,7 @@ test("an answer to a reply sent over the keyboard comes into sight", async ({
     await told(page);
     await rendered(page);
   };
-  await answers("--ephemeral", "--text", "Reading the plan");
+  await answers("--progress", "--text", "Reading the plan");
   await answers("--text", `It closes on Sunday. ${long}`);
   await expect(
     page.locator(PANEL_THREAD).getByText("It closes on Sunday."),

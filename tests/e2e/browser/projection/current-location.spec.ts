@@ -242,14 +242,14 @@ test("mid-press go-to sequence and focused pick marks survive draft and stamped 
   await roundTrip(page);
 });
 
-test("restated question keeps location on question or control, and withdrawn question returns to body", async ({
+test("invalidated question keeps location on question or control, and withdrawn question returns to body", async ({
   page,
   serve,
 }) => {
   const served = await serve(LIVE_KEYS_V1);
   await openPage(page, served.baseUrl);
 
-  await test.step("restated question preserves focus on the question and updates digits", async () => {
+  await test.step("invalidated question preserves focus on the question and updates digits", async () => {
     const decision = page.locator("#lk-decision");
     await page.keyboard.press("q");
     await expect(decision).toBeFocused();
@@ -263,7 +263,7 @@ test("restated question keeps location on question or control, and withdrawn que
     await expect(page.locator("#lk-three")).toHaveAttribute("selected", "");
   });
 
-  await test.step("restated question preserves focus on the held option control", async () => {
+  await test.step("invalidated question preserves focus on the held option control", async () => {
     const mark = page.locator("#lk-two .lf-pick");
     await mark.focus();
     await expect(mark).toBeFocused();
@@ -483,7 +483,7 @@ for (const start of ["generated", "authored"] as const) {
     await openPage(page, served.baseUrl);
 
     const first = page.locator(
-      start === "generated" ? "#feed .lf-activity-news" : "#first",
+      start === "generated" ? "#feed .lf-activity-toggle" : "#first",
     );
     await first.focus();
     await expect(first).toBeFocused();
@@ -766,7 +766,7 @@ test("a panel thread represents its ask, and a Questions row goes to its own, wh
   await test.step("Questions row goes to the ask, where a digit answers", async () => {
     await openQuestions(page);
     const workCard = page.locator(".lf-fp-work-item[data-lf-key='widget:store']");
-    await workCard.locator(".lf-fp-work-go").press("Enter");
+    await workCard.locator(".lf-fp-work-line").press("Enter");
     await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.press("1");
     await expect(page.locator("#store-redis")).toHaveAttribute("selected", "");

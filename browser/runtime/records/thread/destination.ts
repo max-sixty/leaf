@@ -26,7 +26,8 @@
    the thread the primary draws, as Resume writing or a walk to a question in it does,
    leaves the reason the primary draws it. The views that draw a thread change the
    opening only by the user's acts on it: closing the card or the panel's view of the
-   thread closes it (`release`), and a card that accompanies the target the user
+   thread closes it (`release`), as does a widget putting away the reader that shows it
+   (`closeIn`), and a card that accompanies the target the user
    arrives at opens it as a card asked for (margin-projection.js, `accompany`). As the
    margin lets go of the card's thread, the opening chooses whether it stays open,
    closes, or steps on to the next thread at its place, as after Resolve (`leaveMargin`).
@@ -65,7 +66,7 @@
    card cannot place; no route lands on that view meanwhile (`threadFocusTarget`). The
    user closing that view lets the move finish without closing the thread (`leave`).
    The readers report what they can draw, each for as long as it stands: the page's
-   primary reader as it takes the place (`attachPrimary`), and the
+   primary thread view as it takes the place (`attachPrimary`), and the
    margin's card (`supplyCard`, `MarginCard`), which supplies physical opening,
    placement proof, current focus node and target accompaniment and owns no
    destination policy.
@@ -86,7 +87,7 @@
    placement, independently of whichever view draws a Thread. */
 import { Atom, Layer, Option, Schema, type Effect } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { currentLocationIn, focused, onCurrentLocation } from "../../dom/focus.js";
+import { isLocationWithin, focused, onLocationChange } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { ThreadDestinations } from "../app-services.js";
 import { draftsAtom } from "../drafts.js";
@@ -94,11 +95,11 @@ import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { threadsInPanel } from "./threads-in-panel.js";
 import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
-import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
+import { outletThreadsAtom, type CardsOffer } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
-import { renderedUnder } from "../../lib/shadow-tree.js";
+import { renderedUnder } from "../../shared/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { placeUnread } from "./anchor-placement.js";
@@ -181,7 +182,7 @@ type PrimaryRequest = {
 };
 /** Draws the thread the opening puts in the primary (`drawnAtom`), the promise saying
  *  when the primary has drawn it: a package's reader once its parts of the thread have
- *  drawn in the layout its view committed for it (threads.js, `PrimaryReader`). */
+ *  drawn in the layout its view committed for it (threads.js, `PrimaryThreadView`). */
 export type OpenPrimary = (
   key: string,
   request: PrimaryRequest,
@@ -192,7 +193,7 @@ export type OpenPrimary = (
 export type ThreadReader = "page" | "primary" | "card" | null;
 /** The thread opening: the thread the user asked to open, by its key, and the reader they
  *  asked for (the header). */
-export type Asked = { readonly key: string; readonly reader: ThreadReader };
+type Asked = { readonly key: string; readonly reader: ThreadReader };
 /** Where the open thread is drawn (the header): in the primary, a widget's seat or the
  *  margin's card; and whether Leaf placed it in the primary (`placed`), which it does
  *  only until the page can draw it. */
@@ -228,16 +229,16 @@ export type ShowElement = (
   intent: UserIntent,
 ) => Promise<boolean>;
 /** What travel follows of the opening (`moves`): the opening, whether the user chose the
- *  panel for threads, where the open thread is drawn, the primary reader, and the threads
+ *  panel for threads, where the open thread is drawn, the primary thread view, and the threads
  *  seats draw. */
 export type OpeningReading = {
   readonly asked: Asked | null;
   readonly chosen: boolean;
   readonly drawn: ThreadDrawn | null;
   readonly primary: PrimaryPresentation | null;
-  readonly seats: ReadonlyMap<string, SeatOffer>;
+  readonly seats: ReadonlyMap<string, CardsOffer>;
 };
-/** The registered primary reader: its owner, how it opens a thread, its reader, which
+/** The registered primary thread view: its owner, how it opens a thread, its reader, which
  *  threads it takes by its own choice (`takes`), which a reader that omits it does with
  *  every thread, and whether a send leaves the user in the box they wrote in (`keeps`). */
 export type PrimaryPresentation = {
@@ -254,7 +255,7 @@ export type PrimaryPresentation = {
 // Each request is a new value, even one like the last (`placingAtom`).
 const opening = createStateAtom<Asked | null>(null);
 // The readers that report what they can draw, each registered by its supplier for as
-// long as it stands: the page's primary reader and the margin's card
+// long as it stands: the page's primary thread view and the margin's card
 // (margin-projection.js). Each change of either is a change of the
 // reading of where the open thread is drawn (`drawnAtom`).
 //
@@ -267,7 +268,10 @@ const chrome = createStateAtom<PrimaryPresentation | null>(null);
 const primary = Atom.make((get) => get(authored.atom) ?? get(chrome.atom));
 // A reader whose view has gone, which keeps its place until the script that took it away
 // ends: one a revision draws in its stead takes the place straight from it, and the
-// panel, which the same commit draws, never shows a thread for the moment between.
+// panel, which the same commit draws, never shows a thread for the moment between. With
+// none in its stead, the thread open in it closes where its widget still stands, since the
+// widget has put that view away, as Fleet does its Summary for a page. Where the widget
+// has gone too, as in a revision, the thread stays open for the panel to draw.
 const gone = new WeakSet<PrimaryPresentation>();
 const attachIn =
   (place: typeof authored) =>
@@ -279,7 +283,11 @@ const attachIn =
     return () => {
       gone.add(presentation);
       queueMicrotask(() => {
-        if (place.peek() === presentation) place.set(null);
+        if (place.peek() !== presentation) return;
+        Atom.batch(() => {
+          if (presentation.owner.isConnected) closeIn(presentation.owner);
+          place.set(null);
+        });
       });
     };
   };
@@ -293,7 +301,7 @@ export const packageReads = () => authored.peek() !== null;
 const marginCard = createStateAtom<MarginCard | null>(null);
 // The intent of the navigation under way (features/anchor-travel.js, `navigations`).
 const travel = createStateAtom<UserIntent | null>(null);
-/** The primary reader holding the place now. */
+/** The primary thread view holding the place now. */
 export const primaryNow = () => readAtom(primary);
 /** Whether `at` stands in a reader that keeps the user where they write as they send. */
 export const keepsWriter = (get: AtomRead, at: Element | null) => {
@@ -342,7 +350,7 @@ const placedIn = (
     (asked.reader === "primary" || (asked.reader === null && primaryTakes(get, key)))
   )
     return { key, id, at: "primary", placed: false };
-  const at = get(seatedThreadsAtom).has(id)
+  const at = get(outletThreadsAtom).has(id)
     ? "seat"
     : get(marginCard.atom)?.stands(get, key)
       ? "card"
@@ -353,7 +361,7 @@ const placedIn = (
       owner &&
       last?.asked === asked &&
       last.drawn?.at === "primary" &&
-      (!last.drawn.placed || currentLocationIn(get, owner));
+      (!last.drawn.placed || isLocationWithin(get, owner));
     return { key, id, at: stays ? "primary" : at, placed: false };
   }
   if (last?.drawn?.key === key && get(travel.atom)?.()) return { ...last.drawn, id };
@@ -406,6 +414,17 @@ export const record = (id: string, reader: ThreadReader) => {
 export const release = (key: string) => {
   if (opening.peek()?.key === key) opening.set(null);
 };
+/** The widget `owner` has put away the reader it draws, or the conversations in it, so
+ *  the thread open there closes. */
+export const closeIn = (owner: Element) => {
+  const now = drawnNow();
+  if (now?.at === "primary" && primaryNow()?.owner === owner) release(now.key);
+};
+/** Closes the thread open in a package's reader, as Back to a step that showed none does. */
+export const closeReader = () => {
+  const now = drawnNow();
+  if (now?.at === "primary" && packageReads()) release(now.key);
+};
 /** The primary's view the user closes lets go of the thread `key` it draws: one the
  *  reading puts in the primary closes (`release`); one the reading has moved to the
  *  page stays open there, and the view stops standing for the move (`handOn`). */
@@ -432,7 +451,7 @@ export const leaveMargin = (
   const thread = threadNamed(key, threads);
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
-  if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
+  if (thread && get(outletThreadsAtom).has(thread.id)) return "stays";
   if (open && (editing || inCard)) return "stays";
   const to = open ? null : next;
   const asked = opening.peek();
@@ -457,13 +476,13 @@ export const leaveCard = (get: AtomRead) => {
 /** What a change of the opening or of where it is drawn asks of the user's place in
  *  it, which anchor travel follows (features/thread-routes.js, passive moves): the
  *  opening and where the user chose threads to open, where the open thread is drawn,
- *  the primary reader drawing it, and the threads seats draw. */
+ *  the primary thread view drawing it, and the threads seats draw. */
 export const openingMoves = Atom.make((get): OpeningReading => ({
   asked: get(opening.atom),
   chosen: threadsInPanel(get),
   drawn: get(drawnAtom),
   primary: get(primary),
-  seats: get(seatedThreadsAtom),
+  seats: get(outletThreadsAtom),
 })).pipe(Atom.withEquality<OpeningReading>(sameFields));
 
 const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({
@@ -473,7 +492,7 @@ const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({
       ? (thread.msgs.find((message) => message.id === id)?.key ?? null)
       : null,
 });
-// Prefer a shown destination in the same order opening asks: the primary reader,
+// Prefer a shown destination in the same order opening asks: the primary thread view,
 // then the page's own surfaces. Otherwise return a retained node to reveal; a
 // hidden primary's retained rows must not mask the page's open card. An arrival on
 // the page (`page`) lands on the page's drawing, never on the primary's view: the
@@ -572,13 +591,13 @@ export function createThreadDestinations({
     return drawn.length === 1 ? drawn[0] : null;
   };
   const followLast = () =>
-    onCurrentLocation((node) => {
+    onLocationChange((node) => {
       const here = drawnThreadId(threadIn(node));
       if (!here) return;
       const last = lastIn.peek();
       keep(here, names(last, here) ? before.peek() : last);
     });
-  const threadHere = (get: AtomRead) => threadAt(get, focused(get));
+  const threadHere = (get: AtomRead, active = focused(get)) => threadAt(get, active);
   // Discussion identity precedes the view that realizes it: where no thread is shown,
   // the thread at the place the user was last in, else the first there, so a walk back
   // to a place they let go of returns to the thread they left.

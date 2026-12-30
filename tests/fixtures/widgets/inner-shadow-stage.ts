@@ -1,14 +1,14 @@
 /* A widget that stages good words in a shadow tree on an inner element of its own,
  * `[data-stage]`, rather than on its host. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageProbe = Mount.make("StageProbe", {}, (node: HTMLElement) =>
   Effect.sync(() => {
     const p = document.createElement("p");
     p.textContent = "Good words";
-    shadowStage(node, [p]);
+    mountShadowRoot(node, [p]);
     return Component.noop;
   }),
 );
@@ -22,7 +22,7 @@ const Probe = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(h.div.attr("data-stage", "").onMount(StageProbe())),
     ),
 });

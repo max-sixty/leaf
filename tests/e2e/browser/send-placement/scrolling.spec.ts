@@ -696,7 +696,7 @@ test("a card on a log row stands beside the log and leaves with its row", async 
     leafPage(
       "Export log",
       "<p>The export copies each tenant into its own archive.</p>".repeat(3) +
-        '<div id="log" data-bound="start" style="--lf-bound: 10rem">' +
+        '<div id="log" data-scrollable="start" style="--lf-scroll-height: 10rem">' +
         '<p id="row-0">The export wrote tenant 0 to its archive.</p>' +
         '<p id="row-1">The export wrote tenant 1 to its archive.</p></div>',
     ),

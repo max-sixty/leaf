@@ -16,7 +16,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
-import { cancelRender, nextRender } from "./frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "./frame-pass.js";
 
 /** A `Schema.declare` whose `Schema.toEquivalence` is strict reference equality
  *  (`===`), for Mount args and Model fields holding opaque data snapshots that must
@@ -42,10 +42,6 @@ export const objectRef = <T extends object>() =>
 export const callbackRef = <T extends (...args: never[]) => unknown>() =>
   strictRef<T>((value): value is T => typeof value === "function");
 
-/** Strict-reference schema for live DOM elements passed through components. */
-export const elementRef = () =>
-  strictRef<Element>((value): value is Element => value instanceof Element);
-
 /** Build a Stream from DOM listeners wired to Effect's scoped `AbortSignal`.
  *  `setup` may return an additional teardown callback (for example, disconnecting
  *  an observer or cancelling a scheduled render). */
@@ -60,11 +56,34 @@ export const listenEvents = <Msg>(
     }),
   );
 
+/** Stream of `ResizeObserverEntry` deliveries for `target`, backed by `sizeObserver`
+ *  (`frame-pass.js`) so Leaf's settled reading and `deliveringSizes` deferral track
+ *  each delivery, disconnecting when the stream's scope closes. */
+export const observeSize = (
+  target: Element,
+  options?: ResizeObserverOptions,
+): Stream.Stream<ResizeObserverEntry> =>
+  listenEvents((send) => {
+    const observer = sizeObserver((entries) => {
+      const entry = entries.at(-1);
+      if (entry) send(entry);
+    });
+    observer.observe(target, options);
+    return () => observer.disconnect();
+  });
+
 /** Holds what `register` registers, such as a reader of the document's events, for as
  *  long as the scope stands, and withdraws it through what `register` returns as the
  *  scope closes. */
 export const registered = (register: () => () => unknown) =>
   Effect.acquireRelease(Effect.sync(register), (withdraw) => Effect.sync(withdraw));
+
+/** Waits for the next render pass (`frame-pass.js`, `nextRender`), cancelling the
+ *  queued frame if interrupted. */
+export const nextPass = Effect.callback<void>((resume) => {
+  const frame = nextRender(() => resume(Effect.void));
+  return Effect.sync(() => cancelRender(frame));
+});
 
 /** Waits, in a Command, until the draw showing what the Command wrote has committed, or
  *  a frame where nothing it wrote is drawn. What follows runs in that commit's own task,

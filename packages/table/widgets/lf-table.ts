@@ -42,32 +42,38 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   RecordAction,
   type SourceElement,
   type SourceNode,
   sourceText,
+  Focus,
+  ScrollIntoView,
   type WidgetKeys,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { focusDestination, rowWalk, scrollIntoView } from "/runtime/widget-api.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import { rowWalk } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 
 // ---------- The table as its markup and the user's rulings leave it ----------
 
 type Row = Readonly<{ id: string; name: string; recommended: string; ruling: string }>;
 
-const TableProps = Schema.Struct(widgetProps);
+const TableProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-table">>()),
+});
 type TableProps = typeof TableProps.Type;
 
 const elements = (
@@ -91,8 +97,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   const answers = (widget.attrs?.answers ?? "").split(",").map((each) => each.trim());
   // An answer that a revision no longer offers is no answer to it.
   const offered = (answer: unknown) => answers.find((each) => each === answer) ?? "";
-  const given = widget.state?.mark;
-  const units = given && "units" in given ? given.units : {};
+  const units = widget.state?.mark?.units ?? {};
   const [table] = elements(widget, "table");
   if (!table) problems.push("lf-table wraps one <table>, as its own child");
   else if (!elements(table, "thead").length)
@@ -121,8 +126,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
   }
   const list = [...rows.values()];
   const done = widget.state?.done;
-  const sent =
-    done && "action" in done && done.action ? (done.detail.answered ?? null) : null;
+  const sent = done?.detail.answered ?? null;
   return {
     answers,
     table,
@@ -142,14 +146,9 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
     /** Whether Done has sent an answer that the user hasn't taken back. */
     sent: sent !== null,
     /** Whether that answer says each answer the rows show. */
-    done:
-      sent !== null &&
-      list.every(
-        ({ id, ruling }) =>
-          ((sent as Readonly<Record<string, string>>)[id] ?? "") === ruling,
-      ),
+    done: sent !== null && list.every(({ id, ruling }) => (sent[id] ?? "") === ruling),
     /** Whether the agent has that answer. */
-    delivered: Boolean(done && "delivered" in done && done.delivered),
+    delivered: Boolean(done?.delivered),
     problems,
   };
 }
@@ -175,8 +174,8 @@ const Walk = Command.make(
       const from = document.activeElement?.closest<HTMLElement>(ROW) ?? null;
       const done = root.querySelector<HTMLElement>(".lf-table-done");
       if (binding === "Enter" && done && rows().at(-1) === from) {
-        focusDestination(done, "move");
-        scrollIntoView(done, { block: "nearest" });
+        Focus.to(done, "move");
+        ScrollIntoView.to(done, { block: "nearest" });
         return;
       }
       rowWalk({ id: "table", noun: "Row", rows, from: () => from })(
@@ -246,15 +245,15 @@ const Attend = Mount.makeStream(
 
 // ---------- The component ----------
 
-const live = ({ exhibit, state }: TableProps) =>
-  !exhibit && Boolean(state?.mark?.available);
+const live = ({ readonly, state }: TableProps) =>
+  !readonly && Boolean(state?.mark?.available);
 
 const takeBack = () =>
   RecordAction.make({
     verb: "done",
     detail: { value: null },
-    says: "Took back the answers",
-  }).pipe(Command.asNoop);
+    summary: "Took back the answers",
+  });
 
 // Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
 const rule = (props: TableProps, row: Row, answer: string | null) =>
@@ -264,12 +263,12 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
         RecordAction.make({
           verb: "mark",
           detail: { row: row.id, answer },
-          says: `${answer ?? "Cleared"}: ${row.name}`,
-        }).pipe(Command.asNoop),
+          summary: `${answer ?? "Cleared"}: ${row.name}`,
+        }),
       ]
     : [];
 
-const rowKeys = (answers: readonly string[]): DrawnKeys<TableMessage> => ({
+const rowKeys = (answers: readonly string[]): RenderedKeys<TableMessage> => ({
   title: "In the table",
   rows: [
     {
@@ -289,7 +288,7 @@ const rowKeys = (answers: readonly string[]): DrawnKeys<TableMessage> => ({
   ],
 });
 
-const Table = Html.component({
+export const Table = Html.component({
   name: "Table",
   props: TableProps,
   // The row the user last stood on, the rows' one Tab stop.
@@ -333,13 +332,13 @@ const Table = Html.component({
               left.map(({ id, recommended }) => [id, recommended || null]),
             ),
           },
-          says: tally,
-        }).pipe(Command.asNoop),
+          summary: tally,
+        }),
       );
     },
   },
   view: (h, { at, hidden }) => {
-    const { exhibit, children } = h.props;
+    const { readonly, children } = h.props;
     const {
       answers,
       table,
@@ -365,7 +364,7 @@ const Table = Html.component({
       [...list.filter(({ id }) => id === at), ...left, ...list].find(shows) ?? list[0];
 
     // One answer on one row: a mark whose press covers its whole cell.
-    const mark = (row: Row, answer: string) => {
+    const mark = (keys: WidgetKeys, row: Row, answer: string) => {
       const recommended = row.recommended === answer;
       const picked = row.ruling === answer;
       return h.td
@@ -386,7 +385,12 @@ const Table = Html.component({
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
-              picked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null,
+              picked
+                ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
+                : null,
+              takes && row === stop && recommended && !row.ruling
+                ? keys.badge(h.kbd, "table.agree")
+                : null,
               h.span
                 .class(`lf-table-word${recommended ? " lf-recommended" : ""}`)
                 .children(answer),
@@ -400,18 +404,7 @@ const Table = Html.component({
         .class("lf-table-answer")
         .attr("scope", "col")
         .attr("data-lf-gen", "1")
-        .children(
-          // What the ring of a recommended answer means, and the key that agrees with it,
-          // said once where the header stays in view.
-          index === 0 && list.some(({ recommended }) => recommended)
-            ? h.span
-                .class("lf-table-key lf-recommended")
-                .attr("aria-hidden", "true")
-                .children(keys.badge(h.kbd, "table.agree"))
-            : null,
-          answer,
-          keys.badge(h.kbd, `table.answer-${index + 1}`),
-        );
+        .children(answer, keys.badge(h.kbd, `table.answer-${index + 1}`));
 
     // One of the author's rows, then what the answers' columns hold on it: a mark each,
     // their names, or nothing, as on a row that names a group.
@@ -423,11 +416,11 @@ const Table = Html.component({
         const fact = words(cell);
         return fact && fact !== row?.name ? [columns[index], fact].join(": ") : "";
       });
-      return drawSource(h, node, {
+      return renderSource(h, node, {
         attrs: row
           ? {
               "data-lf-row": row.ruling ? "answered" : "left",
-              ...(!exhibit && {
+              ...(!readonly && {
                 ...keys.field,
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
@@ -441,15 +434,15 @@ const Table = Html.component({
           // A stacked row names each fact's column beside it.
           ...node.children.map((cell) =>
             typeof cell === "string" || !row
-              ? drawSource(h, cell)
-              : drawSource(h, cell, {
+              ? renderSource(h, cell)
+              : renderSource(h, cell, {
                   attrs: {
                     "data-lf-column": columns[cells.indexOf(cell)],
                   },
                 }),
           ),
           ...(row
-            ? answers.map((answer) => mark(row, answer))
+            ? answers.map((answer) => mark(keys, row, answer))
             : node === head
               ? answers.map((answer, index) => nameOf(keys, answer, index))
               : [
@@ -512,12 +505,18 @@ const Table = Html.component({
                   "hidden",
                 ),
               ),
+              list.some(({ recommended }) => recommended)
+                ? h.span
+                    .class("lf-table-key")
+                    .attr("aria-hidden", "true")
+                    .children("recommended")
+                : null,
             ),
           ),
         ),
       );
 
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(TableRoot)
         .onMount(Attend({ problems }))
@@ -530,19 +529,19 @@ const Table = Html.component({
           withKeys(h, rowKeys(takes ? answers : []), (keys) => {
             const draw = (
               node: SourceNode,
-            ): ReturnType<typeof drawSource<TableMessage>> =>
+            ): ReturnType<typeof renderSource<TableMessage>> =>
               typeof node === "string"
-                ? drawSource(h, node)
+                ? renderSource(h, node)
                 : node.tag === "tr"
                   ? drawRow(keys, node)
                   : node === table || /^t(head|body|foot)$/u.test(node.tag)
-                    ? drawSource(h, node, {
+                    ? renderSource(h, node, {
                         children: [
                           ...node.children.map(draw),
-                          node === table && !exhibit ? foot : null,
+                          node === table && !readonly ? foot : null,
                         ],
                       })
-                    : drawSource(h, node);
+                    : renderSource(h, node);
             return (children ?? []).map(draw);
           }),
         ),

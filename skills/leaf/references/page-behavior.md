@@ -4,14 +4,15 @@ Write page scripts in a `<script>` tag, inline or under `page/` referenced as `/
 or from an external `http(s)://` URL. Leaf draws the page, then runs each script once, in
 document order, from `<head>`. So a script sees the whole page, `document.write` does
 nothing, and an inline handler like `onload` can fire before the function it calls is
-defined (attach listeners from script instead). The document has already parsed, so a script
-that waits for `DOMContentLoaded` or `load` checks `document.readyState` first, as on any
-page.
+defined (attach listeners from script instead). Once it has started them all, Leaf says
+`DOMContentLoaded` again, and `load` if that has already fired, so code that starts on
+either one works. A script that also starts at once starts twice.
 
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or
-relative files inside `page/`. Every non-hidden file under `page/` is captured with each
-revision. Any script fetches a data file there by the path the page would name it by, as
+relative files inside `page/`. Each revision captures the non-hidden files under `page/`.
+In `page/widgets/`, Leaf stores erasable TypeScript modules as `.js` and skips `.d.ts`
+files. Any script fetches a data file there by the path the page would name it by, as
 in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
 Content- and style-only revisions update the open page in place. When you change a file
@@ -22,8 +23,9 @@ file whose name a preview's script puts together, as in `` `row-${n}.svg` ``, st
 until the preview's own HTML changes. A picture or preview your page's script put there stays
 old until the script asks for it by another URL, such as one with a new query, so name it in
 the markup where you can.
-A change to the registry, to any JavaScript file under `page/`, a preview's included, or
-to a data file on a page with a script reloads the page, which clears script variables
+A change to the registry, to any captured JavaScript file under `page/` (a preview's or
+a stripped `page/widgets/*.ts` included), or to a data file on a page with a script
+reloads the page, which clears script variables
 but keeps reading position, drafts, focus, and the state of each `<details>` and form
 control, hidden inputs included, that keeps its `id` in your markup. That state is back
 before your script runs, and each control the reader set then sends `input`, so draw from
@@ -42,7 +44,7 @@ Give what a script draws an element of its own that your markup leaves empty, su
 `<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
 can show a mix of the two after a revision. Leaf typesets formulas and, under a theme such
 as `ui`, colours code; for a `<pre><code class="language-…">` or formula your script
-writes, call `dressCode(element)` from `/runtime/widget-api.js` once it's in the page.
+writes, call `highlightCode(element)` from `/runtime/widget-api.js` once it's in the page.
 
 Two other forms suit a larger part:
 
@@ -51,9 +53,9 @@ Two other forms suit a larger part:
   it draws asynchronously, dispatch a `PendingTaskEvent` (`pending-task`) so readiness and
   static export wait for it. Where its promise rejects, Leaf shows why in the element
   until it announces its next drawing.
-- **A page widget** (`page/widgets/<tag>.js`) is a component in Leaf's framework, for a part
-  that records the user's answer or follows a `data/` source (`extending-leaf.md`, "Widget
-  components and lifecycle").
+- **A page widget** (`page/widgets/<tag>.js` or `.ts`) is a component in Leaf's
+  framework, for a part that records the user's answer or follows a `data/` source
+  (`extending-leaf.md`, "Widget components and lifecycle").
 
 Leaf delivers each declared shadow root (`<template shadowrootmode>`) open, whatever mode
 the template names, so that Leaf can draw the root and keep the words typed in it. A

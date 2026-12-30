@@ -12,8 +12,9 @@ import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce, Busy, Kept } from "/runtime/effect-widget.js";
+import { Announce, Focus, Tell } from "/runtime/effect-widget.js";
 import "./boot.mjs";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -23,11 +24,16 @@ import { reviseSource } from "/runtime/records/source-revision.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
+  DiffActive,
+  DiffExpanded,
   DiffFile,
+  DiffFilter,
+  DiffFolds,
   DiffMessage,
+  DiffRoot,
   FindPlace,
   Land,
-  ReturnFocus,
+  SearchRef,
   expansionForLine,
   foldsOf,
   pressLanding,
@@ -51,11 +57,53 @@ const props = {
   value: { value: patch("a.py") + patch("b.py"), origin: null },
 };
 
+const seedDiffKept = (
+  /** @type {{ id?: string, initialFilter?: any, initialFolds?: any, initialExpanded?: any, initialActive?: any }} */ given,
+) => {
+  const { initialFilter, initialFolds, initialExpanded, initialActive, ...rest } =
+    given;
+  const seeded =
+    initialFilter !== undefined ||
+    initialFolds !== undefined ||
+    initialExpanded !== undefined ||
+    initialActive !== undefined;
+  const fullProps = {
+    ...props,
+    ...(seeded && !rest.id ? { id: "diff-story" } : {}),
+    ...rest,
+  };
+  if (initialFilter !== undefined)
+    documentRuntime.registry.set(DiffFilter.family(fullProps), initialFilter);
+  if (initialFolds !== undefined)
+    documentRuntime.registry.set(DiffFolds.family(fullProps), initialFolds);
+  if (initialExpanded !== undefined)
+    documentRuntime.registry.set(DiffExpanded.family(fullProps), initialExpanded);
+  if (initialActive !== undefined)
+    documentRuntime.registry.set(DiffActive.family(fullProps), initialActive);
+  const cleanup = () => {
+    if (initialFilter !== undefined)
+      documentRuntime.registry.set(DiffFilter.family(fullProps), "");
+    if (initialFolds !== undefined)
+      documentRuntime.registry.set(DiffFolds.family(fullProps), {});
+    if (initialExpanded !== undefined)
+      documentRuntime.registry.set(DiffExpanded.family(fullProps), {});
+    if (initialActive !== undefined)
+      documentRuntime.registry.set(DiffActive.family(fullProps), null);
+  };
+  return { fullProps, cleanup };
+};
+
 /** @param {(s: any) => void} steps @param {object} [given] */
-const story = (steps, given = {}) =>
-  Effect.gen(function* () {
-    steps(yield* Story.make(Diff, { ...props, ...given }));
-  }).pipe(Effect.scoped, Effect.runSync);
+const story = (steps, given = {}) => {
+  const { fullProps, cleanup } = seedDiffKept(given);
+  try {
+    return Effect.gen(function* () {
+      steps(yield* Story.make(Diff, fullProps));
+    }).pipe(Effect.scoped, Effect.runSync);
+  } finally {
+    cleanup();
+  }
+};
 
 /** The files a story holds a rendering for, by path. @param {any} s */
 const rendering = (s) =>
@@ -243,9 +291,8 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
 
 test("file view keeps its active file in the tab across asks, reveals, and steps", () => {
   /** @param {string} path */
-  const keepActive = (path) =>
-    Kept.set({ id: "patch", name: "active", scope: undefined }, path);
-  const keepEmptyFolds = Kept.set({ id: "patch", name: "folds", scope: undefined }, {});
+  const keepActive = (path) => DiffActive.set({ id: "patch" }, path);
+  const keepEmptyFolds = DiffFolds.set({ id: "patch" }, {});
   // Kept active restores the picked file on start; an absent kept path falls back to
   // the first file.
   story(
@@ -253,14 +300,14 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
       assert.equal(s.model.active, "b.py");
       assert.deepEqual(rendering(s), ["b.py"]);
     },
-    { singleFile: true, kept: { active: "b.py" } },
+    { singleFile: true, initialActive: "b.py" },
   );
   story(
     (s) => {
       assert.equal(s.model.active, "removed.py");
       assert.deepEqual(rendering(s), ["a.py"]);
     },
-    { singleFile: true, kept: { active: "removed.py" } },
+    { singleFile: true, initialActive: "removed.py" },
   );
   story(
     (s) => {
@@ -335,7 +382,9 @@ test("a file in file view collapses when toggled closed", () => {
 /** Resolve the return of focus the story's last message asked for, after checking
  *  where it goes. @param {any} s @param {boolean} toSearch */
 const returned = (s, toSearch) =>
-  s.expectExact(ReturnFocus.make({ toSearch })).resolve(ReturnFocus, Component.noop);
+  s
+    .expectExact(Focus.make({ ref: toSearch ? SearchRef : DiffRoot, cause: "return" }))
+    .resolve(Focus, Component.noop);
 
 test("Escape clears a live query and returns to the filter, then leaves it", () =>
   story((s) => {
@@ -391,7 +440,7 @@ test("the filter's words and the user's folds are kept in the tab, and start the
       assert.deepEqual(s.model.folds, { "a.py": false });
       assert.deepEqual(rendering(s), ["b.py"]);
     },
-    { kept: { filter: "b.py", folds: { "a.py": false } } },
+    { initialFilter: "b.py", initialFolds: { "a.py": false } },
   );
 });
 
@@ -400,10 +449,10 @@ test("pressing Comment on a file or line issues ComposeThread with that datum", 
     const line = JSON.stringify(["a.py", "new", "new 0"]);
     const file = JSON.stringify(["b.py", "file"]);
     s.send(DiffMessage.PressedLineComment({ path: "a.py", key: line }))
-      .expectExact(ComposeThread.make({ datum: line }))
+      .expectExact(ComposeThread.make({ item: line }))
       .resolve(ComposeThread, Component.noop);
     s.send(DiffMessage.PressedFileComment({ path: "b.py" }))
-      .expectExact(ComposeThread.make({ datum: file }))
+      .expectExact(ComposeThread.make({ item: file }))
       .resolve(ComposeThread, Component.noop);
   }));
 
@@ -556,7 +605,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
       });
     },
     {
-      kept: { expanded: { "a.py": [{ start: 13, end: 32 }] } },
+      initialExpanded: { "a.py": [{ start: 13, end: 32 }] },
     },
   );
 });
@@ -830,23 +879,29 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     },
     { value: { value, origin: null } },
   );
+  const busyTells = (view) =>
+    Scene.children(view, Tell).filter(({ props }) => props.busy === true);
   const reading = { value, origin: null };
   const scene = Scene.start(Diff, { ...props, value: reading });
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(scene.view, Busy).length, 1);
+  assert.equal(busyTells(scene.view).length, 1);
   scene.props({ ...props, value: reading, collapsed: true });
-  assert.deepEqual(Scene.children(scene.view, Busy), []);
-  // Opening a collapsed file mounts Busy.
-  const opened = Scene.start(Diff, {
-    ...props,
+  assert.deepEqual(busyTells(scene.view), []);
+  // Opening a collapsed file mounts a busy Tell.
+  const { fullProps: openedProps, cleanup: cleanOpened } = seedDiffKept({
     value: reading,
     collapsed: true,
-    kept: { folds: { "app.py": true } },
+    initialFolds: { "app.py": true },
   });
-  opened.shared(ScopeBindings, {});
-  opened.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(opened.view, Busy).length, 1);
+  try {
+    const opened = Scene.start(Diff, openedProps);
+    opened.shared(ScopeBindings, {});
+    opened.shared(AdvertisesKeys, true);
+    assert.equal(busyTells(opened.view).length, 1);
+  } finally {
+    cleanOpened();
+  }
 });
 
 test("toExpandedMap and expansionForLine map hidden lines across leading, middle, trailing, and split hunks", () => {
@@ -952,7 +1007,7 @@ test("a diff rebound to the same text from another source names the new source",
   };
   const named = () => [
     ...new Set(
-      [...host.querySelectorAll("[data-lf-projection][data-lf-datum]")].map(
+      [...host.querySelectorAll("[data-lf-projection][data-lf-item]")].map(
         (row) => /** @type {HTMLElement} */ (row).dataset.lfSource,
       ),
     ),
@@ -1124,7 +1179,7 @@ test("a diff draws or refuses each patch in the table, as text and as a stored f
     if (files) assert.deepEqual(stored[id], drawn, id);
     else if (patch) {
       assert.equal(stored[id]?.files.length, 1, id);
-      assert.equal(stored[id]?.error, `Couldn't be shown: ${widget}`, id);
+      assert.equal(stored[id]?.error, `Couldn’t be shown: ${widget}`, id);
     }
   }
 });
@@ -1147,5 +1202,64 @@ test("markup in a diffed file stays its words", async () => {
   } finally {
     mounted.tree.close();
     mounted.host.remove();
+  }
+});
+
+test("hunk lines with embedded CR or Unicode line separators cannot corrupt diff headers", async () => {
+  const embedded = [
+    "diff --git a/app.txt b/app.txt",
+    "--- a/app.txt",
+    "+++ b/app.txt",
+    "@@ -1,4 +1,4 @@",
+    "-a",
+    "-b",
+    "-c",
+    "-d",
+    "+line1\rdiff --git a/fake b/fake",
+    "+line2\u2028--- a/fake",
+    "+line3\u2028Binary files a/x and b/x differ",
+    "+line4\u2029copy from fake\u2028old mode 100644",
+    "",
+  ].join("\n");
+  const renamed = [
+    "diff --git a/old.txt b/new.txt",
+    "similarity index 80%",
+    "rename from old.txt",
+    "rename to new.txt",
+    "--- a/old.txt",
+    "+++ b/new.txt",
+    "@@ -1 +1 @@",
+    "-old",
+    "+kept\u2028--- a/fake",
+    "",
+  ].join("\n");
+  for (const [id, source, expectedPath, expectedStat] of /** @type {const} */ ([
+    ["embedded-separators", embedded, "app.txt", "+4 −4"],
+    ["renamed-separators", renamed, "new.txt", "renamed"],
+  ])) {
+    const mounted = mountDiff(id, source);
+    try {
+      while (!mounted.element().querySelector(".lf-diff-path, .lf-error"))
+        await drawSettled();
+      assert.equal(mounted.element().querySelector(".lf-error"), null, id);
+      assert.deepEqual(
+        [...mounted.element().querySelectorAll(".lf-diff-path")].map((path) =>
+          (
+            (path.querySelector(".lf-diff-destination-path") ?? path).textContent ?? ""
+          ).replaceAll("\u200b", ""),
+        ),
+        [expectedPath],
+        id,
+      );
+      assert.equal(mounted.element().querySelector(".lf-diff-evidence"), null, id);
+      const stat = mounted.element().querySelector(".lf-diff-stat")?.textContent ?? "";
+      assert.ok(stat.includes(expectedStat), `${id}: ${stat}`);
+      if (id === "embedded-separators") {
+        assert.ok(!stat.includes("copied") && !stat.includes("renamed"), stat);
+      }
+    } finally {
+      mounted.tree.close();
+      mounted.host.remove();
+    }
   }
 });

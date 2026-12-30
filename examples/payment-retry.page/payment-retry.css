@@ -12,8 +12,8 @@
 }
 .retry-page hgroup p {
   margin: 0 0 4px;
-  color: var(--lf-ink-2);
-  font: 500 var(--lf-t-5) / 1.4 var(--lf-sans);
+  color: var(--lf-ink);
+  font: 500 var(--lf-text-sm) / 1.4 var(--lf-sans);
   letter-spacing: 0;
   text-transform: none;
 }
@@ -43,8 +43,8 @@
 }
 .retry-page .retry-example {
   margin-block: 0 0.75rem;
-  color: var(--lf-ink-2);
-  font-size: var(--lf-t-5);
+  color: var(--lf-ink);
+  font-size: var(--lf-text-sm);
 }
 #retry-facts {
   display: flex;
@@ -57,7 +57,7 @@
 }
 #retry-map > p {
   margin-block-start: 0.4rem;
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
 }
 .retry-page details > summary {
   padding-block: 3px;
@@ -81,13 +81,13 @@
     padding: 9px 12px 10px;
     border: 1px solid var(--lf-rule);
     border-radius: 6px;
-    color: var(--lf-ink-2);
-    font: var(--lf-t-6) / 1.35 var(--lf-sans);
+    color: var(--lf-ink);
+    font: var(--lf-text-xs) / 1.35 var(--lf-sans);
     cursor: pointer;
   }
   & strong {
     color: var(--lf-ink);
-    font-size: var(--lf-t-5);
+    font-size: var(--lf-text-sm);
   }
   & input {
     position: absolute;
@@ -166,7 +166,7 @@
     padding: 0;
   }
   &.quiet {
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
   }
   & > * {
     grid-row: 1;
@@ -217,7 +217,7 @@ label.retry-line {
     outline-offset: -3px;
   }
   &.event > .retry-src {
-    font: italic var(--lf-t-5) / 1.4 var(--lf-sans);
+    font: italic var(--lf-text-sm) / 1.4 var(--lf-sans);
   }
 }
 
@@ -270,8 +270,8 @@ label.retry-line {
   & > small {
     display: block;
     margin-block-start: 3px;
-    color: var(--lf-ink-2);
-    font: 400 var(--lf-t-5) / 1.4 var(--lf-sans);
+    color: var(--lf-ink);
+    font: 400 var(--lf-text-sm) / 1.4 var(--lf-sans);
     letter-spacing: 0;
   }
 }
@@ -353,7 +353,7 @@ label.retry-line {
     display: table;
     inline-size: 100%;
     margin: 6px 0 12px;
-    font-size: var(--lf-t-5);
+    font-size: var(--lf-text-sm);
   }
   & :is(td, th) {
     padding: 6px 8px 6px 0;
@@ -392,7 +392,7 @@ label.retry-line {
     text-align: end;
   }
   & > li > :nth-child(2) {
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
   }
   & > li.copy {
     background: var(--retry-pink);
@@ -462,11 +462,11 @@ label.retry-line {
     }
     & :is(td, th) {
       padding-inline: 5px;
-      font-size: var(--lf-t-6);
+      font-size: var(--lf-text-xs);
     }
     & tr > th:first-child {
       max-inline-size: none;
-      font-size: var(--lf-t-5);
+      font-size: var(--lf-text-sm);
     }
   }
 }

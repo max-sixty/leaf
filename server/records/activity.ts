@@ -6,8 +6,9 @@
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
-import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
-import { isTask, rowList, waitsOnStep } from "../../browser/runtime/lib/work-standing";
+import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
+import { isTask, rowList, waitsOnStep } from "../../browser/runtime/shared/work-status";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { getOrInsert } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
@@ -29,13 +30,13 @@ import type {
 } from "./served-readings";
 import {
   STRANDED,
-  type StandingState,
+  type WorkStatusState,
   type WorkRecord,
   compareTuples,
   isOpen,
   leading,
   strength,
-} from "./standing";
+} from "./work-status";
 import { goalLeads } from "./goals";
 import {
   type AnswerAddress,
@@ -63,23 +64,10 @@ export type { ServedWorkflow };
 const WORKING_GRACE = Duration.minutes(15);
 const PICKUP_GRACE = Duration.minutes(2);
 const ZERO_GRACE = Duration.zero;
-export const TERMINAL = "terminal";
+export const AWAITING_USER = "awaiting_user";
 
-const AWARE_ISO_RE = /(?:[Zz]|[+-]\d{2}:\d{2})$/;
-
-export const parseMoment = (
-  value: string | null | undefined,
-): DateTime.DateTime | null => {
-  if (!Predicate.isString(value) || !AWARE_ISO_RE.test(value)) return null;
-  const zoned = DateTime.makeZonedFromString(value);
-  if (Option.isSome(zoned)) return zoned.value;
-  return Option.getOrNull(DateTime.make(value));
-};
-
-export const formatMomentIso = (moment: DateTime.DateTime): string =>
-  DateTime.isZoned(moment)
-    ? DateTime.formatIsoOffset(moment)
-    : DateTime.formatIso(moment);
+const parseMoment = (value: string | null | undefined): DateTime.DateTime | null =>
+  Predicate.isString(value) ? Option.getOrNull(parseRfc3339DateTime(value)) : null;
 
 const latestMoment = (
   moments: ReadonlyArray<DateTime.DateTime | null | undefined>,
@@ -123,7 +111,7 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly ended?: string | null;
-  readonly handover: Readonly<{ readonly ts?: string }>;
+  readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly unanswered_wake: string | null;
   readonly live_turn?: Readonly<{
     readonly state: string | null;
@@ -180,12 +168,12 @@ export type CanonicalActivity = ServedCompactActivity & {
   readonly answers: ReadonlyArray<ServedAnswer>;
 };
 
-export const handover = (
+export const handoff = (
   events: ReadonlyArray<EventRecord>,
 ): Readonly<{ readonly ts?: string }> => {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if (event.kind === "handover") return { ts: event.ts };
+    if (event.kind === "handoff") return { ts: event.ts };
   }
   return {};
 };
@@ -287,10 +275,10 @@ export const claimantTurn = (
     DateTime.toEpochMillis(moment) === DateTime.toEpochMillis(newest);
   const taking = (kind: ServedStep["kind"], from: DateTime.DateTime | null) => ({
     kind,
-    since: from !== null ? formatMomentIso(from) : null,
+    since: from !== null ? DateTime.formatIsoOffset(from) : null,
   });
   const atDialog =
-    said === TERMINAL && isNewest(since) ? taking(TERMINAL, since) : null;
+    said === AWAITING_USER && isNewest(since) ? taking(AWAITING_USER, since) : null;
 
   if (!turnOpen(present) || opened === null) {
     const step =
@@ -311,7 +299,7 @@ export const claimantTurn = (
   }
   const renewed = latestMoment([
     opened,
-    parseMoment(present.handover.ts),
+    parseMoment(present.handoff.ts),
     parseMoment(lastStart(events, present.claim_session)),
   ])!;
   return {
@@ -328,13 +316,13 @@ export const takesInput = (present: PresenceReading, turn: Turn): boolean =>
 export const nudgeDue = (present: PresenceReading, turn: Turn): boolean =>
   turn.ended !== null && !takesInput(present, turn);
 
-export const sourceHandedOver = (
+export const sourceHandedOff = (
   present: PresenceReading,
   turn: Turn,
   savedNs: bigint,
 ): boolean => {
   if (!turn.running) return true;
-  const declared = parseMoment(present.handover.ts);
+  const declared = parseMoment(present.handoff.ts);
   if (declared === null) return false;
   return DateTime.toEpochMillis(declared) >= Number(savedNs / 1_000_000n);
 };
@@ -355,12 +343,12 @@ const startLapse = (
   return isQuiet(start.ts, now, WORKING_GRACE) ? "quiet" : null;
 };
 
-type StandingWorkflow = Types.Mutable<ServedWorkflow> & {
+type WorkflowStatus = Types.Mutable<ServedWorkflow> & {
   queued: boolean;
   handling: boolean;
 };
 
-const standWorkflows = (
+const resolveWorkflowStatuses = (
   evidence: ReadonlyArray<WorkflowEvidence>,
   present: PresenceReading,
   now: DateTime.DateTime,
@@ -370,22 +358,18 @@ const standWorkflows = (
     readonly owed: ReadonlySet<string>;
     readonly onIt: ReadonlyMap<string, string>;
   },
-): readonly [
-  Array<StandingWorkflow>,
-  Map<string, ServedStart>,
-  Array<string | null>,
-] => {
+): readonly [Array<WorkflowStatus>, Map<string, ServedStart>, Array<string | null>] => {
   const { held, turn, owed, onIt } = options;
-  const result: Array<StandingWorkflow> = [];
+  const result: Array<WorkflowStatus> = [];
   const starts = new Map<string, ServedStart>();
   const sent: Array<string | null> = [];
-  const left: Array<StandingWorkflow> = [];
+  const left: Array<WorkflowStatus> = [];
 
   for (const raw of evidence) {
     const {
       start,
       pickup,
-      handed_back,
+      delivery_failed,
       subject: rawSubject,
       revision: rawRevision,
       detail: rawDetail,
@@ -404,9 +388,9 @@ const standWorkflows = (
     let agent = rest.agent;
     let session = rest.session;
 
-    if (handed_back) {
+    if (delivery_failed) {
       state = "waiting";
-      reason = "handed_back";
+      reason = "delivery_failed";
       takenIn = true;
     } else if (start !== null && held) {
       ts = start.ts;
@@ -455,17 +439,17 @@ const standWorkflows = (
       session,
       state,
       reason,
-      taken_in: takenIn,
+      delivered: takenIn,
       thread: null,
       queued: pickup === "queued" && !(start !== null && held),
       handling,
     };
-    const item: StandingWorkflow =
+    const item: WorkflowStatus =
       rawSubject.kind === "widget"
         ? { ...common, subject: rawSubject, revision: rawRevision as number }
         : { ...common, subject: rawSubject, revision: rawRevision };
     if (
-      !handed_back &&
+      !delivery_failed &&
       !(start !== null && held) &&
       pickup === "opened" &&
       !handling &&
@@ -489,7 +473,7 @@ const standWorkflows = (
   return [result, starts, sent];
 };
 
-const standOwnTasks = (
+const resolveOwnTaskStatuses = (
   ownTasks: ReadonlyArray<OwnTaskRecord>,
   present: PresenceReading,
   now: DateTime.DateTime,
@@ -497,7 +481,7 @@ const standOwnTasks = (
 ): readonly [
   Array<
     OwnTaskRecord & {
-      state: StandingState;
+      state: WorkStatusState;
       reason: ServedWorkReason;
       leading: string | null;
     }
@@ -506,7 +490,7 @@ const standOwnTasks = (
 ] => {
   const result: Array<
     OwnTaskRecord & {
-      state: StandingState;
+      state: WorkStatusState;
       reason: ServedWorkReason;
       start: OwnTaskRecord["start"];
       leading: string | null;
@@ -533,7 +517,7 @@ const standOwnTasks = (
   return [result, starts];
 };
 
-const standRecords = (
+const resolveRecordStatuses = (
   updates: ReadonlyArray<UpdateTaskRecord>,
   workflows: ReadonlyArray<ServedWorkflow>,
 ): Array<UpdateTaskRecord> => {
@@ -558,7 +542,7 @@ const standRecords = (
         ...record,
         state: strongest.state,
         reason: strongest.reason,
-        taken_in: strongest.taken_in,
+        delivered: strongest.delivered,
         workflow: strongest.id,
       };
     }
@@ -574,7 +558,7 @@ export const canonicalActivity = (
   turn: Turn,
   onIt: ReadonlyMap<string, string>,
 ): CanonicalActivity => {
-  const handed = present.handover;
+  const handed = present.handoff;
   const updates = work.updates.all;
   const owing = new Map<string, UpdateTaskRecord>();
   const owed = new Set<string>();
@@ -584,18 +568,18 @@ export const canonicalActivity = (
       owed.add(record.id);
     }
   }
-  const unheld =
+  const unclaimed =
     present.session_alive === false ||
     (present.session_alive === null && !present.listening);
-  const held = !unheld;
+  const held = !unclaimed;
 
-  const [mutableWorkflows, starts, sent] = standWorkflows(
+  const [mutableWorkflows, starts, sent] = resolveWorkflowStatuses(
     work.workflows,
     present,
     now,
     { held, turn, owed, onIt },
   );
-  const [ownTasks, ownStarts] = standOwnTasks(
+  const [ownTasks, ownStarts] = resolveOwnTaskStatuses(
     work.log.openOwnTasks,
     present,
     now,
@@ -610,7 +594,7 @@ export const canonicalActivity = (
     }
   }
 
-  const owedAnswer = (item: StandingWorkflow): AnswerAddress => {
+  const owedAnswer = (item: WorkflowStatus): AnswerAddress => {
     const address = answerAddress(owing.get(item.input)!);
     return handedOverInputs.has(item.input)
       ? { ...address, ref: answerRef(pageDir, item.input, owner) }
@@ -619,7 +603,35 @@ export const canonicalActivity = (
 
   const inHandStarts = new Map<string, ServedStart>([...starts, ...ownStarts]);
 
-  if (turn.step?.kind === TERMINAL) {
+  const answers = mutableWorkflows.filter((item) => owing.has(item.input));
+  const woken = parseMoment(present.unanswered_wake);
+  const missed =
+    woken !== null &&
+    answers.some((item) => !item.delivered && isQuiet(item.ts, woken, ZERO_GRACE));
+  const turnActive = turn.running || turn.step?.kind === "working";
+  const takingInput =
+    !missed &&
+    (takesInput(present, turn) ||
+      (turnActive && (present.turn_takes_input || present.input_wakes)) ||
+      (nudgeDue(present, turn) && present.input_wakes));
+  const presence: "here" | "away" | "gone" = unclaimed
+    ? "gone"
+    : takingInput
+      ? "here"
+      : "away";
+
+  // While the session is away nothing can wake it, so an unpicked update is
+  // undelivered at once instead of waiting out PICKUP_GRACE.
+  if (presence === "away") {
+    for (const item of mutableWorkflows) {
+      if (!item.delivered && !item.queued && item.state === "waiting") {
+        item.state = "stalled";
+        item.reason = "undelivered";
+      }
+    }
+  }
+
+  if (turn.step?.kind === AWAITING_USER) {
     for (const item of [...mutableWorkflows, ...ownTasks]) {
       const start = inHandStarts.get(item.id);
       if (
@@ -627,7 +639,7 @@ export const canonicalActivity = (
         start.session === (present.claim_session ?? null) &&
         start.turn === (present.turn ?? null)
       ) {
-        item.reason = TERMINAL;
+        item.reason = AWAITING_USER;
       }
     }
     for (const item of mutableWorkflows) {
@@ -636,10 +648,10 @@ export const canonicalActivity = (
         (item.state === "waiting" && item.reason === null)
       ) {
         item.state = "waiting";
-        item.reason = TERMINAL;
+        item.reason = AWAITING_USER;
       } else if (item.state === "running" && !inHandStarts.has(item.id)) {
         // Running by a progress line alone, which no start gives a turn.
-        item.reason = TERMINAL;
+        item.reason = AWAITING_USER;
       }
     }
   }
@@ -664,25 +676,11 @@ export const canonicalActivity = (
     }
   }
 
-  const answers = mutableWorkflows.filter((item) => owing.has(item.input));
   const handling = answers.filter((item) => item.handling);
   const stranded = answers.filter(
     (item) =>
       item.state === "stalled" && item.reason !== null && STRANDED.has(item.reason),
   );
-
-  const woken = parseMoment(present.unanswered_wake);
-  const missed =
-    woken !== null &&
-    answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, ZERO_GRACE));
-  const takingInput =
-    !missed &&
-    (takesInput(present, turn) || (nudgeDue(present, turn) && present.input_wakes));
-  const presence: "here" | "away" | "gone" = unheld
-    ? "gone"
-    : takingInput
-      ? "here"
-      : "away";
   const attended = presence === "here" || presence === "away";
   const silent = turn.renewed !== null && !turn.running;
   // A session still taking a step may yet come back to what its last turn left.
@@ -727,7 +725,7 @@ export const canonicalActivity = (
     state = "stalled";
     reason = strongestLeft.reason as ServedStallReason;
     const seen = latestMoment([parseMoment(ts), turn.ended ?? turn.renewed]);
-    ts = seen !== null ? formatMomentIso(seen) : null;
+    ts = seen !== null ? DateTime.formatIsoOffset(seen) : null;
   } else if (
     answers.length > 0 ||
     ownTasks.some((task) => task.state !== "later" && !waitsOnStep(task))
@@ -746,7 +744,7 @@ export const canonicalActivity = (
   const counts = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
   for (const item of answers) {
     const bucket =
-      !item.taken_in && item.state !== "running" ? "undelivered" : item.state;
+      !item.delivered && item.state !== "running" ? "undelivered" : item.state;
     if (bucket === "running") counts.running++;
     else if (bucket === "waiting") counts.waiting++;
     else if (bucket === "stalled") counts.stalled++;
@@ -763,11 +761,11 @@ export const canonicalActivity = (
     counts,
     ts,
     next_transition_at:
-      nextTransition !== null ? formatMomentIso(nextTransition) : null,
+      nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
     step: turn.step,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
-    records: standRecords(updates, servedWorkflowsList),
+    records: resolveRecordStatuses(updates, servedWorkflowsList),
     answers: servedAnswers,
   };
 
@@ -827,7 +825,7 @@ export const lined = (
     for (const message of thread.msgs) {
       if (
         message.author === "agent" &&
-        message.ephemeral &&
+        message.progress &&
         message.withdrawn === undefined
       ) {
         if (working === null || message.seq > working.seq) working = message;
@@ -1163,7 +1161,7 @@ export const progressEnds = (
   const superseded = progressCompletions(thread);
   const ends = new Map<string, string | null>();
   for (const message of spokenMessages(thread)) {
-    if (!message.ephemeral) continue;
+    if (!message.progress) continue;
     const by = superseded.get(message.id);
     if (by !== undefined) {
       ends.set(message.id, by.no_reply ? null : by.id);
@@ -1233,7 +1231,7 @@ export const viewThreadLeading = (
           quietReactionOnly &&
           record.source.kind === "update" &&
           record.state === "waiting" &&
-          record.reason !== "handed_back" &&
+          record.reason !== "delivery_failed" &&
           !widgetUpdates.has(record.id)
         ),
     );

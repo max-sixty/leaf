@@ -3,8 +3,8 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { LAYER_FILE } from "../source/layer";
 import { KERNEL_PROTOCOL, type RegistryObject } from "../source/registry";
-import { EVENTS_FILE, pluginRoot } from "../storage/files";
-import { getMainTs, runMainCli, runProcess } from "./cli-test-helpers";
+import { EVENTS_FILE } from "../storage/files";
+import { runMainCli, runMainTruncatedStdout } from "./cli-test-helpers";
 
 describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)", () => {
   it.live(
@@ -13,8 +13,6 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const mainTs = yield* getMainTs;
-        const root = yield* pluginRoot();
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ref-cli-" });
         const pageDir = pathService.join(tmp, "demo");
         yield* fs.makeDirectory(pageDir);
@@ -143,9 +141,11 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         assert.strictEqual(okHtml.exitCode, 0, okHtml.stderr);
         assert.strictEqual(okHtml.stdout, okDir.stdout);
 
-        // Piped to `head -c 64` (triggers EPIPE on >100KB output) exits 0 quietly
-        const pipeCmd = `set -o pipefail; ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} page reference ${JSON.stringify(pageDir)} | head -c 64`;
-        const piped = yield* runProcess("bash", ["-c", pipeCmd], { cwd: root });
+        // Closing stdout after 64 chars (triggers broken pipe on >100KB output) exits 0 quietly
+        const piped = yield* runMainTruncatedStdout(
+          ["page", "reference", pageDir],
+          (text) => text.length >= 64,
+        );
         assert.strictEqual(piped.exitCode, 0, piped.stderr);
         assert.strictEqual(piped.stderr, "");
         assert.isTrue(piped.stdout.startsWith('{"$public-modules":'));
@@ -219,7 +219,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         assert.include(noLayerJson.error, `has no ${LAYER_FILE}`);
         assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
-        // Newer protocol -> exit 1 on stdout with newer-layer finding
+        // Newer protocol -> exit 1 on stdout with newer-protocol finding
         yield* fs.writeFileString(
           pathService.join(pageDir, LAYER_FILE),
           JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL + 5}`, packages: [] }),
@@ -230,7 +230,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
           error: string;
           findings: Array<Record<string, unknown>>;
         };
-        assert.strictEqual(newerJson.findings[0]!["code"], "newer-layer");
+        assert.strictEqual(newerJson.findings[0]!["code"], "newer-protocol");
         assert.include(newerJson.error, "Use a newer Leaf");
 
         // Uninitialized directory -> exit 1 on stdout

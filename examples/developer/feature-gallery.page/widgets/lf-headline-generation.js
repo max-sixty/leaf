@@ -3,7 +3,7 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   Generate,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -42,11 +42,11 @@ const HeadlineGeneration = Html.component({
     Answered: ($, { status }) => $.evolve({ status, busy: false }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button
           .attr("type", "button")
-          .attr("disabled", model.busy || h.props.exhibit ? "" : undefined)
+          .attr("disabled", model.busy || h.props.readonly ? "" : undefined)
           .on("click", Message.Pressed())
           .children("Generate"),
         h.p.attr("role", "status").children(model.status),

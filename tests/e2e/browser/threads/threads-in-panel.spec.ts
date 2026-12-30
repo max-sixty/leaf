@@ -259,7 +259,7 @@ test("a walk into the panel draws the widget part its thread is on", async ({
     },
   );
   const root = await appendComment(served, "About item b?", {
-    anchor: { element: "items", datum: "b/2" },
+    anchor: { element: "items", item: "b/2" },
   });
   await openPage(page, served.url);
   await resized(page, 1440, 900);
@@ -628,7 +628,7 @@ for (const opened of [
       await openThreads(page);
       if (opened === "from Questions") {
         await (await panelTab(page, "Questions")).click();
-        await page.locator(".lf-fp-work-head .lf-fp-reply").click();
+        await page.locator(".lf-fp-reply").click();
       } else {
         await threadRowLoc(page, roots.far).click();
       }

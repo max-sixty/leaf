@@ -35,7 +35,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { renderedParent } from "../../lib/shadow-tree.js";
+import { renderedParent } from "../../shared/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
 import {
   selectionAtom,
@@ -294,14 +294,14 @@ export const messageScopes = (messages: string) =>
     reactsScope(messages),
   ].join(" ");
 
-// Each drawn message's element, by its logged id and the scope its drawing's messages
-// report under (transcript.ts, `MessageNode`).
+// Each drawn message's element, by its stable key (`messageKey`) and the scope its
+// drawing's messages report under (transcript.ts, `MessageNode`).
 const drawnMessages = new WeakMap<Element, Drawn>();
-type Drawn = { readonly id: string; readonly scope: string };
-/** Say that `element` draws the message `id` in the drawing whose messages report under
+type Drawn = { readonly key: string; readonly scope: string };
+/** Say that `element` draws the message `key` in the drawing whose messages report under
  *  `scope`, while it stands. */
-export const nameMessage = (element: Element, id: string, scope: string) => {
-  drawnMessages.set(element, { id, scope });
+export const nameMessage = (element: Element, key: string, scope: string) => {
+  drawnMessages.set(element, { key, scope });
   return () => void drawnMessages.delete(element);
 };
 /** The message `node` stands in, and the drawing of it (`nameMessage`), else null. */
@@ -320,16 +320,16 @@ const messageHere = Atom.make((get) => {
   get(selectionAtom);
   const drawn = messageAround(focused(get)) ?? messageAround(userCaret()?.node ?? null);
   return {
-    id: drawn?.id ?? null,
+    key: drawn?.key ?? null,
     scope: drawn?.scope ?? null,
     caret: selectionCollapsed(get),
   };
 }).pipe(Atom.withEquality(Equal.equals));
 const MessageHere = UiAtom.share(messageHere, { name: "MessageHere" });
-// Whether the user is in message `id`, which a move changes only for the messages it
+// Whether the user is in message `key`, which a move changes only for the messages it
 // enters and leaves.
-const messageIn = Atom.family((id: string) =>
-  Atom.make((get) => get(messageHere).id === id),
+const messageIn = Atom.family((key: string) =>
+  Atom.make((get) => get(messageHere).key === key),
 );
 /** Whether the user is in the message `select` names (`messageHere`). */
 export const MessageIn = UiAtom.family(messageIn, { name: "MessageIn" });
@@ -337,6 +337,7 @@ export const MessageIn = UiAtom.family(messageIn, { name: "MessageIn" });
 /** A message as its keys read it: whether it offers Copy as Markdown and Copy link. */
 const KeyedMessage = Schema.Struct({
   id: Schema.String,
+  key: Schema.String,
   copies: Schema.Boolean,
   links: Schema.Boolean,
 });
@@ -387,7 +388,7 @@ const MessageTargets = Html.component({
         onEmit: { Pressed: (pressed) => pressed },
       });
     return contents(h, [
-      !inNone && at.id === message.id ? report("card.messages", [copy, link]) : null,
+      !inNone && at.key === message.key ? report("card.messages", [copy, link]) : null,
       inNone && latest ? report("card.latest", [copy]) : null,
       inNone && message.id === of ? report("card.opening", [link]) : null,
     ]);

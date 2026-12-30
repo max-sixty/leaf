@@ -1,19 +1,19 @@
-/* A widget whose box its view bounds, then unbounds, then names `bound` and bounds
- * again, one step for each press of Next. */
+/* A widget whose box its view marks scrollable, then clears, then names `bound` and
+ * marks scrollable again, one step for each press of Next. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({ Next: {} });
 
 const states = [
-  { name: "", bound: "start" },
+  { name: "", scrollable: "start" },
   { name: "" },
-  { name: "bound", bound: "end" },
+  { name: "bound", scrollable: "end" },
 ] as const;
 
 export default defineWidget(
@@ -27,7 +27,7 @@ export default defineWidget(
     init: () => 0,
     update: { Next: ($) => $.set($.model + 1) },
     view: (h, shown) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.section.children(
             h.button.on("click", Message.Next()).children("Next"),

@@ -1,10 +1,10 @@
 /* A list of lessons drawn from data, whose one verb keeps an answer for each: a press
  * moves that lesson to Tuesday, over the day the data gives it. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   RecordAction,
   widgetProps,
@@ -30,20 +30,20 @@ const LessonDays = Html.component({
         RecordAction.make({
           verb: "move",
           detail: { lesson, day: "Tuesday" },
-          says: "moved it to Tuesday",
-        }).pipe(Command.asNoop),
+          summary: "moved it to Tuesday",
+        }),
       ),
   },
   view: (h) => {
     const { value, state } = h.props;
     const moved = state?.["move"];
     const units = moved && "units" in moved ? moved.units : {};
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         (value?.value ?? []).map(({ key, day }) =>
           h.div
             .key(key)
-            .attrs(datumMarks(key, value?.origin ?? null))
+            .attrs(itemMarks(key, value?.origin ?? null))
             .children(
               `Lesson ${key}: ${String(units[key]?.detail?.["day"] ?? day)} `,
               h.button

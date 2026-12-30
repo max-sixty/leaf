@@ -28,14 +28,14 @@ import {
   PAGE_PAINT_ATTRIBUTE,
   RUNTIME_PROJECTED_ATTRIBUTE,
 } from "../base/page-paint.js";
+import { isShadowRoot } from "../shared/shadow-host.js";
 import {
   eachRenderedElement,
   excludedByInert,
   isElement,
   isHTML,
-  isShadowRoot,
-} from "../lib/shadow-tree.js";
-import type { Caret } from "../base/held-place.js";
+} from "../shared/shadow-tree.js";
+import type { Caret } from "../base/saved-position.js";
 
 // The elements under `node` in the tree as rendered (`eachRenderedElement`). A host its
 // author took out of the order (a negative `tabindex`) takes its whole tree out with it,

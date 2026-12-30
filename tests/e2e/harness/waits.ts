@@ -1,6 +1,5 @@
 /** Traffic round-trip, layout and panel/UI interaction waits, beside the readiness
  *  driver's own (`server/render/readiness.ts`) as these specs call them. */
-import fs from "node:fs";
 import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
 import {
@@ -17,7 +16,7 @@ import {
 } from "playwright/test";
 import type { ServedState } from "../../../browser/types/contract.ts";
 import type * as LayoutPasses from "../../../dev/in_page/layout_passes.ts";
-import type * as PanelSeat from "../../../dev/in_page/panel_seat.ts";
+import type * as PanelStatus from "../../../dev/in_page/panel_status.ts";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -30,7 +29,7 @@ import {
   type ProbeTarget,
   type ReadinessOptions,
 } from "../../../server/render/readiness.ts";
-import { inPage } from "./in-page.ts";
+import { inPage, readStrippedTs } from "./in-page.ts";
 import {
   openMenu,
   openPanel,
@@ -50,9 +49,9 @@ import { confirmingResizeNotices } from "./watches.ts";
 
 export { evaluateProbe, oneFrame, PANEL, panelTabButton, panelView, scrollSettled };
 
-const READ_TRAFFIC_SOURCE = fs
-  .readFileSync(path.join(REPO_ROOT, "tests", "in_page", "traffic.js"), "utf8")
-  .trim();
+const READ_TRAFFIC_SOURCE = readStrippedTs(
+  path.join(REPO_ROOT, "tests", "in_page", "traffic.ts"),
+).trim();
 
 const layoutPassesInPage = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
@@ -61,7 +60,7 @@ const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
-const panelSeatInPage = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeatInPage = inPage<typeof PanelStatus>("dev/in_page/panel_status.js");
 
 export const PREVIEW = ".lf-preview";
 const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;
@@ -266,13 +265,13 @@ interface SignalWindow extends Window {
 
 /** Fetch a held state read, or a held event with the state its answer carries, as a
  *  whole reading, where the page's own request asks for a patch against the reading it
- *  holds (`leaf-held-basis`). `postData` replaces the request's body. */
+ *  holds (`leaf-state-key`). `postData` replaces the request's body. */
 export async function fetchWholeState<T = ServedState>(
   route: Route,
   postData?: string,
 ): Promise<{ response: APIResponse; body: T }> {
   const headers = { ...route.request().headers() };
-  delete headers["leaf-held-basis"];
+  delete headers["leaf-state-key"];
   const response = await route.fetch({
     headers,
     ...(postData === undefined ? {} : { postData }),
@@ -583,13 +582,16 @@ async function pressPanelTarget(
   await pressVisible(page, control, options);
 }
 
-/** Open the tabbed floating panel if closed and return the tab button `name`. */
+/** Open the tabbed floating panel if closed and return the tab button `name` once the
+ *  panel has settled. While the opening motion runs, the tab already stands at its final
+ *  box but the growing card still clips it, so a press there lands on the page beneath. */
 export async function panelTab(
   page: Page,
-  name: "Menu" | "Questions" | "Threads",
+  name: "Menu" | "Questions" | "Tasks" | "Threads",
   options?: PressOptions,
 ): Promise<Locator> {
   await openPanel(page, (control) => pressPanelTarget(page, control, options));
+  await panelSettled(page);
   return panelTabButton(page, name);
 }
 
@@ -610,31 +612,27 @@ export function preferredRest(page: Page): Promise<string | null> {
   });
 }
 
-/** Open the Leaf menu, or one of its views (`navigate`, `annotate`, `versions`), and
- *  return its settled view. */
-export async function panelMenuAt(
+/** Open Versions over the Leaf menu and return its settled view. */
+export async function panelVersions(
   page: Page,
-  at?: "navigate" | "annotate" | "versions",
   options?: PressOptions,
 ): Promise<Locator> {
-  const menu = await panelMenu(page, options);
-  if (!at) return menu;
-  const route = at === "versions" ? "versions" : "group";
-  const door = at === "versions" ? "versions" : `group:${at}`;
-  await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="${door}"]`), options);
-  await panelSettled(page, true, route);
-  return page.locator(panelView(route));
+  const row = await panelControl(page, "versions", options);
+  // A short window's menu scrolls to it.
+  await row.scrollIntoViewIfNeeded();
+  await pressVisible(page, row, options);
+  await panelSettled(page, true, "versions");
+  return page.locator(panelView("versions"));
 }
 
-/** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */
+/** Open the Leaf menu and return its visible control `key`, a row or a tool. */
 export async function panelControl(
   page: Page,
   key: string,
-  at?: "annotate" | "navigate",
   options?: PressOptions,
 ): Promise<Locator> {
-  const scope = await panelMenuAt(page, at, options);
-  const control = scope.locator(`.lf-fp-item[data-lf-row="${key}"]`);
+  const menu = await panelMenu(page, options);
+  const control = menu.locator(`.lf-fp-item[data-lf-row="${key}"]`);
   await expect(control).toBeVisible();
   return control;
 }
@@ -796,7 +794,7 @@ export async function previewParts(
 }
 
 /** How far the page scrolls sideways, as the render check reads it (`rootOverflow`
- *  in `server/render/render-probes/layout.js`). */
+ *  in `server/render/render-probes/layout.ts`). */
 export function rootOverflow(page: Page): Promise<number> {
   return evaluateProbe<number>(page, "rootOverflow");
 }

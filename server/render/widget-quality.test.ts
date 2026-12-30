@@ -9,7 +9,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
-import { addTestWidget, WIDGET_FIXTURES } from "../source/journey-test-helpers";
+import { addTestWidget, readWidgetFixture } from "../source/journey-test-helpers";
 
 interface PackageCheckReport {
   readonly status: number;
@@ -23,7 +23,7 @@ interface PackageCheckReport {
     readonly asked: ReadonlyArray<string>;
     readonly ran: ReadonlyArray<string>;
     readonly browser: string | null;
-    readonly screens?: {
+    readonly screenshots?: {
       readonly directory: string;
       readonly views: ReadonlyArray<{
         readonly shows: string;
@@ -84,7 +84,7 @@ describe("render/widget-quality (`package check --render`)", () => {
       const report = JSON.parse(ran.stdout) as PackageCheckReport;
       assert.strictEqual(report.status, 0);
       assert.isNotNull(report.browser);
-      const screens = report.browser!.screens!;
+      const screens = report.browser!.screenshots!;
       assert.isDefined(screens);
       assert.deepStrictEqual(
         {
@@ -132,7 +132,7 @@ describe("render/widget-quality (`package check --render`)", () => {
       assert.strictEqual(images.size, shows.size);
       assert.deepStrictEqual(
         report.findings.map((f) => [f.code, f.at, f.severity]),
-        [["example", "<lf-bare>", "advice"]],
+        [["example", "<lf-bare>", "warning"]],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -192,11 +192,11 @@ describe("render/widget-quality (`package check --render`)", () => {
       );
       yield* fs.writeFileString(
         pathService.join(pkg, "widgets", "lf-deletion.js"),
-        yield* fs.readFileString(`${WIDGET_FIXTURES}/reasonless-deletion.js`),
+        yield* readWidgetFixture("reasonless-deletion"),
       );
       yield* fs.writeFileString(
         pathService.join(pkg, "widgets", "lf-leaving.js"),
-        yield* fs.readFileString(`${WIDGET_FIXTURES}/page-leaving-controls.js`),
+        yield* readWidgetFixture("page-leaving-controls"),
       );
 
       const findings = yield* widgetFindings(pkg, env);

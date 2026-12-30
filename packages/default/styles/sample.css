@@ -1,6 +1,6 @@
 /* lf-sample: content marked as a sample. `interactive` keeps inline
  * widgets in the parent page's state, with no child document or sample controls; they
- * still ask nothing of the user (`exhibit`).
+ * still ask nothing of the user.
  * Without that flag, it is quoted material — a widget or section the page exhibits rather
  * than speaks (a sample decision, a demo board). A plain frame says where the exhibit
  * starts and ends, and the content inside renders at full fidelity (an exhibit must show
@@ -72,9 +72,9 @@ lf-sample {
   width: 100%;
   align-self: start;
   box-sizing: border-box;
-  margin: 18px 0;
+  margin: var(--lf-block-gap) 0;
   padding: var(--lf-sp-3);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   --lf-block-frame: 1;
 }
@@ -87,7 +87,8 @@ lf-sample:not(:where(:has(> template[data-sample]), :has(> .lf-sample-view)))::b
   content: "quoted";
   display: table-caption;
   margin-bottom: var(--lf-sp-1);
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lf-muted);
@@ -142,7 +143,7 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   position: relative;
   flex: 1 1 10em;
   min-width: 0;
-  min-height: max(1lh, var(--lf-aim-floor));
+  min-height: max(1lh, var(--lf-target-min));
   align-content: center;
   white-space: nowrap;
   color: var(--lf-muted);
@@ -167,18 +168,18 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   inset: 0 0 auto;
   z-index: 1;
   white-space: normal;
-  background: var(--lf-ground);
-  border-bottom: 1px solid var(--lf-border);
+  background: var(--lf-surface);
+  border-bottom: 1px solid var(--lf-rule);
 }
 .lf-sample-frame {
   display: block;
   box-sizing: content-box;
   width: auto;
   height: 32rem;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
 }
 /* While the user is on the frame, their keys go to the sample's page rather than this
  * one, and its frame thickens in the focus ring's colour to say so, whether a press or a
@@ -221,14 +222,14 @@ lf-sample[window] .lf-sample-frame {
     max(var(--lf-sp-3), env(safe-area-inset-right))
     max(var(--lf-sp-3), env(safe-area-inset-bottom))
     max(var(--lf-sp-3), env(safe-area-inset-left));
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 .lf-sample-view:modal::backdrop {
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
 }
 .lf-sample-view:modal > .lf-sample-controls {
   flex: none;

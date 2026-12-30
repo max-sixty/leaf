@@ -23,10 +23,10 @@ import { EventRecord, initialTailState, readTail } from "../records/events";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
 import { writablePageDir } from "../pages/renewal";
 import {
-  pagePictureCommand,
+  pagePublishCommand,
   pageReadCommand,
+  pageRenderDrawingCommand,
   pageReportCommand,
-  pageStampCommand,
 } from "./page-actions";
 import { pageCheckCommand } from "./page-check";
 import { pageExportCommand, pageInitCommand, pageMediaCommand } from "./page-export";
@@ -140,7 +140,7 @@ const pageLintPackagesCommand = resultCommand(
 ).pipe(
   Command.unlisted,
   Command.withDescription(
-    "Lint a page's local package copies and page/widgets/*.js modules.",
+    "Lint a page's local package copies and page/widgets/ modules.",
   ),
 );
 
@@ -224,9 +224,9 @@ const pageCloseCommand = resultCommand(
 );
 
 export const pageCommand = Command.make("page").pipe(
-  Command.withShortDescription("Create, check, stamp, and read pages."),
+  Command.withShortDescription("Create, check, publish, and read pages."),
   Command.withDescription(
-    "Create, check, stamp, and read pages.\n\n" +
+    "Create, check, publish, and read pages.\n\n" +
       "The author writes PAGE/index.html and PAGE/page/. A valid save goes live without a command where the page is served, and otherwise when a command such as `leaf page state` or `leaf thread reply` next activates it. An invalid save leaves the last valid one live; an error only a browser finds doesn't make a save invalid.",
   ),
   Command.withSubcommands([
@@ -241,12 +241,12 @@ export const pageCommand = Command.make("page").pipe(
     pageListCommand,
     pageMediaCommand,
     pageObservationsCommand,
-    pagePictureCommand,
+    pagePublishCommand,
     pageReadCommand,
     pageReferenceCommand,
     pageReleaseCommand,
+    pageRenderDrawingCommand,
     pageReportCommand,
-    pageStampCommand,
     pageStateCommand,
     pageTryCommand,
     pageDriveCopyCommand,

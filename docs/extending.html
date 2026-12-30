@@ -32,7 +32,7 @@
       .package-card {
         display: block;
         padding: var(--lf-sp-4);
-        border: 1px solid var(--lf-border);
+        border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
         color: inherit;
         text-decoration: none;
@@ -43,14 +43,14 @@
         margin-bottom: var(--lf-sp-2);
       }
       .package-card strong {
-        font: 600 var(--lf-t-3) / 1.25 var(--lf-serif);
+        font: 600 var(--lf-text-lg) / 1.25 var(--lf-serif);
       }
       .package-card span {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
       }
       .package-card em {
         color: var(--lf-accent);
-        font: 600 var(--lf-t-6) / 1.4 var(--lf-sans);
+        font: 600 var(--lf-text-xs) / 1.4 var(--lf-sans);
         font-style: normal;
         letter-spacing: 0.035em;
         text-transform: uppercase;
@@ -63,8 +63,8 @@
           grid-template-columns: minmax(0, 1fr);
         }
       }
-      /* "Rule precedence": a band per rule in tier order, the card beside them. Each
-         switch turns on a rule in the tier it names (lf-base, lf-overrides, or the page's
+      /* "Rule precedence": a band per rule in cascade-layer order, the card beside them. Each
+         switch turns on a rule in the cascade layer it names (lf-base, lf-overrides, or the page's
          unlayered sheet), so the card shows what the real cascade picks; the
          highest rule that is on is outlined. */
       .try {
@@ -87,7 +87,7 @@
         border: 1px solid var(--band);
         border-radius: var(--lf-r);
         background: var(--band-tint);
-        font: var(--lf-t-5) / 1.45 var(--lf-sans);
+        font: var(--lf-text-sm) / 1.45 var(--lf-sans);
         cursor: pointer;
       }
       .try-rules .try-decl {
@@ -136,7 +136,7 @@
         border: 1px solid var(--lf-rule);
         border-radius: calc(var(--lf-r) / 2);
         background: var(--lf-paper);
-        font: var(--lf-t-5) / 1.45 var(--lf-sans);
+        font: var(--lf-text-sm) / 1.45 var(--lf-sans);
       }
       .try-says::before {
         content: var(--try-says, "No rule sets the padding, so it is 0.");
@@ -167,7 +167,7 @@
       .developer-galleries {
         margin-block: 96px 80px;
         padding-top: 36px;
-        border-top: 1px solid var(--lf-border);
+        border-top: 1px solid var(--lf-rule);
         --lf-block-frame: 1;
       }
       .developer-galleries-copy > p:last-of-type {
@@ -179,7 +179,7 @@
         gap: 24px;
         align-items: center;
         padding: 18px 0;
-        border-top: 1px solid var(--lf-border);
+        border-top: 1px solid var(--lf-rule);
         color: inherit;
         text-decoration: none;
       }
@@ -187,26 +187,26 @@
         margin-top: 24px;
       }
       .developer-gallery-link:last-of-type {
-        border-bottom: 1px solid var(--lf-border);
+        border-bottom: 1px solid var(--lf-rule);
       }
       .developer-gallery-link strong,
       .developer-gallery-description {
         display: block;
       }
       .developer-gallery-link strong {
-        font: 600 var(--lf-t-3) / 1.25 var(--lf-serif);
+        font: 600 var(--lf-text-lg) / 1.25 var(--lf-serif);
         letter-spacing: -0.008em;
       }
       .developer-gallery-description {
         max-width: 52ch;
         margin-top: 5px;
-        color: var(--lf-ink-2);
-        font-size: var(--lf-t-5);
+        color: var(--lf-ink);
+        font-size: var(--lf-text-sm);
         line-height: 1.5;
       }
       .developer-gallery-open {
         color: var(--lf-accent);
-        font: 600 var(--lf-t-6) / 1.4 var(--lf-sans);
+        font: 600 var(--lf-text-xs) / 1.4 var(--lf-sans);
         letter-spacing: 0.035em;
         text-transform: uppercase;
       }
@@ -241,7 +241,7 @@
         padding: 0;
         overflow-wrap: normal;
         background: none;
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
         white-space: nowrap;
       }
       .reference-entry {
@@ -260,11 +260,11 @@
         margin: 6px 0 0;
         padding-bottom: 12px;
         border-bottom: 1px solid var(--lf-rule);
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
       }
       .reference-entry h4 {
         margin: 0;
-        font-size: var(--lf-t-4);
+        font-size: var(--lf-text-base);
         line-height: 1.6;
       }
       .reference-entry h4 code {
@@ -285,11 +285,11 @@
       .reference-more > summary {
         width: max-content;
         color: var(--lf-accent);
-        font: 500 var(--lf-t-5) / 1.5 var(--lf-sans);
+        font: 500 var(--lf-text-sm) / 1.5 var(--lf-sans);
       }
       .reference-more > p {
         margin: 8px 0 0;
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
       }
       .reference-entry:target {
         border-bottom-color: var(--lf-accent);
@@ -439,7 +439,14 @@ leaf package check packages/signoff --render</code></pre>
               <dt><code>registry.json</code></dt>
               <dd>The declaration: what the tag takes and records.</dd>
               <dt><code>widgets/lf-signoff.js</code></dt>
-              <dd>The module: what the widget draws, and what a press does.</dd>
+              <dd>
+                The module: what the widget draws, and what a press does. You can rename
+                it to <code>lf-signoff.ts</code> and add type annotations; Leaf removes
+                the types without checking them. To type-check with <code>tsc</code>,
+                link an uncommitted <code>.leaf</code> symlink to
+                <code>leaf --root</code> (<code>ln -sfn "$(leaf --root)" .leaf</code>)
+                and extend <code>./.leaf/browser/types/tsconfig.package.json</code>.
+              </dd>
               <dt><code>defaults.css</code></dt>
               <dd>The widget’s styles.</dd>
             </dl>
@@ -574,25 +581,25 @@ leaf package check packages/signoff --render</code></pre>
                   <td>
                     <code
                       >$.run(RecordAction.make({ verb: "decide", detail: { value: "ship"
-                      } }).pipe(Command.asNoop))</code
+                      } }))</code
                     >
                   </td>
                 </tr>
                 <tr>
                   <td>Draw the widget’s own element</td>
-                  <td><code>drawRoot(h, (root) => root.children(…))</code></td>
+                  <td><code>renderHost(h, (root) => root.children(…))</code></td>
                 </tr>
                 <tr>
                   <td>Draw what the author wrote inside it</td>
                   <td>
-                    <code>drawSource(h, h.props.children)</code>, or one of those
+                    <code>renderSource(h, h.props.children)</code>, or one of those
                     children
                   </td>
                 </tr>
                 <tr>
                   <td>Give a button Leaf’s look</td>
                   <td>
-                    <code>.attrs(pressAttributes("answer"))</code> for an answer,
+                    <code>.attrs(buttonAttributes("answer"))</code> for an answer,
                     <code>"word"</code> for any other press, <code>"commit"</code> for
                     the one that submits
                   </td>
@@ -602,7 +609,7 @@ leaf package check packages/signoff --render</code></pre>
             <p id="module-state">
               The Leaf names in this table come from
               <code>/runtime/effect-widget.js</code>, and
-              <code>pressAttributes</code> from <code>/runtime/lib/controls.js</code>.
+              <code>buttonAttributes</code> from <code>/runtime/lib/controls.js</code>.
               Build elements as <code>h.div</code> or <code>h.button</code>, with
               <code>.attr</code>, <code>.class</code>, <code>.on</code> and
               <code>.children</code>, which takes an array too.
@@ -723,11 +730,15 @@ leaf package check packages/signoff --render</code></pre>
               Leaf saves what any other verb records without telling the agent at once.
               The agent reads where the user left it with the next thing they send. For
               a button that asks the agent to do something, give its verb
-              <code>"task": true</code>.
+              <code>"task": true</code>. For one that should work while the agent is
+              busy, name a script of the package instead, as in
+              <code>"runs": "start.ts"</code>. The page’s server runs it on each press,
+              with the page’s directory and the event’s id. Only a package selected by
+              name can declare one, and previews and exported copies run none.
             </p>
-            <p id="record-restated">
+            <p id="record-invalidated">
               Answers carry over to later versions of the page. To ask again, the agent
-              adds the attribute <code>restated</code> to the element it changed. A
+              adds the attribute <code>invalidated</code> to the element it changed. A
               widget’s tag takes that attribute without declaring it. The elements
               inside a widget, and a list the user puts in order, need it in
               <code>attributes</code>, as <code>{"type": "boolean"}</code>.
@@ -988,7 +999,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <li><a href="#styles-tokens">Tokens</a></li>
                 <li><a href="#styles-packages">Nested widgets</a></li>
                 <li><a href="#styles-try-title">Rule precedence</a></li>
-                <li><a href="#styles-tiers">The tiers</a></li>
+                <li><a href="#styles-cascade-layers">Cascade layers</a></li>
               </ul>
             </nav>
           </details>
@@ -1087,7 +1098,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </tr>
                 <tr>
                   <td>Font sizes, largest first</td>
-                  <td><code>--lf-t-3</code> to <code>--lf-t-6</code></td>
+                  <td>
+                    <code>--lf-text-lg</code>, <code>--lf-text-base</code>,
+                    <code>--lf-text-sm</code>, <code>--lf-text-xs</code>
+                  </td>
                 </tr>
                 <tr>
                   <td>Spacing, smallest first</td>
@@ -1095,7 +1109,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </tr>
                 <tr>
                   <td>Corner radius, and the height of a one-line control</td>
-                  <td><code>--lf-r</code>, <code>--lf-line</code></td>
+                  <td><code>--lf-r</code>, <code>--lf-control-height</code></td>
                 </tr>
               </tbody>
             </table>
@@ -1111,9 +1125,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <p id="styles-buttons">
               A rule such as <code>lf-signoff button</code> restyles the buttons you
-              draw with <code>pressAttributes</code>, except the colors of a chosen one.
-              To adjust one button, give it a class,
-              <code>pressAttributes("answer", "step")</code>, and style
+              draw with <code>buttonAttributes</code>, except the colors of a chosen
+              one. To adjust one button, give it a class,
+              <code>buttonAttributes("answer", "step")</code>, and style
               <code>lf-signoff .step</code>.
             </p>
             <h2 id="styles-packages">Nested widgets</h2>
@@ -1125,9 +1139,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <h2 id="styles-try-title">Rule precedence</h2>
             <p id="styles-try-lede">
-              Leaf sorts stylesheets into tiers (CSS cascade layers), and a rule in a
-              higher tier wins however specific the other rule’s selector is. Each
-              switch turns on one rule for the same card.
+              Leaf sorts stylesheets into CSS cascade layers (<code>@layer</code>), and
+              a rule in a higher cascade layer wins however specific the other rule’s
+              selector is. Each switch turns on one rule for the same card.
             </p>
             <figure id="styles-try">
               <div class="try">
@@ -1163,18 +1177,19 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </div>
               </div>
               <figcaption>
-                <strong>Rules in tier order, highest first.</strong> The card takes its
-                padding from the highest rule that is on, which is outlined.
+                <strong>Rules in cascade-layer order, highest first.</strong> The card
+                takes its padding from the highest rule that is on, which is outlined.
               </figcaption>
             </figure>
             <p id="styles-ranking">
-              Within a tier, the more specific selector wins, then the later rule. Avoid
-              <code>!important</code>, which reverses the order of the tiers.
+              Within a cascade layer, the more specific selector wins, then the later
+              rule. Avoid
+              <code>!important</code>, which reverses cascade-layer order.
             </p>
 
-            <h2 id="styles-tiers">The tiers</h2>
+            <h2 id="styles-cascade-layers">Cascade layers</h2>
             <p id="styles-tiers-lede">
-              Highest first, Leaf’s own tiers are <code>lf-state</code>,
+              Highest first, Leaf’s own cascade layers are <code>lf-state</code>,
               <code>lf-overrides</code> (<code>overrides.css</code>),
               <code>lf-layouts</code>, <code>lf-base</code> (<code>defaults.css</code>),
               <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
@@ -1190,7 +1205,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   style="min-width: 760px"
                   viewBox="0 0 760 310"
                   role="img"
-                  aria-label="The page document's cascade tiers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
+                  aria-label="The page document's CSS cascade layers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
                 >
                   <defs>
                     <marker
@@ -1214,7 +1229,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                     wins
                   </text>
-                  <text class="small strong" x="48" y="26">Tier</text>
+                  <text class="small strong" x="48" y="26">Cascade layer</text>
                   <text class="small strong" x="198" y="26">What goes there</text>
                   <text class="small strong" x="528" y="26">Tailwind 4 puts here</text>
                   <g id="cascade-unlayered">
@@ -1293,9 +1308,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </svg>
               </div>
               <figcaption>
-                <strong>The page's document, highest first.</strong> Leaf's tiers are
-                tinted. Leaf's panel and thread cards are unlayered too, and come after
-                the page's rules, so they win a tie.
+                <strong>The page's document, highest first.</strong> Leaf's cascade
+                layers are tinted. Leaf's panel and thread cards are unlayered too, and
+                come after the page's rules, so they win a tie.
               </figcaption>
             </figure>
             <details id="styles-tailwind">
@@ -1633,8 +1648,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <figure id="options-demo" role="group" aria-labelledby="options-demo-h">
               <h3 id="options-demo-h">Example page: a release review</h3>
               <p id="options-practice">
-                Open <strong>Show activity</strong>, then choose an audience and a job.
-                The feed lists both. If it offers a button such as
+                Open <strong>Activity</strong>, then choose an audience and a job. The
+                feed lists both. If it offers a button such as
                 <strong>Show 1 new</strong>, press that to see the rest. Choose
                 <strong>Undo</strong> in the Leaf menu to withdraw the job choice; the
                 rollout audience remains selected.
@@ -1749,7 +1764,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <li><a href="#column">The reading column</a></li>
                 <li><a href="#region-in-view">A region kept in view</a></li>
                 <li><a href="#workspace">Workspace</a></li>
-                <li><a href="#page-tabs">Tabs and page views</a></li>
+                <li><a href="#page-tabs">Tabs and top-level views</a></li>
                 <li><a href="#narrow">Narrow windows</a></li>
               </ul>
             </nav>
@@ -1884,7 +1899,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
 
             <details id="column-overrides-details">
               <summary>
-                Width overrides, tables, and <code>data-bound</code> scrolling
+                Width overrides, tables, and <code>data-scrollable</code> scrolling
               </summary>
               <p id="column-widths-declared">
                 Each element’s <a href="#keys">registry</a> declaration sets its default
@@ -1894,8 +1909,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 every block fills its pane.
               </p>
               <p id="column-bound">
-                <code>data-bound</code> caps a log, feed, or long listing to a scrolling
-                height: <code>start</code> opens at the first line and
+                <code>data-scrollable</code> caps a log, feed, or long listing to a
+                scrolling height: <code>start</code> opens at the first line and
                 <code>end</code>
                 follows the newest entry.
               </p>
@@ -2355,7 +2370,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
           </section>
           <section id="page-tabs">
-            <h2>Tabs and page views</h2>
+            <h2>Tabs and top-level views</h2>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. A strip whose names fit on one line stays at the window's top
@@ -2368,7 +2383,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-tabs</code> directly inside it, and put each tab’s Layout class
               on a child of its <code>lf-tab</code>. The
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#top-level-views"
                 >page-layout reference</a
               >
               gives the markup.

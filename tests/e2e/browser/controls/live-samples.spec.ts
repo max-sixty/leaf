@@ -424,3 +424,170 @@ test("an agent reply runs its live sample in the thread", async ({ page, serve }
   ).toEqual([]);
   expect(takeBrowserErrors(page)).toEqual([]);
 });
+
+test(
+  "host.setAppearance applies data-* attributes and :root custom properties through updates, Reset, and clear, and setWindow measures after layout",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Generated sample appearance",
+        `<h1>Generated sample appearance</h1>
+<div id="mount"></div>
+<script type="module">
+  import { mountSample } from "/runtime/widget-api.js";
+  const source = \`<!doctype html>
+<html lang="en" data-authored="kept">
+  <head><meta charset="utf-8"><title>Child</title></head>
+  <body>
+    <main class="layout-column">
+      <style>
+        :root { --card-accent: rgb(1, 2, 3); }
+        #theme { color: var(--lf-accent); }
+        #authored { color: var(--card-accent); }
+        #fallback { color: var(--empty-prop, rgb(12, 34, 56)); }
+        #child-override { --card-accent: rgb(0, 128, 0); color: var(--card-accent); }
+        #quoted::before { content: var(--label); }
+        @container style(--mode: bold) { #cq { font-weight: 700; } }
+      </style>
+      <p id="theme">Theme token</p>
+      <p id="authored">Authored token</p>
+      <p id="fallback">Fallback token</p>
+      <p id="child-override">Descendant override</p>
+      <p id="cq">Container query</p>
+      <p id="quoted"></p>
+    </main>
+  </body>
+</html>\`;
+  const frame = document.createElement("iframe");
+  frame.id = "generated";
+  frame.style.width = "100%";
+  document.querySelector("#mount").append(frame);
+  const lifetime = new AbortController();
+  const host = await mountSample(frame, { source, signal: lifetime.signal });
+  host.setAppearance({
+    attributes: {
+      "data-theme": "dark",
+      "data-authored": "overridden",
+      class: "injected",
+      lang: "fr",
+      dir: "rtl",
+      style: "display: none",
+    },
+    properties: {
+      "--lf-accent": "rgb(200, 0, 0)",
+      "--card-accent": "rgb(10, 20, 30)",
+      "--empty-prop": "",
+      "--mode": "bold",
+      "--label": '"hello; } world"',
+      color: "rgb(0, 255, 0)",
+      "--bad} body { display: none": "1",
+      "--bad-semi": "1; color: red",
+      "--bad-brace": "1} body { display: none",
+      "--bad-open": "1 { color: red",
+      "--bad-comment": "1 /* unclosed",
+    },
+  });
+  window.__sampleHost = host;
+  await host.ready;
+  frame.dataset.ready = "1";
+</script>`,
+      ),
+    );
+    await openPage(page, served.url);
+
+    const frame = page.locator("#generated");
+    await expect(frame).toHaveAttribute("data-ready", "1");
+    const child = frame.contentFrame();
+    const root = child.locator(":root");
+
+    await expect(root).toHaveAttribute("data-theme", "dark");
+    await expect(root).toHaveAttribute("data-authored", "overridden");
+    await expect(root).toHaveAttribute("data-lf-sample-block", "");
+    await expect(root).toHaveAttribute("lang", "en");
+    await expect(root).not.toHaveAttribute("class", /.*/);
+    await expect(root).not.toHaveAttribute("dir", /.*/);
+    await expect(root).not.toHaveAttribute("style", /.*/);
+    await expect(child.locator("#theme")).toHaveCSS("color", "rgb(200, 0, 0)");
+    await expect(child.locator("#authored")).toHaveCSS("color", "rgb(10, 20, 30)");
+    await expect(child.locator("#fallback")).toHaveCSS("color", "rgb(12, 34, 56)");
+    await expect(child.locator("#child-override")).toHaveCSS("color", "rgb(0, 128, 0)");
+    await expect(child.locator("#cq")).toHaveCSS("font-weight", "700");
+    expect(
+      await child
+        .locator("#quoted")
+        .evaluate((el) => getComputedStyle(el, "::before").content),
+    ).toBe('"hello; } world"');
+    await expect(child.locator("body")).toBeVisible();
+
+    // Toggling between block and window measures the body after the head flush updates
+    // `data-lf-sample-block` (which changes the body's bottom padding).
+    const bodyHeight = () =>
+      child
+        .locator("body")
+        .evaluate((el) => Math.ceil(el.getBoundingClientRect().height));
+    const blockHeight = await bodyHeight();
+    const windowReading = await page.evaluate(() =>
+      (
+        window as Window & {
+          __sampleHost?: { setWindow(value: boolean): Promise<{ height: number }> };
+        }
+      ).__sampleHost!.setWindow(true),
+    );
+    await expect(root).not.toHaveAttribute("data-lf-sample-block", /.*/);
+    const windowHeight = await bodyHeight();
+    expect(windowReading.height).toBe(windowHeight);
+    expect(windowHeight).not.toBe(blockHeight);
+
+    const blockReading = await page.evaluate(() =>
+      (
+        window as Window & {
+          __sampleHost?: { setWindow(value: boolean): Promise<{ height: number }> };
+        }
+      ).__sampleHost!.setWindow(false),
+    );
+    await expect(root).toHaveAttribute("data-lf-sample-block", "");
+    expect(blockReading.height).toBe(blockHeight);
+
+    // Live update: replaces properties and restores shell values for dropped data-* keys.
+    await page.evaluate(() => {
+      (
+        window as Window & {
+          __sampleHost?: {
+            setAppearance(value: unknown): void;
+            reset(): Promise<unknown>;
+          };
+        }
+      ).__sampleHost!.setAppearance({
+        attributes: { "data-theme": "warm" },
+        properties: { "--card-accent": "rgb(40, 50, 60)" },
+      });
+    });
+    await expect(root).toHaveAttribute("data-theme", "warm");
+    await expect(root).toHaveAttribute("data-authored", "kept");
+    await expect(child.locator("#authored")).toHaveCSS("color", "rgb(40, 50, 60)");
+    await expect(child.locator("#theme")).not.toHaveCSS("color", "rgb(200, 0, 0)");
+    await expect(child.locator("#cq")).not.toHaveCSS("font-weight", "700");
+
+    // Reset keeps the current appearance across the new document.
+    await page.evaluate(() =>
+      (
+        window as Window & { __sampleHost?: { reset(): Promise<unknown> } }
+      ).__sampleHost!.reset(),
+    );
+    await expect(root).toHaveAttribute("data-theme", "warm");
+    await expect(child.locator("#authored")).toHaveCSS("color", "rgb(40, 50, 60)");
+
+    // Clearing removes host data-* attributes and the head <style> tag.
+    await page.evaluate(() => {
+      (
+        window as Window & { __sampleHost?: { setAppearance(value: unknown): void } }
+      ).__sampleHost!.setAppearance(undefined);
+    });
+    await expect(root).not.toHaveAttribute("data-theme", /.*/);
+    await expect(root).toHaveAttribute("data-authored", "kept");
+    await expect(child.locator("#authored")).toHaveCSS("color", "rgb(1, 2, 3)");
+    await expect(child.locator("head style[data-eui]")).toHaveCount(0);
+    expect(takeBrowserErrors(page)).toEqual([]);
+  },
+);

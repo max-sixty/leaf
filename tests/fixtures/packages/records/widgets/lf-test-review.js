@@ -1,15 +1,15 @@
-/* Compiled from lf-test-review.ts by build/typescript.mjs; edit that file. */ /* A run's cases, one shown at a time: the fixture for threads seated on a datum
+/* A run's cases, one shown at a time: the fixture for threads seated on an item
  * that keeps its identity across new values. A case not shown is
  * `hidden="until-found"`, and opens on `beforematch`, as Leaf's travel and the
  * browser's find open it.
- * The shown case renders `ThreadCards({ datum })`, seating threads and the comment box
+ * The shown case renders `ThreadCards({ item })`, seating threads and the comment box
  * on it; hidden cases render no thread seat, so their threads stay in the margin. A
  * case titled `Cannot be drawn` makes its view throw, as a widget's code can. */
 import { Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -29,10 +29,11 @@ const ShowTarget = Mount.makeStream(
 const RevealCase = Mount.makeStream(
   "TestReviewRevealCase",
   {},
-  (article             ) =>
-    Stream.fromEventListener       (article, "beforematch").pipe(
-      Stream.filter((event) => event.target === article),
-    ),
+  /** @param {HTMLElement} article */
+  (article) =>
+    /** @type {Stream.Stream<Event>} */ (
+      Stream.fromEventListener(article, "beforematch")
+    ).pipe(Stream.filter((event) => event.target === article)),
 );
 
 const Message = UiSchema.TaggedEnum({
@@ -40,13 +41,15 @@ const Message = UiSchema.TaggedEnum({
 });
 
 // The run the test serves: its cases in order.
-
+/** @typedef {{ readonly cases?: readonly { id: string; title: string }[] }} Run */
 
 const TestReview = Html.component({
   name: "TestReview",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(InputReading     ()),
+    value: Schema.optional(
+      /** @type {ReturnType<typeof InputReading<Run>>} */ (InputReading()),
+    ),
   }),
   model: Schema.Struct({
     shown: Schema.NullOr(Schema.String),
@@ -68,7 +71,7 @@ const TestReview = Html.component({
       ? model.shown
       : (cases[0]?.id ?? null);
     const target = shown !== model.shown ? shown : null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(
           ShowTarget({ target }).pipe(Mount.map((id) => Message.ShowCase({ id }))),
@@ -80,7 +83,7 @@ const TestReview = Html.component({
               .key(id)
               .class("test-case")
               .attrs(
-                datumMarks(id, origin, {
+                itemMarks(id, origin, {
                   identity: id,
                   label: title,
                 }),
@@ -92,7 +95,7 @@ const TestReview = Html.component({
                 active
                   ? ThreadCards(h, {
                       key: "threads",
-                      props: { datum: id, class: "test-threads lf-ui" },
+                      props: { item: id, class: "test-threads lf-ui" },
                     })
                   : h.div
                       .key("threads-empty")

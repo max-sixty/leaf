@@ -1,5 +1,5 @@
 /* The Thread widget API (`/runtime/threads.js`): reactive readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), the
-   `ThreadCards` outlet, and declarative `PrimaryReader` + `ThreadPart` outlets. */
+   `ThreadCards` outlet, and declarative `PrimaryThreadView` + `ThreadPart` outlets. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
@@ -13,7 +13,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -27,7 +27,7 @@ import { leafServices } from "/runtime/host/leaf-services.js";
 import {
   ComposeThread,
   OpenThread,
-  PrimaryReader,
+  PrimaryThreadView,
   ThreadAction,
   ThreadCards,
   ThreadMark,
@@ -84,7 +84,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
   });
   const host = document.createElement("lf-box");
   host.id = "box";
-  host.innerHTML = '<div data-lf-projection data-lf-datum="row:1">Row 1</div>';
+  host.innerHTML = '<div data-lf-projection data-lf-item="row:1">Row 1</div>';
   seatWidgets([host]);
   document.body.append(host);
 
@@ -125,7 +125,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
       await runAction({
         kind: "start",
         text: "On datum",
-        datum: "row:1",
+        item: "row:1",
         attempt: "a0",
       }),
       "admitted",
@@ -170,7 +170,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
           "box",
           {
             text: "On datum",
-            anchor: { element: "box", datum: "row:1" },
+            anchor: { element: "box", item: "row:1" },
             attempt: "a0",
           },
         ],
@@ -218,7 +218,7 @@ test("OpenThread and ComposeThread forward exact arguments to the mounted host",
         Effect.flatMap(ComposeThread, (invoke) => invoke({})).pipe(leafServices(host)),
       );
       await Effect.runPromise(
-        Effect.flatMap(ComposeThread, (invoke) => invoke({ datum: "row:3" })).pipe(
+        Effect.flatMap(ComposeThread, (invoke) => invoke({ item: "row:3" })).pipe(
           leafServices(host),
         ),
       );
@@ -239,7 +239,7 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
   const tag = nextTag();
   const Msg = UiSchema.TaggedEnum({
     Swap: {
-      datum: Schema.optional(Schema.String),
+      item: Schema.optional(Schema.String),
       hold: Schema.optional(Schema.String),
     },
     Hide: {},
@@ -249,27 +249,27 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
     props: Schema.Struct(widgetProps),
     model: Schema.Struct({
       show: Schema.Boolean,
-      datum: Schema.optional(Schema.String),
+      item: Schema.optional(Schema.String),
       hold: Schema.optional(Schema.String),
     }),
     message: Msg,
   }).make({
-    init: () => ({ show: true, datum: "line:1", hold: "Send & pause" }),
+    init: () => ({ show: true, item: "line:1", hold: "Send & pause" }),
     update: {
-      Swap: ($, { datum, hold }) => $.evolve({ datum, hold }),
+      Swap: ($, { item, hold }) => $.evolve({ item, hold }),
       Hide: ($) => $.evolve({ show: false }),
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
-            h.button.attr("data-swap", "").on("click", Msg.Swap({ datum: "line:2" })),
+            h.button.attr("data-swap", "").on("click", Msg.Swap({ item: "line:2" })),
             h.button.attr("data-hide", "").on("click", Msg.Hide()),
             model.show
               ? ThreadCards(h, {
                   key: "seat",
                   props: {
-                    ...(model.datum !== undefined && { datum: model.datum }),
+                    ...(model.item !== undefined && { item: model.item }),
                     ...(model.hold !== undefined && { hold: model.hold }),
                   },
                 })
@@ -279,9 +279,9 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
       ),
   });
   const offered = () =>
-    [...outletsOf(readAtom, "seat-widget").values()].map(({ outlet, datum, hold }) => [
+    [...outletsOf(readAtom, "seat-widget").values()].map(({ outlet, item, hold }) => [
       document.getElementById(outlet)?.closest(tag) ? "drawn" : outlet,
-      datum,
+      item,
       hold,
     ]);
 
@@ -307,7 +307,7 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
   });
 });
 
-test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in Scene tests", () =>
+test("ThreadCards, PrimaryThreadView, and ThreadPart require no services and work in Scene tests", () =>
   Effect.gen(function* () {
     const Msg = UiSchema.TaggedEnum({
       Opened: { thread: Schema.String },
@@ -320,19 +320,19 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
       init: () => ({ opened: null }),
       update: { Opened: ($, { thread }) => $.evolve({ opened: thread }) },
       view: (h, model) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.children(
               h.span
                 .key("opened")
                 .attr("data-opened", "")
                 .children(model.opened ?? ""),
-              ThreadCards(h, { key: "seat", props: { datum: "d1" } }),
+              ThreadCards(h, { key: "seat", props: { item: "d1" } }),
               ThreadMark(h, { key: "mark", props: {} }),
               h.section
                 .key("reader")
                 .onMount(
-                  PrimaryReader({ ready: 0 }).pipe(
+                  PrimaryThreadView({ ready: 0 }).pipe(
                     Mount.map((event) =>
                       event._tag === "Open"
                         ? Msg.Opened({ thread: event.thread })
@@ -352,7 +352,7 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
     });
     const scene = yield* HtmlScene.make(Comp, {});
     scene
-      .mounted(PrimaryReader({ ready: 0 }), {
+      .mounted(PrimaryThreadView({ ready: 0 }), {
         _tag: "Open",
         token: 1,
         thread: "t1",
@@ -377,7 +377,7 @@ test("ThreadMark draws a Comment button when commentable, routes mark presses th
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           ThreadMark(h, { key: "comment", props: { class: "host-comment" } }),
         ),
@@ -428,7 +428,7 @@ test("ThreadMark draws a Comment button when commentable, routes mark presses th
   );
 });
 
-// A package's reader view: its `PrimaryReader`, which hands it the threads and the
+// A package's reader view: its `PrimaryThreadView`, which hands it the threads and the
 // opens Leaf asks for, and a whole thread's `ThreadPart` for the thread it shows. It
 // echoes each token at once, or once its Ack is pressed where it `holds` its acks.
 const ReaderMsg = UiSchema.TaggedEnum({
@@ -467,12 +467,12 @@ const readerView = (seen, { holds = false } = {}) =>
         $.evolve({ holding: false, ready: Math.max($.model.ready, $.model.owed) }),
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.section
             .key("reader")
             .onMount(
-              PrimaryReader({ ready: model.ready }).pipe(
+              PrimaryThreadView({ ready: model.ready }).pipe(
                 Mount.map((event) => ReaderMsg.GotEvent({ event })),
               ),
             )
@@ -510,7 +510,7 @@ const reveal = (open, thread) =>
     signal: new AbortController().signal,
   });
 
-test("PrimaryReader tells its view each thread, and an open lands once the view has drawn its part", async () => {
+test("PrimaryThreadView tells its view each thread, and an open lands once the view has drawn its part", async () => {
   serveThreads("reader-notes", [
     { messages: [said("rp1", "reader-notes", { text: "First thread" })] },
     { messages: [said("rp2", "reader-notes", { text: "Second thread" })] },
@@ -541,7 +541,7 @@ test("PrimaryReader tells its view each thread, and an open lands once the view 
   });
 });
 
-test("PrimaryReader holds an open until the view echoes its token, and tells it of edited words", async () => {
+test("PrimaryThreadView holds an open until the view echoes its token, and tells it of edited words", async () => {
   const [thread] = serveThreads("held-notes", [
     { messages: [said("rh1", "held-notes", { text: "first" })] },
   ]);

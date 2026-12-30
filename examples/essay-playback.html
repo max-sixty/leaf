@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>How one essay was written</title>
+    <meta
+      name="description"
+      content="Max left 431 comments while Claude drafted an essay. Play seven of them back, each with Claude's reply and the change it made."
+    />
+    <link rel="stylesheet" href="/page/playback.css" />
+    <script type="module" src="/page/playback.js"></script>
+  </head>
+  <body>
+    <main id="playback-page">
+      <header id="playback-head">
+        <h1 id="playback-title">How one essay was written</h1>
+        <p id="playback-lede">
+          Claude drafted
+          <a
+            href="https://github.com/max-sixty/sparkjoy/blob/main/docs/when-to-compact.md"
+            >this essay</a
+          >
+          on a Leaf page, where Max left 431 comments and replies over four days. The
+          essay asks when Claude Code should compact a long session: replace its history
+          with a summary, so that each request costs less. Here are seven of the
+          comments.
+        </p>
+      </header>
+      <section id="playback" aria-label="Seven comments and what each changed">
+        <div id="playback-over">
+          <p id="playback-tells"></p>
+          <div id="playback-controls">
+            <button type="button" id="playback-prev" aria-label="Previous comment">
+              ←
+            </button>
+            <button type="button" id="playback-play"></button>
+            <button type="button" id="playback-next" aria-label="Next comment">
+              →
+            </button>
+          </div>
+        </div>
+        <div id="playback-frame">
+          <p id="playback-bar">
+            <span>The essay’s page</span><span id="playback-when"></span>
+          </p>
+          <div id="playback-stage"></div>
+        </div>
+        <p id="playback-where"></p>
+        <div id="playback-time"></div>
+      </section>
+      <section id="your-turn">
+        <!-- Page task for the agent: a comment on the draft below asks for that change to
+             it. Rewrite the draft's own words here, and leave the playback above alone. -->
+        <h2 id="your-turn-title">Your turn</h2>
+        <p id="your-turn-ask">
+          This is how the essay first opened. Select any words that bother you, press
+          <strong>Comment</strong>, and say why. A demo agent rewrites your copy in
+          about 15 seconds.
+        </p>
+        <p id="first-draft">
+          I wanted to know what compaction actually costs and where a threshold should
+          sit, so I built a prompt-cache cost model from my own transcripts and replayed
+          two weeks of sessions against it. A few things surprised me: 400K is close to
+          optimal for average work, but inflexible to how much context the work needs.
+          Finished tasks are cheaper to compact around 260k, while deep debugging gets
+          more work done per dollar by keeping up to 1M.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

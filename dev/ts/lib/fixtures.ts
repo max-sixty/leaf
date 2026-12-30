@@ -844,7 +844,7 @@ export const preparePage = (
       writeFileSync(path.join(pageDir, "index.html"), markups.get(version)!, "utf8");
       yield* runLeaf([
         "page",
-        "stamp",
+        "publish",
         pageDir,
         "--text",
         last ? currentNote : "Earlier draft",

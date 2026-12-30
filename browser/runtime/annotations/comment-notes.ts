@@ -3,7 +3,7 @@
  * A painted range builds no accessibility node, so a block cannot say by itself that it
  * carries comments. Each commented block gets one native button saying how many, which
  * enters the block's first thread. The button stands on the details shelf, and the block
- * names it as its details (features/details-shelf.js, `relatedNote`).
+ * names it as its details (features/aria-details-host.js, `relatedNote`).
  *
  * The notes stand together, so each is named for the block it counts as a thread's quote
  * names it, cut to a spoken name's length ("2 comments on § paragraph · The first…"),
@@ -20,10 +20,10 @@
  *
  * A keyboard reaches a block's threads from the block itself (`c`, `t`) and through its
  * margin row. The note is a proxy for its block (control-faces.js, `proxy`): focus on it
- * rings the block and brings it into view (features/details-shelf.js).
+ * rings the block and brings it into view (features/aria-details-host.js).
  */
 import { Atom, Html, Option, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { inlineText } from "../lib/inline.js";
 import {
   aimTargetAt,
@@ -32,10 +32,10 @@ import {
   captured,
 } from "../readings/anchor-resolution.js";
 import { elementByIdWith } from "../readings/passages.js";
-import { relatedNote } from "../features/details-shelf.js";
+import { relatedNote } from "../features/aria-details-host.js";
 import { OpenThread } from "../host/leaf-services.js";
 import { spokenSubject } from "../base/contribution-model.js";
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 import { inChrome } from "../base/ui-marks.js";
 import { anchorLabelWith } from "../records/thread/messages.js";
 import { placedThread, type Placement } from "../records/thread/anchor-placement.js";
@@ -149,13 +149,13 @@ export const CommentNotes = Html.component({
     Pressed: ($, { thread }) => $.run(OpenThread.make({ thread })),
   },
   view: (h) =>
-    h.div.attrs({ class: "lf-details-shelf" }).children(
+    h.div.attrs({ class: "lf-aria-details-host" }).children(
       h.reads.notes.notes.map((note) =>
         // A proxy shows nothing of its own, so it takes no tooltip either.
         h.button
           .key(note.key)
           .attrs({
-            ...pressAttributes("proxy", "lf-mark-note"),
+            ...buttonAttributes("proxy", "lf-mark-note"),
             tabindex: "-1",
             "aria-label": note.label,
           })

@@ -1,6 +1,6 @@
 /* Inline phrasing face: code, sample output, and keyboard keys.
  *
- * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
  * packages, and composed by `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread
  * transcripts, rendered Markdown, and `lf-text-document` previews) and `DRAWN_PHRASING`
  * (`.lf-phrasing`, echoed authored inline markup in chrome, tooltips, and generated
@@ -22,9 +22,9 @@ kbd:where(:not(.lf-key-badge, :is(th, td) *)) {
 code:where(:not([data-lf-formula])),
 samp,
 kbd {
-  background: var(--lf-code-inline-bg, var(--lf-chip));
+  background: var(--lf-chip);
   border-radius: var(--lf-r-s);
-  padding: var(--lf-code-inline-pad);
+  padding: 1px 5px;
   font-size: var(--lf-code-inline-size);
   font-family: var(--lf-mono);
   direction: ltr;
@@ -36,7 +36,7 @@ kbd {
    surfaces.css, whose rule outranks these), so a shortcut the page names looks like
    the one Leaf shows. */
 kbd {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   background: var(--lf-chip);
   padding: 1px 5px;
 }

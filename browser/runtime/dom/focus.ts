@@ -12,9 +12,10 @@
    - on a label, until its click takes focus to its control. So an option's label pressed
      from another option leaves the first as their place meanwhile;
    - on what a tab panel holds, where the browser focuses the panel. Its stop is there for
-     the keyboard, and it holds most of a page that has one, so `c` after a click on its
-     words comments on the paragraph rather than the panel. The first key after lets go of
-     the panel (panel/page-keys/controller.ts).
+     the keyboard, and it holds most of a page that has one, so a click on its words
+     passes through the panel to the nearest focusable box around it, if any, rather than
+     landing on the panel. The first key after lets go of the panel
+     (panel/page-keys/controller.ts).
 
    A reading in the script that blurs or removes their node still finds them on it, and
    moves a microtask later, so a draw that hands them on tells nobody they were nowhere.
@@ -25,12 +26,12 @@
    press on them puts the user in nothing that stands around only them.
 
    **Pressing.** A primary press focuses the innermost box around it that the user can
-   scroll, unless something a press focuses is nearer, so the keys that scroll and `c` in
-   a pane take the box they pressed in. The browser's own press focus lands there, on a
-   stop lent as a placement's is (`lendStop`), since moving focus after a press would end
-   a drag's selection.
+   scroll, unless something a press focuses is nearer, so the keys that scroll take the
+   box they pressed in. The browser's own press focus lands there, on a stop lent as a
+   placement's is (`lendStop`), since moving focus after a press would end a drag's
+   selection.
 
-   **Hearing it move.** `onCurrentLocation(read)` hears each move once the script that made
+   **Hearing it move.** `onLocationChange(read)` hears each move once the script that made
    it ends, and hears only that script's last one, as `read(node, cause, left)`. A reader
    that moves them on leaves the readers after it to hear both:
 
@@ -49,30 +50,32 @@
    Everything else asks here where they are (lint: `js-focus-listener` and
    `architecture/current-location-reads`). A component asks about its own elements with
    its view's `focusin` and `focusout`. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
   createStateAtom,
   invalidate,
   invalidation,
   readAtom,
+  stateOf,
+  until,
   type AtomRead,
 } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
 import { TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
 import { registered } from "../lib/effect-helpers.js";
+import { hostIn } from "../lib/composed-tree.js";
 import {
   eachRenderedElement,
   exitingTopLayer,
-  hostIn,
   isElement,
   isHTML,
   isNativeLayer,
   renderedParent,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { userScrolls } from "../lib/scroll-range.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";
 import {
@@ -179,9 +182,26 @@ const pressOn = (path: readonly EventTarget[]): Press => {
 };
 const latestInput = createStateAtom<Press | "tab" | "key">("key");
 const pressLedAtom = Atom.make((get) => typeof get(latestInput.atom) !== "string");
-// Whether the browser's own focus for a press went unseen, with no key and no focus shown
-// since. Chromium then keeps focus unseen by itself until the next key.
-const pressFocused = createStateAtom(false);
+// Overrides `:focus-visible` across a single task when the browser disagrees with Leaf's
+// own focus state:
+// - `"hidden"`: pointer press focus went unseen; holds `shownFocus` null across
+//   Chromium's synchronous `:focus-visible` flip on keydown until the key's task ends.
+// - an object token: `focusDestination(..., { visible: true })` landed on a control whose
+//   browser ignored `focusVisible: true` (such as a `<button>` in Chromium after a click);
+//   holds `shownFocus` on that node only until the task ends so an immediate picked
+//   command acts on it without leaving an unringed control armed afterwards.
+type FocusOverride = "hidden" | object | null;
+type FocusOverrideWrite = FocusOverride | { readonly clear: object };
+const focusOverrideAtom: Atom.Writable<FocusOverride, FocusOverrideWrite> =
+  Atom.writable(
+    (): FocusOverride => null,
+    (ctx, next: FocusOverrideWrite) => {
+      if (next && typeof next === "object" && "clear" in next) {
+        if (ctx.get(focusOverrideAtom) === next.clear) ctx.setSelf(null);
+      } else ctx.setSelf(next);
+    },
+  ).pipe(Atom.keepAlive);
+const focusOverride = stateOf(focusOverrideAtom);
 
 // ---------- reading them ----------
 
@@ -243,7 +263,7 @@ export const focusLost = (get: AtomRead) => {
   return !at || at === document.body || !drawn(at);
 };
 /** Whether the user is in `scope`, across every shadow tree between them. */
-export const currentLocationIn = (get: AtomRead, scope: Node | null) => {
+export const isLocationWithin = (get: AtomRead, scope: Node | null) => {
   const at = focused(get);
   return Boolean(at) && at !== document.body && renderedUnder(at, scope);
 };
@@ -283,9 +303,12 @@ export const pressedAt = Atom.make((get) => {
   const at = standsPressed(get.once(here.atom).pressed?.focuses);
   return at && renderedUnder(at, on) ? at : null;
 });
+/** Where the user's keys start from: the control they pressed, whether or not the browser
+ *  focused it, else the node that holds focus. */
+export const keysStartAt = Atom.make((get) => get(pressedAt) ?? focused(get));
 
 /** Hears each move (see the header) until the returned stop. */
-export const onCurrentLocation = (read: LocationReader) =>
+export const onLocationChange = (read: LocationReader) =>
   documentRuntime.registry.subscribe(told.atom, ({ node, cause, left }) => {
     try {
       read(node, cause, left?.deref() ?? null);
@@ -299,13 +322,11 @@ export const onCurrentLocation = (read: LocationReader) =>
 export const steppedOnto = async (node: Element) => {
   const place = readAtom(here.atom);
   if (place.node !== node || place.cause !== "step") return false;
-  if (readAtom(told.atom).arrival !== place.arrival)
-    await new Promise<void>((resolve) => {
-      const stop = documentRuntime.registry.subscribe(told.atom, () => {
-        stop();
-        resolve();
-      });
-    });
+  const prevTold = readAtom(told.atom).arrival;
+  if (prevTold !== place.arrival)
+    await until((get) =>
+      get(told.atom).arrival !== prevTold || get(here.atom) !== place ? true : null,
+    );
   return readAtom(here.atom) === place && userAt() === node;
 };
 
@@ -325,14 +346,20 @@ export const shownFocusAtom = Atom.make((get) => {
   get(focusMoved);
   const node = focused(get);
   const pressed = get(pressLedAtom);
+  const override = get(focusOverride.atom);
   return node &&
     node !== document.body &&
     node !== document.documentElement &&
-    (node.matches(SHOWS_FOCUS) || (isHTML(node, "iframe") && !pressed))
+    (isHTML(node, "iframe")
+      ? !pressed
+      : (override !== null && override !== "hidden") ||
+        (override !== "hidden" && node.matches(SHOWS_FOCUS)))
     ? node
     : null;
 });
 export const shownFocus = (get: AtomRead) => get(shownFocusAtom);
+/** Shared `UiAtom` of the element currently showing keyboard focus (`effect-widget.js`). */
+export const ShownFocus = UiAtom.share(shownFocusAtom, { name: "leaf/ShownFocus" });
 export const visibleFocus = () => shownFocus(readAtom);
 
 /** Whether focus has gone into a frame here. The window's `blur` tells it, as an iPhone's
@@ -383,7 +410,7 @@ function arrive(read: AtomRead, place: Place) {
   moved(read);
 }
 /** Record that focus moved with no arrival to say so, as a let-go does
- *  (readings/let-go.ts, `landAtReading`). */
+ *  (readings/focus-return.ts, `landAtReading`). */
 export const arriveWhereFocusIs = (pressed: Press | null = null) =>
   arrive(readAtom, put(browserAt(), "move", { pressed }));
 
@@ -421,7 +448,7 @@ function arrival(read: AtomRead, node: Element, how?: PlacementCause | null): Pl
   if (cause) return put(node, cause);
   const input = read(latestInput.atom);
   const pressed = typeof input !== "string" && pressedOn(input, node);
-  pressFocused.set(pressed && !node.matches(SHOWS_FOCUS));
+  focusOverride.set(pressed && !node.matches(SHOWS_FOCUS) ? "hidden" : null);
   // A press that closes a layer around the user, as light dismissal does, still takes
   // them where it lands.
   if (!pressed || !read(pressAtom)) {
@@ -514,20 +541,31 @@ export function focusDestination(
 // an earlier document, since in Chromium the user's next key then doesn't show it either.
 function placeOn(node: Element, showFocus: boolean): Element | null {
   const shows = showFocus || !pressLed() || typesText(node);
-  if (shows) pressFocused.set(false);
-  const asks = shows || !readAtom(pressFocused.atom);
+  if (shows) focusOverride.set(null);
+  const asks = shows || readAtom(focusOverride.atom) !== "hidden";
   const options = { preventScroll: true, ...(asks && { focusVisible: shows }) };
-  nativeFocusTarget(node).focus(options);
+  const target = nativeFocusTarget(node);
+  // Focusing an element that already has focus is a no-op, so when a closing dialog
+  // already returned unringed focus to `node`, blur first so Firefox applies `focusVisible`.
+  if (showFocus && landedOn(node) && !node.matches(SHOWS_FOCUS)) target.blur();
+  target.focus(options);
   // A control that would not take focus is disabled, inert or hidden, which a stop
   // doesn't change.
   if (!landedOn(node) && drawn(node) && !node.matches(TAB_STOP)) {
     const settle = lendStop(node);
     if (settle) {
-      nativeFocusTarget(node).focus(options);
+      target.focus(options);
       settle();
     }
   }
-  if (landedOn(node)) return node;
+  if (landedOn(node)) {
+    if (showFocus && !node.matches(SHOWS_FOCUS)) {
+      const token = {};
+      focusOverride.set(token);
+      setTimeout(() => focusOverride.set({ clear: token }));
+    }
+    return node;
+  }
   // No engine focuses an element laid out `display: contents`, so the user lands on the
   // first thing it draws that takes them.
   let landed: Element | null = null;
@@ -634,7 +672,13 @@ export const currentLocationLayer = Layer.effectDiscard(
       if (placing) here.set(at ? arrival(read, at) : put(null, placing.cause));
       // Firefox focuses the document itself as a press leaves a frame for nothing.
       else if (!on || at !== on || again) invalidate(focusMoved);
-      else here.set(arrival(read, on));
+      // The arrival's own override (`arrival`) and where the user now is land in one
+      // batch, so nothing reads the override against the node they left.
+      else
+        Atom.batch(() => {
+          here.set(arrival(read, on));
+          invalidate(focusMoved);
+        });
     };
     // The readings hear at `focusin`, since a view told sooner redraws while focus is
     // still moving.
@@ -671,7 +715,6 @@ export const currentLocationLayer = Layer.effectDiscard(
             const { key, altKey, ctrlKey, metaKey } = event;
             const tab = key === "Tab" && !altKey && !ctrlKey && !metaKey;
             latestInput.set(tab ? "tab" : "key");
-            pressFocused.set(false);
           }
           // Acting with nothing focused is going on from where they are, so nothing puts
           // them back where a change dropped them.
@@ -680,6 +723,12 @@ export const currentLocationLayer = Layer.effectDiscard(
             arrive(read, put(null, "move", { pressed }));
           if (type === "keydown" || type === "pointerdown")
             setTimeout(() => {
+              if (
+                type === "keydown" &&
+                read(focusOverride.atom) === "hidden" &&
+                standing(read)?.matches(SHOWS_FOCUS)
+              )
+                focusOverride.set(null);
               look(read);
               if (read(latestInput.atom) === "tab") latestInput.set("key");
             });

@@ -6,9 +6,10 @@
  */
 import { Predicate } from "effect";
 import * as parse5 from "parse5";
-import { authoredInert, bodyIsData } from "../../browser/runtime/lib/declared-fact";
-import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
-import { SLOTS, SUGGESTION } from "../../browser/runtime/lib/suggestion";
+import { authoredInert, bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import { SECTION_TAGS } from "../../browser/runtime/lib/element-title";
+import { HEADING_TAGS } from "../../browser/runtime/shared/element-title";
+import { SLOTS, SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { elementAt, formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
@@ -25,7 +26,7 @@ import {
   isHtmlText,
   isPlainTextScriptAttrs,
   linksWithRel,
-  shownIn,
+  inDemo,
 } from "../source/html";
 import { JOINS_WORDS_TAGS, elementName, parseInlineMarkdown } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
@@ -168,9 +169,13 @@ export const inertAllocationAdvice = (
 ): Array<CheckFinding> =>
   document.authoring.authoredAllocations.flatMap((item) => {
     const { tag, id, line, attr, value, attrs, inTemplate, content } = item;
-    const { space, bound } = registry.$marks;
+    const { space, scrollable } = registry.$marks;
     const key =
-      attr === space.authored ? "space" : attr === bound.authored ? "bound" : null;
+      attr === space.authored
+        ? "space"
+        : attr === scrollable.authored
+          ? "scrollable"
+          : null;
     if (inTemplate || key === null) return [];
     const holds = authoredInert(key, elementDeclaration(registry, tag), attrs, content);
     if (holds === null) return [];
@@ -520,8 +525,6 @@ const widgetErrors = (
   const errors: Array<CheckFinding> = [];
   const membersOf = elementMembers(registry);
 
-  const dataContracts = registry.$data.contracts;
-
   for (const rec of lfElements) {
     const tag = rec.tag;
     const entry = elementDeclaration(registry, tag);
@@ -561,24 +564,6 @@ const widgetErrors = (
           ...(example !== null ? { example } : {}),
         }),
       );
-    }
-
-    for (const [verb, spec] of stateSpecs(entry)) {
-      const binding = spec.contract;
-      if (binding === undefined) continue;
-      const contractName = rec.attrs[binding.attribute];
-      if (contractName === undefined || contractName.length === 0) continue;
-      if (!Object.hasOwn(dataContracts, contractName)) {
-        errors.push(
-          makeCheckFinding("instance-contract", elementAt(rec.tag), {
-            line: rec.line,
-            verb,
-            contract: contractName,
-            attribute: binding.attribute,
-            field: binding.field,
-          }),
-        );
-      }
     }
 
     const wantOwners = entry.owners ?? [];
@@ -674,7 +659,7 @@ export const questionErrors = (
   const errors: Array<CheckFinding> = [];
   for (const [rec, group] of widgetGroups(document, registry)) {
     const entry = elementDeclaration(registry, rec.tag);
-    if (entry?.inline === true || !asks(rec, registry) || shownIn(rec, registry)) {
+    if (entry?.inline === true || !asks(rec, registry) || inDemo(rec, registry)) {
       continue;
     }
     const owner = group ?? rec;

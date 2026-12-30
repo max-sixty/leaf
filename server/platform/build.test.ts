@@ -86,25 +86,31 @@ const contents = (root: string) =>
   );
 
 describe("an installed copy", () => {
-  it.each(["codex", "claude-code", "antigravity", "pi"])(
-    "is left as it was installed in %s, which may trust only what it holds",
-    async (harness) => {
-      const { built, home, leaf, root, run } = install();
-      const installed = contents(root);
-      const page = path.join(home, "page");
+  it("is left as it was installed across every harness, which may trust only what it holds", async () => {
+    const { built, home, leaf, root, run } = install();
+    const installed = contents(root);
+    const page = path.join(home, "page");
 
-      await run(["mcp"]);
-      expect((await leaf("page", "init", page)).code).toBe(0);
-      for (const hook_event_name of ["SessionStart", "UserPromptSubmit", "Stop"]) {
-        const payload = { cwd: home, hook_event_name, session_id: "s", turn_id: "t" };
-        await run(["hook", "--harness", harness], JSON.stringify(payload));
-      }
-      await built();
-      expect(await leaf("page", "list")).toEqual(listed);
+    await run(["mcp"]);
+    expect((await leaf("page", "init", page)).code).toBe(0);
+    await Promise.all(
+      ["codex", "claude-code", "antigravity", "pi"].map(async (harness) => {
+        for (const hook_event_name of ["SessionStart", "UserPromptSubmit", "Stop"]) {
+          const payload = {
+            cwd: home,
+            hook_event_name,
+            session_id: harness,
+            turn_id: "t",
+          };
+          await run(["hook", "--harness", harness], JSON.stringify(payload));
+        }
+      }),
+    );
+    await built();
+    expect(await leaf("page", "list")).toEqual(listed);
 
-      expect(contents(root)).toEqual(installed);
-    },
-  );
+    expect(contents(root)).toEqual(installed);
+  });
 
   it(
     "compiles once for several first commands, and runs that from then on",
@@ -148,27 +154,31 @@ describe("an installed copy", () => {
     },
   );
 
-  it("compiles an update put in its place, and drops what the old version compiled", async () => {
-    const { built, compiled, folder, home, leaf, root } = install();
-    const leafCli = path.join(root, "server/commands/leaf.ts");
-    const words = "Build and run interactive pages";
-    fs.writeFileSync(
-      leafCli,
-      fs.readFileSync(leafCli, "utf8").replace(words, "The old version"),
-    );
-    copyInto(path.join(home, "next"));
-    await leaf("--help");
-    await built();
-    expect((await leaf("--help")).out).toContain("The old version");
+  it(
+    "compiles an update put in its place, and drops what the old version compiled",
+    { tags: ["integration"] },
+    async () => {
+      const { built, compiled, folder, home, leaf, root } = install();
+      const leafCli = path.join(root, "server/commands/leaf.ts");
+      const words = "Build and run interactive pages";
+      fs.writeFileSync(
+        leafCli,
+        fs.readFileSync(leafCli, "utf8").replace(words, "The old version"),
+      );
+      copyInto(path.join(home, "next"));
+      await leaf("--help");
+      await built();
+      expect((await leaf("--help")).out).toContain("The old version");
 
-    fs.renameSync(root, path.join(home, "before"));
-    fs.renameSync(path.join(home, "next"), root);
-    expect((await leaf("--help")).out).toContain(words);
-    await built();
+      fs.renameSync(root, path.join(home, "before"));
+      fs.renameSync(path.join(home, "next"), root);
+      expect((await leaf("--help")).out).toContain(words);
+      await built();
 
-    expect((await leaf("--help")).out).toContain(words);
-    expect(fs.readdirSync(compiled)).toEqual([path.basename(folder())]);
-  });
+      expect((await leaf("--help")).out).toContain(words);
+      expect(fs.readdirSync(compiled)).toEqual([path.basename(folder())]);
+    },
+  );
 
   it(
     "compiles into one program that needs no Bun",
@@ -223,23 +233,27 @@ describe("an installed copy", () => {
   it.skipIf(process.getuid?.() === 0).each([
     ["write to", 0o555],
     ["read", 0o000],
-  ])("runs from source where a sandbox can't %s the cache", async (_, mode) => {
-    const { home, leaf } = install();
-    const cache = path.join(home, "cache");
-    fs.mkdirSync(cache, { mode });
-    const page = path.join(home, "page");
+  ])(
+    "runs from source where a sandbox can't %s the cache",
+    { tags: ["integration"] },
+    async (_, mode) => {
+      const { home, leaf } = install();
+      const cache = path.join(home, "cache");
+      fs.mkdirSync(cache, { mode });
+      const page = path.join(home, "page");
 
-    expect(await leaf("page", "list")).toEqual(listed);
-    const started = [
-      await leaf("page", "init", page),
-      await leaf("server", "start", page, "--lifetime", "persistent"),
-      await leaf("server", "stop", page),
-    ];
+      expect(await leaf("page", "list")).toEqual(listed);
+      const started = [
+        await leaf("page", "init", page),
+        await leaf("server", "start", page, "--lifetime", "persistent"),
+        await leaf("server", "stop", page),
+      ];
 
-    expect(started.map(({ code }) => code)).toEqual([0, 0, 0]);
-    fs.chmodSync(cache, 0o755);
-    expect(fs.readdirSync(cache)).toEqual([]);
-  });
+      expect(started.map(({ code }) => code)).toEqual([0, 0, 0]);
+      fs.chmodSync(cache, 0o755);
+      expect(fs.readdirSync(cache)).toEqual([]);
+    },
+  );
 
   it("compiles nothing of a checkout, whose source changes in place", async () => {
     const { compiled, leaf } = install("work/leaf");

@@ -11,36 +11,22 @@
      as `g V` reaches them.
    - Cover give-way (`clearFor`, `giveWay`) when page travel or focus lands under the
      open view or row. */
-import {
-  panelAtom,
-  panelRow,
-  panelSearch,
-  panelShows,
-  panelThread,
-  panelTop,
-  panelTrail,
-  putRowAway,
-} from "./panel-state.js";
+import { PanelStore } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
-import {
-  clearPanelQuery,
-  closePanel,
-  closeThreadSearch,
-  focusIcon,
-  goBack,
-  listBehind,
-  openDoor,
-  setPanelRest,
-  viewTitle,
-} from "./panel-nav.js";
-import { Atom, Equal, type Effect } from "/vendor/effect-ui.js";
-import { getService } from "../base/document-context.js";
-import { type AtomRead, readAtom } from "../base/state-atom.js";
+import { focusIcon, PanelNav } from "./panel-nav.js";
+import { Atom, AtomRegistry, Effect, Equal } from "/vendor/effect-ui.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { type Arrival, landingNode } from "../dom/arrival-plan.js";
-import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
-import { letGo } from "../readings/let-go.js";
+import { isLocationWithin, onLocationChange } from "../dom/focus.js";
+import { blurToReading } from "../readings/focus-return.js";
 import { typesText } from "../dom/focus-targets.js";
-import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
+import {
+  clippedPlace,
+  covered,
+  hiddenByCovers,
+  placeBox,
+  placeHolder,
+} from "../dom/geometry.js";
 import { GO_TO_OPEN, type KeyRow, type KeyScope } from "../dom/keyboard/key-reading.js";
 import {
   comparable,
@@ -50,7 +36,7 @@ import {
   versionsOffered,
 } from "../features/version-picker.js";
 import { overlaps } from "../lib/rect.js";
-import { under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -69,13 +55,17 @@ import {
 
 type Key = readonly [row: KeyRow, run?: () => unknown];
 const runs = (live: boolean) => (live ? "runs" : "unavailable") as KeyRow["does"];
-const FOLDED = "Folded to the icon";
-const announce = (words: string) => getService(Notifications).announce(words);
 
-export function createPanelKeys(
-  icon: ReturnType<typeof createIcon>,
+export const createPanelKeys = Effect.fnUntraced(function* (
+  icon: Effect.Success<ReturnType<typeof createIcon>>,
   workLists: Effect.Success<typeof createWorkLists>,
 ) {
+  const panel = yield* PanelStore;
+  const nav = yield* PanelNav;
+  const notifications = yield* Notifications;
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const read: AtomRead = (atom) => registry.get(atom);
+  const announce = (words: string) => notifications.announce(words);
   // What stands open above the row, the menu as any view, is a step of the page's Escape;
   // with nothing open, the page's own foot of the ladder takes the user from the panel
   // back onto the page. Each step is a command of its own, so a press names the step it
@@ -91,44 +81,44 @@ export function createPanelKeys(
       keyOnly = false,
     ): Key => [{ command, title, keys: ["Escape"], does: "runs", keyOnly }, run];
     const leaving = (run: () => unknown) => () => {
-      if (inPanel()) letGo();
+      if (inPanel(read)) blurToReading();
       run();
     };
-    const top = panelTop(get);
+    const top = panel.top(get);
     if (!top)
-      return panelRow(get).overFold
-        ? step("panel.popover.close", "close comment field", leaving(putRowAway))
+      return panel.row(get).overFold
+        ? step("panel.popover.close", "close comment field", leaving(panel.collapseRow))
         : null;
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").
-    const search = panelSearch(get);
-    if ((search === "menu" || search === "threads") && get(panelAtom).query)
-      return step("panel.search.clear", "clear search", clearPanelQuery);
+    const search = panel.search(get);
+    if ((search === "menu" || search === "threads") && get(panel.atom).query)
+      return step("panel.search.clear", "clear search", nav.clearPanelQuery);
     if (search === "menu")
       return step("panel.menu.close", "close menu", () => {
-        const inside = inPanel();
-        closePanel();
+        const inside = inPanel(read);
+        nav.closePanel();
         if (inside) focusIcon();
       });
     if (search === "threads")
-      return step("panel.search.close", "close search", closeThreadSearch);
-    const backToList = listBehind(get) !== null;
-    if (panelTrail(get).at(-2)?.view === "menu")
-      return step("panel.menu.back", "back to menu", () => goBack(), backToList);
+      return step("panel.search.close", "close search", nav.closeThreadSearch);
+    const backToList = nav.listBehind(get) !== null;
+    if (panel.trail(get).at(-2)?.view === "menu")
+      return step("panel.menu.back", "back to menu", () => nav.goBack(), backToList);
     // A work-list item standing open folds back to its line before the view goes, where
     // the user is in the panel; from the page, where `q` took them, Escape puts the view
     // away as it always has.
     const item = get(workLists.open);
     const host = panelNodes()?.host;
-    if (item && panelShows("work-list", get) && host && currentLocationIn(get, host))
+    if (item && panel.shows("work-list", get) && host && isLocationWithin(get, host))
       return step("panel.item.collapse", "collapse card", () =>
         workLists.foldItem(item),
       );
     return step(
       "panel.view.close",
-      `close ${viewTitle(top, get)}`,
-      leaving(closePanel),
+      `close ${nav.viewTitle(top, get)}`,
+      leaving(nav.closePanel),
       backToList,
     );
   }
@@ -138,10 +128,10 @@ export function createPanelKeys(
   // (`openDoor`), so the press that opened a view closes it, and names it by that. A door
   // has no key of its own on the page: `through` names Go-to's. Tasks' door takes `A`, for
   // the agent, not a letter of its name.
-  const doorShows = (door: PanelDoor, get: AtomRead = readAtom) =>
+  const doorShows = (door: PanelDoor, get: AtomRead = read) =>
     door === "user" || door === "agent"
-      ? panelShows("work-list", get) && get(panelAtom).workListTab === door
-      : panelShows(door, get);
+      ? panel.shows("work-list", get) && get(panel.atom).workListTab === door
+      : panel.shows(door, get);
   function door(
     get: AtomRead,
     opens: PanelDoor,
@@ -152,7 +142,7 @@ export function createPanelKeys(
     const name =
       opens === "user" || opens === "agent"
         ? TAB_LABELS[opens]
-        : viewTitle({ view: opens }, get);
+        : nav.viewTitle({ view: opens }, get);
     return [
       {
         command,
@@ -161,7 +151,7 @@ export function createPanelKeys(
         through: { command: GO_TO_OPEN, binding },
         does: opens !== "versions" ? "runs" : runs(shows || versionsOffered(get)),
       },
-      () => openDoor(opens),
+      () => nav.openDoor(opens),
     ];
   }
   // Versions' own `l` and `v` (panel-view.ts), which `g V` reaches from the page: the
@@ -207,7 +197,7 @@ export function createPanelKeys(
   // fold waits. A listener hears the panel go, or come back, which nothing else says to
   // them.
   function page(get: AtomRead): Key[] {
-    const { anchored, held, canClose, restsFolded, folded } = panelRow(get);
+    const { anchored, held, canClose, restsFolded, folded } = panel.row(get);
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
       door(get, "user", "navigation.panel.user", "Shift+q"),
@@ -226,21 +216,20 @@ export function createPanelKeys(
       [
         {
           command: FOLD,
-          title: folded ? "unfold the panel" : "fold the panel",
+          title: folded ? "expand panel" : "collapse panel",
           keys: ["."],
           does: runs(folded || canClose || (!anchored && !held)),
           ...(!anchored && {
             touch: {
               // The menu puts itself away before the command runs, so its row names what
               // that does to the panel under it.
-              words: restsFolded ? "Unfold the panel" : "Fold to the icon",
-              group: "page",
+              words: restsFolded ? "Expand panel" : "Collapse panel",
             },
           }),
         },
         () => {
-          setPanelRest(folded ? "row" : "mark");
-          announce(folded ? "Unfolded" : FOLDED);
+          nav.setPanelRest(folded ? "row" : "mark");
+          announce(folded ? "Expanded" : "Collapsed");
         },
       ],
     ];
@@ -262,9 +251,7 @@ export function createPanelKeys(
     ];
   }).pipe(Atom.withEquality(Equal.equals));
   const press = (command: string) =>
-    [escape(readAtom), ...page(readAtom)].find(
-      (key) => key?.[0].command === command,
-    )?.[1]?.();
+    [escape(read), ...page(read)].find((key) => key?.[0].command === command)?.[1]?.();
 
   // Travel to a place on the page (features/anchor-travel.js, `arrive`) shows it, so the view
   // open above the row gives way where it would stand over any of that place once
@@ -287,7 +274,7 @@ export function createPanelKeys(
     const landing = landed ?? placeBox(where);
     const opened = panelNodes()?.opened;
     return Boolean(
-      panelTop() &&
+      panel.top() &&
       opened &&
       holder &&
       covered(landing, holder) &&
@@ -296,8 +283,8 @@ export function createPanelKeys(
   };
   // Whether `where` stands in the place of the thread the view shows.
   const ownPassage = (where: Element | Range) => {
-    const thread = panelThread();
-    const place = thread ? placedThread(readAtom, thread.id)?.place : null;
+    const thread = panel.thread();
+    const place = thread ? placedThread(read, thread.id)?.place : null;
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
@@ -307,7 +294,7 @@ export function createPanelKeys(
   ) {
     const where = landingNode(target);
     if (!focus && ownPassage(where)) return;
-    if (standsOver(where, landed)) closePanel();
+    if (standsOver(where, landed)) nav.closePanel();
   }
 
   // Focus that lands where the panel alone would hide it, once its landing has taken it
@@ -317,31 +304,40 @@ export function createPanelKeys(
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: an open view closes first, and only where the row would still hide all of the
-  // place does the panel fold to the icon, on this page alone. It stays folded until the
-  // user unfolds it, asks to write (`clearPanelRow`) or selects words with a finger. "All
-  // of it" is cut by the rule every reading of what the user sees takes (dom/geometry.js,
-  // `uncovered`), which gives the row every column of a place it reaches into, so a
-  // control mostly beside the row folds it too, as the let-go would otherwise read it out
-  // of sight.
+  // place does the panel fold to the icon, on this page alone. A field the user types in
+  // folds it where the row covers any of what the field's scrollers show of it, since the
+  // line being typed can stand under the row while the rest shows, and typed words are
+  // never under it; this folds over a field mostly in view rather than reading where its
+  // caret stands. It stays folded until the user unfolds it, asks to write (`clearPanelRow`) or selects words
+  // with a finger. "All of it" and "any of it" are cut by the rule every reading of what
+  // the user sees takes (dom/geometry.js, `uncovered`, `covered`), which gives the row
+  // every column of a place it reaches into, so a control mostly beside the row folds it
+  // too, as the let-go would otherwise read it out of sight.
   // A place the user is held at elsewhere folds nothing. The readers hear only a script's last move (dom/focus.js,
-  // `onCurrentLocation`), so a script that passes focus through a place on its way
+  // `onLocationChange`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
   // place, which would carry the row back over the page between two Tabs.
+  const hides = (node: Element) => {
+    const landed = landedBox(node);
+    if (!typesText(node)) return !focusInSight() && hiddenByCovers(node, landed);
+    const holder = placeHolder(node);
+    const shown = holder && clippedPlace(node, new Map(), landed);
+    return Boolean(shown && covered(shown, holder));
+  };
   function giveWay(node: Element) {
-    if (focusInSight()) return;
-    if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
-    if (panelRow().folded) return;
-    if (!hiddenByCovers(node, landedBox(node))) return;
-    setPanelRest("mark", { here: true });
-    announce(FOLDED);
+    if (panel.top() && hides(node)) nav.closePanel();
+    if (panel.row().folded) return;
+    if (!hides(node)) return;
+    nav.setPanelRest("mark", { here: true });
+    announce("Collapsed");
   }
   const giveWayAt = () =>
-    onCurrentLocation((node, cause) => {
+    onLocationChange((node, cause) => {
       if (!node || cause === "drop" || underPanel(node)) return;
       if (cause === "return" || (cause === "move" && typesText(node)))
         clearFor({ where: node, focus: node }, landedBox(node));
-      else if (cause === "step" && standsOver(node, landedBox(node))) closePanel();
+      else if (cause === "step" && standsOver(node, landedBox(node))) nav.closePanel();
       giveWay(node);
     });
   return { scopes, press, clearFor, giveWayAt };
-}
+});

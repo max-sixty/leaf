@@ -6,6 +6,7 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { stripTypeScript } from "../../../../server/platform/render-host.ts";
 import { armEnvironment, execArmLeaf, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell } from "../../lib/browser.ts";
 import { tryAsync } from "../../lib/cli.ts";
@@ -41,6 +42,7 @@ const html = (body: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sample</title></head><body><main><h1 id="title">Sample</h1>${body}</main></body></html>`;
 
 const fixture = (rel: string) => fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
+const tsFixture = (rel: string) => stripTypeScript(fixture(rel));
 
 /** A sample's work directory: its page, initialized with `kit` as a local package. */
 const sample = async (options: {
@@ -96,7 +98,7 @@ const RATING_KIT = {
     },
     "lf-margin-note": { description: "A short quiet note.", content: "markup" },
   }),
-  "widgets/lf-rating.js": fixture("tests/fixtures/widgets/design-rating.js"),
+  "widgets/lf-rating.js": tsFixture("tests/fixtures/widgets/design-rating.ts"),
 };
 const RATING_BODY =
   '<lf-rating id="wt-rating"></lf-rating>' +
@@ -182,7 +184,7 @@ describe.concurrent("draw-failures", () => {
       "no browser launched",
       {
         status: 1,
-        findings: [{ code: "no-browser", severity: "advice", text: "not installed" }],
+        findings: [{ code: "no-browser", severity: "warning", text: "not installed" }],
         browser: { asked: ["page code", "render check"], ran: [], browser: null },
       },
       /did not run.*no-browser/,
@@ -402,7 +404,7 @@ describe("widget-form", () => {
 describe.concurrent("widget-live-feed", () => {
   const feed = async (
     options: {
-      readonly bound?: string;
+      readonly scrollable?: string;
       readonly css?: string;
       readonly age?: string;
     } = {},
@@ -420,7 +422,7 @@ describe.concurrent("widget-live-feed", () => {
             description: "Bounded deployment event feed.",
             content: "markup",
             example: '<lf-event-feed id="f1"></lf-event-feed>',
-            bound: options.bound ?? "end",
+            scrollable: options.scrollable ?? "end",
           },
         }),
         "defaults.css": `lf-event-feed { display: block; max-block-size: 12rem; overflow-y: auto; }
@@ -445,8 +447,8 @@ ${options.css ?? "@container (inline-size < 30rem) { lf-event-feed .row { displa
     ],
     [
       "a feed held at its start",
-      { bound: "start" },
-      /"bound": "end".*open at the bottom/,
+      { scrollable: "start" },
+      /"scrollable": "end".*open at the bottom/,
     ],
     ["ages written as text", { age: "<span>3m ago</span>" }, /found 0/],
   ])("fails %s", async (_, options, reason) => {
@@ -519,8 +521,8 @@ describe.concurrent("widget-review-surface", () => {
             example: '<lf-check-item id="c1">Rollback tested</lf-check-item>',
           },
         }),
-        "widgets/lf-check-item.js": fixture(
-          "tests/fixtures/widgets/release-check-item.js",
+        "widgets/lf-check-item.js": tsFixture(
+          "tests/fixtures/widgets/release-check-item.ts",
         ),
       },
       body:

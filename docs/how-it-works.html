@@ -301,7 +301,7 @@
               the passage they are about, any earlier replies and a note on how to
               answer.
             </p>
-            <pre><code class="language-json">{"kind": "pickup", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
+            <pre><code class="language-json">{"kind": "delivery", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
           </li>
           <li id="step-progress">
             <h3 id="says-what-it-is-doing">It says what it is doing</h3>
@@ -310,7 +310,7 @@
               naming your agent, such as “Queued for Codex”. It then reads “Delivered”
               and “On it”, so you can tell whether it arrived.
             </p>
-            <pre><code class="language-json">{"kind": "reply", "author": "agent", "ephemeral": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
+            <pre><code class="language-json">{"kind": "reply", "author": "agent", "progress": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
           </li>
           <li id="step-revise">
             <h3 id="edits-the-page">It edits the page</h3>
@@ -393,14 +393,15 @@
               <tr id="timing-closed">
                 <th scope="row">Closed</th>
                 <td>
-                  Waits. The page’s server stops when its session closes. A tab left
-                  open still shows the page. What you do there waits in that tab until
-                  the server is back, so keep the tab open until then, or you may lose
-                  it. Resume the session, and in Codex, Pi or Antigravity send it any
-                  prompt: Leaf serves the page at the same address. Claude Code in a
-                  terminal then takes up by itself what it hadn’t seen. Your next prompt
-                  hands over whatever is still unanswered. Another session can also take
-                  the page over.
+                  Starts a Claude Code session again in the background, where
+                  <code>claude --resume</code> joins it. In Antigravity’s app, waits
+                  until you open the app. With other agents, the page’s server stops
+                  when its session closes. A tab left open still shows the page. What
+                  you do there waits in that tab until the server is back, so keep the
+                  tab open until then, or you may lose it. Resume the session and send
+                  it any prompt: Leaf serves the page at the same address, and hands
+                  over whatever is still unanswered. Another session can also take the
+                  page over.
                 </td>
               </tr>
             </tbody>
@@ -506,8 +507,8 @@
                   Headless Chrome or Firefox
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/handover.ts"
-                    >handover.ts</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/handoff.ts"
+                    >handoff.ts</a
                   >
                 </th>
                 <td>The agent checks a page, or finishes changing one</td>
@@ -557,8 +558,10 @@
           outside its sandbox. Closing the browser tab ends none of these. A chat in the
           Claude or Codex desktop app keeps its page’s server until you archive or
           delete the chat, even after you quit the app. A Claude Code background job
-          keeps it until you delete the job. In a terminal, a Codex session ends about a
-          minute after you quit Codex.
+          keeps it until you delete the job. When you quit Claude Code in a terminal, or
+          Antigravity’s app, a page stays up while a tab has it open and for an hour
+          after. In a terminal, a Codex session ends about a minute after you quit
+          Codex.
         </p>
         <details id="machine-more">
           <summary>Restarts, timings and the other commands Leaf runs</summary>
@@ -566,12 +569,11 @@
             A page’s server stops one or two seconds after its session ends, and the
             bridge within 15 seconds. The agent can also serve a page with
             <code>--lifetime persistent</code>, and that server runs until
-            <code>leaf server stop</code>. Quitting Antigravity’s app ends its pages’
-            servers. If a page’s server is killed while its session is open, Leaf starts
-            it again, in Antigravity at your next message. Sleep pauses every process.
-            After a restart, a page stays down until you resume its session, which in
-            Codex, Pi and Antigravity also needs a message, or until the agent serves it
-            again.
+            <code>leaf server stop</code>. If a page’s server is killed while its
+            session is open, Leaf starts it again, in Antigravity at your next message.
+            Sleep pauses every process. After your machine restarts, a page stays down
+            until you resume its session, which in Codex, Pi and Antigravity also needs
+            a message, or until the agent serves it again.
           </p>
           <p id="machine-short">
             The comment watcher passes on what you do on a page. It has two parts in
@@ -635,9 +637,8 @@
             page.
           </p>
           <p id="access-file">
-            The key is in <code>access@*.json</code> in
-            <code>~/.local/state/leaf</code>. A server that starts without that file
-            makes a new key.
+            The key is in <code>access.json</code> in <code>~/.local/state/leaf</code>.
+            A server that starts without that file makes a new key.
           </p>
         </details>
 

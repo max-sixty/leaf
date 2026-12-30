@@ -17,6 +17,7 @@ import {
   type Response,
   test,
 } from "playwright/test";
+import { readRenderProbe } from "../../../server/platform/render-host.ts";
 import { rendered } from "../../../server/render/readiness.ts";
 import { armInterception, clearInPageRoutes, registerRawPageRoute } from "./in-page.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
@@ -24,11 +25,8 @@ import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 const WATCH_PLATFORM_PATH = path.join(REPO_ROOT, "tests", "watch_platform.js");
 const WRITE_WATCH_PATH = path.join(REPO_ROOT, "tests", "write_watch.js");
 const INPUT_WORK_WATCH_PATH = path.join(REPO_ROOT, "tests", "input_work_watch.js");
-const WATCH_RUNTIME_PATH = path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.js");
+const WATCH_RUNTIME_PATH = path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.ts");
 const TSCONFIG_PATHS = path.join(REPO_ROOT, "browser", "types", "tsconfig.paths.json");
-const PROBE_ROOT = path.join(REPO_ROOT, "server", "render", "render-probes");
-const DRIVER_SOURCE_PATH = path.join(PROBE_ROOT, "driver.js");
-const WINDOW_ERRORS_SOURCE_PATH = path.join(PROBE_ROOT, "init.js");
 
 const LOAD_FAILED =
   /^\[JavaScript Warning: "Loading failed for the (?:module|<script>) with source “([^”]+)”/;
@@ -688,7 +686,7 @@ export function createWatchedBrowser(
       await context.addInitScript(
         "Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });",
       );
-      await context.addInitScript({ path: DRIVER_SOURCE_PATH });
+      await context.addInitScript(readRenderProbe("driver.ts"));
       await context.exposeBinding(
         "__leafWindowError",
         (source, error: { text: string; resizeLoop: boolean }) => {
@@ -701,7 +699,7 @@ export function createWatchedBrowser(
           }
         },
       );
-      await context.addInitScript({ path: WINDOW_ERRORS_SOURCE_PATH });
+      await context.addInitScript(readRenderProbe("init.ts"));
       await context.exposeBinding(
         "__leafWatchFinding",
         (source, found: Record<string, unknown>) => {

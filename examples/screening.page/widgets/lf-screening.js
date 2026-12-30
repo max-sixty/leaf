@@ -23,23 +23,23 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
+  Leaf,
+  Focus,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
-import { focusDestination } from "/runtime/widget-api.js";
 import {
   agreement,
   alike,
@@ -110,7 +110,7 @@ const Msg = UiSchema.TaggedEnum({
   Aimed: { id: Schema.NullOr(Schema.String) },
   AimedRule: { id: Schema.NullOr(Schema.String) },
   OpenedThread: { thread: Schema.String },
-  Composed: { datum: Schema.String },
+  Composed: { item: Schema.String },
   Judged: { to: Schema.String, reason: Schema.String, of: Schema.String },
   Agreed: {},
   Asked: { what: Schema.String },
@@ -132,22 +132,16 @@ const Msg = UiSchema.TaggedEnum({
 
 const Model = Schema.Struct({
   size: Schema.Struct(Size),
-  // What is on the desk: a pile of the left bank, `criteria` or `record`.
-  desk: Schema.String,
   // A paper opened from the picture, ahead of its pile's own order.
   open: Schema.NullOr(Schema.String),
   trips: Schema.Number,
   aimed: Schema.NullOr(Schema.String),
   aimedRule: Schema.NullOr(Schema.String),
-  pulled: Schema.Array(Schema.String),
-  draft: Schema.Record(Schema.String, Schema.String),
   // What a paper's decision still asks: `why` it is out (on a phone), or which paper it is
   // the `twice` of.
   asking: Schema.String,
   soughtTwin: Schema.String,
   copied: Schema.String,
-  // What Find looks for.
-  sought: Schema.String,
   findFilter: Schema.String,
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
@@ -169,7 +163,7 @@ function standing(props, draft) {
 }
 const locked = (props) => standing(props, {});
 /** The draft the picture shows: only while the criteria lie on the desk. */
-const drafted = ({ desk, open, draft }) => (desk === "criteria" && !open ? draft : {});
+const drafted = (desk, open, draft) => (desk === "criteria" && !open ? draft : {});
 
 /** Lays each bank out as piles of marks under their names, as large as the picture
  *  holds. A phone's piles stand without names, which its row of piles says instead. */
@@ -244,7 +238,7 @@ function arrange({ width, height, narrow }, lanes) {
 const SIGN = 38;
 
 /** The paper on the desk: the one opened, else the next of its pile. */
-const current = ({ desk, open }, all) =>
+const current = (desk, open, all) =>
   open ? (all.byId.get(open) ?? null) : (all.lanes[desk]?.[0] ?? null);
 /** The paper the random check has on the desk: one drawn paper opened from anywhere is
  *  read there too, so its reading stays hidden until it is judged. */
@@ -320,7 +314,7 @@ const Fresh = Mount.makeStream(
       const now = host.ownerDocument.activeElement;
       if (lead && (now === host.ownerDocument.body || widget.contains(now)))
         // A paper arrives with the keys already on it, which needs no ring.
-        if (lead.matches("input")) focusDestination(lead, "move");
+        if (lead.matches("input")) Focus.to(lead, "move");
         else lead.focus({ preventScroll: true, focusVisible: false });
     };
     return Stream.merge(
@@ -342,7 +336,7 @@ const Fresh = Mount.makeStream(
           nextRender(() => {
             const lead = host.querySelector("[data-start]:not(input)");
             if (lead && !signal.aborted && doc.activeElement === doc.body)
-              focusDestination(lead, "return");
+              Focus.to(lead, "return");
           });
         doc.addEventListener("click", hold, { signal });
         doc.addEventListener("focusout", hold, { signal });
@@ -429,10 +423,32 @@ const act = (verb, detail) =>
   RecordAction.make({
     verb,
     detail: { ...detail, at: new Date().toISOString() },
-    says: detail.says,
-  }).pipe(Command.asNoop);
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+    summary: detail.says,
+  });
+const SCREENING_KEPT = {
+  desk: Kept.atom({
+    key: "desk",
+    schema: Schema.UndefinedOr(Schema.String),
+    defaultValue: () => undefined,
+  }),
+  pulled: Kept.atom({
+    key: "pulled",
+    schema: Schema.Array(Schema.String),
+    defaultValue: () => [],
+  }),
+  sought: Kept.atom({
+    key: "sought",
+    schema: Schema.String,
+    defaultValue: () => "",
+  }),
+  draft: Kept.atom({
+    key: "draft",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+};
+
+const keep = ($, name, value) => SCREENING_KEPT[name].set($.props, value);
 
 const CHECKED = {
   out: "Rightly out",
@@ -446,16 +462,14 @@ const DESKS = [
   "record",
   "find",
 ];
-const kept = (props) => {
-  const desk = props.kept?.desk;
-  return desk && (DESKS.includes(desk) || desk.startsWith("rule:")) ? desk : START;
-};
+const deskOf = (desk) =>
+  desk && (DESKS.includes(desk) || desk.startsWith("rule:")) ? desk : START;
 
 const capital = (words) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 const settle = ($, to, reason, of = "") => {
   const all = locked($.props);
-  const row = all && current($.model, all);
-  if (!row || $.props.exhibit) return $;
+  const row = all && current(deskOf($.reads.desk), $.model.open, all);
+  if (!row || $.props.readonly) return $;
   const { paper } = row;
   // A duplicate is of something. The page knows of what where it has paired the paper with
   // one other, and asks where it hasn't.
@@ -552,7 +566,7 @@ const Threads = UiAtom.share(
       const agentMsg = thread.msgs.findLast((m) => m.author === "agent") ?? null;
       return {
         id: thread.id,
-        datum: thread.anchor?.datum ?? "",
+        item: thread.anchor?.item ?? "",
         resolved: Boolean(thread.resolved),
         count: thread.msgs.length,
         asking: thread.leading?.next_actor === "user",
@@ -568,47 +582,50 @@ const Threads = UiAtom.share(
   { name: "Screening.threads" },
 );
 
-const threadsForPaper = (threads, id) =>
-  threads.filter((thread) => thread.datum === id);
+const threadsForPaper = (threads, id) => threads.filter((thread) => thread.item === id);
 
 const threadForRule = (threads, rule) =>
   (rule.thread && threads.find((t) => t.id === rule.thread)) ||
-  threads.find((t) => t.datum === rule.from) ||
-  threads.find((t) => t.datum === `criterion-${rule.part}`) ||
+  threads.find((t) => t.item === rule.from) ||
+  threads.find((t) => t.item === `criterion-${rule.part}`) ||
   null;
 
 const Screening = Html.component({
   name: "lf-screening",
-  props: Schema.Struct({ ...widgetProps, search: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    search: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    desk: { provider: SCREENING_KEPT.desk, select: (_model, props) => props },
+    pulled: { provider: SCREENING_KEPT.pulled, select: (_model, props) => props },
+    sought: { provider: SCREENING_KEPT.sought, select: (_model, props) => props },
+    draft: { provider: SCREENING_KEPT.draft, select: (_model, props) => props },
     threads: Threads,
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
-  init: ({ props }) => ({
+  init: () => ({
     size: {
       width: 0,
       height: 0,
       narrow: typeof matchMedia === "function" && matchMedia(PHONE).matches,
     },
-    desk: kept(props),
     open: null,
     trips: 0,
     aimed: null,
     aimedRule: null,
-    pulled: props.kept?.pulled ?? [],
-    draft: props.kept?.draft ?? {},
     asking: "",
     soughtTwin: "",
     copied: "",
-    sought: props.kept?.sought ?? "",
     findFilter: "all",
     shown: null,
   }),
@@ -619,7 +636,6 @@ const Screening = Html.component({
       }),
     Went: ($, { to }) =>
       $.evolve({
-        desk: to,
         open: null,
         asking: "",
         aimedRule: null,
@@ -628,21 +644,19 @@ const Screening = Html.component({
     // What lay on the desk waits under the paper, and comes back when it is settled.
     Opened: ($, { id }) => $.evolve({ open: id, aimed: null, asking: "" }),
     Closed: ($) => $.evolve({ open: null, asking: "" }),
-    Sought: ($, { words }) => $.evolve({ sought: words }).run(keep($, "sought", words)),
+    Sought: ($, { words }) => $.run(keep($, "sought", words)),
     Filtered: ($, { filter }) => $.evolve({ findFilter: filter }),
     Aimed: ($, { id }) => ($.model.aimed === id ? $ : $.evolve({ aimed: id })),
     AimedRule: ($, { id }) =>
       $.model.aimedRule === id ? $ : $.evolve({ aimedRule: id }),
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
-    Composed: ($, { datum }) =>
-      $.run(ComposeThread.make({ datum }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
+    Composed: ($, { item }) => $.run(ComposeThread.make({ item })),
     Asked: ($, { what }) => $.evolve({ asking: what }),
     SoughtTwin: ($, { words }) => $.evolve({ soughtTwin: words }),
     Judged: ($, { to, reason, of }) => settle($, to, reason, of),
     Agreed: ($) => {
       const all = locked($.props);
-      const row = all && current($.model, all);
+      const row = all && current(deskOf($.reads.desk), $.model.open, all);
       if (!row || row.settled || row.proposal.to === "ask") return $;
       return settle(
         $,
@@ -650,19 +664,19 @@ const Screening = Html.component({
         row.proposal.to === "out" ? row.proposal.on : "",
       );
     },
-    TookBack: ($, { verb, unit }) =>
-      $.run(TakeBack.make({ verb, unit }).pipe(Command.asNoop)),
+    TookBack: ($, { verb, unit }) => $.run(UndoAction.make({ verb, unit })),
     Pulled: ($, { id }) => {
-      const { pulled } = $.model;
+      const { pulled } = $.reads;
       const next = pulled.includes(id)
         ? pulled.filter((each) => each !== id)
         : [...pulled, id];
-      return $.evolve({ pulled: next }).run(keep($, "pulled", next));
+      return $.run(keep($, "pulled", next));
     },
     Confirmed: ($) => {
       const all = locked($.props);
-      const { desk, pulled } = $.model;
-      if (!all || !isMany(desk) || $.props.exhibit) return $;
+      const desk = deskOf($.reads.desk);
+      const { pulled } = $.reads;
+      if (!all || !isMany(desk) || $.props.readonly) return $;
       const papers = twenty(desk, all).map(({ paper }) => paper.id);
       if (!papers.length) return $;
       const back = papers.filter((id) => pulled.includes(id));
@@ -674,7 +688,7 @@ const Screening = Html.component({
         desk === "twice"
           ? `Confirmed ${plural(out, "duplicate")} together${back.length ? `. Kept ${back.length} apart` : ""}`
           : `Confirmed ${plural(out, "paper")} out together: ${reasonWords(desk).toLowerCase()}${back.length ? `. Pulled back ${back.length}` : ""}`;
-      return $.evolve({ pulled: [] }).run(
+      return $.run(
         keep($, "pulled", []),
         act("confirm", {
           batch,
@@ -696,7 +710,7 @@ const Screening = Html.component({
     Checked: ($, { said }) => {
       const all = locked($.props);
       const row = all && sampled($.model, all);
-      if (!row || $.props.exhibit) return $;
+      if (!row || $.props.readonly) return $;
       const { paper } = row;
       return $.evolve({ open: null }).run(
         act("check", {
@@ -710,8 +724,8 @@ const Screening = Html.component({
     },
     Corrected: ($, { part, to }) => {
       const all = locked($.props);
-      const row = all && current($.model, all);
-      if (!row || !CRITERIA[part]?.letters[to] || $.props.exhibit) return $;
+      const row = all && current(deskOf($.reads.desk), $.model.open, all);
+      if (!row || !CRITERIA[part]?.letters[to] || $.props.readonly) return $;
       const reading = `${row.paper.id}/${part}`;
       return $.evolve({ open: row.paper.id }).run(
         act("correct", {
@@ -732,16 +746,15 @@ const Screening = Html.component({
           : part === "words"
             ? all.versions.at(-1).words[letter]
             : all.rules[part][letter];
-      const { [key]: _, ...rest } = $.model.draft;
+      const { [key]: _, ...rest } = $.reads.draft;
       const draft = now === to ? rest : { ...rest, [key]: to };
-      return $.evolve({ draft }).run(keep($, "draft", draft));
+      return $.run(keep($, "draft", draft));
     },
-    Dropped: ($) =>
-      $.evolve({ draft: {}, trips: $.model.trips + 1 }).run(keep($, "draft", {})),
+    Dropped: ($) => $.evolve({ trips: $.model.trips + 1 }).run(keep($, "draft", {})),
     Locked: ($) => {
       const all = locked($.props);
-      const draft = meant($.model.draft);
-      if (!all || !Object.keys(draft).length || $.props.exhibit) return $;
+      const draft = meant($.reads.draft);
+      if (!all || !Object.keys(draft).length || $.props.readonly) return $;
       const { changes, words, mention } = parted(draft);
       const touched = touches($.props, draft);
       const moved = touched.filter((each) => each.moves).length;
@@ -755,7 +768,7 @@ const Screening = Html.component({
         .filter((each) => each.named)
         .map(({ row: { paper } }) => paper.id);
       const desk = reworded && papers.length ? "reread" : "criteria";
-      return $.evolve({ draft: {}, desk, trips: $.model.trips + 1 }).run(
+      return $.evolve({ trips: $.model.trips + 1 }).run(
         keep($, "desk", desk),
         keep($, "draft", {}),
         act("criteria", {
@@ -792,7 +805,7 @@ const Screening = Html.component({
     },
     Handed: ($, { what }) => {
       const all = locked($.props);
-      if (!all || $.props.exhibit) return $;
+      if (!all || $.props.readonly) return $;
       const papers = all.lanes["in!"].map(({ paper }) => paper.id);
       return $.run(
         act("hand", {
@@ -838,25 +851,22 @@ const Screening = Html.component({
   view: (h, model) => {
     const data = h.props.search?.value;
     if (!data?.papers.length)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           data
             ? h.p.class("wait").children("The search found nothing yet.")
-            : (h.props.children ?? []).map((child) => drawSource(h, child)),
+            : (h.props.children ?? []).map((child) => renderSource(h, child)),
         ),
       );
-    const all = standing(h.props, meant(drafted(model)));
-    return drawRoot(h, (root) =>
-      root.class(`at-${model.open ? "one" : model.desk}`).children(
+    const desk = deskOf(h.reads.desk);
+    const all = standing(h.props, meant(drafted(desk, model.open, h.reads.draft)));
+    return renderHost(h, (root) =>
+      root.class(`at-${model.open ? "one" : desk}`).children(
         criteria(h, model, all),
         h.div
           .key("desk")
           .class("desk")
-          .children(
-            picture(h, model, all),
-            piles(h, model, all),
-            sheet(h, model, all, data),
-          ),
+          .children(picture(h, model, all), piles(h, all), sheet(h, model, all, data)),
       ),
     );
   },
@@ -895,21 +905,22 @@ function touches(props, draft) {
 // ---- The picture -----------------------------------------------------------------------
 
 const paperMarks = ({ id, title }) =>
-  datumMarks(id, null, { identity: id, label: title });
+  itemMarks(id, null, { identity: id, label: title });
 
 /** The colour of a mark: what its paper is, or that it wants the reviewer's eye. */
 const tone = ({ settled, flag, lane, proposal }) =>
   settled ? settled.to : lane === "reread" ? "out" : flag ? "ask" : proposal.to;
 
 function picture(h, model, all) {
-  const { size, aimed, aimedRule, desk } = model;
+  const { size, aimed, aimedRule } = model;
+  const desk = deskOf(h.reads.desk);
   const { narrow } = size;
   const { bank, pitch, tall, small, tallOf, spots, heads } = arrange(size, all.lanes);
   const threads = h.reads.threads ?? [];
-  const discussed = new Set(threads.map(({ datum }) => datum).filter(Boolean));
-  const draft = meant(drafted(model));
+  const discussed = new Set(threads.map(({ item }) => item).filter(Boolean));
+  const draft = meant(drafted(desk, model.open, h.reads.draft));
   const drafting = Object.keys(draft).length > 0;
-  const on = current(model, all);
+  const on = current(desk, model.open, all);
   const carded =
     model.open || ONE.includes(desk) || desk === "check" ? on?.paper.id : null;
   const activeRuleId =
@@ -933,7 +944,7 @@ function picture(h, model, all) {
   );
   const found =
     desk === "find" && !model.open
-      ? seekFiltered(model.sought, model.findFilter, all, discussed)
+      ? seekFiltered(h.reads.sought, model.findFilter, all, discussed)
       : null;
   const lit = activeRule
     ? new Set(activeRule.checked)
@@ -1103,8 +1114,9 @@ const ruleCount = (rule) => {
 };
 
 /** The piles as a row of buttons, for a window too narrow to press the marks. */
-const piles = (h, { desk }, all) =>
-  h.div
+const piles = (h, all) => {
+  const desk = deskOf(h.reads.desk);
+  return h.div
     .key("piles")
     .class("piles")
     .attr("role", "group")
@@ -1137,24 +1149,29 @@ const piles = (h, { desk }, all) =>
           .children(rule.fromLabel, h.span.class("n").children(` ${ruleCount(rule)}`)),
       ),
     );
+};
 
 // ---- The criteria at the head ----------------------------------------------------------
 
 const criteria = (h, model, all) => {
   const now = all.versions.at(-1);
-  const words = { ...now.words, ...parted(meant(drafted(model))).words };
+  const desk = deskOf(h.reads.desk);
+  const words = {
+    ...now.words,
+    ...parted(meant(drafted(desk, model.open, h.reads.draft))).words,
+  };
   const threads = h.reads.threads ?? [];
   const { narrow } = model.size;
   const drawCriterion = (part) => {
     const partRules = all.standingRules.filter((each) => each.part === part);
     const skipLevers = partRules.flatMap((each) => each.levers ?? []);
-    const criterionThread = threads.find((t) => t.datum === `criterion-${part}`);
+    const criterionThread = threads.find((t) => t.item === `criterion-${part}`);
     const extra = amended(part, all.rules, skipLevers);
     return h.div
       .key(part)
       .class("criterion")
       .attrs(
-        datumMarks(`criterion-${part}`, null, {
+        itemMarks(`criterion-${part}`, null, {
           identity: `criterion-${part}`,
           label: CRITERIA[part].name,
         }),
@@ -1175,13 +1192,13 @@ const criteria = (h, model, all) => {
               "click",
               criterionThread
                 ? Msg.OpenedThread({ thread: criterionThread.id })
-                : Msg.Composed({ datum: `criterion-${part}` }),
+                : Msg.Composed({ item: `criterion-${part}` }),
             )
             .children(criterionThread ? "Thread" : "Ask"),
         ),
         h.p.children(words[part], extra ? ` ${extra}` : null),
         partRules.map((rule) => {
-          const active = model.desk === `rule:${rule.id}` && !model.open;
+          const active = desk === `rule:${rule.id}` && !model.open;
           return h.button
             .key(`rule-${rule.id}`)
             .class(`standing-rule${active ? " on" : ""}`)
@@ -1221,19 +1238,19 @@ const criteria = (h, model, all) => {
           h.div.class("to").children(
             h.button
               .key("change")
-              .class(model.desk === "criteria" ? "quiet on" : "quiet")
+              .class(desk === "criteria" ? "quiet on" : "quiet")
               .attr("type", "button")
               .on("click", Msg.Went({ to: "criteria" }))
               .children("Change"),
             h.button
               .key("record")
-              .class(model.desk === "record" ? "quiet on" : "quiet")
+              .class(desk === "record" ? "quiet on" : "quiet")
               .attr("type", "button")
               .on("click", Msg.Went({ to: "record" }))
               .children("Record"),
             h.button
               .key("find")
-              .class(model.desk === "find" ? "quiet on" : "quiet")
+              .class(desk === "find" ? "quiet on" : "quiet")
               .attr("type", "button")
               .on("click", Msg.Went({ to: "find" }))
               .children("Find"),
@@ -1247,7 +1264,7 @@ const criteria = (h, model, all) => {
             .children(
               h.summary
                 .attrs(
-                  datumMarks("phone-criteria", null, {
+                  itemMarks("phone-criteria", null, {
                     identity: "phone-criteria",
                     label: "Criteria and standing rules",
                   }),
@@ -1264,7 +1281,7 @@ const criteria = (h, model, all) => {
 // ---- The desk --------------------------------------------------------------------------
 
 function sheet(h, model, all, data) {
-  const { desk } = model;
+  const desk = deskOf(h.reads.desk);
   const draw =
     model.open && sampled(model, all)
       ? checking(h, model, all)
@@ -1405,7 +1422,7 @@ const about = (h, { paper }, threads = []) => {
             .key("ask-paper")
             .class("quiet cite-ask")
             .attr("type", "button")
-            .on("click", Msg.Composed({ datum: paper.id }))
+            .on("click", Msg.Composed({ item: paper.id }))
             .children("Comment"),
     );
 };
@@ -1615,7 +1632,7 @@ function turn(h, { flag, was, waits }) {
 /** Which paper a duplicate is of, where the page can't tell. */
 const Lead = Mount.makeStream("lf-screening/Lead", {}, (host) =>
   listenEvents(() => {
-    nextRender(() => focusDestination(host, "move"));
+    nextRender(() => Focus.to(host, "move"));
   }),
 );
 function which(h, { soughtTwin }, row, all) {
@@ -1664,8 +1681,8 @@ const byLetter = (h, word) =>
   h.span.children(h.span.class("key").children(word.charAt(0)), word.slice(1));
 
 function single(h, model, all) {
-  const row = current(model, all);
-  const { desk } = model;
+  const desk = deskOf(h.reads.desk);
+  const row = current(desk, model.open, all);
   if (!row) return done(h, model, all);
   const { paper, settled, proposal } = row;
   const pile = all.lanes[desk] ?? [];
@@ -1804,13 +1821,14 @@ function single(h, model, all) {
 
 /** Nothing left in a pile, and where to go from there. */
 function done(h, model, all) {
+  const desk = deskOf(h.reads.desk);
   const next = LEFT.find(([lane]) => all.lanes[lane].length);
   return [
-    head(h, model, all, next ? NAMES[model.desk] : "Nothing left", ""),
+    head(h, model, all, next ? NAMES[desk] : "Nothing left", ""),
     scroller(
       h,
       model,
-      `done-${model.desk}`,
+      `done-${desk}`,
       h.div
         .key("done")
         .class("empty")
@@ -1838,7 +1856,8 @@ function done(h, model, all) {
 }
 
 function many(h, model, all) {
-  const { desk, pulled } = model;
+  const desk = deskOf(h.reads.desk);
+  const { pulled } = h.reads;
   const twice = desk === "twice";
   const rows = twenty(desk, all);
   if (!rows.length) return done(h, model, all);
@@ -2002,7 +2021,7 @@ function pair(h, paper, kept, off) {
 
 /** What stands in a settled pile, or is with the agent to be read again. */
 function listed(h, model, all) {
-  const { desk } = model;
+  const desk = deskOf(h.reads.desk);
   const rows = all.lanes[desk];
   if (!rows.length) return done(h, model, all);
   const letter = all.versions.findLast(({ order }) => order);
@@ -2262,7 +2281,7 @@ const outcomes = (list) => {
 };
 
 function editor(h, model, all) {
-  const draft = meant(model.draft);
+  const draft = meant(h.reads.draft);
   const now = locked(h.props);
   const drafting = Object.keys(draft).length > 0;
   const { words } = parted(draft);
@@ -2344,7 +2363,7 @@ function editor(h, model, all) {
                   h.textarea
                     .class(key in draft ? "changed" : "")
                     .attr("rows", "1")
-                    .value(model.draft[key] ?? now.versions.at(-1).words[part])
+                    .value(h.reads.draft[key] ?? now.versions.at(-1).words[part])
                     .on("input", ({ value }) => Msg.Drafted({ key, to: value })),
                 ),
                 key in draft
@@ -2355,7 +2374,7 @@ function editor(h, model, all) {
                         h.span.children("And read afresh any that mention"),
                         h.input
                           .attr("type", "search")
-                          .value(model.draft.mention ?? "")
+                          .value(h.reads.draft.mention ?? "")
                           .on("input", ({ value }) =>
                             Msg.Drafted({ key: "mention", to: value }),
                           ),
@@ -2626,8 +2645,8 @@ const FIND_FILTERS = [
 
 function finding(h, model, all) {
   const threads = h.reads.threads ?? [];
-  const discussed = new Set(threads.map(({ datum }) => datum).filter(Boolean));
-  const found = seekFiltered(model.sought, model.findFilter, all, discussed);
+  const discussed = new Set(threads.map(({ item }) => item).filter(Boolean));
+  const found = seekFiltered(h.reads.sought, model.findFilter, all, discussed);
   return [
     head(h, model, all, "Find", found ? plural(found.length, "paper") : ""),
     scroller(
@@ -2641,7 +2660,7 @@ function finding(h, model, all) {
         .attr("aria-label", "Words in a title or abstract")
         .attr("placeholder", "Words in a title or abstract")
         .attr("data-start", "")
-        .value(model.sought)
+        .value(h.reads.sought)
         .on("input", ({ value }) => Msg.Sought({ words: value }))
         .on("keydown", ({ key }) =>
           key === "Enter" && found?.length
@@ -2951,7 +2970,6 @@ function ledger(h, model, all, data) {
 }
 
 export default defineWidget("lf-screening", Screening, {
-  kept: ["desk", "pulled", "sought", "draft"],
   standIn: (key, data) => {
     if (key.startsWith("criterion-")) return [key, "phone-criteria"];
     const rule = data.search?.value?.rules?.find((r) => r.from === key);

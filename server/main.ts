@@ -23,7 +23,7 @@ const main = async () => {
       { BunServices },
       { Effect },
       { writeFdLineQuiet },
-      { payloadProvenance, provenanceLabel },
+      { installProvenance, provenanceLabel },
     ] = await Promise.all([
       import("@effect/platform-bun"),
       import("effect"),
@@ -31,7 +31,7 @@ const main = async () => {
       import("./source/layer"),
     ]);
     await Effect.runPromise(
-      payloadProvenance().pipe(
+      installProvenance().pipe(
         Effect.flatMap((prov) => writeFdLineQuiet(1, `leaf ${provenanceLabel(prov)}`)),
         Effect.orDie,
         Effect.provide(BunServices.layer),

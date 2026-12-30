@@ -61,7 +61,7 @@
  * opening. Less than a pixel over its room counts as fitting (`fits`), since the browser
  * gives the room in a box or a window in whole pixels: a message as wide as its thread,
  * 391.43px in 391, read as too wide to show whole. Such a box can be cut by what it is
- * over and no more. Its edges are compared at layout precision (lib/keeps.js,
+ * over and no more. Its edges are compared at layout precision (lib/dom-diff.js,
  * `atLayoutPrecision`): a box a landing put flush at an edge reads back a float's
  * rounding past it in Firefox, and a reading that counted it unseen would land it again
  * and enter travel's history. Only a box growing under the user's keystrokes skips the
@@ -111,7 +111,7 @@
 import { localScrollBy } from "../dom/element-frame.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import { deepFocus } from "../dom/focus-targets.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { onLocationChange } from "../dom/focus.js";
 import { ringBox } from "../dom/focus-box.js";
 import {
   carried,
@@ -125,7 +125,7 @@ import {
   shownWindow,
   visibleBand,
 } from "../dom/geometry.js";
-import { atLayoutPrecision } from "../lib/keeps.js";
+import { atLayoutPrecision } from "../lib/dom-diff.js";
 import { scrollMoves } from "../lib/scroll-range.js";
 import { carriersOf, scrollersOf } from "./scroll-containers.js";
 import { pageScroller, placeKept, startScroll } from "../dom/scrolling.js";
@@ -137,7 +137,7 @@ import {
   popoverOpener,
   renderedParent,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { motionPlays } from "../dom/motion.js";
 import { finishGlides, glideGoal, glideTo, setScroll } from "../dom/arrivals.js";
@@ -403,7 +403,7 @@ const pagePopover = (shown: Element | Range) => {
     : null;
 };
 // The box in the page a destination in a popover over the page stands at: the box its
-// popover opens beside (lib/shadow-tree.js, `popoverOpener`), and where that box stands
+// popover opens beside (shared/shadow-tree.js, `popoverOpener`), and where that box stands
 // in a popover too, the box that one opens beside, out to a box in no page popover. Null
 // where the destination stands in no page popover, and where the openers lead back to a
 // popover already passed, as a menu's item and its submenu's Back name each other with
@@ -787,7 +787,7 @@ export function landArrival() {
   cancelRender(render);
   if (deepFocus() === node) scrollIntoView(node, { block: "nearest" });
 }
-onCurrentLocation((node: Element | null, cause: string | null) => {
+onLocationChange((node: Element | null, cause: string | null) => {
   if (cause !== "step" || !node) return;
   if (arrival) cancelRender(arrival.render);
   arrival = { node, render: nextRender(landArrival) };

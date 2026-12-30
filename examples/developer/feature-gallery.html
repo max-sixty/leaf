@@ -14,7 +14,7 @@
       }
 
       .bg-feature-detail {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font-weight: 400;
       }
 
@@ -53,7 +53,8 @@
         align-items: center;
         /* Wrapped rows keep each button's reach, which stands past its face under a
            finger, clear of the row above it. */
-        gap: max(var(--lf-sp-2), 2 * var(--lf-reach-room)) var(--lf-sp-2);
+        gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height))
+          var(--lf-sp-2);
         margin-block: var(--lf-sp-3);
       }
 
@@ -226,29 +227,32 @@
             </p>
             <ul id="bg-core-surfaces-steps">
               <li>
-                Press <kbd>q</kbd>: the page moves to the next item on you in page
-                order, and <kbd>Shift+Q</kbd> walks back. The panel's field leads with a
-                pip per item, the one you're at wide. Where that item is in another
-                view, it appears at once and the view's tab name briefly highlights;
-                with reduced motion, there is no glide or highlight.
+                Press <kbd>q</kbd>: the page moves to the next question in page order,
+                and <kbd>Shift+Q</kbd> walks back. The panel's field leads with a pip
+                per item, the one you're at wide. Where that item is in another view, it
+                appears at once and the view's tab name briefly highlights; with reduced
+                motion, there is no glide or highlight.
               </li>
               <li>
                 Look at Leaf's panel at the window's foot: the icon at the end of its
-                row counts what is on you.
+                row counts your questions.
               </li>
               <li>
                 Press it, then <strong>Questions</strong>, or press <kbd>g</kbd> then
                 <kbd>Shift+Q</kbd>: the tabbed view stands on Questions, above the
-                panel's row, with a tab beside it, <strong>Tasks</strong>, for the
-                agent's list, each tab counting its list. What left each list stands at
-                its foot as Done: answered questions in the first, sent replies and
-                ended tasks in the second. Tasks shows the latest result until you open
-                Done. Expand Plan when there is one to see how your decisions fit among
-                the agent's tasks.
+                panel's row, a line for each question. A question on the page goes there
+                when pressed, where its digits answer it; one asked in a thread opens to
+                its message. The lines keep their places while the list is open. The tab
+                beside it, <strong>Tasks</strong>, is the agent's list, and each tab
+                counts its list. Tasks says what stopped or failed first, then what runs
+                and what is ahead, and folds the answered questions, sent replies and
+                ended tasks under Done. A goal's line opens to its steps, and its mark
+                leads to the question it waits on.
               </li>
               <li>
-                Find the sample picnic booking among the questions. Its row takes you to
-                the request, where a pick answers it and pressing it again reopens it.
+                Find the sample picnic booking among the questions. Its line takes you
+                to the request, where a pick answers it and pressing it again reopens
+                it.
               </li>
               <li>
                 Comment on the map question, then press <kbd>q</kbd> until it lands
@@ -319,11 +323,11 @@
               <p>
                 Leaf's controls stand in one panel hovering over the foot of the page.
                 In the window below, press the icon, or <kbd>o</kbd>, for Threads, and
-                the panel's field to comment. Choose
-                <strong>Fold to the icon</strong> in the menu, one tab over, then press
-                <kbd>.</kbd> to unfold it: the mark stays visible and travels with the
-                panel's outline. Press <kbd>.</kbd> twice quickly to reverse it in
-                flight. With reduced motion, both take their final place at once.
+                the panel's field to comment. Choose <strong>Collapse panel</strong> in
+                the menu, one tab over, then press <kbd>.</kbd> to expand it: the mark
+                stays visible and travels with the panel's outline. Press
+                <kbd>.</kbd> twice quickly to reverse it in flight. With reduced motion,
+                both take their final place at once.
               </p>
               <lf-sample id="bg-chrome-floating" label="floating panel" window>
                 <template id="bg-chrome-floating-page" data-sample>
@@ -340,18 +344,20 @@
               result where it would show the agent's status.
             </p>
             <p id="bg-share-guide">
-              On a local server, choose <strong>Copy link</strong> in the Leaf menu,
-              then open the link in a fresh browser profile. The link keeps the current
-              address and passage and includes the access key even after a reload. The
-              row states that the key grants access to every Leaf page served by the
-              same machine. Sample windows and the public website omit Copy link.
+              On a local server, open the Leaf menu and choose
+              <strong>Copy link</strong>, the icon beside Close, then open the link in a
+              fresh browser profile. The link keeps the current address and passage and
+              includes the access key even after a reload. The icon's tooltip states
+              that the key grants access to every Leaf page served by the same machine.
+              Sample windows and the public website omit Copy link.
             </p>
             <p id="bg-history-return-guide">
               Follow
               <a id="bg-history-reference" href="#bg-kept-draft"
                 >the Resume writing sample</a
-              >, then use browser Back. The viewport and focus return to this link;
-              press <kbd>c</kbd> to comment on the link. Forward returns to the sample.
+              >, then use browser Back. The viewport and focus return to this link; when
+              reached by keyboard, press <kbd>c</kbd> to comment on the link. Forward
+              returns to the sample.
             </p>
           </section>
 
@@ -442,7 +448,7 @@
                 <p>Take the practice walk outside.</p>
                 <lf-group id="bg-route-ask" label="Which route should the walk follow?">
                   <h4>Which route should the walk follow?</h4>
-                  <lf-options id="bg-route" closed>
+                  <lf-options id="bg-route" no-other>
                     <lf-option id="bg-route-garden">Through the garden</lf-option>
                     <lf-option id="bg-route-river">Along the river</lf-option>
                   </lf-options>
@@ -671,8 +677,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 Press <kbd>l</kbd>, then click <strong>Street map</strong>. Leaf opens a
                 comment about <code>lf-option · bg-choice-street</code> without choosing
                 the option. Press <kbd>Escape</kbd> to leave design mode. On a touch
-                screen, choose “Design mode” under Annotations in the Leaf menu, tap
-                “Street map”, and tap the ✕ at the end of the panel's row to leave.
+                screen, choose “Design” in the Leaf menu, tap “Street map”, and tap the
+                ✕ at the end of the panel's row to leave.
               </p>
             </section>
 
@@ -688,6 +694,11 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 drawing, wherever it starts.
               </p>
               <ul id="bg-drawing-comments-steps">
+                <li>
+                  Without the mode, hold <kbd>⌥</kbd> (<kbd>Alt</kbd>) and drag across
+                  this paragraph: the drag draws, and lifting it leaves no mode to end.
+                  An Alt-click still comments on the whole paragraph.
+                </li>
                 <li>
                   Look at the comment box: it pictures the page beneath the drawing,
                   beside Undo last stroke and Remove drawing. Click the drawing to
@@ -737,10 +748,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </p>
               <ul id="bg-capture-area-steps">
                 <li>
-                  Open Annotations in the Leaf menu, choose “Capture area”, and drag a
-                  rectangle around this paragraph or a nearby widget. Lifting the drag
-                  attaches the image to an anchored comment, where you can add words,
-                  remove the image with its ✕, or send it alone.
+                  Open the Leaf menu, choose “Capture”, and drag a rectangle around this
+                  paragraph or a nearby widget. Lifting the drag attaches the image to
+                  an anchored comment, where you can add words, remove the image with
+                  its ✕, or send it alone.
                 </li>
                 <li>
                   Capture again and tap or click without dragging: nothing attaches, and
@@ -778,9 +789,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 <li>
                   Select some words in this paragraph, or focus the heading above, and
                   scroll until it sits lower on screen. Press
-                  <kbd>g</kbd> and <kbd>z</kbd>, or under a finger choose Align current
-                  item at top under Navigate in the Leaf menu: its reading block moves
-                  to the window's top, and your focus and selection stay.
+                  <kbd>g</kbd> and <kbd>z</kbd>: its reading block moves to the window's
+                  top, and your focus and selection stay.
                 </li>
                 <li>
                   Try it on a focused question: its heading aligns. Try it on a focused
@@ -805,11 +815,11 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <p id="bg-restored-selection-guide">
                 Select a passage here, then press <kbd>Escape</kbd> and read somewhere
                 else. Press <kbd>g</kbd> and <kbd>v</kbd>, or under a finger choose
-                Restore selection under Navigate in the Leaf menu: the page reveals the
-                passage and selects the same words with the same working end. A live
-                revision can replace their markup; removed or ambiguous words report
-                that the passage is unavailable. Selecting inside an editor keeps its
-                native meaning. <kbd>g</kbd> then <kbd>V</kbd> still opens versions.
+                Restore selection in the Leaf menu: the page reveals the passage and
+                selects the same words with the same working end. A live revision can
+                replace their markup; removed or ambiguous words report that the passage
+                is unavailable. Selecting inside an editor keeps its native meaning.
+                <kbd>g</kbd> then <kbd>V</kbd> still opens versions.
               </p>
             </section>
 
@@ -831,8 +841,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 </li>
                 <li>
                   Scroll somewhere else, then press <kbd>g</kbd> and <kbd>i</kbd>, or
-                  under a finger choose Resume writing under Navigate in the Leaf menu:
-                  the page returns to this editor and restores the caret.
+                  under a finger choose Resume writing in the Leaf menu: the page
+                  returns to this editor and restores the caret.
                 </li>
                 <li>
                   Put the box away, then close this page and open it again: the draft's
@@ -1245,7 +1255,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 A widget can also render and act on threads headlessly through
                 <code>/runtime/threads.js</code> (<code>readThreads</code>,
                 <code>OpenThread</code>, and all five <code>ThreadAction</code> verbs)
-                without claiming Leaf's primary reader or seating Leaf's cards.
+                without claiming Leaf's primary thread view or seating Leaf's cards.
               </p>
               <script id="bg-thread-inbox-history" type="application/json">
                 [
@@ -1352,8 +1362,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <h3>A message waiting on me</h3>
               <p>
                 Press Expand, then open Questions, and reply to the environment
-                question: it leaves the list. Its entry opens the page thread. Reset
-                restores the question.
+                question: Questions no longer counts it. Its Show opens the page thread.
+                Reset restores the question.
               </p>
               <lf-sample
                 id="bg-message-question-sample"
@@ -1397,6 +1407,12 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 On a touch screen, select words and tap the panel's field, which says
                 Comment on them: the comment field opens there and the native selection
                 menu closes.
+              </li>
+              <li>
+                On a phone, hold a picture or a chart’s bar on this page until Leaf
+                marks it: the panel’s field says Comment on it, and a tap there opens
+                the comment field beside it. Touch the page anywhere else and the mark
+                goes.
               </li>
             </ul>
             <p id="bg-revised-quotes-guide">
@@ -1464,8 +1480,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               continues a list or quote. Type <code>- First</code> and press
               <kbd>Shift+Enter</kbd>: the empty next item already shows a bullet. Move
               left into its marker to reveal and edit the Markdown source.
-              <kbd>Mod+Z</kbd> undoes only what you typed. The message sends exactly
-              what you typed.
+              <kbd>Mod+]</kbd> indents a line, which nests a bullet, and
+              <kbd>Mod+[</kbd> takes the indent off. <kbd>Mod+Z</kbd> undoes only what
+              you typed. The message sends exactly what you typed.
             </p>
           </section>
 
@@ -1557,8 +1574,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                       Open this screenshot, zoom to 100%, and pan by dragging or with
                       arrow keys. Fit or z returns to the whole image, where
                       <kbd>←</kbd> and <kbd>→</kbd> step to the page's other images;
-                      Escape or Close returns to the image shown last, and
-                      <kbd>c</kbd> comments on it.
+                      Escape returns to the image shown last, with a ring, and
+                      <kbd>c</kbd> comments on it; Close leaves no ring.
                     </figcaption>
                   </figure>
                 </section>
@@ -1608,7 +1625,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 the disclosure.
               </p>
               <p id="bg-thread-progress">
-                <strong>Progress messages.</strong> Each ephemeral schedule check
+                <strong>Progress messages.</strong> Each progress schedule check
                 disappears when the agent next writes in the thread, the next check or
                 the answer, including while it streams, or when the turn that wrote it
                 ends with nothing before it waiting on an answer. Choose “Progress
@@ -1677,9 +1694,9 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               reader's layout viewport, color scheme, browser engine, and last view time
               so <code>leaf page check --render</code> checks the page as you see it. To
               report a fault, open <strong>About this page</strong> from the Leaf menu.
-              Its short report says which Leaf and browser you have, the errors you were
-              shown and whether the page is too wide, and leaves out the page's link and
-              title. Copy it, or open an issue on GitHub with it filled in.
+              Its details say which Leaf and browser you have, the errors you were shown
+              and whether the page is too wide, and leave out the page's link and title.
+              Copy them, or open an issue on GitHub with them filled in.
             </p>
           </section>
 
@@ -1865,10 +1882,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </h2>
             </hgroup>
             <p id="bg-ask-pictured-guide">
-              Each option below holds the drawing of what choosing it gives, today's in
-              the option that keeps it. The cards read down, so each drawing keeps the
-              size it was drawn at, and stand apart, so no drawing runs into the next
-              option's title.
+              Each option below holds the drawing of what choosing it gives, the current
+              list in the option that keeps it. The cards read down, so each drawing
+              keeps the size it was drawn at, and stand apart, so no drawing runs into
+              the next option's title.
             </p>
             <lf-group
               id="bg-pictured-ask"
@@ -1896,7 +1913,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                   </figure>
                 </lf-option>
                 <lf-option id="bg-pictured-flat" label="Keep one list">
-                  <strong>Keep one list</strong> Tickets in arrival order, as today.
+                  <strong>Keep one list</strong> Tickets in arrival order, as now.
                   <figure id="bg-pictured-flat-figure">
                     <svg
                       class="lf-drawing"
@@ -2008,34 +2025,25 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <p class="bg-feature-elements">lf-margin-entry</p>
               <h2>
                 <strong>Margin entries</strong
-                ><span class="bg-feature-detail">: projection and threads</span>
+                ><span class="bg-feature-detail">: threads and lifecycle</span>
               </h2>
             </hgroup>
             <p id="bg-margin-controls-guide">
-              <strong>One control, two projections.</strong> A margin entry is chrome
-              the runtime draws, named <code>lf-margin-entry</code> in code, not an
-              element an author writes. Every face one wears, in each state, is reviewed
-              with <code>dev/leaf-dev margin-entries</code>.
+              A margin entry is chrome the runtime draws, named
+              <code>lf-margin-entry</code> in code, not an element an author writes.
+              Every face one wears, in each state, is reviewed with
+              <code>dev/leaf-dev margin-entries</code>.
             </p>
-            <ul id="bg-margin-controls-steps">
-              <li>
-                Find the Projection sample in this exhibit's margin, then open Page Map:
-                the same contributed control appears as a full labeled row.
-              </li>
-              <li>
-                Open a thread and shorten the window: its messages scroll between the
-                header and the reply field, and the scrollbar spans the messages alone.
-                Scroll through a long message and into the next: its author's name stays
-                visible, and words fade beneath its lower edge as it moves away. At the
-                start the upper fade disappears; at the end the lower one does. Scroll
-                the page to give a short conversation more room: the card expands once
-                all its messages fit. The reply field keeps the same inset at both sides
-                and below.
-              </li>
-            </ul>
-            <lf-margin-entry-gallery
-              id="bg-margin-controls-samples"
-            ></lf-margin-entry-gallery>
+            <p id="bg-margin-controls-steps">
+              Open a thread and shorten the window: its messages scroll between the
+              header and the reply field, and the scrollbar spans the messages alone.
+              Scroll through a long message and into the next: its author's name stays
+              visible, and words fade beneath its lower edge as it moves away. At the
+              start the upper fade disappears; at the end the lower one does. Scroll the
+              page to give a short conversation more room: the card expands once all its
+              messages fit. The reply field keeps the same inset at both sides and
+              below.
+            </p>
             <h3>
               <strong>Margin entry lifecycle</strong
               ><span class="bg-feature-detail">: act, fail, settle, and hand off</span>
@@ -2115,8 +2123,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               Press <kbd>g</kbd> <kbd>H</kbd> to hide pins and passage marks while
               reading the content beneath them. Controls in the rail stay visible, and
               nothing on the page moves. Press it again to bring the annotations back.
-              On a touch screen, open Annotations in the Leaf menu and choose “Hide
-              annotations”, then “Show annotations”.
+              On a touch screen, open the Leaf menu and choose “Hide annotations”, then
+              “Show annotations”.
             </p>
             <p id="bg-margin-layer-actions-guide">
               <strong>Action pins without a rail.</strong> This practice page has no
@@ -2338,7 +2346,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                     the run's own output.
                   </p>
                 </section>
-                <pre id="bg-run-log" data-bound="end">
+                <pre id="bg-run-log" data-scrollable="end">
 12:00:01 runner   start run=3 checks=12
 12:00:04 check    schema ok
 12:00:07 check    migrations ok
@@ -2406,7 +2414,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <pre
                 id="bg-plain-code"
               ><code class="language-sh">leaf page check ./proposal --render
-leaf page stamp ./proposal --text "Ready for review"</code></pre>
+leaf page publish ./proposal --text "Ready for review"</code></pre>
               <pre
                 id="bg-javascript-code"
               ><code class="language-js">// Ask the widget `for` names to pick the option carrying "ship". The button's
@@ -2434,7 +2442,7 @@ ask.click();</code></pre>
               ><code class="language-python"><span id="bg-code-target"></span><span class="line">def load(path):</span>
 <span class="line">    data = read(path)</span>
 <span class="line">    return <mark>data</mark></span></code></pre>
-              <lf-code id="bg-code" lines="40-43,58-59" hi="41-42">
+              <lf-code id="bg-code" lines="40-43,58-59" highlight="41-42">
                 <pre><code class="language-python">def route(weather):
     if weather == "rain":
         return "covered terrace"
@@ -2795,12 +2803,12 @@ gallery/
                 </h3>
               </hgroup>
               <p id="bg-activity-guide">
-                Press Show activity to read this page's own log: the seeded threads,
+                Press Activity to read this page's own log: the seeded threads,
                 reactions, user actions, and published versions. The board move near the
                 end was withdrawn, so its row stays struck through and marked
                 “withdrawn”. Press a thread row to open its thread, or a widget row to
-                travel to the widget. New rows wait behind the fixed control while you
-                read; press it to reveal them.
+                travel to the widget. New rows wait while you read; press the count
+                beside Activity to reveal them.
               </p>
               <lf-activity id="bg-activity"></lf-activity>
             </section>
@@ -2815,7 +2823,7 @@ gallery/
               </hgroup>
               <p id="bg-tabs-guide">
                 This embedded sample is a framed tabbed section. At the root of a page,
-                the same view holder becomes borderless top navigation for page-scale
+                the same view switcher becomes borderless top navigation for page-scale
                 views, as the browser test presents it.
               </p>
               <ul id="bg-tabs-steps">
@@ -3191,10 +3199,10 @@ gallery/
                 </lf-sample>
               </section>
               <section id="bg-durable-embedding" hidden>
-                <h3>Stamped page in a frame</h3>
+                <h3>Published page in a frame</h3>
                 <p id="bg-durable-frame-guide">
                   Open the earlier map decision, then open its Threads. This is the
-                  gallery's ordinary stamped v2, with its durable history and original
+                  gallery's ordinary published v2, with its durable history and original
                   text. Reloading the frame keeps that version; it is not a temporary
                   practice copy. Its scheme, hostname, and port match this page; another
                   origin cannot frame it.
@@ -3205,10 +3213,10 @@ gallery/
                 <iframe
                   id="bg-durable-frame"
                   src="about:blank"
-                  title="The gallery's stamped v2 map decision"
+                  title="The gallery's published v2 map decision"
                   loading="lazy"
                   hidden
-                  style="width: 100%; height: 460px; border: 1px solid var(--lf-border)"
+                  style="width: 100%; height: 460px; border: 1px solid var(--lf-rule)"
                 ></iframe>
               </section>
               <script type="module">
@@ -3310,15 +3318,16 @@ gallery/
               <p id="bg-shot-guide">
                 Sample labels invented content. Pair starts the comparison, with both
                 run lists whole at the same scale; click either image to open its
-                original. Resize the window to inspect the paired layout. Choose Slider
-                and drag its divider to compare the same location. Pixels shows the
-                changed pixels; the … menu holds its color key, the scale choices and
-                Outline changes, which marks regions in Pair and Slider. Compare Fit
-                with 100%: scrolling either image in Pair at 100% moves both to the same
-                location. In Slider, a fully hidden image's label loses its shading. An
-                outline preserves the image's colors inside each border. The controls
-                stay in place across views and scales. Tab reaches the chosen view and
-                each other control, and the arrow keys choose the next view.
+                original, or Alt-click it to comment on that image alone. Resize the
+                window to inspect the paired layout. Choose Slider and drag its divider
+                to compare the same location. Pixels shows the changed pixels; the …
+                menu holds its color key, the scale choices and Outline changes, which
+                marks regions in Pair and Slider. Compare Fit with 100%: scrolling
+                either image in Pair at 100% moves both to the same location. In Slider,
+                a fully hidden image's label loses its shading. An outline preserves the
+                image's colors inside each border. The controls stay in place across
+                views and scales. Tab reaches the chosen view and each other control,
+                and the arrow keys choose the next view.
               </p>
               <lf-shot
                 id="bg-shot"
@@ -3473,7 +3482,7 @@ gallery/
                   }
 
                   body {
-                    font: var(--lf-t-5) / 1.5 var(--lf-sans);
+                    font: var(--lf-text-sm) / 1.5 var(--lf-sans);
                   }
 
                   /* The changes take the left column, and the evidence and the

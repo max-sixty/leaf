@@ -112,7 +112,7 @@ const PAINT_CLIPPED_PANE_PAGE = leafPage(
 
 const NESTED_PANE_PAGE = leafPage(
   "Nested panes",
-  `<div><h1>Release</h1><lf-pane id="evidence" label="Evidence"><div id="pane-body">${PANE_FILLER}<div id="inner" data-bound="start" style="height: 700px">${PANE_FILLER}<section id="pane-sec"><h2>Rollout</h2><p>One.</p><p>Two.</p><p>Three.</p><p>Four.</p></section>${PANE_FILLER}${PANE_FILLER}</div>${PANE_FILLER}</div></lf-pane></div>`,
+  `<div><h1>Release</h1><lf-pane id="evidence" label="Evidence"><div id="pane-body">${PANE_FILLER}<div id="inner" data-scrollable="start" style="height: 700px">${PANE_FILLER}<section id="pane-sec"><h2>Rollout</h2><p>One.</p><p>Two.</p><p>Three.</p><p>Four.</p></section>${PANE_FILLER}${PANE_FILLER}</div>${PANE_FILLER}</div></lf-pane></div>`,
   {
     head: "<style>#pane-body { height: 300px; overflow: auto; }</style>",
     layout: null,
@@ -967,7 +967,7 @@ test.describe("margin card placement", () => {
       leafPage(
         "Scrolled away",
         "<p>The export copies each tenant into its own archive.</p>".repeat(3) +
-          `<div id="log" data-bound="start" style="--lf-bound: 10rem">${rows}</div>`,
+          `<div id="log" data-scrollable="start" style="--lf-scroll-height: 10rem">${rows}</div>`,
       ),
       { events: [{ ...commentOn("row-2", "Why did tenant 2 retry?"), id: root }] },
     );
@@ -1324,7 +1324,7 @@ test.describe("margin card placement", () => {
       leafPage(
         "Bounded block card clipping",
         "<p>Lead paragraph one.</p>".repeat(4) +
-          `<div id="log" data-bound="start" style="--lf-bound: 10rem; padding: 0">${rows}</div>` +
+          `<div id="log" data-scrollable="start" style="--lf-scroll-height: 10rem; padding: 0">${rows}</div>` +
           `<lf-text-document id="doc" label="notes.md" preview="markdown"><pre>### Heading\n\n${longDoc}</pre></lf-text-document>`,
       ),
       {
@@ -1691,8 +1691,8 @@ async function openWorkingCard(
   const served = await serve(PANEL_PAGE);
   const root = (await served.appendEvent(commentOn(element, "Make the banner quieter")))
     .id;
-  const says = async (text: string, ephemeral = true) => {
-    await served.postReply({ parent: root, responds: root }, text, { ephemeral });
+  const says = async (text: string, progress = true) => {
+    await served.postReply({ parent: root, responds: root }, text, { progress });
     if (page.url() !== "about:blank") await told(page);
   };
   await says("Reading the banner's styles.");

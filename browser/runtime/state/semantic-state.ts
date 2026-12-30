@@ -5,13 +5,14 @@
 
    Each owner a publication leaves behind holds its region of the presentation from the
    publication's step until it has drawn what it now reads, as a seat does
-   (host/widget-seat.js, `makeSeatLayer`) and a package's reader until its view has
-   laid out the threads it tells it of (threads.js, `PrimaryReader`). */
+   (host/widget-host.js, `makeWidgetHostLayer`) and a package's reader until its view has
+   laid out the threads it tells it of (threads.js, `PrimaryThreadView`). */
+import { UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
-import { isUnheld } from "./unheld.js";
+import { isUnclaimed } from "./unclaimed.js";
 
 export const applicationState = createSemanticApplication({
   registry: documentRuntime.registry,
@@ -36,13 +37,15 @@ export const selectPart = <T>(
 // before one has arrived. Every surface naming the agent's side reads it here.
 const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
 export const agentAtom = agentPart.atom;
-/** The agent's name, read through `get` (widget-api.js, `agentName`). */
+/** The agent's name, read through `get` (internal runtime callers). */
 export const agentName = (get: AtomRead) => get(agentAtom);
+/** Shared `UiAtom` of the page's agent name (`effect-widget.js`, `AgentName`). */
+export const AgentName = UiAtom.share(agentAtom, { name: "leaf/AgentName" });
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived, and once the session that claimed it has ended.
 const pageClaimedPart = selectPart(
   ({ authoritative }) =>
-    authoritative?.claim_session != null && !isUnheld(authoritative),
+    authoritative?.claim_session != null && !isUnclaimed(authoritative),
 );
 export const pageClaimedAtom = pageClaimedPart.atom;
 // How the server answered the page's latest read.
@@ -51,12 +54,12 @@ export const reachAtom = reachPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
 export const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
-// The page's history as widgets read it (`readHistory`, widget-api.js).
+// The page's history as widgets read it (`PageHistory`, effect-widget.js).
 const history = selectPart((root) => ({
   phase: root.effective.phase,
   events: root.authoritative?.browser.history ?? [],
 }));
-export const readHistory = (get: AtomRead) => get(history.atom);
+export const PageHistory = UiAtom.share(history.atom, { name: "leaf/PageHistory" });
 export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 /** Claims `region` of the page's presentation, unfinished until the returned release. */
@@ -68,7 +71,7 @@ export const whenApplicationPresented = () => presentation.whenPresented();
 export const applicationPresented = () => presentation.presented();
 /** The regions of the page whose presentation work stands. A reader outside the page
  *  whose wait for presentation ran out names them. */
-export const presentationStanding = () => presentation.read();
+export const renderReadiness = () => presentation.read();
 export const whenWidgetsPresented = (widgets: readonly string[]) =>
   presentation.whenPresented(widgets.map((widget) => widgetRegion(widget)));
 export const whenApplicationRegionsPresented = presentation.whenPresented;

@@ -4,9 +4,10 @@
  * input error context, server report formatting, CLI plan resolution, and CI `jq`
  * schema compatibility read directly from `.github/workflows/ci.yaml`.
  */
-import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { BunServices } from "@effect/platform-bun";
 import { Effect, Exit } from "effect";
 import { describe, expect, it } from "vitest";
 import { makeNameResolver } from "../lib/bench-server.ts";
@@ -48,6 +49,7 @@ import {
   lowestRuns,
 } from "./_bench/report.ts";
 import {
+  benchServer,
   formatServerPage,
   overBudget,
   REFERENCE,
@@ -80,7 +82,7 @@ const sent = (
         callFrames: [
           {
             functionName: "",
-            url: "http://127.0.0.1:1/runtime/transport/http.js",
+            url: "http://127.0.0.1:1/vendor/effect-ui.js",
             lineNumber: 22,
             columnNumber: 4,
           },
@@ -696,12 +698,16 @@ describe("bench server formatting & CLI resolution", () => {
     const chromeRec = createRecord("asks", 64, "head", 0, "chromium");
     chromeRec.readings = {
       "load cpu": 123.456,
+      "load fcp": 310.123,
+      "load presented": 345.678,
+      "load queue": 1.2,
+      "load ttfb": 18.4,
       "click cpu": 12.345,
       "click shown": 45.678,
       "load blocks": 9000,
     };
     const ffRec = createRecord("asks", 64, "head", 0, "firefox");
-    ffRec.readings = { "load cpu": 200.123, "scroll cpu": 5.555 };
+    ffRec.readings = { "load cpu": 200.123, "load fcp": 420.5, "scroll cpu": 5.555 };
 
     const dir = makeTemp();
     writeFileSync(
@@ -730,9 +736,12 @@ describe("bench server formatting & CLI resolution", () => {
     }>;
     expect(charted).toEqual([
       { name: "asks: load cpu", unit: "ms", value: 123.46 },
+      { name: "asks: load fcp", unit: "ms", value: 310.12 },
+      { name: "asks: load presented", unit: "ms", value: 345.68 },
       { name: "asks: click cpu", unit: "ms", value: 12.35 },
       { name: "asks: click shown", unit: "ms", value: 45.68 },
       { name: "asks in Firefox: load cpu", unit: "ms", value: 200.12 },
+      { name: "asks in Firefox: load fcp", unit: "ms", value: 420.5 },
       { name: "asks in Firefox: scroll cpu", unit: "ms", value: 5.56 },
     ]);
     expect(COUNT_FLOORS["blocks"]).toBe(1000);
@@ -811,5 +820,27 @@ describe("bench server formatting & CLI resolution", () => {
     expect(countsByLabel.get("withDefaults sample.ts:8")).toBe(32);
     expect(countsByLabel.get("compute sample.ts:12")).toBe(17);
     expect(countsByLabel.get("makeDefault sample.ts:3")).toBe(19);
+  });
+
+  it("writes server Effect spans when benchServer receives a traceDir", async () => {
+    const dir = makeTemp();
+    const tracedDir = path.join(dir, "traced");
+
+    await Effect.runPromise(
+      benchServer(["widgets"], [8], 1, tracedDir).pipe(
+        Effect.provide(BunServices.layer),
+      ),
+    );
+    const traceFile = path.join(tracedDir, "widgets-server.trace.json");
+    expect(existsSync(traceFile)).toBe(true);
+    const trace = JSON.parse(readFileSync(traceFile, "utf8")) as {
+      readonly traceEvents: ReadonlyArray<{
+        readonly name: string;
+        readonly args: { readonly parentSpanId?: string };
+      }>;
+    };
+    expect(trace.traceEvents.length).toBeGreaterThan(0);
+    expect(trace.traceEvents.some((e) => e.name === "Presence.presence")).toBe(true);
+    expect(trace.traceEvents.some((e) => e.args.parentSpanId !== undefined)).toBe(true);
   });
 });

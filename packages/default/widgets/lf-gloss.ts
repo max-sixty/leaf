@@ -1,7 +1,7 @@
 /* lf-gloss: a brief explanation at the phrase that needs it.
  *
  * The gloss draws its own `<lf-gloss>`, and the authored phrase and its popover card
- * directly inside it via `drawSource`, and print places the explanation after the
+ * directly inside it via `renderSource`, and print places the explanation after the
  * phrase. A gloss with no popover child draws the phrase alone. The card is a popover,
  * whose words the page doesn't say (readings/passages.js, `says`): a quote or a search
  * of the sentence runs from the phrase straight on to the words after the gloss, and a
@@ -18,7 +18,7 @@
  *
  * Single-tree Effect UI: `Gloss` parses `props.children` (`SourceNode[]`) for the phrase
  * and `[popover]` card, setting `.lf-gloss-popover lf-popover`, `role="note"`, and
- * `data-lf-away` on the card declaratively via `drawSource`. */
+ * `data-lf-away` on the card declaratively via `renderSource`. */
 import {
   Command,
   Component,
@@ -34,17 +34,17 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   type SourceElement,
   type SourceNode,
   sourceInline,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { aimedAt } from "/runtime/widget-api.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { drawInline, inlineText, type Inline } from "/runtime/lib/inline.js";
+import { renderInline, inlineText, type Inline } from "/runtime/lib/inline.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -219,7 +219,7 @@ export const Gloss = Html.component({
     const cardId = card?.attrs.id ?? `lf-gloss${h.id("card")}`;
     const rendered = children.map((node) => {
       if (node === card) {
-        return drawSource(h, node, {
+        return renderSource(h, node, {
           attrs: {
             id: cardId,
             class: cardClass(node.attrs.class),
@@ -228,11 +228,11 @@ export const Gloss = Html.component({
           },
         });
       }
-      return drawSource(h, node);
+      return renderSource(h, node);
     });
     if (!card || words === null)
-      return drawRoot(h, (root) => root.ref(GlossRoot).children(rendered));
-    return drawRoot(h, (root) =>
+      return renderHost(h, (root) => root.ref(GlossRoot).children(rendered));
+    return renderHost(h, (root) =>
       root
         .ref(GlossRoot)
         .attr("data-lf-focus-face", "")
@@ -241,7 +241,7 @@ export const Gloss = Html.component({
           tooltip(
             h,
             h.button
-              .attrs(pressAttributes("proxy", MARK))
+              .attrs(buttonAttributes("proxy", MARK))
               .attr("data-lf-focus-face", "control")
               .attr("aria-label", `Explain “${inlineText(phrase)}”`)
               .attr("aria-expanded", open ? "true" : "false")
@@ -253,8 +253,8 @@ export const Gloss = Html.component({
               : {
                   key: "mark",
                   forParent: true,
-                  name: drawInline(h, phrase),
-                  detail: [drawInline(h, words)],
+                  name: renderInline(h, phrase),
+                  detail: [renderInline(h, words)],
                 },
           ),
           rendered,

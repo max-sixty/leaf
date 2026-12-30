@@ -58,14 +58,13 @@ const SHOWN_SOMEWHERE = [
   ".lf-grip",
   ".lf-fp-thread-controls .lf-reopen",
   ".lf-react-strip .lf-react",
-  ".lf-fp-chooser > select",
-  '.lf-about-dialog button[aria-label="Copy Link"]',
+  '.lf-about-dialog button[aria-label="Copy link"]',
   ".lf-fp-compare",
   ".lf-command-reference-command",
 ];
 
 /** Axe rules a surface fails on `main`. `.lf-fp-showing` draws its word in `--lf-ok`, a
- *  mark's ink, over the shown version's `--lf-ok-wash`, at 4.03:1 in the light scheme.
+ *  mark's ink, over the shown version's `--lf-ok-tint`, below 4.5:1 in the light scheme.
  *  Delete the entry once it takes `--lf-ok-ink`, the ink for words. */
 const AXE_RULES_FAILING: Readonly<Record<string, readonly string[]>> = {
   Versions: ["color-contrast"],
@@ -134,7 +133,7 @@ async function eachSurface(
   await panelSettled(page, true, "menu");
   await menu.locator('[data-lf-row="about"]').click();
   await expect(
-    page.getByRole("button", { name: "Copy Link", exact: true }),
+    page.getByRole("button", { name: "Copy link", exact: true }),
   ).toBeVisible();
   await read("About");
   await page.keyboard.press("Escape");

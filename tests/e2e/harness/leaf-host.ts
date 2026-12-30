@@ -86,13 +86,9 @@ export interface LeafHost {
   dispose(): void;
 }
 
-/** The Bun that `bin/leaf` picks, which needn't be on `PATH`: the launcher starts it,
- *  and `BUN_OPTIONS` has it print its own path in place of running Leaf. */
-const leafBun = (env: NodeJS.ProcessEnv): string =>
-  execFileSync(LEAF, ["--root"], {
-    env: { ...env, BUN_OPTIONS: "--print process.execPath" },
-    encoding: "utf8",
-  }).trim();
+/** The Bun that `bin/leaf` picks, which needn't be on `PATH`. */
+export const leafBun = (env: NodeJS.ProcessEnv): string =>
+  execFileSync(LEAF, ["_bun"], { env, encoding: "utf8" }).trim();
 
 export function startLeafHost(env: NodeJS.ProcessEnv): LeafHost {
   const child = fork(path.join(REPO_ROOT, "tests", "e2e", "leaf-host", "main.ts"), {

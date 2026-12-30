@@ -5,7 +5,7 @@ import { Effect, FileSystem, Path, type PlatformError } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { runCommandCapture } from "../platform/detached";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { canonicalPath } from "../storage/files";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -51,11 +51,7 @@ export const cmdSessionSet = Effect.fn("sessionChanges.set")(function* (
   cwd: string = process.cwd(),
 ): Effect.fn.Return<
   SessionChangesPublic,
-  | RefusedError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
   | Path.Path
   | ChildProcessSpawner.ChildProcessSpawner
@@ -138,7 +134,7 @@ export const cmdSessionSet = Effect.fn("sessionChanges.set")(function* (
 /** List every session that has declared worktrees or branches (`leaf session list`). */
 export const cmdSessionList: Effect.Effect<
   { readonly sessions: ReadonlyArray<SessionChangesPublic> },
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   Sessions
 > = Effect.gen(function* () {
   const sessions = yield* Sessions;
@@ -161,7 +157,7 @@ export const noteSessionMove = Effect.fn("sessionChanges.noteMove")(function* (
   cwd: string,
 ): Effect.fn.Return<
   void,
-  RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+  PlatformError.PlatformError | FileLockError | LockTimeoutError,
   FileSystem.FileSystem | Path.Path | Sessions
 > {
   const sessions = yield* Sessions;

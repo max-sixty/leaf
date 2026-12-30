@@ -45,7 +45,7 @@ import { coarsePointer } from "../../base/pointer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { sameFields } from "../../base/snapshot.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
-import { closeNativeLayer, landAtReading } from "../../readings/let-go.js";
+import { closeNativeLayer, landAtReading } from "../../readings/focus-return.js";
 import type { NavigationStep } from "../../dom/arrival-plan.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
@@ -61,12 +61,12 @@ import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
 import {
   pageModeHandBack,
   PageModes,
-  pageModeStands,
+  isPageModeActive,
   takeHandBack,
   type PageMode,
 } from "../../dom/page-modes.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { keepsOnEach } from "../../lib/keeps.js";
+import { syncAttrMap } from "../../lib/dom-diff.js";
 import { holds } from "../../lib/rect.js";
 import {
   holdingElement,
@@ -74,7 +74,7 @@ import {
   renderedParent,
   renderedUnder,
   skipped,
-} from "../../lib/shadow-tree.js";
+} from "../../shared/shadow-tree.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import {
@@ -93,7 +93,7 @@ import {
   type Segment,
 } from "../../readings/passages.js";
 import { leaveCommand, placeHere } from "../../records/dialog-opening.js";
-import { keepSelectionAcross, prepareNavigationStep } from "../../records/history.js";
+import { History } from "../../records/history.js";
 import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "../../records/walk-pips.js";
 import { beginWalk, walkPositionLabel } from "../../records/walk-position.js";
 import {
@@ -144,7 +144,7 @@ const search = createStateAtom<Search>(NONE);
 /** The key scope the search's field names. */
 export const PAGE_SEARCH = "page-search";
 /** Whether page search stands, which takes the floating panel's field. */
-export const pageSearchOpen = (get: AtomRead) => pageModeStands(get, "page-search");
+export const pageSearchOpen = (get: AtomRead) => isPageModeActive(get, "page-search");
 /** The search as widgets read it. Stepping keeps `matches` the same list. */
 export const PageSearch: UiAtom.Shared<"PageSearch", PageSearchState> = UiAtom.share(
   Atom.make((get): PageSearchState => {
@@ -228,7 +228,7 @@ type Marks = Pick<Search, "found" | "active">;
 export const searchMarksLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const holders = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.searchWords);
+    const holders = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.searchWords);
     let painted: Marks = NONE;
     const paint = ({ found, active }: Marks) => {
       if (found !== painted.found) {
@@ -302,13 +302,13 @@ const scopes = Atom.make((get): readonly KeyScope[] => {
       // A finger can select words it sees, but not find them on a long page.
       {
         ...searchDoor(get),
-        touch: { words: "Search page", group: "navigate", retains: true },
+        touch: { words: "Search page", retains: true },
       },
       repeatRow(get, "next"),
       repeatRow(get, "previous"),
     ],
   };
-  const selecting = pageModeStands(get, "select-mode");
+  const selecting = isPageModeActive(get, "select-mode");
   if (pageSearchOpen(get))
     return [
       page,
@@ -354,7 +354,7 @@ export class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicke
 export class SearchPage extends Command.Service<SearchPage>()("leaf/SearchPage", {
   args: { value: Schema.String },
 }) {}
-const HandBack = leaveCommand("PickerKeys.handBack", () => {
+const ReturnFocus = leaveCommand("PickerKeys.returnFocus", () => {
   const owed = takeHandBack();
   return owed && { places: [owed.opener], from: null, ...owed };
 });
@@ -382,7 +382,7 @@ export const PickerKeys = Html.component({
   init: () => null,
   update: {
     Pressed: ($, { command, binding }) => $.run(PressPicker.make({ command, binding })),
-    Left: ($) => $.run(HandBack.make({})),
+    Left: ($) => $.run(ReturnFocus.make({})),
   },
   view: (h) =>
     contents(
@@ -427,6 +427,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const selectMode = yield* SelectMode;
       const comment = yield* CommentBox;
       const travel = yield* AnchorTravel;
+      const history = yield* History;
       const say = yield* Notifications;
       // The travel to a match, which running `Effect.void` there stops.
       const showing = yield* FiberHandle.make<void>();
@@ -477,7 +478,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
                 ? null
                 : departure?.at === from
                   ? departure.step
-                  : prepareNavigationStep();
+                  : history.prepareNavigationStep();
             // Read again once shown, since opening one box can make another a closed
             // popover, as a tab does the drawer in it.
             const record = () => {
@@ -648,14 +649,14 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         clear,
         open: () => {
           clear();
-          reselect = keepSelectionAcross();
-          departure = { at: placeHere(), step: prepareNavigationStep() };
+          reselect = history.keepSelectionAcross();
+          departure = { at: placeHere(), step: history.prepareNavigationStep() };
           added = null;
           modes.enter(mode);
           say.announce("Search the page.");
         },
         back: () => {
-          const over = pageModeStands(read, "select-mode");
+          const over = isPageModeActive(read, "select-mode");
           const after = reselect;
           modes.leave("page-search", { back: !over, after });
           if (over) {

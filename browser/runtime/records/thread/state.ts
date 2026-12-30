@@ -2,21 +2,32 @@
    reads the threads through `get`, or once with `readAtom`. */
 import { applicationState, selectPart } from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
+import type { Immutable, SnapshotReading } from "../../base/snapshot.js";
 import type { AtomRead } from "../../base/state-atom.js";
+import type { ThreadRecord } from "../../state/thread/model.js";
 import type { ListedDraft } from "../drafts.js";
 
+export type ThreadCollection = Immutable<{
+  phase: string;
+  threads: readonly ThreadRecord[];
+}>;
+export type ThreadState = Immutable<{
+  named: ReadonlyMap<string, number>;
+  collection: ThreadCollection;
+  gestured: readonly string[];
+}>;
 const threadPart = selectPart((root) => root.effective.thread);
-export const threadStateAtom = threadPart.atom;
-export type ThreadState = Atom.Type<typeof threadStateAtom>;
+export const threadStateAtom: Atom.Atom<ThreadState> = threadPart.atom;
 const collectionPart = selectPart((root) => root.effective.thread.collection);
-export const threadCollectionAtom = collectionPart.atom;
-export type ThreadCollection = Atom.Type<typeof threadCollectionAtom>;
+export const threadCollectionAtom: Atom.Atom<ThreadCollection> = collectionPart.atom;
 export const threadList = (get: AtomRead) => get(threadCollectionAtom).threads;
 // The threads whose anchor names each section, filed from the threads alone, so a
 // reader asking for a section's threads reads no placement and nothing of the page,
 // and a change to the page leaves the lists standing. Filed again only as the threads
 // move (`select`).
-export const threadsBySection = applicationState.select((thread) => {
+export const threadsBySection: SnapshotReading<
+  ReadonlyMap<string, readonly Immutable<ThreadRecord>[]>
+> = applicationState.select((thread) => {
   const filed = new Map<string, (typeof thread.collection.threads)[number][]>();
   for (const held of thread.collection.threads) {
     const section = held.anchor?.element;
@@ -36,7 +47,7 @@ export const anyOpenThread = (get: AtomRead) =>
 // server's reading is in, or that they couldn't be loaded.
 // Threads' empty text and the `t` walk both say them.
 export const NO_OPEN_THREADS = "No open threads";
-export const THREADS_OFFLINE = "Threads couldn't be loaded";
+export const THREADS_OFFLINE = "Threads couldn’t be loaded";
 
 // The thread a name names in `state`: its key, its id, one of its messages' ids, or this
 // tab's attempt at one (`threadNames`), as the publisher indexed them when the threads

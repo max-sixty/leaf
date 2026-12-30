@@ -2,10 +2,9 @@
  *
  * This module owns the shared scroll, resize, `lf-layout`, and `document.body` size doors,
  * and says what the page's paint and floating chrome follow: what stands in the window
- * moved, by a scroll or by layout (`pageMoved`), layout moved it (`pageLaidOut`), and the
- * room for floating chrome changed (`roomChanged`). The margin's layout says here that it
- * has laid out its rows (`marginLaidOut`), so code that never loads the margin can follow
- * it.
+ * moved, by a scroll or by layout (`pageMoved`), layout moved it (`pageLaidOut`,
+ * readings/target-paint-geometry.js), and the room for floating chrome changed
+ * (`roomChanged`).
  *
  * CSS owns the reading column, notes and wide content; JavaScript reads their
  * boxes to position annotations and shared headers without rearranging the document.
@@ -20,7 +19,7 @@
  * synchronously so floating boxes follow a live drag in the same frame.
  *
  * `pageMoved` moves on every scroll event, so each reading that follows it writes only
- * what changed (lib/keeps.js). Target paint and the design legend stand in the planes of
+ * what changed (lib/dom-diff.js). Target paint and the design legend stand in the planes of
  * what carries their targets (readings/target-paint-geometry.js, `paintHomes`), where the
  * browser moves them with every scroll, so a scroll finds nothing to write unless it
  * changed what the paint stands over.
@@ -31,15 +30,13 @@ import { watchScrolls } from "../dom/arrivals.js";
 import { registered } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
-import { scheduleDocumentLayout } from "../readings/content-layout.js";
+import { DocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
+import { pageLaidOut } from "../readings/target-paint-geometry.js";
 
 export const pageMoved = invalidation();
-export const pageLaidOut = invalidation();
 /** The usable reading boundary changed shape (`refreshLayout`). */
 export const roomChanged = invalidation();
-/** The margin has laid out its rows (annotation-overlay/margin-layout.js). */
-export const marginLaidOut = invalidation();
 
 const pageScrolled = () => {
   invalidate(pageMoved);
@@ -62,6 +59,7 @@ export const refreshLayout = () =>
 /** The doors, for as long as a live page's root stands. */
 export const pageGeometryLayer = Layer.effectDiscard(
   Effect.gen(function* () {
+    const documentLayout = yield* DocumentLayout;
     // Scroll does not bubble: one door hears the root, nested page scrollers such as
     // boards and code blocks, and scrollers inside a widget's shadow stage.
     yield* registered(() => watchScrolls(pageScrolled));
@@ -80,7 +78,7 @@ export const pageGeometryLayer = Layer.effectDiscard(
         if (width !== was.width)
           widthFrame ||= nextRender(() => {
             widthFrame = 0;
-            scheduleDocumentLayout();
+            documentLayout.schedule();
             refreshLayout();
           });
         else if (height !== was.height) pageShifted();

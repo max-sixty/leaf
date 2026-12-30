@@ -3,21 +3,22 @@
  * record belongs to one goal or none, independently of where the queue puts it. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
+  AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
-import { standingSvg, stepStanding } from "/runtime/lib/standing-mark.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import { statusSvg, stepStatus } from "/runtime/lib/status-mark.js";
 import {
-  drawInline,
+  renderInline,
   inlineText,
   joinInline,
   quotedInline,
   type Inline,
 } from "/runtime/lib/inline.js";
-import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
+import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
   gatingTasks,
   goalNames,
@@ -32,9 +33,9 @@ const progressText = (step: Step) => `${step.done} of ${step.total} done`;
 
 const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
-    const agent = agentName(get);
+    const agent = get(AgentName.atom);
     const { phase, work, unanswered } = readWork(get);
-    const gates = get(gatingTasks);
+    const blocks = get(gatingTasks);
     const tasks = new Map(
       [...work.tasks, ...work.finished].map((row) => [row.record.id, row]),
     );
@@ -49,7 +50,7 @@ const WorkPlanReading = UiAtom.share(
       const next = updates.get(id);
       const name = nameOf(get, item);
       const act = item.next_actor === "user";
-      const needed = gates.open.get(id);
+      const needed = blocks.open.get(id);
       // A goal on no list only waits on a step of its own, which says the rest.
       const waits = !task && source.kind === "task";
       const held = !task && !waits && item.next_actor === "agent";
@@ -58,7 +59,7 @@ const WorkPlanReading = UiAtom.share(
       if (waits) {
         status = null;
       } else if (act) {
-        const ended = gates.ended.get(id);
+        const ended = blocks.ended.get(id);
         detail = ended ? joinInline(ended, " · ") : undefined;
         status = promptAction(source);
       } else if (held) {
@@ -80,12 +81,12 @@ const WorkPlanReading = UiAtom.share(
       } else {
         status =
           outcome === "dropped" ? "Dropped" : item.answered ? "Answered" : "Done";
-        if (item.answered) detail = item.answer?.says ?? "";
+        if (item.answered) detail = item.answer?.summary ?? "";
       }
       return {
         id,
         act,
-        standing: stepStanding(step ?? { outcome, lead: item }),
+        standing: stepStatus(step ?? { outcome, lead: item }),
         title: name,
         owner: task || waits ? agent : "Me",
         // A goal is marked by the step that speaks for it, whose own row has the word.
@@ -142,7 +143,7 @@ const WorkPlanReading = UiAtom.share(
 );
 
 const Message = UiSchema.TaggedEnum({ Open: { id: Schema.String } });
-const WorkPlan = Html.component({
+export const WorkPlan = Html.component({
   name: "WorkPlan",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
@@ -154,7 +155,7 @@ const WorkPlan = Html.component({
     Open: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
   },
   view: (h) =>
-    drawRoot(h, (root) => {
+    renderHost(h, (root) => {
       const { phase, groups, agent } = h.reads.work;
       const body = root.attr("role", "region").attr("aria-label", "Plan");
       if (!groups.length)
@@ -162,12 +163,14 @@ const WorkPlan = Html.component({
           h.p
             .class("lf-rows-empty")
             .children(
-              phase === "offline" ? "Plan couldn't be loaded" : "No work on this page",
+              phase === "offline"
+                ? "Plan couldn’t be loaded."
+                : "No work on this page.",
             ),
         );
       const heading = (title: Inline, step?: Step, note?: Inline | null) =>
         h.div.class("lf-plan-heading").children(
-          h.span.class("lf-plan-goal").children(drawInline(h, title)),
+          h.span.class("lf-plan-goal").children(renderInline(h, title)),
           step?.total
             ? h.span.class("lf-plan-count").children(
                 h.span
@@ -186,7 +189,9 @@ const WorkPlan = Html.component({
               )
             : null,
           note
-            ? h.span.class("lf-plan-detail lf-plan-note").children(drawInline(h, note))
+            ? h.span
+                .class("lf-plan-detail lf-plan-note")
+                .children(renderInline(h, note))
             : null,
         );
       const show = (line: (typeof groups)[number]["lines"][number]) => {
@@ -209,23 +214,23 @@ const WorkPlan = Html.component({
                 .children(
                   progress && h.bdi.children(progress),
                   progress && detail ? " · " : null,
-                  drawInline(h, detail),
+                  renderInline(h, detail),
                 )
             : null;
         const element = act
           ? h.button
-              .attrs(pressAttributes("row", "lf-plan-line"))
+              .attrs(buttonAttributes("row", "lf-plan-line"))
               .attr("data-lf-echo", "")
-              .attr("disabled", h.props.exhibit ? "" : undefined)
+              .attr("disabled", h.props.readonly ? "" : undefined)
               .on("click", Message.Open({ id }))
           : h.div.class("lf-plan-line");
         return element.attr("data-lf-state", standing).children(
           h.span
             .class("lf-plan-mark")
             .attr("aria-hidden", "true")
-            .children(standingSvg(h, standing)),
+            .children(statusSvg(h, standing)),
           h.span.class("lf-plan-body").children(
-            h.span.class("lf-plan-title").children(drawInline(h, title)),
+            h.span.class("lf-plan-title").children(renderInline(h, title)),
             next
               ? h.span.class("lf-plan-transfer").children(
                   preview,

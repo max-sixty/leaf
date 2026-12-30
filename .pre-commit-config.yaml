@@ -11,7 +11,7 @@ repos:
     hooks:
       - id: trailing-whitespace
         # Generated output and source patches keep their bytes.
-        exclude: &verbatim ^((browser/vendor|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)|\.patch$
+        exclude: &verbatim ^((browser/vendor|browser/types/public|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)|\.patch$
       - id: end-of-file-fixer
         exclude: *verbatim
       - id: check-yaml
@@ -22,25 +22,8 @@ repos:
       - id: mixed-line-ending
         exclude: *verbatim
       - id: check-added-large-files
-        exclude: ^((browser/vendor|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)
-  # The JavaScript each TypeScript module compiles to (build/typescript.mjs), written
-  # before dependency-cruiser reads the runtime graph.
-  - repo: local
-    hooks:
-      - id: typescript-outputs
-        name: compiled TypeScript modules
-        language: system
-        entry: node build/typescript.mjs
-        pass_filenames: false
-        files: '^(browser|packages|tests/in_page|tests/fixtures/(widgets|packages)|dev/in_page)/.*\.ts$|^build/typescript\.mjs$'
-      - id: typescript-outputs-check
-        name: compiled TypeScript modules match sources
-        language: system
-        entry: node build/typescript.mjs --check
-        pass_filenames: false
-        files: '^(browser|packages|tests/in_page|dev/in_page)/.*\.js$'
-  # Formatter for repository files. `oxfmt.config.ts` ignores compiled `.js` outputs
-  # so they keep their 1:1 stripped lines.
+        exclude: ^((browser/vendor|browser/types/public|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)
+  # Formatter for repository files.
   - repo: local
     hooks:
       - id: oxfmt
@@ -54,9 +37,9 @@ repos:
     rev: v10.9.1
     hooks:
       # ESLint runs its own workers, so pre-commit's one process per core would start a
-      # full set of them in each. `leaf-lint` and `typos` set `require_serial` to
-      # save memory: `typos` alone holds 5 GB as a process per core on 18 cores, and
-      # 1 GB as one process, for 3 s more.
+      # full set of them in each. On 18 cores and a cold cache, the nine that `auto` picks
+      # hold 4.7 GB, and four hold 1.9 GB for about 5 s more. `leaf-lint` sets
+      # `require_serial` to save memory too.
       - id: eslint
         stages: [manual]
         require_serial: true
@@ -66,7 +49,7 @@ repos:
           [
             --config=.config/eslint.config.mjs,
             --cache,
-            --concurrency=auto,
+            --concurrency=4,
             --max-warnings=0,
             --no-warn-ignored,
           ]
@@ -78,7 +61,7 @@ repos:
         language: system
         entry: dev/leaf-dev lint
         require_serial: true
-        files: '(?:\.(?:js|mjs)$|^(?:browser|packages|tests/in_page|tests/fixtures/(?:widgets|packages)|dev/in_page)/.*\.ts$|^(?:browser|packages|docs|examples)/.*\.css$|^(?:docs|examples)/.*\.html$)'
+        files: '(?:\.(?:js|mjs)$|^(?:browser|packages|tests/in_page|tests/fixtures/widgets|dev/in_page)/.*\.ts$|^(?:browser|packages|docs|examples)/.*\.css$|^(?:docs|examples)/.*\.html$)'
       # The Effect UI transition retires the imperative bridges and anti-idioms defined
       # in dev/ts/commands/effect-census.ts, so no change may raise their total.
       - id: effect-census
@@ -88,18 +71,17 @@ repos:
         entry: dev/leaf-dev effect-census --check
         pass_filenames: false
         files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/ts/commands/effect-census\.ts)$'
-      # Claude Code re-attaches only a skill's first 20,000 characters after a
-      # compaction, so past that a session loses the skill's tail without knowing.
-      # These are the skills long sessions load.
-      - id: skill-size
-        name: skills a compaction keeps whole
+      # Every TypeScript project in the repository, run concurrently via effect-tsgo.
+      - id: typecheck
+        stages: [manual]
+        name: TypeScript type checks
         language: system
         entry: >-
-          sh -c 'status=0; for f; do n=$(wc -c < "$f" | tr -d " ");
-          if [ "$n" -gt 19500 ]; then echo "$f: $n bytes, past what a compaction keeps;
-          move an occasion'"'"'s procedure into references/"; status=1; fi; done;
-          exit $status' --
-        files: ^(\.claude/skills/(developing-leaf|running-tend)|skills/leaf)/SKILL\.md$
+          sh -c 'printf "%s\n" dev tests/e2e server browser/types worker/server worker
+          worker/tsconfig.node.json build build/tsconfig.scripts.json hooks packages | xargs -P 6 -I{}
+          node_modules/.bin/effect-tsgo tsc --noEmit --project {}'
+        pass_filenames: false
+        files: '(?:\.(?:ts|tsx|mts|js|mjs|cjs)|tsconfig(?:\.[^.]+)?\.json|package\.json|pnpm-lock\.yaml)$'
       # Whole-graph check; files only wakes it. Install independently of pnpm setup.
       - id: dependency-cruiser
         stages: [manual]
@@ -124,9 +106,11 @@ repos:
   - repo: https://github.com/adhtruong/mirrors-typos
     rev: v1.48.0
     hooks:
+      # Whole-tree: reading it takes `typos` under a second and 14 MB, and being given each
+      # file's name takes it 5 s and 1.3 GB.
       - id: typos
-        require_serial: true
-        args: [--force-exclude]
+        pass_filenames: false
+        args: []
   # Pin upstream's native parallel-step support until it is released. This also
   # checks wait targets:
   # https://github.com/rhysd/actionlint/pull/695

@@ -1,6 +1,7 @@
 /** Where the user is: each place's page, how a user gets there, and the box that marks
  *  it. */
 import type { Locator, Page } from "playwright/test";
+import type * as PageHoldsStill from "../../../in_page/page_holds_still.ts";
 import { swipe } from "../../browser/controls/touch.ts";
 import { seatedReply } from "../../browser/drafts/helpers.ts";
 import {
@@ -12,6 +13,7 @@ import {
   textField,
 } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { PANEL, panelSettled, resized, scrollSettled } from "../../harness/waits.ts";
 import { type PlaceWindow, SCROLL, settle } from "./measure.ts";
 import { ASKS, type PageName } from "./pages.ts";
@@ -119,6 +121,10 @@ async function scrollToEnd(page: Page): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await scrollSettled(page);
 }
+
+export const pageHoldsStill = inPage<typeof PageHoldsStill>(
+  "tests/in_page/page_holds_still.js",
+);
 
 /** A point over the page's left edge, on no control and no words. */
 export const ASIDE = [12, 450] as const;
@@ -362,7 +368,7 @@ const putFilter: Put = async (page) => {
 };
 
 /** The diff's twenty-eighth new line, and its Comment. */
-const GUTTER = "[data-lf-datum-label='review.py · new line 28']";
+const GUTTER = "[data-lf-item-label='review.py · new line 28']";
 const GUTTER_COMMENT = `:has(> ${GUTTER}) button.lf-diff-line-comment`;
 
 const markGutterComment: Put = (page) =>
@@ -462,16 +468,18 @@ const markDialLine: Put = (page) =>
   });
 
 /** For a reader in the middle of a paragraph that began above the window: the first
- *  letter of the line at the reading line, a quarter down the window, found once, and
- *  from the fold on, the gist. Its box lands where those letters stood, which puts its own
- *  letters half a leading lower, 2.1-2.5px, a step below what the eye takes in across a
- *  fold. */
-const markDialWords: Put = (page) =>
-  page.evaluate(() => {
+ *  letter of the line at the runtime's reading line, found once, and from the fold on,
+ *  the gist. Its box lands where those letters stood, which puts its own letters half a
+ *  leading lower, 2.1-2.5px, a step below what the eye takes in across a fold. A line a
+ *  quarter down the whole window would be a different line from the runtime's wherever a
+ *  line break falls between the two. */
+const markDialWords: Put = async (page) => {
+  const line = await pageHoldsStill.call("readingLine", page);
+  await page.evaluate((line) => {
     const em = document.querySelector("#incident-cause-1 em")!;
     const { offsetNode, offset } = document.caretPositionFromPoint(
       em.parentElement!.getBoundingClientRect().left + 1,
-      innerHeight / 4,
+      line,
     )!;
     const text = offsetNode as Text;
     const at = offset + text.data.slice(offset).search(/\S/);
@@ -483,7 +491,8 @@ const markDialWords: Put = (page) =>
       if (!em.checkVisibility()) win.lfDialFolded = true;
       return win.lfDialFolded ? document.getElementById("incident-cause-gist") : words;
     };
-  });
+  }, line);
+};
 
 /** Read the fourth line of the diff after the impact's gist, which began 110px down the
  *  window. */
@@ -577,13 +586,13 @@ const putQuestionsRow: Put = async (page) => {
     throw new Error("Questions does not scroll");
   });
   const row = rows.filter({ hasText: "Ask 6:" });
-  await row.focus();
+  await row.locator(".lf-fp-work-line").focus();
   await expect(row).toBeInViewport();
   await page.mouse.move(...ASIDE);
 };
 
 /** Questions open in the panel and scrolled with the wheel past its first cards, the
- *  pointer resting on Ask 6's card, or on its Show. No card holds a message for Leaf's reader to draw, and
+ *  pointer resting on Ask 6's card, or on its Comment. No card holds a message for Leaf's reader to draw, and
  *  nothing the user does after the opening or tab press repaints the panel. With `finger`,
  *  a finger touches the page beside the panel before the mouse comes to rest, and the
  *  browser cancels it once the mouse is there, as on a device with both: the mouse's point
@@ -593,10 +602,10 @@ const putQuestionsRow: Put = async (page) => {
  *  afresh by one of two paths: back from Tasks, the same view draws Questions' cards
  *  again, and back from Threads, Questions opens in a new view. A card joining between
  *  cards in sight moves those below it, which anchoring on the first card in view leaves,
- *  so the Show under the pointer is the control the hold keeps. */
+ *  so the Comment under the pointer is the control the hold keeps. */
 const putQuestions =
   (
-    on: "card" | "Show",
+    on: "card" | "Comment",
     options: { readonly backFrom?: "Tasks" | "Threads"; readonly finger?: true } = {},
   ): Put =>
   async (page) => {
@@ -617,7 +626,7 @@ const putQuestions =
     await expect(view).not.toHaveJSProperty("scrollTop", 0);
     await scrollSettled(page, QUESTIONS_VIEW);
     const card = cards.filter({ hasText: "Ask 6:" });
-    const target = on === "card" ? card : card.locator(".lf-fp-show");
+    const target = on === "card" ? card : card.locator(".lf-fp-comment");
     await expect(target).toBeInViewport();
     if (!options.finger) {
       await target.hover();
@@ -637,10 +646,10 @@ const putQuestions =
     await touch.detach();
   };
 
-/** The Show on the card of Ask `ask`: the control itself, so one moving inside a card that
+/** The Comment on the line of Ask `ask`: the control itself, so one moving inside a line that
  *  stands still moves the place too. */
-const questionsShow = (ask: number): Put =>
-  found(`.lf-fp-work-item[data-lf-key="widget:ways-${ask}"] .lf-fp-show`);
+const questionsComment = (ask: number): Put =>
+  found(`.lf-fp-work-item[data-lf-key="widget:ways-${ask}"] .lf-fp-comment`);
 
 interface FingerWindow extends Window {
   lfFinger?: readonly [number, number];
@@ -655,6 +664,7 @@ async function liftFingerOver(
   page: Page,
   control: Locator,
   scroller: string,
+  from: number,
 ): Promise<void> {
   await page.evaluate(() => {
     for (const type of ["pointerdown", "pointermove"] as const)
@@ -671,7 +681,7 @@ async function liftFingerOver(
   const stood = await box.evaluate((box) => box.scrollTop);
   const at = await boxOf(control);
   const x = at.x + at.width / 2;
-  await swipe(page, [x, 650], [x, 450]);
+  await swipe(page, [x, from], [x, from - 200]);
   await expect(box).not.toHaveJSProperty("scrollTop", stood);
   await scrollSettled(page, scroller);
   await control.evaluate((control, scroller) => {
@@ -685,13 +695,13 @@ async function liftFingerOver(
   await scrollSettled(page, scroller);
 }
 
-/** Questions swiped by a finger and lifted, with Ask 8's Show where the finger set off
+/** Questions swiped by a finger and lifted, with Ask 12's Comment where the finger set off
  *  from and the cards from Ask 4 up in view, so a card joining between Ask 4 and Ask 5
  *  stands below the card anchoring keeps. */
 const putQuestionsSwiped: Put = async (page) => {
   const cards = await openCards(page);
-  const show = cards.filter({ hasText: "Ask 8:" }).locator(".lf-fp-show");
-  await liftFingerOver(page, show, QUESTIONS_VIEW);
+  const comment = cards.filter({ hasText: "Ask 12:" }).locator(".lf-fp-comment");
+  await liftFingerOver(page, comment, QUESTIONS_VIEW, 450);
   await expect(cards.filter({ hasText: "Ask 4:" })).toBeInViewport({ ratio: 1 });
 };
 
@@ -700,7 +710,7 @@ const putQuestionsSwiped: Put = async (page) => {
  *  between the tenth, which the place reads, and that Comment. */
 const putDiffSwiped: Put = async (page) => {
   await toGutter(page, 500);
-  await liftFingerOver(page, page.locator(GUTTER_COMMENT), "html");
+  await liftFingerOver(page, page.locator(GUTTER_COMMENT), "html", 650);
 };
 
 interface InThread {
@@ -1161,18 +1171,18 @@ export const PLACES: readonly Place[] = [
     engines: BOTH,
   },
   {
-    name: "question-show",
+    name: "question-comment",
     page: "decisions",
-    put: putQuestions("Show"),
-    mark: questionsShow(6),
+    put: putQuestions("Comment"),
+    mark: questionsComment(6),
     around: { "ask above": "p-16" },
     engines: BOTH,
   },
   {
-    name: "question-show-finger-cancelled",
+    name: "question-comment-finger-cancelled",
     page: "decisions",
-    put: putQuestions("Show", { finger: true }),
-    mark: questionsShow(6),
+    put: putQuestions("Comment", { finger: true }),
+    mark: questionsComment(6),
     around: { "ask above": "p-16" },
     engines: CHROMIUM,
   },
@@ -1180,7 +1190,7 @@ export const PLACES: readonly Place[] = [
     name: "question-swiped",
     page: "decisions",
     put: putQuestionsSwiped,
-    mark: questionsShow(4),
+    mark: questionsComment(4),
     around: { "ask above": "p-16" },
     engines: CHROMIUM,
   },

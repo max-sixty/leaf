@@ -259,11 +259,22 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
   const namedPath = path.join(env.binDir, "named.json");
   const storedPath = path.join(env.binDir, "stored.jsonl");
 
+  // The page holds what `leaf data set` last stored.
+  const { port } = yield* startHttpStub(async () => {
+    const stored = Bun.file(storedPath);
+    const lines = (await stored.exists()) ? (await stored.text()).trim() : "";
+    const value = lines && JSON.parse(lines.split("\n").at(-1)!).value;
+    const sources = value ? { "fleet-sessions": { value } } : {};
+    return Response.json({ data: { sources } });
+  });
+  const served = { server: { url: `http://127.0.0.1:${port}/?t=key` } };
   yield* writeFakeExe(
     env.binDir,
     "leaf",
     `if (argv[0] === "session") {
   process.stdout.write(readFileSync(${JSON.stringify(namedPath)}, "utf8"));
+} else if (argv[0] === "page") {
+  console.log(${JSON.stringify(JSON.stringify(served))});
 } else {
   appendFileSync(${JSON.stringify(storedPath)}, JSON.stringify({ argv, value: JSON.parse(await Bun.stdin.text()) }) + "\\n");
 }`,
@@ -381,7 +392,13 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
       return { passed, step, lastWords };
     });
 
-  return { ...env, state, makeSession, write, readStored, startWatch };
+  /** Store `value` as another program would. */
+  const store = (value: unknown) =>
+    fs.writeFileString(storedPath, `${JSON.stringify({ argv: [], value })}\n`, {
+      flag: "a",
+    });
+
+  return { ...env, state, makeSession, write, readStored, store, startWatch };
 });
 
 const makeWorkFixture = Effect.fnUntraced(function* (dir: string) {
@@ -537,7 +554,13 @@ describe("packages/fleet/scripts/launch.ts", () => {
       );
 
       const [run] = yield* readExeRuns(binDir, "claude");
-      assert.deepStrictEqual(run!.argv, ["--bg", "--model", "haiku", "--", PROMPT]);
+      const [bg, model, name, option, note, ...rest] = run!.argv;
+      assert.deepStrictEqual([bg, model, name], ["--bg", "--model", "haiku"]);
+      assert.deepStrictEqual(
+        [option, ...rest],
+        ["--append-system-prompt", "--", PROMPT],
+      );
+      assert.match(note!, /a Leaf page of your own/);
       assert.strictEqual(yield* canonicalPath(run!.cwd), worktree);
       assert.strictEqual(run!.env["CLAUDE_BG_ISOLATION"], "none");
       for (const name of HARNESS_IDENTITY_ENV_VARS)
@@ -562,7 +585,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
       });
       assert.deepStrictEqual([code, result["cwd"]], [0, canonPlain]);
       const [run] = yield* readExeRuns(binDir, "claude");
-      assert.deepStrictEqual(run!.argv, ["--bg", "--", PROMPT]);
+      assert.deepStrictEqual(run!.argv.slice(-2), ["--", PROMPT]);
       assert.strictEqual(yield* canonicalPath(run!.cwd), canonPlain);
       assert.strictEqual(run!.env["CLAUDE_BG_ISOLATION"], "none");
     },
@@ -756,6 +779,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
         ephemeral: false,
         model: "gpt-5",
       });
+      assert.include(JSON.stringify(rpc[3]!.params), "a Leaf page of your own");
       assert.deepStrictEqual(yield* readExeArgvs(binDir, "open"), [
         ["-g", "-a", `${binDir}/ChatGPT.app`, "codex://threads/thread-1"],
       ]);
@@ -821,14 +845,15 @@ describe("packages/fleet/scripts/launch.ts", () => {
       };
       assert.strictEqual(body.projectId, "project-1");
       assert.include(body.prompt[0]!.text, worktree);
-      assert.isTrue(body.prompt[0]!.text.endsWith(PROMPT));
+      assert.include(body.prompt[0]!.text, "a Leaf page of your own");
+      assert.isTrue(body.prompt[0]!.text.startsWith(PROMPT));
     },
   );
 });
 
 describe("packages/fleet/scripts/end.ts", () => {
   inTempDir(
-    "removes a Claude Code background job, stops a terminal session, and refuses ending itself",
+    "removes a Claude Code background job, stops a terminal session or ends a closed one, and refuses ending itself",
     function* ({ fs, path, dir }) {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const binDir = path.join(dir, "bin");
@@ -872,12 +897,27 @@ describe("packages/fleet/scripts/end.ts", () => {
       if (exitStatus._tag === "Signaled")
         assert.strictEqual(exitStatus.signal, "SIGTERM");
 
+      const [closedCode, closed] = yield* runEndHeld(binDir, {
+        ...held,
+        claim_session: "closed",
+      });
+      assert.strictEqual(closedCode, 0);
+      assert.include(String(closed["ended"]), "already closed");
+
       const listed = ["agents", "--json", "--all"];
       assert.deepStrictEqual(yield* readExeArgvs(binDir, "claude"), [
         listed,
         ["rm", "1a2b3c4d"],
         listed,
+        listed,
       ]);
+      const ends = (yield* readExeArgvs(binDir, "leaf")).filter(
+        ([command]) => command === "session",
+      );
+      assert.deepStrictEqual(
+        ends,
+        ["job", "tty", "closed"].map((session) => ["session", "end", session]),
+      );
 
       const [ownCode, own] = yield* runEndHeld(
         binDir,
@@ -886,7 +926,7 @@ describe("packages/fleet/scripts/end.ts", () => {
       );
       assert.strictEqual(ownCode, 1);
       assert.include(String(own["error"]), "no agent");
-      assert.strictEqual((yield* readExeArgvs(binDir, "claude")).length, 3);
+      assert.strictEqual((yield* readExeArgvs(binDir, "claude")).length, 4);
     },
   );
 
@@ -1183,7 +1223,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
   );
 
   inTempDir(
-    "lists running sessions across all three harnesses excluding the caller session",
+    "lists running sessions across all three harnesses, without the caller or claude -p runs",
     function* ({ fs, path, dir }) {
       const { binDir, home, claudeDir, runSessions } = yield* setupSessionsEnv(dir);
       const agents = [
@@ -1196,6 +1236,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         },
         { sessionId: "cc-2", name: "Work", cwd: "/w/w", status: "busy" },
         { sessionId: "fleet-agent", name: "Fleet", cwd: "/w/leaf" },
+        { sessionId: "cc-3", name: "leaf-b0", cwd: "/w/l", pid: 8, status: "busy" },
       ];
       yield* writeFakeExe(
         binDir,
@@ -1204,7 +1245,11 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       );
       yield* fs.writeFileString(
         path.join(claudeDir, "sessions", "7.json"),
-        '{"statusUpdatedAt": 1200}',
+        '{"statusUpdatedAt": 1200, "entrypoint": "cli"}',
+      );
+      yield* fs.writeFileString(
+        path.join(claudeDir, "sessions", "8.json"),
+        '{"entrypoint": "sdk-cli"}',
       );
 
       const chats = [
@@ -1330,12 +1375,18 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       const first = yield* listed.startWatch(page, { CLAUDE_CODE_SESSION_ID: "s1" });
       yield* first.passed;
 
-      for (const next of [[listed.makeSession("s1", null, 2)], []]) {
-        listed.state.sessions = next;
-        yield* listed.write;
-        yield* first.step;
-        yield* first.passed;
-      }
+      const step = (next: typeof listed.state.sessions) =>
+        Effect.gen(function* () {
+          listed.state.sessions = next;
+          yield* listed.write;
+          yield* first.step;
+          yield* first.passed;
+        });
+      yield* step([listed.makeSession("s1", null, 2)]);
+      yield* step([]);
+      // `new-session.ts` listed a session that has ended since.
+      yield* listed.store({ agent: null, sessions: [{ session: "gone" }] });
+      yield* step([]);
       const written = (yield* listed.readStored).map((e) => [e.argv, e.value] as const);
       const later = yield* listed.startWatch(page, { CLAUDE_CODE_SESSION_ID: "s1" });
       yield* later.passed;
@@ -1347,6 +1398,8 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
       assert.deepStrictEqual(written, [
         [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }] }],
+        [dataSet, { agent: null, sessions: [] }],
+        [[], { agent: null, sessions: [{ session: "gone" }] }],
         [dataSet, { agent: null, sessions: [] }],
       ]);
     },

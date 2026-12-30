@@ -49,7 +49,7 @@ test("a re-vendor waits for the reply being written", async ({
 
       // A newer layer: the page selects one more package. Its record names each
       // package copy relative to the page, and init resolves a path from where it runs.
-      const newer = path.join(path.dirname(served.pageDir), "newer-layer");
+      const newer = path.join(path.dirname(served.pageDir), "newer-protocol");
       fs.mkdirSync(newer, { recursive: true });
       fs.writeFileSync(
         path.join(newer, "overrides.css"),

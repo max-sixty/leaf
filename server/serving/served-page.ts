@@ -7,7 +7,7 @@
  * servers mount directly on `neededRevisions`, `buildServedReading`, and
  * `servedView` without duplicating any domain fold.
  */
-import { outletOf } from "../../browser/runtime/lib/thread-readings";
+import { outletOf } from "../../browser/runtime/shared/thread-readings";
 import type { EventMap } from "../../browser/types/kernel";
 import type { PagePresence } from "../agents/presence";
 import {
@@ -33,7 +33,7 @@ import type {
   ServedQuestion,
   ServedTask,
 } from "../records/served-readings";
-import { answered } from "../records/standing";
+import { answered } from "../records/work-status";
 import { seenRevision, unreadContent } from "../records/read-state";
 import type { WorkReading } from "../records/workflows";
 import {
@@ -44,7 +44,7 @@ import {
   contentVersion,
   contents,
   eventCoordinate,
-  restatedUnder,
+  invalidatedUnder,
   updatesToAnswer,
 } from "../records/threads";
 import type { StoredData } from "../source/data";
@@ -139,8 +139,8 @@ const browserProjection = (
       spec: spec as ServedVerb,
       value: spec.record !== undefined ? foldedValue(standing, spec) : null,
       scope: options.scope,
-      restated:
-        event.kind === "action" ? restatedUnder(event, options.floors, inside) : [],
+      invalidated:
+        event.kind === "action" ? invalidatedUnder(event, options.floors, inside) : [],
       rank: projection.ranks.get(event.id) ?? null,
       in_force: projection.inForce.has(event.id),
     });
@@ -362,7 +362,11 @@ export const buildBrowserState = (
   if (activePage === null) {
     throw new Error("buildBrowserState requires an active page reading");
   }
-  const undoReading = new UndoReading(events, durable.structure.withdrawn);
+  const undoReading = new UndoReading(
+    events,
+    activePage.reading.registry,
+    durable.structure.withdrawn,
+  );
   const workflows = work.workflows;
 
   const activeStarts = new Set<number>();

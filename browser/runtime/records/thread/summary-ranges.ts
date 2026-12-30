@@ -67,10 +67,11 @@ export const foldsAtom = Atom.family((key: string) =>
     (ctx, folds: Folds) => ctx.set(foldsValue(key), folds),
   ),
 );
-/** Open the fold over message `id` of the thread `key`, where a summary covers it. */
-export function openFoldOver(key: string, id: string) {
-  const { summaries = [] } = threadNamed(key, readAtom(threadStateAtom)) ?? {};
-  const over = summaries.findLast(({ covers }) => covers.includes(id));
+/** Open the fold over message `message` of the thread `key`, where a summary covers it. */
+export function openFoldOver(key: string, message: string) {
+  const thread = threadNamed(key, readAtom(threadStateAtom));
+  const id = thread?.msgs.find((item) => item.key === message)?.id;
+  const over = id && thread?.summaries.findLast(({ covers }) => covers.includes(id));
   if (over)
     documentRuntime.registry.update(foldsAtom(key), (folds) => ({
       ...folds,

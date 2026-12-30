@@ -433,7 +433,7 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     const served = await serve(LONG_PAGE, { comments: 1 });
     await floating(page, served.url);
     await panelMenu(page);
-    await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
+    await page.locator(".lf-fp-item", { hasText: "Collapse panel" }).click();
     await expectRest(page, "mark");
     await expect(page.locator(".lf-fp-field")).toBeHidden();
     await settled(page);
@@ -472,7 +472,7 @@ test("folding persists across reload and writes the Leaf error dot once from Men
     await expect(dot).toBeHidden();
     const menu = await panelMenu(fresh);
     await expect(dot).toBeVisible();
-    await menu.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
+    await menu.locator(".lf-fp-item", { hasText: "Collapse panel" }).click();
     await expectRest(fresh, "mark");
     await expect(dot).toBeVisible();
   });
@@ -591,6 +591,33 @@ test("a comment taken back stands its words in a folded panel, folded over befor
   await expect(field(page)).toBeVisible();
 });
 
+test("words typed as a folded panel unfolds land in a field that keeps going its way", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  await fromBody(page, ".");
+  await expectRest(page, "mark");
+  await panelSettled(page, false);
+
+  const cdp = await holdPageMotion(page);
+  try {
+    await fromBody(page, "c");
+    await expect(field(page)).toBeFocused();
+    await seekPanelFrac(page, 0.2, true);
+    const before = await boxOf(field(page));
+    await page.keyboard.type("Who");
+    await oneFrame(page);
+    expect((await boxOf(field(page))).x).toBeCloseTo(before.x, 0);
+    await seekPanelFrac(page, 1, true);
+  } finally {
+    await cdp.detach();
+  }
+  await panelSettled(page, false);
+  await expectRest(page, "row");
+  await expectValue(page, "Who");
+});
+
 test("the row folds off a covered Tab stop on that page alone, until the user writes", async ({
   page,
   serve,
@@ -706,7 +733,7 @@ test("corner minimize button shows only near bottom-left and runs panel.floating
   await page.mouse.move(card.x + 20, card.y + 6);
   await expect(minimize).toBeHidden();
   await page.mouse.move(card.x + 20, card.y + card.height - 6);
-  await expect(page.getByRole("button", { name: "Fold to the icon" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Collapse panel" })).toBeVisible();
   const button = await boxOf(minimize);
   const overhang = await page.evaluate(() =>
     Number.parseFloat(
@@ -1572,9 +1599,9 @@ test("a long draft offers more room at a press, and a view open over it takes th
     await field(page).click();
   };
   await openThreadsOverDraft();
-  await expect(expand).toHaveAttribute("aria-pressed", "false");
+  await expect(expand).toHaveAccessibleName("Widen panel");
   await expand.click();
-  await expect(expand).toHaveAttribute("aria-pressed", "true");
+  await expect(expand).toHaveAccessibleName("Narrow panel");
   await expect(field(page)).toBeFocused();
   await settled(page);
   expect((await boxOf(panel(page))).width).toBeGreaterThan(narrow.width + 100);

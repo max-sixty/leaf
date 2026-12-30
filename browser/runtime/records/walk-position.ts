@@ -31,7 +31,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
 import type { KeyRow } from "../dom/keyboard/key-reading.js";
@@ -40,19 +40,18 @@ import {
   Notifications,
   type FieldPress,
 } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
 import {
-  currentLocationIn,
+  isLocationWithin,
   focusDestination,
   focused,
-  onCurrentLocation,
+  onLocationChange,
 } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { motionPlays } from "../dom/motion.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { walkStepRows } from "../lib/keys.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 import { CLICKABLE_PIPS_AT_MOST, type LeftStop, type StopMark } from "./walk-pips.js";
 
 export type WalkPosition = {
@@ -246,6 +245,7 @@ const liveWalk = Atom.make((get) => walkPosition(get));
 export const walkPublication = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const notifications = yield* Notifications;
     const run = yield* FiberHandle.makeRuntime<never>();
     let frame = 0;
     const dropped = () => {
@@ -272,15 +272,24 @@ export const walkPublication = Layer.effectDiscard(
       }
     };
     yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        registry.subscribe(
+      Effect.sync(() => {
+        const stopWalk = registry.subscribe(
           liveWalk,
           () => {
             frame ||= nextRender(publish);
           },
           { immediate: true },
-        ),
-      ),
+        );
+        const stopStep = registry.subscribe(walking.atom, (walk) => {
+          if (!walk) return;
+          notifications.answerStep();
+          notifications.gesture("walk");
+        });
+        return () => {
+          stopWalk();
+          stopStep();
+        };
+      }),
       (stop) =>
         Effect.sync(() => {
           stop();
@@ -308,9 +317,6 @@ function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
   if (ends?.length && ends.every((end) => end && alreadyShown(end, { ringed: false })))
     return;
   walking.set(walk);
-  const notifications = getService(Notifications);
-  notifications.answerStep();
-  notifications.gesture("walk");
 }
 
 // A keyboard walk of Leaf's own has arrived. The caller still owns and announces the
@@ -435,7 +441,7 @@ export const WalkStop = Mount.make(
         jump: null,
         mode: null,
       };
-      said = { walk, held: currentLocationIn(readAtom, node) };
+      said = { walk, held: isLocationWithin(readAtom, node) };
       stepTo(walk, endsOf(node, place.list));
     };
     // Focus leaving a stop that has held it is the user leaving the place said there.
@@ -450,7 +456,7 @@ export const WalkStop = Mount.make(
     };
     return Effect.acquireUseRelease(
       Effect.sync(() => {
-        const unfocus = onCurrentLocation(left);
+        const unfocus = onLocationChange(left);
         const unmoment = registry.subscribe(answeringStepAtom, (active) => {
           if (!active) end();
         });

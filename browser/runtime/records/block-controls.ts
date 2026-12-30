@@ -36,14 +36,14 @@
    standing margin pins.
 
    Where a control stands is measured as it is drawn and in the frame after a window
-   resize or a widget's move (`LAYOUT`), by the Mount on its stand (`MeasureBlock`): the anchor it stands by, the block's
-   colour scheme, the frames the page's sticky headers cut it in (dom/css-anchors.js,
-   `headerLevels`), its anchor's insets, and a heading's line. Each control keeps its own
-   measurement, and draws itself and its frames from it once it arrives. The control
-   passes under the sticky headers the page declares over its block, as the block's own
-   words do, so a block scrolled under a stuck toolbar offers no control over the
-   toolbar's; it takes its block's scheme, so Copy over code a page draws dark is dark
-   from its first showing.
+   resize or a widget's move (`LAYOUT`), by its subscription (`measureBlock`): the anchor
+   it stands by, the block's colour scheme, the frames the page's sticky headers cut it in
+   (dom/css-anchors.js, `headerLevels`), its anchor's insets, and a heading's line. Each
+   control keeps its own measurement, and draws itself and its frames from it once it
+   arrives. The control passes under the sticky headers the page declares over its block,
+   as the block's own words do, so a block scrolled under a stuck toolbar offers no
+   control over the toolbar's; it takes its block's scheme, so Copy over code a page draws
+   dark is dark from its first showing.
 
    Enter on a block the user is on copies it, through a scope that stands with the
    document around the user only while they are on one, so a link inside a code block
@@ -58,7 +58,6 @@ import {
   Effect,
   Equal,
   Html,
-  Mount,
   Schema,
   Subscription,
   UiAtom,
@@ -72,17 +71,19 @@ import {
   nameAnchor,
 } from "../dom/css-anchors.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { PRESSES } from "../dom/control-selectors.js";
 import { onPress } from "../dom/press.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress, type PressButton } from "../lib/controls.js";
 import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { layoutPx } from "../lib/keeps.js";
+import { layoutPx } from "../lib/dom-diff.js";
 import { hasArea, union } from "../lib/rect.js";
-import { drawn } from "../lib/shadow-tree.js";
+import { drawn } from "../shared/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inChrome } from "../base/ui-marks.js";
 import { DATA_BODY } from "../readings/syntax.js";
 import { HEADING } from "../readings/passages.js";
@@ -104,6 +105,8 @@ import type { KeyScope } from "../dom/keyboard/key-reading.js";
 const blockElement = (id: string) => document.querySelector(`[${BLOCK}="${id}"]`);
 // The attribute a control carries with its block's id.
 const CONTROL_FOR = "data-lf-control-for";
+// What a tap on a block is for, where it lands on one.
+const TAKES_TAP = `${PRESSES}, [${PAGE_PAINT_ATTRIBUTE.overMark}]`;
 const kindOf = (block: Element): BlockKind =>
   block.localName === "pre" ? "code" : "heading";
 // A block the page's controls stand over: one the page draws, not one in Leaf's chrome.
@@ -260,21 +263,21 @@ function measure(block: Element, kind: BlockKind): Measure {
   };
 }
 
-/** The Mount on a control's stand, which measures where the control stands over its
- *  block: as it is drawn, after a window resize or a widget's move, and as a revision draws
- *  the block as no longer one, as code taken out of its `pre` while the user stays on
- *  it, and as one again. */
-const MeasureBlock = Mount.makeStream(
-  "BlockControls.measure",
-  { args: Target.fields },
-  (_stand: HTMLElement, { id, kind }) =>
-    listenEvents<Measure | null>((send, signal) => {
-      const block = blockElement(id);
+/** Measures where a control stands over block `id` (`kind`): as it starts, after a window
+ *  resize or a widget's move, and as a revision draws the block as no longer one, as code
+ *  taken out of its `pre` while the user stays on it, and as one again. */
+const measureBlock = (id: string, kind: BlockKind) =>
+  Subscription.make("BlockControls.measure", [id, kind], ([blockId, blockKind]) =>
+    listenEvents<typeof ControlMessage.Type>((send, signal) => {
+      const block = blockElement(blockId);
       const report = () =>
         send(
-          block?.getAttribute(BLOCK) === id && drawn(block)
-            ? measure(block, kind)
-            : null,
+          ControlMessage.Measured({
+            measure:
+              block?.getAttribute(BLOCK) === blockId && drawn(block)
+                ? measure(block, blockKind)
+                : null,
+          }),
         );
       report();
       const redrawn = new MutationObserver(report);
@@ -296,7 +299,7 @@ const MeasureBlock = Mount.makeStream(
         redrawn.disconnect();
       };
     }),
-);
+  );
 
 // ---------- what a control does ----------
 
@@ -326,15 +329,13 @@ const WORDS = {
     role: "mark",
     label: "Copy code",
     action: "copy",
-    success: "Code copied",
-    error: "Unable to copy code",
+    noun: "code",
   },
   heading: {
     role: "symbol",
     label: "Copy link to section",
     action: "copy-link",
-    success: "Link copied",
-    error: "Unable to copy link",
+    noun: "link",
   },
 } as const;
 const keyScope = (kind: BlockKind, of: string): KeyScope => ({
@@ -402,15 +403,10 @@ const BlockControl = Html.component({
     },
     TabbedOut: ($) => $.run(PlaceOnBlock.make({ id: $.props.id, cause: "step" })),
   },
+  subscriptions: ({ props: { id, kind } }) => [measureBlock(id, kind)],
   view: (h, { measure }) => {
     const { id, kind, shown, entered } = h.props;
-    const stand = h.div
-      .class("lf-block-control")
-      .onMount(
-        MeasureBlock({ id, kind }).pipe(
-          Mount.map((measure) => ControlMessage.Measured({ measure })),
-        ),
-      );
+    const stand = h.div.class("lf-block-control");
     const keys = entered
       ? KeyScopeRows(h, {
           key: "keys",
@@ -461,8 +457,7 @@ const BlockControl = Html.component({
           })
           .onMount(
             PresentCopy({
-              success: words.success,
-              error: words.error,
+              noun: words.noun,
               action: words.action,
               beforeCopy: copied,
             }),
@@ -527,7 +522,9 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       },
       options,
     );
-    // As the finger lifts, since one that lands on a block may be scrolling the page.
+    // As the finger lifts, since one that lands on a block may be scrolling the page. A
+    // tap on a link, a fold's summary or commented words is theirs alone, since Safari on
+    // an iPhone sends a tap no click if a control comes into view before it.
     const quiet = onPress((start) => {
       if (start.pointerType !== "touch") return;
       const target = start.target instanceof Element ? start.target : null;
@@ -535,7 +532,8 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       if (!inPage(block) || (block.localName !== "pre" && !headingAddress(block)))
         return;
       return (_end, completed) => {
-        if (completed) send(Message.Touched({ id: block.getAttribute(BLOCK)! }));
+        if (completed && !target!.closest(TAKES_TAP))
+          send(Message.Touched({ id: block.getAttribute(BLOCK)! }));
       };
     });
     signal.addEventListener("abort", quiet, { once: true });
@@ -603,10 +601,10 @@ export const BlockControls = Html.component({
 });
 
 /** Where each document Copy stands over its block once shown, so a margin pin keeps off
- *  it (pin-seating.js, `coverIn`) and takes no press meant for it: at the block's
+ *  it (pin-placement.js, `coverIn`) and takes no press meant for it: at the block's
  *  top-right corner, `--lf-block-control-inset` inside both edges, at the size its rules
  *  give it (integration.css, `.lf-code-copy`). A block the browser doesn't draw, as in a
- *  closed disclosure, has none, and is asked nothing (lib/shadow-tree.js, `drawn`). A
+ *  closed disclosure, has none, and is asked nothing (shared/shadow-tree.js, `drawn`). A
  *  heading's link has none, since a pin keeping clear of it would move as the pointer
  *  passed. */
 export function blockControlBoxes() {
@@ -699,8 +697,7 @@ export const MessageCopies = Html.component({
               .style({ positionAnchor: id })
               .onMount(
                 PresentCopy({
-                  success: WORDS.code.success,
-                  error: WORDS.code.error,
+                  noun: WORDS.code.noun,
                   action: WORDS.code.action,
                   beforeCopy: copied,
                 }),

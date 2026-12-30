@@ -1,13 +1,11 @@
 /* lf-text-document: captured text with the provenance needed to identify the immutable
-   selection. Its caption names the file and range in the same face as the source,
-   a size smaller so the file's own words lead. */
+   selection. Its caption names the file and range. */
 lf-text-document {
   display: block;
-  margin: 14px 0;
   min-height: 2px;
 }
 /* The frame, caption and listing are code, in the code's scheme (tokens.css, at
-   --lf-pre-bg). A document that previews its text stands on the page's paper instead,
+   --lf-code-scheme). A document that previews its text stands on the page's paper instead,
    since the preview is prose, so only its Source tab is code (below). */
 lf-text-document:not([preview]) {
   color-scheme: var(--lf-code-scheme, inherit);
@@ -19,23 +17,30 @@ lf-text-document:not([preview]) {
    below the caption and over the preview's first lines. */
 lf-text-document .lf-text-document-view {
   margin: 0;
-  border-block: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-rule);
+  border-radius: var(--lf-r);
   overflow: clip;
-  background: var(--lf-pre-bg);
+  background: var(--lf-card);
   --lf-block-frame: 1;
 }
-/* A file name can take the frame's full width, even beyond the reading measure.
+/* The caption is the header a diff gives a file. A file name can take the frame's full
+   width, even beyond the reading measure.
    Before the document draws, the host stands in for its frame and caption (below). */
-lf-text-document figcaption,
+lf-text-document .lf-text-document-view > figcaption,
 html[data-lf-interactive]
   lf-text-document:not(
     :has(> .lf-text-document-view:not([hidden])),
     :has(> .lf-error)
   )::before {
   max-inline-size: none;
-  padding: 7px 11px;
-  color: var(--lf-code-ink);
-  font: var(--lf-font-code);
+  padding: 7px 10px;
+  border-block-end: 1px solid var(--lf-rule);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
+  color: var(--lf-ink);
+  font: var(--lf-font-small);
+  font-weight: 600;
+  font-family: var(--lf-mono);
   overflow-wrap: anywhere;
 }
 /* A capture wraps. `pre`'s UA `white-space: pre` is right for source, where the column
@@ -66,8 +71,8 @@ lf-text-document .lf-text-document-listing > pre {
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
-  color: var(--lf-code-ink);
-  background: var(--lf-pre-bg);
+  color: var(--lf-ink);
+  background: var(--lf-card);
   tab-size: 2;
   word-break: break-word;
 }
@@ -108,7 +113,7 @@ lf-text-document .lf-text-document-run > *::before {
   position: absolute;
   inset-inline-start: 2ch;
   inline-size: calc(var(--lf-number-digits) * 1ch);
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   text-align: end;
 }
 /* Syntax colour on a listing's text (lib/syntax-tokens.js, `tokenHighlight`): one
@@ -176,7 +181,7 @@ lf-text-document .lf-text-document-run:only-child {
     content: none;
   }
 }
-/* A document takes its text's height up to `--lf-bound` under a caption that stays
+/* A document takes its text's height up to `--lf-scroll-height` under a caption that stays
    put, and scrolls inside that box past it, with a press under it that shows the whole
    document (lf-text-document.js, `more`): the tab shown with a preview, the listing's
    `pre` without one. A preview's Source tab takes the preview's height
@@ -198,35 +203,26 @@ lf-text-document .lf-text-document-view[hidden] {
   /* Until its figure shows, the host sizes its placeholder frame and caption above the
      bound; with a preview, each tab owns its own bound (`lf-text-document.ts`). Without
      one, `bounds.js` moves the bound off the host onto the listing's
-     `data-lf-bound-box`. The host scrolls nothing, so it keeps no room for marks inside
+     `data-lf-scroll-box`. The host scrolls nothing, so it keeps no room for marks inside
      it either. */
   lf-text-document:is(
       [preview],
       :not(:has(> .lf-text-document-view:not([hidden])))
-    )[data-lf-bound] {
+    )[data-lf-scrollable] {
     max-block-size: none;
     overflow: visible;
     padding: 0;
     --lf-top: inherit;
-  }
-  /* The listing restarts the sticky-header slot from the first paint with every value
-     the runtime's mark on a box that scrolls sets (state.css, `[data-lf-scrolls]`), so
-     the mark changes nothing its rows inherit. Firefox styles the rows of runs it
-     skips too (browser/browser-support.md, "Styling content Firefox skips"), so a mark
-     that changed the values would restyle every row of a long listing. */
-  lf-text-document:not([preview])[data-lf-bound] pre {
-    --lf-top: var(--lf-top-start);
-    --lf-top-covered: var(--lf-top-start);
-    --lf-landing-room: 0px;
-    --lf-track-scroll-behavior: flow;
   }
   html[data-lf-interactive]
     lf-text-document:not(
       :has(> .lf-text-document-view:not([hidden])),
       :has(> .lf-error)
     ) {
-    border-block: 1px solid var(--lf-code-border);
-    background: var(--lf-pre-bg);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    overflow: clip;
+    background: var(--lf-card);
     &::before {
       content: attr(label);
       display: block;
@@ -240,10 +236,10 @@ lf-text-document .lf-text-document-view[hidden] {
     &::after {
       content: "";
       display: block;
-      block-size: var(--lf-bound, 28rem);
+      block-size: var(--lf-scroll-height, 28rem);
     }
     &[preview]::after {
-      block-size: calc(var(--lf-tabstrip-h) + var(--lf-bound, 28rem));
+      block-size: calc(var(--lf-tabstrip-h) + var(--lf-scroll-height, 28rem));
     }
     /* A written document shows its source where its reading will stand, under the
        strip's room where it has tabs and to the bound, so its words read before the
@@ -256,14 +252,14 @@ lf-text-document .lf-text-document-view[hidden] {
       & > pre {
         display: block;
         box-sizing: border-box;
-        max-block-size: var(--lf-bound, 28rem);
+        max-block-size: var(--lf-scroll-height, 28rem);
         padding: var(--lf-sp-4);
         overflow: hidden;
       }
     }
     &[preview]:has(> pre) {
       & > pre {
-        max-block-size: calc(var(--lf-tabstrip-h) + var(--lf-bound, 28rem));
+        max-block-size: calc(var(--lf-tabstrip-h) + var(--lf-scroll-height, 28rem));
         padding-block-start: calc(var(--lf-tabstrip-h) + var(--lf-sp-4));
       }
     }
@@ -284,13 +280,14 @@ lf-text-document .lf-text-document-listing > pre {
 }
 lf-text-document .lf-text-document-listing::after {
   z-index: 1;
+  border-radius: 0 0 calc(var(--lf-r) - 1px) calc(var(--lf-r) - 1px);
 }
 
 /* Source and preview share one inspection viewport, whose height the preview sets
    (lf-text-document.js, `holdSource`), so switching keeps the strip and following page
    still. */
 lf-text-document[preview] .lf-text-document-view {
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 lf-text-document[preview] .lf-text-document-view > lf-tabs {
   margin: 0;
@@ -309,7 +306,7 @@ lf-text-document[preview]
   > lf-tabs
   > lf-tab.lf-text-document-source-tab {
   color-scheme: var(--lf-code-scheme, inherit);
-  background: var(--lf-pre-bg);
+  background: var(--lf-card);
 }
 /* The rendered Markdown is Leaf's reading of the file (`DRAWN_TEXT` in
    server/source/layer-sheets.ts), so it wears Leaf's code and prose faces whatever
@@ -321,7 +318,7 @@ lf-text-document div.lf-text-document-preview {
 lf-text-document iframe.lf-text-document-preview {
   display: block;
   inline-size: 100%;
-  block-size: var(--lf-bound, 28rem);
+  block-size: var(--lf-scroll-height, 28rem);
   border: 0;
   color-scheme: light;
   background: Canvas;
@@ -330,7 +327,7 @@ lf-text-document iframe.lf-text-document-preview {
   lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab:not([hidden]) {
     overscroll-behavior: auto;
   }
-  /* Each reading scrolls inside the bound (`[data-lf-bound]` or `[data-lf-bound-box]`,
+  /* Each reading scrolls inside the bound (`[data-lf-scrollable]` or `[data-lf-scroll-box]`,
      base.css), at its text's height up to it. The preview sets the height both tabs take,
      gives the Source tab (lf-text-document.js, `holdSource`). While the reading shown
      scrolls, a press under it shows the whole document (`more`), after which each
@@ -338,12 +335,12 @@ lf-text-document iframe.lf-text-document-preview {
      (below), a document fills that height instead and scrolls inside it, with no
      press. */
   @container not style(--lf-full-height: 1) {
-    lf-text-document:not([data-lf-bound="end"]) .lf-text-document-view {
+    lf-text-document:not([data-lf-scrollable="end"]) .lf-text-document-view {
       &:not([data-lf-all]) > .lf-text-document-listing > pre {
-        max-block-size: var(--lf-bound, 28rem);
+        max-block-size: var(--lf-scroll-height, 28rem);
       }
       &:not([data-lf-all]) > lf-tabs > lf-tab.lf-text-document-source-tab {
-        block-size: min(var(--lf-preview-block), var(--lf-bound, 28rem));
+        block-size: min(var(--lf-preview-block), var(--lf-scroll-height, 28rem));
       }
       &[data-lf-all] > lf-tabs > lf-tab {
         max-block-size: none;
@@ -359,13 +356,13 @@ lf-text-document iframe.lf-text-document-preview {
         display: block;
       }
     }
-    /* A document that follows its newest line, as a log does (`data-bound="end"`),
+    /* A document that follows its newest line, as a log does (`data-scrollable="end"`),
        keeps a box the bound's height, which keeps that line in view as lines arrive
        while the reader is at the end (bounds.js). */
-    lf-text-document[data-lf-bound="end"] {
+    lf-text-document[data-lf-scrollable="end"] {
       & .lf-text-document-view > lf-tabs > lf-tab:not([hidden]),
       &:not([preview]) .lf-text-document-listing > pre {
-        block-size: var(--lf-bound, 28rem);
+        block-size: var(--lf-scroll-height, 28rem);
       }
     }
   }
@@ -373,19 +370,19 @@ lf-text-document iframe.lf-text-document-preview {
      which stands past the press's face (surfaces.css). */
   lf-text-document .lf-text-document-foot {
     display: none;
-    padding: max(var(--lf-sp-2), (var(--lf-aim-floor) - 1lh) / 2) var(--lf-sp-4);
+    padding: max(var(--lf-sp-2), (var(--lf-target-min) - 1lh) / 2) var(--lf-sp-4);
     border-top: 1px solid var(--lf-rule);
     text-align: center;
   }
 }
 /* As a pane's body, the document wears the pane's frame rather than a second one inside
-   it, with no inset or margin of its own, as a file editor there does. */
+   it, with no inset of its own, as a file editor there does. */
 [data-lf-reading-role="pane"] > lf-text-document {
-  margin: 0;
   padding: 0;
   --lf-top-start: 0px;
   & .lf-text-document-view {
     border: 0;
+    border-radius: 0;
   }
 }
 /* Told it has a definite height to fill (`--lf-full-height`, layouts.css), as a
@@ -396,7 +393,7 @@ lf-text-document iframe.lf-text-document-preview {
    doesn't inherit. */
 @media screen {
   @container style(--lf-full-height: 1) {
-    lf-text-document[data-lf-bound],
+    lf-text-document[data-lf-scrollable],
     lf-text-document .lf-text-document-view,
     lf-text-document .lf-text-document-view > .lf-text-document-listing,
     lf-text-document[preview] .lf-text-document-view > lf-tabs {
@@ -415,7 +412,7 @@ lf-text-document iframe.lf-text-document-preview {
       min-block-size: 0;
     }
     lf-text-document[preview] .lf-text-document-view > lf-tabs > lf-tab:not([hidden]),
-    lf-text-document:not([preview])[data-lf-bound] pre,
+    lf-text-document:not([preview])[data-lf-scrollable] pre,
     lf-text-document iframe.lf-text-document-preview {
       block-size: 100%;
       max-block-size: none;

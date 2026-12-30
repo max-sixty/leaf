@@ -5,7 +5,7 @@
    this test closes and mounts the root again. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
+import { Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
 import { settled } from "./timing.mjs";
 
 // Each listener standing on the document and the window, as the browser keeps them: one
@@ -113,18 +113,20 @@ test("closing the root's scope lets go of what the owners hear, and a new root h
   });
 
   // The document's root, in a scope of its own, as boot mounts it (browser/leaf.js).
-  const mount = () => {
+  const mount = async () => {
     const scope = Scope.makeUnsafe();
-    const memoMap = Layer.makeMemoMapUnsafe();
-    const core = buildDocumentBaseLayer(document, coreServicesLayer, scope, memoMap);
-    return mountDocument(
-      application.pipe(Layer.provideMerge(Layer.succeedContext(core))),
-      unframed,
-      Effect.void,
-      Layer.empty,
-      scope,
-      memoMap,
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const core = yield* buildDocumentBaseLayer(document, coreServicesLayer);
+        yield* mountDocument(
+          application.pipe(Layer.provideMerge(Layer.succeedContext(core))),
+          unframed,
+          Effect.void,
+          Layer.empty,
+        );
+      }).pipe(Scope.provide(scope)),
     );
+    return () => Effect.runPromise(Scope.close(scope, Exit.void));
   };
 
   // What stands of the page's controls before the root, as its modules declare them when

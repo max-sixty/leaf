@@ -4,7 +4,7 @@
  * alternatives.
  *
  * Which options take a press is read from what the view drew: a mark that takes one is
- * the part `press`, and a quoted group (`data-lf-exhibit`) and paper have none, so no
+ * the part `press`, and a quoted group (`data-lf-readonly`) and paper have none, so no
  * rule here asks where a group stands. A rule names an option's own parts and the
  * author's own children with a child selector, so it misses a question nested in an
  * option. */
@@ -36,7 +36,8 @@
 
 lf-options {
   --lf-option-line: 1lh;
-  --lf-option-mark: var(--lf-choice-mark);
+  --lf-option-mark: round(1.25em, 1px);
+  --lf-option-key-size: round(var(--lf-text-xs) * 1.478 + 2px, 1px);
   --lf-option-lead: calc(var(--lf-option-mark) + 0.65em);
   --lf-option-pad: 12px;
   --lf-option-pad-inline: 14px;
@@ -56,7 +57,7 @@ lf-options {
   /* Rows as tall as their content, read through min-content (`browser/browser-support.md`,
    * "A grid item's height after its grid changes width, in Safari"). */
   grid-auto-rows: minmax(min-content, auto);
-  margin: 14px 0;
+  margin: var(--lf-block-gap) 0;
 }
 /* Options are lines of text, so a list of them keeps the reading measure. */
 @media screen {
@@ -67,16 +68,16 @@ lf-options {
 }
 
 lf-option {
-  --lf-ground: var(--lf-card);
+  --lf-surface: var(--lf-card);
   --lf-block-frame: 1;
   position: relative;
   display: flow-root;
   break-inside: avoid;
   box-sizing: border-box;
   padding: var(--lf-option-pad) var(--lf-option-pad-inline);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   overflow-wrap: break-word;
   /* A comment's brackets stand on the option's own edge, which the keyboard's ring covers. */
@@ -89,7 +90,7 @@ lf-option {
  * outranks a page's own padding, which would let the mark out of the card: the author's
  * words can be bare text, which nothing but the option's padding sets in. */
 @media screen {
-  lf-options:not(:where([data-lf-exhibit]) *) > lf-option,
+  lf-options:not(:where([data-lf-readonly]) *) > lf-option,
   lf-options:has(> lf-option > [part~="mark"]) > lf-option {
     padding-inline-start: calc(
       var(--lf-option-pad-inline) + var(--lf-option-lead)
@@ -101,18 +102,18 @@ lf-option {
  * in the size a user types in, and for Done. A question in a message has no field, and one
  * quoted on the page has neither. */
 @media screen {
-  lf-options[inert][aria-busy]:not([settled], [data-lf-exhibit] *) {
-    &:not([closed], .lf-ui *)::after {
+  lf-options[inert][aria-busy]:not([settled], [data-lf-readonly] *) {
+    &:not([no-other], .lf-ui *)::after {
       content: "\200b";
       grid-column: 1 / -1;
       padding-block: calc(var(--lf-option-pad) + 1px);
-      font-size: max(var(--lf-entry-floor), 1em);
+      font-size: max(var(--lf-input-text-min), 1em);
     }
-    &:not([closed], [across], .lf-ui *, :has(> lf-option[label]))::after {
+    &:not([no-other], [across], .lf-ui *, :has(> lf-option[label]))::after {
       margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
     }
     &[multiple] {
-      padding-block-end: calc(var(--lf-option-gap) + var(--lf-line));
+      padding-block-end: calc(var(--lf-option-gap) + var(--lf-control-height));
     }
   }
 }
@@ -121,7 +122,7 @@ lf-option {
  * field under them is its last line. A filter hides some, so the ends are the first
  * and last that show. */
 lf-options:not([across]):not(:has(> lf-option[label])) {
-  --lf-option-pad: max(8px, (var(--lf-aim-floor) - 1lh) / 2 - 1px);
+  --lf-option-pad: max(8px, (var(--lf-target-min) - 1lh) / 2 - 1px);
   &:not([settled], :has(> [part~="done"])) {
     --lf-ring-at: 0px;
     border-radius: var(--lf-r);
@@ -223,7 +224,7 @@ lf-option > dl.lf-facts {
   }
   & dd {
     margin: 0;
-    font: var(--lf-font-widget);
+    font: var(--lf-font-ui);
   }
 }
 /* The name fills its line beside the figures, so they dock level with it and the case
@@ -250,7 +251,7 @@ lf-option > [part~="mark"] {
 }
 lf-options[multiple] > lf-option > [part~="mark"],
 lf-options[multiple] > [part~="write"]::before {
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
 }
 lf-option > [part~="mark"]:empty::before,
 lf-options > [part~="write"]::before {
@@ -278,21 +279,23 @@ lf-option > [part~="key"],
 lf-options > [part~="write"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
   inset-inline-start: calc(
-    var(--lf-option-pad-inline) + (var(--lf-option-mark) - var(--lf-key-badge-size)) / 2
+    var(--lf-option-pad-inline) + (var(--lf-option-mark) - var(--lf-option-key-size)) /
+      2
   );
 }
 lf-option > [part~="key"][data-lf-key-face] + [part~="mark"],
+lf-options > [part~="done"] [part~="key"][data-lf-key-face] + .lf-picked,
 lf-options > [part~="write"]:has(> [part~="key"][data-lf-key-face])::before {
   opacity: 0;
 }
 lf-options > [part~="write"] > [part~="key"],
-lf-options > [part~="done"] [part~="key"] {
+lf-options > [part~="done"] :is([part~="key"], .lf-picked) {
   inset-block: 0;
   margin-block: auto;
 }
 /* Placed from the option's own content, which a page's padding moves with the mark. */
 lf-option > [part~="key"] {
-  margin-block-start: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
+  margin-block-start: calc((var(--lf-option-line) - var(--lf-option-key-size)) / 2);
 }
 /* The block an option is about (its `for`), named as the chrome names it. It floats to the
  * end of the words' last line where it fits there, and drops under them where it doesn't.
@@ -338,17 +341,17 @@ lf-option > [part~="press"] {
   }
 }
 lf-option:not([selected]):has(> [part~="press"]:focus) {
-  --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
+  --lf-surface: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
 }
 lf-option[selected]:where(:not(:has(> [part~="kept"]))) {
-  --lf-ground: var(--lf-ok-wash);
+  --lf-surface: var(--lf-ok-tint);
   border-color: var(--lf-ok);
 }
 /* A list of names that takes several answers can hold many picks, so its marks alone show
  * them (the user's choice). */
 lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
-  --lf-ground: var(--lf-card);
-  border-color: var(--lf-border);
+  --lf-surface: var(--lf-card);
+  border-color: var(--lf-rule);
 }
 @media (hover: hover) {
   lf-option:not([selected]):has(> [part~="press"][aria-disabled="false"]):hover,
@@ -357,19 +360,23 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
     > lf-option[selected]:not([data-lf-gen]):has(
       > [part~="press"][aria-disabled="false"]
     ):hover {
-    --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
+    --lf-surface: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
     border-color: var(--lf-muted);
     & > [part~="mark"]::before {
       border-color: var(--lf-ink);
     }
   }
 }
-/* A pick the question still asks for, as when a version asks it again, wears a dashed
- * ring on its mark or the digit in the mark's place, with no answer's green until a
+/* A pick the question still asks for, as when a version asks it again, wears a ring in the
+ * accent on its mark or the digit in the mark's place, with no answer's green until a
  * press makes it one. */
 lf-option > [part~="kept"]::before,
 lf-option:has(> [part~="kept"]) > [part~="key"] {
-  border: 2px dashed var(--lf-accent);
+  border: 2px solid var(--lf-accent);
+  /* A forced palette draws the unpicked options' rings in the same colour. */
+  @media (forced-colors: active) {
+    border-style: dashed;
+  }
 }
 /* The digit that stands in a picked mark's place shows the pick too. */
 lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {
@@ -505,13 +512,20 @@ lf-options > [part~="write"] > [part~="circle"] {
 /* The field for an answer the options don't hold: framed as the options are, its words
  * in their names' column, beside a mark that nothing fills until they are sent. They are
  * set as the answer they become will be, in a row as tall, so they stay where they were
- * written. The field fills the row, so a press anywhere on it puts the user in the field,
- * and one on its mark or digit answers with the words it holds, as on an option's. */
+ * written. A press on its mark or digit answers with the words it holds, as on an
+ * option's. */
 lf-options > [part~="write"] {
+  box-sizing: border-box;
   min-block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad) + 2px);
+  /* Subtract `.lf-compose-field`'s default 8px/10px padding (`response.css`). */
+  padding-block: calc(var(--lf-option-pad) - 8px);
+  padding-inline-start: calc(
+    var(--lf-option-pad-inline) + var(--lf-option-lead) - 10px
+  );
+  padding-inline-end: calc(var(--lf-option-pad-inline) - 10px);
   --lf-ring-at: var(--lf-focus-ring-inset);
   position: relative;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
@@ -525,24 +539,20 @@ lf-options > [part~="write"] {
     border-radius: 50%;
     pointer-events: none;
   }
-  & .lf-compose-field {
-    --lf-compose-pad-block: var(--lf-option-pad);
-    --lf-compose-pad-inline-start: calc(
-      var(--lf-option-pad-inline) + var(--lf-option-lead)
-    );
-    --lf-compose-pad-inline-end: var(--lf-option-pad-inline);
-    position: static;
-  }
-  & .lf-compose-placeholder {
-    font: inherit;
-  }
 }
-/* Done ends a question that takes several answers. Its word clears its digit. */
+/* Done ends a question that takes several answers. Its word clears its digit and
+ * empty-answer ticks. */
 lf-options > [part~="done"] {
   justify-self: start;
   position: relative;
   & > .lf-done {
     padding-inline: calc(var(--lf-option-pad-inline) + var(--lf-option-lead));
+  }
+  & > .lf-done > .lf-picked {
+    position: absolute;
+    inset-inline-start: var(--lf-option-pad-inline);
+    inline-size: var(--lf-option-mark);
+    block-size: var(--lf-option-mark);
   }
 }
 

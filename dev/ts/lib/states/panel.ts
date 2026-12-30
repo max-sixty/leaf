@@ -9,6 +9,7 @@ import { EventRecord } from "../../../../server/records/events.ts";
 import {
   browserProbes,
   goToThreads,
+  openLine,
   openMenu,
   PANEL,
   panelTab,
@@ -22,6 +23,7 @@ import { decodeJsonSync } from "../cli.ts";
 import { decodeDeliveryJsonSync } from "../delivery-json.ts";
 import type { DriveContext } from "../visits.ts";
 import {
+  agentAtWork,
   answerTheTurn,
   asAgent,
   ASKED_README,
@@ -108,9 +110,12 @@ export async function shareLink(
     Clipboard.prototype.writeText = () => Promise.reject(new Error("refused"));
   });
   await openMenu(page);
-  await page.locator('.lf-fp-item[data-lf-row="share"]').click();
+  await page
+    .locator(".lf-fp-controls")
+    .getByRole("button", { name: "Copy link", exact: true })
+    .click();
   const about = page.getByRole("dialog", { name: "About this page", exact: true });
-  const link = about.getByRole("button", { name: "Copy Link", exact: true });
+  const link = about.getByRole("button", { name: "Copy link", exact: true });
   await about.locator(".lf-dialog-title").hover();
   await page.keyboard.press("Shift");
   await link.focus();
@@ -120,6 +125,12 @@ export async function shareLink(
 export async function pageAbout(page: Playwright.Page): Promise<void> {
   await openMenu(page);
   await page.locator('.lf-fp-item[data-lf-row="about"]').click();
+  await page.locator(".lf-about-dialog .lf-dialog-title").hover();
+}
+
+export async function pageAboutDetails(page: Playwright.Page): Promise<void> {
+  await pageAbout(page);
+  await page.locator(".lf-about-dialog summary").click();
   await page.locator(".lf-about-dialog .lf-dialog-title").hover();
 }
 
@@ -181,7 +192,7 @@ export async function panelErrors(
   await raisedErrorsInPage.call(
     "raisePassed",
     page,
-    "Draft kept; can't be edited here",
+    "Draft kept; can’t be edited here",
   );
   await ctx.expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).toBeAttached();
   await page.locator(".lf-fp-icon").click();
@@ -209,7 +220,7 @@ export async function panelStatusTerminal(
     Object.assign(activity, {
       presence: "here",
       state: "running",
-      step: { kind: "terminal", since: null },
+      step: { kind: "awaiting_user", since: null },
     });
   };
   const state = (await client.state()) as Record<string, unknown>;
@@ -414,11 +425,8 @@ export async function tasksPlan(
   ]);
   await waitUntilReady(page, await served.client.state());
   await tasks(page, ctx);
-  const outline = page.locator('[data-lf-walk-key="group:plan"]');
-  if ((await outline.count()) > 0) {
-    await outline.click();
-  }
-  await ctx.expect(page.locator(".lf-fp-plan")).toBeVisible();
+  await openLine(page.locator(".lf-fp-work-item", { hasText: "Ship the resend" }));
+  await ctx.expect(page.locator(".lf-fp-work-steps").first()).toBeVisible();
 }
 
 export async function reactionPalette(
@@ -742,9 +750,7 @@ export async function questionsQuestion(
   await page.reload();
   await waitUntilReady(page, await ctx.requireServed().client.state());
   await questions(page, ctx);
-  await page
-    .locator(".lf-fp-work-item", { hasText: question })
-    .scrollIntoViewIfNeeded();
+  await openLine(page.locator(".lf-fp-work-item", { hasText: question }));
 }
 
 export async function questionsThreadChoice(
@@ -767,8 +773,8 @@ export async function questionsThreadChoice(
   await waitUntilReady(page, await ctx.requireServed().client.state());
   await questions(page, ctx);
   const card = page.locator('.lf-fp-work-item[data-lf-question-id="widget:pr-timing"]');
-  await card.scrollIntoViewIfNeeded();
-  await card.focus();
+  await openLine(card);
+  await card.locator(".lf-fp-work-line").focus();
 }
 
 // Picks the first option of the question `id` on the page, with Questions still open.
@@ -790,14 +796,17 @@ export async function questionsChoiceAnswered(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
+  // An agent holds the page, so the answer reads Queued for it rather than No agent.
+  await watched(ctx);
   await questionsChoice(page, ctx);
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',
   );
   await answerBehind(page, "decision-dedupe");
-  await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
   // Who the answer goes to, and Undo, follow from the server.
-  await ctx.expect(card.locator(".lf-fp-handoff")).toBeVisible();
+  await ctx
+    .expect(card.locator(".lf-fp-work-said"))
+    .toContainText(/^Answered:.*Queued/);
 }
 
 export async function questionsLongAnswer(
@@ -810,7 +819,7 @@ export async function questionsLongAnswer(
   );
   await card.scrollIntoViewIfNeeded();
   await answerBehind(page, "cu-nextest-choice"); // Ask Tomasz
-  await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
+  await ctx.expect(card.locator(".lf-fp-work-said")).toContainText("Answered:");
 }
 
 export async function tasksRunning(
@@ -1183,6 +1192,14 @@ export async function pageCommentError(
   await errorAbout(page, ctx, ".lf-fp-field");
 }
 
+export async function menuWorking(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await agentAtWork(page, ctx);
+  await moreMenu(page);
+}
+
 export async function menuSearch(page: Playwright.Page): Promise<void> {
   await moreMenu(page);
   await page.locator(".lf-fp-search").click();
@@ -1237,7 +1254,7 @@ export async function versionsLastSeen(
   ] as const) {
     const content = fs.readFileSync(source, "utf8");
     fs.writeFileSync(source, content.replace(oldText, newText), "utf8");
-    await asAgent(ctx, "page", "stamp", ["--text", note]);
+    await asAgent(ctx, "page", "publish", ["--text", note]);
   }
   await page.evaluate(() => {
     (window as unknown as { __lfVisibility?: DocumentVisibilityState }).__lfVisibility =
@@ -1259,8 +1276,8 @@ export async function goTo(page: Playwright.Page): Promise<void> {
 export async function selectMode(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("s");
   await page.waitForFunction(() =>
-    [...document.querySelectorAll(".lf-select-mode-hints .lf-chip-seat")].some((seat) =>
-      seat.checkVisibility(),
+    [...document.querySelectorAll(".lf-select-mode-hints .lf-badge-slot")].some(
+      (seat) => seat.checkVisibility(),
     ),
   );
 }

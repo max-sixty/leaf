@@ -1,18 +1,16 @@
 /**
- * Input discovery, TypeScript compilation, and file-stamp snapshots for `leaf-dev preview`.
+ * Input discovery and file-stamp snapshots for `leaf-dev preview`.
  *
- * Resolves every authored, package, server, and worker input a preview follows,
- * excludes compiled `.js` siblings of `.ts` sources so compiling never re-triggers
- * a refresh, and snapshots file stamps across those paths and trees for the 1 s loop.
+ * Resolves every authored, package, server, and worker input a preview follows
+ * (mapping served `.js` module names back to their on-disk `.ts` sources), and
+ * snapshots file stamps across those paths and trees for the 1 s loop.
  */
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { Effect, FileSystem, Path } from "effect";
 import type { CliError } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { readEnv } from "../../../../server/platform/util.ts";
 import { filesIdentity } from "../../../../server/serving/runtime.ts";
 import { readPackageFiles } from "../../../../server/source/layer.ts";
 import {
@@ -21,7 +19,7 @@ import {
   readPackageBytes,
 } from "../../../../server/source/layer-sheets.ts";
 import { isWithinDir, STAGED_NAME_RE } from "../../../../server/storage/files.ts";
-import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
+import { tryUser } from "../../lib/cli.ts";
 import { ASSETS_LOCK, assetsCacheDir, assetsCheckout } from "../../lib/leaf-assets.ts";
 import {
   captureFile,
@@ -38,59 +36,14 @@ import {
   sourceManifestCandidates,
   walkFiles,
 } from "../../lib/page-fixtures.ts";
-import { resolvePath, toPosix, withSuffix } from "../../lib/paths.ts";
-import { REPO_ROOT } from "../../lib/repo.ts";
+import { resolvePath, toPosix } from "../../lib/paths.ts";
 
 const SKIP_DIRS = new Set([".git", "node_modules", "__pycache__", ".venv"]);
 
-// --- TypeScript compilation (`build/typescript.mjs`) ---
-
-interface TypescriptBuildModule {
-  readonly typescriptModules: (directory?: string) => Promise<Array<string>>;
-  readonly writeTypescriptOutputs: (
-    directory?: string,
-    options?: { readonly allowOverwrite?: boolean },
-  ) => Promise<void>;
-}
-
-const loadTypescriptBuild: Effect.Effect<TypescriptBuildModule, CliError.UserError> =
-  Effect.gen(function* () {
-    const envPath = yield* readEnv("LEAF_TYPESCRIPT_BUILD");
-    const buildPath = envPath || path.join(REPO_ROOT, "build", "typescript.mjs");
-    return yield* tryAsync(
-      () => import(pathToFileURL(buildPath).href) as Promise<TypescriptBuildModule>,
-    ).pipe(
-      Effect.mapError((err) =>
-        userError(`could not load ${buildPath}: ${err.message}`, err),
-      ),
-    );
-  });
-
-/** Compile changed `.ts` modules in `runtime` to their sibling `.js` files. */
-export const compileTypescript = (
-  runtime: string = REPO_ROOT,
-): Effect.Effect<void, CliError.UserError> =>
-  Effect.gen(function* () {
-    if (!isFile(path.join(runtime, "build", "typescript.mjs"))) return;
-    const mod = yield* loadTypescriptBuild;
-    yield* tryAsync(() =>
-      mod.writeTypescriptOutputs(runtime, { allowOverwrite: true }),
-    );
-  });
-
-/** Resolved `.ts` source modules that `build/typescript.mjs` compiles in `runtime`. */
-const typescriptModules = (
-  runtime: string = REPO_ROOT,
-): Effect.Effect<Array<string>, CliError.UserError> =>
-  Effect.gen(function* () {
-    if (!isFile(path.join(runtime, "build", "typescript.mjs"))) return [];
-    const mod = yield* loadTypescriptBuild;
-    return yield* tryAsync(async () =>
-      (await mod.typescriptModules(runtime)).map((rel) =>
-        resolvePath(path.join(runtime, rel)),
-      ),
-    );
-  });
+const onDiskPath = (file: string): string =>
+  !isFile(file) && file.endsWith(".js") && isFile(`${file.slice(0, -3)}.ts`)
+    ? `${file.slice(0, -3)}.ts`
+    : file;
 
 /**
  * Code, schemas, and manifests loaded by Bun (`server/` and `dev/ts/`), which a
@@ -135,7 +88,9 @@ const readTreePaths = (
 ): Effect.Effect<Array<string>, never, FileSystem.FileSystem | Path.Path> =>
   isDir(root)
     ? readPackageFiles(root, names, dirs).pipe(
-        Effect.map((rels) => rels.map((rel) => resolvePath(path.join(root, rel)))),
+        Effect.map((rels) =>
+          rels.map((rel) => resolvePath(onDiskPath(path.join(root, rel)))),
+        ),
         Effect.orElseSucceed(() => [] as Array<string>),
       )
     : Effect.succeed([]);
@@ -156,11 +111,7 @@ const payloadServerInputs = (
       ["leaf.js"],
       ["runtime"],
     );
-    const probes = yield* readTreePaths(
-      path.join(resolved, "server", "render"),
-      [],
-      ["render-probes"],
-    );
+    const probes = walkFiles(path.join(resolved, "server", "render", "render-probes"));
     return [...workerInputs(resolved), ...browserSource, ...kernel, ...probes];
   });
 
@@ -176,11 +127,13 @@ const readKernelAssetPaths = (
     ).pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>));
     const files = new Map<string, Uint8Array>();
     for (const rel of rels) {
-      const full = path.join(browserDir, rel);
+      const full = onDiskPath(path.join(browserDir, rel));
       if (isFile(full)) files.set(rel, readFileSync(full));
     }
     yield* collectImportedSheets(browserDir, files).pipe(Effect.ignore);
-    return [...files.keys()].map((rel) => resolvePath(path.join(browserDir, rel)));
+    return [...files.keys()].map((rel) =>
+      resolvePath(onDiskPath(path.join(browserDir, rel))),
+    );
   });
 
 const readPackageInputPaths = (
@@ -188,7 +141,7 @@ const readPackageInputPaths = (
 ): Effect.Effect<Array<string>, never, FileSystem.FileSystem | Path.Path> =>
   readPackageBytes(pkgRoot).pipe(
     Effect.map(({ bytes }) =>
-      [...bytes.keys()].map((rel) => resolvePath(path.join(pkgRoot, rel))),
+      [...bytes.keys()].map((rel) => resolvePath(onDiskPath(path.join(pkgRoot, rel)))),
     ),
     Effect.orElseSucceed(() => [] as Array<string>),
   );
@@ -218,17 +171,13 @@ export const watchPaths = (
 
     const pkgPaths: Array<string> = [...(yield* readKernelAssetPaths(runtimeBrowser))];
     for (const root of roots) {
-      if (resolvePath(root) === runtimeBrowser) continue;
-      pkgPaths.push(...(yield* readPackageInputPaths(root)));
+      const resolvedRoot = resolvePath(root);
+      if (resolvedRoot === runtimeBrowser) continue;
+      pkgPaths.push(...(yield* readPackageInputPaths(resolvedRoot)));
     }
 
-    const tsSources = yield* typescriptModules(resolvedRuntime);
-    const compiledSiblings = new Set(tsSources.map((p) => withSuffix(p, ".js")));
     const serverInputs = yield* payloadServerInputs(resolvedRuntime);
-    const layer = new Set<string>();
-    for (const p of [...pkgPaths, ...tsSources, ...serverInputs]) {
-      if (!compiledSiblings.has(p)) layer.add(p);
-    }
+    const layer = new Set<string>([...pkgPaths, ...serverInputs]);
 
     const manifest = sourceManifest(source);
     const sharedMediaManifest = mediaManifest(source);

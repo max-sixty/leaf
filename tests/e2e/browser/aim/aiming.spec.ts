@@ -145,8 +145,7 @@ test("the armed page promises only what a press would take", async ({
     await openCompactComment(page);
     expect(await draftMarkId(page)).toBe("p2");
     await page.keyboard.press("Escape");
-    // The empty box may rest beside the paragraph; no field stays open.
-    await expect(page.locator(`${COMMENT_BAR}:not([data-lf-rest])`)).toBeHidden();
+    await expect(page.locator(COMMENT_BAR)).toBeHidden();
     await releaseFocus(page);
   });
 
@@ -356,7 +355,7 @@ test("target brackets and focus share the visible boundary", async ({
   #square { display:table; border-collapse:collapse; width:400px; }
   #square :is(th,td) { border:1px solid; }
   #rounded { border:1px solid; border-radius:12px; margin:12px; padding:12px; }
-  .authored-contour { outline:1px dashed var(--lf-ink-2); }
+  .authored-contour { outline:1px dashed var(--lf-ink); }
   </style>`,
       },
     ),
@@ -588,7 +587,8 @@ test("the aim shows over the widget's own paint", async ({ page, serve }) => {
 
 test("the aim on a list item stands clear of its marker", async ({ page, serve }) => {
   // The browser draws the marker outside the item's box, so the aim reaches over it
-  // rather than running between it and the words.
+  // rather than running between it and the words. In a box that scrolls, the aim stands
+  // inside the item, and the marker outside the aim.
   await openSource(
     page,
     serve,
@@ -597,6 +597,7 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
       `
 <ul><li id="i">An item.</li><li><p id="p">A paragraph in an item.</p></li></ul>
 <ol start="9"><li id="n">A numbered item.</li></ol>
+<ol style="overflow: auto"><li id="scrolled">An item in a box that scrolls.</li></ol>
 `,
     ),
   );
@@ -604,7 +605,12 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
   const ink = parseRgb(await tokenColour(page, "--lf-mark-ink"));
   const inked = (pixel: readonly number[]) =>
     pixel.reduce((sum, channel, c) => sum + Math.abs(channel - ink[c]!), 0) < 60;
-  for (const target of ["i", "p", "n"]) {
+  for (const [target, over] of [
+    ["i", true],
+    ["p", true],
+    ["n", true],
+    ["scrolled", false],
+  ] as const) {
     await test.step(`#${target}`, async () => {
       const item = page.locator(`#${target}`);
       await item.hover({ position: { x: 4, y: 4 } });
@@ -618,14 +624,18 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
       // The marker is the text's near-black before the aim; the band is the comment ink
       // the aim adds, so the coloured edges of subpixel-smoothed text aren't band.
       const marker = before.flatMap((pixel, at) =>
-        Math.max(...pixel) < 110 ? [at % width] : [],
+        Math.max(...pixel) < 110 ? [at] : [],
       );
       const band = after.flatMap((pixel, at) =>
         inked(pixel) && !inked(before[at]!) ? [at % width] : [],
       );
       expect(marker.length).toBeGreaterThan(0);
+      for (const at of marker) expect(Math.max(...after[at]!)).toBeLessThan(160);
+      if (!over) return;
       expect(band.length).toBeGreaterThan(0);
-      expect(Math.max(...band)).toBeLessThan(Math.min(...marker));
+      expect(Math.max(...band)).toBeLessThan(
+        Math.min(...marker.map((at) => at % width)),
+      );
     });
   }
 });
@@ -647,8 +657,8 @@ test("a mark a clip would cut stands inside its box", async ({ page, serve }) =>
   <tr><th>A wide table the scroller leaves room round</th></tr></table></div>
 <div style="overflow-x: auto"><p><a id="link" href="#flush">A link that opens a
   line</a> in a scroll area.</p></div>
-<div data-bound="start"><p id="bounded">A paragraph opening a bounded block.</p></div>
-<figure data-bound="start"><p id="bounded-figure">A paragraph opening a bounded
+<div data-scrollable="start"><p id="bounded">A paragraph opening a bounded block.</p></div>
+<figure data-scrollable="start"><p id="bounded-figure">A paragraph opening a bounded
   figure.</p></figure>
 `,
     ),
@@ -667,7 +677,7 @@ test("a mark a clip would cut stands inside its box", async ({ page, serve }) =>
       const offset = parseFloat(s.outlineOffset);
       const grow = offset + parseFloat(s.outlineWidth);
       const r = box.getBoundingClientRect();
-      const c = box.closest("div, [data-bound]")!.getBoundingClientRect();
+      const c = box.closest("div, [data-scrollable]")!.getBoundingClientRect();
       const whole =
         r.left - grow >= c.left - 0.5 &&
         r.right + grow <= c.right + 0.5 &&

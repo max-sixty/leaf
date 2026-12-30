@@ -39,7 +39,7 @@ test.use({ watchShifts: false });
 
 const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 
-const INSPECT = ".lf-inspect";
+const INSPECT = ".lf-inspect-tag";
 const tagOf = (page: Page, id: string) => legendFor(page, id).locator(".lf-legend-tag");
 
 test("the legend tracks a height-only page reflow", async ({ page, serve }) => {
@@ -436,7 +436,7 @@ async function gesture(page: Page, scroller: Locator, by: number) {
 }
 
 /** What a paint over the page's targets is made of, by the places the write watch names. */
-const PAINT = /lf-(chip-seat|key-chips|key-badge|paint-|legend|inspect|aim|drawing)/;
+const PAINT = /lf-(badge-slot|key-chips|key-badge|paint-|legend|inspect|aim|drawing)/;
 
 const paintModes = {
   design: async (page: Page) => {
@@ -623,7 +623,7 @@ for (const paint of ["inspect", "legend"]) {
         "</head>",
         // The aim's fill would tint the colour the frames are read for.
         `<style>#pane-target { background:${SUBJECT_MARK};` +
-          ` box-shadow:none !important; } ${follower}` +
+          ` --lf-mark:transparent; } ${follower}` +
           ".lf-legend-tag { display: none; }</style></head>",
       ),
       1280,

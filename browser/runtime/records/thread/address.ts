@@ -2,8 +2,8 @@
    skills/leaf/references/threads.md) or fragment (`#thread=<message-id>`) of an entry's
    URL, the one record of which thread an entry shows. It names the thread whose view
    stands open on the entry, the floating panel's or a margin card's, so a reload, a
-   copied link, Back and Forward each reach the thread view the entry showed, and an
-   embedding host can switch threads in an iframe via `#thread=<id>` without reloading.
+   copied link, Back and Forward each reach the thread view the entry showed. A link on
+   the page, and a host embedding it, open a thread by `#thread=<id>` without reloading.
 
    One composition writes the address (`name`): every entry history writes, a
    route's step, a widget's or a rename, names the thread that stands open as it is
@@ -56,7 +56,7 @@
    on from it. Where the URL also names an
    element, which places the page, the thread opens beside it without focus, moving
    nothing. An element holding the thread's passage doesn't place the page, so a widget
-   that names the view it opens in the fragment, as a view holder names the panel the
+   that names the view it opens in the fragment, as a view switcher names the panel the
    passage stands in, leaves an address a copied link still reaches the thread by.
 
    A message's Copy link (messages.js) copies `messageLink`: the page's address naming
@@ -66,39 +66,24 @@
    the page wherever the address it was copied from does. Rejected: the share address
    (panel/page-about.js), whose key grants access to every page on the machine, which
    the menu's row says and a link handed around shouldn't carry unannounced. */
-import type { Atom, AtomRegistry } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
-import { replaceEntry } from "../history.js";
-import { getService } from "../../base/document-context.js";
+import { type Atom, AtomRegistry, Effect } from "/vendor/effect-ui.js";
+import { fragmentThread, threadFragment } from "../../base/anchor-coordinate.js";
+import { registered } from "../../lib/effect-helpers.js";
+import { History, type RecordList, type ThreadClaim } from "../history.js";
 import { Errors } from "../../transport/errors.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
 import { PENDING } from "../../state/thread/identity.js";
 import type { ThreadArrival } from "../document-arrival.js";
-import type { RecordList, ThreadClaim } from "../history.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import type { OpenThread as ThreadRoute } from "./destination.js";
-import { readAtom } from "../../base/state-atom.js";
 
-// The query parameter and hash prefix that name the thread an entry shows.
+// The query parameter that names the thread an entry shows.
 const THREAD_PARAM = "thread";
-const THREAD_HASH_PREFIX = `#${THREAD_PARAM}=`;
-
-// The thread or message id named by a `#thread=<id>` hash, or null.
-function hashThreadId(hash: string): string | null {
-  if (!hash.startsWith(THREAD_HASH_PREFIX)) return null;
-  const raw = hash.slice(THREAD_HASH_PREFIX.length);
-  if (!raw) return null;
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
 
 /** The thread or message id named by `url`, with `#thread=` taking precedence over `?thread=`. */
 export function urlThreadId(url: URL): string | null {
-  return hashThreadId(url.hash) ?? (url.searchParams.get(THREAD_PARAM) || null);
+  return fragmentThread(url.hash) ?? (url.searchParams.get(THREAD_PARAM) || null);
 }
 
 // The link to the message `id` (the header): this page's address naming it, without
@@ -112,14 +97,12 @@ export function messageLink(id: string) {
 
 export type OpenThread = { id: string; reader: "primary" | "card" };
 
-export function createThreadAddress({
+export const createThreadAddress = Effect.fnUntraced(function* ({
   shown,
-  registry = documentRuntime.registry,
   putAway,
   openPageThread,
 }: {
   shown: Atom.Atom<OpenThread | null>;
-  registry?: AtomRegistry.AtomRegistry;
   putAway: (
     list: RecordList | null,
     from: string | null,
@@ -127,28 +110,33 @@ export function createThreadAddress({
   ) => unknown;
   openPageThread: ThreadRoute;
 }) {
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const errors = yield* Errors;
+  const history = yield* History;
+
   // The thread an entry's URL names, by its id, or null.
   const named = (url: URL) => {
     const name = urlThreadId(url);
-    return name ? (threadNamed(name, readAtom(threadStateAtom))?.id ?? name) : null;
+    return name ? (threadNamed(name, registry.get(threadStateAtom))?.id ?? name) : null;
   };
 
   // `url` naming the thread that stands open now, or none: the one composition of the
-  // address, which every entry history writes takes (records/history.js, `nameThread`).
+  // address, which every entry history writes takes (records/history.js, `attach`).
   function name(url: URL) {
     const open = registry.get(shown)?.id ?? null;
     if (named(url) === open) return url;
     const renamed = new URL(url);
-    if (hashThreadId(renamed.hash) !== null) renamed.hash = "";
+    if (fragmentThread(renamed.hash) !== null) renamed.hash = "";
     if (window.parent !== window) {
       renamed.searchParams.delete(THREAD_PARAM);
-      if (open) renamed.hash = `${THREAD_HASH_PREFIX}${encodeURIComponent(open)}`;
+      if (open) renamed.hash = threadFragment(open);
     } else if (open) renamed.searchParams.set(THREAD_PARAM, open);
     else renamed.searchParams.delete(THREAD_PARAM);
     return renamed;
   }
-  // Each change of the thread that stands open renames the entry the user is on.
-  function followOpenThread() {
+  // Each change of the thread that stands open renames the entry the user is on,
+  // subscribed for the lifetime of the caller's scope.
+  const followOpenThread = registered(() => {
     let last: string | null | undefined;
     return registry.subscribe(
       shown,
@@ -156,19 +144,19 @@ export function createThreadAddress({
         const open = next?.id ?? null;
         const changed = last !== undefined && open !== last;
         last = open;
-        if (changed) replaceEntry();
+        if (changed) history.replaceEntry();
       },
       { immediate: true },
     );
-  }
+  });
 
   function threadOrError(id: string) {
-    const state = readAtom(threadStateAtom);
+    const state = registry.get(threadStateAtom);
     const thread = threadNamed(id, state);
     // Only the page that sent a pending thread knew it by that id. Where its comment came
     // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
     if (!thread && !id.startsWith(PENDING))
-      getService(Errors).raiseError(
+      errors.raiseError(
         state.collection.phase === "offline"
           ? THREADS_OFFLINE
           : "This page has no such thread",
@@ -239,7 +227,7 @@ export function createThreadAddress({
   // iframe's hash without reloading it (records/history.js).
   function follow(url: URL) {
     const turn = ++followTurn;
-    const id = hashThreadId(url.hash);
+    const id = fragmentThread(url.hash);
     if (!id) return null;
     const open = arrive(retainUserIntent({ available: () => turn === followTurn }), {
       kind: "fresh",
@@ -252,4 +240,4 @@ export function createThreadAddress({
   }
 
   return { followOpenThread, claim, arrive, follow, name };
-}
+});

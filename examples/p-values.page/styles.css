@@ -52,7 +52,7 @@ main :is(h1, h2, h3) {
   margin-block-start: var(--lf-sp-2);
 }
 #lab button {
-  border-color: var(--lf-ink-2);
+  border-color: var(--lf-ink);
   color: var(--lf-ink);
 }
 #lab [data-toss="1000"] {
@@ -100,7 +100,7 @@ main :is(h1, h2, h3) {
   height: 13rem;
   margin: 0;
   padding: 0;
-  border-block-end: 1px solid var(--lf-ink-2);
+  border-block-end: 1px solid var(--lf-ink);
   list-style: none;
 }
 #chart li {
@@ -123,7 +123,7 @@ main :is(h1, h2, h3) {
   position: absolute;
   inset-block-start: calc(100% + 4px);
   inset-inline: 0;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font-size: 0.75rem;
   line-height: 1;
   text-align: center;
@@ -155,7 +155,7 @@ main :is(h1, h2, h3) {
 }
 #lab .axis {
   margin: 1.4rem 0 0;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font-size: 0.75rem;
   text-align: center;
 }
@@ -248,11 +248,11 @@ main :is(h1, h2, h3) {
   width: 100%;
   margin-block-start: var(--lf-sp-2);
   padding: var(--lf-sp-2) var(--lf-sp-3);
-  border: 1px solid var(--lf-ink-2);
+  border: 1px solid var(--lf-ink);
   border-radius: 7px;
   background: var(--lf-card);
   color: var(--lf-ink);
-  font: var(--lf-t-4) / 1.5 var(--lf-serif);
+  font: var(--lf-text-base) / 1.5 var(--lf-serif);
 }
 
 #quiz form > button {

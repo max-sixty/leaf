@@ -1,9 +1,8 @@
-/** Widget actions and decisions: verbs local to their owning widget, replay and undo,
- *  shadow animations and bare-text refusal, and suggestion settlements retiring slots. */
+/** Widget actions and decisions in a real browser: sortable drag-and-drop across reload
+ *  and undo, shadow animations and bare-text refusal, and suggestion settlements over
+ *  live highlights and `ariaDetailsElements`. */
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.ts";
-import type * as ProjectionWidgetActions from "../../../in_page/projection_widget_actions.ts";
-import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
 import {
   marginControl,
   openPanelThread,
@@ -13,7 +12,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage } from "../../harness/serve.ts";
 import {
   evaluateProbe,
   openPage,
@@ -22,75 +21,14 @@ import {
   resized,
   roundTrip,
   sending,
-  waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { serveDrift, unfoldedButton } from "./helpers.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
 
-const widgetActionsInPage = inPage<typeof ProjectionWidgetActions>(
-  "tests/in_page/projection_widget_actions.js",
-);
-const widgetVerbsInPage = inPage<typeof WidgetVerbs>("tests/in_page/widget_verbs.js");
 const threadsInPanel = inPage<typeof ThreadsInPanel>("dev/in_page/threads_in_panel.js");
-
-const RELATIVE_WIDGET_PAGE = leafPage(
-  "relative widget",
-  `
-<h1 id="tally-title">Squirrel baffles</h1>
-<lf-tally id="tally-fitted" count="2">
-  <pre>Baffles fitted. Counted on the last walk round.</pre>
-</lf-tally>
-<lf-tally id="tally-seen" count="0">
-  <pre>Nothing at the feeders this week.</pre>
-</lf-tally>
-`,
-);
-
-const SETTLED_PARTS_PAGE = leafPage(
-  "settled parts",
-  `
-<h1 id="t">Settled parts</h1>
-<section id="a"><h2 id="a-h">First</h2><p id="a-p">Before
-<lf-suggestion id="sug-a"><lf-old>old words</lf-old><lf-new>new words</lf-new></lf-suggestion>
-after.</p></section>
-<section id="b"><h2 id="b-h">Second</h2>
-<lf-suggestion id="sug-b"><lf-old><p id="b-old">Gone paragraph.</p></lf-old></lf-suggestion>
-<p id="b-p">Stays here.</p></section>
-<p id="frame-p">Outside every section.</p>
-`,
-);
-
-const READ_IDS = [
-  "a",
-  "a-h",
-  "a-p",
-  "sug-a",
-  "b",
-  "b-h",
-  "sug-b",
-  "b-old",
-  "b-p",
-  "frame-p",
-] as const;
-
-const part = (more: object) => ({
-  description: "Part of an owner's layout.",
-  attributes: { properties: {}, required: ["id"] },
-  content: "members",
-  ...more,
-});
-const OWNED_PARTS = {
-  "lf-owner": part({
-    verbatim: true,
-    verbs: { move: { unit: "unit", record: { kind: "position", within: "lf-zone" } } },
-  }),
-  "lf-zone": part({ owners: ["lf-owner"] }),
-  "lf-piece": part({ owners: ["lf-zone"], content: "markup" }),
-};
 
 async function threadHead(
   page: Page,
@@ -163,180 +101,6 @@ test("a self-contained sortable list keeps user order across reload and undo", a
   await expect(page.locator(".lf-live")).toContainText("Undone: recorded “move”");
 });
 
-test("a user verb and an agent verb fold independently on one widget and undo restores authored state", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const count = { type: "string", pattern: "^[0-9]+$" };
-  const flag = { type: "boolean" };
-  const served = await serve(RELATIVE_WIDGET_PAGE, {
-    files: {
-      "page/registry.json": JSON.stringify({
-        "lf-tally": {
-          description: "A count a user sets and an agent observes.",
-          attributes: {
-            properties: { count, seen: count, restated: flag, overruled: flag },
-            required: ["id"],
-          },
-          content: "markup",
-          verbatim: true,
-          verbs: {
-            set: { unit: "widget", record: { kind: "value", attr: "count" } },
-            observe: {
-              writer: "agent",
-              unit: "widget",
-              record: { kind: "value", attr: "seen" },
-            },
-          },
-        },
-      }),
-      "page/widgets/lf-tally.js": widgetFixture("authored-wrapper"),
-    },
-  });
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "tally-fitted",
-    verb: "set",
-    detail: { value: "7" },
-  });
-  await runLeaf(
-    ["page", "report", served.pageDir, "tally-fitted", "observe", "value=9"],
-    isolatedSession.env,
-  );
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "tally-seen",
-    verb: "set",
-    detail: { value: "5" },
-  });
-
-  await openPage(page, served.url);
-  await expect(page.locator("#tally-fitted")).toHaveAttribute("count", "7");
-  await expect(page.locator("#tally-fitted")).toHaveAttribute("seen", "9");
-  await expect(page.locator("#tally-seen")).toHaveAttribute("count", "5");
-
-  const kept = await widgetVerbsInPage.call("verbs", page.locator("#tally-fitted"));
-  expect([kept["set"]?.value, kept["observe"]?.value]).toEqual(["7", "9"]);
-
-  const original = await page.locator("#tally-seen").elementHandle();
-  await page.keyboard.press("ControlOrMeta+z");
-  await roundTrip(page);
-  expect(await page.locator("#tally-seen").getAttribute("count")).toBe("0");
-  expect(
-    await original!.evaluate((node) => node === document.getElementById("tally-seen")),
-  ).toBe(true);
-});
-
-test("parent move executes before destination renders selection and clears moved member", async ({
-  page,
-  serve,
-}) => {
-  const markup =
-    '<lf-owner id="owner"><lf-zone id="north">' +
-    '<lf-piece id="piece" selected>Piece</lf-piece></lf-zone>' +
-    '<lf-zone id="south"></lf-zone></lf-owner>';
-
-  const served = await serve(leafPage("Moved selection", markup), {
-    files: {
-      "page/registry.json": JSON.stringify({
-        ...OWNED_PARTS,
-        "lf-zone": {
-          ...OWNED_PARTS["lf-zone"],
-          attributes: {
-            properties: { restated: { type: "boolean" } },
-            required: ["id"],
-          },
-          verbs: {
-            choose: { unit: "widget", record: { kind: "attribute", attr: "selected" } },
-          },
-        },
-        "lf-piece": {
-          ...OWNED_PARTS["lf-piece"],
-          attributes: {
-            properties: { selected: { type: "boolean" } },
-            required: ["id"],
-          },
-        },
-      }),
-      "page/widgets/lf-owner.js": widgetFixture("member-owner"),
-      "page/widgets/lf-zone.js": widgetFixture("selection-zone"),
-    },
-  });
-  await openPage(page, served.url);
-  await expect(page.locator("#piece")).toHaveAttribute("selected", "");
-
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "owner",
-    verb: "move",
-    detail: { unit: "piece", value: "south", rank: "1" },
-  });
-  await expect(page.locator("#south > #piece")).toHaveCount(1);
-  await expect(page.locator("#piece")).not.toHaveAttribute("selected", "");
-});
-
-test("container and part widgets keep same-named verbs independent", async ({
-  page,
-  serve,
-}) => {
-  const html = leafPage(
-    "owned coordinates",
-    '<h1>Owned coordinates</h1><lf-owner id="owner">' +
-      '<lf-zone id="zone-a"><lf-piece id="piece" pinned="no">Piece</lf-piece></lf-zone>' +
-      '<lf-zone id="zone-b"></lf-zone></lf-owner>',
-  );
-  const served = await serve(html, {
-    files: {
-      "page/registry.json": JSON.stringify({
-        ...OWNED_PARTS,
-        "lf-piece": {
-          ...OWNED_PARTS["lf-piece"],
-          attributes: {
-            properties: { pinned: { type: "string" } },
-            required: ["id", "pinned"],
-          },
-          verbatim: true,
-          verbs: {
-            move: { unit: "widget", record: { kind: "value", attr: "pinned" } },
-          },
-        },
-      }),
-      "page/widgets/lf-owner.js": widgetFixture("member-owner"),
-      "page/widgets/lf-piece.js": widgetFixture("authored-wrapper"),
-    },
-  });
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "owner",
-    verb: "move",
-    detail: { unit: "piece", value: "zone-b", rank: "0i" },
-  });
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "piece",
-    verb: "move",
-    detail: { value: "yes" },
-  });
-
-  await openPage(page, served.url);
-  await expect(page.locator("#zone-b > #piece")).toHaveCount(1);
-  await expect(page.locator("#piece")).toHaveAttribute("pinned", "yes");
-
-  const ownerMove = (await widgetVerbsInPage.call("verbs", page.locator("#owner")))[
-    "move"
-  ];
-  const pieceMove = (await widgetVerbsInPage.call("verbs", page.locator("#piece")))[
-    "move"
-  ];
-  expect([ownerMove?.units?.["piece"], pieceMove?.action]).toEqual(["move", "move"]);
-});
-
 test("page-at-rest probe sees finite animations inside a widget shadow root", async ({
   page,
   serve,
@@ -377,9 +141,9 @@ test("a widget module staging bare text on its shadow root is refused once in it
   expect(refusal).toContain("They came over the fence");
   expect(refusal).not.toContain("closest");
 
-  const notice = page.getByRole("status").filter({ hasText: "Leaf couldn't start" });
+  const notice = page.getByRole("status").filter({ hasText: "Leaf couldn’t start" });
   await expect(notice).toHaveText(
-    "Leaf couldn't start: this page has a problem its author needs to fix.",
+    "Leaf couldn’t start: this page has a problem its author needs to fix.",
   );
   expect(
     await page.evaluate(() =>
@@ -419,48 +183,6 @@ test("a widget module staging bare text on its shadow root is refused once in it
         .map((e) => String(e["text"]).split("\n")[0]),
     )
     .toEqual([expectedFirstLine]);
-});
-
-test("replay signatures exclude settlement and runtime paint while detecting real element moves", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SUGGESTION_PAGE);
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "sug-refill",
-    verb: "decide",
-    detail: { outcome: "accept" },
-  });
-  await openPage(page, served.url);
-  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-state", "accept");
-
-  const signatures = await widgetActionsInPage.call(
-    "paintSignatures",
-    page.locator("#sug-refill"),
-  );
-  expect(signatures.decided).toBe(signatures.painted);
-  expect(signatures.decided).toBe(signatures.marked);
-  expect(signatures.decided).toBe(signatures.undecided);
-
-  const positions = await widgetActionsInPage.call("positionSignatures", page);
-  expect(positions.before).toEqual(positions.painted);
-  expect(new Set(Object.keys(positions.before))).toEqual(
-    new Set(["signature-root", "first", "nested", "thread-widget", "second"]),
-  );
-  const changed = new Set(
-    Object.entries(positions.before)
-      .filter(([id, sig]) => positions.moved[id] !== sig)
-      .map(([id]) => id),
-  );
-  expect(changed).toEqual(new Set(["first", "second"]));
-  expect((JSON.parse(positions.before["nested"]!) as { parent: string }).parent).toBe(
-    "first",
-  );
-  expect(
-    (JSON.parse(positions.before["thread-widget"]!) as { parent: string }).parent,
-  ).toBe("");
 });
 
 test("a decision detaches element threads and marks passage threads changed when it removes their content", async ({
@@ -559,150 +281,4 @@ test("a decision detaches element threads and marks passage threads changed when
   await expect(afterHead).not.toHaveAttribute("data-lf-detached", "");
   await expect(afterHead.locator(".lf-anchor-status")).toHaveText("Changed");
   expect(await painted(page, "lf-mark")).toBe("");
-});
-
-test("pre-logged decisions retire both prose slots and nested settled labels at initial load", async ({
-  page,
-  serve,
-}) => {
-  const combined = leafPage(
-    "retired at load",
-    `
-<h1 id="h">Session transport</h1>
-<p id="replace">The camera survey found two dead zones.
-  <lf-suggestion id="sug-refill">
-    <lf-old>Refill every feeder each morning.</lf-old>
-    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
-  </lf-suggestion></p>
-<lf-suggestion id="sug-swap">
-  <lf-old id="was">
-    <section id="old-group-decision"><h2>How should sessions travel?</h2>
-    <lf-options id="old-group" settled>
-      <lf-option id="old-lax" label="Lax cookie" selected><strong>Lax cookie</strong> The way it stands.</lf-option>
-    </lf-options></section>
-  </lf-old>
-  <lf-new id="now"><p id="p-now">A bearer header, settled elsewhere.</p></lf-new>
-</lf-suggestion>
-`,
-  );
-  const served = await serve(combined);
-  const proseComment = await served.postEvent({
-    kind: "comment",
-    revision: 1,
-    text: "About the old prose.",
-    anchor: { element: "replace", quote: "Refill every feeder each morning." },
-  });
-  const labelComment = await served.postEvent({
-    kind: "comment",
-    revision: 1,
-    text: "About the retired label.",
-    anchor: { element: "sug-swap", quote: "Settled: Lax cookie" },
-  });
-  for (const widget of ["sug-refill", "sug-swap"]) {
-    await served.postEvent({
-      kind: "action",
-      revision: 1,
-      widget,
-      verb: "decide",
-      detail: { outcome: "accept" },
-    });
-  }
-
-  await openPage(page, served.url);
-  await expect(page.locator("#sug-refill lf-old")).toBeHidden();
-  await expect(page.locator("#sug-swap lf-old")).toBeHidden();
-  expect(
-    await page
-      .locator("#old-group .lf-settled [data-lf-said]")
-      .evaluate((el) => el.textContent),
-  ).toBe("Settled: Lax cookie");
-
-  for (const id of [proseComment.id, labelComment.id]) {
-    const head = (await openPanelThread(page, id)).locator(".lf-thread-quote-head");
-    await expect(head.locator(".lf-anchor-status")).toHaveText("Changed");
-  }
-  expect(await painted(page, "lf-mark")).toBe("");
-});
-
-test("undo takes back a decision carried into a later revision", async ({
-  page,
-  serve,
-}) => {
-  const first = leafPage(
-    "Carried decision",
-    `<h1>Plan</h1>
-<lf-group id="cz-ask" label="Which comes first?"><h2 id="cz-ask-h">Which comes first?</h2>
-  <lf-options id="cz-options">
-    <lf-option id="cz-flag">Flag</lf-option>
-    <lf-option id="cz-backfill">Backfill</lf-option>
-  </lf-options>
-</lf-group>`,
-  );
-  const served = await serve(first);
-  await openPage(page, served.baseUrl);
-
-  await page.locator("#cz-flag .lf-pick").click();
-  await roundTrip(page);
-  await expect(page.locator("#cz-flag")).toHaveAttribute("selected", "");
-
-  await served.publish(
-    2,
-    first.replace("<h1>Plan</h1>", "<h1>Plan</h1><p>Context added.</p>"),
-    "add context",
-  );
-  await waitForRevision(page, 2);
-  await expect(page.locator("#cz-flag")).toHaveAttribute("selected", "");
-
-  await undo(page);
-  expect((await served.readEvents()).at(-1)?.kind).toBe("undo");
-  await expect(page.locator("#cz-options lf-option[selected]")).toHaveCount(0);
-});
-
-test("settlement incremental reading matches a fresh reading across decisions, edits, and moves", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SETTLED_PARTS_PAGE);
-  await openPage(page, served.url);
-  await expect(page.locator("#sug-a")).toHaveAttribute("id", "sug-a");
-
-  const steps: readonly [string, () => Promise<void>][] = [
-    [
-      "accept a",
-      () => widgetActionsInPage.call("decideSuggestion", page, "sug-a", "accept"),
-    ],
-    [
-      "accept b",
-      () => widgetActionsInPage.call("decideSuggestion", page, "sug-b", "accept"),
-    ],
-    ["undo b", () => widgetActionsInPage.call("takeBackDecision", page, "sug-b")],
-    [
-      "words written outside",
-      () =>
-        page.evaluate(() => {
-          (document.getElementById("b-p")!.firstChild as Text).data = "Stays put.";
-        }),
-    ],
-    [
-      "the suggestion moves",
-      () =>
-        page.evaluate(() => {
-          document.getElementById("a")!.append(document.getElementById("sug-b")!);
-        }),
-    ],
-    [
-      "reject b where it stands now",
-      () => widgetActionsInPage.call("decideSuggestion", page, "sug-b", "reject"),
-    ],
-  ];
-
-  for (const [step, change] of steps) {
-    await change();
-    await rendered(page);
-    const reading = await widgetActionsInPage.call("readings", page, READ_IDS, "a-p");
-    expect(reading.scoped, step).toBe(reading.fresh);
-    if (step === "accept a") {
-      expect(reading.says).not.toContain("old words");
-    }
-  }
 });

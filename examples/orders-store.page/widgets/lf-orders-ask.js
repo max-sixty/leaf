@@ -4,8 +4,8 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
@@ -22,10 +22,10 @@ const Ask = Html.component({
   init: () => null,
   update: { Asked: ($) => $.run(ComposeThread.make({})) },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
-        (h.props.children ?? []).map((child) => drawSource(h, child)),
-        h.props.exhibit
+        (h.props.children ?? []).map((child) => renderSource(h, child)),
+        h.props.readonly
           ? null
           : lane(h, { name: h.props.attrs?.label ?? "this", ask: Msg.Asked() }),
       ),

@@ -15,7 +15,6 @@
 // HTML or Markdown file named it as a word, which kept every facade re-export whose
 // name the package references document alive.
 import { relative } from "node:path";
-import { typescriptModules } from "../build/typescript.mjs";
 import { ROOTS } from "../tests/served-paths.mjs";
 
 // TypeScript's `paths` takes the first candidate that holds the name, so the root a
@@ -26,22 +25,23 @@ const composed = (directory) =>
 export default {
   entry: [
     // Boot, the public package API, and what pages, samples and exports load by URL.
-    "browser/leaf.js",
-    "browser/runtime/{widget-api,effect-widget,threads}.js",
-    "browser/runtime/{bootstrap,host/sample,base/offline-delivery,lib/copied-controls}.js",
+    "browser/leaf.ts",
+    "browser/runtime/{widget-api,effect-widget,threads}.ts",
+    "browser/runtime/{bootstrap,host/sample,base/offline-delivery,shared/copied-controls}.ts",
     // A widget module, which its registry entry names by tag.
-    "{browser,packages/*,docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
+    "{browser,packages/*}/widgets/lf-*.ts",
+    "{docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
     // The render check's probes, and the script an export draws its page with.
-    "server/render/render-probes/*.js",
+    "server/render/render-probes/*.ts",
     "server/pages/static-export.js",
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
+    "tests/fixtures/widgets/*.ts",
     "tests/fixtures/**/*.js",
     // The in-page modules, whose exports `inPage` calls by name (dev/in_page/AGENTS.md).
-    "{tests,dev}/in_page/*.js",
+    "{tests,dev}/in_page/*.ts",
     "examples/**/*.js",
     // Programs Node, Bun, the Workers runtime and the harnesses run.
-    "tests/served-records.ts",
     "tests/runtime/*.test.mjs",
     // What Bun preloads for each of them (`.config/bunfig.runtime.toml`).
     "tests/runtime/dom.mjs",
@@ -61,7 +61,9 @@ export default {
     "evals/parent-keeps-leaf-responsive/{check,suite_lab/suite_lab}.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
-    "{build,.github/scripts}/**/*.mjs",
+    "build/**/*.test.ts",
+    "build/entries/**/*.mjs",
+    ".github/scripts/*.mjs",
     "dev/**/*.{js,mjs,cjs}",
     "evals/**/*.{js,cjs}",
     "hooks/*.ts",
@@ -69,20 +71,15 @@ export default {
     "packages/*/scripts/*.ts",
     ".claude/skills/developing-leaf/scripts/*.ts",
     // Ambient declarations, which nothing imports.
-    "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
+    "browser/types/{markdown-it-task-lists,markdown-source,native-modules,public-globals,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
     "worker/server/{answer-choice,main,stalls-worker}.ts",
     "worker/server/**/*.test.ts",
     ".config/{dependency-cruiser,eslint.config}.mjs",
     "oxfmt.config.ts",
-    // A TypeScript module whose compiled `.js` stands beside it (build/typescript.mjs):
-    // knip resolves `.js` specifiers to the sibling `.js` before `.ts`, so listing the
-    // `.ts` modules as entries keeps the types they import (e.g. `domain.ts`) marked
-    // used while value exports and cycles are checked through the compiled `.js`.
-    ...(await typescriptModules()),
   ],
-  project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**"],
+  project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**", "!browser/types/public/**"],
   // Declarations generated per schema definition or bundle export, whichever a reader
   // selects.
   ignore: ["browser/types/{contract,kernel}.ts"],
@@ -103,7 +100,7 @@ export default {
     "@lezer/common",
     // CLI version read from `package.json` in `worker/Dockerfile` and `worker/test/config.test.ts`.
     "@openai/codex",
-    // Dynamically imported per language in `build/vendor.mjs` and mapped in `browser/types/tsconfig.paths.json`.
+    // Dynamically imported per language in `build/vendor.ts` and mapped in `browser/types/tsconfig.paths.json`.
     "@shikijs/langs",
     // Type declarations for `markdown-it` (`browser/types/markdown-source.ts`, `server/vendor/markdown-it.js`).
     "@types/markdown-it",

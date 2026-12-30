@@ -12,7 +12,7 @@
  *
  * Each row is a datum, and so is the line that counts the planets showing, keyed by the
  * spelling of the filters: Ask opens Leaf's comment box on either, and a link or a thread
- * on either brings its filters or its row back (`WidgetReveal`). While they are away, a
+ * on either brings its filters or its row back (`Leaf`). While they are away, a
  * thread rests on every planet, which is the same line and always shows (`standIn`). Leaf
  * rests one that names its data's source on the whole widget instead, where its card
  * opens over the filters at each Tab, so the data here name none. The filters and the
@@ -22,14 +22,14 @@
  * stands until the planets arrive. */
 import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
+  Leaf,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
@@ -111,13 +111,11 @@ const Msg = UiSchema.TaggedEnum({
   Sized: Size,
   Sorted: { by: Schema.String },
   ShowedMore: {},
-  Asked: { datum: Schema.String },
+  Asked: { item: Schema.String },
   Travelled: { id: Schema.Number, key: Schema.String },
 });
 
 const Model = Schema.Struct({
-  filters: Filters,
-  sort: Schema.Struct({ by: Schema.String, down: Schema.Boolean }),
   rows: Schema.Number,
   bar: Schema.NullOr(Bin),
   cursor: Schema.NullOr(Cursor),
@@ -369,38 +367,59 @@ const Value = Html.ref("lf-planet-explorer/Value", "button");
 
 const opening = ({ attrs }) => attrs?.filters ?? ALL;
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+let heldOpening = { raw: null, value: NONE };
+const openingFilters = (raw) => {
+  if (heldOpening.raw !== raw) heldOpening = { raw, value: parse(raw) ?? NONE };
+  return heldOpening.value;
+};
+const filtersOf = (props, kept) => {
+  const over = opening(props);
+  return kept?.over === over ? kept.filters : openingFilters(over);
+};
+
+const EXPLORER_KEPT = {
+  filters: Kept.atom({
+    key: "filters",
+    schema: Schema.UndefinedOr(
+      Schema.Struct({ over: Schema.String, filters: Filters }),
+    ),
+    defaultValue: () => undefined,
+  }),
+  sort: Kept.atom({
+    key: "sort",
+    schema: Schema.Struct({ by: Schema.Literals(SORTS), down: Schema.Boolean }),
+    defaultValue: () => ({ by: "distance", down: false }),
+  }),
+};
+
+const keep = ($, name, value) => EXPLORER_KEPT[name].set($.props, value);
 
 const filtered = ($, filters) =>
-  $.evolve({ filters, rows: PAGE, picked: null }).run(
-    keep($, "filters", { over: opening($.props), set: spell(filters) }),
+  $.evolve({ rows: PAGE, picked: null }).run(
+    keep($, "filters", { over: opening($.props), filters }),
   );
 
 const Explorer = Html.component({
   name: "lf-planet-explorer",
-  props: Schema.Struct({ ...widgetProps, catalogue: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    catalogue: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
-    reveal: {
-      provider: WidgetReveal,
+    filters: { provider: EXPLORER_KEPT.filters, select: (_model, props) => props },
+    sort: { provider: EXPLORER_KEPT.sort, select: (_model, props) => props },
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
-  init: ({ props }) => ({
-    filters:
-      parse(
-        props.kept?.filters?.over === opening(props)
-          ? props.kept.filters.set
-          : opening(props),
-      ) ?? NONE,
-    sort: SORTS.includes(props.kept?.sort?.by)
-      ? { by: props.kept.sort.by, down: props.kept.sort.down === true }
-      : { by: "distance", down: false },
+  init: () => ({
     rows: PAGE,
     bar: null,
     cursor: null,
@@ -416,9 +435,10 @@ const Explorer = Html.component({
       : Msg.Changed({ filters: parse(opening(props)) ?? NONE }),
   update: {
     Changed: ($, { filters }) => filtered($, filters),
-    Ran: ($, { range, run }) => filtered($, withRun($.model.filters, range, run)),
+    Ran: ($, { range, run }) =>
+      filtered($, withRun(filtersOf($.props, $.reads.filters), range, run)),
     Toggled: ($, { facet, value }) =>
-      filtered($, toggled($.model.filters, facet, value)).evolve({
+      filtered($, toggled(filtersOf($.props, $.reads.filters), facet, value)).evolve({
         stops: $.model.stops.with(facet, value),
       }),
     Walked: ($, { facet, by }) => {
@@ -428,7 +448,8 @@ const Explorer = Html.component({
         HtmlCommand.focus(Value.at(`${facet}-${value}`), noop),
       );
     },
-    Named: ($, { value }) => filtered($, { ...$.model.filters, name: value }),
+    Named: ($, { value }) =>
+      filtered($, { ...filtersOf($.props, $.reads.filters), name: value }),
     Boxed: ($, { from, to }) => {
       const run = (range, a, b) => {
         const last = bins(range) - 1;
@@ -436,7 +457,11 @@ const Explorer = Html.component({
         return [bin(Math.min(a, b)), bin(Math.max(a, b))];
       };
       const { x, y } = axesOf($.props);
-      const across = withRun($.model.filters, x, run(x, from.x, to.x));
+      const across = withRun(
+        filtersOf($.props, $.reads.filters),
+        x,
+        run(x, from.x, to.x),
+      );
       const both = withRun(across, y, run(y, 1 - from.y, 1 - to.y));
       return filtered($, both).evolve({ aimed: null });
     },
@@ -447,18 +472,25 @@ const Explorer = Html.component({
     PointedRow: ($, { name }) =>
       $.model.aimed === name ? $ : $.evolve({ aimed: name }),
     PointedPlot: ($, { at, ratio }) => {
-      const { shown } = readingOf(planetsOf($.props), $.model.filters);
+      const { shown } = readingOf(
+        planetsOf($.props),
+        filtersOf($.props, $.reads.filters),
+      );
       const axes = axesOf($.props);
       const aimed = at ? (planetAt(axes, shown, at, ratio)?.name ?? null) : null;
       return aimed === $.model.aimed ? $ : $.evolve({ aimed });
     },
     PressedPlot: ($, { at, ratio }) => {
-      const { shown } = readingOf(planetsOf($.props), $.model.filters);
+      const { shown } = readingOf(
+        planetsOf($.props),
+        filtersOf($.props, $.reads.filters),
+      );
       const nearby = planetAt(axesOf($.props), shown, at, ratio);
       return $.evolve({ picked: nearby?.name ?? null });
     },
     Stepped: ($, { range, to, widen }) => {
-      const { filters, cursor } = $.model;
+      const filters = filtersOf($.props, $.reads.filters);
+      const { cursor } = $.model;
       const { counts } = readingOf(planetsOf($.props), filters);
       const at =
         cursor?.range === range
@@ -473,7 +505,8 @@ const Explorer = Html.component({
       ).evolve({ cursor: { range, bin, from } });
     },
     PickedBar: ($, { range }) => {
-      const { filters, cursor } = $.model;
+      const filters = filtersOf($.props, $.reads.filters);
+      const { cursor } = $.model;
       const { counts } = readingOf(planetsOf($.props), filters);
       const bin =
         cursor?.range === range ? cursor.bin : startOf(range, filters, counts);
@@ -486,11 +519,11 @@ const Explorer = Html.component({
     LeftBars: ($) => $.evolve({ cursor: null }),
     Sized: ($, { width, height }) => $.evolve({ plot: { width, height } }),
     Sorted: ($, { by }) => {
-      const sort = { by, down: $.model.sort.by === by && !$.model.sort.down };
-      return $.evolve({ sort, rows: PAGE }).run(keep($, "sort", sort));
+      const sort = { by, down: $.reads.sort.by === by && !$.reads.sort.down };
+      return $.evolve({ rows: PAGE }).run(keep($, "sort", sort));
     },
     ShowedMore: ($) => $.evolve({ rows: $.model.rows + PAGE }),
-    Asked: ($, { datum }) => $.run(ComposeThread.make({ datum })),
+    Asked: ($, { item }) => $.run(ComposeThread.make({ item })),
     // The place is a set of filters, or a planet: its row comes first, and the filters
     // that hide it go.
     Travelled: ($, { id, key }) => {
@@ -501,7 +534,7 @@ const Explorer = Html.component({
         });
       const planet = planetsOf($.props).find(({ name }) => name === key);
       if (!planet) return $.evolve({ shown: () => ({ id, at: null }) });
-      let open = $.model.filters;
+      let open = filtersOf($.props, $.reads.filters);
       for (const filter of filterWords(open)) {
         const alone = filterWords(open)
           .filter((other) => other.key !== filter.key)
@@ -516,23 +549,25 @@ const Explorer = Html.component({
   },
   view: (h, model) => {
     const planets = planetsOf(h.props);
-    const reading = readingOf(planets, model.filters);
+    const activeFilters = filtersOf(h.props, h.reads.filters);
+    const { sort } = h.reads;
+    const reading = readingOf(planets, activeFilters);
     if (!planets.length)
-      return drawRoot(h, (root) =>
-        root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
-        chart(h, model, reading, planets),
+        chart(h, model, activeFilters, reading, planets),
         h.div
           .key("summary")
           .class("summary")
           .attrs(planetSet(ALL))
-          .children(showing(h, model, reading, planets)),
-        filters(h, model, reading),
+          .children(showing(h, activeFilters, reading, planets)),
+        filters(h, model, activeFilters, sort, reading),
         reading.shown.length
-          ? table(h, model, reading)
-          : nothing(h, model.filters, reading),
+          ? table(h, model, sort, reading)
+          : nothing(h, activeFilters, reading),
       ),
     );
   },
@@ -543,7 +578,7 @@ const lower = ({ name, value, unit }) =>
   [name.toLowerCase(), value, unit].filter(Boolean).join(" ");
 
 // What a comment on a set of planets is called, drawn or not.
-const datumLabel = (key) => {
+const itemLabel = (key) => {
   const filters = key === ALL || key.includes("=") ? parse(key) : null;
   if (!filters) return key;
   const on = filterWords(filters);
@@ -552,9 +587,9 @@ const datumLabel = (key) => {
 
 // The marks that make an element stand for a set of planets, for a comment on the set.
 const planetSet = (key) =>
-  datumMarks(key, null, { identity: key, label: datumLabel(key) });
+  itemMarks(key, null, { identity: key, label: itemLabel(key) });
 
-function showing(h, { filters }, { shown, without }, planets) {
+function showing(h, filters, { shown, without }, planets) {
   const key = spell(filters);
   const on = filterWords(filters);
   return h.div
@@ -611,7 +646,7 @@ function showing(h, { filters }, { shown, without }, planets) {
         .key("ask")
         .class("ask-all")
         .attr("type", "button")
-        .on("click", Msg.Asked({ datum: key }))
+        .on("click", Msg.Asked({ item: key }))
         .children(
           symbolSvg(h, "comment", "ask-icon"),
           "Ask",
@@ -631,7 +666,7 @@ function showing(h, { filters }, { shown, without }, planets) {
 // ---- Filters -------------------------------------------------------------------------
 
 // Each filter stands over its column, and its name sorts the rows by it.
-function filters(h, model, { counts }) {
+function filters(h, model, activeFilters, sort, { counts }) {
   return h.div
     .key("filters")
     .class(coloring(h.props) ? "filters by-how" : "filters")
@@ -642,7 +677,7 @@ function filters(h, model, { counts }) {
         .key("name")
         .class("filter name")
         .children(
-          sorter(h, model, "name", "Planet"),
+          sorter(h, sort, "name", "Planet"),
           h.input
             .attr("type", "search")
             .attr("name", "planet-name")
@@ -650,16 +685,18 @@ function filters(h, model, { counts }) {
             .attr("placeholder", "Name")
             .attr("autocomplete", "off")
             .attr("spellcheck", "false")
-            .value(model.filters.name)
+            .value(activeFilters.name)
             .on("input", ({ value }) => Msg.Named({ value })),
         ),
-      facet(h, 0, model, counts.facets[0]),
-      RANGES.map((_, range) => bars(h, range, model, counts.ranges[range])),
-      facet(h, 1, model, counts.facets[1]),
+      facet(h, 0, model, activeFilters, sort, counts.facets[0]),
+      RANGES.map((_, range) =>
+        bars(h, range, model, activeFilters, sort, counts.ranges[range]),
+      ),
+      facet(h, 1, model, activeFilters, sort, counts.facets[1]),
     );
 }
 
-function sorter(h, { sort }, key, name) {
+function sorter(h, sort, key, name) {
   const on = sort.by === key;
   const now = on ? (sort.down ? ", now falling" : ", now rising") : "";
   return h.button
@@ -670,7 +707,7 @@ function sorter(h, { sort }, key, name) {
     .children(name, symbolSvg(h, on && sort.down ? "down" : "up", "sort-mark"));
 }
 
-function facet(h, at, model, counts) {
+function facet(h, at, model, filters, sort, counts) {
   const { key, name, values } = FACETS[at];
   const top = Math.max(1, ...counts);
   const walk = (id, title, arrow, by) => ({
@@ -688,7 +725,7 @@ function facet(h, at, model, counts) {
     .key(key)
     .class(`filter facet facet-${key}`)
     .children(
-      sorter(h, model, key, name),
+      sorter(h, sort, key, name),
       withKeys(h, { title: `In ${name.toLowerCase()}`, rows }, (keys) =>
         keys
           .scope(h.div)
@@ -696,7 +733,7 @@ function facet(h, at, model, counts) {
           .attr("aria-label", name)
           .children(
             values.map(([spelled, words], value) => {
-              const on = model.filters.facets[at].includes(value);
+              const on = filters.facets[at].includes(value);
               return h.button
                 .key(spelled)
                 .ref(Value.at(`${at}-${value}`))
@@ -763,10 +800,10 @@ const barsKeys = (range, on) => [
   },
 ];
 
-function bars(h, range, model, counts) {
+function bars(h, range, model, filters, sort, counts) {
   const field = RANGES[range];
   const { key, name, unit, earth, ticks, minor, whole } = field;
-  const { filters, bar, cursor } = model;
+  const { bar, cursor } = model;
   const run = filters.ranges[range];
   const top = Math.max(1, ...counts);
   const total = counts.length;
@@ -792,7 +829,7 @@ function bars(h, range, model, counts) {
     .key(key)
     .class("filter range")
     .children(
-      sorter(h, model, key, name),
+      sorter(h, sort, key, name),
       reading,
       withKeys(
         h,
@@ -930,7 +967,7 @@ function placed(axes, planets, { width, height }, radius) {
   });
 }
 
-function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
+function chart(h, { plot, aimed, picked }, filters, { shown }, planets) {
   const by = coloring(h.props);
   const byColor = FACETS[by].values.map(() => []);
   for (const planet of shown) byColor[planet.values[by]].push(planet);
@@ -1074,7 +1111,7 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
 
 // ---- Rows ----------------------------------------------------------------------------
 
-function table(h, { sort, rows, picked, aimed }, { shown }) {
+function table(h, { rows, picked, aimed }, sort, { shown }) {
   const value = sortValue(sort.by);
   const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const sorted = shown.toSorted(
@@ -1136,7 +1173,7 @@ function row(h, { row, name, values }, { picked, aimed }) {
     .key(name)
     .class(`row${picked === name ? " picked" : ""}${aimed === name ? " aimed" : ""}`)
     .attr("role", "row")
-    .attrs(datumMarks(name, null, { identity: name, label: name }))
+    .attrs(itemMarks(name, null, { identity: name, label: name }))
     .on("pointerenter", ({ pointerType }) =>
       pointerType === "touch" ? undefined : Msg.PointedRow({ name }),
     )
@@ -1183,7 +1220,7 @@ function row(h, { row, name, values }, { picked, aimed }) {
             .class("ask")
             .attr("type", "button")
             .attr("aria-label", `Ask the agent about ${name}`)
-            .on("click", Msg.Asked({ datum: name }))
+            .on("click", Msg.Asked({ item: name }))
             .children(symbolSvg(h, "comment", "ask-icon")),
         ),
     );
@@ -1220,6 +1257,5 @@ function nothing(h, filters, reading) {
 }
 
 export default defineWidget("lf-planet-explorer", Explorer, {
-  kept: ["filters", "sort"],
   standIn: () => [ALL],
 });

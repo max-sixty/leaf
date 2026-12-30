@@ -4,12 +4,12 @@
  * scheme without redrawing its nodes or replacing Comment coordinates. */
 lf-diagram {
   box-sizing: border-box;
-  --pele-bg: var(--lf-ground);
+  --pele-bg: var(--lf-surface);
   --pele-fg: var(--lf-ink);
   --pele-muted: var(--lf-muted);
   --pele-line: var(--lf-muted);
-  --pele-surface: color-mix(in srgb, var(--lf-accent) 10%, var(--lf-ground));
-  --pele-surface-alt: var(--lf-ground);
+  --pele-surface: color-mix(in srgb, var(--lf-accent) 10%, var(--lf-surface));
+  --pele-surface-alt: var(--lf-surface);
   --pele-border: var(--lf-accent);
   --pele-accent: var(--lf-accent);
   --pele-font: var(--lf-sans);
@@ -24,8 +24,6 @@ lf-diagram {
   justify-content: safe center;
   align-items: flex-start;
   overflow: auto hidden;
-  --lf-more-fade: 32px;
-  --lf-more-fade-to: rgb(0 0 0 / 0.3);
 }
 .lf-diagram-drawing > svg {
   flex: none;

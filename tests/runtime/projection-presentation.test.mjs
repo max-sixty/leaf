@@ -1,4 +1,4 @@
-/* Seated widgets draw projection origin marks (`data-lf-restated`,
+/* Seated widgets draw projection origin marks (`data-lf-invalidated`,
    `data-lf-user-override`, `data-lf-reported`) and quiet spoken words reactively from
    `unitOriginsAtom` alongside Page Map rows. */
 import assert from "node:assert/strict";
@@ -10,16 +10,17 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
+import { shallowSigs } from "/runtime/records/projection/presentation.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import "./boot.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
-import { servedState } from "../served.mjs";
+import { servedGestureCases, servedState } from "../served.mjs";
 
-const RESTATED = "data-lf-restated";
+const RESTATED = "data-lf-invalidated";
 const spec = { unit: "widget" };
 const action = (seq) => ({
   kind: "action",
@@ -33,7 +34,7 @@ const action = (seq) => ({
 });
 let log = [action(1)];
 let taken = 0;
-const reading = (events, restated = [], { inForce = true } = {}) => {
+const reading = (events, invalidated = [], { inForce = true } = {}) => {
   log = events;
   const current = inForce ? events : [];
   return servedState({
@@ -53,7 +54,7 @@ const reading = (events, restated = [], { inForce = true } = {}) => {
                 spec,
                 scope: "page",
                 value: "decide",
-                restated,
+                invalidated,
                 rank: null,
                 in_force: inForce,
               })),
@@ -83,7 +84,7 @@ defineTestWidget(
   }).make({
     init: () => null,
     update: {},
-    view: (h) => drawRoot(h, (root) => root.children(h.span.children("Choice"))),
+    view: (h) => renderHost(h, (root) => root.children(h.span.children("Choice"))),
   }),
 );
 applicationState.identify(1);
@@ -106,7 +107,7 @@ applicationState.captureDocument({
   ]),
   descriptors: new Map(),
 });
-test("a seated widget draws and clears restated, user-override, and reported marks alongside quiet words and Page Map rows", async () => {
+test("a seated widget draws and clears invalidated, user-override, and reported marks alongside quiet words and Page Map rows", async () => {
   const inventory = createAnnotationInventory();
   const originIds = () =>
     readAtom(inventory.atom)
@@ -126,14 +127,14 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     assert.equal(choice.getAttribute(RESTATED), "1");
     assert.equal(choice.getAttribute("data-lf-user-override"), "1");
     assert.match(choice.textContent, /rewritten since the decision/);
-    assert.ok(originIds().includes("state-origin:restated:choice"));
+    assert.ok(originIds().includes("state-origin:invalidated:choice"));
 
     applicationState.adopt(reading(log, []));
     await whenApplicationPresented();
     await afterDraw(() => {});
     assert.equal(choice.hasAttribute(RESTATED), false);
     assert.doesNotMatch(choice.textContent, /rewritten since the decision/);
-    assert.equal(originIds().includes("state-origin:restated:choice"), false);
+    assert.equal(originIds().includes("state-origin:invalidated:choice"), false);
 
     const reported = {
       ...action(log.length + 1),
@@ -155,4 +156,72 @@ test("a seated widget draws and clears restated, user-override, and reported mar
   } finally {
     tree.close();
   }
+});
+
+test("replay signatures exclude settlement and runtime paint while detecting real element moves", () => {
+  const { registry: defaultRegistry } = servedGestureCases();
+  adoptRegistry({
+    ...defaultRegistry,
+    $layer: { identity: "projection-presentation-sigs" },
+  });
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<lf-suggestion id="sug-refill" data-lf-state="accept">' +
+    "<lf-old>Refill every feeder each morning.</lf-old>" +
+    "<lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>" +
+    "</lf-suggestion>";
+  document.body.append(host);
+  try {
+    const widget = host.querySelector("#sug-refill");
+    const sig = () => shallowSigs(document.body).get("sug-refill");
+    const decided = sig();
+    assert.equal(typeof decided, "string");
+    widget.setAttribute("data-lf-user-override", "probe");
+    assert.equal(sig(), decided);
+    widget.setAttribute("data-lf-space", "wide");
+    assert.equal(sig(), decided);
+    widget.removeAttribute("data-lf-state");
+    assert.equal(sig(), decided);
+  } finally {
+    host.remove();
+  }
+
+  const root = document.createElement("div");
+  root.id = "signature-root";
+  root.innerHTML =
+    '<i></i><div id="first"><b id="nested"></b></div>' +
+    '<div class="lf-ui" id="runtime-control"></div>' +
+    '<div class="lf-ui" id="runtime-parent">' +
+    '<lf-options id="thread-widget"></lf-options></div>' +
+    '<i></i><div id="second"></div>';
+  const snapshot = () => Object.fromEntries(shallowSigs(root));
+  const before = snapshot();
+
+  // Adding an unnamed sibling and replacing runtime `.lf-ui` chrome controls leaves signatures unchanged.
+  root.insertBefore(document.createElement("i"), root.firstElementChild);
+  root.querySelector("#runtime-parent").id = "replacement-runtime-parent";
+  root.querySelector("#runtime-control").replaceWith(
+    Object.assign(document.createElement("div"), {
+      className: "lf-ui",
+      id: "replacement-runtime-control",
+    }),
+  );
+  const painted = snapshot();
+  assert.deepEqual(painted, before);
+  assert.deepEqual(
+    new Set(Object.keys(before)),
+    new Set(["signature-root", "first", "nested", "thread-widget", "second"]),
+  );
+
+  // Moving `#second` ahead of `#first` changes only `first` and `second`.
+  root.prepend(root.lastElementChild);
+  const moved = snapshot();
+  const changed = new Set(
+    Object.entries(before)
+      .filter(([id, s]) => moved[id] !== s)
+      .map(([id]) => id),
+  );
+  assert.deepEqual(changed, new Set(["first", "second"]));
+  assert.equal(JSON.parse(before.nested).parent, "first");
+  assert.equal(JSON.parse(before["thread-widget"]).parent, "");
 });

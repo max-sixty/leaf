@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { activateSource } from "../records/activation";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
@@ -14,7 +15,7 @@ import {
   LAYER_FILE,
   layerWidgets,
   packageStamp,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   readLayerRecord,
   readPackage,
@@ -27,7 +28,7 @@ import {
   KERNEL_PROTOCOL,
   MODULES,
   type RegistryObject,
-  declarationAdvice,
+  declarationWarnings,
 } from "./registry";
 import { stripRegistryOrigin } from "./registry-test-helpers";
 
@@ -90,7 +91,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           assert.include(dupErr.reason, "unique");
         }
 
-        // Higher protocol (even with moved `packages` -> `selection`) -> newer-layer
+        // Higher protocol (even with moved `packages` -> `selection`) -> newer-protocol
         yield* writeJson(fs, layerPath, {
           format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
           selection: { packages: ["reading"] },
@@ -100,10 +101,10 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         if (newerErr._tag === "RefusedError") {
           assert.include(newerErr.reason, "Use a newer Leaf");
           assert.notInclude(newerErr.reason, "leaf page init");
-          assert.strictEqual(newerErr.findings?.[0]?.code, "newer-layer");
+          assert.strictEqual(newerErr.findings?.[0]?.code, "newer-protocol");
         }
 
-        // Lower protocol -> foreign-layer with recorded protocol number
+        // Lower protocol -> older-protocol with recorded protocol number
         yield* writeJson(fs, layerPath, {
           format: "leaf-layer/36",
           packages: ["reading"],
@@ -113,7 +114,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         if (foreignErr._tag === "RefusedError") {
           assert.include(foreignErr.reason, "page protocol 36");
           const f = foreignErr.findings?.[0];
-          assert.strictEqual(f?.code, "foreign-layer");
+          assert.strictEqual(f?.code, "older-protocol");
           assert.strictEqual(
             (f?.values as Record<string, unknown> | undefined)?.["recorded"],
             36,
@@ -161,7 +162,11 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           recursive: true,
         });
         yield* fs.writeFileString(
-          pathService.join(okPkg, "widgets", "lf-demo.ts"),
+          pathService.join(okPkg, "widgets", "lf-demo.d.ts"),
+          "export type Demo = number;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(okPkg, "widgets", "lf-typed.ts"),
           "export const x: number = 1;\n",
         );
         const widgetPath = pathService.join(okPkg, "widgets", "lf-demo.js");
@@ -175,6 +180,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         yield* fs.symlink(externalDir, pathService.join(okPkg, "vendor", "linked"));
         yield* writeJson(fs, pathService.join(okPkg, "registry.json"), {
           "lf-demo": { description: "Demo widget.", verbatim: true },
+          "lf-typed": { description: "Typed widget.", verbatim: true },
         });
         yield* fs.writeFileString(
           pathService.join(okPkg, "instructions", "author.md"),
@@ -194,12 +200,35 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
 
         const read = yield* readPackage(okPkg);
         assert.include(read.files, "widgets/lf-demo.js");
+        assert.include(read.files, "widgets/lf-typed.js");
         assert.notInclude(read.files, "theme.css");
-        assert.notInclude(read.files, "widgets/lf-demo.ts");
-        assert.deepStrictEqual(layerWidgets([read]), ["widgets/lf-demo.js"]);
+        assert.notInclude(read.files, "widgets/lf-demo.d.ts");
+        assert.notInclude(read.files, "widgets/lf-typed.ts");
+        assert.deepStrictEqual(layerWidgets([read]), [
+          "widgets/lf-demo.js",
+          "widgets/lf-typed.js",
+        ]);
         assert.deepStrictEqual(composedInstructions([read]), {
           author: { demo: "Write clearly.\n" },
         });
+
+        const clashPkg = pathService.join(tmp, "clash");
+        yield* fs.makeDirectory(pathService.join(clashPkg, "widgets"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(clashPkg, "widgets", "lf-clash.js"),
+          "export const x = 1;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(clashPkg, "widgets", "lf-clash.ts"),
+          "export const x: number = 1;\n",
+        );
+        const clashErr = yield* readPackage(clashPkg).pipe(Effect.flip);
+        assert.strictEqual(clashErr._tag, "RefusedError");
+        if (clashErr._tag === "RefusedError") {
+          assert.include(clashErr.reason, "both exist; keep one");
+        }
 
         const pageDir = pathService.join(tmp, "unreadable-assets-page");
         yield* makeMinimalPage(pageDir, ["../demo"]);
@@ -411,7 +440,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           }
         }
 
-        // Attribute $ref in exhibit.when: accepted on "ok", refused with predicate-schema on "bad"
+        // Attribute $ref in demo.when: accepted on "ok", refused with predicate-schema on "bad"
         // for both a selected package and page/registry.json
         const refWidget = (whenVal: string): RegistryObject => ({
           description: "Ref predicate widget.",
@@ -419,7 +448,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
             $defs: { mode: { enum: ["ok", "warn"] } },
             properties: { mode: { $ref: "#/$defs/mode" } },
           },
-          exhibit: { when: { mode: [whenVal] } },
+          demo: { when: { mode: [whenVal] } },
         });
 
         const refPkg = pathService.join(tmp, "pkg-ref");
@@ -497,7 +526,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "lf-tone": {
             description: "Impossible tone predicate.",
             attributes: { properties: { tone: true } },
-            exhibit: { when: { tone: ["no-such-tone"] } },
+            demo: { when: { tone: ["no-such-tone"] } },
           },
         });
         const badToneErr = yield* cmdReference(tonePage).pipe(Effect.flip);
@@ -588,16 +617,32 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         });
         yield* writeJson(fs, pathService.join(pageDir, "page", "registry.json"), {
           "lf-local": { description: "Page local block.", verbatim: true },
+          "lf-typed": { description: "Page local typed widget.", verbatim: true },
         });
         yield* fs.writeFileString(
           pathService.join(pageDir, "page", "widgets", "lf-local.js"),
           "export {};\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page", "widgets", "lf-typed.ts"),
+          "export const answer: number = 1;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page", "widgets", "lf-ignored.d.ts"),
+          "export type Ignored = string;\n",
         );
 
         const withLocal = yield* cmdReference(pageDir);
         assert.strictEqual(
           (withLocal[MODULES] as Record<string, string>)["lf-local"],
           "page/widgets/lf-local.js",
+        );
+        assert.strictEqual(
+          (withLocal[MODULES] as Record<string, string>)["lf-typed"],
+          "page/widgets/lf-typed.js",
+        );
+        assert.isUndefined(
+          (withLocal[MODULES] as Record<string, string>)["lf-ignored"],
         );
         assert.strictEqual(
           (withLocal["lf-local"] as RegistryObject)["description"],
@@ -790,7 +835,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         pathService.join(sourceDir, "archived.txt"),
         "4cb17dc60870abcdef1234567890abcdef123456 2026-12-25T08:00:00-08:00\n",
       );
-      assert.deepStrictEqual(yield* payloadProvenance({ root }), {
+      assert.deepStrictEqual(yield* installProvenance({ root }), {
         commit: "4cb17dc60870",
         committed: "2026-12-25T08:00:00-08:00",
         dirty: false,
@@ -801,7 +846,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         pathService.join(sourceDir, "archived.txt"),
         "$Format:%H %cI$\n",
       );
-      const fallback = yield* payloadProvenance({ root });
+      const fallback = yield* installProvenance({ root });
       assert.isUndefined(fallback.commit);
       assert.strictEqual(fallback.dirty, false);
       assert.isString(fallback.installed);
@@ -820,12 +865,9 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         "server/source",
       ]);
       assert.isTrue(archive.success, archive.stderr.toString());
-      const extracted = Bun.spawnSync(["tar", "-x", "-C", archived], {
-        stdin: archive.stdout,
-      });
-      assert.isTrue(extracted.success, extracted.stderr.toString());
-      const checkout = yield* payloadProvenance({ root: repoRoot });
-      assert.deepStrictEqual(yield* payloadProvenance({ root: archived }), {
+      yield* Effect.promise(() => new Bun.Archive(archive.stdout).extract(archived));
+      const checkout = yield* installProvenance({ root: repoRoot });
+      assert.deepStrictEqual(yield* installProvenance({ root: archived }), {
         ...checkout,
         dirty: false,
       });
@@ -833,7 +875,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
   );
 
   it.live(
-    "payloadProvenance ignores enclosing repos, leaves git index & fsmonitor alone, reads Codex & Claude cache installs",
+    "installProvenance ignores enclosing repos, leaves git index & fsmonitor alone, reads Codex & Claude cache installs",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -877,7 +919,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         );
         git(outer, "init", "-q");
         yield* commitFile(outer, "tracked", "outer\n");
-        const nonGit = yield* payloadProvenance({ root: plugin });
+        const nonGit = yield* installProvenance({ root: plugin });
         assert.isUndefined(nonGit.commit);
         assert.strictEqual(nonGit.dirty, false);
         assert.isString(nonGit.installed);
@@ -901,13 +943,13 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const committed = git(repo, "show", "--no-patch", "--format=%cI", "HEAD");
         const clean = { path: repo, commit: head, committed, dirty: false };
         assert.deepStrictEqual(
-          yield* payloadProvenance({ includePath: true, root: repo }),
+          yield* installProvenance({ includePath: true, root: repo }),
           clean,
         );
 
         yield* fs.writeFileString(pathService.join(repo, "payload"), "changed\n");
         assert.deepStrictEqual(
-          yield* payloadProvenance({ includePath: true, root: repo }),
+          yield* installProvenance({ includePath: true, root: repo }),
           { ...clean, dirty: true },
         );
         assert.deepStrictEqual((yield* fs.stat(indexPath)).mtime, indexBefore);
@@ -931,7 +973,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "{}\n",
         );
         assert.deepStrictEqual(
-          yield* payloadProvenance({ includePath: true, root: codex }),
+          yield* installProvenance({ includePath: true, root: codex }),
           { ...clean, path: codex },
         );
 
@@ -956,7 +998,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         yield* fs.makeDirectory(
           pathService.join(pathService.dirname(claudeCache), "ffffffffffff"),
         );
-        const cachedProv = yield* payloadProvenance({
+        const cachedProv = yield* installProvenance({
           includePath: true,
           root: claudeCache,
         });
@@ -964,6 +1006,32 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         assert.strictEqual(cachedProv.commit, commit);
         assert.strictEqual(cachedProv.dirty, false);
         assert.isString(cachedProv.installed);
+
+        // 5. Uses injected ChildProcessSpawner and falls back cleanly when git spawn fails.
+        const gitRepo = pathService.join(tmp, "git-failing-spawn");
+        yield* fs.makeDirectory(pathService.join(gitRepo, ".git"), { recursive: true });
+        const spawned: Array<string> = [];
+        const failingSpawner = ChildProcessSpawner.make((command) => {
+          if (command._tag === "StandardCommand") spawned.push(command.command);
+          return Effect.fail(
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "ChildProcess",
+              method: "spawn",
+              pathOrDescriptor: "git",
+            }),
+          );
+        });
+        assert.deepStrictEqual(
+          yield* installProvenance({ root: gitRepo }).pipe(
+            Effect.provideService(
+              ChildProcessSpawner.ChildProcessSpawner,
+              failingSpawner,
+            ),
+          ),
+          {},
+        );
+        assert.deepStrictEqual(spawned, ["git"]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -1048,7 +1116,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       const { registry } = yield* shipped;
       const tags = widgets(registry);
       assert.isTrue(tags.some((tag) => "example" in registry[tag]!));
-      assert.deepStrictEqual(declarationAdvice(registry, registry, "shipped"), []);
+      assert.deepStrictEqual(declarationWarnings(registry, registry, "shipped"), []);
       assert.deepStrictEqual(
         tags.filter((tag) => "title" in registry[tag]!),
         [],
@@ -1059,7 +1127,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       });
       const shared = { "lf-diff": example("lf-diff"), "lf-code": example("lf-code") };
       assert.deepStrictEqual(
-        declarationAdvice(shared, { ...registry, ...shared }, "shared ids"),
+        declarationWarnings(shared, { ...registry, ...shared }, "shared ids"),
         [],
       );
     }).pipe(Effect.provide(BunServices.layer)),
@@ -1106,8 +1174,8 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         // for what the gallery draws its features in.
         const own = JSON.parse(
           yield* read("examples/developer/feature-gallery.page/registry.json"),
-        ) as Record<string, { readonly exhibit?: unknown }>;
-        const apparatus = Object.keys(own).filter((tag) => own[tag]!.exhibit);
+        ) as Record<string, { readonly demo?: unknown }>;
+        const apparatus = Object.keys(own).filter((tag) => own[tag]!.demo);
         const eyebrows = [
           ...gallery.matchAll(/<p class="bg-feature-elements">([\s\S]*?)<\/p>/g),
         ].map(([, names]) => names!.split("·").map((name) => name.trim()));

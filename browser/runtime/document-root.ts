@@ -10,24 +10,25 @@
 
    `LeafDocument` alone writes the document's head (`HtmlHead`): the tab's title, with
    what waits on the user counted in front of the authored one (`tabTitle`), `<html>`'s
-   `lang` and `dir` as the revision shown was written, and in a live sample whether it
-   lays out as a block (`data-lf-sample-block`). The title goes into the authored
-   `<title>`, which a revision leaves to the root, bringing its own title as data
-   (features/version.ts, `versionedHeadNode`). A title the page's own script writes is
-   the page's title from then on (`TitleWrites`), with the count still in front of it.
-   Delivery lists `lang` and `dir` under the head's marker (`composeDocument` in
+   `lang` and `dir` as the revision shown was written, and in a live sample its host's
+   `data-*` attributes and `--*` `:root` custom properties (`appearanceHead`) and
+   whether it lays out as a block (`data-lf-sample-block`). The title goes into the
+   authored `<title>`, which a revision leaves to the root, bringing its own title as
+   data (features/version.ts, `versionedHeadNode`). A title the page's own script writes
+   is the page's title from then on (`TitleWrites`), with the count still in front of
+   it. Delivery lists `lang` and `dir` under the head's marker (`composeDocument` in
    server/serving/delivery.ts), so Effect UI's head takes both as its own from the start
    and removes one the author removes, where it would otherwise put back the delivered
    value (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time
    the head changes, so a value a page script set there stands until the head next
    changes: a revision, a change in what waits on the user (the count in the tab's
-   title), or a sample changing its layout. It takes the delivered revision's, the count
-   waiting on the user and the settings the sample's host offered with the port as its
-   props (`LeafDocument`), and a revision's from `authoredRootAtom`. In a sample it
-   draws `HostedSample` (host/sample-child.ts), which hears the host for as long as it
-   stands and tells the root when the host asks for a window or a block. Its own `head`
-   stays the only one in the tree, since Effect UI folds the head by walking every
-   instance below the root once any other instance has one
+   title), or a sample changing its layout or appearance. It takes the delivered
+   revision's, the count waiting on the user and the settings the sample's host offered
+   with the port as its props (`LeafDocument`), and a revision's from
+   `authoredRootAtom`. In a live sample it subscribes to `hostMessages`
+   (host/sample-child.ts) to hear appearance, window layout, and other host messages.
+   Its own `head` stays the only one in the tree, since Effect UI folds the head by
+   walking every instance below the root once any other instance has one
    (`effect/src/ui/internal/headRun.ts`, `Folding.run`).
 
    Every chrome surface draws here as a child of `ChromeRoot`, and their order is
@@ -46,8 +47,7 @@ import {
   Component,
   Context,
   Effect,
-  Exit,
-  Fiber,
+  FetchHttpClient,
   Head,
   Html,
   HtmlHead,
@@ -60,11 +60,17 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { labelWords } from "./lib/words.js";
+import { labelWords } from "./lib/text-format.js";
 import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
-import type { SampleConnection } from "./base/sample-protocol.js";
-import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
+import type { ParentMessage, SampleConnection } from "./base/sample-protocol.js";
+import {
+  Appearance,
+  appearanceHead,
+  HearHost,
+  hostMessages,
+  hostedSampleLayer,
+} from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
@@ -76,7 +82,7 @@ import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
-import { ShelfRelations } from "./features/details-shelf.js";
+import { DetailsHostRelations } from "./features/aria-details-host.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { AimKeys, pressesMarkPage } from "./annotations/composing/aim.js";
 import { DrawKeys } from "./annotations/composing/drawing.js";
@@ -110,21 +116,22 @@ import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import { type AuthoredRequirements, drawNodes } from "./readings/authored-tree.js";
 import { mountRoot } from "./readings/effect-root.js";
+import { DocumentLayout } from "./readings/content-layout.js";
 import { PageWalk } from "./readings/passages.js";
 import { Drafts } from "./records/drafts.js";
 import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
-import { holdCheckpoint, reloadAt } from "./records/history.js";
+import { History } from "./records/history.js";
 import { SourceDrawn } from "./records/leaf-root.js";
-import { KeepTypedWords } from "./records/typed-words.js";
+import { KeepTypedInputs } from "./records/typed-inputs.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, HostAvailable, runtimeAtoms } from "./state/context.js";
 import {
   AnchoredCommentBox,
-  BoxStands,
+  IsBoxOpen,
   LeaveBox,
 } from "./annotations/composing/box-view.js";
-import { CommentBox, CommentSeat } from "./annotations/composing/box.js";
+import { CommentBox, CommentOutlet } from "./annotations/composing/box.js";
 import { ServerClock } from "./state/clock.js";
 import {
   authoredRootAtom,
@@ -184,12 +191,12 @@ const ChromeRoot = Html.component({
     hostAvailable: HostAvailable,
     hidden: AnnotationsHidden,
     pressesMark: PressesMark,
-    comment: CommentSeat,
+    comment: CommentOutlet,
     // Whether the comment box stands. Its going is how the chrome hears a close put the
     // box away, and the user the box held is handed on once that close's draw has
     // committed (annotations/composing/box-view.js, `LeaveBox`).
     box: {
-      provider: BoxStands,
+      provider: IsBoxOpen,
       onChange: (stands) => (stands ? undefined : ChromeMessage.LeftBox()),
     },
     reactions: RaisedReactions,
@@ -295,6 +302,13 @@ const Authored = Schema.Struct({
   title: Schema.String,
 });
 
+const SampleState = Schema.NullOr(
+  Schema.Struct({
+    window: Schema.Boolean,
+    appearance: Schema.NullOr(Appearance),
+  }),
+);
+
 const DocumentMessage = UiSchema.TaggedEnum({
   // The revision shown says `authored`, as a revision drew it or a page script retitled
   // it.
@@ -304,9 +318,21 @@ const DocumentMessage = UiSchema.TaggedEnum({
   Counted: { waiting: Schema.Number },
   // The page's own script wrote `title` into `document.title` (`TitleWrites`).
   TitleWritten: { title: Schema.String },
+  // The sample's host has the page wear `appearance`.
+  Dressed: { appearance: Schema.NullOr(Appearance) },
   // The sample's host asked that it lay out as a window or a block.
-  Framed: { window: Schema.Boolean },
+  Framed: { window: Schema.Boolean, message: Schema.Unknown },
+  // The sample's host sent a message that the document's head doesn't draw.
+  Heard: { message: Schema.Unknown },
 });
+
+const sampleMessages = hostMessages((message: ParentMessage) =>
+  message.type === "appearance"
+    ? DocumentMessage.Dressed({ appearance: message.detail ?? null })
+    : message.type === undefined && message.method === "window"
+      ? DocumentMessage.Framed({ window: message.detail.window, message })
+      : DocumentMessage.Heard({ message }),
+);
 
 /** Works around Effect: `HtmlHead.dir` takes only `ltr` and `rtl`.
  *  An author may write any of HTML's `dir` values on `<html>`, `auto` among them, and
@@ -367,14 +393,12 @@ const LeafDocument = Html.component({
   props: Schema.Struct({
     authored: Authored,
     waiting: Schema.Number,
-    sample: Schema.NullOr(
-      Schema.Struct({ window: Schema.Boolean, appearance: Schema.NullOr(Appearance) }),
-    ),
+    sample: SampleState,
   }),
   model: Schema.Struct({
     authored: Authored,
     waiting: Schema.Number,
-    sample: Schema.NullOr(Schema.Struct({ window: Schema.Boolean })),
+    sample: SampleState,
   }),
   message: DocumentMessage,
   reads: {
@@ -394,7 +418,7 @@ const LeafDocument = Html.component({
   init: ({ props }) => ({
     authored: props.authored,
     waiting: props.waiting,
-    sample: props.sample && { window: props.sample.window },
+    sample: props.sample,
   }),
   update: {
     Revised: ($, { authored }) => $.evolve({ authored }),
@@ -407,16 +431,25 @@ const LeafDocument = Html.component({
         ? $.model
         : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
     },
-    Framed: ($, { window }) =>
-      $.model.sample?.window === window ? $.model : $.evolve({ sample: { window } }),
+    Dressed: ($, { appearance }) =>
+      $.model.sample
+        ? $.evolve({ sample: { ...$.model.sample, appearance } })
+        : $.model,
+    Framed: ($, { window, message }) =>
+      ($.model.sample && $.model.sample.window !== window
+        ? $.evolve({ sample: { ...$.model.sample, window } })
+        : $
+      ).run(HearHost.make({ message })),
+    Heard: ($, { message }) => $.run(HearHost.make({ message })),
   },
-  subscriptions: ({ model: { authored, waiting } }) => [
+  subscriptions: ({ model: { authored, waiting, sample } }) => [
     TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
-    KeepTypedWords,
+    KeepTypedInputs,
     SourceDrawn,
-    ShelfRelations,
+    DetailsHostRelations,
     ReadingPlace,
+    ...(sample ? [sampleMessages] : []),
   ],
   // The tab's title is drawn from the first draw on, which writes nothing while it is
   // the title delivery wrote, so the head never puts back the title it found
@@ -425,23 +458,12 @@ const LeafDocument = Html.component({
     Head.title(tabTitle(waiting, authored.title)),
     ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),
     ...(authored.dir === null ? [] : [authoredDir(authored.dir)]),
+    ...(sample ? appearanceHead(sample.appearance) : []),
     ...(sample && !sample.window
       ? [HtmlHead.htmlData("data-lf-sample-block", "")]
       : []),
   ],
-  view: (h, { sample }) =>
-    contents(h, [
-      ...drawNodes(h, h.reads.nodes),
-      sample &&
-        HostedSample(h, {
-          props: {
-            appearance: h.props.sample?.appearance ?? null,
-            window: sample.window,
-          },
-          onEmit: { Framed: ({ window }) => DocumentMessage.Framed({ window }) },
-        }),
-      ChromeRoot(h, {}),
-    ]),
+  view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
 });
 
 // What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
@@ -497,6 +519,7 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
 const LeafRoot = Component.provide(LeafDocument, [TooltipDismissal]);
 
 const coreFoundationLayer = Layer.mergeAll(
+  FetchHttpClient.layer,
   tooltipReadingLayer,
   DocumentConfig.layer,
   ServerClock.layer,
@@ -510,51 +533,47 @@ const coreTelemetryLayer = Layer.mergeAll(
 ).pipe(Layer.provideMerge(coreFoundationLayer));
 const coreErrorsLayer = Errors.layer.pipe(Layer.provideMerge(coreTelemetryLayer));
 const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLayer));
+const coreHistoryLayer = History.layer.pipe(Layer.provideMerge(coreClientLayer));
 
 /** Core per-document service Layers shared between `leaf.ts` boot and runtime tests: the
  *  services other Layers build on, what the user changed (`UserInputs`) among them,
  *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
  *  words (`PageWalk`), the presentation of code drawn outside every seat, and the
- *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs the
+ *  page's wait for drawing Leaf's tree doesn't do. `widgetHostLayer` (which needs the
  *  application's widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
-  Layer.mergeAll(Drafts.layer, CommentBox.layer, PageWalk.layer).pipe(
+  Layer.mergeAll(Drafts.layer, CommentBox.layer, PageWalk.layer, viewsLayer).pipe(
     Layer.provideMerge(EditorSessions.layer),
-    Layer.provideMerge(coreClientLayer),
+    Layer.provideMerge(coreHistoryLayer),
   ),
+  DocumentLayout.layer,
   pageDressingLayer,
   pendingTasksLayer,
-  viewsLayer,
 );
 
-/** Load and acquire an optional mounting environment inside `scope` (shared across
- *  `leaf.ts` boot and runtime tests) so closing `scope` interrupts pending imports and
- *  layer errors report via `onError` without tearing down core startup. */
-export async function acquireEnvironment<Env = never, E = never>(
-  scope: Scope.Closeable,
-  memoMap: Layer.MemoMap,
-  coreContext: Context.Context<AtomRegistry.AtomRegistry>,
+/** Load and acquire an optional mounting environment inside the active Scope (shared
+ *  across `leaf.ts` boot and runtime tests) so interrupting boot cancels pending
+ *  imports and layer errors report via `onError` without tearing down core startup. */
+export const acquireEnvironment = <Env = never, E = never>(
   loadLayer: Effect.Effect<Layer.Layer<Env, E, AtomRegistry.AtomRegistry>, unknown>,
   onError: (error: unknown) => void,
-): Promise<Context.Context<Env> | null> {
-  const exit = await Effect.runPromise(
-    Effect.forkIn(
-      Effect.gen(function* () {
-        const layer = yield* loadLayer;
-        return yield* Layer.buildWithMemoMap(layer, memoMap, scope).pipe(
-          Effect.provide(coreContext),
-        );
-      }),
-      scope,
-      { startImmediately: true },
-    ).pipe(Effect.flatMap(Fiber.await)),
+): Effect.Effect<
+  Context.Context<Env>,
+  never,
+  AtomRegistry.AtomRegistry | Scope.Scope
+> =>
+  loadLayer.pipe(
+    Effect.flatMap((layer) => Layer.build(layer)),
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.interrupt
+        : Effect.sync(() => {
+            onError(Cause.squash(cause));
+            return Context.empty() as Context.Context<Env>;
+          }),
+    ),
   );
-  if (Exit.isSuccess(exit)) return exit.value;
-  if (Cause.hasInterruptsOnly(exit.cause)) return null;
-  onError(Cause.squash(exit.cause));
-  return Context.empty() as Context.Context<Env>;
-}
 
 /** The readers of the user's inputs that hear every input for the page's life, which the
  *  root provides as the page shows: the press under way, where the user is, what names the
@@ -610,20 +629,20 @@ type RootRequirements = Exclude<
  *  service the application's Layers need, they provide one another as they build. */
 type TreeProvided = AuthoredRequirements | Component.Shared.Any;
 
-/** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`rootLayers`). There it first runs
- *  `first`, which applies the page's first state answer, so the root's first draw shows
- *  the reading rather than the author's starting values. Once the root has drawn, it
- *  removes what the body held as parsed (the source template, and where an early fault
- *  revealed it, the locked copy of the authored content and the notice of the fault),
- *  then builds
+/** Mounts the document's root on `<body>` inside the active composition Scope,
+ *  publishing the complete context once with the root's own Layers (`rootLayers`). There
+ *  it first runs `first`, which applies the page's first state answer, so the root's
+ *  first draw shows the reading rather than the author's starting values. Once the root
+ *  has drawn, it removes what the body held as parsed (the source template, and where an
+ *  early fault revealed it, the locked copy of the authored content and the notice of
+ *  the fault), then builds
  *  `startup` in the same scope and context, the page's startup over the page the root
  *  drew (page-startup.js), and reloads if the root fails. `rootLayer` supplies the rest
  *  of what the root requires (`RootRequirements`), so a page whose application leaves
  *  out a service any view or Command under the root needs fails to type-check where it
  *  calls this, and `startup` may ask what `rootLayer` provides. `authored` is what the
  *  document delivery wrote says of its `lang`, `dir` and title. */
-export async function mountDocument<Provided = never>(
+export const mountDocument = <Provided = never>(
   rootLayer: Layer.Layer<
     Provided | RootRequirements,
     never,
@@ -646,36 +665,30 @@ export async function mountDocument<Provided = never>(
     | Layer.Success<ReturnType<typeof rootLayers>>
     | AtomRegistry.AtomRegistry
   >,
-  scope: Scope.Closeable = Scope.makeUnsafe(),
-  memoMap: Layer.MemoMap = Layer.makeMemoMapUnsafe(),
-): Promise<() => Promise<void>> {
-  const parsed = [...document.body.childNodes];
-  const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
-  const props = {
-    authored,
-    sample: connection
-      ? {
-          window: connection.settings.window,
-          appearance: connection.settings.appearance ?? null,
-        }
-      : null,
-  };
-  try {
-    const docContext = openDocumentLayer<
+): Effect.Effect<void, unknown, Scope.Scope> =>
+  Effect.gen(function* () {
+    const parsed = [...document.body.childNodes];
+    const props = {
+      authored,
+      sample: connection
+        ? {
+            window: connection.settings.window,
+            appearance: connection.settings.appearance ?? null,
+          }
+        : null,
+    };
+    const docContext = yield* openDocumentLayer<
       Layer.Success<ReturnType<typeof rootLayers>> | RootRequirements | Provided,
       TreeProvided
-    >(
-      document,
-      rootLayers(connection?.port).pipe(Layer.provideMerge(rootLayer)),
-      scope,
-      memoMap,
-    );
-    await Effect.runPromise(
-      first.pipe(
-        Effect.andThen(() =>
-          mountRoot(
+    >(document, rootLayers(connection?.port).pipe(Layer.provideMerge(rootLayer)));
+    yield* first.pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          const registry = yield* AtomRegistry.AtomRegistry;
+          const history = yield* History;
+          return yield* mountRoot(
             LeafRoot,
-            { ...props, waiting: readAtom(waitingAtom) },
+            { ...props, waiting: registry.get(waitingAtom) },
             document.body,
             {
               key: "document",
@@ -683,28 +696,25 @@ export async function mountDocument<Provided = never>(
               // The fallback draws over the page, its editors included, so the reload's
               // checkpoint is read first, while the words the user typed still stand.
               fallback: (_failure, h) => {
-                holdCheckpoint();
-                queueMicrotask(() => reloadAt(new URL(location.href)));
+                history.holdCheckpoint();
+                queueMicrotask(() => history.reloadAt(new URL(location.href)));
                 return h.span;
               },
             },
-          ),
-        ),
-        Effect.andThen(
-          // Emptied as it goes: the root's own closures share this function's scope, and
-          // would hold what the body held as parsed for as long as the page stands.
-          Effect.sync(() => {
-            for (const node of parsed.splice(0)) node.remove();
-          }),
-        ),
-        Effect.andThen(Layer.buildWithMemoMap(startup, memoMap, scope)),
-        Effect.provideContext(docContext),
-        Scope.provide(scope),
+          );
+        }),
       ),
+      Effect.andThen(
+        // The root's first draw has synced the head (including any sample appearance),
+        // so a framed sample can paint now. `parsed` is emptied as it goes, since the
+        // root's closures share this scope and would otherwise retain it.
+        Effect.sync(() => {
+          if (connection)
+            document.documentElement.removeAttribute("data-lf-sample-connecting");
+          for (const node of parsed.splice(0)) node.remove();
+        }),
+      ),
+      Effect.andThen(Layer.build(startup)),
+      Effect.provideContext(docContext),
     );
-  } catch (error) {
-    await close().catch(() => {});
-    throw error;
-  }
-  return close;
-}
+  });

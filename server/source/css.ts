@@ -37,7 +37,7 @@ export interface CssLocation {
 
 export const CssFindingSchema = Schema.Struct({
   code: Schema.Literals(["css-syntax", "css-dropped"]),
-  severity: Schema.Literals(["error", "advice"]),
+  severity: Schema.Literals(["error", "warning"]),
   values: Schema.Struct({
     sheet: Schema.String,
     row: Schema.Int,
@@ -584,7 +584,7 @@ const formatCssFinding = (
   message: string,
 ): CssFinding => ({
   code,
-  severity: code === "css-syntax" ? "error" : "advice",
+  severity: code === "css-syntax" ? "error" : "warning",
   values: { sheet, row: loc.row, column: loc.column, message },
   text:
     code === "css-dropped"
@@ -859,6 +859,14 @@ const emptyComments = (css: string): string =>
     .join("");
 
 /**
+ * Cleanly parsed package sheets by source text, bounded with LRU eviction so a
+ * persistent page server's memory stays flat across repeated stylesheet edits.
+ * Sheets with syntax errors name `sheet`, so they stay uncached.
+ */
+const PARSED_SHEETS_LIMIT = 256;
+const parsedSheets = new Map<string, ReturnType<typeof readPackageCss>>();
+
+/**
  * Parse a package stylesheet for composition: its syntax errors, and its top-level
  * `@import` rules among the source text between them. The text ends every rule it
  * holds, since the composer writes other sheets after it.
@@ -870,6 +878,12 @@ export const readPackageCss = (
   readonly syntaxErrors: ReadonlyArray<CssFinding>;
   readonly parts: ReadonlyArray<string | CssAtRule>;
 } => {
+  const held = parsedSheets.get(css);
+  if (held !== undefined) {
+    parsedSheets.delete(css);
+    parsedSheets.set(css, held);
+    return held;
+  }
   const { cvs, tokenizerErrors, closing } = tokenizeCss(css);
   const rules = parseRuleList(cvs);
   const parts: Array<string | CssAtRule> = [];
@@ -889,10 +903,16 @@ export const readPackageCss = (
   ) {
     parts.push(";");
   }
-  return {
-    syntaxErrors: collectSyntaxErrors(css, sheet, rules, tokenizerErrors),
-    parts,
-  };
+  const syntaxErrors = collectSyntaxErrors(css, sheet, rules, tokenizerErrors);
+  const parsed = { syntaxErrors, parts };
+  if (syntaxErrors.length === 0) {
+    if (parsedSheets.size >= PARSED_SHEETS_LIMIT) {
+      const oldest = parsedSheets.keys().next().value;
+      if (oldest !== undefined) parsedSheets.delete(oldest);
+    }
+    parsedSheets.set(css, parsed);
+  }
+  return parsed;
 };
 
 /** Parse one package `@import` rule: relative target path and optional `layer(name)`. */

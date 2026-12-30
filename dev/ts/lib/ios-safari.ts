@@ -9,7 +9,7 @@ import { askedAgain } from "../../../server/render/probes.ts";
 import {
   HANDOVER_DEADLINE_MS,
   refusedFn,
-  standingMovedFn,
+  readinessChangedFn,
   UNREADY_MESSAGES,
 } from "../../../server/render/readiness.ts";
 import type { Scheme } from "./browser.ts";
@@ -26,7 +26,7 @@ const SETTLED_JS = `async () => {
   await Promise.all(finite.map(played => played.finished.catch(() => {})));
 }`;
 
-const STANDING_LEAF_JS = `() => window.__leafProbeLeft ? ['started', 0] : (${String(standingMovedFn)})({ asked: { held: null, through: null }, refusable: true, last: null })`;
+const STANDING_LEAF_JS = `() => window.__leafProbeLeft ? ['started', 0] : (${String(readinessChangedFn)})({ asked: { held: null, through: null }, refusable: true, last: null })`;
 
 const STANDING_PLAIN_JS = `() => window.__leafProbeLeft ? ['started', 0] : (document.readyState === 'complete' ? 'ready' : ['started', 0])`;
 

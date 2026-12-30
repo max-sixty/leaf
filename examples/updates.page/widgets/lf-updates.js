@@ -10,7 +10,6 @@
  * one Undo takes back one stroke. What is open is this tab's (`kept`). */
 import {
   Atom,
-  Command,
   Html,
   HtmlCommand,
   Schema,
@@ -18,16 +17,16 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -85,7 +84,6 @@ const Msg = UiSchema.TaggedEnum({
 });
 
 const Model = Schema.Struct({
-  open: Schema.NullOr(Schema.String),
   stop: Schema.NullOr(Schema.String),
   aimed: Schema.NullOr(Schema.String),
   stroke: Schema.NullOr(
@@ -97,8 +95,6 @@ const Model = Schema.Struct({
     height: Schema.Number,
     row: Schema.Number,
   }),
-  // A reason still being typed, by its group.
-  typed: Schema.Record(Schema.String, Schema.String),
   order: Schema.Boolean,
   // Whether what became of the last round is shown.
   last: Schema.Boolean,
@@ -117,19 +113,19 @@ const settledOf = (props) => ({
 });
 
 let held = {};
-function readingOf(props, model) {
+function readingOf(props, model, typed) {
   const data = props.updates?.value;
   if (!data) return null;
   if (
     held.data === data &&
     held.state === props.state &&
     held.stroke === model.stroke &&
-    held.typed === model.typed
+    held.typed === typed
   )
     return held.reading;
   const settled = settledOf(props);
   // Words still being typed count from the first letter, wherever a reason is read.
-  for (const [id, reason] of Object.entries(model.typed)) {
+  for (const [id, reason] of Object.entries(typed)) {
     const group = data.groups.find((g) => g.id === id);
     if (group)
       settled.places = {
@@ -154,7 +150,7 @@ function readingOf(props, model) {
     data,
     state: props.state,
     stroke: model.stroke,
-    typed: model.typed,
+    typed,
     reading,
   };
   return reading;
@@ -189,21 +185,33 @@ const Order = Html.ref("lf-updates/Order", "section");
 const Hand = Html.ref("lf-updates/Hand", "button");
 const Last = Html.ref("lf-updates/Last", "button");
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
-const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, says: detail.says }).pipe(Command.asNoop);
-const live = (props) => !props.exhibit && Boolean(props.state);
+const UPDATES_KEPT = {
+  open: Kept.atom({
+    key: "open",
+    schema: Schema.NullOr(Schema.String),
+    defaultValue: () => null,
+  }),
+  typed: Kept.atom({
+    key: "typed",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+};
 
-const show = ($, open) => $.evolve({ open, order: false }).run(keep($, "open", open));
+const keep = ($, name, value) => UPDATES_KEPT[name].set($.props, value);
+const record = (verb, detail) =>
+  RecordAction.make({ verb, detail, summary: detail.says });
+const live = (props) => !props.readonly && Boolean(props.state);
+
+const show = ($, open) => $.evolve({ order: false }).run(keep($, "open", open));
 
 /* Put groups somewhere. One already back where it was suggested needs no record of its own,
  * unless the person gave it a reason or a day. */
 function place($, ids, change, says, next = $) {
   if (!live($.props)) return next;
-  const reading = readingOf($.props, { ...$.model, stroke: null });
+  const reading = readingOf($.props, { ...$.model, stroke: null }, $.reads.typed);
   const places = { ...settledOf($.props).places };
-  for (const [id, reason] of Object.entries($.model.typed)) {
+  for (const [id, reason] of Object.entries($.reads.typed)) {
     const group = reading.group(id);
     places[id] = {
       ...places[id],
@@ -237,26 +245,30 @@ const placeWords = (reading, ids, where) => {
 
 const Updates = Html.component({
   name: "lf-updates",
-  props: Schema.Struct({ ...widgetProps, updates: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    updates: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
-    reveal: {
-      provider: WidgetReveal,
+    open: { provider: UPDATES_KEPT.open, select: (_model, props) => props },
+    typed: { provider: UPDATES_KEPT.typed, select: (_model, props) => props },
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
     threads: PageThreads,
   },
 }).make({
-  init: ({ props }) => ({
-    open: typeof props.kept?.open === "string" ? props.kept.open : null,
+  init: () => ({
     stop: null,
     aimed: null,
     stroke: null,
     size: { width: 640, height: 718, row: 22 },
-    typed: props.kept?.typed ?? {},
     order: false,
     last: false,
     follow: null,
@@ -264,7 +276,7 @@ const Updates = Html.component({
   }),
   update: {
     Opened: ($, { id }) =>
-      $.model.open === id
+      $.reads.open === id
         ? show($, null)
         : show($, id)
             .evolve({ stop: id })
@@ -272,8 +284,7 @@ const Updates = Html.component({
               // In a narrow window the package covers the list, so it takes the keys.
               HtmlCommand.focus($.model.size.row > 22 ? Pane : Row.at(id), noop),
             ),
-    OpenedThread: ($, { id }) =>
-      $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
+    OpenedThread: ($, { id }) => $.run(OpenThread.make({ thread: id })),
     ToggledLast: ($) =>
       $.evolve({ last: !$.model.last }).run(HtmlCommand.focus(Last, noop)),
     ClosedLast: ($) => $.evolve({ last: false }),
@@ -282,8 +293,8 @@ const Updates = Html.component({
         return $.evolve({ last: false }).run(HtmlCommand.focus(Last, noop));
       if ($.model.order)
         return $.evolve({ order: false }).run(HtmlCommand.focus(Hand, noop));
-      if (!$.model.open) return $;
-      const back = $.model.open;
+      if (!$.reads.open) return $;
+      const back = $.reads.open;
       return show($, null)
         .evolve({ stop: back })
         .run(HtmlCommand.focus(Row.at(back), noop));
@@ -297,10 +308,10 @@ const Updates = Html.component({
     Reached: ($, { id }) => ($.model.stop === id ? $ : $.evolve({ stop: id })),
     Aimed: ($, { id }) => ($.model.aimed === id ? $ : $.evolve({ aimed: id })),
     Walked: ($, { by }) => {
-      const ids = rowIds(readingOf($.props, $.model));
-      const at = ids.indexOf($.model.stop ?? $.model.open ?? ids[0]);
+      const ids = rowIds(readingOf($.props, $.model, $.reads.typed));
+      const at = ids.indexOf($.model.stop ?? $.reads.open ?? ids[0]);
       const next = ids[Math.min(ids.length - 1, Math.max(0, at + by))];
-      const moved = $.model.open ? show($, next) : $;
+      const moved = $.reads.open ? show($, next) : $;
       return moved
         .evolve({ stop: next })
         .run(
@@ -309,14 +320,14 @@ const Updates = Html.component({
         );
     },
     Placed: ($, { id, where }) => {
-      const reading = readingOf($.props, $.model);
+      const reading = readingOf($.props, $.model, $.reads.typed);
       const was = reading.group(id).where;
       if (was === where) return $;
       return place($, [id], { where }, placeWords(reading, [id], where));
     },
     PlacedHere: ($, { where }) => {
-      const reading = readingOf($.props, $.model);
-      const id = $.model.stop ?? $.model.open;
+      const reading = readingOf($.props, $.model, $.reads.typed);
+      const id = $.model.stop ?? $.reads.open;
       if (!id) return $;
       const was = reading.group(id).where;
       if (was === where) return $;
@@ -336,7 +347,7 @@ const Updates = Html.component({
     StrokeEnded: ($) => {
       const { stroke } = $.model;
       if (!stroke) return $;
-      const reading = readingOf($.props, { ...$.model, stroke: null });
+      const reading = readingOf($.props, { ...$.model, stroke: null }, $.reads.typed);
       const ids = stroke.ids.filter((id) => reading.group(id).where !== stroke.where);
       const done = $.evolve({ stroke: null });
       return ids.length
@@ -350,17 +361,17 @@ const Updates = Html.component({
         : done;
     },
     Reasoned: ($, { id, value }) => {
-      const typed = { ...$.model.typed, [id]: value };
-      return $.evolve({ typed: () => typed }).run(keep($, "typed", typed));
+      const typed = { ...$.reads.typed, [id]: value };
+      return $.run(keep($, "typed", typed));
     },
     ReasonDone: ($, { id }) => {
-      const value = $.model.typed[id];
-      const group = readingOf($.props, $.model).group(id);
+      const value = $.reads.typed[id];
+      const group = readingOf($.props, $.model, $.reads.typed).group(id);
       if (value === undefined) return $;
       const typed = Object.fromEntries(
-        Object.entries($.model.typed).filter(([k]) => k !== id),
+        Object.entries($.reads.typed).filter(([k]) => k !== id),
       );
-      const done = $.evolve({ typed: () => typed }).run(keep($, "typed", typed));
+      const done = $.run(keep($, "typed", typed));
       const { places } = settledOf($.props);
       if (value.trim() === (places[id]?.reason ?? group.suggest.reason ?? ""))
         return done;
@@ -373,7 +384,7 @@ const Updates = Html.component({
       );
     },
     Dated: ($, { id, value }) => {
-      const group = readingOf($.props, $.model).group(id);
+      const group = readingOf($.props, $.model, $.reads.typed).group(id);
       const until = value || null;
       if (until === group.until) return $;
       return place(
@@ -402,7 +413,7 @@ const Updates = Html.component({
         ? $.evolve({ order: false })
         : $.evolve({ order: true }).run(HtmlCommand.focus(Order, noop)),
     Handed: ($) => {
-      const r = readingOf($.props, $.model);
+      const r = readingOf($.props, $.model, $.reads.typed);
       const ids = (where) => r.of(where).map((g) => g.id);
       return $.evolve({ order: true }).run(
         RecordAction.make({
@@ -415,18 +426,15 @@ const Updates = Html.component({
             drop: ids("drop"),
             fixes: diffsOf(r),
           },
-          says: "Hand the order over",
-        }).pipe(Command.asNoop),
+          summary: "Hand the order over",
+        }),
         HtmlCommand.focus(Order, noop),
       );
     },
     TookBack: ($) =>
-      $.run(
-        TakeBack.make({ verb: "hand" }).pipe(Command.asNoop),
-        HtmlCommand.focus(Order, noop),
-      ),
+      $.run(UndoAction.make({ verb: "hand" }), HtmlCommand.focus(Order, noop)),
     Travelled: ($, { id, key }) => {
-      const reading = readingOf($.props, $.model);
+      const reading = readingOf($.props, $.model, $.reads.typed);
       const group = reading && groupOfKey(reading, key);
       if (!group) return $.evolve({ shown: () => ({ id, at: null }) });
       const next =
@@ -437,12 +445,12 @@ const Updates = Html.component({
     },
   },
   view: (h, model) => {
-    const r = readingOf(h.props, model);
-    const own = (h.props.children ?? []).map((child) => drawSource(h, child));
-    if (!r) return drawRoot(h, (root) => root.children(own));
-    const open = model.open ? (r.group(model.open) ?? null) : null;
+    const r = readingOf(h.props, model, h.reads.typed);
+    const own = (h.props.children ?? []).map((child) => renderSource(h, child));
+    if (!r) return renderHost(h, (root) => root.children(own));
+    const open = h.reads.open ? (r.group(h.reads.open) ?? null) : null;
     const threadsByGroup = groupThreadsOf(r, h.props.id, h.reads.threads ?? []);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         withKeys(
           h,
@@ -521,7 +529,7 @@ const quoted = (h, words) =>
         ? h.code.key(String(i)).children(part.slice(1, -1))
         : part,
     );
-const marks = (key, label) => datumMarks(key, null, { identity: key, label });
+const marks = (key, label) => itemMarks(key, null, { identity: key, label });
 
 const plainExcerpt = (text, limit = 44) => {
   const flat = (text ?? "")
@@ -552,7 +560,7 @@ function groupThreadsOf(r, widgetId, threads) {
   for (const t of threads) {
     if (t.resolved) continue;
     if (widgetId && t.anchor?.element && t.anchor.element !== widgetId) continue;
-    const gid = groupOfKey(r, t.anchor?.datum ?? "");
+    const gid = groupOfKey(r, t.anchor?.item ?? "");
     if (!gid) continue;
     if (!map.has(gid)) map.set(gid, []);
     map.get(gid).push(t);
@@ -701,7 +709,7 @@ function field(h, model, r, open, threadsByGroup) {
         .key("out")
         .class("out")
         .children(ORDER.map((kind) => list(h, model, r, kind, open, threadsByGroup))),
-      open ? pane(h, model, r, open, threadsByGroup) : cloth(h, model, r, lit),
+      open ? pane(h, r, open, threadsByGroup) : cloth(h, model, r, lit),
       h.svg
         .key("threads")
         .class("threads")
@@ -751,7 +759,7 @@ function rowWithThread(h, model, r, g, open, threadsByGroup) {
 function threadLine(h, g, t) {
   const opener = t.msgs.find((m) => m.text)?.text ?? t.title ?? "";
   const replies = t.msgs.filter((m) => m.author === "agent" && m.text);
-  const reply = [...replies].reverse().find((m) => !m.ephemeral) ?? replies.at(-1);
+  const reply = [...replies].reverse().find((m) => !m.progress) ?? replies.at(-1);
   const needsYou = Boolean(reply && t.leading?.next_actor === "user");
   // The short form of one reply stands for that reply alone, not for what came after it.
   const outcome =
@@ -1050,7 +1058,7 @@ function cloth(h, model, r, lit) {
 
 // ---- One package ---------------------------------------------------------------------
 
-function pane(h, model, r, g, threadsByGroup) {
+function pane(h, r, g, threadsByGroup) {
   const own = threadsByGroup.get(g.id) ?? [];
   const via =
     !own.length && g.reachedBy ? (threadsByGroup.get(g.reachedBy)?.[0] ?? null) : null;
@@ -1096,7 +1104,7 @@ function pane(h, model, r, g, threadsByGroup) {
             ),
           ),
         g.together ? h.p.class("together").children(g.together) : null,
-        places(h, model, r, g),
+        places(h, r, g),
         own.length
           ? h.div
               .key("pane-threads")
@@ -1165,8 +1173,8 @@ function rests(h, r, g) {
   return g.members.map((p) => rest(h, r, p));
 }
 
-function places(h, model, r, g) {
-  const typed = model.typed[g.id];
+function places(h, r, g) {
+  const typed = h.reads.typed[g.id];
   return h.div
     .key("places")
     .class("places")
@@ -1704,7 +1712,6 @@ function orderSheet(h, r, order, handed, same) {
 }
 
 export default defineWidget("lf-updates", Updates, {
-  kept: ["open", "typed"],
   standIn: (key, data) => {
     const value = data?.updates?.value;
     if (!value) return [key];

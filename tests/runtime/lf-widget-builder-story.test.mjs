@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Effect } from "/vendor/effect-ui.js";
+import { Component, Effect } from "/vendor/effect-ui.js";
 import { Generate } from "/runtime/effect-widget.js";
-import { WidgetBuilder } from "../fixtures/pages/dynamic-widgets.page/widgets/lf-widget-builder.js";
+import {
+  BuilderDraft,
+  WidgetBuilder,
+} from "../fixtures/pages/dynamic-widgets.page/widgets/lf-widget-builder.js";
 
 test("One request starts two independent arms and a failed arm leaves the other working", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(WidgetBuilder, { exhibit: false });
+    const story = yield* Story.make(WidgetBuilder, { readonly: false });
     // A widget with no id has no tab store to keep what is typed in.
     story.send({ _tag: "Typed", text: "Build a picker" }).expectNone();
     story.send({ _tag: "Submitted", input: "Build a picker", at: 12 });
@@ -62,20 +65,14 @@ test("One request starts two independent arms and a failed arm leaves the other 
   }).pipe(Effect.scoped, Effect.runSync));
 
 // What the reader types in the request field is kept in the tab's store under the
-// widget's id, from which a reload restores it (lf-widget-builder.js, `keptDraft`).
+// widget's id, from which a reload restores it (`BuilderDraft`).
 test("typing a request keeps it in the tab for a reload", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(WidgetBuilder, {
-      exhibit: false,
-      id: "builder",
-      scope: { kind: "page" },
-    });
-    story.send({ _tag: "Typed", text: "Build a clock" });
-    const [kept] = story.pending.map(({ command }) => command);
-    assert.equal(kept?.name, "leaf/Kept.set");
-    assert.deepEqual(kept?.args, {
-      arg: { id: "builder", name: "draft", scope: { kind: "page" } },
-      value: "Build a clock",
-    });
-    story.resolve(kept, undefined);
+    const props = { readonly: false, id: "builder", scope: "page" };
+    const story = yield* Story.make(WidgetBuilder, props);
+    const keepDraft = BuilderDraft.set(props, "Build a clock");
+    story
+      .send({ _tag: "Typed", text: "Build a clock" })
+      .expectExact(keepDraft)
+      .resolve(keepDraft, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync));

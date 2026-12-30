@@ -2,28 +2,22 @@
    enters, and what shows it before the press.
 
    One live aim and then one climb. A selection outranks position; a captured target does
-   too until the user is elsewhere. Below the aim, the answer walks outward from where they
-   are: the nearest thread's box, the nearest addressable element, then the page. Every
-   destination is a box to write in and says so in the same sentence; the word is what
-   varies. The thread the user is in is one place with its box wherever it is drawn, in
-   the panel, a card or a widget's outlet, so one reading answers for all of them.
+   too until the user is elsewhere. Below the aim, the answer walks outward from visible
+   focus (`shownFocus`) or a held thread: the nearest thread's box, the nearest
+   addressable element, then the page. An unringed mouse click on a control outside a
+   thread leaves `c` on the page rather than hijacking it invisibly. Every destination is
+   a box to write in and says so in the same sentence; the word is what varies. The thread
+   the user is in is one place with its box wherever it is drawn, in the panel, a card or
+   a widget's outlet, so one reading answers for all of them.
 
-   Where `c` would open the box beside a target the user can see, the box already stands
-   there, empty, with the key that opens it (`letBoxRest`), so where `c` goes shows before
-   the press, as it does for a selection. The user chose this, with the key in the panel's
-   row and `c` leaving focus scrolled out of sight (`focusedPlace`), accepting a box in the
-   margin at every stop of a walk, every Tab and every press that leaves focus on a
-   control. With no room in the margin, the box waits for the press
-   (floating-response.js). They passed over `c` following only a ringed control, which
-   turned their presses inside a question into page comments, and writing about a target in
-   the panel's field, which moved every box beside a target. The box at rest is the box in
-   its placement, in the frame the field will have, so the press moves nothing; only its
-   face stands (`.lf-anchored-comment-box-rest`), with no draft behind it. So it holds no
-   revision back, takes no Escape step, closes no thread card and builds no editor, and it
-   goes with the focus that raised it, in the frame a scroll takes that focus out of sight,
-   though its placement would keep it on screen a little longer (comment-placement.js,
-   `scroll-held-in`): from that frame `c` opens the panel's field, and a box still on
-   screen would show a key that no longer opens it. */
+   When `c` enters a box already standing on screen (the floating panel's field, an open
+   anchored comment box, or a drawn thread's reply box), that box carries `c` in its
+   placeholder (`publishInputHint`). When `c` would open a box beside a ringed target or
+   an undrawn thread on one (`targetCommentHint`), the floating panel's end names that
+   target with `c` (`Comment on <target>… c` / `Reply… c`) whenever no higher-priority
+   action claims the slot. The maintainer chose visible-focus `c` plus the panel hint so
+   `c` never silently targets an unmarked control. Focus scrolled out of sight leaves `c`
+   on the page (`focusedPlace`). */
 import {
   Atom,
   AtomRegistry,
@@ -37,14 +31,12 @@ import {
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { type AtomRead, readAtom, weakFamily } from "../../base/state-atom.js";
-import { focused } from "../../dom/focus.js";
-import { seenRect, whenChanges } from "../../dom/geometry.js";
+import { REPLY_HINT } from "../../base/voice.js";
+import { focused, shownFocus } from "../../dom/focus.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
-import { pressHeld } from "../../dom/press.js";
-import { openedChangeAtom } from "../../features/version.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
@@ -55,6 +47,7 @@ import { findDraftHost } from "../../records/draft-editors.js";
 import { PAGE_DRAFT } from "../../records/drafts.js";
 import { EditorSessions } from "../../records/editor-sessions.js";
 import { ThreadActions } from "../../records/thread/actions.js";
+import { heldThread } from "../../records/thread/focus.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -66,10 +59,8 @@ import {
   boxHoldsWork,
   CommentBox,
   commentKeys,
-  commentSeatAtom,
-  placement,
+  commentOfferAtom,
   responseOffer,
-  resting,
 } from "./box.js";
 import { selectedWords, selectsPageWords } from "./capture.js";
 import { commentTarget } from "./comment-target.js";
@@ -94,13 +85,13 @@ type Acting = Readonly<{
   threads: Context.Service.Shape<typeof ThreadActions>;
 }>;
 
-type Target = NonNullable<ReturnType<typeof commentTarget>>;
 type Destination = {
   title: string;
-  // The box it enters.
+  // The box it enters, where one already stands on screen.
   box: Element | null;
-  // The target it opens the box beside, where it does.
-  rest?: Target | undefined;
+  // What the floating panel's end says when `c` opens a box not yet standing on screen
+  // (a ringed target or an undrawn thread on one).
+  panelHint?: string | null;
   go: (acting: Acting) => unknown;
 };
 const commenting = (word: string) => ({ title: `comment on the ${word}` });
@@ -119,12 +110,13 @@ function focusedPlace(get: AtomRead, here: Here, now: boolean) {
   const target = commentTarget(get);
   // The threads beside a gap are its neighbour's, not the removed words'.
   if (target?.revision) return { here: target, threadId: null, reply: null };
+  const active = heldThread(get) ?? shownFocus(get) ?? (target ? at : null);
   return {
     here: target,
-    threadId: here.threadAtCurrentLocation(get),
+    threadId: here.threadAtCurrentLocation(get, active),
     // The reply box of the thread the user is at: the one they hold, else the one drawn
-    // with their place.
-    reply: threadInput(get, here.threadHere(get)),
+    // with their visible place (or accompanying body focus).
+    reply: threadInput(get, here.threadHere(get, active)),
   };
 }
 function commentDestination(get: AtomRead, threads: Here, now = false): Destination {
@@ -186,6 +178,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
     return {
       ...commenting("thread"),
       box: reply,
+      panelHint: reply ? null : REPLY_HINT,
       go: async ({ comment, threads }) => {
         const at =
           reply ??
@@ -194,19 +187,21 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
             travel: false,
           }));
         if (!at) return;
-        comment.standDown();
+        comment.dismiss();
         landInThread(at);
       },
     };
-  // While the box stands beside another subject, it is not where c writes, so it shows no
-  // c.
-  if (here)
+  if (here) {
+    const word = here.anchor.item
+      ? "item"
+      : kindWord(elementById(here.anchor.element) ?? here.element);
     return {
-      ...commenting(here.anchor.datum ? "item" : kindWord(here.element)),
-      box: anchor ? null : field,
-      rest: here,
+      ...commenting(word),
+      box: null,
+      panelHint: `Comment on ${word}…`,
       go: ({ comment }) => comment.commentOn(here),
     };
+  }
   return {
     ...commenting("page"),
     box: pageField(),
@@ -216,25 +211,29 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
 const pageField = () =>
   findDraftHost(PAGE_DRAFT)?.destination?.(PAGE_DRAFT)?.input() ?? null;
 
-const sameTarget = (a: Target | null | undefined, b: Target | null | undefined) =>
-  a?.element === b?.element && sameAnchor(a?.anchor, b?.anchor);
-// Where `c` goes, read through `get`, which its row, Go-to's `c` and what
-// shows where `c` goes (`shown`) read. The press reads the destination again as it runs:
-// a key pressed on a control the user has scrolled away from lets go of it first and acts
-// from what they see (panel/page-keys/controller.ts), which moves the destination between
-// the reading the key was bound from and the press.
+// Where `c` goes, read through `get`, which its row, Go-to's `c`, the floating panel's
+// end (`targetCommentHint`) and what shows where `c` goes (`shownFrom`) read. The press reads
+// the destination again as it runs: a key pressed on a control the user has scrolled away
+// from lets go of it first and acts from what they see (panel/page-keys/controller.ts),
+// which moves the destination between the reading the key was bound from and the press.
 const reachFrom = weakFamily((here: Here) =>
   Atom.make((get) => {
-    const { title, box, rest } = commentDestination(get, here);
-    return { title, box, rest };
+    const { title, box, panelHint = null } = commentDestination(get, here);
+    return { title, box, panelHint };
   }).pipe(
-    Atom.withEquality<Omit<Destination, "go">>(
-      (a, b) => a.title === b.title && a.box === b.box && sameTarget(a.rest, b.rest),
+    Atom.withEquality<{ title: string; box: Element | null; panelHint: string | null }>(
+      (a, b) => a.title === b.title && a.box === b.box && a.panelHint === b.panelHint,
     ),
   ),
 );
 /** The box `c` enters from where the user is. */
 export const commentBox = (get: AtomRead, here: Here) => get(reachFrom(here)).box;
+/** What the floating panel's end says when `c` opens a comment or reply on a target with
+ *  no box currently standing on screen, or null when `c` enters a drawn box. */
+export const targetCommentHint = (get: AtomRead): string | null => {
+  const here = get(threadsHereAtom);
+  return here ? get(reachFrom(here)).panelHint : null;
+};
 
 // ---------------------------------------------------------------------------
 // The keys
@@ -300,7 +299,7 @@ const boxKeys = Atom.make((get): readonly KeyScope[] => {
           ? [
               {
                 command: "comment.options",
-                keys: options.open || get(commentSeatAtom)?.hold ? [] : ["Tab"],
+                keys: options.open || get(commentOfferAtom)?.hold ? [] : ["Tab"],
                 title: "other responses",
                 does: runsIf(options.opens),
               },
@@ -379,84 +378,38 @@ export const commentLayer = (openPageField: () => unknown) =>
 // What shows it
 // ---------------------------------------------------------------------------
 
-// The box `c` enters and the keys that make the press, which that box's placeholder says,
-// and the target the box rests beside: the one `c` would open it on, while no box stands
-// open, no words stand selected and no change is opened. A finger, an unfocused document,
-// or a frame holding focus is shown no keys, so it is shown no box waiting for one. While
-// the user presses, the box comes to rest nowhere new, where it could take the release.
-type Shown = {
-  hint: { box: Element | null; label: string };
-  rest: Target | null | undefined;
-};
+// The box `c` enters and the keys that make the press, which that box's placeholder says.
+// A finger, an unfocused document, or a frame holding focus is shown no keys.
+type Shown = { box: Element | null; label: string };
 const shownFrom = weakFamily((here: Here) =>
-  Atom.make((get): Shown => {
-    const label = commentKeys(get).join(" ");
-    const { box, rest } = get(reachFrom(here));
-    const rests =
-      label &&
-      get(placement.atom) &&
-      !boxAnchor(get) &&
-      !selectsPageWords(get) &&
-      !get(openedChangeAtom) &&
-      (!pressHeld(get) || sameTarget(rest, get(resting)));
-    return { hint: { box, label }, rest: rests ? rest : null };
-  }).pipe(
-    Atom.withEquality<Shown>(
-      (a, b) =>
-        a.hint.box === b.hint.box &&
-        a.hint.label === b.hint.label &&
-        sameTarget(a.rest, b.rest),
-    ),
-  ),
+  Atom.make((get): Shown => ({
+    box: get(reachFrom(here)).box,
+    label: commentKeys(get).join(" "),
+  })).pipe(Atom.withEquality<Shown>((a, b) => a.box === b.box && a.label === b.label)),
 );
-// The box at rest beside `next` while the user can see it, else let go of. The draw that
-// moves it to another target places it there (box-view.js, `FloatingPlace`).
-function letBoxRest(comment: Comment, next: Target | null | undefined) {
-  comment.rest(next && seenRect(next.element, new Map()) ? next : null);
-}
 /** What shows where `c` goes, for as long as a live page stands: the key on the box it
  *  enters, which that box's placeholder says (records/comment-field.js,
- *  `publishInputHint`), and the box at rest. It is the one writer of both. In the frame's
- *  pass after the reading moves, it reads it afresh: a reading reads some facts where they
- *  stand, and one can move before the event that invalidates it; and one gesture can move
- *  where the user is in several steps before the frame, so what shows is where the
- *  gesture left them. The pass can run more than one round in a frame
- *  (lib/frame-pass.js), so a step taken in a later round publishes again in that frame.
- *
- *  The resting target is watched for as long as the reading names it (dom/geometry.js,
- *  `whenChanges`), so a scroll, a resize or a layout change that takes it out of the
- *  user's sight or brings it back publishes again. */
+ *  `publishInputHint`). In the frame's pass after the reading moves, it reads it afresh:
+ *  a reading reads some facts where they stand, and one can move before the event that
+ *  invalidates it; and one gesture can move where the user is in several steps before the
+ *  frame, so what shows is where the gesture left them. The pass can run more than one
+ *  round in a frame (lib/frame-pass.js), so a step taken in a later round publishes again
+ *  in that frame. */
 export const showWhereCommentGoes = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const here = yield* ThreadDestinations;
-    const comment = yield* CommentBox;
     const reach = reachFrom(here);
     const shown = shownFrom(here);
     let frame = 0;
-    let watched: Element | null = null;
-    let unwatch: (() => void) | null = null;
     const publishSoon = () => {
       frame ||= nextRender(publish);
-    };
-    const watch = (element: Element | null) => {
-      if (element === watched) return;
-      unwatch?.();
-      unwatch = null;
-      watched = element;
-      if (element)
-        unwatch = whenChanges((clips) => seenRect(element, clips), publishSoon, [
-          element,
-        ]);
     };
     function publish() {
       try {
         registry.refresh(reach);
         registry.refresh(shown);
-        const now = registry.get(shown);
-        publishInputHint(now.hint);
-        watch(now.rest?.element ?? null);
-        letBoxRest(comment, now.rest);
+        publishInputHint(registry.get(shown));
       } finally {
         frame = 0;
       }
@@ -468,9 +421,7 @@ export const showWhereCommentGoes = Layer.effectDiscard(
           stop();
           cancelRender(frame);
           frame = 0;
-          watch(null);
           publishInputHint(null);
-          letBoxRest(comment, null);
         }),
     );
   }),

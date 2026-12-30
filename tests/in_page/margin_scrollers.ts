@@ -161,7 +161,6 @@ export function offerConstrained(position: Position): void {
   }
   const host = document.createElement("div");
   host.style.cssText = "height: 300px; width: 400px; overflow: auto";
-  host.dataset["bound"] = "start";
   host.innerHTML =
     '<div style="height: 80px"></div>' +
     '<div id="constraint"><p id="nonlinear-target" ' +

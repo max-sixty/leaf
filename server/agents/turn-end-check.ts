@@ -86,13 +86,9 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { FileLock } from "../platform/file-lock";
+import type { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import {
-  type StructuredFinding,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { type StructuredFinding, errorMessage } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
@@ -104,7 +100,7 @@ import { type Passages, collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
-import { StateHome } from "../storage/state-home";
+import type { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import type { DeliveryWriteError } from "./delivery";
 import {
@@ -479,11 +475,7 @@ export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
 /** Read the session's current turn basis. */
 const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
   sessionId: string,
-): Effect.fn.Return<
-  TurnBasis | null,
-  RecordCorruptError | PlatformError.PlatformError,
-  Sessions
-> {
+): Effect.fn.Return<TurnBasis | null, PlatformError.PlatformError, Sessions> {
   const sessions = yield* Sessions;
   const lifecycle = yield* sessions.readLifecycle(sessionId);
   if (lifecycle === null) return null;
@@ -544,7 +536,7 @@ export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
   pages: ReadonlyArray<PageFacts>,
 ): Effect.fn.Return<
   { readonly do: ReadonlyArray<ForkInstruction> } | null,
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | Sessions
 > {
   if (pages.length === 0) return null;
@@ -747,8 +739,6 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   | Presence
   | Thread
 > {
-  const fileLock = yield* FileLock;
-  const home = yield* StateHome;
   const claims = yield* Claims;
   const sessions = yield* Sessions;
   const threadService = yield* Thread;
@@ -782,154 +772,129 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
     let hereError: string | undefined;
     let skippedMissing = false;
 
-    yield* fileLock
-      .withLock(
-        pageDir,
-        () =>
-          withPageTransaction(pageDir, {}, (txn) =>
-            fileLock.withLock(home.sessionLockPath(sessionId), () =>
-              Effect.gen(function* () {
-                const holder = yield* claims.holder(txn.pageDir);
-                if (holder === null || holder.claim.id !== sessionId) return;
-                const identity = {
-                  agent: holder.claim.agent,
-                  session: holder.claim.id,
-                };
-                const current = sameBasis(yield* turnBasis(sessionId), asked);
-                const unfixed: Array<CheckFindingItem> = [];
+    yield* withPageTransaction(pageDir, {}, (txn) =>
+      Effect.gen(function* () {
+        const holder = yield* claims.holder(txn.pageDir);
+        if (holder === null || holder.claim.id !== sessionId) return;
+        const identity = {
+          agent: holder.claim.agent,
+          session: holder.claim.id,
+        };
+        const current = sameBasis(yield* turnBasis(sessionId), asked);
+        const unfixed: Array<CheckFindingItem> = [];
 
-                if (mineAsks.length > 0 && !current) {
-                  dropped = "another turn opened since the fork was made";
-                  hereDropped = dropped;
-                } else {
-                  for (const item of mineAsks) {
-                    const title = collapse(item.title);
-                    if (item.unwritten !== undefined) {
-                      lines.push(
-                        unaskedLine(pageDir, title, item.text, item.unwritten, true),
-                      );
-                      continue;
-                    }
-                    const passage = item.passage.trim();
-                    const again = item.again.trim();
-                    const posted = yield* Effect.gen(function* () {
-                      const repeated = again
-                        ? yield* threadService.askAgain(txn, again, item.text, identity)
-                        : null;
-                      if (repeated !== null) return [repeated, []] as const;
-                      return yield* threadService.openThread(txn, item.text, {
-                        quote: passage || undefined,
-                        title,
-                        question: true,
-                        identity,
-                      });
-                    }).pipe(
-                      Effect.map(([record, findings]) => ({
-                        ok: true as const,
-                        record,
-                        findings,
-                      })),
-                      Effect.catchTags({
-                        OwedAnswerError: (err) =>
-                          Effect.succeed({
-                            ok: false as const,
-                            owed: true as const,
-                            reason: err.reason,
-                            inWords: err.inWords,
-                          }),
-                        RefusedError: (err) =>
-                          Effect.succeed({
-                            ok: false as const,
-                            owed: false as const,
-                            reason: err.reason,
-                          }),
-                      }),
-                    );
-
-                    if (!posted.ok) {
-                      lines.push(
-                        posted.owed
-                          ? owedLine(
-                              pageDir,
-                              title,
-                              again,
-                              posted.reason,
-                              posted.inWords,
-                            )
-                          : unaskedLine(
-                              pageDir,
-                              title,
-                              item.text,
-                              posted.reason,
-                              false,
-                            ),
-                      );
-                    } else {
-                      wrote.push(posted.record);
-                      hereWrote.push(posted.record.id);
-                      lines.push(
-                        toldAskLine(
-                          pageDir,
-                          title,
-                          item.text,
-                          passage,
-                          posted.record,
-                          again,
-                          posted.findings,
-                        ),
-                      );
-                    }
-                  }
-                }
-
-                // After asks (which stand on the words the fork read), apply safe fixes.
-                for (const item of mineFindings) {
-                  const stale = current && item.kind === "stale";
-                  const fixed =
-                    stale && item.edit
-                      ? yield* fixPage(pageDir, txn, item.edit).pipe(
-                          Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-                        )
-                      : null;
-                  if (fixed !== null) {
-                    changed.push({ page: pageDir, ...fixed });
-                    hereChanged.push(fixed);
-                    lines.push(
-                      yield* foundLine(pageDir, item, sessionId, current, [fixed]),
-                    );
-                  } else if (stale) {
-                    unfixed.push(item);
-                  } else {
-                    lines.push(yield* foundLine(pageDir, item, sessionId, current));
-                  }
-                }
-
-                if (unfixed.length > 0) {
-                  const instruction = repairInstruction(
-                    pageDir,
-                    unfixed,
-                    asked,
-                    yield* requireRevision(pageDir, txn.events),
-                  );
-                  repairs.push(instruction);
-                  hereRepair = instruction.id;
-                }
+        if (mineAsks.length > 0 && !current) {
+          dropped = "another turn opened since the fork was made";
+          hereDropped = dropped;
+        } else {
+          for (const item of mineAsks) {
+            const title = collapse(item.title);
+            if (item.unwritten !== undefined) {
+              lines.push(unaskedLine(pageDir, title, item.text, item.unwritten, true));
+              continue;
+            }
+            const passage = item.passage.trim();
+            const again = item.again.trim();
+            const posted = yield* Effect.gen(function* () {
+              const repeated = again
+                ? yield* threadService.askAgain(txn, again, item.text, identity)
+                : null;
+              if (repeated !== null) return [repeated, []] as const;
+              return yield* threadService.openThread(txn, item.text, {
+                quote: passage || undefined,
+                title,
+                question: true,
+                identity,
+              });
+            }).pipe(
+              Effect.map(([record, findings]) => ({
+                ok: true as const,
+                record,
+                findings,
+              })),
+              Effect.catchTags({
+                OwedAnswerError: (err) =>
+                  Effect.succeed({
+                    ok: false as const,
+                    owed: true as const,
+                    reason: err.reason,
+                    inWords: err.inWords,
+                  }),
+                RefusedError: (err) =>
+                  Effect.succeed({
+                    ok: false as const,
+                    owed: false as const,
+                    reason: err.reason,
+                  }),
               }),
-            ),
-          ),
-        { directory: true },
-      )
-      .pipe(
-        Effect.catchIf(isAbsentError, () => {
-          skippedMissing = true;
-          return Effect.void;
-        }),
-        Effect.catch((err) => {
-          hereError = errorMessage(err);
-          lastError = hereError;
-          return Effect.void;
-        }),
-      );
+            );
+
+            if (!posted.ok) {
+              lines.push(
+                posted.owed
+                  ? owedLine(pageDir, title, again, posted.reason, posted.inWords)
+                  : unaskedLine(pageDir, title, item.text, posted.reason, false),
+              );
+            } else {
+              wrote.push(posted.record);
+              hereWrote.push(posted.record.id);
+              lines.push(
+                toldAskLine(
+                  pageDir,
+                  title,
+                  item.text,
+                  passage,
+                  posted.record,
+                  again,
+                  posted.findings,
+                ),
+              );
+            }
+          }
+        }
+
+        // After asks (which stand on the words the fork read), apply safe fixes.
+        for (const item of mineFindings) {
+          const stale = current && item.kind === "stale";
+          const fixed =
+            stale && item.edit
+              ? yield* fixPage(pageDir, txn, item.edit).pipe(
+                  Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+                )
+              : null;
+          if (fixed !== null) {
+            changed.push({ page: pageDir, ...fixed });
+            hereChanged.push(fixed);
+            lines.push(yield* foundLine(pageDir, item, sessionId, current, [fixed]));
+          } else if (stale) {
+            unfixed.push(item);
+          } else {
+            lines.push(yield* foundLine(pageDir, item, sessionId, current));
+          }
+        }
+
+        if (unfixed.length > 0) {
+          const instruction = repairInstruction(
+            pageDir,
+            unfixed,
+            asked,
+            yield* requireRevision(pageDir, txn.events),
+          );
+          repairs.push(instruction);
+          hereRepair = instruction.id;
+        }
+      }),
+    ).pipe(
+      Effect.catchIf(isAbsentError, () => {
+        skippedMissing = true;
+        return Effect.void;
+      }),
+      Effect.catch((err) => {
+        hereError = errorMessage(err);
+        lastError = hereError;
+        return Effect.void;
+      }),
+    );
 
     if (skippedMissing) continue;
 
@@ -1267,51 +1232,42 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
     left = parsedUndone ? `\nThe repair left this undone: ${parsedUndone}` : "";
   }
 
-  const fileLock = yield* FileLock;
   let changes: ReadonlyArray<WordChange> = [];
   let lines: Array<string> = [];
 
-  yield* fileLock
-    .withLock(
-      pageDir,
-      () =>
-        withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
-          Effect.gen(function* () {
-            const current = sameBasis(yield* turnBasis(sessionId), asked);
-            if (activation.error !== null) {
-              why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
-            } else {
-              const before = yield* loadRevision(pageDir, startRevision);
-              const textAt = (r: {
-                readonly reading: typeof before.reading;
-                readonly revision: number;
-              }) =>
-                passagesLines(pageReading(r.reading, tx.events, r.revision).passages());
-              const beforeText = textAt({
-                reading: before.reading,
-                revision: startRevision,
-              });
-              const afterText = activeReading !== null ? textAt(activeReading) : "";
-              changes = diffChanges(beforeText, afterText);
-            }
-            if (changes.length > 0) {
-              const yours = current
-                ? ""
-                : "\nSome of this may be your own work since that repair started.";
-              lines = [activatedLine(pageDir, changes, items) + yours + left];
-            } else {
-              lines = [];
-              for (const item of items) {
-                lines.push(
-                  yield* foundLine(pageDir, item, sessionId, current, undefined, why),
-                );
-              }
-            }
-          }),
-        ),
-      { directory: true },
-    )
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
+  yield* withActivatedPage(pageDir, ({ tx, activation, activeReading }) =>
+    Effect.gen(function* () {
+      const current = sameBasis(yield* turnBasis(sessionId), asked);
+      if (activation.error !== null) {
+        why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
+      } else {
+        const before = yield* loadRevision(pageDir, startRevision);
+        const textAt = (r: {
+          readonly reading: typeof before.reading;
+          readonly revision: number;
+        }) => passagesLines(pageReading(r.reading, tx.events, r.revision).passages());
+        const beforeText = textAt({
+          reading: before.reading,
+          revision: startRevision,
+        });
+        const afterText = activeReading !== null ? textAt(activeReading) : "";
+        changes = diffChanges(beforeText, afterText);
+      }
+      if (changes.length > 0) {
+        const yours = current
+          ? ""
+          : "\nSome of this may be your own work since that repair started.";
+        lines = [activatedLine(pageDir, changes, items) + yours + left];
+      } else {
+        lines = [];
+        for (const item of items) {
+          lines.push(
+            yield* foundLine(pageDir, item, sessionId, current, undefined, why),
+          );
+        }
+      }
+    }),
+  ).pipe(Effect.catchIf(isAbsentError, () => Effect.void));
 
   if (lines.length > 0) {
     yield* sessions.queueLines(sessionId, lines);

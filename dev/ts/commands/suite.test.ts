@@ -1,12 +1,12 @@
 /**
  * Integration tests for `leaf-dev suite` (`flake`, `profile`).
  */
-import { spawnSync } from "node:child_process";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
-import { Effect } from "effect";
+import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listProcesses, ProcessInfo } from "../../../server/platform/process-info.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { useTempDirs } from "../test-helpers.ts";
 import { type FlakeOptions, runFlake } from "./_suite/flake.ts";
@@ -74,8 +74,17 @@ test.describe("probe", () => {
       false,
     );
     // The busy loop ended with the run that started it.
-    const spinning = ["-P", String(process.pid), "-f", "process.ppid"];
-    expect(spawnSync("pgrep", spinning).stdout.toString()).toBe("");
+    const spinning = (
+      await Effect.runPromise(
+        listProcesses.pipe(
+          Effect.provide(ProcessInfo.layer.pipe(Layer.provide(BunServices.layer))),
+        ),
+      )
+    ).filter(
+      ({ ppid, argv }) =>
+        ppid === process.pid && argv.some((arg) => arg.includes("process.ppid")),
+    );
+    expect(spinning).toEqual([]);
     expect(printed).toContain(
       `| \`${spec}:3 › probe › fails on odd repeats [a]\` | 2 | 1 |`,
     );

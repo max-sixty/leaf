@@ -41,6 +41,7 @@ import {
   roundTrip,
   scrollSettled,
   sending,
+  tabOnto,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
@@ -402,7 +403,7 @@ test("a question walk reveals the owning region's horizontal destination", async
 }) => {
   const source = leafPage(
     "Ask in horizontal inspection",
-    '<h1>Inspect the wide proposal</h1><div id="inspection" data-bound="start" ' +
+    '<h1>Inspect the wide proposal</h1><div id="inspection" data-scrollable="start" ' +
       'style="width:220px; height:280px; overflow:auto">' +
       '<div style="width:1600px; padding-left:900px; box-sizing:border-box">' +
       '<lf-group id="wide-ask" label="Choose the wider plan?"><h2 id="wide-ask-h">Choose the wider plan?</h2>' +
@@ -436,7 +437,7 @@ for (const clipped of [false, true] as const) {
     const source = leafPage(
       "Ask with outside context",
       '<h1 id="context">Review the proposed edit</h1>' +
-        '<div id="inspection" data-bound="start" style="height:180px; overflow:auto">' +
+        '<div id="inspection" data-scrollable="start" style="height:180px; overflow:auto">' +
         '<div style="height:270px"></div>' +
         '<p id="edit-context">The proposed amount is ' +
         '<lf-suggestion id="edit"><lf-old>ten</lf-old>' +
@@ -592,7 +593,7 @@ test("a selected tab enters the question it controls", async ({ page, serve }) =
   await expect(page.locator("#first-decision")).toBeFocused();
 });
 
-test("a comment on a selected tab goes on the panel it shows", async ({
+test("a comment on a ringed selected tab goes on the panel it shows, while an unringed click goes to the page", async ({
   page,
   serve,
 }) => {
@@ -608,7 +609,14 @@ test("a comment on a selected tab goes on the panel it shows", async ({
     ),
   );
   await openPage(page, served.url);
-  await page.locator('[role="tab"][aria-controls="two-tab"]').click();
+  const twoTab = page.locator('[role="tab"][aria-controls="two-tab"]');
+  await twoTab.click();
+  await page.keyboard.press("c");
+  await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // Stepping onto the tab by keyboard rings it, so c targets the panel it shows.
+  await tabOnto(twoTab);
   await page.keyboard.press("c");
   await page.keyboard.type("Why this one?");
   await sending(page, "the comment", () => page.keyboard.press("Enter"));
@@ -1802,7 +1810,7 @@ test("q leaves an enclosing section's thread card behind and comments on the que
   });
 });
 
-test("c from a shot in a question's group comments on the question", async ({
+test("c from a ringed shot in a question's group comments on the question", async ({
   page,
   serve,
 }) => {
@@ -1825,18 +1833,28 @@ test("c from a shot in a question's group comments on the question", async ({
   await openPage(page, served.url);
   const anchoredCommentBox = page.locator(".lf-anchored-comment-box-draft");
 
-  const commentAfterFlipping = async (shotId: string) => {
-    const comparison = page.locator(`#${shotId} .lf-shotcomparison`);
-    await comparison.scrollIntoViewIfNeeded();
-    const box = (await comparison.boundingBox())!;
-    await page.mouse.click(box.x + box.width * 0.3, box.y + box.height / 2);
+  // Unringed pointer click on the shot comparison leaves c on the page.
+  const firstComparison = page.locator("#count-shot .lf-shotcomparison");
+  const firstBox = (await firstComparison.boundingBox())!;
+  await page.mouse.click(
+    firstBox.x + firstBox.width * 0.3,
+    firstBox.y + firstBox.height / 2,
+  );
+  await page.keyboard.press("c");
+  await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  const commentFromShotByKey = async (shotId: string) => {
+    const slider = page.locator(`#${shotId} .lf-shot-divider-input`);
+    await slider.scrollIntoViewIfNeeded();
+    await tabOnto(slider);
     await page.keyboard.press("c");
     await expect(anchoredCommentBox).toBeVisible();
   };
 
   await page.keyboard.press("q");
   await expect(page.locator("#count-ask")).toBeFocused();
-  await commentAfterFlipping("count-shot");
+  await commentFromShotByKey("count-shot");
   await expect(anchoredCommentBox).toContainText("group · Show the card count?");
   await page.keyboard.press("Escape");
   await expect(anchoredCommentBox).toBeHidden();
@@ -1844,12 +1862,12 @@ test("c from a shot in a question's group comments on the question", async ({
   const option = page.locator("#count-keep");
   await option.click();
   await expect(option).toHaveAttribute("selected", "");
-  await commentAfterFlipping("count-shot");
+  await commentFromShotByKey("count-shot");
   await expect(anchoredCommentBox).toContainText("group · Show the card count?");
   await page.keyboard.press("Escape");
   await expect(anchoredCommentBox).toBeHidden();
 
-  await commentAfterFlipping("loose-shot");
+  await commentFromShotByKey("loose-shot");
   await expect(anchoredCommentBox).toContainText("shot");
   await expect(anchoredCommentBox).not.toContainText("question");
 });
@@ -2282,7 +2300,7 @@ test("q goes on past a question whose answer the agent dropped", async ({
     detail: { value: ["ship-yes"] },
   });
   await served.appendEvent({
-    kind: "pickup",
+    kind: "delivery",
     author: "page",
     events: [answer.id],
     phase: "failed",
@@ -2315,7 +2333,7 @@ test("travel to an answered question clears the Questions view that would cover 
   const served = await serve(
     leafPage(
       "Links to an ask",
-      `<h1>Links to an ask</h1><p><a id="go" href="#two-ask">Go to two</a></p>${["one", "two", "three", "four", "five", "six"].map(ask).join("")}${"<p>Words to scroll by.</p>".repeat(30)}`,
+      `<h1>Links to an ask</h1><p><a id="go" href="#two-ask">Go to two</a></p>${ask("one")}${ask("two")}${Array.from({ length: 10 }, (_, at) => ask(`more-${at}`)).join("")}${"<p>Words to scroll by.</p>".repeat(30)}`,
     ),
   );
   await page.setViewportSize({ width: 700, height: 500 });

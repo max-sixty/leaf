@@ -474,12 +474,12 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
   expect(firstEvent["anchor"]).toEqual({ element: "line" });
   const firstDrawing = firstEvent["drawing"] as DrawingPayload;
   expect(firstDrawing.strokes).toHaveLength(2);
-  expect(firstDrawing.says).toBe("bravo charlie delta echo foxtrot");
+  expect(firstDrawing.excerpt).toBe("bravo charlie delta echo foxtrot");
   const lineBox = await boxOf(line);
   expectNearArray(firstDrawing.box, [lineBox.width, lineBox.height], 0.01);
 
   await strike(page, "#line", "delta", 3);
-  expect(((await sent("the underline"))["drawing"] as DrawingPayload).says).toBe(
+  expect(((await sent("the underline"))["drawing"] as DrawingPayload).excerpt).toBe(
     "delta",
   );
 
@@ -493,7 +493,7 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
     [first.x + 2, first.y + first.height / 2],
     [paraBox.x + paraBox.width - 2, paraBox.y + paraBox.height - first.height / 2],
   ]);
-  const capture = ((await sent("the arrow"))["drawing"] as DrawingPayload).says;
+  const capture = ((await sent("the arrow"))["drawing"] as DrawingPayload).excerpt;
   expect(typeof capture).toBe("string");
   expect(capture!.startsWith("Arrow ")).toBe(true);
   expect(whole.startsWith(capture!.replace(/…$/, ""))).toBe(true);
@@ -519,7 +519,7 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
     [u.x + 2, u.y + 4],
   ]);
   expect(
-    ((await sent("the ring under cut-away rows"))["drawing"] as DrawingPayload).says,
+    ((await sent("the ring under cut-away rows"))["drawing"] as DrawingPayload).excerpt,
   ).toBe("India juliet kilo.");
 });
 
@@ -613,7 +613,7 @@ test("a margin start uses the addressable element alongside it as context", asyn
     const hidden = document.createElement("p");
     hidden.id = "hidden-draw-target";
     hidden.dataset["lfProjection"] = "prose";
-    hidden.dataset["lfDatum"] = "hidden";
+    hidden.dataset["lfItem"] = "hidden";
     hidden.style.cssText = `position:fixed;left:${innerWidth - 80}px;top:${top - 10}px;width:40px;height:20px;visibility:hidden`;
     document.querySelector("main")!.append(hidden);
   }, y);
@@ -1052,9 +1052,7 @@ for (const [mode, says] of [
     for (const box of [own, page.locator("#notes")]) {
       await box.click();
       await page.keyboard.type("so");
-      await (
-        await panelControl(page, `command:${mode}.mode.enter`, "annotate")
-      ).click();
+      await (await panelControl(page, `command:${mode}.mode.enter`)).click();
       await rendered(page);
       await expect(page.locator(".lf-fp-mode")).toHaveText(says);
       await modeExit(page).click();
@@ -1281,7 +1279,7 @@ async function openDataDiff(page: Page, serve: ServeFixture) {
   await openPage(page, served.url);
   await drawOver(
     page,
-    page.locator("lf-diff [data-line-type='change-deletion'][data-lf-datum]").first(),
+    page.locator("lf-diff [data-line-type='change-deletion'][data-lf-item]").first(),
   );
   return served;
 }
@@ -2052,6 +2050,91 @@ test("a stroke in empty space belongs to the nearest element", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     scrollWidth,
   );
+});
+
+test("an Alt-drag draws on the item it began on, with no mode to leave", async ({
+  page,
+  serve,
+}) => {
+  const served = await openServed(page, serve, MAP_CHOICE_PAGE);
+  const trail = page.locator("#map-trail");
+  const field = page.locator(FIELD);
+  const aimed = page.locator("[data-lf-aimed]");
+  await trail.scrollIntoViewIfNeeded();
+  const box = await boxOf(trail);
+  const [px, py] = pressed(box, [0.5, 0.5]);
+  const live = page.locator(".lf-drawing-active");
+  await page.mouse.move(px, py);
+  await page.keyboard.down("Alt");
+  await expect(aimed).toHaveCount(1);
+
+  await test.step("a hand that slips while pressing still comments", async () => {
+    await page.mouse.down();
+    await page.mouse.move(px + 5, py);
+    await page.mouse.up();
+    await expect(field).toBeFocused();
+    await expect(page.locator(MARK)).toHaveCount(0);
+  });
+
+  await test.step("a drag draws, and the aim stays on the item it began on", async () => {
+    // From just inside its edge, so the pointer has left it before it has dragged.
+    const top = Math.ceil(box.y) + 3;
+    await page.mouse.move(px, top);
+    await page.mouse.down();
+    await page.mouse.move(px, top - 60, { steps: 30 });
+    await expect(live).toHaveCount(1);
+    await rendered(page);
+    expect(
+      await aimed.evaluateAll((marked) =>
+        marked.map((mark) => mark.closest("[id]")?.id),
+      ),
+    ).toEqual(["map-trail"]);
+    // The browser draws the cursor of the element that holds the pointer.
+    expect(await cursorAt(page, px, top)).toBe("crosshair");
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+    await expect(page.locator(PENDING)).toHaveCount(1);
+    await expect(field).toBeFocused();
+    await expectDrawMode(page, false);
+    await page.keyboard.type("This one");
+    await sendDrawing(page, "the drawing");
+    const sent = await lastEvent(served);
+    expect(sent["anchor"]).toEqual({ element: "map-trail" });
+    expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
+    expect(await trail.getAttribute("selected")).toBeNull();
+  });
+
+  await test.step("strokes on one item join, and one begun on another starts its own", async () => {
+    const heading = page.locator("#map-ask-h");
+    const strokes = async (on: Locator, from: Point) => {
+      const [x, y] = pressed(await boxOf(on), from);
+      await page.keyboard.down("Alt");
+      await trace(page, [
+        [x, y],
+        [x + 40, y],
+      ]);
+      await page.keyboard.up("Alt");
+      await expect(field).toBeFocused();
+    };
+    await strokes(heading, [0.1, 0.5]);
+    await strokes(heading, [0.3, 0.5]);
+    await expect(page.locator(".lf-live")).toHaveText(/Stroke added to the drawing/);
+    await expect(page.locator(PANEL)).not.toContainText("Draft kept");
+    await strokes(page.locator("#map-street"), [0.3, 0.5]);
+    await sendDrawing(page, "the drawing on the other item");
+    const sent = await lastEvent(served);
+    expect(sent["anchor"]).toEqual({ element: "map-street" });
+    expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
+    const kept = Object.values(await storedDrafts(page));
+    expect(kept.map((draft) => draft?.payload)).toEqual([
+      expect.objectContaining({
+        anchor: { element: "map-ask-h" },
+        drawing: expect.objectContaining({
+          strokes: [expect.any(Array), expect.any(Array)],
+        }),
+      }),
+    ]);
+  });
 });
 
 test("a draw press uses the exact target under its start", async ({ page, serve }) => {

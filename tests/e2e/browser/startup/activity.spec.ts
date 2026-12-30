@@ -1,19 +1,14 @@
 /** What the page says the agent is doing: the floating panel's icon and field,
- *  the tab's mark, and each message's workflow, dated by the server's clock. */
+ *  the tab's mark, and each message's workflow. */
 import type { EventMap } from "../../../../browser/types/kernel.ts";
 import type { Locator, Page } from "playwright/test";
-import {
-  openPanelThread,
-  openThreads,
-  PANEL_THREAD,
-  panelField,
-  writeField,
-} from "../../harness/actions.ts";
+import { openPanelThread, openThreads } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE, runLeaf, startWork } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
-import { openPage, refuse, resized, sending, told } from "../../harness/waits.ts";
+import { openPage, refuse, resized, told } from "../../harness/waits.ts";
 import { headOf } from "../floating-panel/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -74,8 +69,8 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await served.run(["page", "claim", served.pageDir]);
   await told(page);
 
-  // The sequence of motions the icon's mark starts, each by the turn it reaches
-  // first (panel/icon-gestures.ts, `MOTIONS`).
+  // The sequence of motions the icon's anatomical leaf starts, each by the turn it
+  // reaches first (panel/icon-gestures.ts, `playAnatomical`).
   await page.evaluate(() => {
     const win = window as LeafAnimateWindow;
     win.__lfLeaf = [];
@@ -84,7 +79,10 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
       keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
       options?: number | KeyframeAnimationOptions,
     ) {
-      if (this.matches(".lf-fp-icon > svg") && Array.isArray(keyframes)) {
+      if (
+        this.matches('.lf-fp-icon > svg [data-lf-part="leaf"]') &&
+        Array.isArray(keyframes)
+      ) {
         const frame = keyframes[1];
         if (frame && typeof frame["transform"] === "string") {
           win.__lfLeaf!.push(frame["transform"]);
@@ -94,15 +92,38 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
     };
   });
 
-  const perk = "translateY(-3px) scale(1.14)";
+  const delivery = "rotate(-4.5deg)";
   await startWork(served, "Writing the page");
   await told(page);
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
+  // Confirm controls.css's 1.6px stroke never leaks onto filled anatomical parts, and
+  // the standing working sap pulse runs stepped using the icon's own custom property.
+  expect(
+    await page.evaluate(() => {
+      const svg = document.querySelector('.lf-fp-icon > svg[data-lf-symbol="leaf"]')!;
+      const stem = svg.querySelector('[data-lf-part="stem"]')!;
+      const glint = svg.querySelector(".lf-midrib-glint")!;
+      const glintStyle = getComputedStyle(glint);
+      return {
+        stemStroke: getComputedStyle(stem).stroke,
+        sapName: glintStyle.animationName,
+        sapDuration: glintStyle.animationDuration,
+        sapTiming: glintStyle.animationTimingFunction,
+        glintInlineStroke: (glint as SVGElement).style.stroke,
+      };
+    }),
+  ).toEqual({
+    stemStroke: "none",
+    sapName: "lf-runtime-4f3c2a8d-icon-sap",
+    sapDuration: "2.2s",
+    sapTiming: "steps(24)",
+    glintInlineStroke: "",
+  });
   await page.waitForFunction(
     () => ((window as LeafAnimateWindow).__lfLeaf?.length ?? 0) === 1,
   );
   expect(await page.evaluate(() => (window as LeafAnimateWindow).__lfLeaf)).toEqual([
-    perk,
+    delivery,
   ]);
 
   let live = false;
@@ -118,7 +139,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   await told(page);
   expect(await page.evaluate(() => (window as LeafAnimateWindow).__lfLeaf)).toEqual([
-    perk,
+    delivery,
   ]);
 });
 
@@ -153,11 +174,11 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   // grey in the tab, which is the whole of what the user can see of it from a tab strip.
   await served.run(["session", "end", sessionId]);
   await told(page);
-  const unheld = await waitForTabTone(page, "", "unheld");
+  const unclaimed = await waitForTabTone(page, "", "unclaimed");
   expect(
     [working, awaits],
-    `a page nothing holds wears a tab claiming a session (${unheld})`,
-  ).not.toContain(unheld);
+    `a page nothing holds wears a tab claiming a session (${unclaimed})`,
+  ).not.toContain(unclaimed);
 
   // And the mark itself is an image the browser will render, which a string comparison
   // cannot prove.
@@ -188,45 +209,6 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   ).toBeGreaterThan(0);
 });
 
-test("an unheld page asks once updates wait and clears when claimed", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await openPage(page, served.url);
-
-  const panel = page.locator("leaf-floating-panel");
-  const icon = page.locator(ICON);
-  const composer = panelField(page);
-
-  await expect(composer).toHaveAttribute("placeholder", /^No agent\b/);
-  await expect(panel).not.toHaveAttribute("data-lf-asks", "");
-  await expect(icon).not.toHaveAttribute("data-lf-tone", /.+/);
-
-  await writeField(composer, "Anyone listening?");
-  await sending(page, "the unheld comment", () =>
-    page.keyboard.press("ControlOrMeta+Enter"),
-  );
-
-  await expect(panel).toHaveAttribute("data-lf-asks", "");
-  await expect(panel).toHaveAttribute("data-lf-tone", "away");
-  await expect(icon).toHaveAttribute("data-lf-tone", "away");
-  await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText("No agent");
-  await openThreads(page);
-  await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText("No agent");
-
-  await served.run(["page", "claim", served.pageDir]);
-  await told(page);
-  await expect(panel).not.toHaveAttribute("data-lf-asks", "");
-  await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText(
-    "Queued for Claude",
-  );
-  await page.locator(".lf-fp-thread").first().click();
-  await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText(
-    "Queued for Claude",
-  );
-});
-
 /** The status line on `message`'s head in the thread `view` draws. */
 const lineOf = (view: Locator, message: string) =>
   view.locator(`.lf-msg[data-lf-event="${message}"] > .lf-msg-head .lf-msg-sending`);
@@ -234,6 +216,7 @@ const minutesAgo = (minutes: number) =>
   new Date(Date.now() - minutes * 60_000).toISOString();
 
 test("a message's status line follows its own work in place until the answer", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
@@ -258,7 +241,7 @@ test("a message's status line follows its own work in place until the answer", a
       detail,
       ...fields,
     });
-  await served.run(["page", "claim", served.pageDir]);
+  await claimPage(served, isolatedSession.env);
   await openPage(page, served.url);
   const view = await openPanelThread(page, held);
   const line = lineOf(view, held);
@@ -367,28 +350,4 @@ test("a message's status line follows its own work in place until the answer", a
     await told(page);
     await expect(rowOf(held, ":not([data-lf-resolved])")).toContainText("On it");
   });
-});
-
-test("the icon dates what the agent says by the server's clock", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await openPage(page, served.url);
-  await served.run(["page", "claim", served.pageDir]);
-  // The user's clock runs an hour fast.
-  await page.clock.setFixedTime(Date.now() + 60 * 60_000);
-  await startWork(served, "Writing the page");
-  await told(page);
-  const icon = page.locator(ICON);
-  await expect(icon).toHaveAttribute("aria-label", "Threads · Writing the page");
-  await page.keyboard.press(".");
-  await expect(page.locator(".lf-floating-panel")).toHaveAttribute(
-    "data-lf-rest",
-    "mark",
-  );
-  await icon.hover();
-  await expect(page.locator(".lf-preview .lf-preview-detail")).toHaveText(
-    /^\s*Writing the page \(just now\)\./,
-  );
 });

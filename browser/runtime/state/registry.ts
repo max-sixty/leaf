@@ -7,7 +7,7 @@
 
 import { elementsIn } from "../base/elements-in.js";
 import { immutable } from "../base/snapshot.js";
-import { retiredSlot, SUGGESTION } from "../lib/suggestion.js";
+import { retiredSlot, SUGGESTION } from "../shared/suggestion.js";
 import { isElementName } from "./registry-contract.js";
 import type { SemanticDocument } from "./semantic-application.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
@@ -108,7 +108,7 @@ export type InputDeclaration = NonNullable<WidgetDeclaration["inputs"]>[string];
 /** The data one declared input of an element reads: the page source or the widget its
  *  authored attributes bind it to (`source` names the attribute holding a page source's
  *  id, and `reference` the one holding a widget's, as `INPUT_BINDINGS` in
- *  server/source/registry.ts does), its contract, and, for an input `Seat` delivers as
+ *  server/source/registry.ts does), its contract, and, for an input `WidgetHost` delivers as
  *  a prop, the place in that value the widget's module selects from them (`select`,
  *  `[]` for the whole value); or null where markup binds it to nothing. Delivery and
  *  readiness (`host/data.ts`) both read this one answer. */
@@ -167,7 +167,7 @@ export const emptied = <Child>(
 
 // The widgets at or under `root` whose declaration `holds` answers for, in document
 // order. The browser matches their tags, so a root holding a long document of plain
-// rows, as a view holder's panel can, costs a native match of each row rather than a
+// rows, as a view switcher's panel can, costs a native match of each row rather than a
 // script's look at it. The match costs more for each tag it names, so a question about
 // some widgets names only theirs.
 export const declaredElements = (

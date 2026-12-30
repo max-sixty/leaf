@@ -10,7 +10,7 @@ A red run on `main` affects whoever pulls next, so treat it as live
 (`tests/AGENTS.md`, **Run what the change needs**; every `test` job also runs
 `pnpm run check`).
 
-- **Two workflows.** `main-suite` runs `ci`'s `test` job on `main`'s tip every three
+- **Two workflows.** `main-suite` runs `ci`'s `test` job on `main`'s tip every four
   hours. `ci`'s daily run executes every one of its tests plus `journeys`,
   `test-macos`, `test-firefox`, `dev-tests` and `executable`. When both reports need
   diagnosis, `main-suite`'s owns the failures it shows; the daily report diagnoses only

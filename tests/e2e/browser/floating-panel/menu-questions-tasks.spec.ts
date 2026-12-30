@@ -1,5 +1,6 @@
-/** Leaf menu, submenus, combobox search, copy link, Versions travel, failed-save reporting, and tabbed Questions/Tasks views in the floating panel. */
+/** Leaf menu, its tools, combobox search, copy link, Versions travel, failed-save reporting, and tabbed Questions/Tasks views in the floating panel. */
 import type { Locator, Page } from "playwright/test";
+import { openLine } from "../../harness/panel.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -22,7 +23,7 @@ import {
   expectNear,
   openPage,
   panelMenu,
-  panelMenuAt,
+  panelVersions,
   panelSettled,
   panelTab,
   panelTabButton,
@@ -63,9 +64,11 @@ import { UNDO_PAGE } from "../../harness/pages.ts";
 const menuRow = (menu: Locator, id: string) =>
   menu.locator(`.lf-fp-item[data-lf-row="${id}"]`);
 const menuItems = (menu: Locator) => menu.locator(".lf-fp-item");
+const copyLink = (page: Page) =>
+  page.locator(".lf-fp-controls").getByRole("button", { name: "Copy link" });
 const menuSearch = (page: Page) => page.getByRole("combobox", { name: "Search menu" });
 
-test("Copy link works from Menu, over plain HTTP, and falls back to About when refused", async ({
+test("Copy link works from every tab, over plain HTTP, and falls back to About when refused", async ({
   browser,
   context,
   page,
@@ -73,21 +76,32 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
 }) => {
   const served = await serve(LONG_PAGE);
 
-  await test.step("one press in Menu copies the link and About holds Leaf/session rows", async () => {
+  await test.step("one press beside Close copies the link, on any tab, and the panel stays", async () => {
     await allowClipboard(context);
     await floating(page, served.url);
     const menu = await panelMenu(page);
-    const row = menuRow(menu, "share");
-    await expect(row).toHaveText("Copy link");
-    expect((await previewParts(row)).at(-1)!.startsWith("Grants access")).toBe(true);
     await expect(menuRow(menu, "about")).toHaveCount(1);
     await expect(menuRow(menu, "leaf")).toHaveCount(0);
-    await row.click();
-    await panelSettled(page, false);
-    await expectPlaceholder(page, /^Link copied/);
+    const link = copyLink(page);
+    expect(await previewParts(link)).toEqual([
+      "Copy link",
+      expect.stringMatching(/^Grants access/),
+    ]);
+    const { x } = (await link.boundingBox())!;
+    for (const tab of ["Questions", "Tasks", "Threads", "Menu"] as const) {
+      await (await panelTab(page, tab)).click();
+      expect((await link.boundingBox())!.x).toBe(x);
+    }
+    // The link names the passage the address holds as it is pressed.
+    await page.evaluate(() => history.replaceState(history.state, "", "#p3"));
+    await link.click();
+    await expect(
+      page.locator(".lf-fp-controls").getByRole("button", { name: "Link copied" }),
+    ).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
-      /^http:\/\/.*[?&]t=/,
+      /^http:\/\/.*[?&]t=.*#p3$/,
     );
+    await panelSettled(page, true, "menu");
   });
 
   await test.step("plain HTTP without Clipboard API still copies link in one press", async () => {
@@ -103,11 +117,11 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
         () => !isSecureContext && navigator.clipboard === undefined,
       ),
     ).toBe(true);
-    const row = menuRow(await panelMenu(remote), "share");
-    await expect(row).toHaveText("Copy link");
-    await row.click();
-    await panelSettled(remote, false);
-    await expectPlaceholder(remote, /^Link copied/);
+    await panelMenu(remote);
+    await copyLink(remote).click();
+    await expect(
+      remote.locator(".lf-fp-controls").getByRole("button", { name: "Link copied" }),
+    ).toBeVisible();
     await openPage(remote, served.baseUrl);
     expect(await remote.evaluate(() => navigator.clipboard.readText())).toMatch(
       /^http:\/\/.*[?&]t=/,
@@ -120,16 +134,17 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
       served.url,
       "Clipboard.prototype.writeText = () => Promise.reject(new Error('refused'));",
     );
-    await menuRow(await panelMenu(refused), "share").click();
+    await panelMenu(refused);
+    await copyLink(refused).click();
     const about = refused.getByRole("dialog", {
       name: "About this page",
       exact: true,
     });
-    await expect(about.locator("dt:text-is('Link') + dd > span")).toContainText(
+    await expect(about.locator("dt:text-is('Link') + dd > a")).toContainText(
       /^http:\/\/.*[?&]t=/,
     );
     await expect(
-      about.getByRole("button", { name: "Copy Link", exact: true }),
+      about.getByRole("button", { name: "Copy link", exact: true }),
     ).toBeVisible();
     await pressKeys(refused, "Escape");
     await expect(
@@ -186,12 +201,12 @@ test("menu search finds rows, threads, commands, versions, and announces one com
     await expect(panel(page)).toHaveAttribute("data-lf-search", "menu");
     await search.click();
     await expect(search).toBeFocused();
-    const annotations = menuRow(menu, "group:annotate");
-    await expect(annotations).toBeVisible();
+    const about = menuRow(menu, "about");
+    await expect(about).toBeVisible();
     await page.keyboard.type("draw");
     const draw = menuRow(menu, "command:draw.mode.enter");
     await expect(draw).toBeVisible();
-    await expect(annotations).toHaveCount(0);
+    await expect(about).toHaveCount(0);
     await expect(items.last()).toHaveText("Search commands for “draw”");
     await expect(
       menu.locator(".lf-fp-item:not(:disabled):not([tabindex='-1'])"),
@@ -222,13 +237,16 @@ test("menu search finds rows, threads, commands, versions, and announces one com
     await pressKeys(page, "Escape");
     await expect(search).toBeFocused();
     await expect(search).toHaveValue("");
-    await expect(annotations).toBeVisible();
+    await expect(about).toBeVisible();
     await search.fill("annotations");
-    await expect(items.first()).toHaveAttribute("data-lf-row", "group:annotate");
+    await expect(items.first()).toHaveAttribute(
+      "data-lf-row",
+      "command:annotations.toggle",
+    );
     await expectSelected(items.first());
     await pressKeys(page, "Escape");
     await expect(search).toHaveValue("");
-    await expect(annotations).toBeVisible();
+    await expect(about).toBeVisible();
     await pressKeys(page, "Escape");
     await panelSettled(page, false);
 
@@ -332,13 +350,13 @@ test("menu search finds rows, threads, commands, versions, and announces one com
   });
 });
 
-test("menu groups, chevrons, Navigate routes, sub-views, and layers close cleanly to Leaf", async ({
+test("the menu's tools, parts, sub-views, and layers close cleanly to Leaf", async ({
   page,
   serve,
 }) => {
   await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
 
-  await test.step("chevrons align, groups mark data-lf-opens, and Navigate lists desktop routes", async () => {
+  await test.step("tools and parts stand in order, and only a row that opens a list wears a chevron", async () => {
     await expect(page.locator(".lf-fp-row > button")).toHaveCount(1);
     const menu = await panelMenu(page);
     const drawn = await menu.locator(".lf-fp-chevron").evaluateAll((list) =>
@@ -348,75 +366,61 @@ test("menu groups, chevrons, Navigate routes, sub-views, and layers close cleanl
           fill: s.fill,
           stroke: s.stroke,
           width: b.width,
-          right: Math.round(b.right),
         };
       }),
     );
-    expect(drawn.length).toBeGreaterThanOrEqual(3);
+    expect(drawn).toHaveLength(1);
     expect(drawn.every((c) => c.fill === "none" && c.stroke !== "none")).toBe(true);
-    expect(new Set(drawn.map((c) => `${c.width}:${c.right}`)).size).toBe(1);
     expect(drawn[0]!.width).toBe(12);
-    for (const opens of ["Navigate", "Annotations"]) {
-      await expect(
-        menu.locator(".lf-fp-item[data-lf-opens]", { hasText: opens }),
-      ).toHaveCount(1);
-    }
-    await expect(
-      menu.locator(".lf-fp-item[data-lf-opens]", { hasText: "Keyboard shortcuts" }),
-    ).toHaveCount(0);
+    await expect(menu.locator(".lf-fp-item[data-lf-opens]")).toHaveText(/^Versions/);
 
-    const listed = (await panelMenuAt(page, "navigate")).locator(
-      ".lf-fp-item .lf-fp-label",
-    );
-    for (const label of [
+    await expect(
+      menu.getByRole("group", { name: "Tools" }).getByRole("option"),
+    ).toHaveText([/^Comment/, /^Select/, /^Draw/, /^Design/, /^Capture/]);
+    const order = await menu
+      .locator(".lf-fp-item:not(.lf-fp-tool), .lf-fp-rule")
+      .evaluateAll((rows) =>
+        rows.map(
+          (row) =>
+            row.querySelector(".lf-fp-label")?.firstChild?.textContent?.trim() ?? "—",
+        ),
+      );
+    expect(order).toEqual([
+      "Undo",
+      "Hide annotations",
+      "—",
       "Search page",
-      "Align current item at top",
-      "Resume writing",
-      "Restore selection",
-    ]) {
-      await expect(listed.filter({ hasText: label })).toHaveCount(1);
-    }
+      "—",
+      "Versions",
+      "About this page",
+      "—",
+      "Keyboard shortcuts",
+      "Collapse panel",
+    ]);
     await closePanelMenu(page);
   });
 
-  await test.step("menu group opens over Menu, steps back, returns focus to Leaf, and handles modes", async () => {
-    const view = viewOf(page, "group");
-    const back = headOf(page, ".lf-fp-back");
+  await test.step("a list opened over Menu steps back to its row, and a press hands the user back to Leaf", async () => {
     const search = menuSearch(page);
-    const annotations = menuRow(viewOf(page, "menu"), "group:annotate");
-
-    await panelMenuAt(page, "annotate");
-    await expect(headOf(page, ".lf-fp-title")).toHaveText("Annotations");
-    await expect(back).toHaveAccessibleName("Back to Menu");
-    await expect(view.locator(".lf-fp-item", { hasText: "Draw mode" })).toBeVisible();
-    await expect(view.locator("hr")).toHaveCount(0);
-    await expect(
-      view.locator(".lf-fp-item", { hasText: "Search commands" }),
-    ).toHaveCount(0);
-    await back.click();
-    await panelSettled(page, true, "menu");
-    await expect(annotations).toBeVisible();
-
+    const versions = menuRow(viewOf(page, "menu"), "versions");
+    await panelMenu(page);
     await resized(page, 800, 400);
+    await search.click();
     await expect(search).toBeFocused();
-    while ((await annotations.getAttribute("aria-selected")) !== "true")
+    while ((await versions.getAttribute("aria-selected")) !== "true")
       await pressKeys(page, "ArrowDown");
     await pressKeys(page, "Enter");
-    await panelSettled(page, true, "group");
-    await expect(menuItems(view).first()).toBeFocused();
+    await panelSettled(page, true, "versions");
     await pressKeys(page, "Escape");
     await panelSettled(page, true, "menu");
     await expect(search).toBeFocused();
-    await expect(annotations).toBeInViewport({ ratio: 1 });
+    await expect(versions).toBeInViewport({ ratio: 1 });
     await resized(page, 1200, 900);
     await pressKeys(page, "Escape");
     await panelSettled(page, false);
     await expect(leafBtn(page)).toBeFocused();
 
-    await menuRow(
-      await panelMenuAt(page, "annotate"),
-      "command:design.mode.enter",
-    ).click();
+    await menuRow(await panelMenu(page), "command:design.mode.enter").click();
     await panelSettled(page, false);
     await expect(leafBtn(page)).toBeFocused();
     await pressKeys(page, "Escape");
@@ -438,21 +442,21 @@ test("menu groups, chevrons, Navigate routes, sub-views, and layers close cleanl
     await (
       await panelMenu(page)
     )
-      .locator(".lf-fp-item", { hasText: "Fold to the icon" })
+      .locator(".lf-fp-item", { hasText: "Collapse panel" })
       .click();
     await expectRest(page, "mark");
     await expect(leafBtn(page)).toBeFocused();
   });
 });
 
-test("a triple-click on Back from a menu group goes back once without undoing", async ({
+test("a triple-click on Back from Versions goes back to Menu once without undoing", async ({
   page,
   serve,
 }) => {
   const served = await serve(UNDO_PAGE);
   await floating(page, served.url);
   await sending(page, "the pick", () => page.locator("#opt-a").click());
-  await panelMenuAt(page, "annotate");
+  await panelVersions(page);
   const box = await boxOf(headOf(page, ".lf-fp-back"));
   const [px, py] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.click(px, py, { clickCount: 3 });
@@ -520,24 +524,25 @@ for (const reduceMotion of [false, true] as const) {
   });
 }
 
-test("the Leaf menu states agent status once in ink and holds rows still under arriving news", async ({
+test("the Leaf menu signs and dates the agent's status, and holds rows still under arriving news", async ({
   page,
   serve,
 }) => {
-  await test.step("states working status once in ink beside tab counts", async () => {
+  await test.step("states working status once, by name, beside tab counts", async () => {
     const served = await serve(QUESTION_PAGE);
     await claimPage(served);
     await startWork(served, "Drafting the rollout");
     await floating(page, served.url);
     const head = (await panelMenu(page)).locator(".lf-fp-state");
     const summary = head.locator("> .lf-fp-summary");
-    await expect(summary).toHaveText(/^Drafting the rollout/);
+    await expect(summary).toHaveText("Claude Drafting the rollout");
+    await expect(summary.locator(".lf-fp-speaker")).toHaveText("Claude");
+    await expect(head.locator(".lf-fp-value")).toHaveText("just now");
     await expect(
       (await panelTab(page, "Questions")).locator(".lf-fp-count"),
     ).toHaveText("2");
     await expect(panelTabButton(page, "Tasks").locator(".lf-fp-count")).toHaveText("1");
-    await expect(head.locator("> *")).toHaveCount(1);
-    await expect(summary).toHaveCSS("color", await tokenColour(page, "--lf-ink"));
+    await expect(head.locator(".lf-fp-explain")).toHaveCount(0);
   });
 
   await test.step("news under open menu moves neither head nor rows until reopened", async () => {
@@ -547,6 +552,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
     const menu = await panelMenu(page);
     const head = menu.locator(".lf-fp-state");
     await expect(head.locator(".lf-fp-summary")).toHaveText("Away");
+    await expect(head.locator(".lf-fp-value")).toHaveCount(0);
     await settled(page);
 
     const readBoxes = () =>
@@ -590,7 +596,7 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
   await floating(page, served.url);
   const view = viewOf(page, "versions");
 
-  await test.step("Menu shortcut/icon columns align, Versions opens and returns to live root", async () => {
+  await test.step("Menu shortcut columns align, Versions opens and returns to live root", async () => {
     const menu = await panelMenu(page);
     const row = menuRow(menu, "versions");
     await expect(row.locator(".lf-fp-value")).toHaveText(/^v\d+$/);
@@ -599,21 +605,10 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
     await expect(keys).toHaveAttribute("aria-label", "g then V");
 
     const ends = await menu
-      .locator(".lf-binding-sequence:visible")
+      .locator(".lf-fp-end > .lf-binding-sequence:visible")
       .evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().right));
     expect(ends.length).toBeGreaterThanOrEqual(2);
     expect(Math.max(...ends) - Math.min(...ends)).toBeLessThanOrEqual(0.5);
-
-    const icons = await menu
-      .locator(".lf-fp-end > :is(.lf-fp-chevron, .lf-fp-copy-icon):visible")
-      .evaluateAll((ns) =>
-        ns.map((n) => {
-          const b = n.getBoundingClientRect();
-          return b.x + b.width / 2;
-        }),
-      );
-    expect(icons.length).toBeGreaterThanOrEqual(2);
-    expect(Math.max(...icons) - Math.min(...icons)).toBeLessThanOrEqual(0.5);
 
     await row.click();
     await expect(view).toBeVisible();
@@ -631,7 +626,7 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
     );
     await expect(view.locator(".lf-fp-note")).toHaveText(["two", "t"]);
     const first = view.locator(".lf-fp-version .lf-fp-item").first();
-    await expect(first).toHaveAccessibleName("v2 (latest) two");
+    await expect(first).toHaveAccessibleName(/^v2 \(latest\) two (just now|\d+m ago)$/);
     await expect(first).toHaveAccessibleDescription("");
 
     const versions = view.locator(".lf-fp-version > .lf-fp-item");
@@ -689,7 +684,7 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   await expect(menu.locator('[data-lf-row="errors"]')).toContainText("1");
   await menu.locator('.lf-fp-item[data-lf-row="versions"]').click();
   const failed = viewOf(page, "versions").locator(".lf-fp-failed");
-  await expect(failed).toContainText("Latest edit couldn't be shown");
+  await expect(failed).toContainText("Latest edit couldn’t be shown");
   await expect(failed.locator(".lf-fp-failed-error")).not.toBeEmpty();
   await pressKeys(page, "Escape");
   await panelSettled(page, true, "menu");
@@ -740,7 +735,7 @@ test("the tabbed view is titled by its tab with Done folded under it", async ({
   const sent = await showDone(page);
   await expect(sent).toHaveCount(1);
   await expect(sent).toContainText("Forty-eight hours covers the first cohort.");
-  await expect(sent.locator(".lf-fp-work-says > .lf-fp-value")).toHaveText(/^Answered/);
+  await expect(sent.getByRole("img")).toHaveAccessibleName("Done");
 
   await (await panelTab(page, "Questions")).click();
   await expect(title).toHaveText("Questions");
@@ -770,7 +765,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
     await expect(card.locator("li")).toHaveCount(2);
     await expect(card).toContainText("#4812 manual");
 
-    await card.locator(".lf-fp-work-head .lf-fp-reply").click();
+    await card.locator(".lf-fp-reply").click();
     await expect(viewOf(page, "thread")).toBeVisible();
     await writeField(field(page), "Ship #4812.");
     await sending(page, "the answer", () => pressKeys(page, "ControlOrMeta+Enter"));
@@ -852,9 +847,9 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
   await expect(cards.first()).toContainText("How should the schema migrate?");
   await settled(page);
 
-  await test.step("answering keeps Show where it stood and Undo asks again", async () => {
-    const show = cards.first().locator(".lf-fp-show");
-    const shown = await boxOf(show);
+  await test.step("answering moves no line and Undo asks again", async () => {
+    const places = async () => [await boxOf(cards.first()), await boxOf(cards.nth(1))];
+    const stood = await places();
     await sending(page, "the answer", () =>
       page.locator("#schema .lf-pick").first().dispatchEvent("click"),
     );
@@ -864,7 +859,7 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
       /^Answered: Shim the old schema/,
     );
     await expect(owed).toHaveText("1");
-    expect(await boxOf(show)).toEqual(shown);
+    expect(await places()).toEqual(stood);
 
     await sending(page, "the undo", () =>
       cards.first().getByRole("button", { name: "Undo" }).click(),
@@ -872,23 +867,16 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
     expect((await served.readEvents()).at(-1)!.kind).toBe("undo");
     await expect(cards.first().locator(".lf-fp-said")).toHaveCount(0);
     await expect(owed).toHaveText("2");
-    expect(await boxOf(show)).toEqual(shown);
+    expect(await places()).toEqual(stood);
     await pressKeys(page, "Escape");
     await expect(view).toHaveCount(0);
   });
 
-  await test.step("Comment beside Show travels and opens anchored comment box", async () => {
+  await test.step("Comment on the line travels and opens anchored comment box", async () => {
     await openQuestions(page);
-    const [commentBtn, showBtn] = [
-      cards.first().locator(".lf-fp-comment"),
-      cards.first().locator(".lf-fp-show"),
-    ];
+    const commentBtn = cards.first().locator(".lf-fp-comment");
     await expect(commentBtn).toHaveCSS("color", await tokenColour(page, "--lf-faint"));
     await expect(commentBtn).toBeVisible();
-    await expect(showBtn).toBeVisible();
-    const [cb, sb] = [await boxOf(commentBtn), await boxOf(showBtn)];
-    expect(cb.x + cb.width).toBeLessThanOrEqual(sb.x + 1);
-    expectNear(cb.y, sb.y, 2);
 
     await commentBtn.click();
     const editor = page.locator(".lf-response-control");
@@ -900,7 +888,7 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
   });
 });
 
-test("Questions groups by goal and Tasks shows plan steps by state", async ({
+test("Questions names a question's goal, and the goal in Tasks opens to its steps and leads to the question", async ({
   page,
   serve,
 }) => {
@@ -950,13 +938,9 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
   await floating(page, served.url);
   const view = await openQuestions(page);
   const title = page.locator(".lf-fp-title");
-  await expect(page.getByRole("combobox", { name: "Group questions" })).toHaveValue(
-    "plan",
-  );
-  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText([
-    /^\s*Ship the migration\s*$/,
-    /^\s*Not in the plan\s*$/,
-  ]);
+  // The decision's line carries the question the goal asks about it.
+  const asks = view.locator('.lf-fp-work-item[data-lf-key="widget:schema"]');
+  await expect(asks.locator(".lf-fp-work-under")).toHaveText("Ship the migration");
   await expect(page.locator(".lf-fp-filters button")).toHaveText([
     "Menu",
     "Questions 2",
@@ -966,42 +950,48 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
 
   await pressKeys(page, "g", "Shift+A");
   await expect(title).toHaveText("Tasks");
-  await expect(view.locator(".lf-fp-work-line .lf-fp-label")).toHaveText([
+  const line = view.locator(".lf-fp-work-list > .lf-fp-work-item");
+  await expect(line).toHaveCount(1);
+  await expect(line.locator(".lf-fp-work-name")).toHaveText("Ship the migration");
+  await expect(line.locator(".lf-row-end")).toHaveText("1 of 3");
+  await expect(line.locator(":scope > .lf-row")).toBeFocused();
+  await pressKeys(page, "Enter");
+
+  // Its steps are the ones it counts, the question it waits on among them.
+  const steps = line.locator(":scope > .lf-fp-work-steps > .lf-fp-work-item");
+  await expect(steps.locator(".lf-fp-work-name")).toHaveText([
+    "Read the old schema",
+    "Downtime",
     "Write the note",
   ]);
-  await expect(view.locator(".lf-fp-latest")).toContainText("In the changelog");
-
-  const outline = view.locator(".lf-fp-settled", { hasText: "Plan" });
-  await expect(outline).toHaveText(/^\s*Plan · Ship the migration\s*1 of 3$/);
-  await expect(outline).toHaveAttribute("aria-expanded", "false");
-  await expect(view.locator(".lf-fp-work-line")).toBeFocused();
-  await pressKeys(page, "ArrowUp");
-  await expect(outline).toBeFocused();
-  await pressKeys(page, "Enter");
-  await expect(outline).toHaveText(/^\s*Plan$/);
-  await expect(page.locator(".lf-fp-plan-goal")).toHaveText(
-    /Ship the migration\s*1 of 3/,
-  );
-
-  const steps = page
-    .locator(".lf-fp-plan")
-    .first()
-    .locator(":scope > .lf-fp-plan-steps > .lf-fp-plan-step");
-  await expect(steps).toHaveCount(4);
-  await expect(steps.nth(0).getByRole("img")).toHaveAccessibleName("Done");
-  const detail = steps.nth(0).locator(".lf-fp-plan-detail");
+  const read = steps.nth(0);
+  await expect(read.getByRole("img")).toHaveAccessibleName("Done");
+  await expect(steps.nth(1).getByRole("link")).toBeVisible();
+  // A step says what came of it on one line, and whole once opened.
+  await expect(read.locator(".lf-fp-work-said")).toHaveText(noted);
+  await openLine(read);
+  const detail = read.locator(".lf-fp-work-body .lf-fp-work-words");
   await expect(detail).toHaveText(noted);
   expect(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await steps.nth(2).locator(".lf-fp-plan-tag").click();
-  await expect(title).toHaveText("Questions");
-  await expect(await panelTab(page, "Questions")).toBeFocused();
-  await panelTabButton(page, "Tasks").click();
-  await expect(outline).toHaveAttribute("aria-expanded", "true");
-  await expect(detail).toBeVisible();
-  await expect(await showDone(page)).toHaveCount(4);
+  await line
+    .getByRole("button", { name: "Question: How long may writes stop?" })
+    .click();
+  const thread = page.getByRole("group", { name: "Thread, Downtime" });
+  await expect(thread.locator(":focus")).toHaveCount(1);
+  await openQuestions(page);
+
+  // What finished in an open goal stands in the goal, and the rest in Done, a step
+  // dropped, which the goal doesn't count, among them.
+  const done = await showDone(page);
+  await expect(done.locator(".lf-fp-work-name")).toHaveText([
+    "Tidy the changelog",
+    "Sort the entries",
+    "Ask the DBA",
+  ]);
+  await expect(done.first()).toContainText("In the changelog");
 });
 
-test("Tasks lists work in hand, stalled, queued, and done or summarizes it across reload", async ({
+test("Tasks lists what stopped, what runs, what is ahead, and done", async ({
   isolatedSession,
   page,
   serve,
@@ -1042,64 +1032,36 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
   const view = viewOf(page, "work-list");
   await showDone(page);
 
-  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText([
-    /^\s*Running\s*$/,
-    /^\s*Stalled\s*$/,
-    /^\s*Up next\s*$/,
-    /^\s*Later\s*$/,
-    /^\s*On hold\s*$/,
-    /^\s*Done\s*1\s*$/,
-  ]);
   const lines = view.locator(".lf-fp-work-line");
-  await expect(lines.locator(".lf-fp-label")).toHaveText([
-    "Draft the release note",
+  await expect(lines.locator(".lf-fp-work-name")).toHaveText([
     "Replay the trace",
+    "Draft the release note",
     "Check the rollout",
-    "Polish the docs",
     "Merge the release",
+    "Polish the docs",
     "Tidy the wording",
   ]);
-  await expect(lines.locator(".lf-fp-work-says > .lf-fp-value")).toHaveText([
-    /^\s*\S+$/,
-    /^Stopped \S+$/,
+  for (const [at, says] of [
+    /^Stopped/,
+    /^On it$/,
+    /./,
+    /^Waiting on/,
+    /./,
+    /^Done$/,
+  ].entries())
+    await expect(lines.nth(at).getByRole("img")).toHaveAccessibleName(says);
+  await expect(lines.locator(".lf-fp-work-said")).toHaveText([
+    "Stopped · Replaying the trace",
+    "Drafting the note's first line",
     "Waiting on its review",
-    /^Done \S+$/,
   ]);
-  await expect(lines.locator(".lf-fp-running")).toHaveText([
+  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText(
+    /^\s*Done\s*1\s*$/,
+  );
+  await lines.nth(1).click();
+  await expect(view.locator(".lf-fp-work-item[data-lf-open]")).toContainText(
     "Drafting the note's first line",
-    "Replaying the trace",
-  ]);
-  await lines.first().click();
-  await expect(
-    view.locator(".lf-fp-work-item[data-lf-open] .lf-fp-running"),
-  ).toHaveText("Drafting the note's first line");
-  await expect(view.locator(".lf-fp-answers .lf-fp-said")).toHaveCount(0);
-
-  const chooser = page.getByRole("combobox", { name: "Show tasks as" });
-  await expect(chooser).toHaveValue("list");
-  await chooser.selectOption("summary");
-  const summary = view.locator(".lf-fp-work-summary");
-  await expect(summary).toContainText(
-    "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line.",
   );
-  await expect(summary.locator(".lf-fp-latest")).toContainText("Tidy the wording");
-  expect((await previewParts(summary.locator("time"))).join("")).toMatch(
-    /^\w{3},? .+ \d{4}, \d{1,2}:\d{2}.* .+$/,
-  );
-  await expect(summary.locator('[data-lf-voice="agent"]')).toHaveText([
-    "Drafting the note's first line",
-    "Done",
-  ]);
-  await expect(view.locator(".lf-fp-work-line")).toHaveCount(0);
-
-  await page.reload();
-  await waitUntilReady(page);
-  await openQuestions(page);
-  await panelTabButton(page, "Tasks").click();
-  await expect(page.getByRole("combobox", { name: "Show tasks as" })).toHaveValue(
-    "summary",
-  );
-  await expect(view.locator(".lf-fp-work-summary")).toBeVisible();
 });
 
 test("arriving answers and badge counts move nothing under mouse or finger", async ({
@@ -1174,7 +1136,7 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
   });
 });
 
-test("focusing the page field closes open tabbed views and Reply sits beside Show in card head", async ({
+test("focusing the page field closes open tabbed views and Reply sits beside Show under its question", async ({
   page,
   serve,
 }) => {
@@ -1196,9 +1158,10 @@ test("focusing the page field closes open tabbed views and Reply sits beside Sho
     hasText: "Which build should ship?",
   });
   const [replyBtn, showBtn] = [
-    card.locator(".lf-fp-work-head .lf-fp-reply"),
-    card.locator(".lf-fp-work-head .lf-fp-show"),
+    card.locator(".lf-fp-reply"),
+    card.locator(".lf-fp-show"),
   ];
+  await card.locator(":scope > .lf-row").click();
   await expect(replyBtn).toBeVisible();
   const [rb, sb] = [await boxOf(replyBtn), await boxOf(showBtn)];
   expect(rb.x + rb.width).toBeLessThanOrEqual(sb.x + 1);
@@ -1248,7 +1211,7 @@ test("a long Versions list opens beside the version shown, by finger and by key"
             await browser.newPage({ viewport: { width: 390, height: 480 } }),
             served.url,
           );
-      const view = await panelMenuAt(page, "versions", { touch });
+      const view = await panelVersions(page, { touch });
       const older = view
         .locator(".lf-fp-version > .lf-fp-item")
         .filter({ hasText: /^\s*v2\b/ });
@@ -1256,7 +1219,7 @@ test("a long Versions list opens beside the version shown, by finger and by key"
       await expect(page).toHaveURL(/\/versions\/v2\b/);
       await waitUntilReady(page);
 
-      if (touch) await panelMenuAt(page, "versions", { touch });
+      if (touch) await panelVersions(page, { touch });
       else await fromBody(page, "g", "Shift+V");
       await panelSettled(page, true, "versions");
       expect(await view.evaluate((v) => v.scrollHeight > v.clientHeight)).toBe(true);
@@ -1303,7 +1266,7 @@ test("an older version says so in the row, whose press or key opens the latest",
   await expectLatest();
 
   await (
-    await panelMenuAt(page, "versions")
+    await panelVersions(page)
   )
     .locator(".lf-fp-version:not([data-lf-current]) .lf-fp-label")
     .click();

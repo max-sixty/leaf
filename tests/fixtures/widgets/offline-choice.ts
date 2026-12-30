@@ -5,9 +5,9 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -36,18 +36,18 @@ const OfflineTest = Html.component({
             RecordAction.make({
               verb: "choose",
               detail: { value: "chosen" },
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.model,
     ForceAttempt: ($) =>
       $.run(
-        RecordAction.make({
+        RecordAction.withAdmission({
           verb: "choose",
           detail: { value: "other" },
         }).pipe(
           Command.map((outcome) => Message.Attempted({ kind: "choose", outcome })),
         ),
-        TakeBack.make({ verb: "choose" }).pipe(
+        UndoAction.withAdmission({ verb: "choose" }).pipe(
           Command.map((outcome) => Message.Attempted({ kind: "undo", outcome })),
         ),
       ),
@@ -58,7 +58,7 @@ const OfflineTest = Html.component({
     const action = h.props.state?.choose;
     const available = Boolean(action?.available);
     const choice = action?.value ?? h.props.attrs?.["choice"] ?? "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
           h.button

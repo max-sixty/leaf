@@ -1,9 +1,9 @@
 /* Controls a module builds, marked so Leaf reads them as controls, and presses that
- * wear one of Leaf's control faces by their role (control-faces.js). Views own content,
+ * wear one of Leaf's control faces by their role (shared/control-faces.js). Views own content,
  * attributes and handlers that these writers do not name.
  *
  * A press the user activates, such as a button, is built by its role, never by naming a
- * face's classes (`pressAttributes`, `actionPress`, `selectableAttributes` with a face),
+ * face's classes (`buttonAttributes`, `actionPress`, `selectableAttributes` with a face),
  * so it wears the face Leaf draws for that kind of press. `offerAttributes` marks a
  * field, a box of controls, or a press whose look the module draws itself.
  *
@@ -23,10 +23,10 @@
  *   writers. */
 import type { View } from "effect/ui";
 import { RadioGroup, type Html } from "/vendor/effect-ui.js";
-import { keeps } from "./keeps.js";
+import { setAttrIfChanged } from "./dom-diff.js";
 import { keepsFocus } from "./effect-helpers.js";
 import { composingKey } from "./keys.js";
-import { actionClass } from "./control-faces.js";
+import { actionClass } from "../shared/control-faces.js";
 import { actionSymbol, actionName, symbolSvg } from "./symbols.js";
 import { tooltip, type TooltipOptions } from "./tooltip.js";
 
@@ -39,7 +39,7 @@ import { tooltip, type TooltipOptions } from "./tooltip.js";
 // their host exposes the complete activation method that the go-to sequence can call,
 // `focus()` and `click()`.
 // The marks a press or box of controls wears, as attributes, which a view that builds
-// its own elements, such as an Effect UI component's, sets (`pressAttributes` for a
+// its own elements, such as an Effect UI component's, sets (`buttonAttributes` for a
 // worded press). `type` is a button's or
 // input's own type, where it has one; a button without one becomes `type="button"`.
 export function offerAttributes(
@@ -71,10 +71,17 @@ export function offerAttributes(
 // A worded press's marks as attributes, for a button a view builds itself, such as an
 // Effect UI component's (runtime/effect-widget.js), with the words left to the view. A
 // symbol or a mark draws its symbol, so a view builds it with `actionPress`.
-export function pressAttributes(role: LeafActionRole, cls?: string) {
+export function buttonAttributes(role: LeafActionRole, cls?: string) {
   if (role === "symbol" || role === "mark")
     throw new TypeError(`A ${role} draws its symbol: use actionPress`);
   return offerAttributes("button", actionClass(role, cls));
+}
+// The face classes of a button role (`"word"`, `"commit"`, or `"symbol"`), for an
+// authored `<button>` a widget draws through `renderSource` without marking it as
+// generated chrome (`data-lf-gen`, `data-lf-offer`, `.lf-ui`). Generated buttons
+// use `buttonAttributes` or `actionPress` instead.
+export function buttonFace(role: "word" | "commit" | "symbol", cls?: string): string {
+  return actionClass(role, cls);
 }
 /** The same marks written onto a button no view draws. */
 export function offerActionElement(
@@ -82,8 +89,8 @@ export function offerActionElement(
   role: LeafActionRole,
   cls?: string,
 ) {
-  for (const [name, value] of Object.entries(pressAttributes(role, cls)))
-    keeps(button, name, value);
+  for (const [name, value] of Object.entries(buttonAttributes(role, cls)))
+    setAttrIfChanged(button, name, value);
   return button;
 }
 // Leaf's framed search field as the marks a view draws on a light-DOM wrapper and its
@@ -93,11 +100,7 @@ export function offerActionElement(
 // the input wears Leaf's face (`data-lf-voice`, base/voice.js).
 export const searchFieldMarks = (
   cls: string,
-  {
-    name,
-    label,
-    placeholder = "Find…",
-  }: { name: string; label: string; placeholder?: string | undefined },
+  { name, label }: { name: string; label: string },
 ) => ({
   wrapper: {
     ...offerAttributes("div", `lf-search-field ${cls}`),
@@ -109,7 +112,7 @@ export const searchFieldMarks = (
     name,
     "data-lf-carry": name,
     "aria-label": label,
-    placeholder,
+    placeholder: "Find…",
     enterkeyhint: "search",
     autocomplete: "off",
     spellcheck: "false",
@@ -226,7 +229,7 @@ export function radioGroup<Msg, T, R = never>(
         entries.map(({ item, index, value: itemValue }) => {
           const button = parts.radio({
             element: h.button
-              .attrs(pressAttributes("word", optionClass))
+              .attrs(buttonAttributes("word", optionClass))
               .attr("value", itemValue),
             value: itemValue,
           });

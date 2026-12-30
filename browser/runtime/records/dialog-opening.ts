@@ -12,7 +12,7 @@
    A dialog closes by its view: an update marks it closing, and the draw that update
    causes shows it no longer modal. As that draw closes the dialog, the browser returns
    the user to where they stood as it opened, which every reader of where the user is
-   hears as a return (dom/focus.js, `onCurrentLocation`). A Command the update issues
+   hears as a return (dom/focus.js, `onLocationChange`). A Command the update issues
    hands the user on once that draw has committed (`handOn`), so a landing finds the page
    no longer inert. A dismissal hands them back to where the browser returned them, so
    the readers hear it once, across both draws; where that place has gone, the landing
@@ -57,17 +57,21 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { closeNativeLayer, handBack, letGo } from "../readings/let-go.js";
+import {
+  closeNativeLayer,
+  returnFocus,
+  blurToReading,
+} from "../readings/focus-return.js";
 import { blurFocused, readCaret, type FocusDestination } from "../dom/focus-targets.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { isLocationWithin } from "../dom/focus.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
+import { contents } from "../lib/effect-helpers.js";
 import { onPressOutside } from "../lib/press-outside.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 
 /** The key of the history entry the user stands on. */
 export const EntryPlaceSchema = Schema.NullOr(Schema.String);
@@ -93,7 +97,7 @@ export const handOn = <L extends Element>(
     if (layer) {
       const refs = yield* Renderer.Refs;
       const shown = Option.getOrNull(yield* refs.lookup(layer));
-      if (currentLocationIn(get, shown)) blurFocused();
+      if (isLocationWithin(get, shown)) blurFocused();
       // Firefox leaves a collapsed selection beside the field that held focus. Removing
       // its layer moves that caret and resets where Tab starts, even after a landing
       // in the page. Release only a caret the layer will take away with it.
@@ -106,8 +110,8 @@ export const handOn = <L extends Element>(
 
 /** Where a close made beside the view that draws a layer hands on the user the layer
  *  held, once the draw that took it away has committed: back to the first of `places`
- *  that takes focus, else onto the page (readings/let-go.js, `handBack`), or, where it
- *  names no place, onto the page beside `from` (`letGo`), while the gesture that closed
+ *  that takes focus, else onto the page (readings/focus-return.js, `returnFocus`), or, where it
+ *  names no place, onto the page beside `from` (`blurToReading`), while the gesture that closed
  *  it is still their latest (`intent`). `after` then puts back what the layer took, such
  *  as the words the user had selected. Host code alone holds one, in the record of what
  *  the layer stands for, where the close writes it and every write that stands the layer
@@ -140,18 +144,13 @@ export const leaveCommand = <L extends Element>(
       const leaving = owed();
       if (leaving?.intent())
         yield* handOn(readAtom, layer, () => {
-          if (leaving.places.length) handBack(...leaving.places);
-          else letGo(leaving.from);
+          if (leaving.places.length) returnFocus(...leaving.places);
+          else blurToReading(leaving.from);
           leaving.after?.();
         });
       return Component.noop;
     }),
   );
-
-/** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */
-export const CaretSchema = strictRef<Caret>((value): value is Caret =>
-  Array.isArray(value),
-);
 
 /** The words a dialog's search held as a move ended its opening, with their selection. */
 type HeldWords = { readonly query: string; readonly caret: Caret | null };

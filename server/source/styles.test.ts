@@ -2,7 +2,9 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import browserRegistry from "../../browser/registry.json";
-import { pluginRoot, statIfExists } from "../storage/files";
+import { readShipped } from "../platform/shipped-js";
+import { isShippedAssetPath, servedNames } from "../platform/ts-names";
+import { pluginRoot } from "../storage/files";
 import {
   collectSetProperties,
   extractCssSetProperties,
@@ -20,10 +22,6 @@ describe("source/styles", () => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const root = yield* pluginRoot();
-        const roots = [
-          pathService.join(root, "browser"),
-          pathService.join(root, "packages"),
-        ];
 
         const sources: Array<{
           readonly kind: "css" | "js";
@@ -32,13 +30,17 @@ describe("source/styles", () => {
           readonly includePrefixes: boolean;
         }> = [];
 
-        for (const base of roots) {
-          const isPackages = base.endsWith("packages");
-          const rels = (yield* fs.glob("**/*.{css,js}", { root: base })).sort();
+        const utf8 = new TextDecoder();
+        for (const dir of ["browser", "packages"] as const) {
+          const base = pathService.join(root, dir);
+          const isPackages = dir === "packages";
+          const rawRels = yield* fs.glob("**/*.{css,js,ts}", { root: base });
+          const rels = servedNames(
+            rawRels.filter((rel) => isShippedAssetPath(`${dir}/${rel}`)),
+          ).sort();
           for (const rel of rels) {
             const fullPath = pathService.join(base, rel);
-            if ((yield* statIfExists(fullPath))?.type !== "File") continue;
-            const text = yield* fs.readFileString(fullPath);
+            const text = utf8.decode(yield* readShipped(fullPath));
             sources.push({
               kind: rel.endsWith(".css") ? "css" : "js",
               rel: pathService.relative(root, fullPath),
@@ -119,7 +121,7 @@ describe("source/styles", () => {
     const sheet = [
       "lf-note-box {",
       "  color: var(--muted);",
-      "  background: var(--lf-ground);",
+      "  background: var(--lf-surface);",
       "  border-color: var(--absent, currentColor);",
       "  --own: 1px;",
       "  border-width: var(--own);",
@@ -133,7 +135,7 @@ describe("source/styles", () => {
     ].join("\n");
 
     const defined = collectSetProperties([
-      { kind: "css", text: ":root { --lf-ground: white; }" },
+      { kind: "css", text: ":root { --lf-surface: white; }" },
       { kind: "css", text: sheet },
     ]);
     const reads = unguardedReads(sheet, (name) => hasProperty(defined, name));

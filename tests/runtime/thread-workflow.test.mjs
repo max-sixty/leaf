@@ -16,7 +16,7 @@ import {
   reactionsAt,
   readThreadRecords,
 } from "../../browser/runtime/state/thread/model.js";
-import { turnMessage } from "../../browser/runtime/lib/thread-readings.js";
+import { turnMessage } from "../../browser/runtime/shared/thread-readings.js";
 import { isTurnEvent } from "../../browser/runtime/state/pending/model.js";
 import { threadReading } from "../../browser/runtime/records/thread/thread-card.js";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
@@ -35,15 +35,19 @@ for (const { id, events, turns } of TURN_CASES)
     );
   });
 
-// Where a workflow stands (`server/records/standing.ts`) at each step of its update's way:
+// Where a workflow stands (`server/records/work-status.ts`) at each step of its update's way:
 // no turn has taken it in, one has, the agent is at work on it, it is answered, or the
 // harness gave up on it and handed it back.
-const SENT = { state: "waiting", reason: null, taken_in: false };
-const DELIVERED = { state: "waiting", reason: null, taken_in: true };
-const WORKING = { state: "running", reason: null, taken_in: true };
-const TERMINAL = { state: "running", reason: "terminal", taken_in: true };
-const HANDED_BACK = { state: "waiting", reason: "handed_back", taken_in: true };
-const stalled = (reason) => ({ state: "stalled", reason, taken_in: true });
+const SENT = { state: "waiting", reason: null, delivered: false };
+const DELIVERED = { state: "waiting", reason: null, delivered: true };
+const WORKING = { state: "running", reason: null, delivered: true };
+const AWAITING_USER = {
+  state: "running",
+  reason: "awaiting_user",
+  delivered: true,
+};
+const HANDED_BACK = { state: "waiting", reason: "delivery_failed", delivered: true };
+const stalled = (reason) => ({ state: "stalled", reason, delivered: true });
 
 // A workflow for an input in the thread `root` opened, which serves the task of the
 // reply the agent owes it.
@@ -135,12 +139,12 @@ test("workflow words say each step of an input and why it is stalled", () => {
     "Claude went quiet",
     "leaf",
   ]);
-  assert.deepEqual(said(workflow("dialog", TERMINAL)), [
+  assert.deepEqual(said(workflow("dialog", AWAITING_USER)), [
     "Waiting for you in Claude",
     "leaf",
   ]);
   // So does an update still on its way, which the same dialog keeps from the agent.
-  assert.deepEqual(said(workflow("behind-it", { ...SENT, reason: "terminal" })), [
+  assert.deepEqual(said(workflow("behind-it", { ...SENT, reason: "awaiting_user" })), [
     "Waiting for you in Claude",
     "leaf",
   ]);
@@ -156,7 +160,7 @@ test("workflow words say each step of an input and why it is stalled", () => {
 // it observes of the update's way, in its own voice; the agent's voice relays what it
 // reliably did: starting the update.
 test("Leaf says what it observes of an update, and the agent only what it did", () => {
-  const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
+  const late = workflow("late", { ...stalled("undelivered"), delivered: false });
   const words = Object.fromEntries(
     Object.entries({
       sending: local("pending:send"),
@@ -187,46 +191,65 @@ test("a send that launches the agent says so until the server has it", () => {
   ]);
 });
 
-// On an unheld local page, unpicked updates say the page has no agent instead of
+// On an unclaimed local page, unpicked updates say the page has no agent instead of
 // promising pickup by one, and that they are saved once the log has them. One the server
 // can't be reached to take says the tab keeps it, held or not. Updates already taken in,
 // started, or stalled by a prior turn keep their own words.
-test("an unpicked update on an unheld local page says what it waits for", () => {
-  const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
-  assert.deepEqual(said({ ...local("pending:unheld"), unheld: true }), [
+test("an unpicked update on an unclaimed local page says what it waits for", () => {
+  const late = workflow("late", { ...stalled("undelivered"), delivered: false });
+  assert.deepEqual(said({ ...local("pending:unclaimed"), unclaimed: true }), [
     "No agent",
     "leaf",
   ]);
-  for (const unheld of [true, false])
-    assert.deepEqual(said({ ...local("pending:unsent"), unheld, unsent: true }), [
+  for (const unclaimed of [true, false])
+    assert.deepEqual(said({ ...local("pending:unsent"), unclaimed, unsent: true }), [
       "Waiting to send",
       "leaf",
     ]);
-  assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [
+  assert.deepEqual(said({ ...workflow("sent", SENT), unclaimed: true }), [
     "No agent",
     "leaf",
   ]);
-  assert.deepEqual(said({ ...late, unheld: true }), ["No agent", "leaf"]);
-  assert.deepEqual(said({ ...workflow("delivered", DELIVERED), unheld: true }), [
+  assert.deepEqual(said({ ...late, unclaimed: true }), ["No agent", "leaf"]);
+  assert.deepEqual(said({ ...workflow("delivered", DELIVERED), unclaimed: true }), [
     "Delivered",
     "leaf",
   ]);
-  assert.deepEqual(said({ ...workflow("working", WORKING), unheld: true }), [
+  assert.deepEqual(said({ ...workflow("working", WORKING), unclaimed: true }), [
     "On it",
     "agent",
   ]);
-  assert.deepEqual(said({ ...workflow("ended", stalled("stopped")), unheld: true }), [
-    "Stopped",
-    "leaf",
-  ]);
-  assert.deepEqual(said({ ...workflow("stale", stalled("quiet")), unheld: true }), [
+  assert.deepEqual(
+    said({ ...workflow("ended", stalled("stopped")), unclaimed: true }),
+    ["Stopped", "leaf"],
+  );
+  assert.deepEqual(said({ ...workflow("stale", stalled("quiet")), unclaimed: true }), [
     "Claude went quiet",
     "leaf",
   ]);
-  assert.deepEqual(said({ ...workflow("failed", HANDED_BACK), unheld: true }), [
+  assert.deepEqual(said({ ...workflow("failed", HANDED_BACK), unclaimed: true }), [
     "Not answered",
     "leaf",
   ]);
+});
+
+// On an away local page, unpicked updates say they are saved and to ask in the agent
+// instead of promising queued delivery.
+test("an unpicked update on an away local page says it is saved and to ask in the agent", () => {
+  const late = workflow("late", { ...stalled("undelivered"), delivered: false });
+  assert.deepEqual(said({ ...local("pending:away"), away: true }), [
+    "Saved — ask in Claude",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...local("pending:unsent"), away: true, unsent: true }), [
+    "Waiting to send",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...workflow("sent", SENT), away: true }), [
+    "Saved — ask in Claude",
+    "leaf",
+  ]);
+  assert.deepEqual(said({ ...late, away: true }), ["Saved — ask in Claude", "leaf"]);
 });
 
 // A fork of the agent's conversation taking an update on is the agent's act, so the
@@ -234,14 +257,14 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
 // (`server/records/activity.ts`): it reads On it, with the working face, and a blocked
 // one says why with no face.
 test("an update the agent is at work on reads On it whether or not a turn took it in", () => {
-  for (const taken_in of [false, true]) {
-    const forked = workflow("forked", { ...WORKING, taken_in });
-    assert.deepEqual(said(forked), ["On it", "agent"], `taken_in ${taken_in}`);
-    assert.equal(progressFace(forked), "working", `taken_in ${taken_in}`);
+  for (const delivered of [false, true]) {
+    const forked = workflow("forked", { ...WORKING, delivered });
+    assert.deepEqual(said(forked), ["On it", "agent"], `delivered ${delivered}`);
+    assert.equal(progressFace(forked), "working", `delivered ${delivered}`);
   }
   assert.equal(progressFace(workflow("delivered", DELIVERED)), "delivered");
   assert.equal(progressFace(workflow("sent", SENT)), null);
-  const late = workflow("late", { ...stalled("undelivered"), taken_in: false });
+  const late = workflow("late", { ...stalled("undelivered"), delivered: false });
   assert.deepEqual(said(late), ["Still queued for Claude", "leaf"]);
   assert.equal(progressFace(late), null);
 });
@@ -252,7 +275,7 @@ test("an update the agent is at work on reads On it whether or not a turn took i
 test("On it carries the age of the agent's last word on the item, and nothing else does", () => {
   const at = "2026-12-12T10:00:00+00:00";
   assert.equal(workflowSince(workflow("working", WORKING, { ts: at })), at);
-  for (const standing of [TERMINAL, DELIVERED, SENT, stalled("stopped")])
+  for (const standing of [AWAITING_USER, DELIVERED, SENT, stalled("stopped")])
     assert.equal(workflowSince(workflow("other", standing, { ts: at })), null);
   assert.equal(
     workflowSince({ ...workflow("local", WORKING, { ts: at }), local: true }),
@@ -261,7 +284,10 @@ test("On it carries the age of the agent's last word on the item, and nothing el
   assert.equal(workflowSince(null), null);
   const start = { ts: at };
   assert.equal(ownTaskSince({ state: "running", reason: null, start }), at);
-  assert.equal(ownTaskSince({ state: "running", reason: "terminal", start }), null);
+  assert.equal(
+    ownTaskSince({ state: "running", reason: "awaiting_user", start }),
+    null,
+  );
   assert.equal(ownTaskSince({ state: "stalled", reason: "quiet", start }), null);
   assert.equal(ownTaskSince({ state: "waiting", reason: null, start: null }), null);
   // The words a seat says it in: the word, then its age, where it has one.
@@ -287,10 +313,10 @@ test("a fork's progress message is the thread's step, live until its update wait
     author: "agent",
     text: "Looking at the build",
     ts: "2026-11-05T10:00:03Z",
-    ephemeral: true,
+    progress: true,
   };
   const step = (standing) => {
-    const forked = workflow("root", { ...standing, taken_in: false });
+    const forked = workflow("root", { ...standing, delivered: false });
     const [record] = readThreadRecords(
       [servedThread([root, line], { leading: forked.task })],
       THREAD_BOARD,
@@ -303,7 +329,7 @@ test("a fork's progress message is the thread's step, live until its update wait
     return [working?.words, working?.timestamp, working?.live, working?.condition];
   };
   assert.deepEqual(step(WORKING), ["Looking at the build", line.ts, true, null]);
-  assert.deepEqual(step(TERMINAL), ["Looking at the build", line.ts, false, null]);
+  assert.deepEqual(step(AWAITING_USER), ["Looking at the build", line.ts, false, null]);
 });
 
 // A started update's line is its start's, dated by it, so a restatement moves both.
@@ -377,14 +403,14 @@ test("an own task whose start stopped keeps its last line on the thread, no long
   // The line is dated by its start, the agent's last word on the task, so a
   // restatement moves both the line and its time; the On it beside it says no age.
   assert.equal(running.timestamp, served.start.ts);
-  const restated = {
+  const invalidated = {
     ...served.start,
     text: "Redrawing the axes",
     ts: "2026-11-05T11:00:00Z",
   };
-  const later = working({ state: "running", reason: null, start: restated });
-  assert.deepEqual([later.words, later.timestamp], [restated.text, restated.ts]);
-  const waiting = working({ state: "running", reason: "terminal" });
+  const later = working({ state: "running", reason: null, start: invalidated });
+  assert.deepEqual([later.words, later.timestamp], [invalidated.text, invalidated.ts]);
+  const waiting = working({ state: "running", reason: "awaiting_user" });
   assert.deepEqual(
     [waiting.words, waiting.live, waiting.condition],
     [served.start.text, false, null],
@@ -467,14 +493,20 @@ test("a thread an open own task holds waits on the agent in the task's words", (
     voice: "leaf",
   });
   // A dialog in the agent's window or handed-back reason uses Leaf's reason word too.
-  assert.deepEqual(leading(ownTask({ state: "running", reason: "terminal" })).word, {
-    text: "Waiting for you in Claude",
-    voice: "leaf",
-  });
-  assert.deepEqual(leading(ownTask({ state: "waiting", reason: "handed_back" })).word, {
-    text: "Not answered",
-    voice: "leaf",
-  });
+  assert.deepEqual(
+    leading(ownTask({ state: "running", reason: "awaiting_user" })).word,
+    {
+      text: "Waiting for you in Claude",
+      voice: "leaf",
+    },
+  );
+  assert.deepEqual(
+    leading(ownTask({ state: "waiting", reason: "delivery_failed" })).word,
+    {
+      text: "Not answered",
+      voice: "leaf",
+    },
+  );
 });
 
 test("a thread move that owes nothing leaves an owed thread on the user alone", () => {
@@ -570,7 +602,7 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
   const resend = updateTask(failed, {
     next_actor: "user",
     state: "waiting",
-    reason: "handed_back",
+    reason: "delivery_failed",
   });
   const thread = servedThread(
     [{ id: "root", kind: "comment", author: "agent", text: "Which one?", ts: "now" }],

@@ -6,7 +6,7 @@
    `toggle` and `close` stay in the tree they fire in, so each root Leaf enrolls hears its
    own (`hearLayers`): the document from its root's subscription (`hearDocumentLayers`,
    document-root.ts), each shadow root a widget stages as it is staged
-   (shadow-stage.ts), and each declared shadow root of the page as the root draws it
+   (shadow-root.ts), and each declared shadow root of the page as the root draws it
    (readings/authored-tree.ts). Every opening reports the layer, whoever opened it: Leaf,
    the page's markup or a script. An opening is reported as it is announced
    (`beforetoggle`), so the command that caused it reads it at once, and read again once
@@ -41,7 +41,7 @@
    nothing a modal admits and expands no control, and its closing hands nobody back.
 
    Whether a node is one of these layers, or stands in one as rendered, is asked of
-   `lib/shadow-tree.js` (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), so
+   `shared/shadow-tree.js` (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), so
    focus and inertness ask it too. Every reader that treats the top layer differently
    asks there: an anchor cannot reach out of it, it paints over every page level, and a
    cluster keeps its options open while the user visits one.
@@ -69,10 +69,10 @@ import {
   nativeLayerKind,
   popoverOpener,
   renderedUnder,
-} from "../lib/shadow-tree.js";
-import { authorWrote } from "../base/ui-marks.js";
+} from "../shared/shadow-tree.js";
+import { isAuthoredNode } from "../base/ui-marks.js";
 import { registered } from "../lib/effect-helpers.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { inSample } from "../base/sample-port.js";
 import { watchOwner } from "./arrivals.js";
 import { onMenuPressAway } from "./press.js";
@@ -82,7 +82,7 @@ type Reported = {
   // Stops the watch that lets go of the layer as it leaves the page.
   readonly unwatch: () => void;
   // Where the user stood as it opened, which a sample's own close hands them back to
-  // (readings/let-go.js, `closeNativeLayer`), or null where they stood nowhere.
+  // (readings/focus-return.js, `closeNativeLayer`), or null where they stood nowhere.
   readonly opener: Element | null;
   // The control the opening names as its source, whose `aria-expanded` follows it.
   readonly source: Element | null;
@@ -131,7 +131,7 @@ const isLayer = (target: EventTarget | null): target is HTMLElement =>
 
 function keepExpanded(control: Element | null | undefined, open: boolean) {
   if (control?.hasAttribute("aria-expanded"))
-    keeps(control, "aria-expanded", String(open));
+    setAttrIfChanged(control, "aria-expanded", String(open));
 }
 
 // An opening joins at the top as it is announced, and a layer already standing keeps
@@ -238,7 +238,7 @@ export function hearLayers(root: Document | ShadowRoot) {
 const awayFromMenu = (path: EventTarget[]) =>
   nativeLayers().some(({ root, source }) => {
     const popup = root.dataset["dialogPortal"];
-    if (path.includes(root) || (!popup && (!isAuto(root) || authorWrote(root))))
+    if (path.includes(root) || (!popup && (!isAuto(root) || isAuthoredNode(root))))
       return false;
     const opener = popup
       ? (root.getRootNode() as Document | ShadowRoot).querySelector(

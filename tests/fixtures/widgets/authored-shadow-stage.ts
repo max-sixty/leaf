@@ -3,17 +3,17 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageNow = Mount.make("test/ShadowStage", { args: {} }, (node: HTMLElement) =>
   Effect.sync(() => {
     const host = node.closest("lf-shadow-stage");
     if (!host) return Component.noop;
-    shadowStage(host, [...node.childNodes]);
+    mountShadowRoot(host, [...node.childNodes]);
     return Component.noop;
   }),
 );
@@ -27,12 +27,12 @@ const ShadowStage = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
           .onMount(StageNow({}))
-          .children(drawSource(h, h.props.children ?? [])),
+          .children(renderSource(h, h.props.children ?? [])),
       ),
     ),
 });

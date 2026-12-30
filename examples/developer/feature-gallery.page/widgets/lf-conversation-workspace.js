@@ -1,5 +1,5 @@
 /* The workspace chooses layout and local selection. Leaf owns its conversations,
- * reply drafts, work list membership, and held news. `PrimaryReader` registers this
+ * reply drafts, work list membership, and held news. `PrimaryThreadView` registers this
  * widget as the page's primary conversation reader, emitting `Open` requests and held
  * `Threads` readings; each keyed place draws a `ThreadPart`, which Leaf draws the part
  * in (`runtime/threads.js`).
@@ -23,7 +23,7 @@ import {
 import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
   OpenThread,
-  PrimaryReader,
+  PrimaryThreadView,
   ThreadAction,
   ThreadPart,
   readThreads,
@@ -31,14 +31,14 @@ import {
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   HoldReading,
   Navigate,
   ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
-import { counted } from "/runtime/lib/words.js";
+import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
+import { counted } from "/runtime/lib/text-format.js";
 
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
 const Thread = Schema.Struct({
@@ -92,7 +92,7 @@ export const ConversationBox = Html.component({
       return $.evolve({ draft: "" })
         .emit(ConversationBoxEvent.Submitted())
         .run(
-          ThreadAction.make({ action: { kind: "start", text } }).pipe(
+          ThreadAction.withAdmission({ action: { kind: "start", text } }).pipe(
             Command.map((delivery) =>
               delivery === "admitted"
                 ? Component.noop
@@ -122,7 +122,7 @@ export const ConversationBox = Html.component({
             ConversationBoxMessage.TypedConversation({ text: value }),
           ),
         h.button
-          .attrs(pressAttributes("word", "", "Start conversation"))
+          .attrs(buttonAttributes("word", "", "Start conversation"))
           .attr("type", "submit")
           .attr("data-lf-offer", "submit")
           .children("Start conversation"),
@@ -156,7 +156,7 @@ const WorkspaceProps = Schema.Struct({
   threads: Schema.Array(Row),
   lists: Schema.Record(ListName, Schema.Array(Row)),
   counts: Schema.String,
-  // The widget's own element, which the workspace draws (`drawRoot`).
+  // The widget's own element, which the workspace draws (`renderHost`).
   root: widgetProps.root,
 });
 const WorkspaceModel = Schema.Struct({
@@ -260,7 +260,7 @@ export const ConversationWorkspace = Html.component({
         .attrs(offerAttributes("section", "reader"))
         .attr("aria-label", "Conversation reader")
         .onMount(
-          PrimaryReader({ release: model.layout, ready: model.ready }).pipe(
+          PrimaryThreadView({ release: model.layout, ready: model.ready }).pipe(
             Mount.map((event) =>
               event._tag === "Open"
                 ? WorkspaceMessage.RequestedThread({
@@ -296,7 +296,7 @@ export const ConversationWorkspace = Html.component({
               );
           }),
         );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(
           HoldSlots({ slots: slotsOf(h.props), release: model.release }).pipe(
@@ -314,14 +314,14 @@ export const ConversationWorkspace = Html.component({
               Mode.literals.map((mode) =>
                 h.button
                   .key(mode)
-                  .attrs(pressAttributes("word", "", mode))
+                  .attrs(buttonAttributes("word", "", mode))
                   .attr("aria-pressed", String(model.mode === mode))
                   .on("click", WorkspaceMessage.ClickedLayout({ mode }))
                   .children(mode),
               ),
               h.button
                 .key("show")
-                .attrs(pressAttributes("word", "", "Show updated lists"))
+                .attrs(buttonAttributes("word", "", "Show updated lists"))
                 .attr("disabled", holding ? undefined : "")
                 .on("click", WorkspaceMessage.RequestedShowLists())
                 .children("Show updated lists"),
@@ -347,7 +347,7 @@ export const ConversationWorkspace = Html.component({
                             .attrs(offerAttributes("li"))
                             .children(
                               h.button
-                                .attrs(pressAttributes("word", "", label))
+                                .attrs(buttonAttributes("word", "", label))
                                 .attr("hidden", label === undefined ? "" : undefined)
                                 .attr(
                                   "aria-current",
@@ -377,7 +377,7 @@ export const ConversationWorkspace = Html.component({
                                 label === undefined
                                   ? null
                                   : h.button
-                                      .attrs(pressAttributes("word", "", label))
+                                      .attrs(buttonAttributes("word", "", label))
                                       .on(
                                         "click",
                                         WorkspaceMessage.ClickedItem({ id: key }),
@@ -408,7 +408,7 @@ function indexReading(get) {
   const answered = all.filter((item) => item.answered);
   const labels = answered
     .filter((item) => item.source.kind === "widget")
-    .map((item) => item.answer?.says ?? "")
+    .map((item) => item.answer?.summary ?? "")
     .filter(Boolean);
   const counts = [
     counted(user.length, "question"),

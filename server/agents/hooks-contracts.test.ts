@@ -16,7 +16,6 @@ import {
   Scope,
 } from "effect";
 import { vi } from "vitest";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdTaskCreate, cmdTaskStatus } from "../commands/task";
@@ -69,7 +68,7 @@ import type { HookHarnessName, HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { Presence } from "./presence";
-import { PAGE_CLAIM, type LiveTurn, type SessionLifecycle } from "./schemas";
+import type { LiveTurn, SessionLifecycle } from "./schemas";
 import { cmdSessionSet } from "./session-changes";
 import { isTurnClosed, Sessions } from "./sessions";
 import {
@@ -373,7 +372,7 @@ const inlinedIds = (rawOut: string): ReadonlyArray<string> =>
   batchesOf(inlinedOf(hookContext(rawOut)))[0]!.events.map((e) => String(e["id"]));
 
 const hasPickup = (pageDir: string) =>
-  readEvents(pageDir).pipe(Effect.map((evs) => evs.some((e) => e.kind === "pickup")));
+  readEvents(pageDir).pipe(Effect.map((evs) => evs.some((e) => e.kind === "delivery")));
 
 const turnClosed = (pageDir: string) =>
   Presence.use((pr) => pr.presence(pageDir, [])).pipe(Effect.map((r) => r.turn_closed));
@@ -710,7 +709,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
       label: "counted",
       name: "Fix the build",
       questions: 2,
-      restarting: false,
+      unlisted: false,
       first: "🍃2 Fix the build",
       last: undefined,
     },
@@ -718,21 +717,21 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
       label: "cleared",
       name: "🍃1 Fix the build",
       questions: 0,
-      restarting: false,
+      unlisted: false,
       first: "Fix the build",
       last: "Fix the build",
     },
     {
-      label: "restarting",
+      label: "unlisted",
       name: "🍃2 Fix the build",
       questions: 2,
-      restarting: true,
+      unlisted: true,
       first: undefined,
       last: "Fix the build",
     },
   ] as const)(
-    "pages follower emits retitling only when count changes and skips while restarting ($label)",
-    ({ name, questions, restarting, first, last }) =>
+    "pages follower emits retitling only when count changes and skips while server is unlisted ($label)",
+    ({ name, questions, unlisted, first, last }) =>
       withTempEnv("leaf-hc-title-", ({ at, stateHome }) =>
         Effect.gen(function* () {
           const claudeCfg = at("claude-cfg");
@@ -748,7 +747,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
             const sessions = yield* Sessions;
             const page = yield* initPage(at("page"));
             yield* serveFixture(page, 1, "session", "srv-title");
-            if (!restarting) {
+            if (!unlisted) {
               yield* publishListing(page, "srv-title", {
                 title: "Release",
                 questions: Array.from({ length: questions }, (_, i) => ({
@@ -775,7 +774,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
             assert.strictEqual(frames.length, 2);
             const [listed, released] = frames;
             assert.strictEqual(listed!["title"], first);
-            if (restarting) {
+            if (unlisted) {
               assert.deepStrictEqual(listed!["pages"], []);
             } else {
               const pages = listed!["pages"] as ReadonlyArray<Record<string, unknown>>;
@@ -987,7 +986,7 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
   );
 
   it.live(
-    "UserPromptSubmit opens the turn on every page the session holds without moving handover or other sessions",
+    "UserPromptSubmit opens the turn on every page the session holds without moving handoff or other sessions",
     () =>
       withSession("leaf-hc-prompt-open-", ({ at }) =>
         Effect.gen(function* () {
@@ -1004,12 +1003,12 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
           const handoverBefore = (yield* presence.presence(
             claimed,
             yield* readEvents(claimed),
-          )).handover;
+          )).handoff;
           yield* cc("UserPromptSubmit");
           assert.isNull(yield* turnClosed(claimed));
           assert.isNull(yield* turnClosed(sibling));
           assert.deepStrictEqual(
-            (yield* presence.presence(claimed, yield* readEvents(claimed))).handover,
+            (yield* presence.presence(claimed, yield* readEvents(claimed))).handoff,
             handoverBefore,
           );
 
@@ -1039,12 +1038,12 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
           const handoverBefore = (yield* presence.presence(
             page,
             yield* readEvents(page),
-          )).handover;
+          )).handoff;
           const waitRes = yield* cmdWait(page);
           assert.strictEqual(waitRes.exitCode, 0);
           assert.isNotNull(yield* turnClosed(page));
           assert.deepStrictEqual(
-            (yield* presence.presence(page, yield* readEvents(page))).handover,
+            (yield* presence.presence(page, yield* readEvents(page))).handoff,
             handoverBefore,
           );
           assert.strictEqual(yield* ackThrough(page), 0);
@@ -1373,11 +1372,11 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             .work;
           const wfBefore = beforeWork.workflows.find((w) => w.input === comment.id)!;
           assert.deepStrictEqual(
-            [wfBefore.state, wfBefore.taken_in],
-            ["waiting", false],
+            [wfBefore.state, wfBefore.delivered],
+            ["stalled", false],
           );
 
-          // Live wait lease changes nothing for prompt handover.
+          // Live wait lease changes nothing for prompt handoff.
           const waitScope = yield* Scope.make();
           yield* leases
             .takeLease(home.sessionLeasePath("s1", "wait"))
@@ -1393,7 +1392,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           const afterWork = (yield* presence.readWork(page, yield* readEvents(page)))
             .work;
           const wfAfter = afterWork.workflows.find((w) => w.input === comment.id)!;
-          assert.deepStrictEqual([wfAfter.state, wfAfter.taken_in], ["waiting", true]);
+          assert.deepStrictEqual([wfAfter.state, wfAfter.delivered], ["waiting", true]);
           assert.strictEqual(
             (yield* presence.presence(page, yield* readEvents(page)))
               .user_unacknowledged,
@@ -2113,9 +2112,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             const ownTask = yield* cmdTaskCreate(page, "page", "Land the fix");
             yield* sessions.closeTurn("s1");
             supersedeLease = Effect.scoped(
-              leases.takeLease(home.sessionLeasePath("s1", "wait"), {
-                supersede: true,
-              }),
+              leases.supersede(home.sessionLeasePath("s1", "wait")),
             ).pipe(Effect.asVoid, Effect.ignore);
             const woke = yield* watchOnce("claude-code", "Stop");
             assert.isNotNull(woke);
@@ -2250,7 +2247,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             const [owedMove] = work.answers;
             assert.strictEqual(owedMove!.delivery_turn, turnId);
             assert.deepStrictEqual(
-              [owedMove!.state, owedMove!.reason, owedMove!.taken_in],
+              [owedMove!.state, owedMove!.reason, owedMove!.delivered],
               ["waiting", null, true],
             );
           }).pipe(inSession(stateHome, { session: "s-reopen" }));
@@ -2265,7 +2262,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
         Effect.gen(function* () {
           const configHome = at("config");
           yield* Effect.gen(function* () {
-            const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
             yield* initPage(at("page"));
             const skill = p.join(yield* pluginRoot(), "skills/leaf/SKILL.md");
             assert.isTrue(yield* fs.exists(skill));
@@ -2300,19 +2296,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               at(n),
             );
             for (const repo of [homeRepo!, namedRepo!, newRepo!]) {
-              yield* fs.makeDirectory(repo, { recursive: true });
-              const status = yield* Effect.scoped(
-                spawner
-                  .spawn(
-                    ChildProcess.make("git", ["init", "-q", repo], {
-                      stdin: "ignore",
-                      stdout: "ignore",
-                      stderr: "ignore",
-                    }),
-                  )
-                  .pipe(Effect.flatMap((h) => h.exitStatus)),
-              );
-              assert.strictEqual(status._tag, "Exited");
+              yield* fs.makeDirectory(p.join(repo, ".git"), { recursive: true });
             }
             const newSrc = p.join(newRepo!, "src");
             yield* fs.makeDirectory(newSrc, { recursive: true });
@@ -3037,7 +3021,7 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             const last = pickups[pickups.length - 1]!;
             assert.deepStrictEqual(
               [last.kind, last["events"], last["turn"]],
-              ["pickup", [event.id], currentTurnId],
+              ["delivery", [event.id], currentTurnId],
             );
           }).pipe(inSession(stateHome));
         }),
@@ -3045,85 +3029,33 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
   );
 
   it.live(
-    "hook handover commits its pickup under the session lock before session end",
+    "hook handoff skips delivery when the session ended before receive commits",
     () =>
       withTempEnv("leaf-hc-endlock-", ({ at, stateHome }) =>
         Effect.gen(function* () {
           let sessionsRef: Sessions["Service"] | undefined;
-          let fileLockRef: FileLock["Service"] | undefined;
-          let homeRef: StateHome["Service"] | undefined;
-          let endFiber: Fiber.Fiber<void, unknown> | undefined;
           let ended = false;
-          let inReceive = false;
           yield* Effect.gen(function* () {
             const sessions = yield* Sessions;
-            const fileLock = yield* FileLock;
-            const home = yield* StateHome;
             sessionsRef = sessions;
-            fileLockRef = fileLock;
-            homeRef = home;
             const page = yield* initPage(at("page"));
             const event = yield* say(page, "Please answer");
             const out = yield* cc("UserPromptSubmit");
-            assert.isDefined(inlinedOf(hookContext(out)));
-            assert.isDefined(endFiber);
-            yield* Fiber.join(endFiber!);
             assert.isTrue(ended);
-            assert.isTrue(yield* handed(page, event.id));
+            assert.isUndefined(inlineDelivery(hookContext(out)));
+            assert.isFalse(yield* handed(page, event.id));
           }).pipe(
             inSession(stateHome, {
               wrapDelivery: (real) => ({
                 ...real,
                 receiveHeld: (payload, sid, expected, opts) =>
-                  Effect.sync(() => {
-                    inReceive = true;
-                  }).pipe(
-                    Effect.andThen(real.receiveHeld(payload, sid, expected, opts)),
-                    Effect.ensuring(
-                      Effect.sync(() => {
-                        inReceive = false;
-                      }),
-                    ),
-                  ),
-              }),
-              wrapFileLock: (real) => ({
-                ...real,
-                withLock: (filePath, use, opts) =>
-                  real.withLock(
-                    filePath,
-                    (lock) =>
-                      Effect.gen(function* () {
-                        if (
-                          inReceive &&
-                          !endFiber &&
-                          sessionsRef &&
-                          fileLockRef &&
-                          homeRef &&
-                          filePath === homeRef.sessionLockPath("s1")
-                        ) {
-                          const started = yield* Deferred.make<void>();
-                          endFiber = yield* Effect.forkDetach(
-                            Effect.gen(function* () {
-                              yield* Deferred.succeed(started, undefined);
-                              yield* sessionsRef!.endSession("s1");
-                              ended = true;
-                            }),
-                          );
-                          yield* Deferred.await(started);
-                          assert.isTrue(
-                            yield* fileLockRef.probeHeld(homeRef.sessionLockPath("s1")),
-                          );
-                          assert.isFalse(ended);
-                          const lc = yield* sessionsRef
-                            .readLifecycle("s1")
-                            .pipe(Effect.orDie);
-                          assert.isNotNull(lc);
-                          assert.isNull(lc!.endedAt);
-                        }
-                        return yield* use(lock);
-                      }),
-                    opts,
-                  ),
+                  Effect.gen(function* () {
+                    if (!ended && sessionsRef) {
+                      yield* sessionsRef.endSession("s1").pipe(Effect.orDie);
+                      ended = true;
+                    }
+                    return yield* real.receiveHeld(payload, sid, expected, opts);
+                  }),
               }),
             }),
           );
@@ -3567,13 +3499,13 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
   it.live(
     "claim with unknown harness holds page only while session lives, and bare shell cannot modify or start a held older-protocol page",
     () =>
-      withTempEnv("leaf-hc-hold-", ({ fs, p, at, stateHome }) =>
+      withTempEnv("leaf-hc-hold-", ({ fs, at, stateHome }) =>
         Effect.gen(function* () {
           const endedPage = yield* Effect.gen(function* () {
             const home = yield* StateHome;
             const sessions = yield* Sessions;
             const page = yield* initPage(at("future-harness"));
-            const claimFile = PAGE_CLAIM.file(home.claimPath(page), p);
+            const claimFile = home.claimPath(page);
             const stored = JSON.parse(yield* fs.readFileString(claimFile)) as Record<
               string,
               unknown
@@ -3609,7 +3541,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             }
             const refusal = yield* writeRefusal(heldPage);
             assert.isNotNull(refusal);
-            assert.strictEqual(refusal!.code, "foreign-layer");
+            assert.strictEqual(refusal!.code, "older-protocol");
           }).pipe(inSession(stateHome, { mode: "bare" }));
           yield* Effect.gen(function* () {
             const res = yield* cmdInit(heldPage);
@@ -3815,7 +3747,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           }).pipe(inSession(stateHome, { session: "s-ps" }));
 
           for (const kind of ["renamed-type", "missing-revisions"] as const) {
-            let servingTouched = false;
+            let logTouched = false;
             yield* Effect.gen(function* () {
               const page = yield* initPage(at(`unrd-${kind}`));
               yield* (yield* Sessions).recordHookSeen("s-ur", yield* pluginRoot());
@@ -3835,11 +3767,12 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               yield* vendoredAtProtocol(page);
               const bytes = yield* fs.readFile(p.join(page, LAYER_FILE));
               const harness = yield* (yield* Harnesses).fromEnv;
+              logTouched = false;
               const err = yield* renewLayer(page, harness).pipe(Effect.flip);
               assert.instanceOf(err, RefusedError);
               assert.isFalse(
-                servingTouched,
-                "serving lock was acquired for unreadable page",
+                logTouched,
+                "event log lock was acquired for unreadable page",
               );
               assert.deepStrictEqual(
                 yield* fs.readFile(p.join(page, LAYER_FILE)),
@@ -3848,19 +3781,18 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             }).pipe(
               inSession(stateHome, {
                 session: "s-ur",
-                wrapLeases: (real) => ({
+                wrapFileLock: (real) => ({
                   ...real,
-                  acquireServing: (dirPath, opts) => {
-                    servingTouched = true;
-                    return real.acquireServing(dirPath, opts);
+                  withLock: (filePath, use, opts) => {
+                    if (filePath.endsWith(EVENTS_FILE)) logTouched = true;
+                    return real.withLock(filePath, use, opts);
                   },
                 }),
               }),
             );
           }
 
-          let acquireCalls = 0;
-          let dirLocks = 0;
+          let logLocks = 0;
           let twoRenewPage = "";
           let firstAcquired: Deferred.Deferred<void> | undefined;
           let secondWaiting: Deferred.Deferred<void> | undefined;
@@ -3881,7 +3813,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               Fiber.join(secondFiber),
             ]);
             assert.deepStrictEqual([first, second], [null, null]);
-            assert.strictEqual(dirLocks, 1);
+            assert.strictEqual(logLocks, 2);
             assert.isNull(yield* writeRefusal(page));
           }).pipe(
             inSession(stateHome, {
@@ -3889,27 +3821,24 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               wrapFileLock: (real) => ({
                 ...real,
                 withLock: (filePath, use, opts) => {
-                  if (opts?.directory && filePath === twoRenewPage) dirLocks += 1;
-                  return real.withLock(filePath, use, opts);
-                },
-              }),
-              wrapLeases: (real) => ({
-                ...real,
-                acquireServing: (dirPath, opts) => {
-                  acquireCalls += 1;
-                  const callNum = acquireCalls;
+                  if (filePath !== p.join(twoRenewPage, EVENTS_FILE)) {
+                    return real.withLock(filePath, use, opts);
+                  }
+                  logLocks += 1;
+                  const callNum = logLocks;
                   if (callNum === 1) {
-                    return real.acquireServing(dirPath, opts).pipe(
-                      Effect.tap(() =>
-                        Effect.gen(function* () {
-                          yield* Deferred.succeed(firstAcquired!, undefined);
-                          yield* Deferred.await(secondWaiting!);
-                        }),
-                      ),
+                    return real.withLock(
+                      filePath,
+                      (lock) =>
+                        Deferred.succeed(firstAcquired!, undefined).pipe(
+                          Effect.andThen(Deferred.await(secondWaiting!)),
+                          Effect.andThen(use(lock)),
+                        ),
+                      opts,
                     );
                   }
                   return Deferred.succeed(secondWaiting!, undefined).pipe(
-                    Effect.andThen(real.acquireServing(dirPath, opts)),
+                    Effect.andThen(real.withLock(filePath, use, opts)),
                   );
                 },
               }),
@@ -3941,7 +3870,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
                 ...real,
                 withLock: (filePath, use, opts) =>
                   Effect.gen(function* () {
-                    if (!raced && opts?.directory && filePath === racePage) {
+                    if (!raced && filePath === p.join(racePage, EVENTS_FILE)) {
                       raced = true;
                       yield* fs
                         .writeFileString(p.join(racePage, LAYER_FILE), newerStampJson)

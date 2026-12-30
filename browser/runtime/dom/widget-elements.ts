@@ -36,27 +36,27 @@ import { registry, tagsDeclaring } from "../state/registry.js";
 import { inputCount } from "./user-inputs.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
+import { drawnFrom, isWidgetTag } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
-import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
-import { actionClass } from "../lib/control-faces.js";
-import { bodyIsData } from "../lib/declared-fact.js";
+import { onPress, pressDragged, pressHolds, pressRecords } from "./press.js";
+import { actionClass } from "../shared/control-faces.js";
+import { bodyIsData } from "../shared/declared-fact.js";
 import { nextFrame } from "../lib/frame-pass.js";
+import { isShadowRoot } from "../shared/shadow-host.js";
 import {
   closestAcross,
   closings,
   isElement,
-  isShadowRoot,
   renderedUnder,
   renderedParent,
   viewHolder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { PressRecords } from "./press.js";
 
-// A scroll target can sit inside a closed box (lib/shadow-tree.js, `closings`), such as
+// A scroll target can sit inside a closed box (shared/shadow-tree.js, `closings`), such as
 // a closed <details> or popover or an inactive tab. Leaf reveals it as the browser's
 // find-in-page and fragment navigation do (the HTML standard's ancestor revealing
 // algorithm): it opens a closed <details>, and at an element `hidden="until-found"` it
@@ -82,7 +82,7 @@ import type { PressRecords } from "./press.js";
 //   closed popover only once its tab opens.
 // Where a widget holds what was opened, `ready` then waits on the region of each widget
 // holding the target (state/semantic-state.js, `whenWidgetsPresented`). A region stands
-// while the widget's module loads and while a `Busy` it places stands, as a diff's does
+// while the widget's module loads and while a busy `Tell` it places stands, as a diff's does
 // while it highlights a file it opened. A region is named by the widget's `id`, so a
 // widget with no `id` is waited on only for its draw. `pending` says whether there is
 // anything to wait on.
@@ -90,7 +90,7 @@ import type { PressRecords } from "./press.js";
 const widgetsDrawn = (elements: readonly Element[]) =>
   whenWidgetsPresented(
     elements.flatMap((element) =>
-      isWidgetHost(element) ? (drawnFrom(element)?.attrs.id ?? []) : [],
+      isWidgetTag(element) ? (drawnFrom(element)?.attrs.id ?? []) : [],
     ),
   );
 
@@ -111,7 +111,7 @@ const chainOf = (el: Element | null) => {
  *  heard of that, by `beforematch` or `toggle`, and claimed its region. */
 export async function browserRevealed(el: Element | null) {
   const chain = chainOf(el);
-  if (!chain.some(isWidgetHost)) return;
+  if (!chain.some(isWidgetTag)) return;
   await new Promise<void>((resolve) => nextFrame(() => resolve()));
   await widgetsDrawn(chain);
 }
@@ -131,7 +131,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
         // Setting `details.open` queues a browser `toggle` task; a widget-drawn
         // `<details>` draws what it opens only once that task runs, while plain
         // authored `<details>` stay synchronous.
-        if (!drawnFrom(details) && owners.some(isWidgetHost)) {
+        if (!drawnFrom(details) && owners.some(isWidgetTag)) {
           widgetDraws = true;
           settling.add(
             new Promise<void>((resolve) =>
@@ -166,11 +166,11 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           a.removeAttribute("hidden");
         }
         // A widget hears `beforematch`, or the view Leaf showed, and draws in Effect
-        // UI's flush; one that places a `Busy` while it finishes, as a diff
+        // UI's flush; one that places a busy `Tell` while it finishes, as a diff
         // highlighting, claims its region in that flush.
         for (const owner of owners) {
           if (owner.updateComplete?.then) settling.add(owner.updateComplete);
-          else if (isWidgetHost(owner)) widgetDraws = true;
+          else if (isWidgetTag(owner)) widgetDraws = true;
         }
       }
     }
@@ -286,9 +286,9 @@ const titleOf = (el: Element) =>
   el.localName === "iframe" ? null : el.getAttribute("title") || null;
 
 // What says more than it shows as the user points at it, though it is no control: a time,
-// whose tooltip is its clock time (state/clock-words.js), and a thing that takes the
+// whose tooltip is its clock time (state/clock-tooltip.js), and a thing that takes the
 // pointer by itself while a proxy press inside it gives the keyboard the same, as a
-// gloss does (lib/control-faces.js, `proxy`).
+// gloss does (shared/control-faces.js, `proxy`).
 const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
 
 /** What else the user could aim at, at `node`, at any point on the page, marked words
@@ -468,11 +468,6 @@ function selectionFocus() {
   return selectionBackward(sel, range) ? range.startContainer : range.endContainer;
 }
 
-// How far apart, in CSS pixels, a mouse's or pen's press and release are before the two
-// are a drag: GTK's drag threshold, the widest of the desktop platforms', so an unsteady
-// hand still presses. The browser itself judges how far a finger's tap may slide.
-const DRAG_THRESHOLD = 8;
-
 // A drag can end with no words selected, as one across a drawing does. A pointer moving
 // on after its release ends no drag, though the press stays `pressing()` until the task
 // its click owes has run, which input can overtake on a loaded machine.
@@ -483,13 +478,7 @@ function endedDrag(event: MouseEvent) {
     !pressHolds(event)
   )
     return false;
-  const start = pressing()?.start;
-  return (
-    start !== undefined &&
-    start.pointerType !== "touch" &&
-    Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) >
-      DRAG_THRESHOLD
-  );
+  return pressDragged(event);
 }
 
 function reachedForWords(el: Element) {

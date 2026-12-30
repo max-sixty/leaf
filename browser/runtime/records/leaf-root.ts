@@ -28,13 +28,14 @@ import {
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
-import { stillAsks } from "../lib/question.js";
+import { stillAsks } from "../shared/question.js";
 import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
-import { composedParentNode } from "../lib/shadow-tree.js";
+import { scriptKind } from "../shared/script-kind.js";
+import { composedParentNode } from "../shared/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
 import { reviseSource, type Roots } from "./source-revision.js";
 
@@ -159,17 +160,19 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
  *  each script has started and completed its synchronous prefix, without deadlocking on
  *  a module's top-level `await` for a later script; then say the page's scripts have run
  *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
- *  that shows its widget has committed (host/widget-seat.js, `StandDrawn`), and a script
+ *  that shows its widget has committed (host/widget-host.js, `MarkRendered`), and a script
  *  runs in a task after the one that adds it, so the first script reads the page as that
- *  draw left it. A script hears no `DOMContentLoaded` or `load` the document said
- *  before it ran, so it checks `document.readyState`, as a script a page adds late does
- *  anywhere. */
+ *  draw left it. By then the document has said `DOMContentLoaded`, and `load` unless a
+ *  file is still on its way, and much page code starts on one of them. So what it has
+ *  said is said again once every script has started. */
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   await whenApplicationPresented();
   if (scripts.length) {
     const releaseHold = holdRendering();
     try {
       for (const [at, spec] of scripts.entries()) await runOneScript(spec, at + 1);
+      document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
+      if (document.readyState === "complete") window.dispatchEvent(new Event("load"));
     } finally {
       releaseHold("settle");
     }
@@ -184,7 +187,7 @@ async function runOneScript(spec: ExtractedScript, number: number) {
     live.setAttribute(name, value);
   }
   live.async = false;
-  const isModule = (spec.attrs.type ?? "").trim().toLowerCase() === "module";
+  const isModule = scriptKind(spec.attrs) === "module";
   const inlineModule = isModule && !live.src;
   // Load an inline classic script from a blob URL so the browser raises its
   // ignore-destructive-writes counter and `document.write()` stays a no-op

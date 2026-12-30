@@ -41,7 +41,7 @@ import {
   visualParts,
 } from "/runtime/state/visual-parts.js";
 import { focusDestination } from "/runtime/dom/focus.js";
-import { handBack } from "/runtime/readings/let-go.js";
+import { returnFocus } from "/runtime/readings/focus-return.js";
 
 // A page widget as travel names it.
 const widgetOf = (/** @type {Element} */ element) => ({
@@ -169,7 +169,7 @@ test("a drawing's link names the element, and the part or line, it was drawn on"
     drawingLink({ root: { drawing: {}, anchor }, drawn_on: null }).href;
   assert.equal(link({ element: "a:b c" }), "#a%3Ab%20c");
   assert.equal(link({ element: "chart", part: "node:Q1" }), "#chart:node:Q1");
-  assert.equal(link({ element: "log", datum: "50%" }), "#log:50%25");
+  assert.equal(link({ element: "log", item: "50%" }), "#log:50%25");
 });
 
 test("a fragment names an element by its id first, else a widget's key", () => {
@@ -321,7 +321,7 @@ test("a visual settles on its part as focus is placed there, and at no other tim
   assert.deepEqual(state.settled, []);
   // A hand-back that passes the plot by, which can't take focus now, leaves it as it was.
   element.inert = true;
-  handBack(destination, elsewhere);
+  returnFocus(destination, elsewhere);
   assert.equal(document.activeElement, elsewhere);
   assert.deepEqual(state.settled, []);
   // Nor does placing focus on it while it can't take focus, as travel to a chart inside

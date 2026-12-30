@@ -28,34 +28,29 @@ import {
 import {
   Announce,
   asReadingRegion,
-  Busy,
   type DataOrigin,
-  datumMarks,
+  itemMarks,
   declare,
   defineWidget,
-  type DrawnRow,
-  drawRoot,
+  type RenderedRow,
+  renderHost,
   InputReading,
   Kept,
+  Leaf,
+  ScrollIntoView,
   type SourceNode,
+  Tell,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import {
-  alreadyShown,
-  onUserInput,
-  scopedMediaUrl,
-  scrollIntoView,
-} from "/runtime/widget-api.js";
+import { alreadyShown, onUserInput, scopedMediaUrl } from "/runtime/widget-api.js";
 import {
   actionPress,
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { listenEvents, observeSize, strictRef } from "/runtime/lib/effect-helpers.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { placedTip, TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -142,7 +137,12 @@ const KeptView = Schema.Struct({
   pace: Pace,
 });
 type KeptView = typeof KeptView.Type;
-const readKept = Schema.decodeUnknownOption(KeptView);
+
+export const TraceView = Kept.atom({
+  key: "view",
+  schema: Schema.UndefinedOr(KeptView),
+  defaultValue: () => undefined,
+});
 
 const Model = Schema.Struct({
   ...KeptView.fields,
@@ -363,7 +363,7 @@ function ticked(reading: Reading, model: Model, delta: number): Model {
 function inspected(reading: Reading, model: Model): Model {
   const { pending, displayed } = standOf(reading, model);
   return model.playing && pending && displayed
-    ? goToTarget(reading, model, displayed.datum)
+    ? goToTarget(reading, model, displayed.item)
     : paused(model);
 }
 const fitOf = (
@@ -434,11 +434,13 @@ const ShowEvidence = Command.make(
       const node = row && Option.getOrNull(yield* refs.lookup(RowRef.at(row)));
       const viewport = Option.getOrNull(yield* refs.lookup(ViewportRef));
       if (open && tree && !tree.open) tree.open = true;
-      if (travel && node) scrollIntoView(node, { block: "nearest" });
+      if (travel && node) ScrollIntoView.to(node, { block: "nearest" });
       else if (travel && viewport && !alreadyShown(viewport)) {
         // A narrow player's stage has no box of its own.
         const stage = viewport.closest(".lf-trace-stage")!;
-        scrollIntoView(stage.checkVisibility() ? stage : viewport, { block: "center" });
+        ScrollIntoView.to(stage.checkVisibility() ? stage : viewport, {
+          block: "center",
+        });
       }
       return Component.noop;
     }),
@@ -458,7 +460,7 @@ function commit(
     id &&
     !next.playing &&
     ($.model.playing || KEPT.some((field) => next[field] !== $.model[field]))
-      ? [Kept.set({ id, name: "view", scope: $.props.scope }, keptOf(next))]
+      ? [TraceView.set({ id, scope: $.props.scope, root: $.props.root }, keptOf(next))]
       : [];
   const open = row !== null || (next.treeOpen && !$.model.treeOpen);
   const shows = open || travel ? [ShowEvidence.make({ open, row, travel })] : [];
@@ -510,17 +512,12 @@ const ImageCanvas = Mount.makeStream(
   { args: { drags: Drags } },
   (canvas: HTMLElement, initial, changes) => {
     let { drags } = initial;
+    const sizes = observeSize(canvas).pipe(
+      Stream.map(({ contentRect: { width, height } }) =>
+        Message.MeasuredCanvas({ canvas: width && height ? { width, height } : null }),
+      ),
+    );
     const gestures = listenEvents<Msg>((send, signal) => {
-      let measured = "";
-      const measure = () => {
-        const { clientWidth: width, clientHeight: height } = canvas;
-        if (measured === (measured = `${width} ${height}`)) return;
-        const size = width && height ? { width, height } : null;
-        send(Message.MeasuredCanvas({ canvas: size }));
-      };
-      const sizes = sizeObserver(measure);
-      sizes.observe(canvas);
-      measure();
       const held = new Map<number, typeof Spot.Type>();
       let dragging = false;
       const grip = () => {
@@ -562,12 +559,14 @@ const ImageCanvas = Mount.makeStream(
       });
       listen("pointerup", drop);
       listen("pointercancel", drop);
-      return () => sizes.disconnect();
     });
     const follow = Stream.runForEach(changes, (next) =>
       Effect.sync(() => ({ drags } = next)),
     );
-    return Stream.merge(gestures, Stream.drain(Stream.fromEffect(follow)));
+    return Stream.merge(
+      sizes,
+      Stream.merge(gestures, Stream.drain(Stream.fromEffect(follow))),
+    );
   },
 );
 
@@ -601,9 +600,9 @@ const ConnectTrace = Mount.makeStream(
               [
                 ...host.querySelectorAll<HTMLElement>(`[data-lf-trace-part="${part}"]`),
               ].map((element) => ({
-                id: element.dataset.lfDatum ?? "",
+                id: element.dataset.lfItem ?? "",
                 element,
-                label: element.dataset.lfDatumLabel ?? "",
+                label: element.dataset.lfItemLabel ?? "",
               })),
             ),
           label: (id: string) =>
@@ -649,10 +648,10 @@ const press = (
   label: string,
   action: string,
   pressed: Msg | null,
-  { quoted, key = action }: { quoted: boolean; key?: string },
+  { readonly, key = action }: { readonly: boolean; key?: string },
 ) =>
   actionPress(h, "symbol", `lf-trace-${key}`, label, { action, key }, (button) =>
-    quoted
+    readonly
       ? button.attr("disabled", "")
       : pressed
         ? button.on("click", pressed)
@@ -664,7 +663,7 @@ const keyed = (
   title: string,
   message: Msg | null,
   travels = false,
-): DrawnRow<Msg> => ({
+): RenderedRow<Msg> => ({
   id: `trace.${id}`,
   keys: [keys],
   title,
@@ -733,7 +732,7 @@ const marks = (
   origin: DataOrigin | null,
 ) => ({
   "data-lf-trace-part": part,
-  ...datumMarks(datum, origin, {
+  ...itemMarks(datum, origin, {
     label: reading.targets.get(datum)?.label ?? datum,
     identity: datum,
   }),
@@ -744,13 +743,13 @@ function MomentList(
   all: readonly Moment[],
   here: readonly Moment[],
   current: string,
-  quoted: boolean,
+  readonly: boolean,
 ) {
   const standing = current.split(",");
   const command = ({ index }: Moment) => `trace.moment-${index + 1}`;
   const pressed = ({ index }: Moment) => Message.PressedMoment({ index });
   const rows = all
-    .filter(({ point }) => point && !quoted)
+    .filter(({ point }) => point && !readonly)
     .map((one) => ({
       id: command(one),
       title: `${one.label} (moment ${one.number})`,
@@ -759,7 +758,7 @@ function MomentList(
       travels: true,
     }));
   const listed = all.filter((one) => here.includes(one) || !one.point);
-  return withKeys(h, { title: "In a recording's moments", rows }, (keys) =>
+  return withKeys(h, { title: "In a recording’s moments", rows }, (keys) =>
     keys
       .scope(h.div)
       .class("lf-trace-bookmark-list lf-rows")
@@ -767,10 +766,10 @@ function MomentList(
         listed.map((one) => {
           const at = one.point ? clock(one.point.time) : "Unavailable";
           const drawn = h.button
-            .attrs(pressAttributes("row", "lf-trace-bookmark"))
+            .attrs(buttonAttributes("row", "lf-trace-bookmark"))
             .attrs({
-              disabled: quoted ? "" : undefined,
-              "aria-disabled": one.point || quoted ? undefined : "true",
+              disabled: readonly ? "" : undefined,
+              "aria-disabled": one.point || readonly ? undefined : "true",
               "aria-label": joined([`Moment ${one.number}`, one.label, at]),
               "aria-current": standing.includes(String(one.index)) ? "true" : undefined,
             })
@@ -801,11 +800,11 @@ type Drawing = {
   readonly model: Model;
   readonly reading: Reading;
   readonly stand: Stand;
-  readonly quoted: boolean;
+  readonly readonly: boolean;
   readonly origin: DataOrigin | null;
 };
 
-function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
+function drawToolbar({ h, props, model, stand, readonly }: Drawing) {
   const { scope, time, displayed } = stand;
   const view = windowOf(scope, model);
   const has = scope.points.length;
@@ -827,13 +826,13 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
     .attr("dir", "ltr")
     .children(
       h.div.class("lf-trace-transport").children(
-        press(h, "First capture", "start", first, { quoted, key: "first" }),
+        press(h, "First capture", "start", first, { readonly, key: "first" }),
         press(h, playing ? "Pause" : "Play", playing ? "pause" : "play", play, {
-          quoted,
+          readonly,
           key: "play",
         }),
-        press(h, "Previous capture", "previous", back, { quoted }),
-        press(h, "Next capture", "next", on, { quoted }),
+        press(h, "Previous capture", "previous", back, { readonly }),
+        press(h, "Next capture", "next", on, { readonly }),
       ),
       h.div.class("lf-trace-position-row").children(
         h.span
@@ -849,18 +848,18 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
         .class("lf-trace-zoom-controls")
         .attrs({ role: "group", "aria-label": "Timeline zoom" })
         .children(
-          press(h, "Zoom out", "zoom-out", zoomOut, { quoted }),
-          press(h, "Zoom in", "zoom-in", zoomIn, { quoted }),
-          press(h, "Whole recording", "fit", whole, { quoted, key: "zoom-fit" }),
+          press(h, "Zoom out", "zoom-out", zoomOut, { readonly }),
+          press(h, "Zoom in", "zoom-in", zoomIn, { readonly }),
+          press(h, "Whole recording", "fit", whole, { readonly, key: "zoom-fit" }),
         ),
       h.label.attrs(offerAttributes("label", "lf-trace-pace")).children(
-        "Pace ",
+        "Speed ",
         h.select
           .attrs(offerAttributes("select", ""))
           .attrs({
             name: `${idOf(props)}-pace`,
           })
-          .disabled(quoted)
+          .disabled(readonly)
           .value(model.pace)
           .on("change", ({ value }) => Message.ChosePace({ pace: value }))
           .children(
@@ -888,7 +887,7 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
   };
 }
 
-function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
+function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
   const { scope, point, displayed, pending, wanted } = stand;
   const full = displayed ?? wanted;
   const { size } = scope;
@@ -921,8 +920,8 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
     size &&
     h.figure
       .class("lf-trace-image")
-      .attr("data-lf-drags", dragsOf(model, quoted))
-      .onMount(ImageCanvas({ drags: dragsOf(model, quoted) }))
+      .attr("data-lf-drags", dragsOf(model, readonly))
+      .onMount(ImageCanvas({ drags: dragsOf(model, readonly) }))
       .children(
         displayed &&
           h.img
@@ -935,14 +934,14 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
               decoding: "sync",
               draggable: "false",
               "data-lf-inspected": image ? "" : undefined,
-              "data-lf-interactive": quoted ? undefined : "",
+              "data-lf-interactive": readonly ? undefined : "",
               style:
                 `--lf-trace-aspect: ${displayed.width / displayed.height}` +
                 (image
                   ? `; --lf-trace-x: ${image.x}; --lf-trace-y: ${image.y}; --lf-trace-w: ${image.width}`
                   : ""),
             })
-            .attrs(marks(reading, "image", displayed.datum, origin)),
+            .attrs(marks(reading, "image", displayed.item, origin)),
         spot?.point &&
           spot.viewport &&
           h.span.class("lf-trace-input-point").style({
@@ -950,9 +949,9 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
             "--lf-trace-point-y": String(spot.point.y / spot.viewport.width),
           }),
       );
-  const rows = displayed && !quoted ? PAN_ROWS : [];
+  const rows = displayed && !readonly ? PAN_ROWS : [];
   const percent = `${Math.round(scaleOf(model, displayed) * 100)}%`;
-  const tool = { quoted: quoted || !displayed };
+  const tool = { readonly: readonly || !displayed };
   return [
     h.div
       .key("images")
@@ -972,7 +971,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
                       pending
                         ? "Loading image…"
                         : model.shown
-                          ? "Image couldn’t load"
+                          ? "Image couldn’t be loaded"
                           : "No image yet.",
                     ),
               sent &&
@@ -1001,7 +1000,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
             items: ["Fit", "100%"],
             value: (scale) => scale,
             checked: (scale) => scale === (image ? percent : "Fit"),
-            disabled: tool.quoted,
+            disabled: tool.readonly,
             onPick: (scale) =>
               scale === "Fit"
                 ? Message.FittedImage()
@@ -1036,8 +1035,8 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
         ),
   ];
 }
-const dragsOf = (model: Model, quoted: boolean) =>
-  quoted || !model.viewed ? "none" : model.playing || !model.image ? "mouse" : "any";
+const dragsOf = (model: Model, readonly: boolean) =>
+  readonly || !model.viewed ? "none" : model.playing || !model.image ? "mouse" : "any";
 
 function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
   const { scope, position, point, saved } = stand;
@@ -1075,7 +1074,7 @@ function drawDetails({ h, props, model, reading, stand, origin }: Drawing) {
         phase && [
           h.p
             .class("lf-trace-action")
-            .attrs(marks(reading, "point", call.datum, origin))
+            .attrs(marks(reading, "point", call.item, origin))
             .children(call.title),
           h.h3
             .class("lf-trace-phase")
@@ -1106,7 +1105,7 @@ const standing = ({ scope, point }: Stand, { moment }: Model) =>
     .join(",");
 
 function drawRecording(drawing: Drawing) {
-  const { h, model, reading, stand, quoted } = drawing;
+  const { h, model, reading, stand, readonly } = drawing;
   const { scope, time, point } = stand;
   const { bar, steps, onTimeline } = drawToolbar(drawing);
   const current = standing(stand, model);
@@ -1118,7 +1117,7 @@ function drawRecording(drawing: Drawing) {
       scope.points.length
         ? withKeys(
             h,
-            { title: "On a recording's timeline", rows: quoted ? [] : onTimeline },
+            { title: "On a recording’s timeline", rows: readonly ? [] : onTimeline },
             (keys) =>
               keys
                 .scope(
@@ -1126,14 +1125,14 @@ function drawRecording(drawing: Drawing) {
                     marks: scope.marks,
                     view: windowOf(scope, model),
                     time,
-                    quoted,
+                    readonly,
                     call: point?.call?.id ?? null,
                     capture: point?.id ?? null,
                     moments: current,
                   }),
                 )
                 .attrs({
-                  tabindex: quoted ? "-1" : "0",
+                  tabindex: readonly ? "-1" : "0",
                   role: "group",
                   "aria-label": "Recording timeline",
                 }),
@@ -1158,7 +1157,7 @@ function drawRecording(drawing: Drawing) {
             optionClass: "lf-trace-source",
             value: ([value]) => value,
             checked: ([value]) => value === model.scope,
-            disabled: quoted,
+            disabled: readonly,
             onPick: ([value]) => Message.ChoseScope({ scope: value }),
             render: (button, [, label]) => button.children(label),
           }),
@@ -1182,7 +1181,7 @@ function drawRecording(drawing: Drawing) {
               : null,
           ),
           reading.moments.length
-            ? h.lazy(MomentList, reading.moments, scope.moments, current, quoted)
+            ? h.lazy(MomentList, reading.moments, scope.moments, current, readonly)
             : null,
         )
       : null,
@@ -1203,12 +1202,14 @@ export const Trace = Html.component({
       report: (model, props) => ({ id: idOf(props), view: model.image }),
       onChange: (shared) => (shared ? Message.SyncedComparison({ shared }) : undefined),
     },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) =>
-        trip ? Message.Revealed({ id: trip.key, trip: trip.id }) : undefined,
-      report: (model) => model.answered,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? Message.Revealed({ id: ask.key, trip: ask.id })
+          : undefined,
+      report: (model) => ({ shown: model.answered }),
     },
   },
 }).make({
@@ -1220,7 +1221,7 @@ export const Trace = Html.component({
       places: {},
       image: null,
       pace: "recorded",
-      ...Option.getOrNull(readKept(props.kept?.view)),
+      ...TraceView.read(props),
       playing: false,
       treeOpen: false,
       width: null,
@@ -1391,11 +1392,11 @@ export const Trace = Html.component({
   view: (h, model) => {
     const { props } = h;
     const reading = recordingOf(props);
-    const quoted = Boolean(props.exhibit);
+    const readonly = Boolean(props.readonly);
     const origin = props.value?.origin ?? null;
     const stand = reading && standOf(reading, model);
     const drawing = reading &&
-      stand && { h, props, model, reading, stand, quoted, origin };
+      stand && { h, props, model, reading, stand, readonly, origin };
     const { body, steps } = drawing
       ? drawRecording(drawing)
       : {
@@ -1410,7 +1411,7 @@ export const Trace = Html.component({
       model.canvas,
     ]);
     const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attrs(
           label
@@ -1426,14 +1427,19 @@ export const Trace = Html.component({
             h,
             {
               title: "In a Playwright recording",
-              rows: quoted ? [] : steps,
+              rows: readonly ? [] : steps,
               at: "host",
             },
-            () => [stand?.pending && model.width !== 0 && Busy(h, {}), body],
+            () => [
+              stand?.pending &&
+                model.width !== 0 &&
+                Tell(h, { key: "busy", props: { busy: true } }),
+              body,
+            ],
           ),
         ),
     );
   },
 });
 
-export default defineWidget("lf-trace", Trace, { kept: ["view"] });
+export default defineWidget("lf-trace", Trace);

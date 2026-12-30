@@ -199,7 +199,7 @@ async function serveDiffReply(
       text: "Can this line return a different value?",
       anchor: {
         element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
+        item: lineKey("app.py", "new", 'return "new"'),
         source: "review-patch",
       },
     })
@@ -291,7 +291,7 @@ What should we do next?</lf-test-task></lf-test-plan>
 <div style="height:900px"></div>
 `;
     if (bounded) {
-      content = `<div id="reader" data-bound="start" style="height:480px">${content}</div>`;
+      content = `<div id="reader" data-scrollable="start" style="height:480px">${content}</div>`;
     }
     const served = await serve(leafPage("Reply reading", content));
     await served.appendEvent({

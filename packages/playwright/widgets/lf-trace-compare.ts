@@ -16,18 +16,17 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   type SourceElement,
   type SourceNode,
   viewsOf,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { heldMember } from "/runtime/lib/held-member.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { elementChildren, walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -67,7 +66,6 @@ const Message = UiSchema.TaggedEnum({
   ChoseMoment: { id: Schema.String, key: Schema.String },
   MeasuredHeader: { height: Schema.Number },
 });
-type Msg = typeof Message.Type;
 
 const ScopeMessage = UiSchema.TaggedEnum({
   ChoseMoment: { id: Schema.String, key: Schema.String },
@@ -122,14 +120,11 @@ const MeasureHeader = Mount.makeStream(
   "MeasureComparisonHeader",
   {},
   (header: HTMLElement) =>
-    listenEvents<Msg>((send) => {
-      const size = sizeObserver(() => {
-        const { height } = header.getBoundingClientRect();
-        send(Message.MeasuredHeader({ height }));
-      });
-      size.observe(header, { box: "border-box" });
-      return () => size.disconnect();
-    }),
+    observeSize(header, { box: "border-box" }).pipe(
+      Stream.map(() =>
+        Message.MeasuredHeader({ height: header.getBoundingClientRect().height }),
+      ),
+    ),
 );
 
 export const TraceComparison = Html.component({
@@ -192,7 +187,7 @@ export const TraceComparison = Html.component({
   },
   view: (h, { selected, paired, headHeight }) => {
     const views = recordingViews(h.props.children);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(ComparisonRoot)
         .style({
@@ -211,7 +206,7 @@ export const TraceComparison = Html.component({
                 optionClass: "lf-trace-source",
                 value: ({ id }) => id,
                 checked: ({ id }) => id === selected,
-                disabled: Boolean(h.props.exhibit),
+                disabled: Boolean(h.props.readonly),
                 onPick: ({ id }) => Message.ChoseSource({ id }),
                 render: (button, { label }) => button.children(label),
               }),
@@ -224,7 +219,7 @@ export const TraceComparison = Html.component({
                   contents(
                     h,
                     views.map(({ source, id }) =>
-                      drawSource(h, source, {
+                      renderSource(h, source, {
                         attrs: { hidden: id === selected ? undefined : "" },
                       }),
                     ),

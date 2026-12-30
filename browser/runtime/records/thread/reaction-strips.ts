@@ -16,14 +16,13 @@
    reaction, an arrow or Tab steps through them, Escape closes the list, and any other
    printed key puts it away, so the keyboard's one fold of what each key does dismisses it
    before the kit could. A list whose trigger the user has scrolled out of view closes
-   (`Departs`), since it would stand where nothing shows it while its keys still
+   (`reactionDeparts`), since it would stand where nothing shows it while its keys still
    answered. */
 import {
   Command,
   Component,
   Effect,
   Html,
-  Mount,
   Option,
   Popover,
   PopoverTrigger,
@@ -31,23 +30,18 @@ import {
   Renderer,
   Schema,
   Stream,
+  Subscription,
 } from "/vendor/effect-ui.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress, buttonAttributes } from "../../lib/controls.js";
 import { contents, keepsFocus, registered } from "../../lib/effect-helpers.js";
 import { shownRect, whenNone } from "../../dom/geometry.js";
 import { scrollIntoView } from "../../readings/landing-scroll.js";
+import { elementById } from "../../readings/passages.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import type { MessageReading } from "./messages.js";
-import type { ThreadActs } from "./actions.js";
 
-export type ReactionCommands = {
-  actions: Pick<ThreadActs, "setReaction">;
-  // What the thread `thread` names holds back, shown once a reaction is pressed
-  // (thread-card.ts).
-  pressed?: (thread: string) => void;
-};
 type StripReading = NonNullable<MessageReading["reactions"]>;
 
 /** The id of the trigger of the list `palette` names, which the list hangs from. */
@@ -71,7 +65,7 @@ export const StepReaction = Command.make(
 
 /** Brings the trigger of the list `palette` into view, as `e` opens the list on a reply
  *  the user may have scrolled away from: a list hung from a trigger out of view would
- *  neither show nor stay open (`Departs`). */
+ *  neither show nor stay open (`reactionDeparts`). */
 export const RevealReactions = Command.make(
   "ReactionStrip.reveal",
   { args: { palette: Schema.String } },
@@ -88,26 +82,17 @@ export const RevealReactions = Command.make(
  *  window and the boxes around it (`shownRect`). The list stands in the top layer, above
  *  the floating panel, so the room the panel takes doesn't take it away; a scroll
  *  carrying the trigger out of sight does. */
-const Departs = Mount.makeStream(
-  "ReactionStrip.departs",
-  { args: { palette: Schema.String } },
-  (_strip: HTMLElement, { palette }) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const refs = yield* Renderer.Refs;
-        const trigger = Option.getOrNull(yield* refs.lookup(TriggerRef.at(palette)));
-        return Stream.callback<"departed">((queue) =>
-          trigger
-            ? registered(() =>
-                whenNone([trigger], shownRect, () =>
-                  Queue.offerUnsafe(queue, "departed"),
-                ),
-              )
-            : Effect.void,
-        );
-      }),
-    ),
-);
+export const reactionDeparts = <Msg>(palette: string, departed: Msg) =>
+  Subscription.make("ReactionStrip.departs", [palette], ([id]) =>
+    Stream.callback<Msg>((queue) => {
+      const trigger = elementById(triggerOf(id));
+      return trigger
+        ? registered(() =>
+            whenNone([trigger], shownRect, () => Queue.offerUnsafe(queue, departed)),
+          )
+        : Effect.void;
+    }),
+  );
 
 /** The keys of an open reaction picker (`choices` reactions), standing over whatever the
  *  user is in and keeping every key but `?` from the scopes around them: a digit presses
@@ -166,7 +151,7 @@ const reaction = <Msg>(
 ) =>
   h.button
     .key(emoji)
-    .attrs(pressAttributes("reaction", "lf-react"))
+    .attrs(buttonAttributes("reaction", "lf-react"))
     .attr("data-lf-emoji", emoji)
     .attr("aria-pressed", `${Boolean(inForce)}`)
     .on("click", picked(emoji))
@@ -191,55 +176,53 @@ export const reactionStrip = <Msg>(
     asked: (open: boolean) => Msg;
   },
 ) => {
-  const strip = h.div.key("reactions").class("lf-react-strip lf-react-surface");
-  return (
-    open
-      ? strip.onMount(Departs({ palette }).pipe(Mount.map(() => asked(false))))
-      : strip
-  ).children(
-    open
-      ? null
-      : reactions.choices
-          .filter(({ inForce }) => inForce)
-          .map((choice) => reaction(h, choice, picked)),
-    Popover(h, {
-      key: "list",
-      props: {
-        open,
-        id: palette,
-        triggerId: triggerOf(palette),
-        align: "end",
-        sideOffset: 4,
-        collisionPadding: 8,
-      },
-      onEmit: {
-        RequestedOpen: () => asked(true),
-        RequestedClose: () => asked(false),
-        Settled: () => undefined,
-      },
-      view: (popover) =>
-        popover.portal(h.div)?.children(
-          // The keyboard's place for the list, so its keys stand over a user in a modal
-          // it stands within (dom/keyboard/key-location.ts).
-          popover
-            .positioner(h.div.attr(KEY_SCOPE, "reactions"))
-            .children(
-              popover
-                .initialFocus(
-                  popover.popup(
-                    h.div
-                      .ref(ListRef.at(palette))
-                      .class("lf-react-palette lf-popover")
-                      .attr("aria-label", "Reactions for this message"),
+  return h.div
+    .key("reactions")
+    .class("lf-react-strip lf-react-surface")
+    .children(
+      open
+        ? null
+        : reactions.choices
+            .filter(({ inForce }) => inForce)
+            .map((choice) => reaction(h, choice, picked)),
+      Popover(h, {
+        key: "list",
+        props: {
+          open,
+          id: palette,
+          triggerId: triggerOf(palette),
+          align: "end",
+          sideOffset: 4,
+          collisionPadding: 8,
+        },
+        onEmit: {
+          RequestedOpen: () => asked(true),
+          RequestedClose: () => asked(false),
+          Settled: () => undefined,
+        },
+        view: (popover) =>
+          popover.portal(h.div)?.children(
+            // The keyboard's place for the list, so its keys stand over a user in a modal
+            // it stands within (dom/keyboard/key-location.ts).
+            popover
+              .positioner(h.div.attr(KEY_SCOPE, "reactions"))
+              .children(
+                popover
+                  .initialFocus(
+                    popover.popup(
+                      h.div
+                        .ref(ListRef.at(palette))
+                        .class("lf-react-palette lf-popover")
+                        .attr("aria-label", "Reactions for this message"),
+                    ),
+                  )
+                  .children(
+                    reactions.choices.map((choice) => reaction(h, choice, picked)),
                   ),
-                )
-                .children(
-                  reactions.choices.map((choice) => reaction(h, choice, picked)),
-                ),
-            ),
-        ) ?? contents(h, []),
-    }),
-  );
+              ),
+          ) ?? contents(h, []),
+      }),
+    );
 };
 
 /** The strip's trigger, among its message's head controls, which opens the list

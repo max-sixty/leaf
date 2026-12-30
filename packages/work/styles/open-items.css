@@ -1,0 +1,463 @@
+/* lf-open-items: calm, scannable ledger across Decisions, Recommended, In progress,
+   Calls made, Proposals, and Done. Uses hairline dividers, geometric category marks
+   paired with words, and standard Leaf control faces. */
+
+lf-open-items {
+  container-type: inline-size;
+  font: var(--lf-font-ui);
+  color: var(--lf-ink);
+}
+
+.lf-oi-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--lf-sp-2) var(--lf-sp-3);
+  padding-block-end: var(--lf-sp-2);
+}
+
+.lf-oi-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--lf-sp-2);
+}
+
+.lf-oi-heading {
+  font: var(--lf-font-small);
+  font-weight: 600;
+  color: var(--lf-ink);
+}
+
+.lf-oi-summary {
+  font: var(--lf-font-small);
+  font-weight: 500;
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lf-oi-summary[data-lf-oi-tone="decision"] {
+  color: var(--lf-ok-ink);
+}
+
+.lf-oi-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
+    var(--lf-sp-1);
+  margin-block-end: var(--lf-sp-2);
+}
+
+lf-open-items .lf-oi-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: var(--lf-target-min);
+  padding-block: 0;
+  padding-inline: 6px;
+  font: var(--lf-font-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lf-oi-filter-count {
+  color: var(--lf-muted);
+}
+
+.lf-oi-filter[aria-pressed="true"] .lf-oi-filter-count {
+  color: inherit;
+}
+
+.lf-oi-section {
+  padding-block-start: var(--lf-sp-3);
+}
+
+.lf-oi-section:first-of-type {
+  padding-block-start: var(--lf-sp-1);
+}
+
+.lf-oi-section + .lf-oi-section {
+  margin-block-start: var(--lf-sp-2);
+  border-block-start: 1px solid var(--lf-rule);
+}
+
+.lf-oi-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lf-sp-2);
+  min-block-size: var(--lf-target-min);
+  padding-block-end: var(--lf-sp-1);
+  padding-inline: var(--lf-sp-1);
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+}
+
+.lf-oi-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: var(--lf-font-small);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--lf-muted);
+}
+
+.lf-oi-section[data-lf-oi-kind="decision"] .lf-oi-section-title {
+  color: var(--lf-ok-ink);
+}
+
+.lf-oi-section[data-lf-oi-kind="recommended"] .lf-oi-section-title {
+  color: var(--lf-accent);
+}
+
+.lf-oi-section[data-lf-oi-kind="call"] .lf-oi-section-title,
+.lf-oi-section[data-lf-oi-kind="proposal"] .lf-oi-section-title {
+  color: var(--lf-ink);
+}
+
+.lf-oi-section[data-lf-oi-kind="done"] .lf-oi-section-title {
+  color: var(--lf-muted);
+}
+
+.lf-oi-section-count {
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+lf-open-items .lf-oi-bulk {
+  margin-inline-start: auto;
+  min-block-size: var(--lf-target-min);
+  padding-block: 0;
+  padding-inline: var(--lf-sp-2);
+}
+
+.lf-oi-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.lf-oi-row,
+lf-open-item,
+lf-open-items .lf-oi-row-btn {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "mark head actions"
+    ". body actions";
+  column-gap: var(--lf-sp-2);
+  row-gap: 2px;
+  align-items: start;
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding-block: var(--lf-sp-2);
+  padding-inline: var(--lf-sp-1);
+  overflow-wrap: anywhere;
+}
+
+lf-open-items .lf-oi-row-btn {
+  font: var(--lf-font-ui);
+  text-align: start;
+}
+
+.lf-oi-row,
+lf-open-item {
+  transition: background var(--lf-motion-disclosure) ease-out;
+}
+
+.lf-oi-list > :not(:first-child) {
+  border-block-start: 1px solid color-mix(in srgb, var(--lf-rule) 72%, transparent);
+}
+
+@media (hover: hover) {
+  .lf-oi-row:hover,
+  lf-open-item:hover {
+    background: color-mix(in srgb, var(--lf-chip) 52%, transparent);
+  }
+}
+
+.lf-oi-mark {
+  grid-area: mark;
+  display: grid;
+  place-items: center;
+  block-size: 1lh;
+  color: var(--lf-muted);
+}
+
+.lf-oi-symbol {
+  inline-size: 14px;
+  block-size: 14px;
+  flex: none;
+}
+
+.lf-oi-mark[data-lf-oi-kind="decision"] {
+  color: var(--lf-ok);
+}
+
+.lf-oi-mark[data-lf-oi-kind="recommended"] {
+  color: var(--lf-accent);
+}
+
+.lf-oi-mark[data-lf-oi-kind="call"],
+.lf-oi-mark[data-lf-oi-kind="proposal"] {
+  color: var(--lf-ink);
+}
+
+.lf-oi-mark[data-lf-oi-kind="done"] {
+  color: var(--lf-muted);
+}
+
+.lf-oi-head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--lf-sp-2);
+  min-inline-size: 0;
+  font: var(--lf-font-ui);
+  font-weight: 500;
+  color: var(--lf-ink);
+}
+
+.lf-oi-item-title {
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.lf-oi-row[data-lf-oi-state="done"] .lf-oi-head,
+lf-open-item[data-lf-oi-state="done"] .lf-oi-head,
+.lf-oi-row[data-lf-oi-state="dismissed"] .lf-oi-head,
+lf-open-item[data-lf-oi-state="dismissed"] .lf-oi-head {
+  font: var(--lf-font-ui);
+  color: var(--lf-muted);
+}
+
+lf-open-items .lf-oi-title-link {
+  text-align: start;
+  font: var(--lf-font-ui);
+  font-weight: 500;
+  padding: 0;
+}
+
+.lf-oi-body {
+  grid-area: body;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--lf-sp-2);
+  min-inline-size: 0;
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+}
+
+/* Authored prose inside `<lf-open-item>` stays unwrapped directly under the tag. */
+lf-open-item > :not([data-lf-gen]) {
+  grid-column: 2 / 3;
+  min-inline-size: 0;
+  margin: 0;
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+}
+
+lf-open-item > :not([data-lf-gen]) + :not([data-lf-gen]) {
+  margin-block-start: var(--lf-sp-1);
+}
+
+lf-open-item > details > summary {
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+}
+
+.lf-oi-act-tag {
+  align-self: center;
+  color: var(--lf-accent);
+  background: var(--lf-accent-tint);
+}
+
+.lf-oi-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--lf-sp-2);
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lf-oi-context {
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+}
+
+.lf-oi-answer {
+  color: var(--lf-ok-ink);
+}
+
+.lf-oi-status {
+  font: var(--lf-font-small);
+  font-weight: 500;
+  color: var(--lf-muted);
+}
+
+lf-open-items [data-lf-tone="active"] .lf-oi-status,
+lf-open-items [data-lf-tone="active"] .lf-oi-detail {
+  color: var(--lf-accent);
+}
+
+lf-open-items [data-lf-tone="held"] .lf-oi-status {
+  color: var(--lf-warn-ink);
+}
+
+lf-open-items [data-lf-tone="failed"] .lf-oi-status {
+  color: var(--lf-danger-ink);
+}
+
+.lf-oi-ref {
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+  text-decoration: none;
+}
+
+@media (hover: hover) {
+  .lf-oi-ref:hover {
+    color: var(--lf-accent);
+    text-decoration: underline;
+  }
+}
+
+.lf-oi-actions {
+  grid-area: actions;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
+    var(--lf-sp-1);
+  align-self: start;
+}
+
+.lf-oi-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  block-size: 1lh;
+  padding-inline: var(--lf-sp-2);
+  font: var(--lf-font-small);
+  font-weight: 500;
+  color: var(--lf-muted);
+  white-space: nowrap;
+}
+
+.lf-oi-cue[data-lf-oi-kind="decision"] {
+  color: var(--lf-ok-ink);
+}
+
+.lf-oi-take-prefix {
+  flex: none;
+}
+
+lf-open-items .lf-oi-btn,
+lf-open-items .lf-oi-take {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: var(--lf-target-min);
+  padding-block: 0;
+  padding-inline: var(--lf-sp-2);
+  font: var(--lf-font-small);
+  white-space: nowrap;
+}
+
+lf-open-items .lf-oi-take {
+  max-inline-size: 16rem;
+}
+
+.lf-oi-take-label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lf-oi-dismissed {
+  margin-block-start: var(--lf-sp-3);
+  border-block-start: 1px solid var(--lf-rule);
+}
+
+.lf-oi-dismissed > summary.lf-oi-dismissed-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-block: var(--lf-sp-2) var(--lf-sp-1);
+  padding-inline: var(--lf-sp-1);
+}
+
+.lf-oi-dismissed-head {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline: var(--lf-sp-1);
+  padding-block-end: var(--lf-sp-1);
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
+}
+
+.lf-oi-dismissed .lf-oi-mark {
+  opacity: 0.6;
+}
+
+.lf-oi-dismissed .lf-oi-item-title {
+  color: var(--lf-muted);
+}
+
+.lf-oi-clear {
+  margin: var(--lf-sp-2) 0;
+  color: var(--lf-muted);
+  font: var(--lf-font-ui);
+}
+
+@container (width < 34rem) {
+  .lf-oi-row,
+  lf-open-item,
+  lf-open-items .lf-oi-row-btn {
+    grid-template-columns: 16px minmax(0, 1fr);
+    grid-template-areas:
+      "mark head"
+      ". body"
+      ". actions";
+    row-gap: var(--lf-sp-1);
+  }
+
+  lf-open-item > :not([data-lf-gen]) {
+    grid-column: 2 / -1;
+  }
+
+  .lf-oi-actions {
+    justify-content: flex-start;
+    padding-block-start: 2px;
+  }
+
+  lf-open-items .lf-oi-take {
+    max-inline-size: 100%;
+  }
+
+  lf-open-items .lf-oi-btn,
+  .lf-oi-cue {
+    padding-inline-start: 0;
+  }
+}
+
+/* Read-only preview: disable interactive hover treatments */
+:where([data-lf-readonly]) lf-open-items .lf-oi-row:hover,
+:where([data-lf-readonly]) lf-open-items lf-open-item:hover {
+  background: transparent;
+}
+
+@media print {
+  .lf-oi-filters,
+  .lf-oi-dismissed {
+    display: none;
+  }
+}

@@ -10,7 +10,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { writeFiles } from "../platform/fs-test-helpers";
-import { WIDGET_FIXTURES } from "../source/journey-test-helpers";
+import { readWidgetFixture } from "../source/journey-test-helpers";
 import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
 import { collectPageErrors } from "./console";
 import type { RenderFinding } from "./findings";
@@ -27,7 +27,7 @@ interface PageCheckReport {
     readonly asked: ReadonlyArray<string>;
     readonly ran: ReadonlyArray<string>;
     readonly browser: string | null;
-    readonly screens?: {
+    readonly screenshots?: {
       readonly directory: string;
       readonly views: ReadonlyArray<{
         readonly shows: string;
@@ -106,9 +106,6 @@ const ownWidget = (tag: string) => ({
   content: "empty",
   example: `<${tag} id="example"></${tag}>`,
 });
-
-const fixture = (name: string) =>
-  Effect.promise(() => Bun.file(`${WIDGET_FIXTURES}/${name}`).text());
 
 /** A question a playground asks, whose Open preset sets `preset`. */
 const playground = (
@@ -217,7 +214,7 @@ describe("`leaf page check` in a real browser", () => {
         errorsIn(broken).map(({ code }) => code),
         ["unnamed-question", "page-report"],
       );
-      const { directory, views } = broken.browser!.screens!;
+      const { directory, views } = broken.browser!.screenshots!;
       assert.lengthOf(views, 2);
       assert.strictEqual(views[0]!.shows, "desktop, the whole page");
       assert.isTrue(views[1]!.shows.startsWith("phone, the whole page"));
@@ -238,13 +235,13 @@ describe("`leaf page check` in a real browser", () => {
 
       const clean = yield* check(htmlPage('<p id="words">Words.</p>'));
       assert.deepStrictEqual(
-        [errorsIn(clean), clean.browser!.screens!.views.map(({ shows }) => shows)],
+        [errorsIn(clean), clean.browser!.screenshots!.views.map(({ shows }) => shows)],
         [[], ["desktop, the whole page", "phone, the whole page"]],
       );
-      const kept = yield* fs.readDirectory(clean.browser!.screens!.directory);
+      const kept = yield* fs.readDirectory(clean.browser!.screenshots!.directory);
       assert.sameMembers(
         kept.filter((name) => name.endsWith(".png")),
-        clean.browser!.screens!.views.flatMap(({ files }) => files),
+        clean.browser!.screenshots!.views.flatMap(({ files }) => files),
       );
 
       // Markup that leaves nothing to draw is reported alone.
@@ -276,7 +273,7 @@ describe("`leaf page check` in a real browser", () => {
             /id=(narrow|cut|wide)/.exec(text)?.[1],
           ]),
         ),
-        [[["clipped-out", "advice", "cut"]], [["page-scrolls", "advice", "wide"]]],
+        [[["clipped-out", "warning", "cut"]], [["page-scrolls", "warning", "wide"]]],
       );
       assert.deepStrictEqual(scrolled.findings[0]!.widths, [390, 390]);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -284,7 +281,7 @@ describe("`leaf page check` in a real browser", () => {
 
   it.live("a check runs the code a page authored and names the line that threw", () =>
     Effect.gen(function* () {
-      const rejecting = yield* fixture("rejecting-loader.js");
+      const rejecting = yield* readWidgetFixture("rejecting-loader");
       const rejectedAt =
         rejecting
           .split("\n")
@@ -296,7 +293,7 @@ describe("`leaf page check` in a real browser", () => {
         }),
         "page/film.js":
           "export const paint = (el, step) =>\n  (el.textContent = (step.cmp ?? []).map(String).join());\n",
-        "page/widgets/lf-film.js": yield* fixture("painted-film.js"),
+        "page/widgets/lf-film.js": yield* readWidgetFixture("painted-film"),
         "page/widgets/lf-loader.js": rejecting,
       });
       const html = htmlPage(
@@ -321,7 +318,7 @@ describe("`leaf page check` in a real browser", () => {
         errors.map(({ code }) => code),
       );
       assert.deepStrictEqual(rendered.browser?.ran, ["page code", "render check"]);
-      const shown = rendered.browser!.screens!.views.map(
+      const shown = rendered.browser!.screenshots!.views.map(
         ({ shows }) => shows.split(",")[0],
       );
       assert.includeMembers(shown, ["desktop", "phone"]);
@@ -346,7 +343,7 @@ describe("`leaf page check` in a real browser", () => {
 
       yield* writeFiles(pageDir, {
         "page/film.js": "export const paint = (el) => (el.textContent = 'painted');\n",
-        "page/widgets/lf-loader.js": yield* fixture("clean-loader.js"),
+        "page/widgets/lf-loader.js": yield* readWidgetFixture("clean-loader"),
       });
       const clean = yield* check(html);
       assert.deepStrictEqual(errorsIn(clean), []);
@@ -363,7 +360,7 @@ describe("`leaf page check` in a real browser", () => {
           "page/registry.json": JSON.stringify({ "lf-film": ownWidget("lf-film") }),
           "page/film.js":
             'const { label } = await import(["./helper", "js"].join("."));\nexport const paint = (el) => (el.textContent = label);\n',
-          "page/widgets/lf-film.js": yield* fixture("painted-film.js"),
+          "page/widgets/lf-film.js": yield* readWidgetFixture("painted-film"),
         });
         const html = htmlPage(
           `<lf-film id="film"></lf-film><img id="pic" alt="A picture" width="20" height="20">
@@ -389,7 +386,7 @@ describe("`leaf page check` in a real browser", () => {
           .filter(({ code }) => code === "console-error")
           .map(({ values }) => String(values["url"]).split("/").at(-1));
         assert.sameMembers(missing, ["helper.js", "missing-image.png"]);
-        assert.isNotEmpty(rendered.browser!.screens!.views);
+        assert.isNotEmpty(rendered.browser!.screenshots!.views);
 
         // The page's own code never needed the image, so a plain check leaves it alone.
         yield* writeFiles(pageDir, {
@@ -406,7 +403,7 @@ describe("`leaf page check` in a real browser", () => {
         "page/registry.json": JSON.stringify({
           "lf-touch-only": ownWidget("lf-touch-only"),
         }),
-        "page/widgets/lf-touch-only.js": yield* fixture("touch-refusing.js"),
+        "page/widgets/lf-touch-only.js": yield* readWidgetFixture("touch-refusing"),
       });
       const seat = '<lf-touch-only id="touch-only"></lf-touch-only>';
       for (const [script, before] of [
@@ -431,9 +428,9 @@ describe("`leaf page check` in a real browser", () => {
         assert.include(said, "This module refuses touch");
         assert.deepStrictEqual(report.browser?.ran, ["page code", "render check"]);
         // The desktop screens it had taken by then leave with the directory they were in.
-        assert.isUndefined(report.browser?.screens);
+        assert.isUndefined(report.browser?.screenshots);
         assert.deepStrictEqual(
-          yield* fs.readDirectory(`${touchOnly.stateHome}/leaf/screens`),
+          yield* fs.readDirectory(`${touchOnly.stateHome}/leaf/screenshots`),
           [],
         );
       }

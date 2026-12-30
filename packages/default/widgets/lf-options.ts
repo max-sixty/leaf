@@ -13,14 +13,14 @@
  *   (`option-face.ts`) draws each `<lf-option>` with `selected`,
  *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
  *   `OwnAnswer` draws the user's words as a picked one.
- * - `choice` output is reported to `WidgetOutput` (which `Seat` publishes to `Output`),
- *   and `settledOpen` is kept in `Kept`.
+ * - `choice` output is reported to `Leaf` (which `WidgetHost` publishes to `Output`),
+ *   `--choose` invoker commands arrive through `Leaf`, and `settledOpen` is kept in
+ *   `OptionsKept`.
  * - `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers
  *   can't: a click on an option's body, which `aimedAt` tells from one on something
- *   working inside it, the invoker command `--choose`, which Effect UI's events don't
- *   carry, and `beforematch` on a collapsed option. It holds nothing: a click picks
- *   where the option's mark is a live checkbox, the one the view draws while the group
- *   takes picks, and `update` decides the rest. */
+ *   working inside it, and `beforematch` on a collapsed option. It holds nothing: a
+ *   click picks where the option's mark is a live checkbox, the one the view draws
+ *   while the group takes picks, and `update` decides the rest. */
 import {
   Atom,
   Command,
@@ -32,45 +32,45 @@ import {
   Option,
   Renderer,
   Schema,
-  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
   aimedAt,
   comparisonChanges,
-  draft,
-  focusDestination,
   named,
   nameOf,
   pageLinks,
   phrasing,
   readWork,
-  scrollIntoView,
   sourceById,
   WidgetField,
 } from "/runtime/widget-api.js";
 import {
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  Draft,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
+  Focus,
   Kept,
+  Leaf,
   RecordAction,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   sourceInline,
   sourceText,
-  TakeBack,
+  Tell,
+  UndoAction,
   type WidgetKeys,
-  WidgetOutput,
   widgetProps,
-  type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { addressableWord } from "/runtime/lib/element-word.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
+import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
   inlineText,
@@ -78,7 +78,7 @@ import {
   type Inline,
 } from "/runtime/lib/inline.js";
 import { renderInlineMarkdown } from "/runtime/lib/markdown.js";
-import { Choice } from "./choice-schema.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
 import {
   KeyBadge,
@@ -104,16 +104,17 @@ const ELSE = "Something else";
 const pickVerb = ({ multiple }: { multiple: boolean }) =>
   multiple ? "mark" : "choose";
 
+type OptionsState = WidgetStateFor<"lf-options">;
 type Picks = Readonly<{ value: readonly string[]; words: readonly string[] }>;
 /** What stands at `verb`, or null where the user hasn't acted there. A cleared answer
  *  (`null`) picks nothing. */
 function picksAt(
-  state: WidgetState | undefined,
+  state: OptionsState | undefined,
   verb: "choose" | "mark",
 ): Picks | null {
   const held = state?.[verb];
-  if (!held || !("action" in held) || !held.action) return null;
-  const { value, words } = held.detail as { [K in keyof Picks]?: Picks[K] | null };
+  if (!held?.action) return null;
+  const { value, words } = held.detail;
   return { value: value ?? [], words: words ?? [] };
 }
 /** What the user has picked, sent or not. A group that takes one has no marks to add to
@@ -126,15 +127,13 @@ const ownWords = (props: OptionsProps) => picksOf(props)?.words ?? [];
 const ownName = (words: string): Inline =>
   inlineFromHtml(renderInlineMarkdown(words, pageLinks));
 
-const available = (state: WidgetState | undefined): boolean =>
+const available = (state: OptionsState | undefined): boolean =>
   Boolean(state?.choose?.available);
 
 /** Whether the user has sent an answer, not taken back, to the question as it stands. */
 const answeredIn = ({ state }: OptionsProps, { asking }: GroupFacts): boolean => {
   const sent = state?.choose;
-  return (
-    !asking && Boolean(sent && "action" in sent && sent.action && sent.detail.value)
-  );
+  return !asking && Boolean(sent?.action && sent.detail.value);
 };
 /** Whether that answer says what the user's picks say. */
 const doneStands = (props: OptionsProps, facts: GroupFacts): boolean => {
@@ -242,28 +241,30 @@ export const GroupPageFacts = UiAtom.family(pageFactsOf, { name: "Options.pageFa
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-options">>()),
 });
 type OptionsProps = typeof OptionsProps.Type;
 
+export const OptionsKept = Kept.atom({
+  key: "settledOpen",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
 const OptionsModel = Schema.Struct({
-  // Whether a settled group stands open, persisted in `Kept`.
-  open: Schema.Boolean,
   // Whether the last pick took back the answer Done sent.
   reopened: Schema.Boolean,
 });
 
-const UnsentWords = { text: Schema.String, attempt: Schema.optional(Schema.String) };
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   ReachedForWords: {},
   Walked: { binding: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
   ReachedField: {},
-  Wrote: { text: Schema.String },
-  Sent: UnsentWords,
+  Sent: {},
   PressedOwn: { index: Schema.Number },
   PressedDone: {},
-  Finished: UnsentWords,
   ToggledSettled: {},
   Revealed: {},
 });
@@ -283,7 +284,7 @@ const groupConfig = (props: OptionsProps): GroupConfig => {
   const attrs = props.attrs ?? {};
   const id = props.id ?? attrs.id ?? "";
   const authored = authoredOptionsOf(props.children);
-  const choosable = !props.exhibit;
+  const choosable = !props.readonly;
   const settled = Object.hasOwn(attrs, "settled");
   const forSet = new Set(authored.map((option) => option.attrs.for ?? null));
   const forTargets =
@@ -295,7 +296,7 @@ const groupConfig = (props: OptionsProps): GroupConfig => {
     multiple: Object.hasOwn(attrs, "multiple"),
     settled,
     choosable,
-    offered: choosable && props.surface === "page" && !Object.hasOwn(attrs, "closed"),
+    offered: choosable && props.surface === "page" && !Object.hasOwn(attrs, "no-other"),
     authored,
     forTargets,
   };
@@ -370,8 +371,6 @@ const choiceOutput = (
   };
 };
 
-const EMPTY_FILTER_REPORT: FilterReport = Object.freeze([]);
-
 const optionsFilterReport = (
   props: OptionsProps,
   options: readonly OptionEntry[],
@@ -396,94 +395,44 @@ const optionsFilterReport = (
   });
 };
 
-// Logic-only child reporting reactive `choice` output and `FilterShare` items derived
-// from `GroupPageFacts`, avoiding direct atom reads inside `reads.*.report`.
 const OptionsReport = Component.define({
   name: "OptionsReport",
-  props: Schema.Struct({
-    choice: Choice,
-    filter: Schema.optional(FilterReport),
-  }),
+  props: Schema.Struct({ filter: FilterReport }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    output: {
-      provider: WidgetOutput,
-      optional: true,
-      report: (_model, props) => ({ choice: props.choice }),
-    },
     filter: {
       provider: FilterShare,
       optional: true,
-      report: (_model, props) => props.filter ?? EMPTY_FILTER_REPORT,
+      report: (_model, props) => props.filter,
     },
   },
 }).logic({ init: () => null, update: {} });
 
-const WriteCell = Html.ref("Options.write", "div");
-const OptionsRoot = Renderer.ref<HTMLElement>("Options.root");
+export const WriteCell = Html.ref("Options.write", "div");
+export const OptionsRoot = Renderer.ref<HTMLElement>("Options.root");
 
-export const ReachField = Command.make("ReachOptionsField", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const cell = Option.getOrNull(yield* refs.lookup(WriteCell));
-    const field = cell?.querySelector<HTMLElement>("leaf-text");
-    if (!field) return;
-    focusDestination(field, "move");
-    scrollIntoView(field, { block: "nearest" });
-  }),
-);
+const reachField = () => [
+  Focus.make({ ref: WriteCell, selector: "leaf-text", cause: "move" }),
+  ScrollIntoView.make({ ref: WriteCell, selector: "leaf-text", block: "nearest" }),
+];
 
 /** Words that answer the question leave the user on it, where the next key walks or
  *  picks, as Send leaves a thread's box for its thread (records/thread/landing.js). A
  *  question taking several stays open until Done, so its field keeps the user. */
-export const StandOnQuestion = Command.make("StandOnQuestion", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const group = Option.getOrNull(yield* refs.lookup(OptionsRoot));
-    if (group) focusDestination(group, "return");
-  }),
-);
+const standOnQuestion = () => [Focus.make({ ref: OptionsRoot, cause: "return" })];
 
-const FieldArgs = { group: Schema.String, verb: Schema.String };
-type Field = { group: string; verb: string };
-/** The field of a group for words of the user's own, which its picks' verb records. */
-const fieldOf = (config: GroupConfig): Field => ({
-  group: config.id,
+/** The draft key of a group for words of the user's own, which its picks' verb records. */
+const fieldOf = (config: GroupConfig) => ({
+  id: config.id,
   verb: pickVerb(config),
 });
-const KeepWords = Command.make(
-  "KeepOwnWords",
-  { args: { ...FieldArgs, text: Schema.String } },
-  ({ group, verb, text }) =>
-    Effect.sync(() => {
-      draft(group, verb).save(text);
-      return Component.noop;
-    }),
-);
-const unsent = ({ group, verb }: Field) => {
-  const kept = draft(group, verb).read();
-  return {
-    text: kept?.text.trim() ? kept.text : "",
-    ...(kept?.attempt && { attempt: kept.attempt }),
-  };
-};
-export const ReadUnsent = Command.make(
-  "ReadUnsentWords",
-  { args: FieldArgs },
-  (field) => Effect.sync(() => OptionsMessage.Finished(unsent(field))),
-);
-
-const hearUnsent = ({ group, verb }: Field) =>
-  Subscription.make("unsent-words", [group, verb], () =>
-    listenEvents<OptionsMessage>((say) => {
-      const hear = () => {
-        if (unsent({ group, verb }).text) say(OptionsMessage.Revealed());
-      };
-      hear();
-      return draft(group, verb).watch(hear);
-    }),
-  );
+const unsentFrom = (
+  kept: { readonly text: string; readonly attempt?: string | undefined } | null,
+) => ({
+  text: kept?.text.trim() ? kept.text : "",
+  ...(kept?.attempt && { attempt: kept.attempt }),
+});
 
 // From a mark, the arrows walk the group's marks in its options' order.
 // The user on the mark of an answer that a pick is about to replace goes to the pick's.
@@ -498,7 +447,7 @@ export const StandOnPick = Command.make(
         return;
       const option = group.querySelector(`:scope > #${CSS.escape(id)}`);
       const mark = option && markOf(option);
-      if (mark) focusDestination(mark, "move");
+      if (mark) Focus.to(mark, "move");
     }),
 );
 const WalkMarks = Command.make(
@@ -519,7 +468,7 @@ const groupKeys = (
   config: GroupConfig,
   props: OptionsProps,
   drawnOptions: readonly DrawnOption[],
-): DrawnKeys<OptionsMessage> => {
+): RenderedKeys<OptionsMessage> => {
   const { offered, multiple, choosable } = config;
   const choosing = available(props.state);
   if (!choosable) return { title: SECTION, rows: [] };
@@ -564,15 +513,15 @@ const groupKeys = (
 const record = (
   verb: "choose" | "mark",
   { value, words }: { value: readonly string[] | null; words: readonly string[] },
-  says: string,
+  summary: string,
   attempt?: string,
 ) =>
   RecordAction.make({
     verb,
     detail: words.length ? { value, words } : { value },
-    says,
+    summary,
     ...(attempt && { attempt }),
-  }).pipe(Command.asNoop);
+  });
 
 /** The picks as an answer reads: the options' names in the group's order, then the user's
  *  own words. */
@@ -665,7 +614,7 @@ const renderGroupChildren = (
           offered,
           collapsed,
         })
-      : drawSource(h, child);
+      : renderSource(h, child);
   });
 };
 
@@ -675,9 +624,26 @@ export const Options = Html.component({
   model: OptionsModel,
   message: OptionsMessage,
   reads: {
+    settledOpen: {
+      provider: OptionsKept,
+      select: (_model, props) => props,
+    },
     facts: {
       provider: GroupPageFacts,
       select: (_model, props) => factsKeyFor(props),
+    },
+    unsent: {
+      provider: Draft,
+      select: (_model, props) => fieldOf(groupConfig(props)),
+      onChange: (kept) => (kept?.text.trim() ? OptionsMessage.Revealed() : undefined),
+    },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--choose"
+          ? OptionsMessage.Asked({ value: ask.value, words: ask.label })
+          : undefined,
     },
     filter: {
       provider: FilterShare,
@@ -685,21 +651,17 @@ export const Options = Html.component({
     },
   },
 }).make({
-  init: ($) => ({ open: $.props.kept?.settledOpen === true, reopened: false }),
+  init: () => ({ reopened: false }),
   update: {
-    ReachedField: ($) =>
-      available($.props.state)
-        ? $.run(ReachField.make().pipe(Command.asNoop))
-        : $.model,
-    Wrote: ($, { text }) =>
-      $.run(KeepWords.make({ ...fieldOf(groupConfig($.props)), text })),
-    Sent: ($, sent) => {
+    ReachedField: ($) => (available($.props.state) ? $.run(...reachField()) : $.model),
+    Sent: ($) => {
       if (!available($.props.state)) return $.model;
+      const sent = unsentFrom($.reads.unsent);
       const answers = sent.text !== "";
       const land =
-        answers && !groupConfig($.props).multiple ? StandOnQuestion : ReachField;
+        answers && !groupConfig($.props).multiple ? standOnQuestion : reachField;
       return (answers ? $.run(...pickInWords($.props, $.reads.facts, sent)) : $).run(
-        land.make().pipe(Command.asNoop),
+        ...land(),
       );
     },
     PressedOwn: ($, { index }) => {
@@ -717,7 +679,7 @@ export const Options = Html.component({
       const words = own.filter((each) => each !== text);
       return $.run(
         ...pick(props, $.reads.facts, options, { value, words }, `Took back “${text}”`),
-      ).run(ReachField.make().pipe(Command.asNoop));
+      ).run(...reachField());
     },
     Picked: ($, { id }) => {
       const config = groupConfig($.props);
@@ -753,9 +715,7 @@ export const Options = Html.component({
       const verbs = multiple
         ? ["mark", ...($.model.reopened ? ["choose"] : [])]
         : ["choose"];
-      return $.run(
-        ...verbs.map((verb) => TakeBack.make({ verb }).pipe(Command.asNoop)),
-      );
+      return $.run(...verbs.map((verb) => UndoAction.make({ verb })));
     },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
     // `--choose`: the pick of the one option carrying `value`, or the empty pick. A
@@ -773,14 +733,12 @@ export const Options = Html.component({
       );
     },
     PressedDone: ($) => {
-      if (!available($.props.state)) return $.model;
-      return $.run(ReadUnsent.make(fieldOf(groupConfig($.props))));
-    },
-    Finished: ($, left) => {
       const { props } = $;
       const { facts } = $.reads;
       const config = groupConfig(props);
-      const adds = left.text !== "" && config.offered && available(props.state);
+      if (!available(props.state)) return $.model;
+      const left = unsentFrom($.reads.unsent);
+      const adds = left.text !== "" && config.offered;
       if (!adds && doneStands(props, facts)) return $.model;
       const options = allOptions(config, facts);
       const picks = pickedWith(props, facts, adds ? left.text : undefined);
@@ -791,38 +749,21 @@ export const Options = Html.component({
         record("choose", picks, namesOf(options, picks)),
       );
     },
-    ToggledSettled: ($) => {
-      const open = !$.model.open;
-      const id = groupConfig($.props).id;
-      return $.evolve({ open }).run(
-        Kept.set({ id, name: "settledOpen", scope: $.props.scope }, open),
-      );
-    },
+    ToggledSettled: ($) => $.run(OptionsKept.set($.props, !$.reads.settledOpen)),
     // Find in page or Resume writing reaching what a settled group folds opens it, and so
     // do words the user has yet to send.
-    Revealed: ($) => {
-      if ($.model.open || !groupConfig($.props).settled) return $.model;
-      const id = groupConfig($.props).id;
-      return $.evolve({ open: true }).run(
-        Kept.set({ id, name: "settledOpen", scope: $.props.scope }, true),
-      );
-    },
+    Revealed: ($) =>
+      $.reads.settledOpen || !groupConfig($.props).settled
+        ? $.model
+        : $.run(OptionsKept.set($.props, true)),
   },
-  subscriptions: ({ props }) => {
-    const config = groupConfig(props);
-    return config.settled && config.offered ? [hearUnsent(fieldOf(config))] : [];
-  },
-  view: (h, model) => {
+  view: (h) => {
     const props = h.props;
     const config = groupConfig(props);
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
     const { asking, changes } = h.reads.facts;
-    const choice = state?.choose;
-    const taken =
-      choice && "delivered" in choice && choice.delivered
-        ? picksAt(state, "choose")
-        : null;
+    const taken = state?.choose?.delivered ? picksAt(state, "choose") : null;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;
@@ -830,7 +771,7 @@ export const Options = Html.component({
     const optionIds = options.map((option) => option.id);
     const picked = new Set(pickedIds(props, options));
     const own = ownWords(props).map((words) => ({ words, name: ownName(words) }));
-    const { open } = model;
+    const open = h.reads.settledOpen;
     const collapsed = settled && !open;
     const done = doneStands(props, h.reads.facts);
     const canChoose = available(state);
@@ -857,20 +798,26 @@ export const Options = Html.component({
       };
     });
 
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(OptionsRoot)
-        .onMount(ShowChoice({ onPage: props.surface === "page" }))
-        .children(
-          OptionsReport(h, {
-            key: "report",
-            props: {
-              choice: choiceOutput(options, picked, canChoose),
-              ...(filter !== undefined
-                ? { filter: optionsFilterReport(props, options, picked) }
-                : {}),
-            },
+        .onMount(
+          ShowChoice({
+            onPage: props.surface === "page",
+            hasUnsent: Boolean(settled && offered && h.reads.unsent?.text.trim()),
           }),
+        )
+        .children(
+          Tell(h, {
+            key: "choice",
+            props: { outputs: { choice: choiceOutput(options, picked, canChoose) } },
+          }),
+          filter !== undefined
+            ? OptionsReport(h, {
+                key: "report",
+                props: { filter: optionsFilterReport(props, options, picked) },
+              })
+            : null,
           withKeys(h, groupKeys(config, props, drawnOptions), (keys) => [
             settled
               ? SettledRow(h, {
@@ -942,16 +889,14 @@ export const Options = Html.component({
                         busy: !canChoose,
                       },
                       onEmit: {
-                        Edited: ({ value }) => OptionsMessage.Wrote({ text: value }),
-                        RequestedSend: () =>
-                          OptionsMessage.Sent(unsent(fieldOf(config))),
+                        RequestedSend: () => OptionsMessage.Sent(),
                       },
                     }),
                     h.span
                       .key("circle")
                       .attr("part", "circle")
                       .attr("aria-hidden", "true")
-                      .on("click", () => OptionsMessage.Sent(unsent(fieldOf(config)))),
+                      .on("click", OptionsMessage.Sent()),
                   )
               : null,
             choosable && multiple
@@ -967,13 +912,29 @@ export const Options = Html.component({
                       "lf-done",
                       undefined,
                       { key: "lf-done" },
-                      (press) =>
-                        keys
+                      (press) => {
+                        const emptyDone = done && picked.size === 0 && own.length === 0;
+                        const delivered = emptyDone && taken !== null;
+                        return keys
                           .control(press, "option.done")
                           .attr("aria-pressed", done ? "true" : "false")
                           .attr("aria-disabled", canChoose ? undefined : "true")
+                          .attr("title", delivered ? "Delivered" : undefined)
                           .on("click", OptionsMessage.PressedDone())
-                          .children("Done", keys.badge(KeyBadge(h), "option.done")),
+                          .children(
+                            !delivered
+                              ? keys.badge(KeyBadge(h).key("key"), "option.done")
+                              : null,
+                            emptyDone
+                              ? symbolSvg(
+                                  h,
+                                  delivered ? "delivered" : "check",
+                                  "lf-picked",
+                                )
+                              : null,
+                            "Done",
+                          );
+                      },
                     ),
                   )
               : null,
@@ -991,9 +952,10 @@ const DOUBLE_TAP_MS = 1000;
 /** What the group hears on its own `<lf-options>` that its view's handlers can't take. */
 const ShowChoice = Mount.makeStream(
   "ShowChoice",
-  { args: { onPage: Schema.Boolean } },
-  (host: HTMLElement, { onPage }) =>
+  { args: { onPage: Schema.Boolean, hasUnsent: Schema.Boolean } },
+  (host: HTMLElement, { onPage, hasUnsent }) =>
     listenEvents<OptionsMessage>((say, signal) => {
+      if (hasUnsent) say(OptionsMessage.Revealed());
       // A click aimed at an option's body or mark picks it, where the mark is a live
       // checkbox, and is the group's: a press on an option card's marked words opens no
       // thread (annotations/composing/box.ts). Where the group takes no pick now, the
@@ -1036,7 +998,7 @@ const ShowChoice = Mount.makeStream(
           if (event.detail && aimed === option && mark.matches(":focus")) return;
           event.preventDefault();
           if (aimed === option && onPage && !option.matches(":focus-within"))
-            focusDestination(option, "press");
+            Focus.to(option, "press");
           picked = option;
           const doubled = finger
             ? event.timeStamp - pickedAt < DOUBLE_TAP_MS
@@ -1048,20 +1010,6 @@ const ShowChoice = Mount.makeStream(
         },
         { signal },
       );
-      host.addEventListener(
-        "command",
-        (event) => {
-          const { command, source } = event as CommandEvent;
-          if (command === "--choose" && source instanceof HTMLButtonElement)
-            say(
-              OptionsMessage.Asked({
-                value: source.value,
-                words: source.textContent?.trim() ?? "",
-              }),
-            );
-        },
-        { signal },
-      );
       host.addEventListener("beforematch", () => say(OptionsMessage.Revealed()), {
         capture: true,
         signal,
@@ -1069,6 +1017,4 @@ const ShowChoice = Mount.makeStream(
     }),
 );
 
-export default defineWidget("lf-options", Options, {
-  kept: ["settledOpen"],
-});
+export default defineWidget("lf-options", Options);

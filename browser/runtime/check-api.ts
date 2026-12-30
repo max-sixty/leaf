@@ -55,11 +55,9 @@ export {
   shownParts,
   markedParts,
 } from "./dom/geometry.js";
-export { authorWrote, inChrome, LEAF_DRAWN, uiInside } from "./base/ui-marks.js";
+export { isAuthoredNode, inChrome, LEAF_DRAWN, uiInside } from "./base/ui-marks.js";
 export { anchoringIsReady } from "./readings/anchor-resolution.js";
 export { proseRect, windowHoldsCard } from "./readings/content-layout.js";
-// The margin's own registration, which a widget reaches through `Contribute`
-// (effect-widget.js) and the suite calls directly, with every option it takes.
 export { contributionEntries, registerContribution } from "./features/contributions.js";
 export { NOTICE_MS } from "./transport/notifications.js";
 import { Notifications, type NotificationsService } from "./transport/notifications.js";
@@ -93,6 +91,7 @@ export {
   ReadingRegion,
 } from "./readings/reading-regions.js";
 export { carriersOf, scrollersOf } from "./readings/scroll-containers.js";
+export { readingLine } from "./readings/user-place.js";
 export {
   layoutBox,
   pageDocument,
@@ -101,13 +100,10 @@ export {
   findQuote,
   segmentsIn,
   spanIn,
-  settledAway,
   textNodesUnder,
 } from "./readings/passages.js";
 export { pageMatches } from "./readings/passage-search.js";
 export { shallowSigs } from "./records/projection/presentation.js";
-export { addressableLabel } from "./readings/addressable-names.js";
-export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
 // A key binding as the keys Leaf shows spell it on this platform.
 export { spell } from "./dom/keyboard/bindings.js";
@@ -122,10 +118,10 @@ export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 // A comment's draft as the comment box keeps it, which a test writes as a visit left it.
 export { commentDraft, saveDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
-export { focused, onCurrentLocation } from "./dom/focus.js";
+export { focused, onLocationChange } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { releaseFocus } from "./dom/focus-layers.js";
-export { closeNativeLayer, handBack } from "./readings/let-go.js";
+export { closeNativeLayer, returnFocus } from "./readings/focus-return.js";
 export { ringBox } from "./dom/focus-box.js";
 export { fieldCaret, takesLetters, tabStops, typesText } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";
@@ -137,8 +133,31 @@ export { selectionAnchor } from "./annotations/composing/capture.js";
 export { anchorOf as visualActionAnchor } from "./annotations/visual-actions.js";
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
+export { observeQueuedWork } from "./shared/queued-work.js";
+export {
+  builtIn,
+  closedOver,
+  closestAcross,
+  closings,
+  composedParentNode,
+  drawnElements,
+  holdingElement,
+  innermostAt,
+  isElement,
+  isHTML,
+  isSVG,
+  isText,
+  openRoot,
+  renderedParent,
+  renderedUnder,
+  skipped,
+  treesUnder,
+} from "./shared/shadow-tree.js";
+export { shadowHost } from "./shared/shadow-host.js";
+export { threadCounts } from "./shared/thread-readings.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
+import { History } from "./records/history.js";
 export {
   readingBlock,
   sectionsInView,
@@ -146,7 +165,8 @@ export {
   placeNode,
   restorePlace,
 } from "./readings/reading-place.js";
-export { replaceEntry } from "./records/history.js";
+export const replaceEntry = (url?: string | URL | null | undefined, state?: unknown) =>
+  getService(History).replaceEntry(url, state);
 // The events the runtime says that the suite listens for: a command's run ending, the
 // page's interface standing, and, as a type only, since its owner loads the text field, a
 // field's own edit.
@@ -168,7 +188,8 @@ export { SYNTAX_HIGHLIGHT_PREFIX } from "./readings/syntax.js";
 export { scopedMediaUrl } from "./records/media.js";
 // A revision's reload, and the return to a history entry under way, which the suite
 // starts and reads beside a navigation.
-export { pendingRestoration, reloadAt } from "./records/history.js";
+export const pendingRestoration = () => getService(History).pendingRestoration();
+export const reloadAt = (url: URL) => getService(History).reloadAt(url);
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
 export type { CapturedView } from "./records/history.js";
@@ -189,16 +210,15 @@ export {
   chromeSheet,
   chromeSharedClasses,
   marksSheet,
-  annotationSheets,
+  annotationSheet,
 } from "./base/stylesheets.js";
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { chosenGrouping } from "./panel/question-groups.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export { invalidate } from "./base/state-atom.js";
 // Moves as the margin has laid out its rows.
-export { marginLaidOut } from "./annotations/page-geometry.js";
+export { marginLaidOut } from "./readings/target-paint-geometry.js";
 export {
   frameVisibility,
   onFrameVisibility,
@@ -212,7 +232,7 @@ export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
 // What a live sample's private port carries each way.
 export type { ChildMessage, ParentMessage } from "./base/sample-protocol.js";
-export { replayWidgets } from "./host/widget-seat.js";
+export { replayWidgets } from "./host/widget-host.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
 export { DIRECT_PRESSES, TEXT_BOX, WORKS } from "./dom/control-selectors.js";
 export {
@@ -222,18 +242,20 @@ export {
   watchReadingContinuity,
 } from "./base/reading-continuity.js";
 
-export { servedElements, showLatest } from "./features/version.js";
+export { servedElements } from "./features/version.js";
+import { Versions } from "./features/version.js";
+export const showLatest = () => getService(Versions).showLatest();
 
 export { pageRange } from "./dom/native-selection.js";
 // The mounted application's Effect services, with every option they take: the render
 // check opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
-export { CommandDispatch, PageNavigation } from "./records/app-services.js";
+export { PageNavigation } from "./records/app-services.js";
 export { ThreadActions } from "./records/thread/actions.js";
 export { heldThreadsAtom } from "./records/thread/primary-reader.js";
 // The errors service whole, for an error a tool raises and then passes (`passErrors`).
 export { Errors } from "./transport/errors.js";
-export { getService, provideDocumentLayer } from "./base/document-context.js";
+export { getService } from "./base/document-context.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { CommandDispatch } from "./records/app-services.js";
 import { getService } from "./base/document-context.js";

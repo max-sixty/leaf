@@ -15,11 +15,11 @@
  * - `<lf-filter>` wraps only direct `<lf-options>` children in `FilterScope`, known
  *   statically on first render, so sibling headers stay untouched and questions nested
  *   inside filtered rows (`<details>`, `<lf-group>`, etc.) never hijack the outer filter. */
-import { Component, Html, Mount, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Component, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Kept,
   type SourceElement,
   type SourceNode,
@@ -29,15 +29,16 @@ import {
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import {
+  actionPress,
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 import {
   ANY,
   bare,
@@ -58,7 +59,7 @@ const ScopeMessage = UiSchema.TaggedEnum({
   Collected: { reports: FilterReports },
 });
 
-const FilterScope = Html.component({
+export const FilterScope = Html.component({
   name: "Filter",
   props: Schema.Struct({ visible: Schema.NullOr(Schema.Array(Schema.String)) }),
   model: Schema.Null,
@@ -99,7 +100,12 @@ const searchMarks = searchFieldMarks("lf-filter-search", {
 });
 
 const empty: Criteria = { query: "", fields: {}, ranges: {}, state: "all" };
-const read = Schema.decodeUnknownOption(Criteria);
+
+export const FilterKept = Kept.atom({
+  key: "filter",
+  schema: Criteria,
+  defaultValue: () => empty,
+});
 
 const Message = UiSchema.TaggedEnum({
   Changed: { criteria: Criteria },
@@ -294,7 +300,7 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
     .attr("data-lf-gen", "1")
     .children([
       h.button
-        .attrs(pressAttributes("word", "lf-filter-trigger"))
+        .attrs(buttonAttributes("word", "lf-filter-trigger"))
         .attr("popovertarget", popId)
         // Leaf keeps this current as the popover toggles (dom/layer-stack.js).
         .attr("aria-expanded", "false")
@@ -321,7 +327,7 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
           h.div.class("lf-rows-head lf-filter-menu-head").children([
             h.span.class("lf-filter-menu-title").children(facet.label),
             h.button
-              .attrs(pressAttributes("word", "lf-filter-menu-clear"))
+              .attrs(buttonAttributes("word", "lf-filter-menu-clear"))
               .attr("aria-disabled", count === 0 ? "true" : undefined)
               .on("click", Message.ClearField({ field: facet.field }))
               .children("Clear"),
@@ -350,11 +356,6 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
     ]);
 }
 
-const keptCriteria = (
-  props: { readonly id?: string | undefined; readonly scope?: string | undefined },
-  criteria: Criteria,
-) => Kept.set({ id: props.id ?? "", name: "filter", scope: props.scope }, criteria);
-
 const isOptions = (node: SourceNode): node is SourceElement =>
   typeof node !== "string" && node.tag === "lf-options";
 
@@ -374,7 +375,6 @@ const nextHeldHidden = (
 
 const FilterProps = Schema.Struct(widgetProps);
 const FilterModel = Schema.Struct({
-  criteria: Criteria,
   revealed: Schema.Array(Schema.String),
   reports: Schema.Record(Schema.String, FilterReports),
   heldHidden: Schema.NullOr(Schema.Array(Schema.String)),
@@ -385,19 +385,22 @@ type FilterStep = Component.Step<typeof FilterModel.Type, Msg, never> & {
 
 const applyCriteria = ($: FilterStep, criteria: Criteria) => {
   const heldHidden = nextHeldHidden($.props.children, $.model.reports, criteria.state);
-  return $.evolve({ criteria, revealed: [], heldHidden }).run(
-    keptCriteria($.props, criteria),
-  );
+  return $.evolve({ revealed: [], heldHidden }).run(FilterKept.set($.props, criteria));
 };
 
-const Filter = Html.component({
+export const Filter = Html.component({
   name: "FilterWidget",
   props: FilterProps,
   model: FilterModel,
   message: Message,
+  reads: {
+    criteria: {
+      provider: FilterKept,
+      select: (_model, props) => props,
+    },
+  },
 }).make({
-  init: ({ props }) => ({
-    criteria: Option.getOrElse(read(props.kept?.filter), () => empty),
+  init: () => ({
     revealed: [],
     reports: {},
     heldHidden: null,
@@ -405,29 +408,29 @@ const Filter = Html.component({
   update: {
     Changed: ($, { criteria }) => applyCriteria($, criteria),
     ToggleValue: ($, { field, value }) => {
-      const prev = $.model.criteria.fields[field] ?? [];
+      const prev = $.reads.criteria.fields[field] ?? [];
       const nextVals = prev.includes(value)
         ? prev.filter((v) => v !== value)
         : [...prev, value];
       const nextFields: Record<string, readonly string[]> = {
-        ...$.model.criteria.fields,
+        ...$.reads.criteria.fields,
         [field]: nextVals,
       };
       if (!nextVals.length) delete nextFields[field];
-      return applyCriteria($, { ...$.model.criteria, fields: nextFields });
+      return applyCriteria($, { ...$.reads.criteria, fields: nextFields });
     },
     ClearField: ($, { field }) => {
-      if (!$.model.criteria.fields[field]?.length) return $.model;
+      if (!$.reads.criteria.fields[field]?.length) return $.model;
       const nextFields: Record<string, readonly string[]> = {
-        ...$.model.criteria.fields,
+        ...$.reads.criteria.fields,
       };
       delete nextFields[field];
-      return applyCriteria($, { ...$.model.criteria, fields: nextFields });
+      return applyCriteria($, { ...$.reads.criteria, fields: nextFields });
     },
     Ranged: ($, { field, range }) => {
-      const { [field]: _, ...ranges } = $.model.criteria.ranges;
+      const { [field]: _, ...ranges } = $.reads.criteria.ranges;
       return applyCriteria($, {
-        ...$.model.criteria,
+        ...$.reads.criteria,
         ranges: isOn(range) ? { ...ranges, [field]: range } : ranges,
       });
     },
@@ -441,12 +444,13 @@ const Filter = Html.component({
       const nextReports = { ...$.model.reports, [key]: reports };
       const heldHidden =
         $.model.heldHidden === null
-          ? nextHeldHidden($.props.children, nextReports, $.model.criteria.state)
+          ? nextHeldHidden($.props.children, nextReports, $.reads.criteria.state)
           : $.model.heldHidden;
       return $.evolve({ reports: nextReports, heldHidden });
     },
   },
-  view: (h, { criteria, revealed, reports, heldHidden }) => {
+  view: (h, { revealed, reports, heldHidden }) => {
+    const criteria = h.reads.criteria;
     const nodes = h.props.children ?? [];
     // A field of numbers has a unit, if only an empty one.
     const fields: { name: string; unit?: string }[] = [
@@ -659,13 +663,19 @@ const Filter = Html.component({
         }),
         ...menuControls,
         selectionControls,
-        h.div.class("lf-filter-results").children([
-          h.span.attr("role", "status").children(statusText),
-          h.button
-            .attrs(pressAttributes("word"))
-            .on("click", Message.Changed({ criteria: empty }))
-            .children("Reset"),
-        ]),
+        h.div
+          .class("lf-filter-results")
+          .children([
+            h.span.attr("role", "status").children(statusText),
+            actionPress(
+              h,
+              "symbol",
+              undefined,
+              undefined,
+              { key: "reset", action: "reset" },
+              (press) => press.on("click", Message.Changed({ criteria: empty })),
+            ),
+          ]),
         numberFields.length
           ? h.div
               .key("numbers")
@@ -691,11 +701,11 @@ const Filter = Html.component({
         ? {}
         : { "data-lf-filter-hidden": node.key, hidden: "until-found" };
     const groups = new Set([...(directRows?.values() ?? [])].map(({ group }) => group));
-    const draw = (node: SourceNode): ReturnType<typeof drawSource<Msg>> => {
-      if (typeof node === "string") return drawSource(h, node);
-      if (directRows?.has(node)) return drawSource(h, node, { attrs: attrs(node) });
-      if (!held?.holders.has(node)) return drawSource(h, node);
-      return drawSource(h, node, {
+    const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
+      if (typeof node === "string") return renderSource(h, node);
+      if (directRows?.has(node)) return renderSource(h, node, { attrs: attrs(node) });
+      if (!held?.holders.has(node)) return renderSource(h, node);
+      return renderSource(h, node, {
         attrs: groups.has(node) ? attrs(node) : {},
         children: node.children.map(draw),
       });
@@ -713,9 +723,9 @@ const Filter = Html.component({
                 Collected: ({ reports: next }) =>
                   Message.Reported({ key: node.key, reports: next }),
               },
-              view: () => drawSource(h, node),
+              view: () => renderSource(h, node),
             })
-          : drawSource(h, node);
+          : renderSource(h, node);
       }
       return draw(node);
     });
@@ -730,10 +740,10 @@ const Filter = Html.component({
         : [];
     })[0];
 
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(Watch(unread ? { unread } : {})).children(tools, renderedChildren),
     );
   },
 });
 
-export default defineWidget("lf-filter", Filter, { kept: ["filter"] });
+export default defineWidget("lf-filter", Filter);

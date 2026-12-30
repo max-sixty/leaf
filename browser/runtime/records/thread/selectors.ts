@@ -1,5 +1,6 @@
 /* Stable DOM relations shared by thread views, focus recovery, and kept authored-message elements. */
-import { upFrom, closestAcross } from "../../lib/shadow-tree.js";
+import { upFrom } from "../../lib/composed-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 // A drawn thread: a thread on the page, in the margin or on a seat, or a chrome's view
 // of one thread (`data-lf-thread-view`, as the floating panel's thread view and its head
@@ -69,7 +70,7 @@ export type ThreadParts = {
 // whole where its pieces stand apart, as the panel's view does for its head and its
 // field (`wholeThread`), and `controls`, the element holding the controls it draws for
 // the thread as its own, as the panel's head holds Close, which focus's identity finds
-// by their keys (records/carry.js, `focusedBy`).
+// by their keys (records/form-preservation.js, `focusedBy`).
 const declaredParts = new WeakMap<Element, ThreadParts>();
 export const declareThreadParts = (thread: Element, parts: ThreadParts) =>
   declaredParts.set(thread, parts);

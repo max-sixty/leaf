@@ -613,7 +613,7 @@ test("the render check reports a box its container clips away", async ({
       "<p>First of three.</p><p>Second of three.</p><p>Third of three.</p></div>" +
       "<div id='unwrapped' style='width: 120px; overflow: hidden; white-space: nowrap'>" +
       "A label written longer than its box</div>" +
-      `<pre id='bounded-log' data-bound='start'>${logLines}</pre>` +
+      `<pre id='bounded-log' data-scrollable='start'>${logLines}</pre>` +
       "<details id='shut-log'><summary>The whole log</summary>" +
       `<pre id='shut-capped' style='max-height: 6rem'>${logLines}</pre></details>` +
       "<p id='clamped' style='display: -webkit-box; -webkit-box-orient: vertical; " +
@@ -1377,7 +1377,7 @@ test("a user arrives at what they left rather than watching it arrive", async ({
   });
 });
 
-test("a handover waits while arrivals land and ends once they stop", async ({
+test("a handoff waits while arrivals land and ends once they stop", async ({
   page,
   serve,
 }) => {

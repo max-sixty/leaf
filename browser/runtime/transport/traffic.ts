@@ -36,12 +36,12 @@ import { Context, Layer } from "/vendor/effect-ui.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
 
-export type TrafficKey = "sends" | "acked" | "asked" | "heard" | "received" | "applied";
+type TrafficKey = "sends" | "acked" | "asked" | "heard" | "received" | "applied";
 
 /** The ledger as the root carries it (`data-lf-traffic`), for a reader outside the page. */
 export type TrafficLedger = Record<TrafficKey, number> & { pending: string[] };
 
-export type TrafficPending = Readonly<{
+type TrafficPending = Readonly<{
   subscribe: (listener: (attempts: readonly string[]) => void) => () => void;
 }>;
 

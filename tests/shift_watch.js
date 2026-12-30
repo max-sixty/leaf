@@ -86,7 +86,7 @@
 // it hid, as the browser's own focus does, and carry it no further. A gesture that takes the user somewhere may:
 // a command declares it (`travels` on its register row, which `lf-command-invoked`
 // carries once the gesture's run has ended), and so does the history entry a gesture adds, as a
-// root view holder's switch adds one; a link does by the platform's meaning, its script's
+// root view switcher's switch adds one; a link does by the platform's meaning, its script's
 // travel included, and a key the page leaves to the browser by the browser's. Back
 // and Forward are the user's gestures, made in the browser's chrome, and open a
 // rendering as an input does. Caret navigation is also the editor's own where it
@@ -255,7 +255,7 @@
 // VERIFY = 1, which checks every frame.
 //
 // Skipped content. The browser draws nothing in the content it skips (`skipped`,
-// lib/shadow-tree.js): a shut tab's panel, a closed disclosure's content, the contents of
+// shared/shadow-tree.js): a shut tab's panel, a closed disclosure's content, the contents of
 // an off-screen `content-visibility: auto` box. Nothing there can move on screen, and
 // asking any box there for its style or rect makes the browser style and lay out the
 // whole skipped subtree first. So a complete reading leaves skipped content out, as
@@ -3181,7 +3181,7 @@ export function watchShifts({
   //
   // The page's own flow is a port for one thread: the one the user is on. Its news joins
   // below what they read, and its reply box and the page after it move down (the user's
-  // choice, recorded in records/thread/held-news.js). Focus in its reply box keeps the
+  // choice, recorded in records/thread/deferred-updates.js). Focus in its reply box keeps the
   // box still instead.
   const growsUnder = (on, source, at) =>
     Boolean(on) &&

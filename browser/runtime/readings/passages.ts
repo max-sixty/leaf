@@ -102,7 +102,7 @@
    any other root is opaque, and its host reads by its light children (`walk`).
    `shadowRootsIn` (dom/shadow.js) finds the declared ones. `textNodesUnder` crosses
    those roots, `pageRange` hands the ones a selection's ends stand in to
-   `getComposedRanges`, and `upFrom`, `under` (lib/shadow-tree.js), and `closestAcross`
+   `getComposedRanges`, and `upFrom`, `under` (lib/composed-tree.js), and `closestAcross`
    cross back to the host.
 
    Identity crosses the same boundary. `elementById` searches the document and declared
@@ -121,6 +121,8 @@
    content. */
 
 import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
+import { under, upFrom } from "../lib/composed-tree.js";
+import { isShadowRoot, shadowHost } from "../shared/shadow-host.js";
 import {
   alongClimb,
   builtIn,
@@ -132,15 +134,11 @@ import {
   isHTML,
   isNode,
   isSVG,
-  isShadowRoot,
   isText,
   renderedParent,
-  shadowHost,
   skipper,
   treesUnder,
-  under,
-  upFrom,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import {
   AUTHORED,
   drawnFrom,
@@ -148,7 +146,7 @@ import {
   GENERATED,
   generatedNode,
   generatedOver,
-  isWidgetHost,
+  isWidgetTag,
   MESSAGE_BODY,
   SAID,
   UI_MARKS,
@@ -176,7 +174,7 @@ import {
   queryAllUnder,
 } from "../dom/shadow.js";
 import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE, pageUpgraded } from "../base/page-paint.js";
 import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
@@ -191,7 +189,6 @@ import {
   readSegments,
   shownApart,
   spacedFrom,
-  spanOf,
 } from "./segment-text.js";
 import {
   INLINE_TAGS,
@@ -289,9 +286,9 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: string }>;
 // elsewhere could match inside the invisible half of a replacement.
 //
 // Which slot an outcome retires is one rule this and the server's reading
-// (server/source/passages.ts) share (lib/suggestion.js). Which outcome stands is the
+// (server/source/passages.ts) share (shared/suggestion.js). Which outcome stands is the
 // application's reading of the log and this tab's own gestures, so the readings take it
-// from the publisher, as each widget's `Seat` does (host/widget-seat.js,
+// from the publisher, as each widget's `WidgetHost` does (host/widget-host.js,
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
 // module wrote where the log decided nothing silences no words.
 //
@@ -382,7 +379,7 @@ export const HEADING = "h1, h2, h3, h4, h5, h6";
 export const headingRank = (heading: Element) => Number(heading.localName.slice(1));
 // What a heading in it heads, as a page's title in its header heads the page (`headed`).
 const HEADERS = "header, hgroup";
-export const DATUM = "[data-lf-projection][data-lf-datum]";
+export const DATUM = "[data-lf-projection][data-lf-item]";
 // A part of the page's words, which its prose leaves out: a datum whose words are parted
 // from those around it, and which heads nothing outside it.
 const PART = `${DATUM}:not(${HEADING}, ${HEADERS})`;
@@ -566,7 +563,7 @@ export const holdsEditedValue = (segments: readonly Segment[]) =>
 // directly under it or in the `AUTHORED` container its view drew.
 const opaqueHost = (el: Element | null): boolean =>
   el !== null &&
-  isWidgetHost(el) &&
+  isWidgetTag(el) &&
   upgrades(el.localName) &&
   !registry[el.localName]?.verbatim;
 const opaque = (el: Element) => {
@@ -605,7 +602,7 @@ function enter(
   inFrame: boolean = true,
 ): ReadingContext {
   const marked = el.hasAttributes() && el.matches(MARKS);
-  const host = inFrame && isWidgetHost(el);
+  const host = inFrame && isWidgetTag(el);
   const sourced = drawnFrom(el) !== null;
   const explicitOwn = marked && el.matches(OWN);
   const markedGen =
@@ -1362,7 +1359,7 @@ const drawnHere = () => {
  * disclosure's body are), and, with `visibility`, `element` inherits
  * `visibility: visible`. What a `content-visibility: auto` box skips off screen is drawn
  * once scrolled to, by the same rules, so it is asked as it is, which styles what is
- * asked; what `hidden` skips is answered without styling it (lib/shadow-tree.js, `skipper`). */
+ * asked; what `hidden` skips is answered without styling it (shared/shadow-tree.js, `skipper`). */
 export function drawsWithin(element: Element, visibility: boolean = true) {
   for (let box = element as Element | null; box; box = renderedParent(box)) {
     if (box.checkVisibility())
@@ -1463,7 +1460,7 @@ const READING_MARKERS = [
   "data-lf-gen",
   AUTHORED,
   "data-lf-projection",
-  "data-lf-datum",
+  "data-lf-item",
   "popover",
   "slot",
   "name",
@@ -1473,10 +1470,10 @@ const READING_MARKERS = [
 ];
 // The marks a widget draws on an item of its data besides its key, which name the item
 // and where its value came from rather than move its words (records/projection/data.js,
-// `datumMarks`).
+// `itemMarks`).
 const DATA_MARKS = [
   "data-lf-identity",
-  "data-lf-datum-label",
+  "data-lf-item-label",
   "data-lf-source",
   "data-lf-source-revision",
   "data-lf-value",
@@ -1621,7 +1618,7 @@ const holdsSlot = (node: Node) =>
 const renames = (record: MutationRecord) =>
   record.attributeName === "id" ||
   NAMING_ATTRIBUTES.includes(record.attributeName ?? "");
-const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
+const DATA_ATTRIBUTES = ["data-lf-item", "data-lf-projection", ...DATA_MARKS];
 // What the readers that follow the page's filings (`followFiling`) read of its
 // elements: the ids things are found by, and the outline's parts, its headings and what
 // names a container (`NAMES`). A place found by its quote moves for those who read it
@@ -1644,7 +1641,7 @@ const some = (nodes: NodeList, test: (node: Node) => boolean) =>
   Array.prototype.some.call(nodes, test);
 
 /** The data a widget drew, by key and by identity. */
-export type DrawnData = {
+type DrawnData = {
   byKey: Map<string, Element[]>;
   byIdentity: Map<string, Element[]>;
 };
@@ -1658,7 +1655,7 @@ function drawnData(source: Element): DrawnData {
       datums.filter((datum) => datum.hasAttribute(mark)),
       (datum) => datum.getAttribute(mark)!,
     );
-  return { byKey: by("data-lf-datum"), byIdentity: by("data-lf-identity") };
+  return { byKey: by("data-lf-item"), byIdentity: by("data-lf-identity") };
 }
 
 /** What one batch of the page's changes changed, as the walk tells whoever keeps a
@@ -2291,7 +2288,7 @@ export const widgetData = (source: Element) => pageWalk().data(source);
 
 // A declared shadow stage is part of its document's words — `textNodesUnder` walks into
 // one at its host's place in the string — and no observer crosses the boundary on its
-// own. shadow-stage.js, which is the only door a `shadow` root is built through, hands
+// own. shadow-root.js, which is the only door a `shadow` root is built through, hands
 // each one here each time it stages it. The first time forgets the reading of the
 // document the root stands in, which was read without it, and tells what the root
 // brought as a change everywhere, its ids included (`watchRoot`); from then on the
@@ -2346,13 +2343,6 @@ export function runReading(first: Element, last: Element): PageReading {
   );
   return indexed(segments, "one cell");
 }
-// The words of a message's body (`authoredScope`), a document of its own, read by the
-// page's rules for words (`textNodesUnder`) as one passage cell: the reading a passage
-// in the message is told apart from its other copies in (`passageIn`, `findQuote`). It
-// is read afresh each time it is asked.
-export function messageReading(body: Element): PageReading {
-  return indexed(textNodesUnder(body), "one cell");
-}
 // The words on each side of the passage `segments` that tell it apart in `reading`:
 // the context a short unique quote keeps, widened until `find`, given it, finds this
 // very passage, or until the reading's edges are reached, where the passage is
@@ -2361,8 +2351,7 @@ export function messageReading(body: Element): PageReading {
 // discards boundary whitespace, so the passage found is this one
 // where its first character is the passage's first (`units`, `readingFrom`) and its
 // last the passage's last, whatever cosmetic spaces the selection held. Anchor capture
-// asks it of the page's reading (anchor-resolution.js, `anchorForPassage`), and a
-// selection in a message of the message's (`passageIn`).
+// asks it of the page's reading (anchor-resolution.js, `anchorForPassage`).
 export function passageContext(
   reading: PageReading,
   segments: readonly Segment[],
@@ -2393,20 +2382,6 @@ export function passageContext(
     if ([...prefix].length < width && [...suffix].length < width)
       return { ...context, detached: true };
   }
-}
-// The words from `from` to `to` in `reading` as a passage no anchor names, as words
-// selected in a message: their quote, with the context that tells them apart there
-// (`passageContext`), and where the quote starts (`at`); null where none does, so the
-// passage is found again by the quote rules alone (`findQuote`), never by an offset
-// among copies.
-export function passageIn(reading: PageReading, from: number, to: number) {
-  const segments = spanOf(reading, from, to);
-  const { text: quote, units } = readingFrom(segments);
-  if (!quote) return null;
-  const find = (context: { prefix?: string; suffix?: string }) =>
-    findQuote(reading, quote, context);
-  const { detached, ...context } = passageContext(reading, segments, units, find);
-  return detached ? null : { quote, ...context, at: spanIn(reading, find(context))[0] };
 }
 // The roots of the page's parts, in reading order.
 export const readingParts = (): readonly Element[] => pageWalk().page().parts;

@@ -16,7 +16,7 @@
       #lp-current-state > strong {
         display: block;
         margin-bottom: var(--lf-sp-1);
-        font: 650 var(--lf-t-3) / 1.2 var(--lf-sans);
+        font: 650 var(--lf-text-lg) / 1.2 var(--lf-sans);
       }
 
       #lp-release-facts {
@@ -25,11 +25,11 @@
 
       #lp-checks-table {
         margin-top: var(--lf-sp-2);
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
       }
 
       .release-check-result {
-        font: 650 var(--lf-t-6) / 1.2 var(--lf-sans);
+        font: 650 var(--lf-text-xs) / 1.2 var(--lf-sans);
       }
 
       .release-check-result[data-status="pass"] {
@@ -45,7 +45,7 @@
         margin-top: 0;
         color: var(--lf-muted);
         font-family: var(--lf-sans);
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
       }
 
       #lp-code-changes {
@@ -152,7 +152,7 @@
           <h2>Run log</h2>
           <p id="lp-log-note">Newest line at the bottom.</p>
           <pre
-            data-bound="end"
+            data-scrollable="end"
             id="lp-live-log"
           ><code>13:52:08 builder   candidate=checkout-v2 digest=4f8b2d1 signed=true
 13:55:41 verifier  unit=passed integration=passed

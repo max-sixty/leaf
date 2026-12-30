@@ -66,7 +66,7 @@ import {
 import { resolvePath } from "./paths.ts";
 import { REPO_ROOT } from "./repo.ts";
 
-const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
+export const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
 export const MAIN_THREAD_SCRIPT = path.join(
   REPO_ROOT,
   "dev",
@@ -245,7 +245,7 @@ export const prepareReviewPage = Effect.fn("visits.prepareReviewPage")(function*
       path.join(pageDir, "index.html"),
     ),
   );
-  yield* leaf("page", "stamp", pageDir, "--text", "Release triage for review.");
+  yield* leaf("page", "publish", pageDir, "--text", "Release triage for review.");
 });
 
 /** Build `source` into `scratch/page`, record run context, admit optional `logPath`, and serve it from `armDir`. */
@@ -254,6 +254,7 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   source: string,
   scratch: string,
   logPath?: string | null,
+  options?: { readonly traceFile?: string | undefined },
 ): Effect.fn.Return<ServedPage, CliError.UserError, Scope.Scope | VisitsServices> {
   const services = yield* Effect.context<VisitsServices>();
   const run = Effect.runPromiseWith(services);
@@ -277,7 +278,7 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     logPath,
   });
 
-  const address = yield* spawnTempServer(armDir, stateDir, pageDir);
+  const address = yield* spawnTempServer(armDir, stateDir, pageDir, options);
   const rawClient = makePageClient(address);
 
   return {

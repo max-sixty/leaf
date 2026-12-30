@@ -4,8 +4,7 @@
  * (`background-watch.ts`), SessionStart compact/resume/clear/fork wiring, Codex
  * async SessionEnd, `--if-claimed`, and Codex startup claiming without prompt.
  */
-import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import { DateTime, Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import antigravityManifest from "../../.antigravity-plugin/plugin.json";
@@ -34,19 +33,18 @@ import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { Hooks } from "./hooks";
+import { ANTIGRAVITY_ENDPOINT } from "./schemas";
+import { Sessions } from "./sessions";
 import {
+  agentWorkspaceLayer,
   claimFromEnv,
   createPage,
   hookContext,
   makeAgentTestLayer,
+  withEnv,
+  Workspace,
 } from "./test-helpers";
-import { ANTIGRAVITY_ENDPOINT } from "./schemas";
-import { Sessions } from "./sessions";
 import { Wake } from "./wake";
-
-const tempDir = FileSystem.FileSystem.use((fs) =>
-  fs.makeTempDirectoryScoped({ prefix: "leaf-hook-registration-" }),
-);
 
 /** The `leaf` arguments the synchronous registration for this event passes. */
 const registeredArguments = (harness: RegisteredHarness, event: string) =>
@@ -61,20 +59,18 @@ const startHook = (source: string) => {
   return hooks[0]!;
 };
 
-/** A page `session` holds, and the environment and services that see it. */
+/** A page `session` holds inside the test's `Workspace`, plus env for child hooks. */
 const heldPage = Effect.fn(function* (session: string, extra?: Record<string, string>) {
-  const pathService = yield* Path.Path;
-  const dir = yield* tempDir;
+  const { dir, stateHome } = yield* Workspace;
   const page = yield* createPage(dir);
   const env = {
-    XDG_STATE_HOME: pathService.join(dir, "state"),
+    XDG_STATE_HOME: stateHome,
     CLAUDE_CODE_SESSION_ID: session,
     CLAUDE_PID: String(process.pid),
     ...extra,
   };
-  const services = yield* Layer.build(makeAgentTestLayer(env));
-  yield* claimFromEnv(page).pipe(Effect.provide(services));
-  return { dir, page, env, services };
+  yield* claimFromEnv(page).pipe(withEnv(env));
+  return { dir, page, env };
 });
 
 const comment = (page: string, text: string) =>
@@ -95,8 +91,23 @@ const until = <E, R>(what: string, ready: Effect.Effect<boolean, E, R>) =>
     }),
   );
 
-describe("agents/hook-registration", () => {
-  it.live("each harness registration names its harness", () =>
+const withHooks = it.layer(agentWorkspaceLayer({ prefix: "leaf-hook-registration-" }), {
+  excludeTestServices: true,
+  buildPerTest: true,
+});
+
+withHooks("agents/hook-registration", (it) => {
+  // Codex shows the name after "Working (4s • esc to interrupt) · "; a longer one wraps in
+  // an 80-column terminal once a turn has run ten minutes.
+  it("Codex names each hook it asks the user to trust within 38 characters", () => {
+    for (const [event, groups] of Object.entries(REGISTRATIONS.codex)) {
+      for (const hook of groups.flatMap((group) => group.hooks)) {
+        assert.match(hook.statusMessage ?? "", /^Leaf: .{0,32}$/, event);
+      }
+    }
+  });
+
+  it.effect("each harness registration names its harness", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       assert.strictEqual(codexManifest.hooks, "./hooks/codex.json");
@@ -123,20 +134,10 @@ describe("agents/hook-registration", () => {
       );
       const named = [...module.matchAll(/"--harness",\s*"([\w-]+)"/g)].map((m) => m[1]);
       assert.deepStrictEqual([...new Set(named)], ["claude-code"]);
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 
-  // Codex shows the name after "Working (4s • esc to interrupt) · "; a longer one wraps in
-  // an 80-column terminal once a turn has run ten minutes.
-  it("Codex names each hook it asks the user to trust within 38 characters", () => {
-    for (const [event, groups] of Object.entries(REGISTRATIONS.codex)) {
-      for (const hook of groups.flatMap((group) => group.hooks)) {
-        assert.match(hook.statusMessage ?? "", /^Leaf: .{0,32}$/, event);
-      }
-    }
-  });
-
-  it.live("every carrying hook has the timeout Leaf counts on", () =>
+  it.effect("every carrying hook has the timeout Leaf counts on", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       for (const [harness, event] of [
@@ -161,15 +162,15 @@ describe("agents/hook-registration", () => {
           runner,
         );
       }
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("the registered watch hook wakes the session", () =>
+  it.effect("the registered watch hook wakes the session", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const root = yield* pluginRoot();
-      const { dir, env, page, services } = yield* heldPage("s1", {
+      const { dir, env, page } = yield* heldPage("s1", {
         LEAF_DELIVERS: String(process.pid),
       });
       const watches = REGISTRATIONS["claude-code"]
@@ -183,41 +184,39 @@ describe("agents/hook-registration", () => {
         });
       const quiet = { exitCode: 0, stdout: "", stderr: "" };
 
-      yield* Effect.gen(function* () {
-        const sessions = yield* Sessions;
-        yield* sessions.recordHookSeen("s1"); // Its harness runs Leaf's hooks.
-        // A server holds the page.
-        const lock = pathService.join(page, SERVER_LOCK);
-        const serverId = "test-incarnation-1";
-        yield* SERVICE.write(pathService.join(page, SERVICE_FILE), {
-          page,
-          host: "127.0.0.1",
-          bind: "127.0.0.1",
-          port: 1,
-          enabled: true,
-          lifetime: "persistent",
-          runtime: {},
-          serverId,
-        });
-        yield* fs.writeFileString(lock, serverId);
-        yield* (yield* FileLock).acquire(lock);
-        yield* sessions.closeTurn("s1");
+      const sessions = yield* Sessions;
+      yield* sessions.recordHookSeen("s1"); // Its harness runs Leaf's hooks.
+      // A server holds the page.
+      const lock = pathService.join(page, SERVER_LOCK);
+      const serverId = "test-incarnation-1";
+      yield* SERVICE.write(pathService.join(page, SERVICE_FILE), {
+        page,
+        host: "127.0.0.1",
+        bind: "127.0.0.1",
+        port: 1,
+        enabled: true,
+        lifetime: "persistent",
+        runtime: {},
+        serverId,
+      });
+      yield* fs.writeFileString(lock, serverId);
+      yield* (yield* FileLock).acquire(lock);
+      yield* sessions.closeTurn("s1");
 
-        yield* comment(page, "hi");
-        const woke = yield* watch();
-        assert.deepStrictEqual([woke.exitCode, woke.stdout], [2, ""], woke.stderr);
-        assert.isTrue(woke.stderr.startsWith(`${page} has new input`), woke.stderr);
+      yield* comment(page, "hi");
+      const woke = yield* watch();
+      assert.deepStrictEqual([woke.exitCode, woke.stdout], [2, ""], woke.stderr);
+      assert.isTrue(woke.stderr.startsWith(`${page} has new input`), woke.stderr);
 
-        // The turn that wake opened ends. The next quotes the user whole, past what a
-        // pipe holds at once.
-        yield* sessions.promptTurn("s1");
-        yield* sessions.closeTurn("s1");
-        const pasted = `${"seed ".repeat(40_000)}but not on Sunday`;
-        yield* comment(page, pasted);
-        const large = yield* watch();
-        assert.strictEqual(large.exitCode, 2);
-        assert.include(large.stderr, pasted);
-      }).pipe(Effect.provide(services));
+      // The turn that wake opened ends. The next quotes the user whole, past what a
+      // pipe holds at once.
+      yield* sessions.promptTurn("s1");
+      yield* sessions.closeTurn("s1");
+      const pasted = `${"seed ".repeat(40_000)}but not on Sunday`;
+      yield* comment(page, pasted);
+      const large = yield* watch();
+      assert.strictEqual(large.exitCode, 2);
+      assert.include(large.stderr, pasted);
 
       // Where Claude Code didn't load the module, or the module paused its launches,
       // nothing says that it delivers, and the watch stands down, as it does in a session
@@ -247,15 +246,15 @@ describe("agents/hook-registration", () => {
         yield* watch({ CLAUDE_PLUGIN_ROOT: pathService.join(dir, "deleted") }),
         quiet,
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "the message that wakes a session says where nothing hands it its input",
     () =>
       Effect.gen(function* () {
-        const { env, page, services } = yield* heldPage("cc-silent");
-        const { record } = yield* comment(page, "hi").pipe(Effect.provide(services));
+        const { env, page } = yield* heldPage("cc-silent");
+        const { record } = yield* comment(page, "hi");
         const line = withPageTransaction(page, {}, (txn) =>
           Wake.use((wake) => wake.inputLine(txn.pageDir, txn.events, [record])),
         );
@@ -271,28 +270,25 @@ describe("agents/hook-registration", () => {
           ),
         );
         const waits = `\`leaf wait ${page}\` hands you`;
-        assert.include(yield* line.pipe(Effect.provide(services)), waits);
+        assert.include(yield* line.pipe(withEnv(env)), waits);
         // A compaction's command hook runs without the module, and hands over nothing.
-        yield* compacted.pipe(Effect.provide(services));
-        assert.include(yield* line.pipe(Effect.provide(services)), waits);
+        yield* compacted.pipe(withEnv(env));
+        assert.include(yield* line.pipe(withEnv(env)), waits);
 
-        const delivering = makeAgentTestLayer({
-          ...env,
-          LEAF_DELIVERS: String(process.pid),
-        });
         assert.include(
-          yield* compacted.pipe(Effect.andThen(line), Effect.provide(delivering)),
+          yield* compacted.pipe(
+            Effect.andThen(line),
+            withEnv({ ...env, LEAF_DELIVERS: String(process.pid) }),
+          ),
           "arrives with this message",
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("a resume takes the session up without holding its first reply", () =>
+  it.effect("a resume takes the session up without holding its first reply", () =>
     Effect.gen(function* () {
-      const { env, page, services } = yield* heldPage("s1");
-      yield* Sessions.use((sessions) => sessions.endHarnessInstance("s1")).pipe(
-        Effect.provide(services),
-      );
+      const { env, page } = yield* heldPage("s1");
+      yield* Sessions.use((sessions) => sessions.endHarnessInstance("s1"));
       const hook = startHook("resume");
       assert.isTrue(hook.async);
       const ran = yield* runScrubbed("sh", ["-c", hook.command], {
@@ -308,45 +304,43 @@ describe("agents/hook-registration", () => {
         }),
       });
       assert.deepStrictEqual([ran.exitCode, ran.stdout], [0, ""], ran.stderr);
-      assert.isTrue(yield* holdsPage(page).pipe(Effect.provide(services)));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      assert.isTrue(yield* holdsPage(page));
+    }),
   );
 
   // Claude Code holds every fork's first reply until this hook returns, and its job's record
   // names the session a conversation was moved from only until then.
-  it.live("a fork or a clear launches Leaf only where it leaves another session", () =>
-    Effect.gen(function* () {
-      const pathService = yield* Path.Path;
-      const hook = startHook("clear|fork");
-      assert.isNotTrue(hook.async);
-      const dir = yield* tempDir;
-      yield* writeStub(pathService.join(dir, "bin/leaf"), "echo ran");
-      for (const [cleared, record, stdout] of [
-        [undefined, undefined, ""],
-        ["s1", undefined, "ran\n"],
-        [undefined, { sessionId: "s2" }, ""],
-        [undefined, { sessionId: "s2", movedFromSessionId: "s1" }, "ran\n"],
-      ] as const) {
-        if (record !== undefined) {
-          yield* writeFile(
-            pathService.join(dir, "state.json"),
-            JSON.stringify(record, null, 2),
-          );
+  it.effect(
+    "a fork or a clear launches Leaf only where it leaves another session",
+    () =>
+      Effect.gen(function* () {
+        const { dir, at } = yield* Workspace;
+        const hook = startHook("clear|fork");
+        assert.isNotTrue(hook.async);
+        yield* writeStub(at("bin/leaf"), "echo ran");
+        for (const [cleared, record, stdout] of [
+          [undefined, undefined, ""],
+          ["s1", undefined, "ran\n"],
+          [undefined, { sessionId: "s2" }, ""],
+          [undefined, { sessionId: "s2", movedFromSessionId: "s1" }, "ran\n"],
+        ] as const) {
+          if (record !== undefined) {
+            yield* writeFile(at("state.json"), JSON.stringify(record, null, 2));
+          }
+          const ran = yield* runScrubbed("sh", ["-c", hook.command], {
+            env: {
+              CLAUDE_PLUGIN_ROOT: dir,
+              CLAUDE_JOB_DIR: record === undefined ? undefined : dir,
+              LEAF_CLEARED: cleared,
+            },
+            stdin: "{}",
+          });
+          assert.deepStrictEqual([ran.exitCode, ran.stdout], [0, stdout], ran.stderr);
         }
-        const ran = yield* runScrubbed("sh", ["-c", hook.command], {
-          env: {
-            CLAUDE_PLUGIN_ROOT: dir,
-            CLAUDE_JOB_DIR: record === undefined ? undefined : dir,
-            LEAF_CLEARED: cleared,
-          },
-          stdin: "{}",
-        });
-        assert.deepStrictEqual([ran.exitCode, ran.stdout], [0, stdout], ran.stderr);
-      }
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("a compaction tells the agent what to reread", () =>
+  it.effect("a compaction tells the agent what to reread", () =>
     Effect.gen(function* () {
       const { env, page } = yield* heldPage("s1");
       const ran = yield* runScrubbed("sh", ["-c", startHook("compact").command], {
@@ -365,16 +359,13 @@ describe("agents/hook-registration", () => {
       const told = hookContext(ran.stdout);
       assert.include(told, page);
       assert.include(told, "reread");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("cancelling the background registration never wakes the session", () =>
+  it.effect("cancelling the background registration never wakes the session", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
+      const { at, fs, path: pathService } = yield* Workspace;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const dir = yield* tempDir;
-      const at = (name: string) => pathService.join(dir, name);
       const watch = "hooks/scripts/background-watch.ts";
       yield* writeFile(
         at(watch),
@@ -414,15 +405,14 @@ describe("agents/hook-registration", () => {
         ],
         [0, "", ""],
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("registered hook failures remain nonblocking and visible", () =>
+  it.effect("registered hook failures remain nonblocking and visible", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
+      const { stateHome, fs } = yield* Workspace;
       const root = yield* pluginRoot();
-      const stateHome = yield* tempDir;
-      yield* fs.makeDirectory(`${stateHome}/leaf`);
+      yield* fs.makeDirectory(`${stateHome}/leaf`, { recursive: true });
       for (const harness of ["codex", "antigravity"] as const) {
         const command = registeredHook(harness, "Stop").command;
         const crashed = yield* runScrubbed("/bin/sh", ["-c", command], {
@@ -433,15 +423,12 @@ describe("agents/hook-registration", () => {
         assert.deepStrictEqual([crashed.exitCode, crashed.stdout], [1, ""], harness);
         assert.include(crashed.stderr, "hook expects", harness);
       }
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("every registered hook runs through Bun without Python or uv", () =>
+  it.effect("every registered hook runs through Bun without Python or uv", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.realPath(yield* tempDir);
-      const at = (name: string) => pathService.join(dir, name);
+      const { at, fs } = yield* Workspace;
       const project = at("plugin");
       yield* copyLauncher(project);
       yield* fs.makeDirectory(at("state/leaf"), { recursive: true });
@@ -499,17 +486,17 @@ describe("agents/hook-registration", () => {
         assert.strictEqual(yield* fs.readFileString(at("input")), payload);
       }
       assert.isFalse(yield* fs.exists(at("other-ran")));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
   // Codex stops a session's end hook after 3 seconds, and a busy machine can take longer to
   // start Leaf. Here a slow bun holds Leaf back until the hook has returned and closed its
   // output, which Codex waits for too.
-  it.live("a Codex session ends however slowly Leaf starts", () =>
+  it.effect("a Codex session ends however slowly Leaf starts", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const { dir, env, page, services } = yield* heldPage("s1");
+      const { dir, env, page } = yield* heldPage("s1");
       const returned = pathService.join(dir, "returned");
       yield* writeStub(
         pathService.join(dir, "slow/bun"),
@@ -517,7 +504,7 @@ describe("agents/hook-registration", () => {
           `while [ ! -e "${returned}" ]; do sleep 0.05; done ;; esac\n` +
           `exec "${process.execPath}" "$@"`,
       );
-      assert.isTrue(yield* holdsPage(page).pipe(Effect.provide(services)));
+      assert.isTrue(yield* holdsPage(page));
       const command = registeredHook("codex", "SessionEnd").command;
       assert.deepStrictEqual(
         yield* runScrubbed("/bin/sh", ["-c", command], {
@@ -536,17 +523,14 @@ describe("agents/hook-registration", () => {
       yield* fs.writeFileString(returned, "");
       yield* until(
         "the Codex session to end",
-        holdsPage(page).pipe(
-          Effect.map((holds) => !holds),
-          Effect.provide(services),
-        ),
+        holdsPage(page).pipe(Effect.map((holds) => !holds)),
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("Codex's tool hook leaves a session that holds no page untouched", () =>
+  it.effect("Codex's tool hook leaves a session that holds no page untouched", () =>
     Effect.gen(function* () {
-      const { env, services } = yield* heldPage("holder");
+      const { env } = yield* heldPage("holder");
       /** Whether Codex's hook for `event`, which says nothing, ran in full. */
       const ranInFull = Effect.fn(function* (event: string, session: string) {
         const ran = yield* runMainCliWithStdin(
@@ -557,14 +541,14 @@ describe("agents/hook-registration", () => {
         assert.deepStrictEqual([ran.exitCode, ran.stdout], [0, ""], ran.stderr);
         const state = yield* (yield* Sessions).readState(session);
         return state?.hooksRan === true;
-      }, Effect.provide(services));
+      });
       assert.isFalse(yield* ranInFull("PostToolUse", "another-session"));
       assert.isTrue(yield* ranInFull("PostToolUse", "holder"));
       assert.isTrue(yield* ranInFull("Stop", "another-session"));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("Codex's hooks keep the turn of a session that holds no page", () =>
+  it.effect("Codex's hooks keep the turn of a session that holds no page", () =>
     Effect.gen(function* () {
       const session = "holds-nothing";
       const hooks = yield* Hooks;
@@ -584,41 +568,32 @@ describe("agents/hook-registration", () => {
         const { turn: kept } = (yield* sessions.readLifecycle(session))!;
         assert.deepInclude(kept, { kind, id: turn }, event);
       }
-    }).pipe(
-      Effect.provide(
-        Layer.unwrap(
-          Effect.map(tempDir, (dir) => makeAgentTestLayer({ XDG_STATE_HOME: dir })),
-        ),
-      ),
-      Effect.scoped,
-      Effect.provide(BunServices.layer),
-    ),
+    }),
   );
 
   // A dispatched desktop chat begins with tool input, not a user prompt. Only a native
   // transcript naming this chat can establish the first page's owner.
-  it.live("Codex startup can claim its first page without a prompt", () =>
+  it.effect("Codex startup can claim its first page without a prompt", () =>
     Effect.gen(function* () {
-      const pathService = yield* Path.Path;
+      const { at, path: pathService } = yield* Workspace;
       const sid = "dispatched-chat";
       const codex = { name: "codex", session: sid, agent: "Codex" } as const;
       const openedAt = "2026-11-30T12:00:00.000Z";
-      const appServer = Layer.succeed(
-        ProcessInfo,
-        ProcessInfo.of({
-          pidAlive: () => Effect.succeed(true),
-          processInfo: () => Effect.succeed({ ppid: 1, name: "codex" }),
-          ancestry: () => Effect.succeed([{ pid: 123, name: "codex" }]),
-          processArgv: () => Effect.succeed(["codex", "app-server"]),
-        }),
-      );
+      const appServer = Layer.mock(ProcessInfo)({
+        pidAlive: () => Effect.succeed(true),
+        processInfo: () => Effect.succeed({ ppid: 1, name: "codex" }),
+        ancestry: () => Effect.succeed([{ pid: 123, name: "codex" }]),
+        processArgv: () => Effect.succeed(["codex", "app-server"]),
+      });
 
-      for (const [native, started] of [
-        [sid, true],
-        [sid, false],
-        ["another-chat", true],
-      ] as const) {
-        const dir = yield* tempDir;
+      for (const [index, [native, started]] of (
+        [
+          [sid, true],
+          [sid, false],
+          ["another-chat", true],
+        ] as const
+      ).entries()) {
+        const dir = at(`case-${index}`);
         const page = yield* createPage(dir);
         const transcript = pathService.join(dir, "native.jsonl");
         const lines = [
@@ -674,20 +649,22 @@ describe("agents/hook-registration", () => {
           }
         }).pipe(
           Effect.provide(
-            makeAgentTestLayer(
-              {
-                XDG_STATE_HOME: pathService.join(dir, "state"),
-                CODEX_HOME: pathService.join(dir, "codex"),
-              },
-              { proc: appServer },
+            Layer.fresh(
+              makeAgentTestLayer(
+                {
+                  XDG_STATE_HOME: pathService.join(dir, "state"),
+                  CODEX_HOME: pathService.join(dir, "codex"),
+                },
+                { proc: appServer },
+              ),
             ),
           ),
         );
       }
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a terminated pages follower exits with 128 + SIGTERM while waiting", () =>
+  it.effect("a terminated pages follower exits with 128 + SIGTERM while waiting", () =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const { env } = yield* heldPage("s1");
@@ -715,17 +692,16 @@ describe("agents/hook-registration", () => {
       assert.isTrue(yield* follower.isRunning);
       process.kill(Number(follower.pid), "SIGTERM");
       assert.strictEqual(Number(yield* follower.exitCode), 128 + 15);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("Antigravity's hooks say nothing and write no state until a claim", () =>
+  it.effect("Antigravity's hooks say nothing and write no state until a claim", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = yield* tempDir;
+      const { dir, stateHome, fs } = yield* Workspace;
       const page = yield* createPage(dir);
-      const env = { XDG_STATE_HOME: `${dir}/state` };
+      const env = { XDG_STATE_HOME: stateHome };
       // The launcher runs no hook on a machine with no state home.
-      yield* fs.makeDirectory(`${dir}/state/leaf`, { recursive: true });
+      yield* fs.makeDirectory(`${stateHome}/leaf`, { recursive: true });
       const leaf = yield* launcher();
       const says = Effect.fnUntraced(function* (event: string, session: string) {
         const ran = yield* runScrubbed(
@@ -741,31 +717,27 @@ describe("agents/hook-registration", () => {
       yield* says("PreInvocation", "unclaimed");
       yield* says("Stop", "unclaimed");
 
-      yield* Effect.gen(function* () {
-        const sessions = yield* Sessions;
-        const home = yield* StateHome;
-        assert.isNull(yield* sessions.readState("unclaimed"));
-        assert.isNull(yield* sessions.readLifecycle("unclaimed"));
+      const sessions = yield* Sessions;
+      const home = yield* StateHome;
+      assert.isNull(yield* sessions.readState("unclaimed"));
+      assert.isNull(yield* sessions.readLifecycle("unclaimed"));
 
-        yield* sessions.ensure("claimed", { kind: "antigravity", pid: process.pid });
-        yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
-          pid: process.pid,
-          address: "127.0.0.1:1",
-          token: "",
-        });
-        yield* claimFromEnv(page);
-        assert.isUndefined((yield* sessions.readState("claimed"))?.hooksRan);
-        yield* says("PreInvocation", "claimed");
-        assert.isTrue((yield* sessions.readState("claimed"))?.hooksRan);
-      }).pipe(
-        Effect.provide(
-          makeAgentTestLayer({
-            ...env,
-            ANTIGRAVITY_CONVERSATION_ID: "claimed",
-            ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:1",
-          }),
-        ),
+      yield* sessions.ensure("claimed", { kind: "antigravity", pid: process.pid });
+      yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
+        pid: process.pid,
+        address: "127.0.0.1:1",
+        token: "",
+      });
+      yield* claimFromEnv(page).pipe(
+        withEnv({
+          ...env,
+          ANTIGRAVITY_CONVERSATION_ID: "claimed",
+          ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:1",
+        }),
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      assert.isUndefined((yield* sessions.readState("claimed"))?.hooksRan);
+      yield* says("PreInvocation", "claimed");
+      assert.isTrue((yield* sessions.readState("claimed"))?.hooksRan);
+    }),
   );
 });

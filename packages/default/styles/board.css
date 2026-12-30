@@ -19,7 +19,7 @@ lf-board {
   --lf-board-columns: 1;
   --lf-grip-room: 0px;
   --lf-grip-block: 0px;
-  --lf-grip-inset: var(--lf-clear);
+  --lf-grip-inset: 4px;
 }
 @media screen {
   lf-board {
@@ -60,7 +60,7 @@ lf-board {
   ); /* the card's two 1px borders */
   grid-auto-columns: 1fr;
   gap: var(--lf-sp-3);
-  margin: 14px 0;
+  margin: var(--lf-block-gap) 0;
   align-items: stretch;
   overflow-x: auto;
   anchor-name: --lf-board;
@@ -125,7 +125,7 @@ lf-column:has(> .lf-column-name)::before {
    reader can see what moves. The dot takes the column's tone and the count
    shares the name's first baseline even when the name wraps. */
 lf-column {
-  --lf-tone-dot: var(--lf-border);
+  --lf-tone-dot: var(--lf-muted);
 }
 lf-column[tone="ok"] {
   --lf-tone-dot: var(--lf-ok);
@@ -138,8 +138,9 @@ lf-column[tone="danger"] {
 }
 lf-column::before,
 lf-column > .lf-column-name {
-  font: var(--lf-font-title);
-  color: var(--lf-ink-2);
+  font: var(--lf-font-ui);
+  font-weight: 600;
+  color: var(--lf-ink);
   padding-inline-start: 14px;
   background: radial-gradient(circle, var(--lf-tone-dot) 3.5px, transparent 4px)
     no-repeat left calc(0.5lh - 4px) / 8px 8px;
@@ -149,7 +150,7 @@ lf-column:dir(rtl) > .lf-column-name {
   background-position-x: right;
 }
 lf-column > .lf-column-count {
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
   /* Centre the count above the grip, inset from the card's 1px edge. */
@@ -162,10 +163,10 @@ lf-card {
   display: block;
   break-inside: avoid;
   position: relative;
-  --lf-ground: var(--lf-card);
-  background: var(--lf-ground);
-  font: var(--lf-font-widget);
-  color: var(--lf-ink-2);
+  --lf-surface: var(--lf-card);
+  background: var(--lf-surface);
+  font: var(--lf-font-ui);
+  color: var(--lf-ink);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-card-inset-block) var(--lf-card-inset);
@@ -197,23 +198,23 @@ lf-card {
    block after the card's first child clears the grip: it starts under the grip's box
    and takes the card's width. An inline child ignores `clear`. The word a screen reader
    hears for a card's provenance, such as "my change" once the user moves it, stands
-   before the card's first child (readings/widget-primitives.js, `quietWord`) and out of flow, so
+   before the card's first child (readings/widget-primitives.js, `srOnly`) and out of flow, so
    the child after it is still the card's first. */
 @media screen {
-  html[data-lf-interactive] lf-board:not(:where([data-lf-exhibit]) *) {
-    --lf-grip-room: var(--lf-symbol-action-hit);
+  html[data-lf-interactive] lf-board:not(:where([data-lf-readonly]) *) {
+    --lf-grip-room: max(var(--lf-symbol-action-face), var(--lf-target-min));
     --lf-grip-block: var(--lf-symbol-action-face);
   }
   /* An empty column still has a place to drop a card. */
   html[data-lf-interactive]
-    lf-column:not(:where([data-lf-exhibit]) *, :has(> lf-card))::after {
+    lf-column:not(:where([data-lf-readonly]) *, :has(> lf-card))::after {
     content: "";
     grid-column: 1 / -1;
     block-size: 3lh;
     background: var(--lf-field);
     border-radius: var(--lf-r);
   }
-  html[data-lf-interactive] lf-card:not(:where([data-lf-exhibit]) *)::before {
+  html[data-lf-interactive] lf-card:not(:where([data-lf-readonly]) *)::before {
     content: "";
     float: right;
     inline-size: var(--lf-grip-room);
@@ -230,8 +231,8 @@ lf-card {
    paragraph, so neither the title nor that paragraph has a margin between them. */
 lf-card > strong:first-of-type {
   display: block;
-  font: var(--lf-font-title);
-  color: var(--lf-ink);
+  font: var(--lf-font-ui);
+  font-weight: 600;
   padding-block-end: var(--lf-sp-1);
   text-wrap: pretty;
 }
@@ -245,7 +246,7 @@ lf-card > details {
   padding-block: 0;
 }
 lf-card > details > summary {
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
   color: var(--lf-muted);
 }
 /* A held card says so with its contour. The lift's shadow alone does not show on the
@@ -253,7 +254,11 @@ lf-card > details > summary {
    is merely focused. */
 lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
-  border: 1px dashed var(--lf-accent);
+  border: 1px solid var(--lf-accent);
+  /* A forced palette draws every card's frame in the same colour. */
+  @media (forced-colors: active) {
+    border-style: dashed;
+  }
 }
 lf-board:has(> * > .lf-inhand) {
   position: relative;
@@ -308,7 +313,7 @@ lf-card.lf-inhand > * {
 }
 /* Bare words stand in a wrapper with no box, which opacity doesn't reach. */
 lf-card.lf-inhand > [data-lf-authored="text"] {
-  color: color-mix(in srgb, var(--lf-ink-2) 40%, transparent);
+  color: color-mix(in srgb, var(--lf-ink) 40%, transparent);
 }
 lf-card.lf-inhand::after {
   content: attr(data-lf-hand);
@@ -323,7 +328,8 @@ lf-card.lf-inhand::after {
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
   pointer-events: none;
   box-shadow: var(--lf-raise-2);
 }

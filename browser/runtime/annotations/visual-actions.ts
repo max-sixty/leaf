@@ -2,7 +2,7 @@
  * each part it declares by.
  *
  * Each seat a picture stands at (`seatOf`) holds one group, which stands on the details
- * shelf, and the seat names it as its details (features/details-shelf.js,
+ * shelf, and the seat names it as its details (features/aria-details-host.js,
  * `relatedNote`). A keyboard reaches the drawing and each declared part through the
  * Select mode (`s`); a proxy's press comments on the part it stands for.
  *
@@ -29,7 +29,7 @@ import { anchorKey, sameAnchor } from "../base/anchor-coordinate.js";
 import { sameFields } from "../base/snapshot.js";
 import { sectionLabelWith } from "../readings/addressable-names.js";
 import { inlineText } from "../lib/inline.js";
-import { relatedNote } from "../features/details-shelf.js";
+import { relatedNote } from "../features/aria-details-host.js";
 import { weakFamily } from "../base/state-atom.js";
 import {
   anchoringIsReady,
@@ -47,9 +47,11 @@ import {
   followLayoutAt,
   readingElements,
 } from "../readings/passages.js";
-import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
+import { upFrom } from "../lib/composed-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
+import { isElement } from "../shared/shadow-tree.js";
 import { targetElement, targetParts } from "../readings/resolved-target.js";
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 import type { Anchor } from "../../types/domain.js";
 
 // What a proxy stands for: the anchor its button carries, its press sends and its
@@ -253,7 +255,7 @@ const VisualGroup = Html.component({
         h.reads.targets.map((target) =>
           h.button
             .key(target.key)
-            .attrs({ ...pressAttributes("proxy", "lf-visual-action"), tabindex: "-1" })
+            .attrs({ ...buttonAttributes("proxy", "lf-visual-action"), tabindex: "-1" })
             .prop("lfAnchor", target.anchor)
             .on("click", GroupMessage.Pressed({ anchor: target.anchor }))
             .children(`Respond to ${target.label}`),
@@ -273,7 +275,7 @@ export const VisualActions = Html.component({
   update: {},
   view: (h) =>
     h.div
-      .attrs({ class: "lf-details-shelf" })
+      .attrs({ class: "lf-aria-details-host" })
       .children(
         h.reads.seats.map((seat) => VisualGroup(h, { key: seat, props: { seat } })),
       ),

@@ -5,7 +5,7 @@ import { Component, Effect, Html, Layer, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -24,12 +24,12 @@ const Log = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .attr("id", "log")
           .style({ maxBlockSize: "120px", overflow: "auto" })
-          .pipe(asReadingRegion({ name: "", bound: "end" }))
+          .pipe(asReadingRegion({ name: "", scrollable: "end" }))
           .children(Array.from({ length: 60 }, (_, n) => h.p.children(`Entry ${n}`))),
       ),
     ),

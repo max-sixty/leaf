@@ -3,18 +3,24 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
-import { leafPage } from "../harness/serve.ts";
+import { leafPage, postUserEvent } from "../harness/serve.ts";
 import {
   allowClipboard,
   copiedText,
   expectPanelSays,
   marginsLaidOut,
   openPage,
+  openTouchPage,
   panelMenu,
   resized,
   told,
 } from "../harness/waits.ts";
-import { dispatchTouch, openDevtools, selectWords } from "../harness/actions.ts";
+import {
+  dispatchTouch,
+  openDevtools,
+  PANEL_THREAD,
+  selectWords,
+} from "../harness/actions.ts";
 
 const CHROME_ROOT = "body > div.lf-chrome";
 const LINK = ".lf-chrome .lf-heading-link";
@@ -112,8 +118,8 @@ test(
     await openPage(page, served.baseUrl);
     await page.locator("section[id] > h2").hover();
     await page.locator(LINK).click();
-    await expectPanelSays(page, "Unable to copy link");
-    await expectPanelSays(page, "Unable to copy link", false);
+    await expectPanelSays(page, "Link not copied");
+    await expectPanelSays(page, "Link not copied", false);
     await expect((await panelMenu(page)).locator('[data-lf-row="errors"]')).toHaveCount(
       0,
     );
@@ -166,6 +172,46 @@ test("a tap shows a heading's link and a second tap copies it", async ({
   const control = page.locator(LINK);
   const expected = `${page.url().split("#")[0]}#rates%252Flimits`;
   expect(await copiedText(control, () => control.tap())).toBe(expected);
+});
+
+// Safari on an iPhone sends a tap no click where a control comes into view before it.
+test("a tap on a link or commented words in a heading doesn't show the heading's own link", async ({
+  browser,
+  browserName,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "Only Chromium holds a finger down here");
+
+  const served = await serve(SOURCE);
+  const { id } = await postUserEvent(served.baseUrl, {
+    kind: "comment",
+    revision: 1,
+    text: "Which limits?",
+    anchor: { element: "rates%2Flimits", quote: "Rate limits" },
+  });
+  const page = await openTouchPage(browser, served.baseUrl, { isMobile: true });
+  await page.evaluate((link) => {
+    const seen = window as unknown as { __linkShown: boolean };
+    seen.__linkShown = false;
+    new MutationObserver(() => {
+      seen.__linkShown ||= document.querySelector(link) !== null;
+    }).observe(document.body, { subtree: true, childList: true });
+  }, LINK);
+  await page.locator("#plans").tap();
+  await expect(page).toHaveURL(/#words$/);
+
+  const heading = page.locator("section[id] > h2");
+  const box = (await heading.boundingBox())!;
+  const cdp = await openDevtools(page);
+  await dispatchTouch(cdp, "touchStart", [[box.x + 20, box.y + box.height / 2]]);
+  await expect(heading).toHaveAttribute("data-lf-over-mark");
+  await dispatchTouch(cdp, "touchEnd", []);
+  await expect(page.locator(`${PANEL_THREAD}[data-lf-thread="${id}"]`)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __linkShown: boolean }).__linkShown,
+    ),
+  ).toBe(false);
 });
 
 test("a finger that lands on a heading to scroll the page leaves the heading as it was", async ({

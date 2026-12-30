@@ -14,6 +14,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   allowClipboard,
@@ -138,13 +139,13 @@ for (const shownBy of ["placeholder", "menu", "peek"] as const) {
       await writeField(field(page), "Keep my unfinished question");
     } else {
       await panelMenu(page);
-      await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
+      await page.locator(".lf-fp-item", { hasText: "Collapse panel" }).click();
       await page.mouse.move(5, 5);
     }
     const progress = await codexSay(
       { responds: root },
       "Reading the diagnostic transport.",
-      { ephemeral: true },
+      { progress: true },
     );
     await told(page);
 
@@ -314,7 +315,7 @@ test("working status sheen animates words only and responds to media preferences
     await fn(page, inField(page, ".lf-compose-placeholder-words"), served);
   };
 
-  await test.step("empty field sheen respects reduced motion, forced colors, color scheme, focus, and handover", async () => {
+  await test.step("empty field sheen respects reduced motion, forced colors, color scheme, focus, and handoff", async () => {
     await withWorking(LONG_PAGE, async (page, words, served) => {
       const status = /Drafting the rollout/;
       await expectPlaceholder(page, status);
@@ -336,10 +337,9 @@ test("working status sheen animates words only and responds to media preferences
 
       await page.emulateMedia({ reducedMotion: "reduce" });
       await waitSheen(false);
-      const m = /\/\s*([\d.]+)\)$/.exec(
-        await words.evaluate((n) => getComputedStyle(n).color),
+      expect(await words.evaluate((n) => getComputedStyle(n).color)).toBe(
+        await tokenColour(page, "--lf-muted"),
       );
-      expect(m && Number(m[1])).toBeLessThan(0.7);
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await waitSheen(true);
 
@@ -445,7 +445,7 @@ test("a refused key stands as an error in the field and menu", async ({
     route.fulfill({ status: 401, body: "{}" }),
   );
   try {
-    await served.appendEvent({ kind: "handover", author: "agent" });
+    await served.appendEvent({ kind: "handoff", author: "agent" });
     await expectSays(page, "error");
     await expectPlaceholder(page, /^Lost access/);
     const found = /\/\s*([\d.]+)\)$/.exec(
@@ -454,7 +454,7 @@ test("a refused key stands as an error in the field and menu", async ({
     expect(found ? Number(found[1]) : 1).toBeGreaterThan(0.6);
     await expect(peek).toBeHidden();
     await expect(await panelMenu(page)).toContainText(
-      "Lost access — open the agent's link in a new tab",
+      "Lost access — open the agent’s link in a new tab",
     );
     await pressKeys(page, "Escape");
     await field(page).click();
@@ -578,8 +578,7 @@ test("errors stand in the field until edited and wait in Errors", async ({
   await expect(dot).toBeVisible();
 });
 
-test("an error copies as About this page's report of it alone", async ({
-  browserName,
+test("an error copies with the page details, alone of the errors", async ({
   context,
   page,
   serve,
@@ -587,7 +586,7 @@ test("an error copies as About this page's report of it alone", async ({
   const served = await serve(LONG_PAGE);
   await allowClipboard(context);
   await floating(page, served.url);
-  for (const words of ["Copy failed", "Draft kept; can't be edited here"]) {
+  for (const words of ["Copy failed", "Draft kept; can’t be edited here"]) {
     await renderFloatingPanel.call("raiseError", page, words, false);
   }
   await (await panelMenu(page)).locator('[data-lf-row="errors"]').click();
@@ -598,10 +597,11 @@ test("an error copies as About this page's report of it alone", async ({
         .getByRole("button", { name: /^Copy with page details: Copy failed/ }),
     )
   ).split("\n");
-  expect(copied.map((line) => line.split(" ")[0])).toEqual([
+  expect(copied.map((line) => line.split(/:| at/)[0])).toEqual([
     "Leaf",
-    { chromium: "Chrome", firefox: "Firefox", webkit: "Safari" }[browserName],
+    "Browser",
     "Page",
+    "Packages",
     "Error",
   ]);
   expect(copied.at(-1)).toMatch(/^Error at \d\d:\d\d: Copy failed$/);
@@ -625,7 +625,7 @@ test("walk pips show beside status, keep shownWindow, and stay between answered 
     expectNear(before.bottom, foot, 1);
 
     await openQuestions(page);
-    await page.locator(".lf-fp-work-item").first().locator(".lf-fp-show").click();
+    await page.locator(".lf-fp-work-item").first().locator(".lf-fp-work-line").click();
     await expect(page.locator("#schema-decision")).toBeFocused();
     const pips = inField(page, ".lf-stops");
     await expectPips(pips, "Question 1 of 2");
@@ -1055,7 +1055,7 @@ test("the folded icon's status keeps its words while shown and reads the current
   await floating(page, served.url);
   await fromBody(page, ".");
   const progress = await say({ responds: root }, "Reading the diagnostic transport.", {
-    ephemeral: true,
+    progress: true,
   });
   await told(page);
   const peek = page.locator(PREVIEW);
@@ -1085,7 +1085,7 @@ test("the folded icon's status keeps its words while shown and reads the current
   await expectHeldForAMinute();
   await showAgain("(1m ago)");
   await say({ responds: root }, "Tracing the reply acknowledgements.", {
-    ephemeral: true,
+    progress: true,
   });
   await told(page);
   await expect(peek).toContainText("(1m ago)");

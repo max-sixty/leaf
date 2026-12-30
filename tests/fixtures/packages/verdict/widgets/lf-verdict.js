@@ -1,22 +1,22 @@
-/* Compiled from lf-verdict.ts by build/typescript.mjs; edit that file. */ // <lf-verdict>: a ship-or-hold decision using Leaf's single-tree Effect UI contract.
+// <lf-verdict>: a ship-or-hold decision using Leaf's single-tree Effect UI contract.
 //
 // `Seat` passes `state` as the decision's reading moves and `notes`, a line for each
 // choice, as the source its `source` names delivers. A press records `decide` via
 // `RecordAction`, and each choice carries `data-lf-part`, making it a comment target.
 // Off a Leaf page `state` is undefined and the choices stay unavailable.
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
-const CHOICES = [
+const CHOICES = /** @type {const} */ ([
   ["ship", "Ship"],
   ["hold", "Hold"],
-]         ;
+]);
 
 const Message = UiSchema.TaggedEnum({
   Chose: { value: Schema.String, label: Schema.String },
@@ -26,7 +26,11 @@ const Verdict = Html.component({
   name: "FixtureVerdict",
   props: Schema.Struct({
     ...widgetProps,
-    notes: Schema.optional(InputReading                                  ()),
+    notes: Schema.optional(
+      /** @type {ReturnType<typeof InputReading<Readonly<Record<string, string>>>>} */ (
+        InputReading()
+      ),
+    ),
   }),
   model: Schema.Struct({}),
   message: Message,
@@ -39,15 +43,15 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: label,
-            }).pipe(Command.asNoop),
+              summary: label,
+            }),
           )
         : $.model,
   },
   view: (h) => {
     const decide = h.props.state?.decide;
     const notes = h.props.notes?.value ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         CHOICES.map(([value, label]) =>
           h.button

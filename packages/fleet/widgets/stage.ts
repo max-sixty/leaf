@@ -10,8 +10,8 @@
  * going to a `target` asks the page to put the user on that question
  * (`base/embed-host.ts`, `land`); a changed origin (such as a server restart on a new
  * port) reloads with the fresh URL.
- * A shown page that leaves the list, as while its server restarts, comes with no title
- * or URL, and its frame stands as it is.
+ * A shown page that leaves the list, as when its server stops, comes with no title or
+ * URL, and its frame stands as it is.
  *
  * The summary (summary.ts) shows over the frames with none of them active, and stands in
  * the address and in Back and Forward as a page does (`SUMMARY`).
@@ -22,12 +22,9 @@
  * one history for Fleet and all its frames, so without an entry between two pages,
  * Back on the second would change the first, out of the user's sight. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
+import { Focus } from "/runtime/effect-widget.js";
 import { createEmbedStagePool, stripToken } from "/runtime/lib/embed-stage.js";
-import {
-  focusDestination,
-  onCurrentLocation,
-  replaceEntry,
-} from "/runtime/widget-api.js";
+import { onLocationChange, replaceEntry } from "/runtime/widget-api.js";
 import { buildPageTargetUrl, PAGE_PARAM, pageId, SUMMARY } from "./model.js";
 
 export type FocusSurface = "hub" | "page";
@@ -89,7 +86,7 @@ export function makeStageMount<Msg>(callbacks: {
               entry.url = stripToken(entry.url);
             },
             onReturn: () => send(callbacks.onReturn()),
-            focusFrame: (iframe) => focusDestination(iframe, "move"),
+            focusFrame: (iframe) => Focus.to(iframe, "move"),
           });
 
           const sync = (args: StageArgsValue) => {
@@ -137,7 +134,9 @@ export function makeStageMount<Msg>(callbacks: {
                     thread,
                     stripQuery: entry.loaded,
                   });
-                  entry.iframe.src = entry.url;
+                  // Its own entry would stand between the page and the one before it, so
+                  // that Back moved only the frame.
+                  entry.iframe.contentWindow?.location.replace(entry.url);
                 }
                 if (target !== null && thread === null)
                   pool.postFocus(entry, { target, expanded: true, land: true });
@@ -147,7 +146,10 @@ export function makeStageMount<Msg>(callbacks: {
 
           // A user who lets go of what they were on stands at nothing, where Fleet's keys
           // don't answer, so they return to Fleet as from a page.
-          const stopLocation = onCurrentLocation((node, cause) => {
+          const stopLocation = onLocationChange((node, cause) => {
+            // The user has moved since the step, or Leaf's return put them on the page.
+            if (cause !== "drop" && (cause !== "return" || container.contains(node)))
+              steppedFromPage = false;
             if (node === null && cause !== "drop") send(callbacks.onReturn());
             else
               send(
@@ -160,8 +162,7 @@ export function makeStageMount<Msg>(callbacks: {
           });
 
           // Back and Forward keep a user who is on a page on the page they show, once
-          // Leaf's own return has put them on the row or button they left it by. A return
-          // with nothing to put them on can be over before `popstate`.
+          // Leaf's own return has put them on the row or button they left it by.
           window.navigation?.addEventListener(
             "navigate",
             () => {
@@ -172,13 +173,13 @@ export function makeStageMount<Msg>(callbacks: {
           const stepped = () => {
             const id = addressedId();
             if (id === null || shownKey === null || id === pageId(shownKey)) return;
-            const step = window.navigation?.transition;
-            send(callbacks.onAddress(id, steppedFromPage && !step));
-            if (steppedFromPage)
-              step?.finished.then(
-                () => send(callbacks.onAddress(id, true)),
-                () => {},
-              );
+            send(callbacks.onAddress(id, false));
+            window.navigation?.transition?.finished.then(
+              () => {
+                if (steppedFromPage) send(callbacks.onAddress(id, true));
+              },
+              () => {},
+            );
           };
           addEventListener("popstate", stepped, { signal });
 

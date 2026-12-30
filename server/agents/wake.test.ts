@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Path } from "effect";
+import { Clock, Deferred, Effect, Fiber, FileSystem, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases, WAITER_LOCK } from "../platform/leases";
 import { retryDelaySeconds } from "../platform/util";
@@ -19,6 +19,7 @@ import { Sessions } from "./sessions";
 import {
   claimSession,
   fakeServing,
+  forkWatchUntilParked,
   harnessOverrides,
   initPage,
   makeAgentTestLayer,
@@ -33,7 +34,7 @@ import {
   wakeDue,
   wakeRetryAtFromState,
 } from "./wake";
-import { REVIVAL_CHECK_INTERVAL, watchBetweenTurns } from "./watch";
+import { watchBetweenTurns } from "./watch";
 
 const makeWakeLayer = (
   env: Record<string, string | undefined>,
@@ -376,24 +377,7 @@ describe("agents/wake", () => {
         assert.isNull(yield* watchBetweenTurns(harness, stop, { maxPasses: 1 }));
 
         // Where that wake fails, the watch, which stayed up, wakes in its place.
-        const waitingForChange = yield* Deferred.make<void>();
-        const watching = yield* Effect.forkChild(
-          watchBetweenTurns(harness, stop).pipe(
-            Effect.updateService(Clock.Clock, (baseClock) =>
-              Object.assign(Object.create(baseClock) as Clock.Clock, {
-                sleep: (duration: Duration.Duration) =>
-                  (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
-                    ? Deferred.succeed(waitingForChange, undefined)
-                    : Effect.void
-                  ).pipe(Effect.andThen(baseClock.sleep(duration))),
-              }),
-            ),
-          ),
-        );
-        yield* Effect.raceFirst(
-          Deferred.await(waitingForChange),
-          Fiber.await(watching),
-        );
+        const watching = yield* forkWatchUntilParked(watchBetweenTurns(harness, stop));
         assert.isUndefined(watching.pollUnsafe());
         yield* fails[0]!;
         assert.include(yield* Fiber.join(watching), "Are they steel?");
@@ -547,23 +531,12 @@ describe("agents/wake", () => {
           yield* fs.rename(revisions, `${revisions}-away`);
 
           const harness = (yield* (yield* Harnesses).fromEnv)!;
-          const looked = yield* Deferred.make<void>();
-          const watching = yield* Effect.forkChild(
+          // A process of its own, which has read nothing of the page yet.
+          const watching = yield* forkWatchUntilParked(
             watchBetweenTurns(harness, { hook_event_name: "Stop" }).pipe(
-              Effect.updateService(Clock.Clock, (clock) =>
-                Object.assign(Object.create(clock) as Clock.Clock, {
-                  sleep: (duration: Duration.Duration) =>
-                    (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
-                      ? Deferred.succeed(looked, undefined)
-                      : Effect.void
-                    ).pipe(Effect.andThen(clock.sleep(duration))),
-                }),
-              ),
-              // A process of its own, which has read nothing of the page yet.
               Effect.provide(makeAgentTestLayer(env)),
             ),
           );
-          yield* Effect.raceFirst(Deferred.await(looked), Fiber.await(watching));
           yield* fs.rename(`${revisions}-away`, revisions);
           yield* appendComment(page, "Shorten this.");
           assert.include((yield* Fiber.join(watching)) ?? "", "Shorten this.");

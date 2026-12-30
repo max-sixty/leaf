@@ -1,9 +1,9 @@
-/* Rows named by their labels alone, with no `datumLabel` to name one that has gone. */
+/* Rows named by their labels alone, with no `itemLabel` to name one that has gone. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -22,12 +22,12 @@ const Rows = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         (h.props.value?.value ?? []).map(({ key, value }) =>
           h.p
             .key(key)
-            .attrs(datumMarks(key, null, { label: `Service ${key}`, identity: key }))
+            .attrs(itemMarks(key, null, { label: `Service ${key}`, identity: key }))
             .children(value),
         ),
       ),

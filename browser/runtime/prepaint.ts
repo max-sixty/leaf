@@ -99,7 +99,7 @@
   // did not arrive: its entry module or one it imports, its theme, or what the page
   // declares itself (`lf-startup-failed`). Such a page upgrades nothing more, so the
   // mark above comes off and every widget still waiting gets back the readable
-  // fallback the themes give a page without the runtime, such as a view holder's stacked
+  // fallback the themes give a page without the runtime, such as a view switcher's stacked
   // panels or a diagram's source in the column. An unrelated uncaught page error
   // need not prevent boot finishing: it reports the fault while keeping the runtime's
   // presentation until startup either completes or declares its own failure. A
@@ -115,7 +115,7 @@
   //
   // A page that can't start takes no typing or choices, and sends no form, until a load
   // starts it, since none would reach the page that does; its links, disclosures and
-  // selection still work. One that has started keeps its own words (records/carry.js).
+  // selection still work. One that has started keeps its own words (records/form-preservation.js).
   const lock = (scope: ParentNode) => {
     for (const field of scope.querySelectorAll("input, textarea, select, form button"))
       field.toggleAttribute("disabled", true);
@@ -335,4 +335,23 @@
   // discarded before it shows.
   if (document.visibilityState === "hidden") passOn();
   window.lfCheckpoint = { arrived: checkpoint, arrivedAt, keep };
+
+  const preloadUrls = document.querySelector<HTMLScriptElement>(
+    'script[type="application/json"][data-lf-runtime][data-lf-preload-urls]',
+  );
+  if (preloadUrls && !root.hasAttribute("data-lf-outdated")) {
+    // Fetch immutable assets at parse time: WebKit never matches `rel="preload" as="fetch"`
+    // with `fetch()`, and CSSOM round-tripping loses `var()` shorthands in Chromium.
+    window.lfPreloadReads = (
+      JSON.parse(preloadUrls.textContent || "[]") as [string, string][]
+    ).map(([kind, url]) => {
+      const read = window.fetch(url).then((response) => {
+        if (!response.ok)
+          throw new Error(`leaf: ${kind} failed to load (${response.status})`);
+        return response.text();
+      });
+      read.catch(() => {});
+      return [kind, read] as const;
+    });
+  }
 })();

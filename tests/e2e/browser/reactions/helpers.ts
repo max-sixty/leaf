@@ -10,8 +10,6 @@ import { select } from "../../harness/waits.ts";
 export const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 
 export const BAR = ".lf-anchored-comment-box";
-/** The bar the user raised, not the empty one that may rest beside a focused element. */
-export const RAISED_BAR = `${BAR}:not([data-lf-rest])`;
 export const MARGIN_RESPONSES = '[data-lf-margin-entry-owner="responses"]';
 export const THREAD_MARKER = '.lf-margin-marker[data-lf-kinds~="comment"]';
 

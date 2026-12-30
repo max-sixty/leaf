@@ -777,6 +777,35 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
   });
 }
 
+// Safari on a Mac gives a pressed button no focus, and focuses the nearest box around it
+// that takes focus instead, here the thread Save lands the user on too.
+test(
+  "a press on Save that focuses the thread leaves the user on the thread",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ browser, serve }) => {
+    const { page, thread, message } = await openRewriteSurface(browser, serve, "card");
+    const words = message.locator(".lf-msg-text");
+    await words.dblclick();
+    await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+    await page.keyboard.type(" Twice.");
+    const save = message.getByRole("button", { name: "Save", exact: true });
+    await save.evaluate((button) =>
+      button.addEventListener(
+        "mousedown",
+        (press) => {
+          press.preventDefault();
+          button.parentElement!.closest<HTMLElement>("[tabindex]")!.focus();
+        },
+        { once: true },
+      ),
+    );
+    const landed = thread.locator(".lf-page-thread");
+    await sending(page, "the edit", () => save.click());
+    await expect(words).toHaveText("Fit the north bracket. Twice.");
+    await expect(landed).toBeFocused();
+  },
+);
+
 for (const surface of ["panel", "seat", "card", "feed", "shelf"] as const) {
   test(`a rewrite keeps the message as it stood (${surface})`, async ({
     browser,
@@ -2810,5 +2839,223 @@ test("ArrowUp edits a just-sent reply while a Leaf update waits to reload", asyn
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(opened);
   } finally {
     await restore();
+  }
+});
+
+test("ArrowUp edits a message while sending, keeps typing across admission, and saves queued edits", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(THREAD_DIFF_PAGE);
+  const mine = await appendComment(served, "Check the north bracket.", {
+    anchor: { element: "cd-q" },
+  });
+  await openPage(page, served.url);
+  await resized(page, 1200, 900);
+  const thread = await openPanelThread(page, mine);
+  const reply = page.locator(PANEL_REPLY);
+
+  let holdNext = true;
+  const held = await holdMatching(page, (req) => {
+    if (req.method() === "POST" && holdNext) {
+      holdNext = false;
+      return true;
+    }
+    return false;
+  });
+  try {
+    await test.step("an open rewrite keeps its focus, words, and caret across admission", async () => {
+      await reply.click();
+      await writeField(reply, "First draft.");
+      await page.keyboard.press("Enter");
+      const firstPost = await held.next();
+
+      const pending = thread.locator('.lf-msg[data-lf-event^="pending:"]');
+      await expect(pending).toBeVisible();
+      await expect(pending.locator(".lf-msg-link")).toBeDisabled();
+      await page.keyboard.press("c");
+      await page.keyboard.press("ArrowUp");
+      const editor = pending.locator(".lf-msg-editor leaf-text");
+      await expect(editor).toBeFocused();
+      await expect(editor).toHaveJSProperty("value", "First draft.");
+      await page.keyboard.type(" Mid-edit");
+
+      await firstPost.continue();
+      await roundTrip(page);
+      const [loggedReply] = (await served.readEvents()).filter(
+        (event) => event.kind === "reply" && event["text"] === "First draft.",
+      );
+      expect(loggedReply).toBeTruthy();
+      const admitted = byEvent(thread, loggedReply!.id);
+      const admittedEditor = admitted.locator(".lf-msg-editor leaf-text");
+      await expect(admittedEditor).toBeFocused();
+      await expect(admittedEditor).toHaveJSProperty("value", "First draft. Mid-edit");
+      expect(await readCaret(admittedEditor)).toEqual([
+        "First draft. Mid-edit".length,
+        "First draft. Mid-edit".length,
+      ]);
+
+      await page.keyboard.type("!");
+      await sending(page, "the rewrite after admission", () =>
+        page.keyboard.press("Enter"),
+      );
+      await expect(admitted.locator(".lf-msg-text")).toHaveText(
+        "First draft. Mid-edit!",
+      );
+      await expect(admitted.locator(".lf-msg-link")).toBeEnabled();
+    });
+
+    await test.step("saving a rewrite while the message is still sending chains both in order", async () => {
+      holdNext = true;
+      await page.keyboard.press("c");
+      await writeField(reply, "Queued original.");
+      await page.keyboard.press("Enter");
+      const secondPost = await held.next();
+
+      await page.keyboard.press("c");
+      await page.keyboard.press("ArrowUp");
+      const pending = thread.locator('.lf-msg[data-lf-event^="pending:"]');
+      const editor = pending.locator(".lf-msg-editor leaf-text");
+      await expect(editor).toBeFocused();
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.type("Queued edit.");
+      await page.keyboard.press("Enter");
+      await expect(pending.locator(".lf-msg-editor")).toHaveCount(0);
+      await expect(pending.locator(".lf-msg-text")).toHaveText("Queued edit.");
+
+      await secondPost.continue();
+      await roundTrip(page);
+      const events = await served.readEvents();
+      const secondReply = events.find(
+        (event) => event.kind === "reply" && event["text"] === "Queued original.",
+      );
+      const secondEdit = events.find(
+        (event) => event.kind === "edit" && event["message"] === secondReply?.id,
+      );
+      expect(secondReply).toBeTruthy();
+      expect(secondEdit?.["text"]).toBe("Queued edit.");
+      expect(secondEdit?.["base"]).toBe(secondReply!.id);
+
+      // Undoing the edit restores its words to the message's stable rewrite draft.
+      await page.keyboard.press("ControlOrMeta+z");
+      const admitted = byEvent(thread, secondReply!.id);
+      await expect(admitted.locator(".lf-msg-text")).toHaveText("Queued original.");
+      await expect(admitted.locator(".lf-msg-kept")).toBeVisible();
+      await admitted.locator(".lf-msg-edit").click();
+      await expect(admitted.locator(".lf-msg-editor leaf-text")).toHaveJSProperty(
+        "value",
+        "Queued edit.",
+      );
+    });
+  } finally {
+    await held.release();
+  }
+});
+
+test("refusing a sending message returns its rewrite's words to the reply box and leaves no editor open", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(THREAD_DIFF_PAGE);
+  await appendComment(served, "Check the north bracket.", {
+    anchor: { element: "cd-q" },
+  });
+  await openPage(page, served.url);
+  await resized(page, 1200, 900);
+  const thread = page.locator("#cd-q .lf-page-thread").first();
+  const reply = thread.locator('leaf-text[name="reply"]');
+
+  const posted: Record<string, unknown>[] = [];
+  let holdReply = true;
+  const held = await holdMatching(page, (req) => {
+    if (req.method() !== "POST") return false;
+    const body = (req.postDataJSON() ?? {}) as Record<string, unknown>;
+    posted.push(body);
+    if (holdReply && body["kind"] === "reply") {
+      holdReply = false;
+      return true;
+    }
+    return false;
+  });
+  try {
+    await reply.click();
+    await writeField(reply, "Original reply.");
+    await page.keyboard.press("Enter");
+    const firstRoute = await held.next();
+    const firstAttempt = (firstRoute.request().postDataJSON() as { attempt?: string })
+      .attempt!;
+
+    await page.keyboard.press("c");
+    await page.keyboard.press("ArrowUp");
+    const pending = thread.locator('.lf-msg[data-lf-event^="pending:"]');
+    const editor = pending.locator(".lf-msg-editor leaf-text");
+    await expect(editor).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("Revised reply.");
+    await page.keyboard.press("Enter");
+    await expect(pending.locator(".lf-msg-text")).toHaveText("Revised reply.");
+
+    const responseDone = page.waitForResponse((res) =>
+      res.url().includes("/api/event"),
+    );
+    await firstRoute.fulfill({
+      status: 400,
+      json: {
+        ok: false,
+        attempt: firstAttempt,
+        error: "refused before append",
+        final: true,
+      },
+    });
+    await responseDone;
+    await roundTrip(page);
+
+    expect(posted.filter((event) => event["kind"] === "edit")).toEqual([]);
+    expect(
+      (await served.readEvents()).filter(
+        (event) => event.kind === "reply" || event.kind === "edit",
+      ),
+    ).toEqual([]);
+    await expect(reply).toHaveJSProperty("value", "Revised reply.");
+    await expect
+      .poll(() => storedDraftText(page, `rewrite:${firstAttempt}`))
+      .toBeNull();
+
+    // Resending after an unchanged open rewrite is refused does not reopen the editor.
+    holdReply = true;
+    const errorCover = thread.locator(".lf-compose-error");
+    await errorCover.click();
+    await expect(reply).toBeFocused();
+    await page.keyboard.press("Enter");
+    const retryRoute = await held.next();
+    const retryAttempt = (retryRoute.request().postDataJSON() as { attempt?: string })
+      .attempt!;
+    await page.keyboard.press("c");
+    await page.keyboard.press("ArrowUp");
+    await expect(
+      thread.locator('.lf-msg[data-lf-event^="pending:"] .lf-msg-editor leaf-text'),
+    ).toBeFocused();
+
+    const retryDone = page.waitForResponse((res) => res.url().includes("/api/event"));
+    await retryRoute.fulfill({
+      status: 400,
+      json: {
+        ok: false,
+        attempt: retryAttempt,
+        error: "refused unchanged",
+        final: true,
+      },
+    });
+    await retryDone;
+    await roundTrip(page);
+
+    await errorCover.click();
+    await expect(reply).toBeFocused();
+    await sending(page, "the retried reply", () => page.keyboard.press("Enter"));
+    await expect(thread.locator(".lf-msg-editor")).toHaveCount(0);
+    await expect(thread.locator(".lf-msg-text").last()).toHaveText("Revised reply.");
+    await consumeBrowserErrors(page, httpErrorConsole(400));
+  } finally {
+    await held.release();
   }
 });

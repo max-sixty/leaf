@@ -15,14 +15,11 @@ import {
   Result,
 } from "effect";
 import { Base64 } from "effect/encoding";
+import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
-import {
-  RefusedError,
-  type StructuredFinding,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -62,7 +59,6 @@ import {
   isHtmlElement,
   isHtmlTemplate,
   parseSourceDocument,
-  scriptKind,
 } from "../source/html";
 import { type ComposedRegistry, verbWriters } from "../source/registry";
 import { RevisionCache, loadRevision, versionRevisions } from "../source/revisions";
@@ -91,7 +87,7 @@ const PUT_LIVE_FIELDS: ReadonlySet<string> = new Set([
   "revision",
   "activation",
   "replaced",
-  "restated",
+  "invalidated",
 ]);
 
 const HEADING_TAGS: ReadonlySet<string> = new Set([
@@ -366,8 +362,7 @@ const moduleUrls = (
     if (resolved !== null) enqueue(resolved);
   }
   for (const script of document.inlineScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind !== "module" && kind !== "classic") continue;
+    if (!isExecutableScript(script.attrs)) continue;
     for (const [start, end] of extractJsImportSpans(script.body)) {
       const resolved = resolveModuleSpecifier(
         script.body.slice(start + 1, end - 1),
@@ -542,7 +537,7 @@ const composeOffline = (options: {
     document,
     revision,
     version,
-    executable: executing.executable,
+    reloadDigest: executing.reloadDigest,
     resources,
     registry: executing.registry,
     delivery: {
@@ -633,7 +628,7 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
     document,
     revision,
     version,
-    executable: executing.executable,
+    reloadDigest: executing.reloadDigest,
     resources,
     registry: executing.registry,
     delivery: {
@@ -811,11 +806,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   },
 ): Effect.fn.Return<
   ExportResult,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -856,7 +847,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   if (revision === undefined || revision === null) {
     const list = stamped.map(([version]) => `v${version}`).join(", ") || "none";
     return yield* new RefusedError({
-      reason: `v${asked} is not stamped — stamped: ${list}`,
+      reason: `v${asked} is not published — published: ${list}`,
     });
   }
   const version = asked ?? stamped.findLast(([, at]) => at === revision)?.[0] ?? null;

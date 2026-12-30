@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { passingWords, readField } from "/runtime/panel/field-readings.js";
-import { leafSays, wordsText } from "/runtime/base/voice.js";
+import { leafText, wordsText } from "/runtime/base/voice.js";
 
 /** A press one of whose keys would make it from where focus sits.
  *  @param {string} word */
@@ -27,8 +27,8 @@ const facts = (over = {}) => ({
   goTo: null,
   still: false,
   standing: () => [],
-  destination: () => leafSays(over.thread ? "Reply…" : "Comment…"),
-  status: () => [leafSays("Running the browser suite")],
+  destination: () => leafText(over.thread ? "Reply…" : "Comment…"),
+  status: () => [leafText("Running the browser suite")],
   close: () => null,
   walkPress: () => null,
   pagePress: () => null,
@@ -40,14 +40,14 @@ const said = (moment) => wordsText(readField(moment).words);
 const everything = {
   error: { message: "v3 not loaded" },
   writing: true,
-  selected: "the queue fills",
+  selected: "“the queue fills”",
   notice: { message: "Updated to v4", press: null, owned: false },
-  standing: () => [leafSays("v1 of 2")],
+  standing: () => [leafText("v1 of 2")],
 };
 
 test("the status is the page field's own words, after where the user stands", () => {
   const reading = readField(
-    facts({ standing: () => [leafSays("v1 of 2")], pagePress: () => NEXT_QUESTION }),
+    facts({ standing: () => [leafText("v1 of 2")], pagePress: () => NEXT_QUESTION }),
   );
   assert.equal(reading.says, "status");
   assert.equal(wordsText(reading.words), "v1 of 2 · Running the browser suite");
@@ -79,11 +79,11 @@ test("a press stands at the end where a key of its runs, or where it acts from a
 // newer version waits and the status with it, which the field draws from the lead,
 // and one before words selected on the page.
 test("the field's standing words end where nothing follows them", () => {
-  const ready = { standing: () => [leafSays("v4 is ready")], status: () => [] };
+  const ready = { standing: () => [leafText("v4 is ready")], status: () => [] };
   assert.equal(said(facts(ready)), "v4 is ready");
   assert.equal(wordsText(readField(facts(ready)).lead), "v4 is ready");
   assert.equal(
-    said(facts({ ...ready, selected: "the queue fills" })),
+    said(facts({ ...ready, selected: "“the queue fills”" })),
     "v4 is ready · “the queue fills”",
   );
 });
@@ -105,13 +105,13 @@ test("something of the user's takes the status's place while it stands, in order
 });
 
 test("selected words name what a press on the field does, as at rest", () => {
-  const selection = readField(facts({ selected: "the queue fills", goTo: "Thread" }));
+  const selection = readField(facts({ selected: "“the queue fills”", goTo: "Thread" }));
   assert.deepEqual(
     [wordsText(selection.words), selection.end, selection.offers],
     ["Thread · “the queue fills”", "Comment…", true],
   );
   // A finger is shown nothing at the end, so the words say it.
-  const touched = facts({ selected: "the queue fills", keys: false });
+  const touched = facts({ selected: "“the queue fills”", keys: false });
   assert.deepEqual(
     [said(touched), readField(touched).end],
     ["Comment on “the queue fills”", ""],
@@ -131,7 +131,7 @@ test("a thread keeps Reply beside its turn and Go-to word", () => {
   const resolved = readField(
     facts({
       thread: true,
-      destination: () => leafSays("Reply to reopen…"),
+      destination: () => leafText("Reply to reopen…"),
       threadPress: () => REOPEN,
     }),
   );
@@ -140,7 +140,7 @@ test("a thread keeps Reply beside its turn and Go-to word", () => {
     ["turn", "", REOPEN, false],
   );
   const resolvedFallback = readField(
-    facts({ thread: true, destination: () => leafSays("Reply to reopen…") }),
+    facts({ thread: true, destination: () => leafText("Reply to reopen…") }),
   );
   assert.deepEqual(
     [
@@ -157,7 +157,7 @@ test("to a finger a thread's field says at rest what it says once tapped", () =>
   const finger = {
     thread: true,
     keys: false,
-    destination: () => leafSays("Reply to reopen…"),
+    destination: () => leafText("Reply to reopen…"),
   };
   const rest = readField(facts(finger));
   assert.deepEqual(
@@ -213,7 +213,7 @@ test("while a mode stands the field's end offers its Close, on the page and in a
   );
   // Words selected on the page are commented on in a box of their own.
   assert.equal(
-    readField(facts({ ...still, selected: "the queue fills" })).end,
+    readField(facts({ ...still, selected: "“the queue fills”" })).end,
     "Comment…",
   );
   const resolved = {
@@ -256,7 +256,7 @@ test("words selected on the page are offered over an error, which comes back aft
   const over = facts({
     keys: false,
     error: { message: "v3 not loaded" },
-    selected: "the queue fills",
+    selected: "“the queue fills”",
   });
   assert.equal(said(over), "Comment on “the queue fills”");
   assert.equal(said({ ...over, writing: true }), "v3 not loaded");
@@ -315,7 +315,7 @@ test("a live walk's press stands at the page field's end beside the status", () 
   assert.equal(readField(facts({ ...walking, notice: resolved })).end, NEXT_THREAD);
   assert.equal(readField(facts({ ...walking, writing: true })).end, "");
   assert.equal(
-    readField(facts({ ...walking, selected: "the queue fills" })).end,
+    readField(facts({ ...walking, selected: "“the queue fills”" })).end,
     "Comment…",
   );
   assert.equal(
@@ -331,4 +331,35 @@ test("the folded panel's peek says what passes, in the field's order", () => {
   assert.equal(passingWords(moment), "Updated to v4");
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");
   assert.equal(passingWords({ ...moment, notice: null, goTo: null }), null);
+});
+
+test("a ringed target's comment hint stands when no walk, page press, or mode claims the end", () => {
+  const target = {
+    word: "Comment on playground…",
+    keys: ["c"],
+    hint: true,
+    run: () => {},
+  };
+  assert.equal(readField(facts({ commentPress: () => target })).end, target);
+  // Higher-priority offers still win over the target comment hint.
+  assert.equal(
+    readField(facts({ commentPress: () => target, pagePress: () => NEXT_QUESTION }))
+      .end,
+    NEXT_QUESTION,
+  );
+  assert.equal(
+    readField(facts({ commentPress: () => target, walkPress: () => NEXT_THREAD })).end,
+    NEXT_THREAD,
+  );
+  assert.equal(
+    readField(facts({ commentPress: () => target, still: true, close: () => CLOSE }))
+      .end,
+    CLOSE,
+  );
+  // When no keys stand for comment.create (as under a finger), the panel keeps Comment….
+  assert.equal(
+    readField(facts({ commentPress: () => ({ ...target, keys: [] }), keys: false }))
+      .end,
+    "Comment…",
+  );
 });

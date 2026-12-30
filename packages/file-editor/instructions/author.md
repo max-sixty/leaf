@@ -2,7 +2,8 @@ Use `--package file-editor` when the reader should edit UTF-8 files on the machi
 serving the page: a config, a prompt, code, or any file another tool reads as it stands.
 Bind each file explicitly with `leaf file bind`; the browser receives each file's label
 (its path below the deepest common folder of all bound files, printed by `file bind`)
-and contents, never its absolute path.
+and contents, never its absolute path. The editor opens files of up to 256 KiB with one
+kind of line ending and no control characters, and says why it can't open another.
 
 ## Multi-file navigation and deep links
 
@@ -42,5 +43,5 @@ edits its own copy of a file inside the page directory, and has to be given ever
 file again with its own `leaf file bind`. Withdraw access when no longer needed with
 `leaf file unbind PAGE BINDING`: the file and saved edits stay intact, while later reads
 and saves are refused (including from open editors). An exported page shows the editor
-as unavailable, and a stamped revision is read-only; use `lf-code` when a copy must
+as unavailable, and a published revision is read-only; use `lf-code` when a copy must
 travel with the page.

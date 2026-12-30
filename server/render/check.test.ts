@@ -9,6 +9,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Path } from "effect";
 import { relPkg, runMainCli, runMainProcess } from "../commands/cli-test-helpers";
 import { launchBrowser } from "../platform/playwright";
+import { readWidgetFixture } from "../source/journey-test-helpers";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { runBrowserPageCheck } from "./check";
@@ -21,7 +22,7 @@ import {
   waitForProbe,
   waitUntilReady,
 } from "./probes";
-import { PageNotReadyError, ProbeTimeoutError } from "./readiness";
+import { PageNotReadyError, ProbeTimeoutError, setPageProbeTimeout } from "./readiness";
 import { previewShiftAdvice } from "./readings";
 import { renderPage, renderRevision } from "./version";
 
@@ -82,7 +83,7 @@ describe("render/check end-to-end (real browsers)", () => {
             "page code",
             "render check",
           ]);
-          const screensDir = cleanReport.browser.screens.directory as string;
+          const screensDir = cleanReport.browser.screenshots.directory as string;
           const screenFiles = yield* fs.readDirectory(screensDir);
           assert.include(screenFiles, "desktop-1280px-1.png");
           assert.include(screenFiles, "widest-1920px.png");
@@ -133,7 +134,7 @@ describe("render/check end-to-end (real browsers)", () => {
               .map((f: { at: string; severity: string }) => [f.at, f.severity]),
             [["<div id=ghost>", "error"]],
           );
-          const brokenScreens = brokenReport.browser.screens;
+          const brokenScreens = brokenReport.browser.screenshots;
           const saved = brokenScreens.views.flatMap(
             (view: { files: ReadonlyArray<string> }) => view.files,
           );
@@ -158,7 +159,7 @@ describe("render/check end-to-end (real browsers)", () => {
             findings.map((f: { code: string }) => f.code),
             ["body-count"],
           );
-          assert.isObject(browser.screens);
+          assert.isObject(browser.screenshots);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
   );
@@ -182,7 +183,7 @@ describe("render/check end-to-end (real browsers)", () => {
           pathService.join(pageDir, "index.html"),
           `<!doctype html><html lang="en"><head><title>Firefox</title></head><body><main class="layout-column"><h1 id="t">Firefox</h1>${body}</main></body></html>`,
         );
-        yield* run("page", "stamp", pageDir, "--text", "Drawn in Firefox");
+        yield* run("page", "publish", pageDir, "--text", "Drawn in Firefox");
       });
       // The reading theme draws in either scheme.
       yield* run("page", "init", "--package", "reading", pageDir);
@@ -284,7 +285,7 @@ describe("render/check end-to-end (real browsers)", () => {
 `,
           );
           const stamped = yield* runMainCli(
-            ["page", "stamp", pageDir, "--text", "v1"],
+            ["page", "publish", pageDir, "--text", "v1"],
             { env },
           );
           assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
@@ -349,22 +350,25 @@ describe("render/check end-to-end (real browsers)", () => {
               );
             }
 
-            // 3. Stalled `/probes/index.js` module load respects `servedTimeoutMs`.
+            // 3. A stalled `/probes/index.js` module load ends at the page's probe
+            // deadline. Only the probe wait gets the short deadline: as
+            // `servedTimeoutMs` it would also bound navigation, which a loaded runner
+            // can outlast before the probe is requested.
             let askedProbe = false;
             const stalledProbe = yield* renderRevision(browser, pageUrl, {
-              servedTimeoutMs: 5_000,
               hooks: {
                 onPage: (p) =>
-                  tryPlaywright(() =>
-                    p.route("**/probes/index.js", (route) => {
+                  tryPlaywright(() => {
+                    setPageProbeTimeout(p, 5_000);
+                    return p.route("**/probes/index.js", (route) => {
                       askedProbe = true;
                       return route.fulfill({
                         status: 200,
                         contentType: "text/javascript; charset=utf-8",
                         body: "await new Promise(() => {});",
                       });
-                    }),
-                  ),
+                    });
+                  }),
               },
             });
             assert.isTrue(askedProbe, "probe route was never requested");
@@ -418,7 +422,7 @@ describe("render/check end-to-end (real browsers)", () => {
                 "server",
                 "render",
                 "render-probes",
-                "index.js",
+                "index.ts",
               ),
             );
             const asyncProbe = yield* renderRevision(browser, pageUrl, {
@@ -576,18 +580,8 @@ describe("render/check end-to-end (real browsers)", () => {
             LEAF_RENDER_VIEWPORT: "fixed",
             LEAF_RENDER_PASS: "off",
           };
-          const fixturesDir = pathService.join(
-            yield* pluginRoot(),
-            "tests",
-            "fixtures",
-            "widgets",
-          );
-          const moodSource = yield* fs.readFileString(
-            pathService.join(fixturesDir, "mood-writer.js"),
-          );
-          const toggleSource = yield* fs.readFileString(
-            pathService.join(fixturesDir, "registered-view-toggle.js"),
-          );
+          const moodSource = yield* readWidgetFixture("mood-writer");
+          const toggleSource = yield* readWidgetFixture("registered-view-toggle");
 
           const pageDir = pathService.join(tmp, "page");
           yield* runMainCli(["page", "init", pageDir], { env });
@@ -605,7 +599,7 @@ describe("render/check end-to-end (real browsers)", () => {
                   properties: {
                     id: { type: "string" },
                     mood: { type: "string" },
-                    restated: { type: "boolean" },
+                    invalidated: { type: "boolean" },
                   },
                   required: ["id"],
                   additionalProperties: false,
@@ -664,7 +658,7 @@ describe("render/check end-to-end (real browsers)", () => {
           );
 
           const stamped = yield* runMainCli(
-            ["page", "stamp", pageDir, "--text", "v1"],
+            ["page", "publish", pageDir, "--text", "v1"],
             { env },
           );
           assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
@@ -856,15 +850,7 @@ describe("render/check end-to-end (real browsers)", () => {
           LEAF_RENDER_VIEWPORT: "fixed",
           LEAF_RENDER_PASS: "off",
         };
-        const outputProofSource = yield* fs.readFileString(
-          pathService.join(
-            yield* pluginRoot(),
-            "tests",
-            "fixtures",
-            "widgets",
-            "output-proof.js",
-          ),
-        );
+        const outputProofSource = yield* readWidgetFixture("output-proof");
 
         const pkgDir = pathService.join(tmp, "sample-output-pkg");
         const pkgInit = yield* runMainCli(["package", "init", pkgDir], { env });
@@ -950,9 +936,10 @@ describe("render/check end-to-end (real browsers)", () => {
 `,
         );
 
-        const stamped = yield* runMainCli(["page", "stamp", pageDir, "--text", "v1"], {
-          env,
-        });
+        const stamped = yield* runMainCli(
+          ["page", "publish", pageDir, "--text", "v1"],
+          { env },
+        );
         assert.strictEqual(stamped.exitCode, 0, stamped.stdout + stamped.stderr);
         const served = yield* runMainCli(["server", "start", pageDir], { env });
         assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);
@@ -1026,15 +1013,7 @@ describe("render/check end-to-end (real browsers)", () => {
             LEAF_RENDER_VIEWPORT: "fixed",
             LEAF_RENDER_PASS: "off",
           };
-          const outputProofSource = yield* fs.readFileString(
-            pathService.join(
-              yield* pluginRoot(),
-              "tests",
-              "fixtures",
-              "widgets",
-              "output-proof.js",
-            ),
-          );
+          const outputProofSource = yield* readWidgetFixture("output-proof");
 
           const pkgDir = pathService.join(tmp, "output-package");
           const init = yield* runMainCli(

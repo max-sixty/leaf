@@ -17,7 +17,7 @@ test("a comparison shows the recording chosen, and counts each moment chosen in 
       id: "comparison",
       children: [recording("before", "Before"), recording("after", "After")],
       activeView: "after",
-      exhibit: false,
+      readonly: false,
     });
     const shows = () => {
       const { name, args } = story.pending[0].command;

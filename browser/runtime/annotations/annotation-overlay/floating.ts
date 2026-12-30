@@ -79,8 +79,12 @@
 
 import * as floatingUi from "/vendor/floating-ui.esm.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
-import { keeps, layoutPx as px, atLayoutPrecision } from "../../lib/keeps.js";
-import { focused, onCurrentLocation } from "../../dom/focus.js";
+import {
+  setAttrIfChanged,
+  layoutPx as px,
+  atLayoutPrecision,
+} from "../../lib/dom-diff.js";
+import { focused, onLocationChange } from "../../dom/focus.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { readAtom } from "../../base/state-atom.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -94,7 +98,7 @@ import {
   anchorFor,
   anchorName,
 } from "../../dom/css-anchors.js";
-import { renderedParent } from "../../lib/shadow-tree.js";
+import { renderedParent } from "../../shared/shadow-tree.js";
 import type {
   ComputePositionConfig,
   ComputePositionReturn,
@@ -227,14 +231,14 @@ export const floatingSelections = () => [...stood.values()];
 // Whether the user is in an editor a floating box holds, said on the root (header).
 function readFloatingEditor() {
   const editing = focused(readAtom)?.closest(`[data-lf-plane] ${TEXT_FIELD}`);
-  keeps(
+  setAttrIfChanged(
     document.documentElement,
     RUNTIME_PAINT_ATTRIBUTE.floatingEditor,
     editing ? "" : null,
   );
 }
 export const floatingEditorFollows = Layer.effectDiscard(
-  registered(() => onCurrentLocation(readFloatingEditor)),
+  registered(() => onLocationChange(readFloatingEditor)),
 );
 
 export const floatingPlacement = Effect.fnUntraced(function* ({
@@ -463,7 +467,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
         x: offset.x + (frameBox?.left ?? 0) / scale.x,
         y: offset.y + (frameBox?.top ?? 0) / scale.y,
       };
-      keeps(floating, "data-lf-plane", plane);
+      setAttrIfChanged(floating, "data-lf-plane", plane);
       readFloatingEditor();
       hearScrolls(context);
       stand = frameAnchor ? anchoredAt(frameAnchor, at!) : placedAt;

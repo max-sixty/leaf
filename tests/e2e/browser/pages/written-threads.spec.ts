@@ -147,7 +147,7 @@ test("a message carries the marks a page would except its room", async ({
       "Here it is, with the log:\n\n" +
         '<lf-sample id="rp-quoted" label="the old copy">\n' +
         "<p>Sessions <lf-gloss>draft<span popover>Still under review.</span></lf-gloss> live in Redis.</p></lf-sample>\n\n" +
-        '<pre id="rp-log" data-bound="end">one\ntwo\nthree</pre>\n\n' +
+        '<pre id="rp-log" data-scrollable="end">one\ntwo\nthree</pre>\n\n' +
         '<section id="rp-room" data-width="wide"><p>Wide on a page.</p></section>\n\n' +
         '<lf-options id="rp-choice"><lf-option id="rp-keep">Keep</lf-option></lf-options>',
     ),
@@ -160,14 +160,14 @@ test("a message carries the marks a page would except its room", async ({
       .locator(selector)
       .evaluate((node) =>
         Object.fromEntries(
-          ["exhibit", "inline", "bound", "space", "question"]
+          ["readonly", "inline", "scrollable", "space", "question"]
             .map((mark) => [mark, node.getAttribute(`data-lf-${mark}`)] as const)
             .filter(([, value]) => value !== null),
         ),
       );
-  expect(await marks("#rp-quoted")).toEqual({ exhibit: "" });
+  expect(await marks("#rp-quoted")).toEqual({ readonly: "" });
   expect(await marks("#rp-quoted lf-gloss")).toEqual({ inline: "" });
-  expect(await marks("#rp-log")).toEqual({ bound: "end" });
+  expect(await marks("#rp-log")).toEqual({ scrollable: "end" });
   expect(await marks("#rp-room")).toEqual({});
   expect(await marks("#rp-choice")).toEqual({ question: "" });
 });

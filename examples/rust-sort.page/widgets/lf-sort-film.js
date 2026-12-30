@@ -6,7 +6,7 @@
 // an output, so each lf-code excerpt follows the slice.rs lines it holds. Following
 // a moment thread restores its input and shuffle, then holds that step. A moment
 // already on screen can be held as Leaf reads it; Leaf's trip to a moment in another
-// frame (`WidgetReveal`) draws that frame and answers once it stands.
+// frame (`Leaf`) draws that frame and answers once it stands.
 import {
   Effect,
   Html,
@@ -20,10 +20,9 @@ import {
 import {
   declare,
   defineWidget,
-  drawRoot,
-  WidgetOutput,
+  renderHost,
+  Leaf,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { afterPresentation, frameFor } from "/runtime/widget-api.js";
@@ -50,7 +49,7 @@ const PHASE_NAME = {
   done: "Sorted",
 };
 const PHASE_COLOR = {
-  scan: colors.ink2,
+  scan: colors.ink,
   insert: colors.warn,
   stack: colors.mark,
   merge: colors.accent,
@@ -273,16 +272,17 @@ export const SortFilm = Html.component({
   model: SortModel,
   message: SortMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model) => ({ playhead: playhead(model) }),
-    },
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? SortMessage.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? SortMessage.Travelled({ id: ask.id, key: ask.key })
+          : undefined,
+      report: (model) => ({
+        outputs: { playhead: playhead(model) },
+        shown: model.shown,
+      }),
     },
   },
 }).make({
@@ -397,7 +397,7 @@ export const SortFilm = Html.component({
         },
       ],
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         withKeys(h, keys, () =>
           contents(h, [

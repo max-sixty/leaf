@@ -1,4 +1,4 @@
-/* A widget drawing one datum whose words and key can change while it stays (`datumMarks`),
+/* A widget drawing one datum whose words and key can change while it stays (`itemMarks`),
  * under the identity `subject` where its element carries `identified`, and words of
  * its own beside it. `show(words, key)` on its element draws the datum anew, under
  * the key `datum` where none is given. */
@@ -12,9 +12,9 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -29,7 +29,7 @@ const AttachShow = Mount.makeStream("test/DraftSubjectShow", {}, (node: HTMLElem
         const host = node.closest("lf-draft-subject");
         if (host)
           Object.assign(host, {
-            show: (words: string, key = "datum") =>
+            show: (words: string, key = "item") =>
               Queue.offerUnsafe(queue, Message.Show({ words, key })),
           });
         return host;
@@ -48,12 +48,12 @@ const DraftSubject = Html.component({
   model: Schema.Struct({ words: Schema.String, key: Schema.String }),
   message: Message,
 }).make({
-  init: () => ({ words: "Original datum words.", key: "datum" }),
+  init: () => ({ words: "Original datum words.", key: "item" }),
   update: {
     Show: ($, { words, key }) => $.evolve({ words, key }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
@@ -61,7 +61,7 @@ const DraftSubject = Html.component({
           .children(
             h.p
               .attrs(
-                datumMarks(model.key, null, {
+                itemMarks(model.key, null, {
                   label: "Datum",
                   identity: Object.hasOwn(h.props.attrs ?? {}, "identified")
                     ? "subject"

@@ -10,11 +10,10 @@ A package leans on Leaf only through the package interface: the keys of an eleme
 declaration, the widget protocol, Leaf's own elements, the data contracts Leaf's
 packages declare, the public modules and the names each exports, and the styling names
 `$public-styling` in `kernel-registry.json` declares (and the idiom classes in
-`browser/registry.json`), with the rules for using all of these. The public modules
-outside the library are listed under `$public-modules` in `kernel-registry.json` (Leaf's
-own runtime modules and the vendored dependencies it names). A package's module may
-import any module in the layer, public or not, but the interface is all that another
-author's package can rely on across Leaf updates, so bundled widgets use nothing else.
+`browser/registry.json`), with the rules for using all of these. The public modules are
+those `$public-modules` in `kernel-registry.json` lists, the public library
+(`browser/runtime/lib/`) included. The interface is all that another author's package
+can rely on across Leaf updates, so bundled widgets use nothing else.
 
 Where a name's work is to keep a look, first paint or behaviour exactly as it was,
 remove it and show what a user will see differently. A shift as a widget first draws on
@@ -35,9 +34,8 @@ So a change that finds a widget needing something of Leaf asks:
   draws are wants ("The package interface", above). A widget
   meets one with its own stylesheet and the library, or goes without.
 - **Whether the widget needs Leaf for this at all.** HTML, CSS and the browser's own
-  APIs add nothing to the interface. Neither does shared web code that keeps none of
-  the page's state, which belongs in the library (`../browser/runtime/AGENTS.md`, "The library
-  of shared web code").
+  APIs add nothing to the interface. Stateless web code that packages share belongs in
+  the public library (`../browser/runtime/AGENTS.md`, "The public library").
 - **Whether Leaf can do it without the widget's help.** Every widget that draws moves to
   `defineWidget` (`../browser/AGENTS.md`, "Renderers"). Work Leaf does there holds for
   every widget with no code in the widget, so prefer it to a function or service the
@@ -63,14 +61,14 @@ write instead are not such a reason.
 
 Each capability a package leans on Leaf for takes one form:
 
-| A package leans on Leaf for                    | The form it takes                                      | Described in (`extending-leaf.md`)                 |
-| ---------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------- |
-| What Leaf must know before any module runs     | A key of the tag's declaration                         | "Declaring a widget"                               |
-| What changes while the page runs               | A prop, a Command, a shared `UiAtom`, or a declaration | "Where a widget keeps its state"                   |
-| What a widget and a page's author both need    | An element Leaf defines on every page                  | "Where a widget keeps its state"                   |
-| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`    | Its opening list of files, such as `widget-api.ts` |
-| A theme's choice                               | A custom property the sheet reads                      | "Cascade layers, sheets, and tokens"               |
-| A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                | "Scrolling, sizing, and motion"                    |
-| What the widget's box tells Leaf               | A custom property the sheet sets                       | "Cascade layers, sheets, and tokens"               |
-| Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Interface goals"                                  |
-| A part of an element Leaf builds in the widget | A class on that part                                   | "Threads, visual parts, and margin contributions"  |
+| A package leans on Leaf for                    | The form it takes                                      | Described in (`extending-leaf.md` / `extending-styling.md`)  |
+| ---------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------ |
+| What Leaf must know before any module runs     | A key of the tag's declaration                         | "Declaring a widget"                                         |
+| What changes while the page runs               | A prop, a Command, a shared `UiAtom`, or a declaration | "Where a widget keeps its state"                             |
+| What a widget and a page's author both need    | An element Leaf defines on every page                  | "Where a widget keeps its state"                             |
+| What only Leaf can do or know                  | A function, a Command service, or a shared `UiAtom`    | Its opening list of files, such as `widget-api.ts`           |
+| A theme's choice                               | A custom property the sheet reads                      | `extending-styling.md`, "Cascade layers, sheets, and tokens" |
+| A fact about where the widget's box stands     | A custom property Leaf or a Layout sets                | `extending-styling.md`, "Scrolling, sizing, and motion"      |
+| What the widget's box tells Leaf               | A custom property the sheet sets                       | `extending-styling.md`, "Cascade layers, sheets, and tokens" |
+| Leaf's look for a part the widget draws        | A control built by its role, or a class                | "Interface goals"                                            |
+| A part of an element Leaf builds in the widget | A semantic element or attribute on that part           | "Threads and visual parts"                                   |

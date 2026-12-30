@@ -18,22 +18,17 @@ import {
   Stream,
 } from "effect";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
-import {
-  RefusedError,
-  localNowIso,
-  asRefusal,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, localNowIso, asRefusal } from "../platform/refusals";
 import { type EventRecord, readEvents } from "../records/events";
 import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
 import { type DraftsReading, noDrafts } from "../serving/drafts";
-import { joinReading } from "../serving/page-inputs";
+import { joinFingerprint } from "../serving/page-inputs";
 import {
   type PageSource,
-  frozenNews,
+  frozenStream,
   readBase,
   revisionNamesMap,
 } from "../serving/page-source";
@@ -44,7 +39,7 @@ import {
 } from "../serving/runtime";
 import { buildServedReading, servedView } from "../serving/served-page";
 import type { ServedReading, ServedState } from "../serving/served-state";
-import { withoutHeldData } from "../serving/tail";
+import { withoutHeldData } from "../serving/delta";
 import { Presence, presenceFingerprint } from "../agents/presence";
 import { type StoredData, readData, resourceUrls } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
@@ -125,11 +120,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   options: CapturePageSnapshotOptions,
 ): Effect.fn.Return<
   CapturedPageSnapshot,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -225,7 +216,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     name: storedRevEvent?.activation ?? artifactName(revision, exec.artifact),
     activatedAt: storedRevEvent?.ts ?? observedAt,
     htmlRelPath: `revisions/${document.digest.slice("sha256:".length)}.html`,
-    executable: exec.executable,
+    reloadDigest: exec.reloadDigest,
     artifact: exec.artifact,
     reading: activeReading,
   };
@@ -234,7 +225,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   const filesToken = sha256Hex(
     JSON.stringify([document.digest, lastSeq, data.version, exec.identity]),
   ).slice(0, 16);
-  const readingToken = joinReading(filesToken, presenceFingerprint(present));
+  const readingToken = joinFingerprint(filesToken, presenceFingerprint(present));
 
   const ctx = yield* Effect.context<
     FileSystem.FileSystem | Path.Path | RevisionCache
@@ -335,7 +326,8 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     events: Effect.succeed(events),
     drafts: Effect.succeed(drafts),
     otherPages: Effect.succeed([]),
-    newsToken: Effect.succeed(readingToken),
+    otherPage: () => Effect.undefined,
+    freshnessToken: Effect.succeed(readingToken),
     stateFor,
     formatStateDelivery: (state, held) =>
       Effect.succeed(withoutHeldData(state, held?.heldDataVersion)),
@@ -354,7 +346,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
       Effect.map(executingFor(rev), (executing) => ({ executing, events, data })),
     notifyChanged: Effect.void,
     notifyDrafts: () => Effect.void,
-    subscribeNews: frozenNews(readingToken, drafts),
+    subscribeStream: frozenStream(readingToken, drafts),
     watchChanges: Effect.succeed(Stream.empty),
   };
 

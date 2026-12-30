@@ -20,7 +20,7 @@
    the surface holding it draws it (readings/off-flow.js, `floatingBox`), at the edge toward it,
    in the box's column, inside what the page shows of the window
    there: below a sticky strip at the head, and above the panel where it covers the
-   column at the foot. It wears a thread entry's face at the aim floor, with an
+   column at the foot. It wears a thread entry's face at the target minimum, with an
    arrowhead toward the box, and says its word to a resting pointer. A press stands for a press in the
    box (dom/press.js, `standsFor`), so it puts nothing away and leaves the caret where it
    was, and brings the box back as typing would, so the user goes on typing there. It
@@ -32,7 +32,7 @@
    type into a floating box (`Writing`): the view draws the beacon, shown toward the box
    or hidden, with its entry's face and attributes as every margin entry's are drawn
    (features/contribution-controls.js, `entryFace`, `entryAttributes`), and one Mount on
-   it (`StandBeacon`) follows the caret from box to box, measures where the box stands,
+   it (`MountBeacon`) follows the caret from box to box, measures where the box stands,
    writes where the beacon stands as styles on it and tells the view which way it
    points.
 
@@ -61,7 +61,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { entryAttributes, entryFace } from "../../features/contribution-controls.js";
 import { contributionEntry, KINDS } from "../../base/contribution-model.js";
-import { focused, onCurrentLocation } from "../../dom/focus.js";
+import { focused, onLocationChange } from "../../dom/focus.js";
 import { standsFor } from "../../dom/press.js";
 import { deepFocus, typesText } from "../../dom/focus-targets.js";
 import {
@@ -70,11 +70,11 @@ import {
   floatingLanding,
 } from "../../readings/off-flow.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { layoutPx, inlineStyle } from "../../lib/keeps.js";
+import { layoutPx, inlineStyle } from "../../lib/dom-diff.js";
 import { offerAttributes } from "../../lib/controls.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import { clamp } from "../../lib/rect.js";
-import { actionClass } from "../../lib/control-faces.js";
+import { actionClass } from "../../shared/control-faces.js";
 import { layoutWindow, seenRect, shownWindow, watchRoom } from "../../dom/geometry.js";
 
 const Towards = Schema.Literals(["up", "down"]);
@@ -109,7 +109,7 @@ const ENTRIES = { up: beaconEntry("up"), down: beaconEntry("down") };
 
 // Stands the beacon toward the box holding the caret while the user sees none of it
 // (header), reporting which way it points, or null where it stands nowhere.
-const StandBeacon = Mount.makeStream(
+const MountBeacon = Mount.makeStream(
   "WritingBeacon.stand",
   { args: {} },
   (beacon: HTMLElement) =>
@@ -141,7 +141,7 @@ const StandBeacon = Mount.makeStream(
           schedule();
         };
         const unwatch = watchRoom(schedule);
-        const unfollow = onCurrentLocation(follow);
+        const unfollow = onLocationChange(follow);
         follow(focused((atom) => registry.get(atom)));
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
@@ -231,7 +231,7 @@ export const WritingBeacon = Html.component({
         .on("mousedown", () => undefined, keepsFocus)
         .on("click", BeaconMessage.Pressed())
         .onMount(
-          StandBeacon({}).pipe(
+          MountBeacon({}).pipe(
             Mount.map((towards) => BeaconMessage.Stood({ towards })),
           ),
         )

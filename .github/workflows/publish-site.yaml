@@ -30,8 +30,8 @@ on:
       # The site build and the deploy gate that verifies it are leaf-dev code.
       - "dev/**"
       - "worker/**"
-      # The site build compiles the runtime through build.mjs, which loads the
-      # rest of build/ (the bundle table, its entries and the registry generators).
+      # The site build compiles the runtime through worker/bundle-runtime.mjs, which loads
+      # build/runtime-bundle.ts (and the rest of build/ owns the committed bundles and schemas).
       - "build/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -72,7 +72,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "26"
           cache: pnpm
       - uses: oven-sh/setup-bun@v2
         with:

@@ -902,10 +902,17 @@ const OWN_FACE_ALLOWED = {
     v === "inherit" ||
     v === "0" ||
     v === "var(--lf-code-size)" ||
-    v === "max(var(--lf-entry-floor), 1em)",
+    v === "max(var(--lf-input-text-min), 1em)",
   "font-weight": (v) => ["inherit", "bolder", "400", "500", "600"].includes(v),
   "line-height": (v) =>
-    ["inherit", "0", "1", "var(--lf-ui-lh)", "var(--lf-code-line)"].includes(v),
+    [
+      "inherit",
+      "0",
+      "1",
+      "var(--lf-ui-lh)",
+      "var(--lf-code-line)",
+      "var(--lf-chip-lh)",
+    ].includes(v),
 };
 
 function hasInterfaceName(cvs) {
@@ -958,14 +965,12 @@ const interfaceFontRule = {
         const info = ancestorInfo(block, sourceCode);
         if (info.inKeyframes || !isInterfaceContext(info.contexts)) return;
         const decls = block.children.filter((c) => c.type === "Declaration");
-        const hasNamedFont = decls.some((d) => declNamesAFont(d, sourceCode));
         for (const decl of decls) {
           const prop = decl.property.toLowerCase();
           if (!Object.hasOwn(OWN_FACE_ALLOWED, prop)) continue;
           if (declNamesAFont(decl, sourceCode)) continue;
           const val = declValueText(decl, sourceCode);
-          const beside = prop === "font-weight" && hasNamedFont;
-          if (beside || !OWN_FACE_ALLOWED[prop](val)) {
+          if (!OWN_FACE_ALLOWED[prop](val)) {
             context.report({
               node: decl,
               message: `Interface rule sets \`${decl.property}: ${val}\` instead of naming a declared \`--lf-font-*\` token (styles/tokens.css).`,
@@ -1430,7 +1435,7 @@ const packageNoFocusOutlineRule = {
         const val = declValueText(node, sourceCode);
         context.report({
           node,
-          message: `Package stylesheet paints its own \`${prop}: ${val}\`; delegate focus to core via \`data-lf-focus-face\` instead (extending-leaf.md).`,
+          message: `Package stylesheet paints its own \`${prop}: ${val}\`; delegate focus to core via \`data-lf-focus-face\` instead (extending-styling.md).`,
         });
       },
     };

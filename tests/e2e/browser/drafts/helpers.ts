@@ -10,7 +10,7 @@ import type {
   Locator,
   Page,
 } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
+import type * as PanelStatus from "../../../../dev/in_page/panel_status.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import {
   painted,
@@ -35,7 +35,7 @@ import {
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 
-const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelStatus>("dev/in_page/panel_status.js");
 export const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 
 export const BOX = ".lf-response-control";
@@ -304,16 +304,11 @@ export async function cutOff(page: Page): Promise<{ restore(): void; cut(): void
 }
 
 export function unlinkDrafts(pageDir: string): void {
-  const matching = fs
-    .readdirSync(pageDir)
-    .filter((name) => /^drafts(?:@\d+)?\.json$/.test(name));
-  expect(
-    matching.length,
-    `expected at least one drafts*.json file to delete in ${pageDir}`,
-  ).toBeGreaterThan(0);
-  for (const name of matching) {
-    fs.unlinkSync(path.join(pageDir, name));
-  }
+  const file = path.join(pageDir, "drafts.json");
+  expect(fs.existsSync(file), `expected drafts.json to delete in ${pageDir}`).toBe(
+    true,
+  );
+  fs.unlinkSync(file);
 }
 
 export function lineKey(filePath: string, side: "old" | "new", words: string): string {

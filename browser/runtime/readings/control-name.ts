@@ -6,7 +6,8 @@
  * different one once it is drawn anew. */
 import { ADDRESSABLE } from "./anchor-resolution.js";
 import { elementById, inPage, pageDocument } from "./passages.js";
-import { builtIn, closestAcross, upFrom } from "../lib/shadow-tree.js";
+import { upFrom } from "../lib/composed-tree.js";
+import { builtIn, closestAcross } from "../shared/shadow-tree.js";
 
 export type ControlName = {
   id: string;

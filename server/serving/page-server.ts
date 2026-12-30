@@ -15,11 +15,14 @@ import {
   FileSystem,
   Path,
   Predicate,
+  Ref,
   Result,
   Scope,
+  Tracer,
 } from "effect";
 import {
   type Headers,
+  type HttpClient,
   HttpMiddleware,
   type HttpPlatform,
   HttpServerError,
@@ -29,6 +32,7 @@ import {
 import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
 import type { FileLock } from "../platform/file-lock";
+import { readShipped } from "../platform/shipped-js";
 import { elapsedMs, randomHex } from "../platform/util";
 import { readEvents } from "../records/events";
 import { appendObservations } from "../records/observations";
@@ -40,9 +44,10 @@ import {
   revisionEvents,
 } from "../source/revisions";
 import { decodeUtf8Strict, safeUnquote } from "../source/urls";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, pluginRoot } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
 import { resourceResponse } from "./assets";
+import type { ConnectionHttpClient } from "./connections";
 import {
   PageRequest,
   type PageRequestContext,
@@ -62,13 +67,14 @@ import { PageRoutesLayer, exactRouter } from "./routes";
 import { ServingRuntime, type ServingResource } from "./runtime";
 import { makeSampleRegistry } from "./samples";
 import {
+  ANOTHER_PAGE_HTML,
   ANOTHER_PAGE_MESSAGE,
   KEY_COOKIE_MAX_AGE_SECONDS,
+  MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
-  STRICT_COOKIE_SUFFIX,
-  checkKeyAuthorization,
   keyCookieName,
-  keyCookieSpecs,
+  keyCookieSpec,
+  presentedKey,
   noKeyHtml,
   resolveEffectiveOrigin,
   shouldCarryDeliveryHeaders,
@@ -95,6 +101,8 @@ export type PageRouteServices =
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
+  | HttpClient.HttpClient
+  | ConnectionHttpClient
   | PageServices
   | RevisionCache
   | Inference
@@ -150,7 +158,7 @@ const isHousekeepingRoute = (method: string, address: string): boolean => {
   if (method !== "GET" && method !== "HEAD") return false;
   if (
     path === "/favicon.ico" ||
-    path === "/api/news" ||
+    path === "/api/stream" ||
     path.startsWith("/probes/") ||
     path.startsWith("/page/") ||
     path.startsWith("/media/") ||
@@ -343,6 +351,7 @@ export const makePageRouteDispatcher =
       const response = yield* app.pipe(
         Effect.catchIf(HttpServerResponse.isHttpServerResponse, Effect.succeed),
         Effect.scoped,
+        Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
         Effect.provideService(PageRequest, routeCtx),
         Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
         Effect.provideContext(routeContext),
@@ -387,7 +396,8 @@ const bindBunServer = (hostname: string, port: number) =>
   BunHttpServer.make({
     hostname,
     port,
-    // Bun would refuse a body past 128 MiB without a word; `readBoundedBody` says why.
+    // Bun would refuse a body past 128 MiB without a word; `HttpServerRequest.MaxBodySize`
+    // (JSON routes) and `readBoundedBody` (`/api/media`) say why.
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     // A request its sender never finished holds the page's address until this ends.
     gracefulShutdownTimeout: "2 seconds",
@@ -423,7 +433,15 @@ export const serveBunHttpApp = Effect.fn("pageServer.serveBunHttpApp")(
       ),
     );
     const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
-    yield* server.serve(options.app).pipe(Effect.provide(BunHttpPlatform.layer));
+    // Omit startup's `ParentSpan` before `server.serve` snapshots the fiber context
+    // so each incoming HTTP request starts its own trace instead of parenting to it.
+    yield* server.serve(options.app).pipe(
+      Effect.updateContext(
+        (ctx: Context.Context<Scope.Scope | HttpPlatform.HttpPlatform>) =>
+          Context.omit(Tracer.ParentSpan)(ctx),
+      ),
+      Effect.provide(BunHttpPlatform.layer),
+    );
     // Register AFTER `server.serve` so LIFO teardown ends open SSE streams with a
     // clean EOF before `bunServer.stop()` drains sockets.
     yield* Scope.addFinalizer(
@@ -444,6 +462,7 @@ interface StartPageServerCommonOptions {
   readonly serverId?: string | undefined;
   readonly extraHead?: string | undefined;
   readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
+  readonly runScript?: PageRequestContext["runScript"] | undefined;
 }
 
 export type StartPageServerOptions = StartPageServerCommonOptions &
@@ -459,6 +478,9 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
 
 export interface PageServerHandle {
   readonly pageDir: string;
+  /** When a browser last asked for anything, in epoch milliseconds. One that follows the
+   *  page's news goes on asking. */
+  readonly lastRequestAt: Effect.Effect<number>;
   readonly host: string;
   readonly bindHost: string;
   readonly port: number;
@@ -492,9 +514,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
 ) {
   const runtime = yield* ServingRuntime;
   const pageServices = yield* PageServices;
-  const routeContext = Context.omit(Scope.Scope)(
-    yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>(),
-  );
+  const routeContext = Context.omit(
+    Scope.Scope,
+    Tracer.ParentSpan,
+  )(yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>());
 
   let source: PageSource;
   let canonicalDir: string;
@@ -515,6 +538,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const basePageRoot = computePageRoot(canonicalDir, token);
   const pageScope = computePageScope(canonicalDir);
   const shutdownSignal = yield* Deferred.make<void>();
+  const lastRequestAt = yield* Ref.make(yield* Clock.currentTimeMillis);
+  const noteRequest = Clock.currentTimeMillis.pipe(
+    Effect.flatMap((now) => Ref.set(lastRequestAt, now)),
+  );
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
@@ -530,6 +557,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         ? `${effective.forwardedPrefix}${basePageRoot}`
         : basePageRoot;
     const encodedPagePath = rawUrl.pathname.replace(PAGE_ROOT_PREFIX_RE, "") || "/";
+    const namesNoPage = encodedPagePath === rawUrl.pathname;
     const decodedPagePath = safeUnquote(encodedPagePath);
     const method = request.method;
     const opensTab =
@@ -540,8 +568,9 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
 
     let authorized = true;
     let setCookie = false;
-    let typed = false;
     let keyed = false;
+    // The browser has the key, and the address it used names another page.
+    let anotherPage = false;
     let redirectTo: string | undefined;
 
     if (requiresKey) {
@@ -549,24 +578,19 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       const sentByPage = (request.headers["referer"] ?? "").includes(
         `${basePageRoot}/`,
       );
-      const baseCookie = keyCookieName(token);
-      let countedCookie: string | null = baseCookie;
-      if (opensTab && !addressed && !sentByPage) {
-        const namesNoPage = encodedPagePath === rawUrl.pathname;
-        const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
-        countedCookie =
-          namesNoPage && byUser ? `${baseCookie}${STRICT_COOKIE_SUFFIX}` : null;
-      }
-      const auth = checkKeyAuthorization(
+      const key = presentedKey(
         token,
         rawUrl.searchParams.get("t") ?? "",
         request.cookies,
-        countedCookie,
       );
-      authorized = auth.authorized;
+      // At an address that names no page, the cookie opens this one, whoever sent the
+      // browser there. The maintainer chose that over asking the user first
+      // (source/validation.md, "Delivery policy").
+      anotherPage =
+        key === "cookie" && opensTab && !addressed && !sentByPage && !namesNoPage;
+      authorized = key !== null && !anotherPage;
       if (authorized) {
-        typed = !auth.setCookie && countedCookie !== baseCookie;
-        setCookie = auth.setCookie || (method === "GET" && decodedPagePath === "/");
+        setCookie = key === "link" || (method === "GET" && decodedPagePath === "/");
         keyed = true;
         if (opensTab && sentByPage && !addressed) {
           redirectTo = `${effectivePageRoot}${encodedPagePath}${rawUrl.search}`;
@@ -590,13 +614,33 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const produceResponse = Effect.gen(function* () {
       if (!authorized) {
         if (opensTab && !decodedPagePath.startsWith("/api/")) {
+          if (anotherPage) {
+            return HttpServerResponse.text(ANOTHER_PAGE_HTML, {
+              status: 401,
+              contentType: "text/html; charset=utf-8",
+            });
+          }
           const service = yield* pageServices
             .readService(source.pageDir)
             .pipe(Effect.orElseSucceed(() => undefined));
-          const symbolRes = runtime.source.get("/runtime/lib/symbols.js");
+          const symbolBytes = yield* Effect.gen(function* () {
+            const pathService = yield* Path.Path;
+            return yield* readShipped(
+              pathService.join(
+                yield* pluginRoot(),
+                "browser",
+                "runtime",
+                "lib",
+                "symbols.js",
+              ),
+            );
+          }).pipe(
+            Effect.provideContext(routeContext),
+            Effect.orElseSucceed(() => undefined),
+          );
           const symbolText =
-            symbolRes !== undefined
-              ? Result.getOrElse(decodeUtf8Strict(symbolRes.data), () => "")
+            symbolBytes !== undefined
+              ? Result.getOrElse(decodeUtf8Strict(symbolBytes), () => "")
               : undefined;
           const html = noKeyHtml(
             service !== undefined && service.serverId === serverId
@@ -645,6 +689,8 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         serverId,
         token,
         shutdownSignal,
+        runScript: options.runScript,
+        noteRequest,
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },
@@ -652,6 +698,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         onFault,
         dispatch,
       };
+      yield* noteRequest;
       return yield* dispatch(
         ctx,
         request.modify({ url: `${encodedPagePath}${rawUrl.search}` }),
@@ -664,27 +711,16 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       path: decodedPagePath,
       isSample,
       transformResponse: (res) => {
-        let out = res;
-        if (setCookie) {
-          for (const spec of keyCookieSpecs(token, request.headers, effective.scheme)) {
-            out = HttpServerResponse.setCookieUnsafe(out, spec.name, spec.value, {
-              path: "/",
-              maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
-              httpOnly: true,
-              sameSite: spec.sameSite,
-              secure: spec.secure,
-              partitioned: spec.partitioned,
-            });
-          }
-        }
-        if (typed && out.headers["content-security-policy"] === undefined) {
-          out = HttpServerResponse.setHeader(
-            out,
-            "Content-Security-Policy",
-            "frame-ancestors 'none'",
-          );
-        }
-        return out;
+        if (!setCookie) return res;
+        const spec = keyCookieSpec(token, request.headers, effective.scheme);
+        return HttpServerResponse.setCookieUnsafe(res, spec.name, spec.value, {
+          path: "/",
+          maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
+          httpOnly: true,
+          sameSite: spec.sameSite,
+          secure: spec.secure,
+          partitioned: spec.partitioned,
+        });
       },
       observePageDir: () => (source.writable ? source.pageDir : undefined),
       findingCodes: () => eventFindingCodes,
@@ -706,6 +742,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     source,
     app,
     shutdownSignal,
+    lastRequestAt: Ref.get(lastRequestAt),
     notifyChanged: source.notifyChanged,
     shutdown: Deferred.succeed(shutdownSignal, undefined).pipe(Effect.asVoid),
     awaitShutdown: Deferred.await(shutdownSignal),

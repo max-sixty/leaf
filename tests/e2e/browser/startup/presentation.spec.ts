@@ -777,7 +777,7 @@ test("revisions and scripts add, rename, nest, unbound, and clip scroller edge m
     const source = (bound: boolean, marked: boolean) =>
       leafPage(
         "Bounded, then marked",
-        `<div id="box"${bound ? ' data-bound="start"' : ""}${marked ? ' class="lf-scroll"' : ""} style="width:200px;white-space:nowrap"><span style="display:inline-block;width:380px">Wide</span></div>`,
+        `<div id="box"${bound ? ' data-scrollable="start"' : ""}${marked ? ' class="lf-scroll"' : ""} style="width:200px;white-space:nowrap"><span style="display:inline-block;width:380px">Wide</span></div>`,
       );
     const served = await serve(source(true, false));
     await openPage(page, served.baseUrl);
@@ -786,7 +786,7 @@ test("revisions and scripts add, rename, nest, unbound, and clip scroller edge m
     await served.publish(3, source(false, true), "unbound it");
     await waitForRevision(page, 3);
     const box = page.locator("#box");
-    await expect(box).not.toHaveAttribute("data-lf-bound", /.*/);
+    await expect(box).not.toHaveAttribute("data-lf-scrollable", /.*/);
     await expectEdges(box, { scrolls: true });
     for (const [left, before, after] of [
       [0, false, true],
@@ -893,7 +893,7 @@ test("widget reading regions keep identity across rebound, authored child bounds
     leafPage(
       "Widget regions",
       '<lf-region-rebound id="rebound"></lf-region-rebound>' +
-        `<lf-bounds-child id="bounds"><div id="child" style="--lf-bound: 120px">${"<p>Entry</p>".repeat(40)}</div></lf-bounds-child>` +
+        `<lf-bounds-child id="bounds"><div id="child" style="--lf-scroll-height: 120px">${"<p>Entry</p>".repeat(40)}</div></lf-bounds-child>` +
         '<lf-region-nested id="nested"></lf-region-nested>',
     ),
     {
@@ -1034,12 +1034,10 @@ test("reader snapshot records the document forced color scheme", async ({
   await openPage(await browser.newPage({ colorScheme: "light" }), served.url);
   await expect
     .poll(() => {
-      const name = fs
-        .readdirSync(served.pageDir)
-        .find((file) => /^reader@\d+\.json$/.test(file));
-      if (!name) return null;
+      const file = path.join(served.pageDir, "reader.json");
+      if (!fs.existsSync(file)) return null;
       return (
-        JSON.parse(fs.readFileSync(path.join(served.pageDir, name), "utf8")) as {
+        JSON.parse(fs.readFileSync(file, "utf8")) as {
           color_scheme?: string;
         }
       ).color_scheme;

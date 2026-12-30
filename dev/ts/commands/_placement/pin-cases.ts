@@ -327,13 +327,13 @@ export const CASES: ReadonlyArray<PinCase> = [
   pinCase(
     "scroll-pane",
     "A narrow paragraph at the top of a short bounded block, which scrolls.",
-    `<div data-bound="start" style="height:120px;border:1px solid var(--lf-rule)"><p id="scroll-pane-p" style="max-width:260px">${WORDS}</p><p>${WORDS}</p></div>`,
+    `<div data-scrollable="start" style="height:120px;border:1px solid var(--lf-rule)"><p id="scroll-pane-p" style="max-width:260px">${WORDS}</p><p>${WORDS}</p></div>`,
     [{ element: "scroll-pane-p" }],
   ),
   pinCase(
     "scroll-pane-cut",
     "A narrow paragraph a short bounded block shows only the top of, below another.",
-    `<div data-bound="start" style="height:120px;border:1px solid var(--lf-rule)"><p>Placement reads the room.</p><p id="scroll-pane-cut-p" style="max-width:260px">${WORDS} ${MORE}</p><p>${WORDS}</p></div>`,
+    `<div data-scrollable="start" style="height:120px;border:1px solid var(--lf-rule)"><p>Placement reads the room.</p><p id="scroll-pane-cut-p" style="max-width:260px">${WORDS} ${MORE}</p><p>${WORDS}</p></div>`,
     [{ element: "scroll-pane-cut-p" }],
   ),
   pinCase(

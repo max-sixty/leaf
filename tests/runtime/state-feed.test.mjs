@@ -5,8 +5,10 @@
    Holding preparation or painting makes request interleavings deterministic. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as TestClock from "effect/testing/TestClock";
 import { applicationState, stateApplying } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 import { turns } from "./timing.mjs";
 
 const canonical = document.createElement("link");
@@ -15,7 +17,16 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { Context, Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
+const {
+  Context,
+  Effect,
+  FetchHttpClient,
+  HttpClient,
+  HttpClientResponse,
+  Layer,
+  Queue,
+  Stream,
+} = await import("/vendor/effect-ui.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -24,9 +35,9 @@ const { StateFeed, documentRead, readState } =
   await import("/runtime/host/state-feed.js");
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
-const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { readLivePages } = await import("/runtime/widget-api.js");
+const { LivePages } = await import("/runtime/effect-widget.js");
+const { readLivePages } = await import("/runtime/host/live-pages.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { DocumentConfig, runtimeAtoms } = await import("/runtime/state/context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
@@ -71,7 +82,7 @@ async function firstReading(t, { load = {}, headers = {}, release = undefined })
   const carried = document.createElement("script");
   carried.type = "application/json";
   carried.dataset.lfRuntime = "";
-  carried.dataset.lfFirstAnswer = "";
+  carried.dataset.lfInitialState = "";
   carried.textContent = JSON.stringify({
     status: 200,
     headers,
@@ -131,7 +142,7 @@ const state = (reading) => servedState({ taken: ++taken, reading });
 // The user's drafts, which no news here moves: a store that holds none.
 const DRAFTS = { store: "drafts-store", version: 0 };
 
-// The page's news as its server holds it (`server/serving/sse.ts`): each `/api/news`
+// The page's news as its server holds it (`server/serving/sse.ts`): each `/api/stream`
 // request opens a stream that says `current()` at once and stays open; `say` sends the
 // newest stream a reading, `sayPages` the other live pages, and `drop` loses its
 // connection.
@@ -140,7 +151,7 @@ function newsServer(current) {
   const streams = [];
   const event = (name, data) =>
     encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
-  const news = (reading) => event("news", { reading, drafts: DRAFTS });
+  const news = (reading) => event("freshness", { reading, drafts: DRAFTS });
   return {
     streams,
     open(url, init) {
@@ -251,7 +262,7 @@ test("a return stays interrupted until its refreshed reading is actually present
       let reads = 0;
       serve(t, async (url, init) => {
         const path = new URL(url).pathname;
-        if (path === "/api/news") return server.open(url, init);
+        if (path === "/api/stream") return server.open(url, init);
         // The diagnostic stream may flush while this reading is held. Its POST,
         // and a reported presentation fault, are not state reads.
         if (path === "/api/event") return Response.json({ ok: true });
@@ -352,7 +363,7 @@ test("a return the news found current while a read was out closes on the clock",
   const answer = Promise.withResolvers();
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     return answer.promise;
   });
@@ -408,7 +419,7 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
   let reads = 0;
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     reads += 1;
     return Response.json(state(news));
@@ -463,7 +474,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   let answering = null;
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     await answering?.promise;
     return Response.json(state(answers.shift()));
@@ -596,7 +607,7 @@ test("a read and a send wait while the news stream stands and end when the strea
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.match(path, /^\/api\/(state|event)$/, `unexpected feed request: ${url}`);
     // A server still working on the answer, which only the page can end.
     return new Promise((_, reject) =>
@@ -717,7 +728,7 @@ test("a burst of news while a read is out makes one more read, for the last read
   const server = newsServer(() => "initial");
   const answers = [];
   serve(t, async (url, init) => {
-    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    if (new URL(url).pathname === "/api/stream") return server.open(url, init);
     const answer = Promise.withResolvers();
     answers.push(answer);
     return answer.promise;
@@ -762,7 +773,7 @@ test("a read asked for whatever its reading still runs after news names the read
   const server = newsServer(() => news);
   const answers = [];
   serve(t, async (url, init) => {
-    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    if (new URL(url).pathname === "/api/stream") return server.open(url, init);
     const answer = Promise.withResolvers();
     answers.push(answer);
     return answer.promise;
@@ -805,7 +816,7 @@ test("news heard while a send waits for its answer is read only where the answer
   const server = newsServer(() => "initial");
   let reads = 0;
   serve(t, async (url, init) => {
-    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    if (new URL(url).pathname === "/api/stream") return server.open(url, init);
     reads += 1;
     return Response.json(state("another tab's"));
   });
@@ -874,7 +885,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     stateSignals.push(init.signal);
     if (stallState) return new Response(stalledBody(), { status: 200 });
@@ -938,7 +949,7 @@ test("a hold's end reads the page at once, in place of a read still out", async 
   const reads = [];
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
-    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    if (new URL(url).pathname === "/api/stream") return server.open(url, init);
     reads.push(init.signal);
     if (reads.length > 1) return Response.json(state("latest"));
     return new Promise((_, reject) =>
@@ -999,7 +1010,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     // The read a lost stream asks for.
     if (path === "/api/state") return Response.json(state("initial"));
     return new Response(null, { status: 204 });
@@ -1036,10 +1047,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
   );
 
   // A reactive reader has the page follow its news on a stream that asks for the list.
-  const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => readLivePages(get)),
-    () => {},
-  );
+  const stop = documentRuntime.registry.subscribe(LivePages.atom, () => {});
   await settle();
   assert.ok(
     server.streams[0].signal.aborted,
@@ -1101,7 +1109,7 @@ test("a reread during an in-flight state application does not cancel the applica
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     if (path === "/api/event") return Response.json({ ok: true });
     assert.equal(path, "/api/state");
     fetchSignals.push(init.signal);
@@ -1178,7 +1186,7 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
   let reads = 0;
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     if (path === "/api/event") return Response.json({ ok: true });
     assert.equal(path, "/api/state");
     reads += 1;
@@ -1206,4 +1214,143 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
   await settle();
   assert.equal(readAtom(runtimeAtoms.reading), "recovered");
   assert.equal(applicationState.peek().reach.reach, "reached");
+});
+
+effectTest(
+  "a failed state read retries once per clock tick and recovers once the server answers",
+  (t) =>
+    Effect.gen(function* () {
+      t.after(() => window.happyDOM.cancelAsync());
+      // Keep news matching the held reading so retries are driven strictly by
+      // `!answered` (reach !== "reached"), not by a news/held mismatch.
+      const server = newsServer(() => "initial");
+      let fail = true;
+      let reads = 0;
+      serve(t, async (url, init) => {
+        const path = new URL(url).pathname;
+        if (path === "/api/stream") return server.open(url, init);
+        assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+        reads += 1;
+        if (fail) throw new TypeError("Failed to fetch");
+        return Response.json(state("recovered"));
+      });
+
+      const rereads = yield* Queue.unbounded();
+      const revisions = Layer.succeed(Versions, {
+        prepareActivation: () => Effect.succeed(null),
+        rereads: Stream.fromQueue(rereads),
+      });
+      const appLayer = Layer.succeed(StateApplication, {
+        stateInHand: () => readAtom(runtimeAtoms.state),
+        receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+        settle: (commit) => Effect.sync(commit),
+      }).pipe(Layer.provideMerge(revisions), Layer.provideMerge(coreServicesLayer));
+      yield* provideDocumentTestLayer(
+        StateFeed.layer.pipe(Layer.provideMerge(appLayer)),
+      );
+
+      yield* Effect.forkScoped(
+        getService(StateFeed).startFeed({ state: state("initial"), fault: null }),
+      );
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 0);
+
+      // Trigger a reread while /api/state is unreachable; news still matches "initial".
+      yield* Queue.offer(rereads, undefined);
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 1);
+      assert.equal(applicationState.peek().reach.reach, "unreachable");
+
+      // Each 2000ms TestClock tick asks for /api/state once, never multiplying retries.
+      yield* TestClock.adjust("2000 millis");
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 2);
+      yield* TestClock.adjust("2000 millis");
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 3);
+
+      // Once the server answers again, the next tick catches up and restores reach.
+      fail = false;
+      yield* TestClock.adjust("2000 millis");
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 4);
+      assert.equal(readAtom(runtimeAtoms.reading), "recovered");
+      assert.equal(applicationState.peek().reach.reach, "reached");
+    }),
+);
+
+test("followNews streams SSE through an injected HttpClient with cache no-store and aborts when hidden", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  let visible = "visible";
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    get: () => visible,
+  });
+  t.after(() => delete document.visibilityState);
+  t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("globalThis.fetch must not run when HttpClient is injected");
+  });
+  heldTimers(t);
+
+  const server = newsServer(() => "di-initial");
+  const newsRequests = [];
+  const mockHttp = HttpClient.make((request, url, signal, fiber) => {
+    const init = Context.getOrUndefined(fiber.context, FetchHttpClient.RequestInit);
+    if (url.pathname === "/api/stream") {
+      newsRequests.push({
+        cache: init?.cache,
+        headers: { ...request.headers },
+        signal,
+      });
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, server.open(url.href, { signal })),
+      );
+    }
+    if (url.pathname === "/api/state")
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(request, Response.json(state("di-moved"))),
+      );
+    return Effect.succeed(
+      HttpClientResponse.fromWeb(request, new Response(null, { status: 204 })),
+    );
+  });
+
+  const clientLayer = ServerClient.layer.pipe(
+    Layer.provide(Layer.succeed(HttpClient.HttpClient, mockHttp)),
+  );
+  const revisions = Layer.succeed(
+    Versions,
+    /** @type {any} */ ({
+      prepareActivation: () => Effect.succeed(null),
+      rereads: Stream.empty,
+    }),
+  );
+  const appLayer = Layer.succeed(StateApplication, {
+    stateInHand: () => readAtom(runtimeAtoms.state),
+    receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+    settle: (commit) => Effect.sync(commit),
+  }).pipe(Layer.provideMerge(revisions), Layer.provideMerge(clientLayer));
+  t.after(
+    provideDocumentLayer(document, StateFeed.layer.pipe(Layer.provideMerge(appLayer))),
+  );
+
+  Effect.runFork(
+    getService(StateFeed).startFeed({ state: state("di-initial"), fault: null }),
+  );
+  await settle();
+
+  assert.equal(newsRequests.length, 1);
+  assert.equal(newsRequests[0].cache, "no-store");
+  assert.equal(newsRequests[0].headers["b3"], undefined);
+  assert.equal(newsRequests[0].headers["traceparent"], undefined);
+  assert.equal(newsRequests[0].signal.aborted, false);
+
+  server.say("di-moved");
+  await settle();
+  assert.equal(readAtom(runtimeAtoms.reading), "di-moved");
+
+  visible = "hidden";
+  document.dispatchEvent(new Event("visibilitychange"));
+  await settle();
+  assert.equal(newsRequests[0].signal.aborted, true);
 });

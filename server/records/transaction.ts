@@ -19,15 +19,13 @@ import { actingOn, jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic } from "../platform/fs-ops";
 import { RefusedError, localNowIso } from "../platform/refusals";
-import { type RevisionCache, listRevisions } from "../source/revisions";
+import { type RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import {
   type AgentVoice,
   admitEvents,
   loadPageSnapshotView,
-  matchingAttempt,
-  onThisPage,
-  voiced,
+  resolveAttempt,
   writeRefusal,
 } from "./admission";
 import {
@@ -133,8 +131,20 @@ export const withPageTransaction = <A, E, R>(
         Effect.gen(function* () {
           // Ending a line needs room, and a page has to open on the full disk that tore
           // its log, so only an append fails where the line can't be ended.
-          yield* endLastLine(resolvedPageDir, lock.fd).pipe(Effect.ignore);
           let log = yield* readLockedLog(resolvedPageDir);
+          const lineEnded = yield* endLastLine(lock.fd, log).pipe(
+            Effect.tap((end) =>
+              end === log.tail.offset
+                ? Effect.void
+                : Effect.flatMap(readLockedLog(resolvedPageDir), (next) =>
+                    Effect.sync(() => {
+                      log = next;
+                    }),
+                  ),
+            ),
+            Effect.as(true),
+            Effect.orElseSucceed(() => false),
+          );
 
           const appendRecords: PageTransactionHandle["appendRecords"] = Effect.fn(
             "PageTransaction.appendRecords",
@@ -166,7 +176,7 @@ export const withPageTransaction = <A, E, R>(
             }
 
             const payload = utf8Encoder.encode(lines.join(""));
-            const end = yield* endLastLine(resolvedPageDir, lock.fd);
+            const end = lineEnded ? log.tail.offset : yield* endLastLine(lock.fd, log);
             yield* appendFdAtomic(lock.fd, payload, end);
             log = yield* readLockedLog(resolvedPageDir);
             return log.events.slice(-records.length);
@@ -194,16 +204,11 @@ export const withPageTransaction = <A, E, R>(
           const appendAdmitted: PageTransactionHandle["appendAdmitted"] = Effect.fn(
             "PageTransaction.appendAdmitted",
           )(function* (rawEvent, admitOptions) {
-            const event = onThisPage(
-              listRevisions(log.events),
-              log.events,
-              voiced(rawEvent, admitOptions?.voice),
+            const resolved = yield* Effect.fromResult(
+              resolveAttempt(log.events, rawEvent, admitOptions),
             );
-            const existing = yield* Effect.fromResult(
-              matchingAttempt(log.events, event),
-            );
-            if (existing !== null) return { record: existing, appended: false };
-            const [record] = yield* appendAllAdmitted([event], admitOptions);
+            if (resolved.matched) return { record: resolved.record, appended: false };
+            const [record] = yield* appendAllAdmitted([resolved.event], admitOptions);
             return { record: record!, appended: true };
           });
 

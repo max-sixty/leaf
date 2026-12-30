@@ -4,30 +4,30 @@
    export into a markdown index. The module loader, exercised by browser tests, owns
    whether a package's imports actually exist.
 
-   The library of shared web code (browser/runtime/lib/) is not part of that surface:
+   The public library (browser/runtime/lib/) is not part of that surface:
    each module documents itself, and the references name only its directory. */
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { Transpiler } from "bun";
 import { parse } from "acorn";
-import { compile } from "../../build/typescript.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const SKILL = join(ROOT, "skills/leaf");
 const API = "/runtime/widget-api.js";
 const EFFECT_WIDGET_API = "/runtime/effect-widget.js";
 const THREADS_API = "/runtime/threads.js";
+const transpiler = new Transpiler({ loader: "ts" });
 
 const read = (path) => readFileSync(path, "utf8");
-// Read a runtime module's JavaScript from its `.ts` source when one exists, so
-// `test:runtime` sees edits before `build/typescript.mjs` writes sibling `.js` files.
+// Read a runtime module's JavaScript from its `.ts` source when one exists.
 const readModule = (path) => {
   const source = path.endsWith(".js") ? `${path.slice(0, -3)}.ts` : path;
   if (source.endsWith(".ts") && existsSync(source))
-    return compile(read(source), relative(ROOT, source).replaceAll("\\", "/"));
+    return transpiler.transformSync(read(source));
   return read(path);
 };
 const parseModule = (code, onComment) =>
@@ -94,7 +94,7 @@ function referenceCode() {
   const importedThreads = importedFrom(THREADS_API);
 
   const moduleRefText = refNames
-    .filter((name) => /^(?:module-.*|extending-leaf)\.md$/.test(name))
+    .filter((name) => /^(?:module-.*|extending-.*)\.md$/.test(name))
     .map((name) => read(join(REFERENCES, name)))
     .join("\n");
   const { spans, code } = codeOf(moduleRefText);

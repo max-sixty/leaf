@@ -2,13 +2,13 @@
  * Adapts to its own inline width (`@container (width < 61.25rem)`, below which the
  * sidebar overlays the framed page rather than narrowing it past what a page's wide
  * content needs) and fills a definite-height parent when `--lf-full-height: 1` is set. */
-/* Shared lavender/plum chrome tint for pages marked `fleet-page` (read by both
- * `chrome.css` for the floating panel/cards and `.lf-fleet-seat` for `<lf-icon>`).
- * Derived from `--lf-ground` with clamped lightness so it stays visible on pure white
- * and near-black grounds alike. */
+/* Lavender tells Fleet's own boxes, and Leaf's icon in its corner (`.lf-fleet-icon-slot`), from
+ * those of the page in the frame. Only a page that marks its root `fleet-page` wears it,
+ * as Fleet's start page does. The clamped lightness keeps it visible on pure white and
+ * near-black grounds alike. */
 :root.fleet-page {
-  --lf-fleet-chrome-paper: oklch(
-    from var(--lf-ground) clamp(0.2, calc(l - 0.04), 0.95) 0.036 290
+  --lf-box-paper: oklch(
+    from var(--lf-surface) clamp(0.2, calc(l - 0.04), 0.95) 0.036 290
   );
 }
 
@@ -37,9 +37,10 @@ lf-fleet {
   min-block-size: 0;
   font: var(--lf-font-ui);
   color: var(--lf-ink);
-  --lf-ground: var(--lf-paper);
-  --lf-fleet-count-size: 17px;
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  --lf-fleet-count-size: 15px;
+  --lf-fleet-lead: 14px;
+  background: var(--lf-surface);
 }
 
 @container style(--lf-full-height: 1) {
@@ -92,11 +93,11 @@ lf-fleet {
     min-block-size: 0;
     display: flex;
     flex-direction: column;
-    --lf-ground: light-dark(
+    --lf-surface: light-dark(
       var(--lf-field),
       oklab(from var(--lf-paper) calc(l - 0.03) a b)
     );
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     border-inline-end: 1px solid var(--lf-rule);
     box-sizing: border-box;
   }
@@ -120,7 +121,8 @@ lf-fleet {
     flex-wrap: wrap;
     align-items: center;
     align-content: flex-start;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     block-size: 1lh;
     overflow: hidden;
   }
@@ -148,11 +150,12 @@ lf-fleet {
   .lf-fleet-group {
     flex: none;
     flex-wrap: nowrap;
-    --lf-font-choice: 500 var(--lf-font-small);
   }
 
   .lf-fleet-group > .lf-fleet-group-btn {
     padding-inline: 6px;
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
 
   .lf-fleet-rail-close {
@@ -181,6 +184,7 @@ lf-fleet {
     flex: none;
     align-items: center;
     gap: 2px;
+    anchor-name: --lf-fleet-new;
   }
 
   .lf-fleet-search {
@@ -193,7 +197,6 @@ lf-fleet {
     padding-block-end: var(--lf-sp-2);
     display: flex;
     flex-direction: column;
-    gap: var(--lf-sp-2);
   }
 
   .lf-fleet-list-empty {
@@ -215,15 +218,20 @@ lf-fleet {
     flex-direction: column;
   }
 
-  .lf-fleet-band-head,
-  .lf-fleet-band-toggle {
-    padding: var(--lf-sp-1) calc(2 * var(--lf-sp-2));
-    font: var(--lf-font-heading);
-    text-align: start;
+  /* On the head rather than the band, so a band arriving above doesn't change an
+   * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
+  .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
+    margin-block-start: 10px;
   }
 
-  .lf-fleet-band-toggle {
-    gap: var(--lf-sp-1);
+  .lf-fleet-band > .lf-rows-head,
+  .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle {
+    padding-inline: calc(3 * var(--lf-sp-2) + var(--lf-fleet-lead))
+      calc(2 * var(--lf-sp-2));
+  }
+
+  .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle::before {
+    inset-inline-start: calc(2 * var(--lf-sp-2) + (var(--lf-fleet-lead) - 0.8em) / 2);
   }
 
   .lf-fleet-band-label {
@@ -233,11 +241,12 @@ lf-fleet {
     white-space: nowrap;
   }
 
-  .lf-fleet-band-count {
-    margin-inline-start: auto;
-    font: var(--lf-font-fine);
+  .lf-fleet-band-count,
+  .lf-fleet-summary-count {
+    min-inline-size: var(--lf-fleet-count-size);
+    text-align: center;
+    font: var(--lf-font-small);
     font-variant-numeric: tabular-nums;
-    color: var(--lf-muted);
   }
 
   .lf-fleet-band-rows {
@@ -262,7 +271,7 @@ lf-fleet {
   }
 
   .lf-fleet-row-shell[data-lf-popover-open="1"]:not([data-lf-active="1"]) {
-    background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-ground));
+    background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-surface));
   }
 
   .lf-fleet-parked-bar {
@@ -286,7 +295,7 @@ lf-fleet {
   .lf-fleet-row-main {
     display: flex;
     align-items: center;
-    gap: var(--lf-sp-1);
+    gap: var(--lf-sp-2);
     min-inline-size: 0;
   }
 
@@ -294,6 +303,8 @@ lf-fleet {
     display: inline-block;
     inline-size: 7px;
     block-size: 7px;
+    /* Reserve the shared lead column so dots, rings, Summary icon, and chevrons align. */
+    margin-inline: calc((var(--lf-fleet-lead) - 7px) / 2);
     border-radius: 50%;
     box-sizing: border-box;
     flex: none;
@@ -305,7 +316,7 @@ lf-fleet {
   .lf-fleet-mark[data-lf-mark-kind="running"] {
     inline-size: 9px;
     block-size: 9px;
-    margin-inline: -1px;
+    margin-inline: calc((var(--lf-fleet-lead) - 9px) / 2);
     background: transparent;
     border: 1.5px solid var(--lf-accent);
     border-block-start-color: transparent;
@@ -322,7 +333,7 @@ lf-fleet {
     border: 1.5px solid var(--lf-accent);
   }
 
-  .lf-fleet-mark:is([data-lf-mark-kind="terminal"], [data-lf-mark-kind="failed"]) {
+  .lf-fleet-mark:is([data-lf-mark-kind="awaiting_user"], [data-lf-mark-kind="failed"]) {
     background: var(--lf-danger);
     border-radius: 0;
     transform: rotate(45deg);
@@ -336,7 +347,7 @@ lf-fleet {
 
   .lf-fleet-mark[data-lf-mark-kind="idle"] {
     background: transparent;
-    border: 1.5px solid var(--lf-ink-2);
+    border: 1.5px solid var(--lf-ink);
   }
 
   .lf-fleet-mark[data-lf-mark-kind="detached"] {
@@ -344,16 +355,15 @@ lf-fleet {
     border: 1.5px solid var(--lf-muted);
   }
 
-  /* A row's title takes the panel's list face, heavier where something on the page
-   * waits on the user and heaviest on the shown page, and muted where no session holds
-   * the page or the row is held above its band until the reader looks away. */
+  /* A row's title inherits the UI face, heavier where something on the page waits on
+   * the user and heaviest on the shown page, and muted where no session holds the page
+   * or the row is held above its band until the reader looks away. */
   .lf-fleet-row-title {
     flex: 1 1 0;
     min-inline-size: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font: var(--lf-font-compact);
     color: var(--lf-ink);
   }
 
@@ -372,22 +382,42 @@ lf-fleet {
   /* The page's unread threads, marked as its own icon marks them, set apart from the
    * count of what waits on the user so the two don't read as one mark. Where no count
    * shows, the dot, or the words after a title, keep the place they have beside a
-   * one-digit count, so one-pill and zero-pill rows align in one column and the ···
+   * one-digit count, so one-count and zero-count rows align in one column and the ···
    * covers neither; a row showing both `>_` and a Questions count shifts the dot one
-   * pill left. */
+   * count left. */
   .lf-fleet-unread {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--lf-accent);
+  }
+
+  .lf-fleet-unread[data-lf-turn="user"] {
+    background: var(--lf-ok);
+  }
+
+  .lf-fleet-row-main > .lf-fleet-unread {
     margin-inline-end: var(--lf-sp-1);
   }
 
+  .lf-fleet-shows .lf-fleet-unread {
+    display: inline-block;
+    margin-inline-start: var(--lf-sp-1);
+    vertical-align: middle;
+  }
+
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
-    margin-inline-end: calc(2 * var(--lf-sp-1) + var(--lf-fleet-count-size));
+    margin-inline-end: calc(
+      var(--lf-sp-1) + var(--lf-sp-2) + var(--lf-fleet-count-size)
+    );
   }
 
   .lf-fleet-count {
     min-inline-size: var(--lf-fleet-count-size);
   }
 
-  .lf-fleet-count[data-lf-count-kind="terminal"] {
+  .lf-fleet-count[data-lf-count-kind="awaiting_user"] {
     background: var(--lf-danger-tint);
     color: var(--lf-danger-ink);
   }
@@ -396,7 +426,7 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding-inline-start: 11px;
+    padding-inline-start: calc(var(--lf-fleet-lead) + var(--lf-sp-2));
     min-inline-size: 0;
     mask-image: var(--lf-fleet-end-mask, none);
   }
@@ -409,7 +439,7 @@ lf-fleet {
   /* A session without a page has no standing to mark, and its lines start where other
    * rows' titles do, after their mark. */
   .lf-fleet-unpaged {
-    padding-inline-start: calc(var(--lf-sp-2) + 11px);
+    padding-inline-start: calc(2 * var(--lf-sp-2) + var(--lf-fleet-lead));
   }
 
   .lf-fleet-sub-text {
@@ -429,7 +459,7 @@ lf-fleet {
   }
 
   .lf-fleet-sub-text[data-lf-voice="agent"] {
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
   }
 
   .lf-fleet-sub-text[data-lf-tone="warn"] {
@@ -450,14 +480,14 @@ lf-fleet {
    * that joins them to it, as a tree's branches do. The line spans the gap above each
    * row, so it runs unbroken. */
   .lf-fleet-row-shell[data-lf-row="beneath"] {
-    margin-inline-start: calc(var(--lf-sp-2) + 14px + var(--lf-sp-1));
+    margin-inline-start: calc(3 * var(--lf-sp-2) + var(--lf-fleet-lead));
   }
 
   .lf-fleet-row-shell[data-lf-row="beneath"]::before {
     content: "";
     position: absolute;
     inset-block: -1px 0;
-    inset-inline-start: calc(-1px - var(--lf-sp-1));
+    inset-inline-start: calc(-1 * var(--lf-sp-2) - var(--lf-fleet-lead) / 2);
     border-inline-start: 1px solid var(--lf-rule);
   }
 
@@ -501,10 +531,10 @@ lf-fleet {
   }
 
   .lf-fleet-more-btn {
-    inline-size: var(--lf-aim-floor);
-    block-size: var(--lf-aim-floor);
-    min-inline-size: var(--lf-aim-floor);
-    min-block-size: var(--lf-aim-floor);
+    inline-size: var(--lf-target-min);
+    block-size: var(--lf-target-min);
+    min-inline-size: var(--lf-target-min);
+    min-block-size: var(--lf-target-min);
     padding: 0;
   }
 
@@ -544,7 +574,7 @@ lf-fleet {
 
   @media (pointer: coarse) {
     .lf-fleet-row {
-      padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1));
+      padding-inline-end: calc(var(--lf-target-min) + var(--lf-sp-1));
     }
 
     /* So the words after a title keep no place clear of it. */
@@ -552,8 +582,8 @@ lf-fleet {
       margin-inline-end: 0;
     }
 
-    /* A request has no ··· to keep clear of. */
-    .lf-fleet-request > .lf-fleet-row {
+    /* Requests and Summary have no ··· to keep clear of. */
+    :is(.lf-fleet-request, .lf-fleet-summary-row) > .lf-fleet-row {
       padding-inline-end: var(--lf-sp-2);
     }
 
@@ -568,7 +598,7 @@ lf-fleet {
   /* Optional `<lf-icon>` authored inside `<lf-fleet>`: sits flush in the
    * top-left 44×44 corner across every layout state (docked rail, collapsed ribbon,
    * narrow closed, and narrow overlay drawer). */
-  .lf-fleet-seat {
+  .lf-fleet-icon-slot {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: 0;
@@ -576,15 +606,15 @@ lf-fleet {
     display: inline-flex;
   }
 
-  .lf-fleet-seat > lf-icon {
+  .lf-fleet-icon-slot > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
     border-radius: 0;
-    background: var(--lf-fleet-chrome-paper, var(--lf-ground));
+    background: var(--lf-box-paper, var(--lf-surface));
     box-shadow: inset -1px -1px var(--lf-rule);
   }
 
-  .lf-fleet-seat > lf-icon:dir(rtl) {
+  .lf-fleet-icon-slot > lf-icon:dir(rtl) {
     box-shadow: inset 1px -1px var(--lf-rule);
   }
 
@@ -605,7 +635,7 @@ lf-fleet {
     block-size: 2.75rem;
     padding: 0 var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-fleet-ribbon-trigger {
@@ -678,7 +708,7 @@ lf-fleet {
   .lf-fleet-stage-wrap {
     position: relative;
     /* Covers Fleet's own focus ring where the summary fades out at its foot. */
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     flex: 1 1 0;
     min-inline-size: 0;
     min-block-size: 18rem;
@@ -698,7 +728,7 @@ lf-fleet {
     block-size: 100%;
     border: 0;
     visibility: hidden;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-fleet-frame[data-lf-active="1"] {
@@ -719,12 +749,29 @@ lf-fleet {
 
   .lf-fleet-stage-empty-title {
     margin: 0;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
   }
 
   .lf-fleet-summary-row {
-    margin-block-start: var(--lf-sp-2);
+    margin-block-end: var(--lf-sp-1);
+  }
+
+  .lf-fleet-summary-icon {
+    flex: none;
+    inline-size: var(--lf-fleet-lead);
+    block-size: var(--lf-fleet-lead);
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-summary-row[data-lf-active="1"] .lf-fleet-summary-icon {
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-summary-count {
+    flex: none;
+    color: var(--lf-muted);
   }
 
   /* The summary fills the stage: a head over the goals and the chat, each scrolling in
@@ -734,8 +781,8 @@ lf-fleet {
     inset: 0;
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 24rem;
-    font: var(--lf-font-widget);
-    background: var(--lf-ground);
+    font: var(--lf-font-ui);
+    background: var(--lf-surface);
     outline: none;
   }
 
@@ -782,7 +829,8 @@ lf-fleet {
 
   .lf-fleet-goal-about > h2 {
     margin: 0;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     text-wrap: balance;
   }
 
@@ -817,53 +865,277 @@ lf-fleet {
     padding-block: 0.25rem;
   }
 
-  .lf-fleet-asks-open {
+  .lf-fleet-asks-open,
+  .lf-fleet-asks-page {
     text-align: start;
   }
 
-  .lf-fleet-asks > small {
-    color: var(--lf-muted);
+  .lf-fleet-asks-page {
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-asks s {
+  .lf-fleet-asks s,
+  .lf-fleet-asks-answered {
     color: var(--lf-muted);
+  }
+
+  .lf-fleet-choices {
+    display: flex;
+    flex-wrap: wrap;
+    /* Clear of the mark on a picked choice's corner. */
+    --lf-fleet-mark: round(1.25em, 1px);
+    gap: var(--lf-sp-3);
+    margin-block: calc(var(--lf-fleet-mark) / 2) var(--lf-sp-2);
+  }
+
+  /* Before the choice's words the mark would widen it and move the choices after it, so
+     it stands on the corner, as a picked option's does on its page. */
+  .lf-fleet-choices .lf-picked {
+    position: absolute;
+    inset-block-start: calc(var(--lf-fleet-mark) / -2);
+    inset-inline-start: calc(var(--lf-fleet-mark) / -2);
+    margin: 0;
   }
 
   @container lf-fleet-goals (width >= 40rem) {
     .lf-fleet-goal {
       grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
     }
-
-    .lf-fleet-asks {
-      grid-template-columns: minmax(0, 1fr) fit-content(12rem);
-      align-items: baseline;
-      column-gap: var(--lf-sp-3);
-    }
-
-    .lf-fleet-asks > small {
-      text-align: end;
-    }
   }
 
+  /* The list with its box under it, or in its place the open thread under its head. */
   .lf-fleet-chat {
+    position: relative;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    min-block-size: 0;
+    border-inline-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-chat[data-lf-listing] {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .lf-fleet-talks {
     display: flex;
     flex-direction: column;
     min-block-size: 0;
-    border-inline-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-talks-head,
+  .lf-fleet-talk-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+    min-block-size: max(2.5rem, var(--lf-target-min));
+    padding-inline: var(--lf-sp-3) var(--lf-sp-2);
+    border-block-end: 1px solid var(--lf-rule);
+
+    > h2 {
+      flex: 1;
+      margin: 0;
+      font: inherit;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    > button {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25em;
+    }
+  }
+
+  .lf-fleet-talk-head {
+    padding-inline-start: var(--lf-sp-2);
+  }
+
+  .lf-fleet-talk-turn,
+  .lf-fleet-talk-draft {
+    color: var(--lf-ok-ink);
+  }
+
+  /* The box that starts a thread stands under the button that opened it. */
+  .lf-fleet-start {
+    flex: none;
+    padding: var(--lf-sp-2) var(--lf-sp-3) var(--lf-sp-3);
+    border-block-end: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-talks-rows {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--lf-sp-2);
+
+    > ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+  }
+
+  .lf-fleet-talk-shell {
+    position: relative;
+  }
+
+  .lf-fleet-talk:not([data-lf-unread]) > .lf-row-lead > .lf-fleet-unread {
+    visibility: hidden;
+  }
+
+  .lf-fleet-talk > .lf-row-main {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .lf-fleet-talk[data-lf-new] > .lf-row-main {
+    font-weight: 600;
+  }
+
+  .lf-fleet-talk[data-lf-resolved] > .lf-row-main {
+    color: var(--lf-muted);
+  }
+
+  /* One line of what is said last, and four of what is new or waits on the user. */
+  .lf-fleet-talk-says {
+    grid-column: main / -1;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+  }
+
+  .lf-fleet-talk-says > .lf-fleet-mark {
+    margin-inline: 0 3px;
+    vertical-align: -1px;
+  }
+
+  .lf-fleet-talk-says[data-lf-full] {
+    -webkit-line-clamp: 4;
+    white-space: pre-line;
+    color: var(--lf-ink);
+  }
+
+  /* Over the row's time, which gives way to it under the pointer or the keys, as the end
+   * of a long name does. */
+  .lf-fleet-talk-offer {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    display: flex;
+    align-items: end;
+    block-size: calc(5px + 1lh);
+    opacity: 0;
+
+    > button {
+      display: flex;
+      align-items: center;
+      gap: 0.25em;
+      min-block-size: 0;
+      padding: 1px var(--lf-sp-2);
+      font: var(--lf-font-small);
+    }
+  }
+
+  @media (hover: hover) {
+    .lf-fleet-talk-shell:hover > .lf-fleet-talk-offer,
+    .lf-fleet-talk:focus-visible + .lf-fleet-talk-offer {
+      opacity: 1;
+    }
+
+    .lf-fleet-talk-shell:hover > .lf-fleet-talk:not(:last-child),
+    .lf-fleet-talk:focus-visible:not(:last-child) {
+      > .lf-row-end {
+        opacity: 0;
+      }
+
+      > .lf-row-main {
+        mask: linear-gradient(to left, transparent 1.5em, black 3em);
+      }
+    }
+  }
+
+  @media (hover: none) {
+    .lf-fleet-talk-offer {
+      display: none;
+    }
+  }
+
+  .lf-fleet-talks-rows > .lf-rows-head {
+    margin-block-start: var(--lf-sp-2);
+    padding: 0;
+
+    > button {
+      align-content: center;
+    }
+
+    /* Its arrow is centred in the column of the rows' dots, so the names line up. */
+    > button::before {
+      --lf-fleet-over: calc((6px - 0.8em) / 2);
+      margin-inline: var(--lf-fleet-over) calc(8px + var(--lf-fleet-over));
+    }
+  }
+
+  .lf-fleet-find {
+    margin-block: var(--lf-sp-1) var(--lf-sp-2);
+  }
+
+  /* What the user just resolved, over the list's last rows, so none moves for it. */
+  .lf-fleet-undo {
+    position: absolute;
+    inset-block-end: 100%;
+    inset-inline: var(--lf-sp-3);
+    display: flex;
+    gap: var(--lf-sp-3);
+    margin: 0 0 var(--lf-sp-2);
+    padding: var(--lf-sp-2) var(--lf-sp-3);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
+    box-shadow: var(--lf-raise-2);
+
+    > span {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 
   .lf-fleet-summary[data-lf-shows="chat"] > .lf-fleet-chat {
     border-inline-start: 0;
   }
 
+  /* With the whole width, the list and a thread stand side by side. */
+  .lf-fleet-summary[data-lf-shows="chat"][data-lf-wide] > .lf-fleet-chat {
+    grid-template: auto minmax(0, 1fr) auto / 22rem minmax(0, 1fr);
+
+    > .lf-fleet-talks {
+      grid-row: 1 / -1;
+      border-inline-end: 1px solid var(--lf-rule);
+    }
+
+    /* The head's words stand over the messages', in the column they keep. */
+    > .lf-fleet-talk-head {
+      --lf-fleet-column: max(var(--lf-sp-2), (100% - 46rem) / 2);
+      padding-inline: calc(var(--lf-fleet-column) + 11px) var(--lf-fleet-column);
+    }
+  }
+
   .lf-fleet-log {
-    flex: 1;
     display: flex;
     flex-direction: column;
     max-block-size: none;
     overflow-y: auto;
-    padding: 1rem 1rem 0.5rem;
+    padding: var(--lf-sp-2) var(--lf-sp-2) 0;
   }
 
   .lf-fleet-log > div,
@@ -873,83 +1145,48 @@ lf-fleet {
     margin-inline: auto;
   }
 
-  /* A short chat stands at the foot, by the box. */
+  /* A short thread stands at the foot, so its box stands where the list's does. */
   .lf-fleet-log > div {
     margin-block-start: auto;
   }
 
-  .lf-fleet-log ol {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.625rem;
+  /* The way back to what was said last, over the reply box while it is out of sight. */
+  .lf-fleet-log leaf-text {
+    anchor-name: --lf-fleet-reply;
   }
 
-  /* A message is as wide whatever it says and whichever marks it wears, so it holds still
-   * as it sends. */
-  .lf-fleet-said {
-    margin-inline-end: 10%;
-    display: flex;
-    flex-direction: column;
+  .lf-fleet-latest {
+    position: absolute;
+    inset-block-end: calc(anchor(--lf-fleet-reply top) + var(--lf-sp-3));
+    justify-self: anchor-center;
+    position-anchor: --lf-fleet-reply;
+    opacity: 0;
+    visibility: hidden;
   }
 
-  .lf-fleet-said[data-lf-by="user"] {
-    margin-inline: 10% 0;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--lf-r);
-    /* The message's controls stand on a band of the ground they are over. */
-    --lf-ground: var(--lf-ok-wash);
-    background: var(--lf-ground);
+  .lf-fleet-chat > .lf-fleet-log[data-lf-more-below] ~ .lf-fleet-latest {
+    opacity: 1;
+    visibility: visible;
   }
 
-  .lf-fleet-about,
-  .lf-fleet-answers {
+  .lf-fleet-about {
     display: block;
-    margin: 0;
-    padding-inline-start: 3px;
+    padding-inline-start: 12px;
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-said > .lf-fleet-word {
-    align-self: flex-start;
-    margin-inline-start: -0.25rem;
-  }
-
-  /* As tall for a new message as for a reply, whose box Leaf draws with 28px above it, so
-   * the messages hold still as one gives way to the other. The line naming what a reply
-   * answers stands in those 28px. */
+  /* The box stands where a thread's own does, and a reply part keeps room of its own round
+     its box. */
   .lf-fleet-foot {
-    box-sizing: content-box;
-    inline-size: calc(100% - 2rem);
-    min-block-size: 70px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: end;
-    padding: 0 1rem 1rem;
     position: relative;
+    flex: none;
+    box-sizing: border-box;
+    padding: 0 calc(var(--lf-sp-2) + var(--lf-sp-1)) var(--lf-sp-2);
   }
 
-  .lf-fleet-replying {
-    position: absolute;
-    inset: 0 1rem auto;
-    z-index: 1;
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    white-space: nowrap;
-  }
-
-  .lf-fleet-replying > .lf-fleet-word {
-    padding-block: 0;
-  }
-
-  .lf-fleet-replying > .lf-fleet-answers {
-    min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .lf-fleet-ask {
+    margin: 0 calc(-1 * var(--lf-sp-1)) calc(-1 * var(--lf-sp-1));
   }
 
   .lf-fleet-popover {
@@ -990,23 +1227,24 @@ lf-fleet {
   }
 
   .lf-fleet-pop-title {
-    font: var(--lf-font-heading);
+    font: var(--lf-font-small);
+    font-weight: 600;
     color: var(--lf-ink);
     overflow-wrap: anywhere;
   }
 
   .lf-fleet-pop-meta {
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     color: var(--lf-muted);
     overflow-wrap: anywhere;
   }
 
-  .lf-fleet-pop-standing {
+  .lf-fleet-pop-status {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
     font: var(--lf-font-small);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     overflow-wrap: anywhere;
   }
 
@@ -1028,7 +1266,7 @@ lf-fleet {
 
   .lf-fleet-pop-label {
     padding: 2px var(--lf-sp-2);
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 
@@ -1064,7 +1302,6 @@ lf-fleet {
 
   .lf-fleet-pop-kind {
     flex: none;
-    font: var(--lf-font-fine);
     color: var(--lf-muted);
   }
 
@@ -1101,13 +1338,13 @@ lf-fleet {
 
   .lf-fleet-landed {
     grid-column: 2 / -1;
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 
   .lf-fleet-added,
   .lf-fleet-removed {
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     font-variant-numeric: tabular-nums;
     color: var(--lf-ok-ink);
   }
@@ -1136,13 +1373,23 @@ lf-fleet {
     text-decoration: none;
   }
 
-  /* The New session dialog: Leaf's comment box near the window's top, with the pictures
-   * pasted into it hung below, as a comment on a page hangs them. */
+  /* The New session dialog: Leaf's standard widget comment box. It stands beside the New
+   * button, or across the window under the button where less than its least width is left
+   * beside it. The pictures pasted into it hang below, as a comment on a page hangs them.
+   * The sidebar can be put away when Resume writing opens the box, which then stands under
+   * the ribbon. The page behind it stays bright, so the user can read it as they write. */
   .lf-fleet-composer {
     position: fixed;
-    inset: max(10dvh, 12px) 0 auto;
-    inline-size: min(34rem, calc(100% - 24px));
-    margin: 0 auto;
+    position-anchor: --lf-fleet-new;
+    top: calc(anchor(center, 5rem) - var(--lf-floating-row) / 2);
+    left: anchor(right, 0px);
+    right: 12px;
+    bottom: auto;
+    position-try-fallbacks: --lf-fleet-composer-under;
+    inline-size: auto;
+    min-inline-size: 18rem;
+    max-inline-size: 34rem;
+    margin: 0 0 0 var(--lf-sp-4);
     padding: 0;
     overflow: visible;
     border: 0;
@@ -1150,7 +1397,7 @@ lf-fleet {
   }
 
   .lf-fleet-composer::backdrop {
-    background: var(--lf-shade);
+    background: none;
   }
 }
 
@@ -1158,30 +1405,33 @@ lf-fleet {
  * `lf-age` has. */
 lf-fleet .lf-fleet-sub-end {
   flex: none;
-  font: var(--lf-font-fine);
+  font: var(--lf-font-small);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
   opacity: var(--lf-fleet-end-opacity, 1);
   transition: opacity var(--lf-motion-disclosure);
 }
 
-lf-fleet[data-lf-has-seat="1"] .lf-fleet-rail-head,
-lf-fleet[data-lf-has-seat="1"] .lf-fleet-ribbon {
+lf-fleet[data-lf-has-icon-slot="1"] .lf-fleet-rail-head,
+lf-fleet[data-lf-has-icon-slot="1"] .lf-fleet-ribbon {
   padding-inline-start: calc(2.75rem + var(--lf-sp-2));
 }
 
 /* Crisp 2 px active-surface accent line along the top edge of whichever surface holds
  * keyboard focus (`hub` rail/ribbon + top-left seat vs framed `page` stage), with 0 px
- * layout cost; `.lf-fleet-seat::after` caps the top-left seat in every state. */
-lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-rail::after,
-lf-fleet[data-lf-focus-surface="hub"][data-lf-rail-overlay="0"] .lf-fleet-ribbon::after,
-lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-seat::after,
-lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
+ * layout cost; `.lf-fleet-icon-slot::after` caps the top-left seat in every state. The other
+ * surfaces keep their lines hidden, since Firefox rebuilds every box in an element whose
+ * `::after` comes or goes, and shows the scroll bar of each list it rebuilds. */
+lf-fleet .lf-fleet-rail::after,
+lf-fleet .lf-fleet-ribbon::after,
+lf-fleet .lf-fleet-icon-slot::after,
+lf-fleet .lf-fleet-stage-wrap::after {
   content: "";
   position: absolute;
   inset-block-start: 0;
   inset-inline: 0;
   block-size: 2px;
+  visibility: hidden;
   background: var(--lf-accent);
   pointer-events: none;
   z-index: 1;
@@ -1189,6 +1439,13 @@ lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
     forced-color-adjust: none;
     background: Highlight;
   }
+}
+
+lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-rail::after,
+lf-fleet[data-lf-focus-surface="hub"][data-lf-rail-overlay="0"] .lf-fleet-ribbon::after,
+lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-icon-slot::after,
+lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
+  visibility: inherit;
 }
 
 /* The rail is put away, by its toggle or in a container too narrow to dock it: the ribbon
@@ -1237,13 +1494,13 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
   }
 }
 
-/* Inside an exhibit (the element around the fleet carries the mark): no hover reveals,
+/* Inside a readonly demo (the element around the fleet carries the mark): no hover reveals,
    and the row keeps what stands where the ··· would show. */
-[data-lf-exhibit] lf-fleet .lf-fleet-more-slot {
+[data-lf-readonly] lf-fleet .lf-fleet-more-slot {
   display: none;
 }
 
-[data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
+[data-lf-readonly] lf-fleet .lf-fleet-row-shell {
   --lf-fleet-end-opacity: 1;
   --lf-fleet-end-mask: none;
 }
@@ -1258,6 +1515,12 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
   top: anchor(bottom);
   left: anchor(left);
   margin: 2px 0;
+}
+
+@position-try --lf-fleet-composer-under {
+  top: anchor(bottom);
+  left: 12px;
+  margin: var(--lf-sp-1) 0 0;
 }
 
 /* Definite-height host: fill viewport height and scroll the rail list in place. */

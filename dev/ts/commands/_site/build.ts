@@ -16,13 +16,13 @@ import { FileLock } from "../../../../server/platform/file-lock.ts";
 import { ExitStatusError } from "../../../../server/platform/refusals.ts";
 import { readEnv, sortJsonValue } from "../../../../server/platform/util.ts";
 import { readEvents } from "../../../../server/records/events.ts";
-import { DRAFTS_RECORD } from "../../../../server/serving/drafts.ts";
 import {
   BROWSER_DIRS,
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
 } from "../../../../server/serving/runtime.ts";
 import {
+  attributeReferences,
   elementAttrs,
   htmlElements,
   parseSourceDocument,
@@ -31,11 +31,7 @@ import { KERNEL_PROTOCOL } from "../../../../server/source/registry.ts";
 import { revisionEvents } from "../../../../server/source/revisions.ts";
 import { extractJsImports } from "../../../../server/source/scripts.ts";
 import { MEDIA_DIR } from "../../../../server/source/urls.ts";
-import {
-  DATA_DIR,
-  PAGE_STATE_FILES,
-  recordName,
-} from "../../../../server/storage/files.ts";
+import { DATA_DIR, PAGE_STATE_FILES } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
 import { SITE_MANIFEST, SITE_ORIGIN } from "../../../../worker/server/constants.ts";
 import { initialState, writeLiveShell } from "../../../../worker/server/live-shell.ts";
@@ -220,7 +216,7 @@ const deduplicateTree = (
   for (const file of walkFiles(root)) {
     const base = path.basename(file);
     const parent = path.basename(path.dirname(file));
-    if (mutableNames.has(recordName(base)) || mutableNames.has(parent)) continue;
+    if (mutableNames.has(base) || mutableNames.has(parent)) continue;
     const body = fs.readFileSync(file);
     const key = `${body.byteLength}:${sha256Hex(body)}`;
     const existing = canonical.get(key);
@@ -245,11 +241,7 @@ const localTargets = (html: string): Array<string> => {
       const value = attrs[name];
       if (!value) continue;
       if (name === "srcset") {
-        if (value.trimStart().startsWith("data:")) continue;
-        for (const candidate of value.split(",")) {
-          const url = candidate.trim().split(/\s+/)[0];
-          if (url) found.push(url);
-        }
+        found.push(...attributeReferences(el.tagName, name, value));
       } else {
         found.push(value);
       }
@@ -428,7 +420,6 @@ const publishLiveShells = Effect.fn("site.build.publishLiveShells")(function* (
   const manifest: SiteManifest = {
     release,
     scope: `${KERNEL_PROTOCOL}.${storeFormat}`,
-    drafts_format: DRAFTS_RECORD.format,
     routes: {
       layer: [...BROWSER_DIRS],
       session: [...SESSION_ROUTE_DIRS],
@@ -510,7 +501,7 @@ export const publishPages = Effect.fn("site.build.publishPages")(function* (
 const bundlePublishedRuntime = Effect.fn("site.build.bundlePublishedRuntime")(
   function* (out: string) {
     const assets = assetSite(out);
-    yield* runChecked("node", [BUNDLE_RUNTIME, assets], {
+    yield* runChecked("bun", [BUNDLE_RUNTIME, assets], {
       label: "website runtime bundle",
     });
     deduplicateTree(assets);

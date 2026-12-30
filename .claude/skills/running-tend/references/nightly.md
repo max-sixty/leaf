@@ -25,6 +25,26 @@ for each stale section, whether it still holds research or a plan for a design n
 built. Delete what describes shipped or abandoned work, point each citation of it at
 the code or the commit that acted on it, and correct references only in what remains.
 
+## Skill file sizes
+
+Check the sizes of skill markdown files so daytime PRs never hit hard compaction or
+single-read ceilings without headroom:
+
+- **Long-session `SKILL.md` files** (`.claude/skills/developing-leaf/SKILL.md`,
+  `.claude/skills/running-tend/SKILL.md`, `skills/leaf/SKILL.md`): keep each at or
+  below **18,000 bytes** (leaving ~2,000 bytes of headroom below Claude Code's
+  20,000-character post-compaction re-attachment limit). When one crosses 18,000 bytes,
+  move occasion-specific procedures into `references/` and open a PR.
+- **Skill reference and instruction files** (`skills/**/*.md`, `.claude/skills/**/*.md`
+  under `references/` or `instructions/`): keep each at or below **25,000 characters**
+  (leaving 5,000 characters of headroom below single-read limits). When one crosses
+  25,000 characters, trim or split it along a cohesive topic boundary, update
+  `SKILL.md` routing and inbound citations, and open a PR. Exception:
+  `.claude/skills/developing-leaf/references/glossary.md` is a single-file alphabetical
+  lookup table consulted by search (already excluded from formatting in
+  `oxfmt.config.ts`); keep it at or below 30,000 characters as one file rather than
+  splitting it.
+
 ## Model and harness releases
 
 Keep Leaf's model defaults current across every harness and provider Leaf supports, and

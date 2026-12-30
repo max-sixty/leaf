@@ -2,9 +2,9 @@
  * record's id and update, whose durable identity is the record's id. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -31,14 +31,14 @@ const Feed = Html.component({
   view: (h) => {
     const origin = h.props.value?.origin ?? null;
     const rows = h.props.value?.value?.rows ?? [];
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
           rows.map((row) =>
             h.p
               .key(`${row.id}-${row.updated}`)
               .attrs(
-                datumMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }),
+                itemMarks(`${row.id}-${row.updated}`, origin, { identity: row.id }),
               )
               .children(`${row.label} ${row.updated}`),
           ),

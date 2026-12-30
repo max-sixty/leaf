@@ -34,7 +34,7 @@ test("a module names its own layer, the layers below it and what stands outside 
   for (const code of [
     'import { threadList } from "./thread/state.js";',
     'import { focused } from "../dom/focus.js";',
-    'import { keeps } from "../lib/keeps.js";',
+    'import { setAttrIfChanged } from "../lib/dom-diff.js";',
     'import { focused } from "/runtime/dom/focus.js";',
     'import { Html } from "/vendor/effect-ui.js";',
     'import { probe } from "/probes/probe.js";',
@@ -55,8 +55,8 @@ test("a module names its own layer, the layers below it and what stands outside 
     reports('import { inChrome } from "./ui-marks.js";', "base/voice.js"),
     0,
   );
-  assert.equal(reports('import { x } from "../base/voice.js";', "lib/keeps.js"), 0);
-  assert.equal(reports('import { x } from "../dom/focus.js";', "lib/keeps.js"), 1);
+  assert.equal(reports('import { x } from "../base/voice.js";', "lib/dom-diff.js"), 0);
+  assert.equal(reports('import { x } from "../dom/focus.js";', "lib/dom-diff.js"), 1);
   // DOM owners > dom/keyboard/ > DOM primitives (including layer-stack.js).
   assert.equal(
     reports(
@@ -97,7 +97,7 @@ const eslint = new ESLint({
   overrideConfigFile: ".config/eslint.config.mjs",
 });
 
-test("ESLint lints every runtime module for its layer, .ts and .mjs among them, and ignores compiled .js", async () => {
+test("ESLint lints every runtime module for its layer, .ts and .mjs among them", async () => {
   for (const file of [
     "browser/runtime/records/current-target.ts",
     "browser/runtime/stray.js",
@@ -108,10 +108,6 @@ test("ESLint lints every runtime module for its layer, .ts and .mjs among them, 
     const { rules } = await eslint.calculateConfigForFile(file);
     assert.equal(rules["architecture/import-layers"]?.[0], 2, file);
   }
-  assert.equal(
-    await eslint.isPathIgnored("browser/runtime/records/current-target.js"),
-    true,
-  );
   const [stray] = await eslint.lintText('export * from "./annotations/previews.js";', {
     filePath: "browser/runtime/stray.mjs",
   });
@@ -135,6 +131,23 @@ test("ESLint lints every runtime module for its layer, .ts and .mjs among them, 
         .length,
       1,
       code,
+    );
+  }
+  // Browser and package TS modules must carry explicit `.js` (or `.json`) extensions on
+  // relative imports, since browsers 404 extensionless specifiers.
+  for (const filePath of [
+    "browser/runtime/records/current-target.ts",
+    "packages/default/widgets/lf-options.ts",
+  ]) {
+    const [missingExt] = await eslint.lintText('import { x } from "./other";', {
+      filePath,
+    });
+    assert.equal(
+      missingExt.messages.filter(
+        ({ ruleId }) => ruleId === "architecture/browser-import-extension",
+      ).length,
+      1,
+      filePath,
     );
   }
 });

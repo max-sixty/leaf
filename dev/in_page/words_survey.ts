@@ -1,9 +1,8 @@
 /* What `leaf-dev words` reads in the page after each press (dev/ts/commands/words.ts): what
    the panel's seat says, what the live region said since the last press, the walk's
    position, and where focus stands. */
-import { walkPosition } from "/runtime/check-api.js";
-import { shadowHost } from "/runtime/lib/shadow-tree.js";
-import { panelSays } from "./panel_seat.js";
+import { walkPosition, shadowHost } from "/runtime/check-api.js";
+import { panelSays } from "./panel_status.js";
 
 // What the live region has said since the last reading, once `listen` has begun.
 let heard: string[] | null = null;

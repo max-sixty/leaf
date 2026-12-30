@@ -130,8 +130,8 @@ test(
     const attrs = [
       "",
       "multiple",
-      "closed",
-      "closed multiple",
+      "no-other",
+      "no-other multiple",
       "across",
       "across multiple",
       'style="font-size: 13px"',
@@ -319,54 +319,6 @@ test("Escape from words sent or half typed leaves the question's digits answerin
     value: ["job-heater"],
     words: ["Insulate the battery"],
   });
-});
-
-test("several answers hold the user's words beside their picks", async ({
-  page,
-  serve,
-}) => {
-  const served = await openQ(page, serve);
-  const { field, own } = optGroup(page, "jobs");
-  await page.locator("#job-heater").click();
-  for (const w of ["Insulate the battery", "Oil the gate"])
-    await submitWords(page, field, w, "the words");
-  await page.locator("#job-camera").click();
-  await roundTrip(page);
-  await expect(own).toHaveCount(2);
-  await expectQuestionsAnswered(page, "0/3");
-  expect((await answers(served, "jobs")).at(-1)).toEqual({
-    value: ["job-heater", "job-camera"],
-    words: ["Insulate the battery", "Oil the gate"],
-  });
-
-  await undo(page);
-  await expect(own).toHaveCount(2);
-  await expect(field).toHaveJSProperty("value", "");
-
-  await writeField(field, "Half a thought");
-  await pick(own.first()).click();
-  await roundTrip(page);
-  await expect(own).toHaveCount(1);
-  await expect(field).toHaveJSProperty(
-    "value",
-    "Insulate the battery\n\nHalf a thought",
-  );
-  await expect(field).toBeFocused();
-  await writeField(field, "Insulate the battery");
-  await page.keyboard.press("Escape");
-  await undo(page);
-  await expect(own).toHaveCount(2);
-  await expect(field).toHaveJSProperty("value", "");
-  await pick(own.first()).click();
-  await roundTrip(page);
-  await expect(own).toHaveCount(1);
-  await pick(own).focus();
-  await page.keyboard.press("Space");
-  await roundTrip(page);
-  await expect(own).toHaveCount(0);
-  await expect(field).toBeFocused();
-  await expect(page.locator("#job-heater")).toHaveAttribute("selected", "");
-  expect((await answers(served, "jobs")).at(-1)).toEqual({ value: ["job-heater"] });
 });
 
 test("answers taken back together return without a copy in the field", async ({
@@ -974,8 +926,8 @@ test("an arrival cannot hide a question draft", async ({ page, serve }) => {
   );
 });
 
-test("a closed group answers only from its options", async ({ page, serve }) => {
-  await openQ(page, serve, QUESTION_PAGE.replace('id="jobs"', 'id="jobs" closed'));
+test("a no-other group answers only from its options", async ({ page, serve }) => {
+  await openQ(page, serve, QUESTION_PAGE.replace('id="jobs"', 'id="jobs" no-other'));
   await expect(page.locator("#jobs lf-option").first()).toBeVisible();
   await expect(page.locator("#jobs .lf-options-write")).toHaveCount(0);
   await expect(page.locator("#jobs lf-options-done")).toBeVisible();

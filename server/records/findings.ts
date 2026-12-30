@@ -2,7 +2,7 @@
  * Canonical findings for event admission, static source checks, markup checks,
  * sample history validation, and command notes.
  *
- * Layer and capture findings (`foreign-layer`, `newer-layer`, `dependency-*`,
+ * Layer and capture findings (`older-protocol`, `newer-protocol`, `dependency-*`,
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
@@ -17,7 +17,7 @@ import {
   formatQuoted,
   formatSamplePrefix,
 } from "../platform/refusals";
-import type { DataBindingConflict, DataBindingConflictSeat } from "../source/data";
+import type { DataBindingConflict, DataBindingConflictSite } from "../source/data";
 import {
   GUARANTEES as REGISTRY_GUARANTEES,
   admittedParts,
@@ -143,7 +143,7 @@ const fixturePrefix = (v: FixtureValues): string => {
   return v.event !== undefined ? `${where}, event ${v.event}: ` : where;
 };
 
-const formatSeat = (seat: DataBindingConflictSeat): string => {
+const formatSite = (seat: DataBindingConflictSite): string => {
   const doc = seat.document !== undefined ? `${seat.document} ` : "";
   const el = elementAt(seat.tag, seat.widget ?? "");
   return `${doc}${el} input \`${seat.input}\` (line ${seat.line})`;
@@ -214,7 +214,7 @@ const ADMISSION_TEMPLATES = {
   "quoted-widget": {
     keeps: GUARANTEES.live,
     say: (_at, v) =>
-      `<${String(v["tag"])}> ${formatQuoted(String(v["widget"]))} stands inside an exhibit (\`exhibit\`)`,
+      `<${String(v["tag"])}> ${formatQuoted(String(v["widget"]))} stands inside a read-only demo (\`demo\`)`,
   },
   "foreign-destination": {
     keeps: GUARANTEES.admits,
@@ -256,7 +256,7 @@ const ADMISSION_TEMPLATES = {
     keeps: GUARANTEES.asSeen,
     person: "The agent has rewritten this; try again on the latest version",
     say: (_at, v) =>
-      `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and a revision since restated ${(v["restated"] as ReadonlyArray<string>).join(", ")}`,
+      `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and a revision since invalidated ${(v["invalidated"] as ReadonlyArray<string>).join(", ")}`,
   },
   "unread-action": {
     keeps: GUARANTEES.asSeen,
@@ -269,30 +269,30 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} holds no such widget`,
   },
-  "datum-unbound-source": {
+  "item-unbound-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor source ${formatQuoted(String(v["source"]))} is not bound by element ${formatQuoted(String(v["element"]))}`,
+      `item anchor source ${formatQuoted(String(v["source"]))} is not bound by element ${formatQuoted(String(v["element"]))}`,
   },
-  "datum-unsupplied-source": {
+  "item-unsupplied-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor source ${formatQuoted(String(v["source"]))} has never been supplied to this page`,
+      `item anchor source ${formatQuoted(String(v["source"]))} has never been supplied to this page`,
   },
-  "datum-undrawn-source": {
+  "item-undrawn-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor names what source ${formatQuoted(String(v["source"]))} holds now, an error rather than a value #${String(v["element"])} could draw: ${String(v["why"])}`,
+      `item anchor names what source ${formatQuoted(String(v["source"]))} holds now, an error rather than a value #${String(v["element"])} could draw: ${String(v["why"])}`,
   },
   "hold-target": {
     keeps: GUARANTEES.admits,
     say: () =>
-      "comment holds must name the widget on the page that its anchor names, with no passage, datum or part",
+      "comment holds must name the widget on the page that its anchor names, with no passage, item or part",
   },
   "part-with-passage": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `visual part ${formatQuoted(String(v["part"]))} names a box rather than a passage, so its anchor cannot also carry a quote or a datum`,
+      `visual part ${formatQuoted(String(v["part"]))} names a box rather than a passage, so its anchor cannot also carry a quote or an item`,
   },
   "undeclared-part": {
     keeps: GUARANTEES.admits,
@@ -377,6 +377,12 @@ const ADMISSION_TEMPLATES = {
     person: "This has already been undone",
     say: (_at, v) => `${String(v["undoes"])} has already been withdrawn`,
   },
+  "ran-script": {
+    keeps: GUARANTEES.admits,
+    person: "This has already started, so it can't be undone",
+    say: (_at, v) =>
+      `${String(v["undoes"])} ran a package's script, which an undo doesn't take back`,
+  },
   unundoable: {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
@@ -387,7 +393,7 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       `${formatQuoted(String(v["parent"]))} is not a task you opened on this page; --parent takes the \`id\` that \`leaf task create\` or \`leaf thread reply --task\` printed`,
   },
-  "unowed-start": {
+  "not-pending-start": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
       `${formatQuoted(String(v["item"]))} is not an open task of yours; pass the id a delivered update or \`leaf task create\` gave you. To show work that goes on after you have answered, open a task: \`leaf task create <page> <thread> --title "<the task>" --status running --text "<what you are doing>"\``,
@@ -399,7 +405,7 @@ const ADMISSION_TEMPLATES = {
         ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["item"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
         : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
   },
-  "unowed-update": {
+  "not-pending-update": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
       `${formatQuoted(String(v["item"]))} is not a press on a page widget you owe an answer (it was already settled, superseded, withdrawn, or needs no answer); check \`leaf page state <page>\` for what is owed now`,
@@ -653,20 +659,6 @@ const CHECK_TEMPLATES = {
     ) => `${lineAt(at, v.line)}: ${v.reason}${widgetHint(v)}`,
     GUARANTEES.shows,
   ),
-  "instance-contract": defineTemplate(
-    (
-      at,
-      v: {
-        readonly line: number;
-        readonly attribute: string;
-        readonly contract: string;
-        readonly verb: string;
-        readonly field: string;
-      },
-    ) =>
-      `${lineAt(at, v.line)}: attribute \`${v.attribute}\` names unknown data contract ${formatQuoted(v.contract)} for \`${v.verb}\` detail field \`${v.field}\``,
-    GUARANTEES.decides,
-  ),
   "member-record-slot": defineTemplate(
     (
       at,
@@ -798,7 +790,7 @@ const CHECK_TEMPLATES = {
   ),
   "contract-conflict": defineTemplate(
     (_at, v: DataBindingConflict) =>
-      `source ${formatQuoted(v.source)} is bound to both contract ${formatQuoted(v.first.contract)} at ${formatSeat(v.first)} and contract ${formatQuoted(v.then.contract)} at ${formatSeat(v.then)}; use a new source id for the new meaning`,
+      `source ${formatQuoted(v.source)} is bound to both contract ${formatQuoted(v.first.contract)} at ${formatSite(v.first)} and contract ${formatQuoted(v.then.contract)} at ${formatSite(v.then)}; use a new source id for the new meaning`,
     GUARANTEES.data,
   ),
   "message-style": defineTemplate(
@@ -905,8 +897,8 @@ const CHECK_TEMPLATES = {
     ) =>
       `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, then once that edit has been delivered to you, write them into the user's text and ` +
       (v.marked
-        ? `mark it \`restated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
-        : "mark it `restated`"),
+        ? `mark it \`invalidated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
+        : "mark it `invalidated`"),
   ),
   "stopped-actions": defineTemplate(
     (
@@ -971,7 +963,7 @@ export const makeCheckFinding = <K extends CheckFindingCode>(
   const recordValues = values as Readonly<Record<string, unknown>>;
   return {
     code,
-    severity: refuses ? "error" : "advice",
+    severity: refuses ? "error" : "warning",
     refuses,
     ...(at.length > 0 ? { at } : {}),
     values: { ...recordValues },

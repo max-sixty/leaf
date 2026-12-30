@@ -1,10 +1,10 @@
 /* A document owns one text and its source/preview readings. The text is its `value`,
  * which Leaf sets from a bound source or widget output, or from the `<pre>` the page
- * wrote when the markup binds neither (host/widget-seat.js). A value
+ * wrote when the markup binds neither (host/widget-host.js). A value
  * may name its file beside the text, which the caption shows and the readings' identity
  * carries (`marks`). Optional previews switch between Preview and Source tabs with
  * keyboard, reveal, and tab memory. A document takes its text's height,
- * up to `--lf-bound`, and scrolls inside that box past it. A preview's Source tab
+ * up to `--lf-scroll-height`, and scrolls inside that box past it. A preview's Source tab
  * takes the preview's height (`holdSource`), so switching tabs keeps the page still.
  * A document drawn on its Source tab, as after a reload, has not drawn its preview, so
  * its Source tab keeps the box the page first painted, and switching to the preview
@@ -15,7 +15,7 @@
  * find-in-page and copy reach the text as in any box that scrolls. That was the
  * user's choice: a cut that folded the rest `hidden="until-found"`, so travel and find
  * could open it, took about 140 lines and still left text a live edit or a long list
- * could hide. An author sets the bound with `--lf-bound`, in lines with `lh`, or shows
+ * could hide. An author sets the bound with `--lf-scroll-height`, in lines with `lh`, or shows
  * the whole document with `none`. Filling a workspace pane, or following its end as a
  * log does, a document scrolls without the press (text-document.css). Bound text
  * arrives after first paint, so its box changes height as the text arrives and as
@@ -53,7 +53,7 @@
  * defineWidget's box, before the `<pre>` the page wrote, which the view stops
  * drawing once the document has drawn: the figure and its caption, the lf-tabs set and
  * its two panels, the listing's `pre`, `code` and rows, the Markdown preview's Source
- * nodes (`drawSource`), an HTML preview's frame and the text it loads, and the press
+ * nodes (`renderSource`), an HTML preview's frame and the text it loads, and the press
  * under the readings with its count, from the Model. The Model holds the input's
  * reading the readings last drew (`drawn`), its value and where the value came from,
  * the listing of its rows (`listing`), the Markdown preview's Source nodes
@@ -78,7 +78,7 @@
  *   view draws: the runs it draws, their colour, the drawn heights a new size leaves
  *   out of date, and the line length it measures for `update`.
  *
- * `Seat` marks `data-lf-rendered` on the element the view draws once the first drawing
+ * `WidgetHost` marks `data-lf-rendered` on the element the view draws once the first drawing
  * stands.
  *
  * Rejected simpler alternatives (maintainer decision):
@@ -111,23 +111,22 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  Busy,
   type DataOrigin,
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
+  Focus,
   InputReading,
   markdownSource,
   Navigate,
-  ShowFailure,
   type SourceNode,
   SourceNodes,
+  Tell,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
-  focusDestination,
   afterPresentation,
   pageLinks,
   aimedAt,
@@ -141,7 +140,7 @@ import { plainPress } from "/runtime/lib/keys.js";
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
 import { markdownFileFragment, yaml } from "./markdown-file.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import {
   ensureSyntaxLanguage,
   sourceCodeLanguage,
@@ -189,7 +188,7 @@ const BLOCKS =
 // marked while they still stand, and stays with the file it was made on. The marks name
 // where the text came from (`origin`).
 const marks = (key: string, file: string | null, origin: DataOrigin | null) =>
-  datumMarks(key, origin, { identity: file ? `${key}:${file}` : key });
+  itemMarks(key, origin, { identity: file ? `${key}:${file}` : key });
 
 // Each picture of the Markdown preview is a datum of its own, keyed by the path the
 // file gives it, with a count after a path an earlier picture took. A picture has no
@@ -254,9 +253,9 @@ export const BoundFileBase = UiAtom.family(boundFileBaseAtom, {
   name: "TextDocumentBoundFileBase",
 });
 
-// The candidates of a `srcset`, each its URL and its size, as `640w` or `2x`: a URL runs
-// to HTML's whitespace, and a comma it ends with, or the first after its size, ends the
-// candidate (HTML's "parse a srcset attribute").
+// The candidates of a `srcset`, each its URL and descriptor, as `640w` or `2x`: a URL
+// runs to HTML's whitespace, a trailing comma ends a descriptorless candidate, and
+// commas inside descriptor parentheses do not split candidates (WHATWG HTML).
 function srcsetCandidates(srcset: string) {
   const candidates: [string, string][] = [];
   let at = 0;
@@ -271,8 +270,13 @@ function srcsetCandidates(srcset: string) {
       candidates.push([url.replace(/,+$/, ""), ""]);
       continue;
     }
-    const comma = srcset.indexOf(",", at);
-    const stop = comma < 0 ? srcset.length : comma;
+    let stop = at;
+    for (let inParens = false; stop < srcset.length; stop++) {
+      const ch = srcset[stop];
+      if (inParens) inParens = ch !== ")";
+      else if (ch === "(") inParens = true;
+      else if (ch === ",") break;
+    }
     candidates.push([url, srcset.slice(at, stop).trim()]);
     at = stop + 1;
   }
@@ -393,7 +397,7 @@ const NO_LISTING: Listing = Object.freeze({ runs: [], made: 0 });
 // text leaves keeps its row, the same object, so the view leaves its node, and the
 // selection and colour on it, as they were. A line the new text rewrites keeps its
 // row's key with the new words, so its node stays and takes only the words that changed
-// (Leaf's text write, build/vendor.mjs): a selection outside those words stays, and one
+// (Leaf's text write, build/vendor.ts): a selection outside those words stays, and one
 // inside them collapses to where they start. Lines pair as a walk over whole rows pairs
 // them, each with its ending, a removed row rewritten by the added row that takes its
 // place; past the walk's cap, which is the runtime's text alignment's, the whole text is
@@ -1412,7 +1416,7 @@ export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
     const panel = rawPanel instanceof HTMLElement ? rawPanel : null;
     const text =
       panel && !panel.hidden ? panel : Option.getOrNull(yield* refs.lookup(ListingPre));
-    if (text) focusDestination(text, "return");
+    if (text) Focus.to(text, "return");
     return Component.noop;
   }),
 );
@@ -1497,12 +1501,12 @@ export const TextDocument = Html.component({
         Navigate.make({
           to: {
             reference: "for",
-            datum: `${key}:${line}`,
+            item: `${key}:${line}`,
             success: "",
             missing: `${name} is no longer available.`,
             focus: true,
           },
-        }).pipe(Command.asNoop),
+        }),
       ),
     // Draws the value the input names now, where the readings say so and its grammar has
     // loaded, and otherwise leaves what is drawn. The Markdown preview is built again
@@ -1566,7 +1570,8 @@ export const TextDocument = Html.component({
     const reference = attrs.for ?? null;
     const preview = attrs.preview ?? null;
     const language = languageOf(h.props);
-    const bound = attrs["data-lf-bound"] ?? attrs["data-bound"] ?? "start";
+    const scrollable =
+      attrs["data-lf-scrollable"] ?? attrs["data-scrollable"] ?? "start";
     const value = h.props.value ?? NO_VALUE;
     const shownValue = drawn?.value ?? null;
     const origin = drawn?.origin ?? null;
@@ -1607,7 +1612,7 @@ export const TextDocument = Html.component({
                 "data-lf-focus-face": "control",
                 ...(preview
                   ? marks("source", file, origin)
-                  : { "data-lf-bound-box": "" }),
+                  : { "data-lf-scroll-box": "" }),
               })
               .pipe(asReadingRegion({ name: "" }))
               .children(
@@ -1646,7 +1651,7 @@ export const TextDocument = Html.component({
     const markdownPreview = h.div
       .class("lf-text-document-preview lf-markdown-body")
       .attrs(shown)
-      .children(previewNodes ? drawSource(h, previewNodes) : null);
+      .children(previewNodes ? renderSource(h, previewNodes) : null);
     const readings = preview
       ? [
           // Its `lf-` id keeps the generated holder out of commentable targets while
@@ -1667,7 +1672,7 @@ export const TextDocument = Html.component({
                 .el("lf-tab")
                 .ref(PreviewTab)
                 .attrs(tabPanelAttrs(previewId, "Preview"))
-                .pipe(asReadingRegion({ name: "", bound }))
+                .pipe(asReadingRegion({ name: "", scrollable }))
                 .children(
                   preview === "html"
                     ? h.iframe
@@ -1687,7 +1692,7 @@ export const TextDocument = Html.component({
                 .ref(SourceTab)
                 .attr("class", "lf-text-document-source-tab")
                 .attrs(tabPanelAttrs(sourceId, "Source"))
-                .pipe(asReadingRegion({ name: "", bound }))
+                .pipe(asReadingRegion({ name: "", scrollable }))
                 .attr(
                   "style",
                   previewBlock ? `--lf-preview-block: ${previewBlock}` : undefined,
@@ -1715,25 +1720,27 @@ export const TextDocument = Html.component({
     const busy =
       (turn !== "later" && drawn !== value && failure === null) ||
       (preview === "html" && drawn !== undefined && loadedFrame !== source);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(
           ReadingsMount({ value, drawn, ready: loaded(h.props, h.queries.grammar) }),
         )
         .children(
-          busy && Busy(h, { key: "busy" }),
+          busy && Tell(h, { key: "busy", props: { busy: true } }),
           // A document whose words are drawn already stands without its new colours.
           failure !== null &&
             drawn !== value &&
-            ShowFailure(h, {
+            Tell(h, {
               key: "failure",
-              props: { reason: failure, source: textDocumentText(value.value) },
+              props: {
+                failure: { reason: failure, source: textDocumentText(value.value) },
+              },
             }),
           figure,
           // Until the first value draws, the written children stand in its place, which the
           // first drawing's measure keeps the box of (`firstBox`).
           drawn === undefined && h.props.children?.length
-            ? drawSource(h, h.props.children)
+            ? renderSource(h, h.props.children)
             : null,
         ),
     );

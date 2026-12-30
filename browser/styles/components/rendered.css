@@ -1,38 +1,9 @@
-/* How what Leaf renders sits, in both trees: a widget's text scroller keeps room for
- * an overlay scrollbar's track, a message's body sets its markup at a message's size and
- * spacing, a data body shows its source until its module renders it, and a frame trims
- * the outer margins of the first and last of its children. Each reads one of Leaf's
- * classes, or a frame a box declares, so in the document they stand with the faces of
- * Leaf's controls (parts.css), above the page's `base` layer. Markup's
+/* How what Leaf renders sits, in both trees: a message's body sets its markup at a
+ * message's size and spacing, a data body shows its source until its module renders it,
+ * and a frame trims the outer margins of the first and last of its children. Each reads
+ * one of Leaf's classes, or a frame a box declares, so in the document they stand with
+ * the faces of Leaf's controls (parts.css), above the page's `base` layer. Markup's
  * reading face, which these build on, stays in code-face.css and prose-face.css, below them. */
-/* An overlay scrollbar paints over the scroller's own block end, and macOS widens it to
- * a 15px track under the pointer: a thread's code block, 8px of padding under its last
- * line, can lose half that line to the bar the moment the user reaches for it. So a
- * box of text that can scroll sideways keeps room below its content for the track. A widget's
- * text scroller declares `lf-text-scroller`, as lf-diff's file and lf-call-diff's call
- * group do, on any page. It keeps the whole track, since nothing here knows how close
- * its last line sits to its edge. The face's code block and table are such boxes too
- * (below). This clearance is part of the first layout, including when the content
- * fits: scroll-state queries update after layout, so conditioning the room on overflow
- * moves following content a frame later. A classic scrollbar stands below the box
- * instead, leaving air above its track.
- *
- * A float and not a block: a block child wraps the lines in an anonymous block, whose
- * overflow the scroller no longer pads at its inline end, so the last character sat
- * against the edge and a block that overflowed by less than its inset stopped
- * scrolling, which removed the room, which made it scroll again, a ResizeObserver
- * loop. A float leaves the lines where they were, and at the box's
- * full width it can only stand below the last of them. In a grid, which ignores the
- * float, it takes a row of its own across every track. */
-@media screen {
-  .lf-text-scroller::after {
-    content: "";
-    float: inline-start;
-    inline-size: 100%;
-    block-size: var(--lf-text-scroll-track);
-    grid-column: 1 / -1;
-  }
-}
 /* One owner for message type and spacing on every surface, including widget shadow
    trees: a message and the comment field it is typed in read in `--lf-font-message`
    (tokens.css). A contextual
@@ -48,7 +19,7 @@ leaf-text:not([body]) {
 }
 .lf-msg-body {
   font: var(--lf-font-message);
-  color: var(--lf-msg-ink, var(--lf-ink));
+  color: var(--lf-ink);
 }
 /* A message runs to the width of the box that holds it, a card, a seat or the
      floating panel, which sets the limit: a thread is all messages, so its box is
@@ -178,7 +149,7 @@ leaf-text:not([body]) {
 /* A message written in Markdown stands its blocks as the draft it was typed in showed
    them: a line apart for each blank line the source left before one, up to three, and
    touching where it left none, as a list typed under its first line or an item under
-   the last. The renderer counts those lines (lib/markdown-dialect.js, `data-lf-gap`); HTML an
+   the last. The renderer counts those lines (shared/markdown-dialect.js, `data-lf-gap`); HTML an
    agent wrote carries none (below). A line is the message's, computed where the text
    starts, since code sets a shorter one of its own. */
 @property --lf-msg-line {
@@ -229,7 +200,7 @@ leaf-text:not([body]) {
  * presentation without a tag list. */
 :where([data-lf-content="data"]:not([data-lf-verbatim])) {
   display: block;
-  margin: 14px 0;
+  margin: var(--lf-block-gap) 0;
 }
 :where(
   [data-lf-content="data"]:not([data-lf-verbatim]):is(
@@ -242,7 +213,7 @@ leaf-text:not([body]) {
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   overflow-x: auto;
 }
 :where(
@@ -263,6 +234,12 @@ leaf-text:not([body]) {
   /* Visible overflow releases the formatting context pre's scrolling establishes.
      Keep its scrollbar-clearance float inside the source's own box. */
   display: flow-root;
+}
+/* A caption stands close to the block it names, and the figure keeps the block gap. The
+ * margin is the block's alone, so a document in a figure keeps the gap inside it. */
+figure > :is([data-lf-content], pre, table, blockquote):has(+ figcaption),
+figure > figcaption:first-child + :is([data-lf-content], pre, table, blockquote) {
+  margin: var(--lf-sp-2) 0;
 }
 /* The trim of block-flow frames (`base.css`). A block beside a part Leaf draws in the
  * same box keeps its margin there, since that part may stand in the flow, as a line a

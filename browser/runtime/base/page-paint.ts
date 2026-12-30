@@ -13,7 +13,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   external: "data-lf-external",
   viewMember: "data-lf-view",
   inQuestion: "data-lf-in-question",
-  restated: "data-lf-restated",
+  invalidated: "data-lf-invalidated",
   retired: "data-lf-retired",
   settlement: "data-lf-state",
   reading: "data-lf-reading",
@@ -30,9 +30,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   scrollSurface: "data-lf-scroll",
   scrollHost: "data-lf-scroll-host",
   scrolls: "data-lf-scrolls",
-  // On a bounded block whose scrolling is delegated to an inner `[data-lf-bound-box]`
+  // On a bounded block whose scrolling is delegated to an inner `[data-lf-scroll-box]`
   // element (readings/bounds.js; base.css stops bounding the host while set).
-  boundInner: "data-lf-bound-inner",
+  scrollInner: "data-lf-scroll-inner",
   moreBefore: "data-lf-more-before",
   moreAfter: "data-lf-more-after",
   scrollDirection: "data-lf-scroll-direction",
@@ -77,13 +77,13 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // name (annotations/comment-marks.js, `paintHolders`; marks.css).
   markedWords: "data-lf-marked-words",
   // An element holding words a page search highlight paints, which the search highlight
-  // rules name (lib/keeps.js, `keepsOnEach`; marks.css).
+  // rules name (lib/dom-diff.js, `syncAttrMap`; marks.css).
   searchWords: "data-lf-search-words",
   // On a disclosure whose fold Leaf restored, until the frame after the one that first
   // draws it, so no transition answers the restore (records/native-content.js,
   // `keepFold`; base.css).
   restoring: "data-lf-restoring",
-  // A standalone `/media/…` image that opens the media viewer (records/media.js).
+  // An image `isZoomableImage` accepts (records/media.js).
   mediaZoom: "data-lf-media-zoom",
   // The keyboard stop a document code block's view draws (readings/block-anchors.js), or a
   // zoomable image or an arrival claims (`claimReachStop`, dom/focus-targets.js), so the
@@ -98,7 +98,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // target wears.
   elementMark: "data-lf-mark",
   projectedMark: "data-lf-projected-mark",
-  // Seat arrival and failure marks set on declared widget host elements (host/widget-seat.ts).
+  // WidgetHost arrival and failure marks set on declared widget tag elements (host/widget-host.ts).
   rendered: "data-lf-rendered",
   failed: "data-lf-failed",
 });
@@ -117,7 +117,7 @@ export const sidewaysBlock = (
 
 // The platform's attributes the runtime projects onto an element the page owns where its
 // author wrote none, each writer spelling its attribute here: the notes a details shelf
-// names (features/details-shelf.js), and the keyboard stop focus lends an arrival
+// names (features/aria-details-host.js), and the keyboard stop focus lends an arrival
 // (dom/focus.js) or a code block or zoomable image claims (`lentReachStop`), and the new tab a link that leaves the
 // page opens in (readings/authored-tree.js). An author may write each of these too, so
 // unlike the paint above no reading removes them from authored markup.

@@ -17,10 +17,7 @@ const level = (page: Page) =>
   page.locator("#level").evaluate((input: HTMLInputElement) => input.value);
 
 const openCapture = async (page: Page) => {
-  await (await panelControl(page, "group:annotate")).press("Enter");
-  await page
-    .locator('.lf-fp-item[data-lf-row="command:capture.area.open"]')
-    .press("Enter");
+  await (await panelControl(page, "command:capture.area.open")).press("Enter");
   const area = page.getByRole("region", { name: "Capture area" });
   await expect(area).toBeFocused();
   return area;

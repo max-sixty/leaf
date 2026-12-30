@@ -4,8 +4,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -23,10 +23,10 @@ const MoodWidget = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .attr("mood", String(++drawings))
-        .children(drawSource(h, h.props.children ?? [])),
+        .children(renderSource(h, h.props.children ?? [])),
     ),
 });
 

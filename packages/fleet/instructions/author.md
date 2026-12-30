@@ -10,35 +10,35 @@ leaf package run fleet start.ts
 
 Pass `--port PORT`, `--host NAME`, or `--page DIR` to match your setup. The script writes a minimal page under `${XDG_STATE_HOME:-~/.local/state}/leaf/pages/fleet` when none exists and starts it with `leaf server start --lifetime persistent`. It refuses to overwrite an existing `index.html` that does not contain `<lf-fleet>`, and re-running on an initialized Fleet page preserves any extra packages you added. Fleet always has an agent behind it: where no live session holds the page, the script starts one in the current directory that claims it (Claude Code, or `--harness codex` or `--harness antigravity`), and prints it as `agent`.
 
-## Launch requests
+## New sessions
 
-Fleet's New session button sends a `launch` action on `lf-fleet`, asking you to start an agent session. Fleet shows the request as a row in its sidebar until the thread that answers it is resolved. Its `detail` holds the user's `prompt`, which is all they were asked for. Start the session and leave the task itself to it:
+Fleet's New session button starts the session without you: the page's server runs `new-session.ts` on the press. The session starts in the user's home folder, in your harness if Fleet starts sessions there and otherwise in Claude Code, with the user's words as its first message, and it finds the repository itself. The press reaches you as a `launch` action marked `sent: false`, in the next delivery something else causes. Its row reads "Started" until the session's own page takes its place or the session stops running.
 
-1. Decide where it runs from the prompt's words. The repository is one they name, by its path or its name on this machine, or else the one the task is about; give the launcher its path. The harness (`claude-code`, `codex` or `antigravity`) is one they name, or else your own. Give a branch or a model only where they name one. Where you can't tell which repository they mean, ask instead of launching, as step 3 answers, with `--question` and words such as "Which repository?".
-2. Pipe the prompt with what you decided to the launcher, with `""` for a branch or model they didn't name, and it prints its result as JSON:
+Nobody reads the user's words before the session does. Where you know something it needs and can't find, such as which box on Fleet "this text box" means, send it that as for an ask request.
 
-   ```bash
-   leaf page events <page> \
-     | jq -c --arg id <action id> --arg repo <path> --arg harness <harness> \
-         --arg branch <branch> --arg model <model> \
-         'select(.id == $id) | .detail + {$repo, $harness, $branch, $model}' \
-     | leaf package run fleet launch.ts <page>
-   ```
+A start that failed is a question on the page, in a thread that gives the harness's error, and the user replies there once they have fixed what stopped it. Start the session then. From the `launch` action's id the launcher takes the user's words, puts "Started" on the request's row and resolves the thread:
 
-3. Answer with the result, which opens a thread with your message, puts a few words on the request's row and ends the task the request opened on you:
+```bash
+echo '{"repo": "<path>", "harness": "<harness>", "branch": null, "model": null}' \
+  | leaf package run fleet launch.ts <page> <action id>
+```
 
-   ```bash
-   leaf package run fleet answer.ts <page> <action id> "Started · Claude Code in leaf" \
-     --title "<the task in a few words>" --text "…"
-   ```
+The repository is one the user's words name, or else the one the task is about, and `~` where you can't tell. The harness is `claude-code`, `codex` or `antigravity`. Give a branch or a model where they name one.
 
-   On `ok`, say which harness started the session, where (`cwd`) and its `session_id`. Otherwise add `--failed`, with words such as "Couldn't start: folder untrusted", and give the `error` and what would fix it, such as trusting the directory in Claude Code or opening the Codex or Antigravity app, with `--question` where that is the user's to do. The row's words are at most 32 characters.
+A page error that names `new-session.ts` and the action means the script died before it could answer, so the row still reads "Requested". It may have started the session first, so look for that (`leaf package run fleet sessions.ts list`) before you start it as above. If it is there, answer the request yourself.
 
-The row reads "Requested" until you answer this way, whatever you have said in Threads. When the request later stands differently, as once you launch it again after the user fixes what stopped it, reply in its thread and run the script again with the new words alone: `leaf package run fleet answer.ts <page> <action id> "<words>"`.
+## Answering a request
 
-The user seldom opens a thread whose row already says how the request ended, so when your answer settles the request, as once a session has started, ended or been sent its message, resolve the thread too (`leaf thread resolve <page> <thread>`, with the id `answer.ts` prints): the row then leaves the sidebar, and the answer stays in Threads. A request that failed or waits on the user keeps its thread open until it is settled.
+The requests below ask something of you. Each row reads as asked, such as "End requested", until you answer with a script that opens a thread with your message, puts a few words on the row and ends the task the request opened on you:
 
-A started session stays started. Run a request again only once its error shows the harness refused it, such as an untrusted directory or a missing app, and you have fixed what you can; where the harness may have taken it before the error, as when its answer was lost, look for the session first (`leaf package run fleet sessions.ts list`).
+```bash
+leaf package run fleet answer.ts <page> <action id> "Ended" \
+  --title "<the request in a few words>" --text "…"
+```
+
+Where you couldn't do it, add `--failed`, and give the error and what would fix it, with `--question` where that is the user's to do. The row's words are at most 32 characters. When the request later stands differently, reply in its thread and run the script again with the new words alone: `leaf package run fleet answer.ts <page> <action id> "<words>"`.
+
+The user seldom opens a thread whose row already says how the request ended, so when your answer settles the request, resolve the thread too (`leaf thread resolve <page> <thread>`, with the id `answer.ts` prints): the row's words then leave the sidebar, and the answer stays in Threads. A request that failed or waits on the user keeps its thread open until it is settled.
 
 ## End requests
 
@@ -50,7 +50,7 @@ Fleet asks the user for no confirmation, so you are the check between the press 
 leaf package run fleet end.ts <page_key>
 ```
 
-The script ends the session the way its harness does and prints its result as JSON. Answer as for a launch: with what the script did (`ended`) and the words "Ended", or with `--failed`, its `error` and how the user can end the session themselves. Where the result says a job's worktree stays, pass that on and leave removing it to the user. Where you ask first, the question is the answer, with words such as "End it? Unpushed commits".
+The script ends the session the way its harness does and prints its result as JSON. Answer with what the script did (`ended`) and the words "Ended", or with `--failed`, its `error` and how the user can end the session themselves. Where the result says a job's worktree stays, pass that on and leave removing it to the user. Where you ask first, the question is the answer, with words such as "End it? Unpushed commits".
 
 ## Close requests
 
@@ -70,7 +70,7 @@ Answer as for an ask request: with how the script sent the message (`sent`) and 
 
 Fleet shows a session only through a page that is being served, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists, each as a session's row with nothing beneath it. Some never opened a page, and some hold a page whose server stopped. A row that leaves Fleet while its session still runs moves there too, and needs nothing from you until the user asks.
 
-Ask for a page, in the `···` of each of those sessions, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
+Ask for a page, in the `···` of each of those sessions and of a session New session started, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
 
 Then write the session a short message, which says it comes from Fleet at the user's request and asks it to make its work show in Fleet. Only the session knows which way it lacks a page Fleet shows, so the message covers both: to show its work on a Leaf page, as the leaf skill says, where it has none, and to serve its page again where its server stopped.
 
@@ -80,17 +80,39 @@ Send the message through the session's harness:
 printf '%s' "<message>" | leaf package run fleet sessions.ts send <harness> <session>
 ```
 
-The script prints its result as JSON. Answer as for a launch: with how it sent the message (`sent`) and words such as "Asked it for a page", or with `--failed`, its `error` and how the user can reach the session themselves. A Claude Code session takes the message as its next prompt where its settings accept messages from other sessions, and otherwise holds it behind a prompt in its terminal, which nothing tells the sender. Codex runs it once the chat's current turn ends, in the user's name, and Antigravity as a message from another agent.
+The script prints its result as JSON. Answer with how it sent the message (`sent`) and words such as "Asked it for a page", or with `--failed`, its `error` and how the user can reach the session themselves. A Claude Code session takes the message as its next prompt where its settings accept messages from other sessions, and otherwise holds it behind a prompt in its terminal, which nothing tells the sender. Codex runs it once the chat's current turn ends, in the user's name, and Antigravity as a message from another agent.
 
 ## The summary
 
-Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. Beside them is a chat with you: this page's own threads, each message in the order it was said, resolved threads the user wrote in included.
+Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there. Any other question is answered on its page. Beside them is a chat with you: this page's own threads in a list, each with your latest words under its title, and the one the user picks open in the list's place.
 
-The user asks quick questions there, about one session or across all of them. One written on a goal or a question carries, as its anchor's `datum`, the goal's `id`, or the question's page key and id with a colon between. Each message the user writes at the chat's foot starts a thread, so read one that leaves its subject out as going on from what was said just before it. Open with the answer itself in one or two sentences. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked. Resolve the thread with your answer where it leaves nothing open: it stays in the chat, and a reply opens it again.
+The user asks quick questions there, about one session or across all of them. A thread on a goal or a question carries, as its anchor's `item`, the goal's `id`, or the question's page key and id with a colon between. Open with the answer itself in one or two sentences, which the thread's row in the list shows. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
+
+## Main and its threads
+
+Main is the first thread in the chat, the one whose anchor's `item` is `chat:main`. The user says anything there without choosing where it belongs, and you keep it readable by giving a subject a thread of its own once it needs one. Main then holds quick answers, and a line for each subject that went elsewhere.
+
+Answer in Main what one answer settles. Where a message there asks for work, or raises a subject you will both come back to, open a thread for it before you start. Quote the user's words at its top, since they wrote them in Main, say what you are doing about it, and post what you find there as a reply:
+
+```bash
+leaf thread create <page> --title "Slow photo count" <<'EOF'
+> why is the count so slow?
+
+I'm timing it on last night's photos.
+EOF
+```
+
+Then answer the message in Main with one line that says where the subject went, linking the thread by the id `create` printed: `This has its own thread: [Slow photo count](#thread=<id>).` One reply in Main can answer several of their messages, and a message holding several subjects can go to several threads. Where a message in Main is about a thread that exists, answer a quick question in Main with the thread's link, and take anything more to that thread.
+
+The list tells the user where each thread stands, so Main needs no word of it. A thread whose latest question is theirs to answer comes first, marked Your turn, until they answer it, so ask with `--question`. While you work on one, its row shows the line you gave with `--running`.
+
+Do what the user says about their threads: rename one, give part of one a thread of its own, or join two. To join two, keep the one holding the work: write in it what the other settled and left open, link it from the other's last message, and resolve the other. Offer to join two when they turn out to be one piece of work, and wait for their word, since they may be reading either.
+
+Resolve a thread with your answer where it leaves nothing open: it leaves the list once they have read it, or at once where they never wrote in it, and a reply opens it again. Leave Main open, and fold what it has settled under a summary as it grows (`leaf thread summarize`).
 
 ## Ordering the sidebar
 
-As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session the moment its listing says so: out of Needs attention once nothing waits on the user in any of its pages, and below the others there once it only has messages to read. Your rank sets the order otherwise. With each session's rank you write a few words on why, which its row there shows as a second line until what waits on the user in the session's pages changes. The row then shows the title of a question or thread waiting there, until your next order. You also give the goals the sessions serve, each with a sentence or two on where it stands, and Fleet groups both the sidebar and Summary by them; the user can group the sidebar by what needs attention or by repository instead. Ask nobody to confirm the goals: the user corrects one by saying so. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.ts` writes.
+As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session the moment its listing says so: out of Needs attention once none of its pages asks the user anything, and into Unread while one holds messages they haven't read. Your rank sets the order otherwise. With each session's rank you write a few words on why, which its row there shows as a second line until what waits on the user in the session's pages changes. The row then shows the title of a question or thread waiting there, until your next order. You also give the goals the sessions serve, each with a sentence or two on where it stands, and Fleet groups both the sidebar and Summary by them; the user can group the sidebar by what needs attention or by repository instead. Ask nobody to confirm the goals: the user corrects one by saying so. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.ts` writes.
 
 Once the page is yours, and before you end your turn, order the sessions yourself, as the subagent below does, so the page has goals to show. Then start both watchers with the page's directory, each as a background command whose exit wakes you, as a background Bash command does in Claude Code:
 

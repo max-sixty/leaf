@@ -6,7 +6,7 @@
  * publication and comparison signals. The picker owns the complete version list,
  * where each version older than the one shown offers a Compare that marks what
  * changed since it, and names the version the user last saw (host/since-seen.js)
- * "last seen" while the page has changed since it, or lists the draft they left as "Your
+ * "last seen" while the page has changed since it, or lists the unpublished revision they left as "Your
  * last visit" where no version is that old. Versions opens on the revision it
  * offers (`selection.offered`), whose Compare Versions' `v` presses
  * (panel/keys.ts). A lit Compare clears the comparison. The
@@ -20,28 +20,30 @@
  */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead } from "../base/state-atom.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import { capitalized } from "../lib/words.js";
+import { registerPageControl } from "../base/page-controls.js";
+import { registered } from "../lib/effect-helpers.js";
+import { capitalized } from "../lib/text-format.js";
 import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import {
+  Versions,
   comparisonSelectionAtom,
   lastSeenAtom,
   revisionWaits,
-  showLatest,
   versionToken,
   type ComparisonSelection,
 } from "./version.js";
 import type { BaseRevision, ComparisonBase } from "./version-comparison.js";
 import type { ServedState } from "../../types/contract.js";
 
-const LATEST_FAILED = "Latest edit couldn't be shown";
+const LATEST_FAILED = "Latest edit couldn’t be shown";
 
-export type VersionRow = {
+type VersionRow = {
   revision: number;
   version: number | null;
   name: string;
   note: string | null;
+  ts: string | null;
   current: boolean;
   active: boolean;
   comparable: boolean;
@@ -83,7 +85,7 @@ export const comparable = (get: AtomRead, revision: number) =>
 // the menu's to say, so every version older than this one offers itself as one.
 //
 // The closed control is a destination, not the menu's account of the working document.
-// Keep it to one stable version token (or Draft) through disclosure and comparison;
+// Keep it to one stable version token (or Unpublished) through disclosure and comparison;
 // those states remain in the menu, class, title, and accessible name. A state arriving
 // with the news therefore cannot resize this control and displace controls to its left.
 // The visible label prefixes this token with Showing; comparisons keep the bare token
@@ -113,13 +115,13 @@ export const versionsOffered = (get: AtomRead) =>
   0;
 // Which revision a page behind the latest shows, in the few words the floating panel's
 // field says before the status: the version and the latest one's number, as in
-// "v2 of 3", or a draft the agent has since revised.
+// "v2 of 3", or an unpublished revision the agent has since revised.
 const shownBehind = (
   active: NonNullable<Atom.Type<typeof runtimeAtoms.active>>,
   currentStamp: number | null,
 ) =>
   currentStamp === null
-    ? "An older draft"
+    ? "An older unpublished revision"
     : active.version === null
       ? `v${currentStamp}`
       : `v${currentStamp} of ${active.version}`;
@@ -177,16 +179,20 @@ function menuRows(
       entry.revision === seen?.revision && "last seen",
     ])}`,
     note: notes[entry.version] ?? null,
+    ts: entry.ts,
     current: entry.version === currentStamp,
     active: entry.revision === active.revision,
     comparable: comparableAt(entry.revision, currentRevision),
   }));
+  // A last-visit row records when the user saw the revision, not when it went live
+  // (`activated_at`), so leave its timestamp blank rather than showing the wrong date.
   if (seen?.visit)
     entries.push({
       revision: seen.revision,
       version: null,
       name: capitalized(seen.visit),
       note: null,
+      ts: null,
       current: false,
       active: false,
       comparable: true,
@@ -202,6 +208,7 @@ function menuRows(
           : active.label
       }`,
       note: null,
+      ts: isActive ? active.activated_at : null,
       current: revision === currentRevision,
       active: isActive,
       comparable: false,
@@ -270,7 +277,7 @@ function pickerModel(inputs: PickerInputs) {
       }),
       shown: behind ? shownBehind(active, currentStamp) : null,
       // The panel says what is ready, by its number where it has one, and Open latest
-      // takes it. A draft is a newer page here, since the user's own unsent words can
+      // takes it. An unpublished revision is a newer page here, since the user's own unsent words can
       // stand beside it.
       ready:
         behind && LIVE_ROOT
@@ -361,21 +368,26 @@ export const latestOffered = ({ latest }: VersionsReading) =>
 // page's controls.
 registerPageControl({
   key: "versions",
-  rank: PAGE_CONTROL_RANK.versions,
   label: "Versions",
   value: (get) => get(versionsAtom).picker.token,
   command: "version.open",
   disabled: (get) => !get(versionsAtom).picker.offered,
-  group: "page",
 });
-registerPageControl({
-  key: "latest",
-  rank: PAGE_CONTROL_RANK.latest,
-  // Read only while offered, when the latest reading has words.
-  label: (get) => get(versionsAtom).latest.label ?? "",
-  offered: (get) => get(versionsAtom).latest.news,
-  disabled: (get) => get(versionsAtom).latest.disabled,
-  urgent: "new",
-  press: showLatest,
-  group: "page",
-});
+
+/** The "Open latest" row of the page's controls, for as long as the page stands. */
+export const latestVersionRow = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const versions = yield* Versions;
+    yield* registered(() =>
+      registerPageControl({
+        key: "latest",
+        // Read only while offered, when the latest reading has words.
+        label: (get) => get(versionsAtom).latest.label ?? "",
+        offered: (get) => get(versionsAtom).latest.news,
+        disabled: (get) => get(versionsAtom).latest.disabled,
+        urgent: "new",
+        press: versions.showLatest,
+      }),
+    );
+  }),
+);

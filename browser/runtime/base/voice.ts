@@ -18,7 +18,7 @@
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */
 import type { Html } from "/vendor/effect-ui.js";
-import { drawInline, inlineText, type Inline } from "../lib/inline.js";
+import { renderInline, inlineText, type Inline } from "../lib/inline.js";
 
 // What an empty comment box says, in every box, at rest and with the caret in, in
 // Leaf's voice. The user chose these, with the ellipsis a box that prompts for words
@@ -41,19 +41,19 @@ export type KeyPart = { readonly keys: readonly string[] };
  * middle dot, as Leaf's own ticking age (`lf-age`, age.js), and a reading of the words
  * as one line leaves out whole. */
 export type AgePart = { readonly since: string };
-/** Echoed authored inline markup rendered via `drawInline` inside a voiced run. */
-export type InlinePart = { readonly inline: Inline };
+/** Echoed authored inline markup rendered via `renderInline` inside a voiced run. */
+type InlinePart = { readonly inline: Inline };
 export type WordPart = string | Said | KeyPart | AgePart | InlinePart;
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 export type Words = WordPart | readonly WordPart[];
 
 export const saidBy = (voice: Voice, text: string): Said =>
   Object.freeze({ text, voice });
-export const agentSays = (text: string) => saidBy("agent", text);
-export const leafSays = (text: string) => saidBy("leaf", text);
+export const agentText = (text: string) => saidBy("agent", text);
+export const leafText = (text: string) => saidBy("leaf", text);
 // An approval or question the user answers in the agent's own window, which may be a
 // terminal, an editor's panel or a desktop app, so the agent's name says where.
-export const waitsInAgent = (agent: string) => leafSays(`Waiting for you in ${agent}`);
+export const waitsInAgent = (agent: string) => leafText(`Waiting for you in ${agent}`);
 export const keyWords = (keys: readonly string[]): KeyPart =>
   Object.freeze({ keys: Object.freeze([...keys]) });
 export const ageSince = (since: string): AgePart => Object.freeze({ since });
@@ -119,7 +119,7 @@ export const voicedNodes = <Msg>(h: Html.H<Msg>, words: Words) =>
     typeof part === "string"
       ? part
       : "inline" in part
-        ? drawInline(h, part.inline)
+        ? renderInline(h, part.inline)
         : "keys" in part
           ? part.keys.join(" ")
           : "since" in part

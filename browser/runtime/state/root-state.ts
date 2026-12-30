@@ -4,7 +4,7 @@
    runtime keeps the same elements. A runtime writer registers each value it sets, so
    revision activation can replace only the authored share without inferring ownership
    from names or serialized values. Each door writes only what changes the root: a
-   restated value on `html` or `body` restyles the whole document all the same.
+   invalidated value on `html` or `body` restyles the whole document all the same.
 
    In Chromium, a custom property that changes on `html` restyles every element, since
    every element inherits it, unless it is registered as non-inheriting. So a value only
@@ -13,7 +13,7 @@
    CSS inherits that changes as rarely as its source, such as a page tab strip's
    height (dom/root-headers.js). */
 
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 
 const runtimeAttributes = new WeakMap<Element, Set<string>>();
 const runtimeStyles = new WeakMap<ElementCSSInlineStyle, Set<string>>();
@@ -24,7 +24,7 @@ export function setRuntimeRootAttribute(node: Element, name: string, value: unkn
   let attributes = runtimeAttributes.get(node);
   if (!attributes) runtimeAttributes.set(node, (attributes = new Set()));
   attributes.add(name);
-  keeps(node, name, value);
+  setAttrIfChanged(node, name, value);
 }
 
 /** Sets inline style `property` on the root `node`, as the runtime's. */

@@ -17,7 +17,7 @@ import {
 import { TestClock } from "effect/testing";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
-import { Leases, SERVING_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
@@ -43,15 +43,15 @@ import { readEvents } from "../records/events";
 import { appendComment } from "../records/test-helpers";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import {
-  LIFECYCLE_SUFFIX,
-  PAGE_CLAIM,
-  SESSION_LIFECYCLE,
-  type SessionLifecycle,
-} from "./schemas";
+import { LIFECYCLE_SUFFIX, type SessionLifecycle } from "./schemas";
 import { ServerControl } from "./server-control";
 import { isSessionLive, isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
-import { claimPage, hookContext, makeAgentTestLayer } from "./test-helpers";
+import {
+  claimPage,
+  hookContext,
+  makeAgentTestLayer,
+  mockSpawnerLayer,
+} from "./test-helpers";
 import {
   checkServerState,
   laterTurnWakes,
@@ -634,40 +634,31 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                 onReady: () =>
                   // Supersede the wait lease right after adapter signals ready!
                   Effect.scoped(
-                    leases.takeLease(home.sessionLeasePath("cx-supersede", "wait"), {
-                      supersede: true,
-                    }),
+                    leases.supersede(home.sessionLeasePath("cx-supersede", "wait")),
                   ).pipe(Effect.ignore),
               },
             ),
           );
           assert.strictEqual(yield* Fiber.join(adapterFiber), 0);
 
-          // An adapter with no page left lets its lease go before a claim can look.
+          // An adapter with no held pages releases its wait lease and retires immediately.
           const fileLock = yield* FileLock;
-          const leftHeld: Array<boolean> = [];
+          const waitPath = home.sessionLeasePath("cx-no-page", "wait");
+          let heldAtReady = false;
           yield* runAdapter(
             { name: "codex", session: "cx-no-page", agent: "Codex" },
             fakeCodex,
-          ).pipe(
-            Effect.provideService(FileLock, {
-              ...fileLock,
-              withLock: (path, use, lockOptions) =>
-                fileLock.withLock(
-                  path,
-                  (lock) =>
-                    use(lock).pipe(
-                      Effect.tap(() =>
-                        fileLock
-                          .probeHeld(home.sessionLeasePath("cx-no-page", "adapter"))
-                          .pipe(Effect.map((held) => leftHeld.push(held))),
-                      ),
-                    ),
-                  lockOptions,
+            {
+              onReady: () =>
+                fileLock.probeHeld(waitPath).pipe(
+                  Effect.map((held) => {
+                    heldAtReady = held;
+                  }),
                 ),
-            }),
+            },
           );
-          assert.deepStrictEqual(leftHeld, [false]);
+          assert.isTrue(heldAtReady);
+          assert.isFalse(yield* fileLock.probeHeld(waitPath));
 
           // `cmdPages` follower cache tracks `events.jsonl` so a newly
           // appended user comment (with index.html/layer.json untouched) triggers a line fork.
@@ -759,7 +750,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const claims = yield* Claims;
           const hooks = yield* Hooks;
           const lifecycle = yield* sessions.ensure("sess-own", {
-            kind: "pid",
+            kind: "antigravity",
             pid: process.pid,
           });
           const pageDir = pathService.join(dir, "page");
@@ -938,14 +929,23 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         pathService.join(page, "index.html"),
         "<!doctype html><html><head><title>Feeder</title></head><body><p>Thistle</p></body></html>",
       );
-      const codex = pathService.join(dir, "codex");
-      const queued = pathService.join(dir, "queued");
-      yield* fs.writeFileString(queued, "");
-      yield* fs.writeFileString(
-        codex,
-        `#!/bin/sh\n[ "$2" = --thread ] && echo "$3" >> "${queued}"\nexit 0\n`,
-        { mode: 0o755 },
-      );
+      const queuedThread = yield* Deferred.make<string>();
+      const spawner = mockSpawnerLayer((cmd, args) => {
+        if (cmd === "codex" && args[0] === "queue" && args[1] === "--help") {
+          return { exitCode: 0 };
+        }
+        if (
+          cmd === "codex" &&
+          args[0] === "queue" &&
+          args[1] === "--thread" &&
+          args[2] !== undefined
+        ) {
+          return Deferred.succeed(queuedThread, args[2]).pipe(
+            Effect.as({ exitCode: 0 }),
+          );
+        }
+        return { exitCode: 1 };
+      });
 
       yield* Effect.gen(function* () {
         yield* withActivatedPage(page, () => Effect.void);
@@ -970,7 +970,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         const clock = yield* Clock.clockWith(Effect.succeed);
         const adapter = yield* runAdapter(
           { name: "codex", session: "cx-idle", agent: "Codex" },
-          codex,
+          "codex",
         ).pipe(
           Effect.provideService(Clock.Clock, {
             ...clock,
@@ -997,16 +997,17 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             text: "Why thistle?",
           }),
         );
-        while ((yield* fs.readFileString(queued)) === "")
-          yield* Effect.sleep("20 millis");
-        assert.strictEqual(yield* fs.readFileString(queued), "cx-idle\n");
+        assert.strictEqual(yield* Deferred.await(queuedThread), "cx-idle");
         yield* Fiber.interrupt(adapter);
       }).pipe(
         Effect.provide(
-          makeAgentTestLayer({
-            HOME: pathService.join(dir, "home"),
-            XDG_STATE_HOME: pathService.join(dir, "state"),
-          }),
+          makeAgentTestLayer(
+            {
+              HOME: pathService.join(dir, "home"),
+              XDG_STATE_HOME: pathService.join(dir, "state"),
+            },
+            { spawner },
+          ),
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -1038,7 +1039,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const resumed = yield* sessions.readLifecycle(harness.session);
           assert.strictEqual(resumed?.generation, left.generation);
           assert.deepStrictEqual(resumed?.owner, {
-            kind: "pid",
+            kind: "conversation",
             pid: process.pid,
           });
           assert.isTrue(isTurnClosed(resumed));
@@ -1120,7 +1121,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           });
           assert.deepStrictEqual(
             (yield* sessions.readLifecycle(harness.session))?.owner,
-            { kind: "pid", pid: process.ppid },
+            { kind: "conversation", pid: process.ppid },
           );
           assert.deepStrictEqual(revived, [page]);
         }).pipe(
@@ -1350,7 +1351,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           enabled: true,
           lifetime: "session",
           runtime: { path: dir, dirty: false },
-          serverId: "",
+          serverId: "srv-count",
         });
         const title = Effect.gen(function* () {
           const lines: Array<string> = [];
@@ -1361,10 +1362,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           return (JSON.parse(lines[0]!) as Record<string, unknown>)["title"];
         });
 
-        const starting = (yield* FileLock).withLock(
-          pathService.join(page, SERVING_LOCK),
-          () => title,
-        );
+        const lockPath = pathService.join(page, SERVER_LOCK);
+        yield* fs.writeFileString(lockPath, "srv-count");
+        const starting = (yield* FileLock).withLock(lockPath, () => title);
         assert.isUndefined(yield* starting);
         // With no server, the page asks nothing.
         assert.strictEqual(yield* title, "Work");
@@ -1423,7 +1423,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   );
 
   it.live(
-    "surfaces RecordCorruptError on corrupt lifecycle while skipping unreadable page folders and closing Stop turns on unreadable page logs",
+    "carries on past unreadable lifecycles/claims while skipping unreadable page folders and closing Stop turns on unreadable page logs",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1447,22 +1447,26 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const harnesses = yield* Harnesses;
           const sessions = yield* Sessions;
 
-          // 1. Corrupt lifecycle record surfaces RecordCorruptError on UserPromptSubmit.
+          // 1. Unreadable or older-shape lifecycle record reads as absent so UserPromptSubmit
+          //    starts a fresh generation rather than blocking the session.
           yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
-          const corruptLifecyclePath = SESSION_LIFECYCLE.file(
-            home.sessionFile("sess-corrupt-lc", LIFECYCLE_SUFFIX),
-            pathService,
+          const corruptLifecyclePath = home.sessionFile(
+            "sess-corrupt-lc",
+            LIFECYCLE_SUFFIX,
           );
-          yield* fs.writeFileString(corruptLifecyclePath, "{corrupt lifecycle");
-          const lcErr = yield* hooks
-            .dispatchHook("claude-code", {
-              session_id: "sess-corrupt-lc",
-              hook_event_name: "UserPromptSubmit",
-            })
-            .pipe(Effect.flip);
-          assert.strictEqual(lcErr._tag, "RecordCorruptError");
+          yield* fs.writeFileString(
+            corruptLifecyclePath,
+            JSON.stringify({ id: "sess-corrupt-lc", generation: "old" }),
+          );
+          yield* hooks.dispatchHook("claude-code", {
+            session_id: "sess-corrupt-lc",
+            hook_event_name: "UserPromptSubmit",
+          });
+          const refreshed = yield* sessions.readLifecycle("sess-corrupt-lc");
+          assert.isNotNull(refreshed);
+          assert.notStrictEqual(refreshed!.generation, "old");
 
-          // 1b. Corrupt page claim record also surfaces RecordCorruptError on UserPromptSubmit.
+          // 1b. Unreadable page claim record reads as absent without blocking UserPromptSubmit.
           const damagedDir = pathService.join(dir, "damaged-claim-page");
           yield* cmdInit(damagedDir, { selected: [] });
           const damagedPage = yield* canonicalPath(damagedDir);
@@ -1475,19 +1479,12 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             damagedPage,
             yield* claims.prepare(damagedHarness, damagedPage, dir),
           );
-          const damagedClaimPath = PAGE_CLAIM.file(
-            home.claimPath(damagedPage),
-            pathService,
-          );
+          const damagedClaimPath = home.claimPath(damagedPage);
           yield* fs.writeFileString(damagedClaimPath, "{corrupt claim");
-          const claimErr = yield* hooks
-            .dispatchHook("claude-code", {
-              session_id: "sess-corrupt-claim",
-              hook_event_name: "UserPromptSubmit",
-            })
-            .pipe(Effect.flip);
-          assert.strictEqual(claimErr._tag, "RecordCorruptError");
-          assert.include(claimErr.message, damagedClaimPath);
+          yield* hooks.dispatchHook("claude-code", {
+            session_id: "sess-corrupt-claim",
+            hook_event_name: "UserPromptSubmit",
+          });
 
           // 2. Unreadable page log at Stop still closes the turn despite confirmEntered I/O error,
           //    and an unreadable page folder pauses neither UserPromptSubmit nor cmdPages.

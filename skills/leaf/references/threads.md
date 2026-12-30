@@ -32,8 +32,9 @@ needed).
 leaf thread create <page> --element <element-id> --title "Afternoon workshop" --text "…"
 ```
 
-To link to a thread, add `thread=<message-id>` to the page's URL and keep the parameters
-it has.
+To link to a thread from the page or from a message, use `#thread=<message-id>`, which
+opens it where the user is. Elsewhere, add `thread=<message-id>` to the page's URL and
+keep the parameters it has.
 
 ## Write a message
 
@@ -73,7 +74,7 @@ page and link elsewhere on the page with fragment links (`[the decision](#decisi
 and reveal closed disclosures, views, popovers, or on-demand widget parts. Because the thread already reaches its own passage or element, describe edits
 there in words rather than linking back to it; keep threads anchored where their reasoning
 remains useful. When a message rests on a source (a rule, file, or earlier message), quote
-the whole passage it turns on including conditions (collapsing long quotes in `<details>`).
+the words it turns on from the source itself, conditions included.
 
 A formula goes in a `math` fence, or within a sentence in a code span between dollars, as in
 ``$`x^2`$``.

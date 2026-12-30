@@ -2,35 +2,35 @@
    speaking, or the document. Every reading that climbs out of a widget asks it, so it is
    answered here, from the marks Leaf's chrome wears, where dom/geometry.js and the passage
    readings both ask it and neither imports the other for it. The climb itself is the
-   library's (lib/shadow-tree.js). */
+   shared shadow-tree module (shared/shadow-tree.js). */
+import { upFrom } from "../lib/composed-tree.js";
 import {
   closestAcross,
   holdingElement,
   isElement,
   overIn,
-  upFrom,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 
 /** What the authored rendering boundary says of an element it drew: the `Source`
  *  element it was drawn from, and for a widget's `<tag>`, the data the widget draws from
  *  and what its module says that data holds for a key it hasn't drawn
  *  (readings/authored-tree.js, `withSource`). */
-export type DrawnOccurrence = NonNullable<Element["lfDrawn"]>;
+export type RenderedOccurrence = NonNullable<Element["lfDrawn"]>;
 
 /** The authored `Source` element `node` was drawn from, or null for a node no Source
  *  drew: Leaf's chrome, words or boxes a widget drew, text. The authored rendering
  *  boundary associates each element it draws with its Source in the commit that draws
  *  it, an ordinary element as `drawPlainElement` draws it (readings/authored-tree.js)
  *  and a widget's `<tag>` from what its seat computes for it
- *  (readings/widget-primitives.js, `drawRoot`), in each of its views: loading, drawn and
+ *  (readings/widget-primitives.js, `renderHost`), in each of its views: loading, drawn and
  *  failed. A revision associates the element it keeps
  *  with the new Source, and a message drawn twice draws two elements for each of its
  *  Source elements, each associated with it. */
 export const drawnFrom = (node: Node) =>
   (node as Partial<Element>).lfDrawn?.source ?? null;
 
-/** Whether `element` is a widget's `<tag>`, as its views draw it (`drawRoot`). */
-export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
+/** Whether `element` is a widget's `<tag>`, as its views draw it (`renderHost`). */
+export const isWidgetTag = (element: Element) => element.lfDrawn?.widget !== undefined;
 
 /** The data the widget whose `<tag>` is `element` draws from, as its props carry it. */
 export const widgetDataOf = (element: Element) => element.lfDrawn?.widget?.data ?? {};
@@ -201,7 +201,7 @@ export const generatedOver = (el: Element, frame: Element | null | undefined) =>
   const marked = markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
   if (marked) return marked;
   for (let a: Element | null = el; a; a = upFrom(a)) {
-    if (a !== el && isWidgetHost(a)) return a;
+    if (a !== el && isWidgetTag(a)) return a;
     if (a.hasAttribute(AUTHORED) || drawnFrom(a)) return null;
     if (a === frame) return null;
   }
@@ -210,7 +210,7 @@ export const generatedOver = (el: Element, frame: Element | null | undefined) =>
 
 // The generated element `node` stands in, within `frame` (`generatedOver` for elements,
 // plus direct non-whitespace text children of a mounted widget host `<tag>`, since
-// authored bare text placed via `drawSource` carries `<span data-lf-authored="text">`).
+// authored bare text placed via `renderSource` carries `<span data-lf-authored="text">`).
 export const generatedNode = (
   node: Node,
   frame: Element | null | undefined,
@@ -220,7 +220,7 @@ export const generatedNode = (
   const over = generatedOver(el, frame);
   if (over) return over;
   return node.nodeType === Node.TEXT_NODE &&
-    isWidgetHost(el) &&
+    isWidgetTag(el) &&
     /\S/.test((node as Text).data)
     ? el
     : null;
@@ -230,7 +230,7 @@ export const generatedNode = (
  *  a widget drawing it. Every widget draws in the page's document, beside what the
  *  author wrote, so a reader that takes the page's own blocks, headings or disclosures
  *  from the document asks this of each. */
-export const authorWrote = (node: Node) => {
+export const isAuthoredNode = (node: Node) => {
   const el = holdingElement(node);
   return el !== null && !generatedNode(node, frameOf(el));
 };

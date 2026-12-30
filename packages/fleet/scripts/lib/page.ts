@@ -1,7 +1,21 @@
 /** The Fleet page a command works on, as its server gives it. */
 import type { ServedState } from "../../../../browser/types/contract.js";
 import { canonical, FleetError, message } from "./command.ts";
-import { DIRECT, leafPages, type ListedPage } from "./harnesses.ts";
+import { DIRECT, leaf, leafPages, type ListedPage } from "./harnesses.ts";
+
+/** Where the Fleet page is served, and the harness whose live session holds it. */
+export function fleetServer(
+  page: string,
+): Readonly<{ url: string; harness: string | null }> {
+  const { server, session_alive, harness } = JSON.parse(leaf(["page", "state", page]));
+  if (!server?.url) throw notServing(page);
+  return { url: server.url, harness: session_alive ? harness : null };
+}
+
+const notServing = (page: string) =>
+  new FleetError(
+    `${page} isn't serving; start it with \`leaf package run fleet start.ts\``,
+  );
 
 /** The serving Fleet page's own entry in `leaf page list`, and every listed page. */
 export function fleetListing(page: string): Readonly<{
@@ -10,10 +24,7 @@ export function fleetListing(page: string): Readonly<{
 }> {
   const pages = leafPages();
   const own = pages.find((entry) => canonical(entry.page) === canonical(page));
-  if (!own?.url)
-    throw new FleetError(
-      `${page} isn't serving; start it with \`leaf package run fleet start.ts\``,
-    );
+  if (!own?.url) throw notServing(page);
   return { own: { ...own, url: own.url }, pages };
 }
 

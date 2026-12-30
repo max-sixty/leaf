@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 import { brotliCompress } from "node:zlib";
 import { JSDOM } from "jsdom";
 
-import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.mjs";
+import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.ts";
 import { OVERLAY, runtimeEntries } from "../server/platform/runtime-entries.ts";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
 
@@ -94,13 +94,34 @@ async function preloadDocuments(pageRoot, layers) {
         .querySelector("script[data-lf-runtime][data-lf-probe]")
         ?.getAttribute("data-lf-probe");
       if (!probe) throw new Error(`document has no registry address: ${path}`);
-      const links = [
-        `<link rel="preload" as="fetch" href="${probe.replaceAll("&", "&amp;")}" crossorigin data-lf-runtime>`,
-        ...[...modules].map(
+      const preloadScript = markup.querySelector(
+        "script[data-lf-runtime][data-lf-preload-urls]",
+      );
+      if (preloadScript) {
+        const entries = JSON.parse(preloadScript.textContent || "[]");
+        for (const [, href] of entries) {
+          if (href.startsWith(`${assetRoot}/`))
+            startup.add(href.slice(assetRoot.length + 1));
+        }
+        const nextEntries = [
+          ...entries.filter(([kind]) => kind !== "registry"),
+          ["registry", probe],
+        ];
+        const escaped = JSON.stringify(nextEntries).replaceAll(
+          "</script",
+          "<\\/script",
+        );
+        edits.push({
+          ...dom.nodeLocation(preloadScript),
+          text: `<script type="application/json" data-lf-preload-urls data-lf-runtime>${escaped}</script>`,
+        });
+      }
+      const links = [...modules]
+        .map(
           (module) =>
             `<link rel="modulepreload" href="${`${assetRoot}/${module}`.replaceAll("&", "&amp;")}" data-lf-runtime>`,
-        ),
-      ].join("");
+        )
+        .join("");
       // First-paint scripts write template openers at execution time. Edit only
       // the parser's actual hint/map locations, preserving every authored byte.
       edits.push({ startOffset: insertion, endOffset: insertion, text: links });

@@ -32,7 +32,7 @@ import {
 } from "../../../../server/agents/sessions.ts";
 import { WholePageStateSchema } from "../../../../server/commands/page-state.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { Leases } from "../../../../server/platform/leases.ts";
+import { Leases, readAdapterLeaf } from "../../../../server/platform/leases.ts";
 import { ProcessInfo } from "../../../../server/platform/process-info.ts";
 import { localNowIso } from "../../../../server/platform/refusals.ts";
 import { type EventRecord, readEvents } from "../../../../server/records/events.ts";
@@ -76,7 +76,7 @@ import {
   makeCommands,
   STEP_LIMIT,
 } from "../../lib/harnesses/child.ts";
-import { leftRunningPidsFromPs, stopLeftRunning } from "../../lib/harnesses/sandbox.ts";
+import { stopLeftRunning } from "../../lib/harnesses/sandbox.ts";
 import {
   makePageClient,
   type PageClient,
@@ -101,7 +101,7 @@ import { prepareReviewPage } from "../../lib/visits.ts";
 // Constants & scenario definitions
 // ============================================================================
 
-export { clockS, leftRunningPidsFromPs, makeCommands, stopLeftRunning };
+export { clockS, makeCommands, stopLeftRunning };
 
 export type JourneyServices = BunServices.BunServices;
 export type JourneyEffect<A> = Effect.Effect<A, CliError.UserError, JourneyServices>;
@@ -304,25 +304,48 @@ export const boardNamesRelease = (html: string, marker: string): boolean => {
   return [text.join(""), ...labels].some((words) => namesRelease(words, marker));
 };
 
-/** Where `marker`'s words stand in a revision's source, for missing-activation diagnostics. */
+/** Where `marker`'s words stand in a revision's source, for missing-activation
+ *  diagnostics. Quotes the markup's matches before those in `head`, scripts and styles,
+ *  since a served revision's embedded event log repeats the words in every reply. */
 export const releaseWordsIn = (html: string, marker: string): string => {
   const words = marker.split("-");
+  const skipped: Array<readonly [number, number]> = [];
+  const walk = (node: HtmlNode): void => {
+    if (isHtmlElement(node)) {
+      const loc = node.sourceCodeLocation;
+      if (SKIP_TAGS.has(node.tagName) && loc) {
+        skipped.push([loc.startOffset, loc.endOffset]);
+        return;
+      }
+      if (isHtmlTemplate(node)) walk(node.content);
+    }
+    if ("childNodes" in node) node.childNodes.forEach(walk);
+  };
+  walk(parseSourceDocument(html).tree);
   const re = new RegExp(words.map(RegExp.escape).join("|"), "gi");
-  const found = [...html.matchAll(re)].map((match) =>
+  const quote = (match: RegExpExecArray) =>
+    "…" +
     html
       .slice(Math.max(0, match.index - 80), match.index + match[0].length + 80)
       .trim()
-      .replace(/\s+/g, " "),
-  );
-  if (found.length === 0) {
+      .replace(/\s+/g, " ") +
+    "…";
+  const inMarkup: Array<RegExpExecArray> = [];
+  const elsewhere: Array<RegExpExecArray> = [];
+  for (const match of html.matchAll(re)) {
+    const hidden = skipped.some(
+      ([start, end]) => match.index >= start && match.index < end,
+    );
+    (hidden ? elsewhere : inMarkup).push(match);
+  }
+  const total = inMarkup.length + elsewhere.length;
+  if (total === 0) {
     return `its source holds no ‘${words.join("’ or ‘")}’`;
   }
   return (
-    `its source holds the words ${found.length} times: ` +
-    found
-      .slice(0, 3)
-      .map((quote) => `…${quote}…`)
-      .join(" | ")
+    `its source holds the words ${total} times, ${inMarkup.length} in its markup and ` +
+    `${elsewhere.length} in head, scripts or styles: ` +
+    [...inMarkup, ...elsewhere].slice(0, 3).map(quote).join(" | ")
   );
 };
 
@@ -610,7 +633,10 @@ export const makeLeafState = Effect.fn("journey.makeLeafState")(function* (
         home.sessionLeasePath(sessionId, "wait"),
       ),
     adapterIsLive: (sessionId: string) =>
-      Context.get(ctx, FileLock).probeHeld(home.sessionLeasePath(sessionId, "adapter")),
+      readAdapterLeaf(home.sessionLeasePath(sessionId, "wait")).pipe(
+        Effect.provideContext(ctx),
+        Effect.map((leaf) => leaf !== undefined),
+      ),
     pageState: runArmLeaf(REPO_ROOT, null, ["page", "state", pageDir], {
       env,
     }).pipe(
@@ -1471,10 +1497,10 @@ export const makeTerminal = (driver: TerminalDriver) => {
         "and said in the thread:",
         ...said.map(
           (m) =>
-            `${m.ephemeral ? "progress" : "answer"}: ${JSON.stringify(m.text ?? "")}`,
+            `${m.progress ? "progress" : "answer"}: ${JSON.stringify(m.text ?? "")}`,
         ),
       ].join("\n    ");
-      const replies = said.filter((m) => !m.ephemeral).map((m) => m.text ?? "");
+      const replies = said.filter((m) => !m.progress).map((m) => m.text ?? "");
       yield* checkFlag(
         (yield* namesOn(user.end, active, second)) &&
           !(yield* namesOn(user.end, active, first)),

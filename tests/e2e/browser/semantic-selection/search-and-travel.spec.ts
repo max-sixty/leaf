@@ -328,7 +328,7 @@ test("a tapped search match keeps its position and offers a comment", async ({
     }),
     served.url,
   );
-  await (await panelControl(page, "command:page.search.open", "navigate")).tap();
+  await (await panelControl(page, "command:page.search.open")).tap();
   const search = searchBox(page);
   await search.fill("needle");
   await page.getByRole("button", { name: "Next match", exact: true }).tap();
@@ -748,7 +748,7 @@ test(
       await rendered(page);
       expect((await marks()).all).toBe(4);
       // The part of the suggestion the match lies in; its authored text sits in
-      // drawSource's `display: contents` span beside the part's quiet word.
+      // renderSource's `display: contents` span beside the part's quiet word.
       expect(
         await page.evaluate(() => {
           const [marked] = CSS.highlights.get("lf-search-active") ?? [];

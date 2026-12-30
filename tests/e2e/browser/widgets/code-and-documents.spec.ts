@@ -341,7 +341,7 @@ test("a markdown document switches between rendered content and exact source", a
     .filter((e) => e.kind === "comment")
     .map((e) => {
       const a = e["anchor"] as Record<string, unknown>;
-      return [a["datum"], a["quote"]];
+      return [a["item"], a["quote"]];
     });
   expect(anchors).toEqual([
     ["preview", "Outcome Ready"],
@@ -390,7 +390,7 @@ test("a comment on a markdown table taller than the window stands in sight", asy
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments).toHaveLength(1);
   expect(comments[0]!["anchor"]).toMatchObject({
-    datum: "preview",
+    item: "preview",
     quote: "r70 value 70",
   });
 
@@ -472,14 +472,14 @@ test("a picture in a markdown preview is a target named by its path", async ({
     .map((e) => {
       const a = e["anchor"] as Record<string, unknown>;
       return {
-        datum: a["datum"] ?? null,
+        item: a["item"] ?? null,
         identity: a["identity"] ?? null,
         quote: a["quote"] ?? null,
       };
     });
   expect(anchors).toEqual([
-    { datum: "picture:chart.svg", identity: "picture:chart.svg", quote: null },
-    { datum: "picture:chart.svg#2", identity: "picture:chart.svg#2", quote: null },
+    { item: "picture:chart.svg", identity: "picture:chart.svg", quote: null },
+    { item: "picture:chart.svg#2", identity: "picture:chart.svg#2", quote: null },
   ]);
 });
 
@@ -836,7 +836,11 @@ for (const [label, preview, height] of [
       leafPage(
         "Stable document readings",
         `<h1>Inspect evidence</h1><lf-text-document id="document" source="document-text" preview="${preview}" label="Evidence"></lf-text-document><p id="following">The following passage.</p>`,
-        { head: height ? `<style>#document { --lf-bound: ${height}px; }</style>` : "" },
+        {
+          head: height
+            ? `<style>#document { --lf-scroll-height: ${height}px; }</style>`
+            : "",
+        },
       ),
     );
     await served.setData("document-text", longText);
@@ -974,8 +978,8 @@ test("a document source follows appends only while its reader is at the end", as
   const served = await serve(
     leafPage(
       "Following source evidence",
-      '<h1>Evidence</h1><lf-text-document id="document" source="document-text" preview="markdown" data-bound="end"></lf-text-document>',
-      { head: "<style>#document { --lf-bound: 240px; }</style>" },
+      '<h1>Evidence</h1><lf-text-document id="document" source="document-text" preview="markdown" data-scrollable="end"></lf-text-document>',
+      { head: "<style>#document { --lf-scroll-height: 240px; }</style>" },
     ),
   );
   let text = `${Array.from({ length: 80 }, (_, i) => `Evidence line ${i}`).join("\n")}\n`;
@@ -1040,7 +1044,7 @@ test("a hidden document preview opens at its fragment without resizing", async (
       "Reveal document evidence",
       '<h1>Evidence</h1><p><a href="#document--preview">Read the preview</a></p>' +
         '<lf-text-document id="document" source="document-text" preview="markdown"></lf-text-document><p id="following">Following.</p>',
-      { head: "<style>#document { --lf-bound: 240px; }</style>" },
+      { head: "<style>#document { --lf-scroll-height: 240px; }</style>" },
     ),
   );
   await served.setData(
@@ -1490,7 +1494,7 @@ test("comments on closed tabs' documents mark their lines once the page arrives"
       text: `Is line ${5 + at} right?`,
       anchor: {
         element: `doc-${at}`,
-        datum: "document",
+        item: "document",
         identity: "document",
         source: `text-${at}`,
         source_revision: revisions[at],
@@ -1726,7 +1730,7 @@ test("an HTML document previews its own styles and refreshes from its source", a
     expect(captured?.revision).toBe(revision);
     expect(read?.revision).toBe(revision);
     expect(captured?.source).toBe("html-text");
-    expect(captured?.datum).toBe("source");
+    expect(captured?.item).toBe("source");
 
     await page.keyboard.press("c");
     const draftBox = page.locator(".lf-anchored-comment-box-draft leaf-text");
@@ -1886,7 +1890,7 @@ test("an excerpt shows and answers to its source line numbers", async ({
       `
 <h1 id="t">Runs</h1>
 <p id="lede">The loop that finds each run.</p>
-<lf-code id="walk" lines="1505-1507,1550-1552" hi="1550"><pre><code class="language-rust">
+<lf-code id="walk" lines="1505-1507,1550-1552" highlight="1550"><pre><code class="language-rust">
 fn merge_sort()
 {
     let len = v.len();
@@ -1924,7 +1928,10 @@ only
             ]
           : r.classList.contains("lf-code-note")
             ? ["note"]
-            : [getComputedStyle(r, "::before").content, r.hasAttribute("data-lf-hi")],
+            : [
+                getComputedStyle(r, "::before").content,
+                r.hasAttribute("data-lf-highlighted"),
+              ],
       ),
     ),
   ).toEqual([
@@ -2760,8 +2767,8 @@ test("an unmounted closed document does not spend a deferred draw turn", async (
   }
   await holdDraws(page);
   // Hold an outer widget (`lf-group`, which `lf-text-document` does not import) until
-  // the nested documents mount inside its `SeatLoading` placeholder, then release it so
-  // `SeatLoading` unmounts before presentation. `Readings.close()` must cancel its
+  // the nested documents mount inside its `WidgetHostLoading` placeholder, then release it so
+  // `WidgetHostLoading` unmounts before presentation. `Readings.close()` must cancel its
   // queued `drawLater` entry so the first `drawNext` draws `#doc-1`.
   await confirmingResizeNotices(page, async () => {
     await holdRoutes(page, "**/widgets/lf-group.js", async (heldGroup) => {
@@ -2916,7 +2923,7 @@ test("a comment on a closed tab's document never reads as earlier data", async (
     text: "Is line 7 right?",
     anchor: {
       element: "doc-2",
-      datum: "document",
+      item: "document",
       identity: "document",
       source: "text-2",
       source_revision: revision,

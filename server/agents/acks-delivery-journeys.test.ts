@@ -104,11 +104,11 @@ describe("agents/acks-delivery-journeys", () => {
         for (const [i, pg] of pages.slice(0, 2).entries()) {
           const evs = yield* readEvents(pg);
           assert.strictEqual(acknowledged(evs), seqs[i]);
-          const pickups = evs.filter((e) => e.kind === "pickup");
+          const pickups = evs.filter((e) => e.kind === "delivery");
           assert.deepStrictEqual([pickups.length, pickups[0]!["phase"]], [1, "opened"]);
           const { work } = yield* presence.readWork(pg, evs);
           assert.deepStrictEqual(
-            [work.answers[0]!.state, work.answers[0]!.taken_in],
+            [work.answers[0]!.state, work.answers[0]!.delivered],
             ["waiting", true],
           );
         }
@@ -292,7 +292,7 @@ describe("agents/acks-delivery-journeys", () => {
   );
 
   it.live("only a fresh turn whose hooks take input reads listening", () =>
-    withJourney("leaf-activity-fresh-", ({ root, env, p, fs }) =>
+    withJourney("leaf-activity-fresh-", ({ root, env, p }) =>
       Effect.gen(function* () {
         const codexPage = yield* createJourneyPage(p.join(root, "codex-page"));
         yield* claimSession(codexPage, { id: "codex-thread", harness: "codex" });
@@ -384,12 +384,6 @@ describe("agents/acks-delivery-journeys", () => {
 
         const basePath = (yield* StateHome).sessionFile("s1", LIFECYCLE_SUFFIX);
         yield* SESSION_LIFECYCLE.remove(basePath);
-        const parsed = p.parse(basePath);
-        const oldFile = p.join(parsed.dir, `${parsed.name}@13${parsed.ext}`);
-        yield* fs.writeFileString(
-          oldFile,
-          JSON.stringify({ format: "leaf-session/13", id: "s1" }),
-        );
         assert.strictEqual((yield* act()).presence, "gone");
       }),
     ),

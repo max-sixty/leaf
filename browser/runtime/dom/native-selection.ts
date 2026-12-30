@@ -12,7 +12,7 @@ import {
   holdingElement,
   isElement,
   isText,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 
 export function composedRanges(
   selection: Selection,

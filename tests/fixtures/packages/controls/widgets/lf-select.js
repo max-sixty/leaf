@@ -1,8 +1,7 @@
-/* Compiled from lf-select.ts by build/typescript.mjs; edit that file. */ // <lf-select>: one choice from a dropdown drawn from authored `<demo-select>` /
+// <lf-select>: one choice from a dropdown drawn from authored `<demo-select>` /
 // `<demo-option>` children, recording `choose` via `RecordAction` and publishing its
-// selected value as its `value` output through `WidgetOutput`.
+// selected value as its `value` output through `Leaf`.
 import {
-  Command,
   Effect,
   Html,
   Mount,
@@ -13,14 +12,15 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
+  Leaf,
   RecordAction,
-
-
   sourceText,
-  WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
+
+/** @typedef {import("/runtime/effect-widget.js").SourceElement} SourceElement */
+/** @typedef {import("/runtime/effect-widget.js").SourceNode} SourceNode */
 
 const Message = UiSchema.TaggedEnum({
   ToggledOpen: {},
@@ -29,15 +29,20 @@ const Message = UiSchema.TaggedEnum({
   Chose: { value: Schema.String },
   SyncedLabels: { labels: Schema.Record(Schema.String, Schema.String) },
 });
+/** @typedef {typeof Message.Type} Msg */
 
+/** @typedef {{ placeholder: string; options: { value: string; label: string }[] }} Parsed */
+/** @type {WeakMap<SourceElement, Parsed>} */
+const parsedCache = new WeakMap();
 
-
-const parsedCache = new WeakMap                       ();
-
-/** Parse `<demo-select placeholder="...">` and its `<demo-option value="...">` items
- *  from `props.children`, handling both opaque markup (Leaf page) and structured children
- *  (portable plain page). */
-function parseDemoSelect(children                                   )         {
+/**
+ * Parse `<demo-select placeholder="...">` and its `<demo-option value="...">` items
+ * from `props.children`, handling both opaque markup (Leaf page) and structured children
+ * (portable plain page).
+ * @param {readonly SourceNode[] | undefined} children
+ * @returns {Parsed}
+ */
+function parseDemoSelect(children) {
   const demo = (children ?? []).find(
     (node) => typeof node !== "string" && node.tag === "demo-select",
   );
@@ -45,7 +50,8 @@ function parseDemoSelect(children                                   )         {
   const cached = parsedCache.get(demo);
   if (cached) return cached;
   const placeholder = demo.attrs.placeholder ?? "";
-  const options                    = [];
+  /** @type {Parsed["options"]} */
+  const options = [];
   if (demo.markup !== undefined) {
     const scratch = document.createElement("div");
     scratch.setHTMLUnsafe(demo.markup);
@@ -78,10 +84,11 @@ const SelectModel = Schema.Struct({
   labelOverrides: Schema.Record(Schema.String, Schema.String),
 });
 
-const currentValueOf = (
-  props                         ,
-  model                         ,
-) =>
+/**
+ * @param {typeof SelectProps.Type} props
+ * @param {typeof SelectModel.Type} model
+ */
+const currentValueOf = (props, model) =>
   props.state
     ? String(props.state.choose?.value ?? "")
     : (model.localValue ?? props.attrs?.value ?? "");
@@ -91,27 +98,33 @@ const currentValueOf = (
 const WatchOptionLabels = Mount.makeStream(
   "WatchDemoSelectLabels",
   {},
-  (listbox             ) =>
-    Stream.callback     ((queue) =>
-      Effect.acquireRelease(
-        Effect.sync(() => {
-          const read = () => {
-            const labels                         = {};
-            for (const opt of listbox.querySelectorAll("demo-option")) {
-              labels[opt.getAttribute("value") ?? ""] = (opt.textContent ?? "").trim();
-            }
-            Queue.offerUnsafe(queue, Message.SyncedLabels({ labels }));
-          };
-          const observer = new MutationObserver(read);
-          observer.observe(listbox, {
-            subtree: true,
-            childList: true,
-            characterData: true,
-          });
-          return observer;
-        }),
-        (observer) => Effect.sync(() => observer.disconnect()),
-      ),
+  /** @param {HTMLElement} listbox */
+  (listbox) =>
+    Stream.callback(
+      /** @param {Queue.Queue<Msg, import("/vendor/effect-ui.js").Cause.Done>} queue */
+      (queue) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            const read = () => {
+              /** @type {Record<string, string>} */
+              const labels = {};
+              for (const opt of listbox.querySelectorAll("demo-option")) {
+                labels[opt.getAttribute("value") ?? ""] = (
+                  opt.textContent ?? ""
+                ).trim();
+              }
+              Queue.offerUnsafe(queue, Message.SyncedLabels({ labels }));
+            };
+            const observer = new MutationObserver(read);
+            observer.observe(listbox, {
+              subtree: true,
+              childList: true,
+              characterData: true,
+            });
+            return observer;
+          }),
+          (observer) => Effect.sync(() => observer.disconnect()),
+        ),
     ),
 );
 
@@ -121,10 +134,12 @@ const Select = Html.component({
   model: SelectModel,
   message: Message,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model, props) => ({ value: currentValueOf(props, model) }),
+      report: (model, props) => ({
+        outputs: { value: currentValueOf(props, model) },
+      }),
     },
   },
 }).make({
@@ -147,12 +162,10 @@ const Select = Html.component({
     },
     Chose: ($, { value }) => {
       const closed = $.evolve({ open: false });
-      if ($.props.exhibit) return closed;
+      if ($.props.readonly) return closed;
       if ($.props.state) {
         if (!$.props.state.choose?.available) return closed;
-        return closed.run(
-          RecordAction.make({ verb: "choose", detail: { value } }).pipe(Command.asNoop),
-        );
+        return closed.run(RecordAction.make({ verb: "choose", detail: { value } }));
       }
       return closed.evolve({ localValue: value });
     },
@@ -163,7 +176,7 @@ const Select = Html.component({
     const value = currentValueOf(h.props, model);
     const match = options.find((option) => option.value === value);
     const label = match ? (model.labelOverrides[match.value] ?? match.label) : "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h
           .el("demo-select")

@@ -4,32 +4,46 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
 import {
+  Clock,
   ConfigProvider,
   Context,
   DateTime,
   Deferred,
+  Duration,
   Effect,
   Exit,
+  Fiber,
   FileSystem,
   Layer,
   Option,
   Path,
+  Redacted,
   Schedule,
   Scope,
+  Sink,
+  Stream,
 } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
-import type { ChildProcessSpawner } from "effect/process";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import { writeLeaseFd } from "../platform/fs-ops";
-import { Leases, type LeasesService, SERVER_LOCK } from "../platform/leases";
+import {
+  Leases,
+  type LeaseContent,
+  type LeasesService,
+  SERVER_LOCK,
+} from "../platform/leases";
 import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
+import { readEnv } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { appendEvent } from "../records/test-helpers";
+import { ConnectionHttpClient } from "../serving/connections";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
+import { type PayloadProvenance, installProvenance } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -57,9 +71,12 @@ import { Sessions } from "./sessions";
 import { Thread } from "./thread";
 import { ThreadTitles } from "./thread-titles";
 import { Wake, type WakeService } from "./wake";
+import { REVIVAL_CHECK_INTERVAL } from "./watch";
 
 export type Obj = Record<string, unknown>;
 export type TestEnv = Readonly<Record<string, string | undefined>>;
+/** PID above macOS `PID_MAX` (99999) and Linux `PID_MAX_LIMIT` (4194304). */
+export const DEAD_PID = 999_999_999;
 export type HarnessKind =
   | "claude-code"
   | "pi"
@@ -77,19 +94,26 @@ const wrapLayer = <I, S, E, R>(
     ? Layer.effect(service, Effect.map(service, wrap)).pipe(Layer.provide(base))
     : base;
 
+const deadHttpClient = HttpClient.make((request) =>
+  Effect.fail(
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.TransportError({
+        request,
+        cause: new Error("unreachable"),
+      }),
+    }),
+  ),
+);
+
 /** Default test `HttpClient` that fails every request immediately without network I/O. */
 export const DeadHttpLayer: Layer.Layer<HttpClient.HttpClient> = Layer.succeed(
   HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
+  deadHttpClient,
+);
+
+const DeadConnectionHttpLayer: Layer.Layer<ConnectionHttpClient> = Layer.succeed(
+  ConnectionHttpClient,
+  deadHttpClient,
 );
 
 /** Default test `ServerControl` that never spawns detached page servers. */
@@ -106,7 +130,6 @@ export type ServerControlLayer = Layer.Layer<
   never,
   | FileSystem.FileSystem
   | Path.Path
-  | Leases
   | PageServices
   | Claims
   | ChildProcessSpawner.ChildProcessSpawner
@@ -194,6 +217,7 @@ export const makeAgentTestLayer = (env: TestEnv, opts: AgentTestLayerOptions = {
     proc,
     RevisionCache.layer,
     opts.http ?? DeadHttpLayer,
+    DeadConnectionHttpLayer,
     envLayer,
   ).pipe(Layer.provideMerge(plat));
 
@@ -294,7 +318,178 @@ export interface TestWorkspace {
   readonly env: Record<string, string | undefined>;
   readonly fs: FileSystem.FileSystem;
   readonly path: Path.Path;
+  readonly at: (rel: string) => string;
 }
+
+/**
+ * Canonical per-test workspace service provided by `testWorkspaceLayer` /
+ * `agentWorkspaceLayer` under `@effect/vitest`'s `it.layer(..., { buildPerTest: true })`.
+ */
+export class Workspace extends Context.Service<Workspace, TestWorkspace>()(
+  "leaf/test/Workspace",
+) {}
+
+export interface TestWorkspaceOptions {
+  readonly prefix?: string | undefined;
+  readonly harness?: HarnessKind | undefined;
+  readonly sid?: string | undefined;
+  readonly extraEnv?:
+    | ((dir: string, path: Path.Path) => Record<string, string | undefined>)
+    | undefined;
+}
+
+/** Per-test isolated temp workspace (`Workspace` + `BunServices`), canonicalized via `realPath`. */
+export const testWorkspaceLayer = (
+  options?: TestWorkspaceOptions,
+): Layer.Layer<Workspace | BunServices.BunServices> =>
+  Layer.effect(
+    Workspace,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: options?.prefix ?? "leaf-test-" }),
+      );
+      const stateHome = path.join(dir, "state");
+      yield* fs.makeDirectory(stateHome, { recursive: true });
+      const hostPath = yield* readEnv("PATH");
+      const env = envFor(options?.harness ?? "none", stateHome, options?.sid, {
+        ...(hostPath !== undefined ? { PATH: hostPath } : {}),
+        ...options?.extraEnv?.(dir, path),
+      });
+      return { dir, stateHome, env, fs, path, at: (rel) => path.join(dir, rel) };
+    }),
+  ).pipe(Layer.provideMerge(BunServices.layer), Layer.orDie);
+
+/** Compose a `Workspace`-parameterized `Layer` over `testWorkspaceLayer`. */
+export const workspaceLayer = <A, E>(
+  build: (ws: TestWorkspace) => Layer.Layer<A, E>,
+  options?: TestWorkspaceOptions,
+): Layer.Layer<Workspace | A> =>
+  Layer.unwrap(Effect.map(Workspace, build)).pipe(
+    Layer.provideMerge(testWorkspaceLayer(options)),
+    Layer.orDie,
+  );
+
+/** Per-test `Workspace` + full `AgentTestServices` bound to `ws.env`. */
+export const agentWorkspaceLayer = (
+  options?: TestWorkspaceOptions & {
+    readonly agentOpts?: AgentTestLayerOptions;
+  },
+): Layer.Layer<Workspace | AgentTestServices> =>
+  workspaceLayer((ws) => makeAgentTestLayer(ws.env, options?.agentOpts), options);
+
+/** Wait until `TestClock` has a sleep scheduled at `targetMillis`. */
+export const waitForTestClockSleep = (targetMillis: number) =>
+  TestClock.testClockWith((clock) =>
+    TestClock.withLive(
+      Effect.sync(() =>
+        clock.stateUnsafe().sleeps.some(([wakeAt]) => wakeAt === targetMillis),
+      ).pipe(
+        Effect.filterOrFail(
+          (scheduled) => scheduled,
+          () => "not-scheduled" as const,
+        ),
+        Effect.retry(Schedule.spaced("5 millis")),
+      ),
+    ),
+  );
+
+/** Override the ambient `ConfigProvider` for one effect without rebuilding service layers. */
+export const withEnv = (env: TestEnv) =>
+  Effect.provideService(
+    ConfigProvider.ConfigProvider,
+    ConfigProvider.fromEnvRecord(env),
+  );
+
+export interface MockCommandResult {
+  readonly exitCode?: number;
+  readonly stdout?: string;
+  readonly stderr?: string;
+}
+
+const mockTextEncoder = new TextEncoder();
+
+/** In-memory `ChildProcessSpawner` stub; when `real` is given, passes `git` through to it. */
+export const makeMockSpawner = (
+  handler: (
+    command: string,
+    args: ReadonlyArray<string>,
+    cwd: string | undefined,
+  ) => MockCommandResult | Effect.Effect<MockCommandResult>,
+  real?: ChildProcessSpawner.ChildProcessSpawner["Service"],
+): ChildProcessSpawner.ChildProcessSpawner["Service"] =>
+  ChildProcessSpawner.make((command) => {
+    if (!ChildProcess.isStandardCommand(command)) {
+      return Effect.die("unexpected non-standard command in mock spawner");
+    }
+    if (real !== undefined && command.command === "git") {
+      return real.spawn(command);
+    }
+    const strArgs = command.args.map((a) =>
+      typeof a === "string" ? a : Redacted.value(a),
+    );
+    const res = handler(command.command, strArgs, command.options.cwd);
+    return (Effect.isEffect(res) ? res : Effect.succeed(res)).pipe(
+      Effect.map(({ exitCode = 0, stdout = "", stderr = "" }) => {
+        const code = ChildProcessSpawner.ExitCode(exitCode);
+        const outStream =
+          stdout.length > 0
+            ? Stream.make(mockTextEncoder.encode(stdout))
+            : Stream.empty;
+        const errStream =
+          stderr.length > 0
+            ? Stream.make(mockTextEncoder.encode(stderr))
+            : Stream.empty;
+        return ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(process.pid),
+          exitCode: Effect.succeed(code),
+          exitStatus: Effect.succeed({ _tag: "Exited", code }),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: outStream,
+          stderr: errStream,
+          all: Stream.merge(outStream, errStream),
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        });
+      }),
+    );
+  });
+
+/** `Layer` providing `makeMockSpawner(handler)` as `ChildProcessSpawner`. */
+export const mockSpawnerLayer = (
+  handler: Parameters<typeof makeMockSpawner>[0],
+): Layer.Layer<ChildProcessSpawner.ChildProcessSpawner> =>
+  Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, makeMockSpawner(handler));
+
+/**
+ * Fork `watch` (`cmdWait` / `watchBetweenTurns`) and wait until its first pass
+ * parks in `feed.awaitChange(REVIVAL_CHECK_INTERVAL)`.
+ */
+export const forkWatchUntilParked = <A, E, R>(watch: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const parked = yield* Deferred.make<void>();
+    const fiber = yield* watch.pipe(
+      Effect.updateService(Clock.Clock, (clock) =>
+        Object.assign(Object.create(clock) as Clock.Clock, {
+          sleep: (duration: Duration.Duration) =>
+            (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+              ? Deferred.succeed(parked, undefined)
+              : Effect.void
+            ).pipe(Effect.andThen(clock.sleep(duration))),
+        }),
+      ),
+      Effect.forkChild,
+    );
+    yield* Effect.raceFirst(
+      Deferred.await(parked),
+      Fiber.join(fiber).pipe(Effect.andThen(Effect.die("watch exited before parking"))),
+    );
+    return fiber;
+  });
 
 export const withDir = <A, E, R>(
   prefix: string,
@@ -329,23 +524,23 @@ export const withAgentEnv = <A, E>(
           : DateTime.toEpochMillis(DateTime.makeUnsafe(options.clock)),
       );
     }
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix: options.prefix });
-    const stateHome = path.join(dir, "state");
-    const env = envFor(
-      options.harness ?? "claude-code",
-      stateHome,
-      options.sid,
-      options.extraEnv?.(dir, path),
-    );
-    const layer = makeAgentTestLayer(env, {
-      wrapFileLock: options.wrapFileLock,
-      wrapHarnesses:
-        options.harnessOverrides && harnessOverrides(options.harnessOverrides),
-    });
-    return yield* body({ dir, stateHome, env, fs, path }).pipe(Effect.provide(layer));
-  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
+    return yield* body(yield* Workspace);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      agentWorkspaceLayer({
+        prefix: options.prefix,
+        harness: options.harness ?? "claude-code",
+        sid: options.sid,
+        extraEnv: options.extraEnv,
+        agentOpts: {
+          wrapFileLock: options.wrapFileLock,
+          wrapHarnesses:
+            options.harnessOverrides && harnessOverrides(options.harnessOverrides),
+        },
+      }),
+    ),
+  );
 
 /** Assert every key in `expected` deep-equals the matching property on `actual`. */
 export const expectFields = <T extends object>(
@@ -429,13 +624,19 @@ export const claimOf = (
   cwd,
 });
 
+/** The owner of a session of `harness` that `pid` runs in a terminal. */
+const terminalOwner = (harness: HarnessName, pid: number): SessionOwner => ({
+  kind: harness === "claude-code" ? "conversation" : "pid",
+  pid,
+});
+
 /** Claim `dir` for the session `id`, and give the page's canonical path. */
 export const claimPage = Effect.fnUntraced(function* (
   dir: string,
   id: string,
   harness: HarnessName = "claude-code",
   agent = "Claude",
-  owner: SessionOwner = { kind: "pid", pid: process.pid },
+  owner: SessionOwner = terminalOwner(harness, process.pid),
 ) {
   const page = yield* canonicalPath(dir);
   yield* claimSession(page, { id, harness, agent, owner });
@@ -471,6 +672,7 @@ export const claimSession = Effect.fnUntraced(function* (
   const sessions = yield* Sessions;
   const home = yield* StateHome;
   const sid = options.id ?? "s1";
+  const harness = options.harness ?? "claude-code";
   const deadPid =
     options.owner === undefined &&
     options.pid !== undefined &&
@@ -481,7 +683,7 @@ export const claimSession = Effect.fnUntraced(function* (
       ? ({ kind: "job", dir: options.job } as const)
       : options.appServerPid !== undefined
         ? ({ kind: "app-server", pid: options.appServerPid } as const)
-        : ({ kind: "pid", pid: process.pid } as const));
+        : terminalOwner(harness, process.pid));
   yield* sessions.ensure(sid, owner);
   if (options.hookSeen) {
     yield* sessions.recordHookSeen(sid);
@@ -500,7 +702,6 @@ export const claimSession = Effect.fnUntraced(function* (
     });
   }
   const latest = (yield* sessions.readLifecycle(sid))!;
-  const harness = options.harness ?? "claude-code";
   const acquisition = options.acquisition ?? `acq-${sid}-${latest.generation}`;
   const agent =
     options.agent ?? (yield* Harnesses).specFor(harness).defaultAgent ?? "Agent";
@@ -513,7 +714,7 @@ export const claimSession = Effect.fnUntraced(function* (
   if (deadPid) {
     yield* SESSION_LIFECYCLE.write(home.sessionFile(sid, LIFECYCLE_SUFFIX), {
       ...latest,
-      owner: { kind: "pid", pid: options.pid! },
+      owner: terminalOwner(harness, options.pid!),
     });
   }
   return published;
@@ -567,8 +768,8 @@ const acquireEarly = <A, E, R>(eff: Effect.Effect<A, E, R | Scope.Scope>) =>
     return { value, release: Scope.close(child, Exit.void) };
   });
 
-export const holdLease = (leasePath: string) =>
-  acquireEarly(Leases.use((l) => l.takeLease(leasePath))).pipe(
+export const holdLease = (leasePath: string, content?: LeaseContent) =>
+  acquireEarly(Leases.use((l) => l.takeLease(leasePath, content))).pipe(
     Effect.map(({ value, release }) => {
       if (!Option.isSome(value)) assert.fail(`expected lease ${leasePath}`);
       return { lock: value.value, release };
@@ -603,28 +804,25 @@ export const fakeProcLayer = (opts: {
   readonly alivePids?: ReadonlySet<number> | undefined;
   readonly argvByPid?: Readonly<Record<number, ReadonlyArray<string>>> | undefined;
 }) =>
-  Layer.succeed(
-    ProcessInfo,
-    ProcessInfo.of({
-      pidAlive: (pid) =>
-        Effect.succeed(
-          opts.alivePids
-            ? opts.alivePids.has(pid)
-            : pid === process.pid || opts.ancestry.some((e) => e.pid === pid),
-        ),
-      processInfo: (pid) => {
-        const idx = opts.ancestry.findIndex((e) => e.pid === pid);
-        return idx === -1
-          ? Effect.undefined
-          : Effect.succeed({
-              ppid: opts.ancestry[idx + 1]?.pid ?? 1,
-              name: opts.ancestry[idx]!.name,
-            });
-      },
-      ancestry: () => Effect.succeed(opts.ancestry),
-      processArgv: (pid) => Effect.succeed(opts.argvByPid?.[pid]),
-    }),
-  );
+  Layer.mock(ProcessInfo)({
+    pidAlive: (pid) =>
+      Effect.succeed(
+        opts.alivePids
+          ? opts.alivePids.has(pid)
+          : pid === process.pid || opts.ancestry.some((e) => e.pid === pid),
+      ),
+    processInfo: (pid) => {
+      const idx = opts.ancestry.findIndex((e) => e.pid === pid);
+      return idx === -1
+        ? Effect.undefined
+        : Effect.succeed({
+            ppid: opts.ancestry[idx + 1]?.pid ?? 1,
+            name: opts.ancestry[idx]!.name,
+          });
+    },
+    ancestry: () => Effect.succeed(opts.ancestry),
+    processArgv: (pid) => Effect.succeed(opts.argvByPid?.[pid]),
+  });
 
 export const startItem = Effect.fnUntraced(function* (
   pageDir: string,
@@ -681,6 +879,16 @@ export const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
     }),
     Effect.map((value) => value as A),
   );
+
+let checkoutProvenancePromise: Promise<PayloadProvenance> | undefined;
+
+/** Checkout provenance read once per test worker process so fixtures avoid repeated `git` spawns. */
+export const checkoutProvenance: Effect.Effect<PayloadProvenance> = Effect.promise(
+  () =>
+    (checkoutProvenancePromise ??= Effect.runPromise(
+      installProvenance({ includePath: true }).pipe(Effect.provide(BunServices.layer)),
+    )),
+);
 
 /** Reserve and immediately release an ephemeral loopback TCP port. */
 export const freeLoopbackPort = (): number => {

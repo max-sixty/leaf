@@ -8,12 +8,12 @@ import type { Page } from "playwright/test";
 import { pressKeys, storedDrafts, storedDraftText } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   expectPanelSays,
   holdRoutes,
   openPage,
-  panelMenuAt,
+  panelMenu,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { fieldPress, readCaret } from "../drafts/helpers.ts";
@@ -43,9 +43,10 @@ async function halfTyped(page: Page, serve: ServeFixture, dir: string, opens: st
       },
     }),
   );
-  fs.copyFileSync(
-    path.join(REPO_ROOT, "tests/fixtures/widgets/folded-answer.js"),
+  fs.writeFileSync(
     path.join(pageFilesDir, "widgets/lf-folded.js"),
+    widgetFixture("folded-answer"),
+    "utf8",
   );
   const served = await serve(PAGE(opens), { pageFilesDir });
   await openPage(page, served.baseUrl);
@@ -76,7 +77,7 @@ async function inComment(page: Page) {
   await expect(comment(page)).toHaveJSProperty("value", WORDS);
   expect(await readCaret(comment(page))).toEqual([WORDS.length, WORDS.length]);
   await expect(page.locator(".lf-live")).toHaveText(
-    "Draft moved to the page's comment box",
+    "Draft moved to the page’s comment box",
   );
   expect(await storedDraftText(page, DRAFT)).toBeNull();
 }
@@ -111,10 +112,10 @@ test("an answer to a question since closed stays with it until the user asks for
   page,
   serve,
 }) => {
-  const question = (closed: string) =>
+  const question = (noOther: string) =>
     leafPage(
       "Trip",
-      `<h1>Trip</h1><lf-group id="q"><h2>Where to?</h2><lf-options id="where" ${closed}><lf-option id="north">North</lf-option><lf-option id="south">South</lf-option></lf-options></lf-group>`,
+      `<h1>Trip</h1><lf-group id="q"><h2>Where to?</h2><lf-options id="where" ${noOther}><lf-option id="north">North</lf-option><lf-option id="south">South</lf-option></lf-options></lf-group>`,
     );
   const draft = "widget:choose:where";
   const served = await serve(question(""));
@@ -122,7 +123,7 @@ test("an answer to a question since closed stays with it until the user asks for
   await page.locator("#where leaf-text").click();
   await page.keyboard.type(WORDS);
   await expect.poll(() => storedDraftText(page, draft)).toBe(WORDS);
-  await publishUnheard(page, () => served.publish(2, question("closed"), "close"));
+  await publishUnheard(page, () => served.publish(2, question("no-other"), "close"));
   await expect(page.locator("#where leaf-text")).toHaveCount(0);
   await expectPanelSays(page, "Draft kept");
   expect(await storedDraftText(page, draft)).toBe(WORDS);
@@ -144,7 +145,7 @@ test("the menu's Resume writing brings them there by finger", async ({
   await halfTyped(page, serve, isolatedSession.dir, "shut");
   await reloaded(page);
   await expectPanelSays(page, "Draft kept");
-  const menu = await panelMenuAt(page, "navigate", { touch: true });
+  const menu = await panelMenu(page, { touch: true });
   await menu.locator(".lf-fp-item", { hasText: "Resume writing" }).tap();
   await inComment(page);
   await page.close();

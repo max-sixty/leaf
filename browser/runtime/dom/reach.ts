@@ -19,18 +19,17 @@
    make overflowing scroll areas keyboard-focusable natively, so this module lends no
    `tabindex` for overflow (Safari's gap is recorded in browser/browser-support.md). */
 
+import { under, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   isElement,
   renderedParent,
   skipped,
   treesUnder,
-  under,
-  upFrom,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
-import { authorWrote } from "../base/ui-marks.js";
+import { isAuthoredNode } from "../base/ui-marks.js";
 import { TEXT_BOX } from "./control-selectors.js";
 import { scrollsBy } from "./geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
@@ -44,7 +43,7 @@ import {
 import { SCROLL_SLACK, atScrollEnd } from "./scrolling.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { eventSource } from "../base/pointer.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 
 // The marks that hold a box as a scroll surface: the page's markup the `lf-scroll` class,
 // and a box Leaf or a package draws `data-lf-scroll`, a name a page's own CSS can't reach
@@ -88,7 +87,7 @@ export function reachReadingScroller(el: Element, holds: boolean) {
   else owePaint([el]);
 }
 
-// A composition change, such as a view holder switching, puts each reading region's place
+// A composition change, such as a view switcher switching, puts each reading region's place
 // back only when the change ends (readings/reading-regions.js, `preserveReadingRegions`), so a
 // cue painted while it runs reads a scroll the restore is about to move, and paints
 // again after it. A body under an owner whose change is open waits for that end.
@@ -176,10 +175,11 @@ function paint() {
   // styles of what its box holds. Every mark is written before the first box is measured,
   // since it contains the box's positioned descendants. And every box is measured before
   // the first cue is written, so the measurements share one layout.
-  for (const [el, slot] of slots) keeps(el, PAGE_PAINT_ATTRIBUTE.scrolls, slot);
+  for (const [el, slot] of slots)
+    setAttrIfChanged(el, PAGE_PAINT_ATTRIBUTE.scrolls, slot);
   const worn = [...boxes].map((el) => [el, cuesOf(el, surfaces.get(el))] as const);
   for (const [el, cues] of worn)
-    for (const [name, value] of cues) keeps(el, name, value);
+    for (const [name, value] of cues) setAttrIfChanged(el, name, value);
 }
 
 // Read whether the user can scroll `el` sideways, and answer the value of its
@@ -395,7 +395,8 @@ watchArrivals(
     arrive(el) {
       if (surfaces.get(el)?.marked) return;
       const block =
-        sidewaysBlock(el.localName, (name) => el.getAttribute(name)) && authorWrote(el);
+        sidewaysBlock(el.localName, (name) => el.getAttribute(name)) &&
+        isAuthoredNode(el);
       if (!block && !el.matches(SCROLL_SURFACE)) return;
       if (block) el.toggleAttribute(PAGE_PAINT_ATTRIBUTE.scrollSurface, true);
       surfaceOf(el).marked = true;

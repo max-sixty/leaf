@@ -6,7 +6,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -44,7 +44,7 @@ const KeyboardProbe = Html.component({
   },
   view: (h, model) => {
     const asks = !Object.hasOwn(h.props.attrs ?? {}, "settled");
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         withKeys(
           h,

@@ -23,12 +23,14 @@ import {
 import { type ComposedRegistry } from "../source/registry";
 import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
+import { answerAction, offerOf } from "./choices";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
-import { collection } from "../../browser/runtime/lib/work-standing";
-import { answered } from "./standing";
+import { collection } from "../../browser/runtime/shared/work-status";
+import { answered } from "./work-status";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
+import { pageWork } from "./workflows";
 
 type Command = Readonly<Record<string, unknown>>;
 
@@ -148,6 +150,19 @@ const foldEvents = (
     sortedRevs.map((rev) => [rev, createSourceReading(parsed.get(rev)!, fullRegistry)]),
   );
   return { events: log, readings, activeRevision };
+};
+
+const workOf = (
+  documents: string | Readonly<Record<number, string>>,
+  commands: ReadonlyArray<Command> = [],
+  registry?: ComposedRegistry,
+) => {
+  const { events, readings, activeRevision } = foldEvents(
+    documents,
+    commands,
+    registry,
+  );
+  return pageWork(events, readings.get(activeRevision)!, activeRevision);
 };
 
 const foldReading = (
@@ -282,7 +297,7 @@ const signoffRegistry = (): ComposedRegistry => ({
 
 const signoffPage = (
   steps: ReadonlyArray<string>,
-  restated: ReadonlyArray<string> = [],
+  invalidated: ReadonlyArray<string> = [],
 ): string =>
   leafPage(
     "Release",
@@ -290,7 +305,7 @@ const signoffPage = (
       steps
         .map(
           (step) =>
-            `<lf-signoff-step id="${step}"${restated.includes(step) ? " restated" : ""}>${step}</lf-signoff-step>`,
+            `<lf-signoff-step id="${step}"${invalidated.includes(step) ? " invalidated" : ""}>${step}</lf-signoff-step>`,
         )
         .join("") +
       "</lf-signoff>",
@@ -350,7 +365,7 @@ describe("records/questions", () => {
     assert.isTrue(answered(item!));
   });
 
-  test("a decision is independent and survives revision until restated", () => {
+  test("a decision is independent and survives revision until invalidated", () => {
     const permit =
       '<lf-options id="permit"><lf-option id="publish">Publish</lf-option>' +
       '<lf-option id="hold">Keep it private</lf-option></lf-options>';
@@ -398,13 +413,13 @@ describe("records/questions", () => {
     );
 
     // Restating asks again, so the new version carries no pick.
-    const changed = doc.replace('id="permit"', 'id="permit" restated');
-    const restated = foldReading({ 1: doc, 2: changed }, [
+    const changed = doc.replace('id="permit"', 'id="permit" invalidated');
+    const invalidated = foldReading({ 1: doc, 2: changed }, [
       approved,
-      { ...stamp, restated: ["permit"] },
+      { ...stamp, invalidated: ["permit"] },
     ]);
     assert.strictEqual(
-      pageQuestions(restated, 2).all.find((q) => q.id === "widget:permit")?.state,
+      pageQuestions(invalidated, 2).all.find((q) => q.id === "widget:permit")?.state,
       "waiting",
     );
   });
@@ -546,11 +561,11 @@ describe("records/questions", () => {
       version: 1,
       revision: 2,
       text: "Reworded the question.",
-      restated: ["choice"],
+      invalidated: ["choice"],
     };
     assert.deepStrictEqual(
       pageQuestions(
-        foldReading({ 1: optionsPage(), 2: optionsPage("settled restated") }, [
+        foldReading({ 1: optionsPage(), 2: optionsPage("settled invalidated") }, [
           restating,
         ]),
         2,
@@ -613,10 +628,10 @@ describe("records/questions", () => {
       version: 1,
       revision: 2,
       text: "Settled it.",
-      restated: ["choice"],
+      invalidated: ["choice"],
     };
     assert.deepStrictEqual(
-      heard({ 1: optionsPage(), 2: optionsPage("settled restated") }, 2, restating, {
+      heard({ 1: optionsPage(), 2: optionsPage("settled invalidated") }, 2, restating, {
         ...pick,
         revision: 2,
       }),
@@ -982,7 +997,10 @@ describe("records/questions", () => {
     const listingFor = (doc: string, events: ReadonlyArray<Command>) => {
       const view = viewOf(foldReading(doc, events));
       return {
-        questions: listingQuestionRows(view),
+        questions: listingQuestionRows(view, workOf(doc, events)).map((row) => ({
+          ...row,
+          offer: row.offer && row.offer.choices.map(({ name }) => name),
+        })),
         unread: unreadThreadHeaders(view.thread.threads),
       };
     };
@@ -1001,8 +1019,16 @@ describe("records/questions", () => {
               title: "Which route?",
               target: "route",
               thread: null,
+              offer: ["A", "B"],
             },
-            { id: "message:r1", kind: "message", title, target: null, thread: "t" },
+            {
+              id: "message:r1",
+              kind: "message",
+              title,
+              target: null,
+              thread: "t",
+              offer: null,
+            },
           ],
           unread: [{ id: "t", title, last_unread: "r1" }],
         },
@@ -1048,6 +1074,125 @@ describe("records/questions", () => {
     assert.deepStrictEqual(longListing.unread, []);
   });
 
+  const offered = (
+    documents: string | Readonly<Record<number, string>>,
+    commands: ReadonlyArray<Command> = [],
+    registry?: ComposedRegistry,
+  ) => {
+    const work = workOf(documents, commands, registry);
+    return Object.fromEntries(
+      work.questions.all.map((question) => [
+        question.id,
+        offerOf(work, question)?.choices.map(({ name, recommended }) =>
+          recommended ? `${name}*` : name,
+        ) ?? null,
+      ]),
+    );
+  };
+
+  test("a question offers the answers one press gives whole", () => {
+    const cards =
+      '<lf-options id="choice">' +
+      '<lf-option id="a" label="Take  the 2 pm"><strong class="lf-recommended">The 2 pm</strong><p id="why">Calm.</p></lf-option>' +
+      '<lf-option id="b"><em>The 5:30</em> boat</lf-option></lf-options>';
+    const group = (inside: string) =>
+      leafPage(
+        "Boats",
+        `<lf-group id="boat"><h2 id="h">Which boat?</h2>${inside}</lf-group>`,
+      );
+    assert.deepStrictEqual(offered(group(cards)), {
+      "widget:choice": ["Take the 2 pm*", "The 5:30 boat"],
+    });
+    // Its members are those a press may name, however deep the markup holds them.
+    const deep = cards
+      .replace(
+        '<lf-option id="a"',
+        '<lf-tabs id="when"><lf-tab id="day" label="Day"><lf-option id="a"',
+      )
+      .replace(/<\/lf-options>$/, "</lf-tab></lf-tabs></lf-options>");
+    assert.deepStrictEqual(offered(group(deep)), offered(group(cards)));
+    assert.deepStrictEqual(offered(optionsPage("multiple", "boat")), {
+      "widget:choice": null,
+    });
+    const form =
+      '<lf-playground id="lamp" label="Lamp"><form><fieldset><input name="drop" type="range"></fieldset>' +
+      '<footer><button id="hang">Hang it</button></footer></form></lf-playground>';
+    assert.deepStrictEqual(offered(group(form), [], playgroundLayer), {
+      "widget:lamp": null,
+    });
+  });
+
+  test("a question asked in a thread offers its answers only under a name of its own", () => {
+    const opens = (text: string): Command => ({
+      kind: "comment",
+      id: "t",
+      author: "agent",
+      title: "Send the reply?",
+      text,
+    });
+    const then = (text: string): Command => ({
+      kind: "reply",
+      id: "r",
+      author: "agent",
+      parent: "t",
+      text,
+    });
+    const page = leafPage("Mail", '<p id="intro">Context.</p>');
+    const asked = `It is ready.\n\n${optionsMarkup()}`;
+    const named = `<lf-group id="g" label="Send it now?">${optionsMarkup()}</lf-group>`;
+    assert.deepStrictEqual(offered(page, [opens(asked)]), {
+      "widget:choice": ["A", "B"],
+    });
+    assert.deepStrictEqual(offered(page, [opens("Ready."), then(asked)]), {
+      "widget:choice": null,
+    });
+    const events = [opens("Ready."), then(named)];
+    assert.deepStrictEqual(offered(page, events), { "widget:choice": ["A", "B"] });
+    const [row] = listingQuestionRows(
+      viewOf(foldReading(page, events)),
+      workOf(page, events),
+    );
+    assert.strictEqual(row!.title, "Send it now?");
+  });
+
+  test("an answer from another page is the act its widget would send", () => {
+    const page = optionsPage("", "route");
+    /** The act that answers the question as `listed` lists it, on the page as `asks`. */
+    const answer = (choice: string | null, listed = workOf(page), asks = listed) => {
+      const question = listed.questions.all[0]!;
+      return answerAction(asks, {
+        question: question.id,
+        choice,
+        reading: offerOf(listed, question)?.reading ?? "",
+      });
+    };
+    assert.deepStrictEqual<unknown>(answer("b"), { ...choose(["b"]), summary: "B" });
+
+    const picked = workOf(page, [answer("b")!]);
+    assert.strictEqual(picked.questions.all[0]!.answer?.summary, "B");
+    const changed = workOf(page, [answer("b")!, answer("a", picked)!]);
+    assert.strictEqual(changed.questions.all[0]!.answer?.summary, "A");
+    const cleared = workOf(page, [answer("b")!, answer(null, picked)!]);
+    assert.isNull(cleared.questions.all[0]!.answer);
+
+    // Refused: what the list never offered, and a question the page has since reworded,
+    // ended or given to its agent.
+    const refused = (asks: string, commands: ReadonlyArray<Command> = []) =>
+      assert.isUndefined(answer("b", workOf(page), workOf(asks, commands)), asks);
+    assert.isUndefined(answer("c"));
+    assert.isUndefined(answer(null));
+    refused(page.replace(">B<", ">C<"));
+    refused(page.replaceAll("Which route?", "Which road?"));
+    refused(optionsPage("multiple", "route"));
+    refused(optionsPage("settled", "route"));
+    refused(page, [{ kind: "comment", text: "Why?", anchor: { element: "choice" } }]);
+
+    // An answered question that its agent has since ended or reworded keeps its answer.
+    for (const asks of [optionsPage("settled", "route"), page.replace(">B<", ">C<")])
+      for (const choice of ["a", null])
+        assert.isUndefined(answer(choice, picked, workOf(asks, [answer("b")!])));
+  });
+
   test("a comment on a question hands it to the agent by anchor specificity until reply or gate end", () => {
     const cases: ReadonlyArray<readonly [string, Command, ReadonlyArray<string>]> = [
       ["option", { element: "a", quote: "A" }, ["widget:choice"]],
@@ -1060,7 +1205,7 @@ describe("records/questions", () => {
       ["part", { element: "first" }, ["widget:choice", "widget:y-choice"]],
       ["section", { element: "case" }, []],
       ["section-words", { element: "case", quote: "Two weeks" }, []],
-      ["section-row", { element: "case", datum: "row-1" }, []],
+      ["section-row", { element: "case", item: "row-1" }, []],
       ["elsewhere", { element: "intro", quote: "Context" }, []],
     ];
     const items = ["widget:choice", "widget:y-choice"];
@@ -1084,7 +1229,7 @@ describe("records/questions", () => {
         title: "Audit first route",
         state: "on_hold",
         detail: "subagent audit",
-        gates: ["widget:choice"],
+        blocks: ["widget:choice"],
       },
     };
     const end: Command = {
@@ -1130,7 +1275,7 @@ describe("records/questions", () => {
       );
       const gatedTask = viewOf(gated).tasks.find((t) => t.id === "p2");
       assert.deepStrictEqual(
-        gatedTask !== undefined && "gates" in gatedTask ? gatedTask.gates : undefined,
+        gatedTask !== undefined && "blocks" in gatedTask ? gatedTask.blocks : undefined,
         ["widget:choice"],
       );
       assert.deepStrictEqual(
@@ -1150,7 +1295,7 @@ describe("records/questions", () => {
       title: "Audit first route",
       state: "on_hold",
       detail: "subagent",
-      gates: ["widget:choice"],
+      blocks: ["widget:choice"],
     };
     assert.deepStrictEqual(lists(foldReading(FRAMED, [ownTask])), [
       ["widget:y-choice"],
@@ -1199,7 +1344,7 @@ describe("records/questions", () => {
       author: "agent",
       subject: { kind: "page" },
       title: "Read the hours off the sessions",
-      gates: ["message:q"],
+      blocks: ["message:q"],
     };
     const end: Command = {
       kind: "task_status",
@@ -1233,7 +1378,7 @@ describe("records/questions", () => {
     const gating: Command = {
       ...agentReply,
       id: "p2",
-      task: { title: "Investigate C", gates: ["widget:t-choice"] },
+      task: { title: "Investigate C", blocks: ["widget:t-choice"] },
     };
     const doc = optionsPage("settled");
 
@@ -1315,7 +1460,7 @@ describe("records/questions", () => {
     assert.strictEqual(answer?.event?.id, "e4");
   });
 
-  test("a sign-off answers until undone or any step in it is restated", () => {
+  test("a sign-off answers until undone or any step in it is invalidated", () => {
     const registry = signoffRegistry();
     const two = signoffPage(["notes", "rollback"]);
     const isAnswered = (
@@ -1342,7 +1487,7 @@ describe("records/questions", () => {
       version: 1,
       revision: 2,
       text: "Rewrote the rollback step.",
-      restated: ["rollback"],
+      invalidated: ["rollback"],
     };
     assert.isTrue(isAnswered(restatedDocs, all, 2));
     assert.isFalse(isAnswered(restatedDocs, [...all, stamp], 2));
@@ -1356,7 +1501,7 @@ describe("records/questions", () => {
     const options = optionsPage('resolves="thread"');
     const docs = {
       1: options,
-      2: options.replace('id="b"', 'id="b" restated'),
+      2: options.replace('id="b"', 'id="b" invalidated'),
     };
     const answer = [
       { kind: "comment", id: "thread", text: "Which choice resolves this?" },
@@ -1368,7 +1513,7 @@ describe("records/questions", () => {
       version: 1,
       revision: 2,
       text: "Rewrote B.",
-      restated: ["b"],
+      invalidated: ["b"],
     };
     const read = (...events: ReadonlyArray<Command>) => {
       const browser = foldReading(docs, events, { registry });
@@ -1401,9 +1546,9 @@ describe("records/questions", () => {
       choose(["a"], { revision: 1 }),
       note(1, 2),
       choose(["b"], { revision: 2 }),
-      note(2, 3, { restated: ["choice"] }),
+      note(2, 3, { invalidated: ["choice"] }),
     ];
-    const docs = { 1: optionsPage(), 2: optionsPage(), 3: optionsPage("restated") };
+    const docs = { 1: optionsPage(), 2: optionsPage(), 3: optionsPage("invalidated") };
     for (const [rev, expected] of [
       [1, true],
       [3, false],

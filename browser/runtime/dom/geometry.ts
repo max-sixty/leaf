@@ -2,10 +2,11 @@
  * window the page shows, where sticky boxes stand and how far a scroll carries what
  * they hold (`carried`), and the one conversion from viewport boxes to
  * document-positioned chrome. */
-import { excludedByInert, renderedParent, skipped, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { excludedByInert, renderedParent, skipped } from "../shared/shadow-tree.js";
 import { uiInside } from "../base/ui-marks.js";
 import { nativeModalAdmits, watchLayerChanges } from "./layer-stack.js";
-import { isNativeLayer, nativeLayerHolding } from "../lib/shadow-tree.js";
+import { isNativeLayer, nativeLayerHolding } from "../shared/shadow-tree.js";
 import {
   BOX_EDGES,
   clippingAxes,
@@ -20,13 +21,8 @@ import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { watchScrolls } from "./arrivals.js";
 import { unpaintedHeaders } from "./root-headers.js";
 import { reachable } from "./scrolling.js";
-import {
-  holdingElement,
-  isHTML,
-  isElement,
-  isSVG,
-  upFrom,
-} from "../lib/shadow-tree.js";
+import { upFrom } from "../lib/composed-tree.js";
+import { holdingElement, isHTML, isElement, isSVG } from "../shared/shadow-tree.js";
 import { contentsRects, draws, eachShownPart, elementBox } from "../lib/shown-box.js";
 import {
   carriedBox,
@@ -37,7 +33,7 @@ import {
   scrollAxes,
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import {
   overflowStyle,
   scrollRange,
@@ -121,7 +117,7 @@ const aboveKeyboard = (height: number, above = keyboard.above) =>
      and what this page shows of a sample it holds, and `watchRoom` for when any of
      those readings may have changed.
 
-   `skipped` (lib/shadow-tree.js) is asked first by a reading that can leave out a box the
+   `skipped` (shared/shadow-tree.js) is asked first by a reading that can leave out a box the
    browser is not drawing, since reading one in skipped content forces that content's
    style and layout.
 
@@ -267,7 +263,7 @@ export function shownWindow({
 // where it sets a viewport of its own (`drawnViewport`).
 //
 // `page check --render` imports this to ask which container cut a box away, so the
-// band a handover is refused against and the band the page paints to are one reading.
+// band a handoff is refused against and the band the page paints to are one reading.
 // Written twice they disagreed twice, each copy right about one of the two things above
 // and wrong about the other.
 //
@@ -986,8 +982,8 @@ export function readMarkRoom(boxes: Element[]) {
   });
   return () =>
     reads.forEach(({ box, side, flush }) => {
-      keeps(box, RUNTIME_PAINT_ATTRIBUTE.besideMarker, side);
-      keeps(box, RUNTIME_PAINT_ATTRIBUTE.flush, flush);
+      setAttrIfChanged(box, RUNTIME_PAINT_ATTRIBUTE.besideMarker, side);
+      setAttrIfChanged(box, RUNTIME_PAINT_ATTRIBUTE.flush, flush);
     });
 }
 // Whether the box clipping `box` would cut the marks Leaf draws outside it: on an axis
@@ -1338,15 +1334,18 @@ export function frameView(frame: HTMLIFrameElement, within: Box) {
 // closing, which changes what a modal admits (`watchLayerChanges`); and chrome the room
 // is measured against changing the box it covers (`watchCovers`). Returns the call that
 // stops watching.
-const ROOM_MOVED = "lf-room-moved";
-export const announceRoom = (target: EventTarget = document) =>
-  target.dispatchEvent(new Event(ROOM_MOVED, { bubbles: true, composed: true }));
+const coverListeners = new Set<() => void>();
+export const announceRoom = () => {
+  for (const listener of coverListeners) listener();
+};
 // Chrome the room is measured against changing the box it covers, which its owner
 // announces (`announceRoom`): what a box placed in that room hears beside the scrolls
 // and resizes around itself, which it follows on its own (floating.js).
 export function watchCovers(callback: () => void) {
-  document.addEventListener(ROOM_MOVED, callback, true);
-  return () => document.removeEventListener(ROOM_MOVED, callback, true);
+  coverListeners.add(callback);
+  return () => {
+    coverListeners.delete(callback);
+  };
 }
 export function watchRoom(callback: () => void) {
   const viewport = visualViewport;

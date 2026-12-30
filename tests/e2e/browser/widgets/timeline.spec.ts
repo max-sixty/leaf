@@ -38,8 +38,8 @@ const RACE = `<h1>Race</h1>
   </lf-lane>
 </lf-timeline>`;
 
-const HANDOVER = `<h1>Handover</h1>
-<lf-timeline id="handover" label="A handover">
+const HANDOFF = `<h1>Handoff</h1>
+<lf-timeline id="handoff" label="A handoff">
   <lf-lane label="Leaf">
     <lf-event id="hold" at="0" end="12600" label="Holds your question back"></lf-event>
     <lf-event id="post" at="12600" label="Posts the fork's answer"></lf-event>
@@ -341,12 +341,12 @@ test("a label with no room beside its mark keeps its stroke there", async ({
   page,
   serve,
 }) => {
-  const served = await serve(leafPage("Handover", HANDOVER), {
+  const served = await serve(leafPage("Handoff", HANDOFF), {
     packages: ["timeline"],
   });
   await openPage(page, served.url);
 
-  let labels = await assertLabelsClear(page, "#handover");
+  let labels = await assertLabelsClear(page, "#handoff");
   expect([labels["carry"]!.clipped, labels["command"]!.clipped]).toEqual([
     false,
     false,
@@ -354,7 +354,7 @@ test("a label with no room beside its mark keeps its stroke there", async ({
 
   await page.setViewportSize({ width: 390, height: 900 });
   await rendered(page);
-  labels = await assertLabelsClear(page, "#handover");
+  labels = await assertLabelsClear(page, "#handoff");
   expect([labels["carry"]!.clipped, labels["command"]!.clipped]).toEqual([true, true]);
   expect(labels["command"]!.length!).toBeLessThanOrEqual(labels["command"]!.right);
 });
@@ -740,7 +740,8 @@ test("a timeline reads on a phone whatever its names, runs, and dates", async ({
 
   const night = page.locator("#night");
   const onward = night.getByRole("button", { name: "Next" });
-  await onward.scrollIntoViewIfNeeded();
+  // Clear of the floating panel, which a click would otherwise scroll the page past.
+  await night.evaluate((node) => node.scrollIntoView({ block: "center" }));
   const chart = night.locator(".lf-timeline-chart");
   const before = await boxOf(chart);
   await onward.click({ clickCount: 2 });

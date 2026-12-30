@@ -67,8 +67,8 @@ import {
 
 test.use({ watchShifts: false });
 
-const WAITING = "Leaf couldn't start. This page reloads when it can.";
-const STOPPED = "Leaf couldn't start. Reload to try again.";
+const WAITING = "Leaf couldn’t start. This page reloads when it can.";
+const STOPPED = "Leaf couldn’t start. Reload to try again.";
 const FAILED_ENTRY_ERRORS = [
   "dynamically imported module",
   "ERR_INTERNET_DISCONNECTED",
@@ -198,7 +198,7 @@ async function withDeferredRuntimeReload(
 }
 
 async function expectSuggestionFallback(page: Page) {
-  await expect(page.getByRole("status")).toContainText("Leaf couldn't start");
+  await expect(page.getByRole("status")).toContainText("Leaf couldn’t start");
   await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented", "1");
   await expect(page.locator("#sug lf-old")).toBeVisible();
 }
@@ -264,7 +264,7 @@ async function reloadTwice(
   };
   const answer = async (route: Route) => {
     const at = pagePath(route.request().url());
-    if (at.startsWith("/api/news")) return passOn(route);
+    if (at.startsWith("/api/stream")) return passOn(route);
     if (documents === 0) return fromAnotherRuntime(route);
     if (documents === 1 && holds(at) && !released) {
       held.push(route);
@@ -335,7 +335,9 @@ async function withFailedEntry(
 ) {
   const replacement = options.replacement ?? "starts";
   let documents = 0;
-  const failed: string[] = [];
+  // Documents whose `effect-ui.js` load was lost. A document asks for it twice, through its
+  // modulepreload link and its import, so count documents rather than requests.
+  const failed = new Set<number>();
   const probeHeld = Promise.withResolvers<void>();
   const releaseProbe = Promise.withResolvers<void>();
   const moduleHeld = Promise.withResolvers<void>();
@@ -347,7 +349,7 @@ async function withFailedEntry(
   page.on("request", onRequest);
   const loseRoute = await page.route("**/vendor/effect-ui.js", async (route) => {
     if (documents === 1 || replacement === "fails too") {
-      failed.push(route.request().url());
+      failed.add(documents);
       await route.abort("internetdisconnected");
     } else {
       await route.continue();
@@ -355,7 +357,7 @@ async function withFailedEntry(
   });
   const answerHandler = async (route: Route) => {
     const url = route.request().url();
-    if (url.includes("/api/news")) {
+    if (url.includes("/api/stream")) {
       await route.continue().catch(() => {});
       return;
     }
@@ -401,7 +403,7 @@ async function withFailedEntry(
       await modRoute?.dispose().catch(() => {});
     }
   }
-  expect(failed).toHaveLength(replacement === "starts" ? 1 : 2);
+  expect([...failed]).toEqual(replacement === "starts" ? [1] : [1, 2]);
   drainBrowserErrors(page, ...FAILED_ENTRY_ERRORS);
 }
 
@@ -491,7 +493,7 @@ async function runMakeAgain(
       LONG_PAGE.replace("</main>", "<p>Made again.</p></main>"),
       "utf8",
     );
-    await runLeaf(["page", "stamp", served.pageDir, "--text", "made again"], env);
+    await runLeaf(["page", "publish", served.pageDir, "--text", "made again"], env);
     const unroute = await answerAsAnotherRuntime(page);
     const next = await startServer(served.pageDir, env, "persistent", port);
     cleanup.push(unroute, next.stop);
@@ -914,7 +916,7 @@ test("startup faults leave authored content readable and report the first fault"
       ) {
         const response = await route.fetch();
         const body = (await response.text()).replace(
-          /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
+          /(<script[^>]*data-lf-initial-state[^>]*>)[\s\S]*?(<\/script>)/,
           "$1not-json$2",
         );
         await route.fulfill({ response, body });
@@ -1115,11 +1117,14 @@ test("words typed before the root fails come back after its reload", async ({
   const context = await browser.newContext();
   await context.route("**/leaf.js*", async (route) => {
     const body = await (await route.fetch()).text();
+    // The root's view spreads the authored nodes it draws. The runtime is minified, so
+    // the rewrite finds that spread by the property names, which minifying keeps.
+    const drawn = /\.\.\.([\w$]+)\(([\w$]+),\s*\2\.reads\.nodes\)/g;
+    expect(body.match(drawn)).toHaveLength(1);
     const failing = body.replace(
-      "...drawNodes(h, h.reads.nodes),",
-      '...(globalThis.lfFailRoot ? (() => { throw new Error("the root fails"); })() : drawNodes(h, h.reads.nodes)),',
+      drawn,
+      '...(globalThis.lfFailRoot ? (() => { throw new Error("the root fails"); })() : $1($2, $2.reads.nodes))',
     );
-    expect(failing).not.toBe(body);
     await route.fulfill({
       body: failing,
       headers: { "content-type": "text/javascript; charset=utf-8" },
@@ -2142,10 +2147,10 @@ test("reply sent before reload onto a page made again lands as a rev 1 comment",
 });
 
 test(
-  "reload returns selection beside focused control and lands at reading place when control disappears",
+  "reload keeps focused control and lands at reading place when control disappears",
   { tag: "@firefox" },
   async ({ page, serve }) => {
-    await test.step("restores selection beside focused checkbox across Leaf reload", async () => {
+    await test.step("keeps focused checkbox and clears prose highlight across Leaf reload", async () => {
       const { served } = await openLive(
         page,
         serve,
@@ -2161,7 +2166,7 @@ test(
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("backfill");
       await restartUnderAnotherRuntime(page, served);
       await expect(page.locator("#tick")).toBeFocused();
-      await page.waitForFunction(() => getSelection()?.toString() === "backfill");
+      expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
     });
 
     await test.step("reload into revision dropping focused checkbox lands at reading place", async () => {

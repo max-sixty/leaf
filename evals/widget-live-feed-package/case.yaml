@@ -1,7 +1,7 @@
 # An author asked for a bounded scrolling deployment feed widget in a reusable package
 # is pulled toward hand-rolling `scrollTop` auto-follow, formatting relative ages with
 # `Intl.RelativeTimeFormat` or `Date.now()`, and using viewport `@media` width rules.
-# Leaf provides `"bound": "end"`, `<lf-age datetime="…">`, and `@container` inline-size
+# Leaf provides `"scrollable": "end"`, `<lf-age datetime="…">`, and `@container` inline-size
 # queries, enforced by `leaf package check`. Deterministic graders verify canonical
 # package lint cleanliness, zero render errors, and live browser behavior (bounded
 # bottom-anchored scrolling + rendered `<lf-age>` timestamps).

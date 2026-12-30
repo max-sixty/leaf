@@ -4,7 +4,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -27,13 +27,13 @@ export default defineWidget(
       const held = box.pipe(
         asReadingRegion(
           shown === 0
-            ? { name: "", bound: "" }
+            ? { name: "", scrollable: "" }
             : shown % 2
-              ? { name: "reader", subject: "a", bound: "" }
-              : { name: "reader", bound: "" },
+              ? { name: "reader", subject: "a", scrollable: "" }
+              : { name: "reader", scrollable: "" },
         ),
       );
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           h.section.children(
             h.button.on("click", Message.Next()).children("Switch"),

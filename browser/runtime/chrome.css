@@ -43,7 +43,7 @@
 /* Shared vocabulary. This sheet is adopted after the theme and every package, so a
    shared face stated here would outrank each component's own rule. The vocabulary's
    faces are therefore stated page-side (the margin entries in controls.css; .lf-key-badge,
-   .lf-ui, .lf-btn and the aim floor in shadow.css, which also reaches
+   .lf-ui, .lf-btn and the target minimum in shadow.css, which also reaches
    widget trees). What stays here is paint the runtime lays over the page, which has to
    beat page and widget alike, and the `box-sizing` reset. server/source/runtime-styles.test.ts holds
    that no selector is dressed for one property both here and page-side. */
@@ -114,6 +114,24 @@
    as the crosshair does (integration.css). */
 body [data-lf-over-item] {
   cursor: pointer !important;
+}
+/* A finger held on a picture offers it to comment on (composing/long-press.ts). Safari would open
+   its menu for the picture, or select the words nearest it, which would be offered
+   instead. A drawing's own words stay the phone's to select. To save a picture, the
+   user takes the picture viewer's Open original link. */
+@media (pointer: coarse) {
+  :where(img:not(.lf-chrome *)),
+  :where(video:not(.lf-chrome *)),
+  :where(canvas:not(.lf-chrome *)),
+  :where(svg:not(:is(.lf-chrome, a[href], button) *)) {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  :where(svg:not(:is(.lf-chrome, a[href], button) *)) :where(text, foreignObject) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
 }
 /* One finger's drag is the capture's, or the stroke's. Draw mode lasts while the user
    moves about the page, so two fingers still pan and zoom it there; a second finger
@@ -214,8 +232,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* The details shelf stands after the whole page, so a proxy on it focused while it
      stood in flow would scroll the page to the chrome's end; fixed, focus moves nothing
-     but the scroll that brings what the proxy stands for into view (features/details-shelf.js). */
-  .lf-details-shelf {
+     but the scroll that brings what the proxy stands for into view (features/aria-details-host.js). */
+  .lf-aria-details-host {
     position: fixed;
     top: 0;
     left: 0;
@@ -279,12 +297,35 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-dot {
     background: currentColor;
   }
-  /* In the panel, the icon draws the mark as its symbol (symbols.js, `leaf`), in the
-     tone its press carries (`data-lf-tone`). */
-  :is(.lf-dot, svg[data-lf-symbol="leaf"]) {
+  /* The hidden tab-icon tone probe (`.lf-dot`, panel/page-status.js) keeps the mask,
+     while the panel icon draws Leaf's anatomical mark directly (lib/symbols.ts) in
+     the tone its press carries (`data-lf-tone`). */
+  .lf-dot {
     -webkit-mask: url("/icon.svg") center / contain no-repeat;
     mask: url("/icon.svg") center / contain no-repeat;
     color: var(--lf-muted);
+  }
+  svg[data-lf-symbol="leaf"] {
+    color: var(--lf-muted);
+    overflow: visible;
+    stroke: none;
+    .lf-tone {
+      fill: currentColor;
+      stroke: none;
+    }
+    .lf-midrib-glint,
+    .lf-line-glint {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .lf-midrib-glint {
+      fill: none;
+      stroke: currentColor;
+    }
+    .lf-line-glint {
+      fill: currentColor;
+      stroke: none;
+    }
   }
   :is(
     .lf-dot[data-lf-tone="working"],
@@ -363,7 +404,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
        (response.css). The editor's frame reserves the last message's half-gap and this
        row beneath the words, so a box that fills the window becomes a card of the same
        height. */
-    --lf-comment-reply-row: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+    --lf-comment-reply-row: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
     --lf-comment-frame-bottom: calc(
       var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
     );
@@ -376,10 +417,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       --lf-comment-frame-bottom: 0px;
     }
   }
-  /* Each drawing stands in a paint stand over what it was drawn on (drawing-ink.js),
-     anchored to it, so a stroke crosses content boundaries without becoming part of the
-     document's scrollable overflow, scrolls with what it marks, and is cut where a pane
-     cuts that. A mark turns with its frame about the corner it stands at. */
+  /* Each drawing stands in a paint stand over what it was drawn on (drawing-ink.js), so
+     it scrolls with what it marks and is cut where a pane cuts that. A stroke that
+     passes the page's edge stands out of the document (target-paint-geometry.js,
+     `onPage`), so it adds nothing for the page to scroll to. A mark turns with its frame about the corner it stands at. */
   .lf-drawings {
     pointer-events: none;
   }
@@ -444,10 +485,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     );
     margin: 0 auto;
     padding: var(--lf-dialog-inset);
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r-l);
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
     box-shadow: var(--lf-raise-3);
     flex-direction: column;
   }
@@ -529,7 +570,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     color: var(--lf-muted);
   }
   .lf-media-viewer-title {
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
   }
   .lf-media-viewer-sep {
@@ -590,7 +632,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-media-viewer-details-caption > strong {
     display: block;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
   }
   .lf-media-viewer-details-caption > p {
@@ -622,7 +665,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     border-block-start: 1px solid var(--lf-rule);
   }
   .lf-media-viewer-format {
-    font: var(--lf-font-code);
+    font: var(--lf-font-small);
+    font-family: var(--lf-mono);
     color: var(--lf-muted);
   }
   /* The stage's content box is the image's fit area, which PhotoSwipe's padding reads
@@ -647,7 +691,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-media-viewer-status {
     max-width: 48ch;
     padding: 12px 16px;
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     background: var(--lf-card);
     color: var(--lf-ink);
@@ -685,7 +729,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-media-viewer .pswp__img {
     border-radius: 0;
-    outline: 1px solid var(--lf-border);
+    outline: 1px solid var(--lf-rule);
     box-shadow: var(--lf-raise-2);
   }
   .lf-media-viewer .pswp {
@@ -771,7 +815,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      (command-reference.js), so a press anywhere on it runs the command, and the row
      face (controls.css, `.lf-row`) draws its wash and its ring inside it. */
   .lf-command-reference-row:not([hidden]) {
-    position: relative;
     box-sizing: border-box;
     width: 100%;
     display: grid;
@@ -780,9 +823,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-items: baseline;
     align-content: center;
     column-gap: 10px;
-    min-height: var(--lf-aim-floor);
-    /* The row face's stripe room (controls.css, `.lf-row`) takes 2px of the start. */
-    padding-inline: 6px 8px;
+    min-height: var(--lf-target-min);
+    padding-inline: 8px;
   }
   .lf-command-reference-row > * {
     min-width: 0;
@@ -849,20 +891,52 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      dialog the chrome opens sets its title in one face, the chrome's sans at weight
      600, as a list's group heading and the floating panel's view title are. Three
      dialogs set their titles in the browser's bold until they shared this. */
+  /* The title's capitals, rather than its line, start where the dialog's padding ends, so
+     the title and Close stand as far from the dialog's top as from its sides. Under a
+     finger they stand lower, so Close's reach stays inside the dialog, which clips it. */
   .lf-dialog-head {
     flex: none;
     display: flex;
     align-items: center;
     gap: 8px;
+    margin-block-start: max(
+      (1cap - 1lh) / 2,
+      (var(--lf-target-min) - 1lh) / 2 - var(--lf-dialog-inset)
+    );
+    font: var(--lf-font-ui);
   }
   .lf-dialog-title {
     flex: 1;
-    font: var(--lf-font-title);
+    font-weight: 600;
   }
-  /* Close's ✕, rather than its box, ends where the dialog's words end, as in the
+  /* A symbol's face hangs above and below the title's line, which alone sets the head's
+     height. Close's ✕, rather than its box, ends where the dialog's words end, as in the
      floating panel's head (controls.css, `--lf-symbol-inset`). */
+  .lf-dialog-head > .lf-symbol-action {
+    margin-block: calc(-1 * var(--lf-symbol-inset));
+  }
   .lf-dialog-head > .lf-symbol-action:nth-last-child(1 of .lf-symbol-action) {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
+  }
+  /* A dialog's foot holds what is done with what the dialog shows, at its end below the
+     scroller. The presses' words, rather than their boxes, end where the dialog's do. */
+  .lf-dialog-foot {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-block: var(--lf-sp-2) calc((1lh - var(--lf-control-height)) / 2);
+    margin-inline-end: calc(-1 * var(--lf-control-pad));
+  }
+  .lf-dialog-foot > * {
+    display: inline-flex;
+    gap: var(--lf-sp-1);
+    min-height: var(--lf-target-min);
+  }
+  /* A link's mark stands in its row, where the reach a pressable word gives this
+     pseudo-element (styles/components/surfaces.css) would lift it out. */
+  .lf-dialog-foot > a::after {
+    position: static;
   }
   /* A press here is a row (controls.css, `.lf-row`), and a status beside it lays out
      as one (`.lf-row-plain`), so their words share one edge. A row on the user's turn
@@ -881,7 +955,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     & > .lf-unread-dot {
       place-self: start;
-      box-shadow: 0 0 0 2px var(--lf-ground);
+      box-shadow: 0 0 0 2px var(--lf-surface);
     }
   }
   .lf-page-map-action:is(button, [role="button"]):not([aria-disabled="true"]) {
@@ -897,51 +971,62 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-about-body {
     display: flex;
     flex-direction: column;
-    gap: var(--lf-sp-3);
+    gap: var(--lf-sp-2);
     overflow: auto;
     min-height: 0;
     margin-inline: calc(-1 * var(--lf-dialog-inset));
-    padding: 10px var(--lf-dialog-inset) var(--lf-focus-ring-room);
+    /* Under a finger, Close and the first row's Copy stand far enough apart that
+       neither's reach covers the other. */
+    padding: max(10px, (var(--lf-target-min) - 1lh) / 2) var(--lf-dialog-inset) 0;
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
   }
-  .lf-about-report {
-    flex: none;
+  /* The page's facts and its details start their values on one edge, whichever labels
+     each list holds and whether or not the details are shown. */
+  .lf-about-body dl.lf-facts {
+    grid-template-columns: 7em minmax(0, 1fr);
     margin: 0;
-    font: var(--lf-font-code);
-    white-space: pre-wrap;
   }
-  .lf-about-acts {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--lf-sp-1);
-  }
-  .lf-about-acts > * {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
-    min-height: var(--lf-aim-floor);
-  }
-  /* The link's mark stands in its row, where the reach a pressable word gives this
-     pseudo-element (styles/components/surfaces.css) would lift it out. */
-  .lf-about-acts a::after {
-    position: static;
-  }
-  .lf-about-rows {
-    margin: 0;
-    padding-top: var(--lf-sp-3);
-    border-top: 1px solid var(--lf-border);
-  }
-  .lf-about-rows dd {
+  .lf-about-body dd {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
-  .lf-about-rows .lf-symbol-action {
+  /* The link stands on one line, cut short where its access key runs past the dialog,
+     and takes a press on its words alone. */
+  .lf-about-body dd > a {
+    justify-self: start;
+    align-content: center;
+    max-width: 100%;
+    color: var(--lf-accent);
+    text-decoration-color: var(--lf-link-underline);
+    text-underline-offset: var(--lf-link-underline-offset);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lf-about-body summary {
+    font: inherit;
+  }
+  /* The link's underline and the arrow say these take a press, so a pointer lays no
+     wash under them (styles/components/surfaces.css). */
+  .lf-about-body :is(a, summary):hover {
+    box-shadow: none;
+  }
+  @media (hover: hover) {
+    .lf-about-body a:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  .lf-about-body details > .lf-facts {
+    padding-top: var(--lf-sp-1);
+  }
+  .lf-about-body dd > .lf-symbol-action {
+    margin-block: calc(-1 * var(--lf-symbol-inset));
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
-  .lf-about-rows small {
+  .lf-about-body dd > small {
     grid-column: 1 / -1;
     color: var(--lf-muted);
     font: var(--lf-font-small);
@@ -1001,8 +1086,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      parts (`owners`) also wears its tag and id above the corner; parts are named under
      the pointer. Dashed, because a legend is structural and a solid contour is a
      gesture's. Under the pointer the aim marks one item (`[data-lf-aimed]`) with its
-     full name (.lf-inspect). No pointer events, so a click lands on the item. */
-  /* A key chip stands in a seat anchored to what it names (chip-seats.js), in a paint
+     full name (.lf-inspect-tag). No pointer events, so a click lands on the item. */
+  /* A key chip stands in a seat anchored to what it names (badge-slots.js), in a paint
      stand that stacks under the panel it keeps clear of, so a chip riding a
      scroll slides beneath them as the page does, or above every surface where what it
      names stands in one. */
@@ -1012,7 +1097,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-key-chips > .lf-paint-stand[data-lf-paint-plane="chrome"] {
     z-index: var(--lf-z-key-badges);
   }
-  .lf-chip-seat {
+  .lf-badge-slot {
     position: absolute;
     left: 0;
     top: 0;
@@ -1022,13 +1107,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* Where a paint box no placement stands in a home waits, unseen, at the window's
      corner: one its layer has just drawn, to be measured, or one whose target is far
-     (key-badges/chip-seats.js; annotations/design.js, `AimLabel`). */
+     (key-badges/badge-slots.js; annotations/design.js, `AimLabel`). */
   .lf-paint-unplaced {
     position: fixed;
     inset: 0 auto auto 0;
     visibility: hidden;
   }
-  .lf-chip-seat > .lf-key-badge {
+  .lf-badge-slot > .lf-key-badge {
     position: absolute;
     left: 0;
     top: 0;
@@ -1053,7 +1138,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      it wears the layer's band — cast as a shadow, since a chip in a layer nothing can
      focus has no outline state to hang it on. Its seat stands over the chips beside it,
      since one withheld for want of room shows while the walk is on it. */
-  .lf-chip-seat:has(> .lf-current) {
+  .lf-badge-slot:has(> .lf-current) {
     z-index: 1;
   }
   .lf-paint-stand .lf-key-hint.lf-current {
@@ -1136,12 +1221,12 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     max-block-size: calc(100dvh - var(--lf-foot-room) - 2rem);
     overflow-y: auto;
     padding: 9px 12px 12px;
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     background: var(--lf-card);
     color: var(--lf-ink);
     box-shadow: var(--lf-raise-2);
-    font: var(--lf-font-widget);
+    font: var(--lf-font-ui);
     pointer-events: auto;
     & p {
       margin: 0;
@@ -1152,7 +1237,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-change-card-head {
     font: var(--lf-font-small);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
   }
   .lf-change-card-block[data-lf-kind="heading"] {
     font-weight: 600;
@@ -1214,7 +1299,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* Standing in the planes of the box it names (annotations/design.js, `AimLabel`), so
      a scroll carries the two together, in the user's ink the aim's brackets wear. */
-  .lf-inspect {
+  .lf-inspect-tag {
     position: absolute;
     pointer-events: none;
     max-width: 60vw;
@@ -1242,7 +1327,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     /* The sheet is the rail's replacement where there is no margin to draw one in, so
        its rows are touch-sized because of what the sheet is, not because of what is
-       pointing at it: this floor does not read --lf-aim-floor, and a mouse gets it too.
+       pointing at it: this floor does not read --lf-target-min, and a mouse gets it too.
        test_the_small_screen_map_is_a_complete_accessible_sheet holds that. */
     .lf-page-map-action {
       min-height: 44px;

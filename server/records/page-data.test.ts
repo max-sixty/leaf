@@ -1,11 +1,10 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { revisionAdvice } from "../agents/advice";
+import { revisionWarnings } from "../agents/warnings";
 import { Thread } from "../agents/thread";
 import { type WholePageState, cmdPageState } from "../commands/page-state";
 import {
-  DATA_SOURCE_RECORD,
   declaredDataBindings,
   payloadError,
   readData,
@@ -118,10 +117,7 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
             assert.deepStrictEqual(yield* readData(pageDir, reg), first);
           }
 
-          const pubFile = DATA_SOURCE_RECORD.file(
-            sourceFilePath(pageDir, "deployments", pathService),
-            pathService,
-          );
+          const pubFile = sourceFilePath(pageDir, "deployments", pathService);
           const storedJson = JSON.parse(yield* fs.readFileString(pubFile)) as Record<
             string,
             unknown
@@ -139,7 +135,7 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
 
           const events = yield* readEvents(pageDir);
           const checked = yield* checkSource(pageDir, events);
-          const advice = yield* revisionAdvice(pageDir, checked, {
+          const advice = yield* revisionWarnings(pageDir, checked, {
             events,
             activation: null,
             after: 0,
@@ -247,12 +243,7 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
             "other-rows",
           );
           assert.isTrue(
-            yield* fs.exists(
-              DATA_SOURCE_RECORD.file(
-                sourceFilePath(chg.pageDir, "project-feed", pathService),
-                pathService,
-              ),
-            ),
+            yield* fs.exists(sourceFilePath(chg.pageDir, "project-feed", pathService)),
           );
         }).pipe(Effect.provide(makeTestAgentsLayer(chg.stateHome)));
       }).pipe(Effect.provide(BunServices.layer)),

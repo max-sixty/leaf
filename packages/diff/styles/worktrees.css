@@ -10,8 +10,8 @@ lf-worktree-diffs {
   column-gap: var(--lf-worktree-gap);
   min-width: 0;
   max-width: 100%;
-  margin-block: var(--lf-sp-4);
-  font: var(--lf-font-widget);
+  margin: var(--lf-block-gap) 0;
+  font: var(--lf-font-ui);
   container-type: inline-size;
 }
 
@@ -30,9 +30,9 @@ lf-worktree {
   max-width: 100%;
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
 }
 
 lf-worktree-diffs lf-worktree + lf-worktree {
@@ -52,20 +52,17 @@ lf-worktree-diffs lf-worktree + lf-worktree {
 
 .lf-worktree-total {
   color: var(--lf-ink);
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
 }
 
-/* The view draws in the page, so markup's reading face (styles/components/prose-face.css)
- * reaches its disclosure and summary, and each states here where it differs from that
- * face. The disclosure trims no margin, since the path stands above the
- * author's first block (`--lf-block-frame`, base.css). */
+/* The disclosure trims no margin, since the path stands above the author's first block
+ * (`--lf-block-frame`, base.css). */
 .lf-worktree-disclosure {
   display: grid;
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
-  margin: 0;
   padding: 0 var(--lf-sp-4);
-  border: 0;
   --lf-block-frame: 0;
 }
 
@@ -90,17 +87,14 @@ lf-worktree-diffs lf-worktree + lf-worktree {
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: center;
-  min-block-size: max(4rem, var(--lf-aim-floor));
+  min-block-size: max(4rem, var(--lf-target-min));
   padding: var(--lf-sp-2) var(--lf-sp-3);
   /* The summary runs to the worktree's edges, and closed it is all the worktree
      shows, so it takes the worktree's rounding inside its hairline, and open it is
      square where the evidence follows it (above). It stands its ring, and every mark
      on it, inside its edge (tokens.css, "Where it stands"), as a row padded inside a
      frame it fills does. */
-  border-radius: var(--lf-r-in);
-  font-weight: 400;
-  font-variant-numeric: normal;
-  cursor: auto;
+  border-radius: calc(var(--lf-r) - 1px);
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 
@@ -117,14 +111,15 @@ lf-worktree-diffs[inert][aria-busy]::before {
   content: "";
   block-size: 1lh;
   padding-block-end: var(--lf-sp-3);
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
 }
 lf-worktree[inert][aria-busy] {
   &::before {
     content: attr(label);
     display: block;
     align-content: center;
-    min-block-size: max(4rem, var(--lf-aim-floor));
+    min-block-size: max(4rem, var(--lf-target-min));
     padding-inline-start: calc(
       var(--lf-sp-3) + 1rem + var(--lf-worktree-gap, var(--lf-sp-3)) - var(--lf-sp-4)
     );
@@ -144,7 +139,7 @@ lf-worktree[inert][aria-busy] {
 
 @media (hover: hover) {
   .lf-worktree-summary:hover {
-    box-shadow: var(--lf-offer-hover-shadow);
+    box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--lf-ink) 7%, transparent);
   }
 }
 
@@ -160,7 +155,8 @@ lf-worktree[inert][aria-busy] {
 }
 
 .lf-worktree-ref {
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
   color: var(--lf-muted);
   overflow-wrap: anywhere;
 }
@@ -244,7 +240,7 @@ lf-worktree[inert][aria-busy] {
   :scope :where([data-lf-authored]) > aside {
     margin-block: var(--lf-sp-3);
     padding: var(--lf-sp-2) var(--lf-sp-3);
-    background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-ground));
+    background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-surface));
   }
 
   :where(lf-worktree):scope > aside:where(:not([data-lf-gen])) > :first-child,

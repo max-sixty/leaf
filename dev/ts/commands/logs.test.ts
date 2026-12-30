@@ -15,8 +15,6 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PAGE_CLAIM } from "../../../server/agents/schemas.ts";
-import { PREVIEW } from "../../../server/serving/service-record.ts";
 import { pageKeyOfCanonical } from "../../../server/storage/state-home.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
@@ -122,13 +120,13 @@ describe("logs response-times", () => {
         base: "second",
         text: "New version.",
       }),
-      ev("pickup", "queued", 5, {
+      ev("delivery", "queued", 5, {
         events: ["edited"],
         phase: "queued",
         session: "session",
         context: sessionCtx,
       }),
-      ev("pickup", "opened", 7, {
+      ev("delivery", "opened", 7, {
         events: ["edited"],
         phase: "opened",
         session: "session",
@@ -137,7 +135,7 @@ describe("logs response-times", () => {
       }),
       ev("reply", "progress", 9, {
         parent: "first",
-        ephemeral: true,
+        progress: true,
         start: { item: "edited" },
         turn: "turn-one",
         agent: "Claude",
@@ -156,7 +154,7 @@ describe("logs response-times", () => {
         failure: "startup_failed",
       }),
       ev("comment", "reaction", 13, { author: "user", emoji: "👍" }),
-      ev("pickup", "delivery-failed", 14, {
+      ev("delivery", "delivery-failed", 14, {
         events: ["second"],
         phase: "failed",
         session: "failed-session",
@@ -410,7 +408,7 @@ describe("logs response-times", () => {
         id: "progress",
         kind: "reply",
         author: "agent",
-        ephemeral: true,
+        progress: true,
         parent: "one",
         start: { item: "one" },
         ts: at(9),
@@ -575,7 +573,7 @@ describe("logs response-times", () => {
         revision: 2,
         text: "Answered both.",
       }),
-      agent("pickup", "late_pickup", 11, { phase: "opened", events: ["first"] }),
+      agent("delivery", "late_pickup", 11, { phase: "opened", events: ["first"] }),
       user("reply", "thumbs", 12, { parent: "batch_answer", emoji: "👍" }),
       agent("reply", "quiet_ack", 14, {
         parent: "batch_answer",
@@ -722,7 +720,7 @@ describe("logs timeline", () => {
         author: "agent",
         parent: "c1",
         responds: "c1",
-        ephemeral: true,
+        progress: true,
         session: "s1",
         turn: "t1",
         text: "checking the lease",
@@ -823,13 +821,8 @@ describe("logs usage", () => {
     }
     mkdirSync(path.join(stateHome, "leaf/claims"), { recursive: true });
     writeFileSync(
-      path.join(
-        stateHome,
-        "leaf/claims",
-        `${pageKeyOfCanonical(other)}@${PAGE_CLAIM.since}.json`,
-      ),
+      path.join(stateHome, "leaf/claims", `${pageKeyOfCanonical(other)}.json`),
       JSON.stringify({
-        format: PAGE_CLAIM.format,
         page: other,
         ts: "2026-12-20T09:00:00Z",
         id: "sess-1",
@@ -842,9 +835,9 @@ describe("logs usage", () => {
     );
     writeFileSync(
       path.join(kept, "layer.json"),
-      JSON.stringify({ format: "leaf-layer/99", packages: ["default"] }),
+      JSON.stringify({ format: "leaf-layer/100", packages: ["default"] }),
     );
-    writeFileSync(path.join(preview, `preview@${PREVIEW.since}.json`), "{}");
+    writeFileSync(path.join(preview, "preview.json"), "{}");
 
     const ran = (
       sequence: number,
@@ -946,7 +939,7 @@ describe("logs turn-end-budget", () => {
     expect(init.status, init.stderr).toBe(0);
     const stamp = (html: string, text: string) => {
       writeFileSync(path.join(pageA, "index.html"), html);
-      const stamped = spawnSync(leafBin, ["page", "stamp", pageA, "--text", text], {
+      const stamped = spawnSync(leafBin, ["page", "publish", pageA, "--text", text], {
         cwd: REPO_ROOT,
         encoding: "utf8",
         env: { ...process.env, XDG_STATE_HOME: stateHome },

@@ -283,6 +283,10 @@ const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(callsPath)}, JSON.stringify(args) + "\\n");
 if (args[0] === "page" && args[1] === "list") {
   process.stdout.write(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
+} else if (args[0] === "page" && args[1] === "state") {
+  const { pages } = JSON.parse(readFileSync(${JSON.stringify(pagesPath)}, "utf8"));
+  const { url, harness = null, session_alive = false } = pages[0];
+  console.log(JSON.stringify({ server: { url }, harness, session_alive }));
 } else if (args[0] === "page" && args[1] === "events") {
   process.stdout.write(readFileSync(${JSON.stringify(eventsPath)}, "utf8"));
 } else if (args[0] === "thread" && args[1] === "create") {
@@ -320,9 +324,9 @@ if (args[0] === "page" && args[1] === "list") {
             }),
         );
     }
-    if (url.pathname === "/api/news" && url.searchParams.get("pages") === "1") {
+    if (url.pathname === "/api/stream" && url.searchParams.get("pages") === "1") {
       const body =
-        ": open\n\nevent: news\ndata: {}\n\n" +
+        ": open\n\nevent: freshness\ndata: {}\n\n" +
         listings
           .map(
             (pages, i) =>
@@ -372,10 +376,13 @@ if (args[0] === "page" && args[1] === "list") {
     run: (
       script: string,
       args: ReadonlyArray<string>,
-      options?: { readonly stdin?: string },
+      options?: {
+        readonly stdin?: string;
+        readonly env?: Readonly<Record<string, string>>;
+      },
     ) =>
       runProcess(process.execPath, command(script, ...args), {
-        env: env(),
+        env: { ...env(), ...options?.env },
         ...(options?.stdin !== undefined ? { stdin: options.stdin } : {}),
       }),
     calls: readJsonl<ReadonlyArray<string>>(callsPath).pipe(

@@ -27,15 +27,7 @@ import {
 } from "../../harness/waits.ts";
 import { widgetFiles, widgetFixture } from "../../harness/widget-fixture.ts";
 import { pendingText } from "../drafts/helpers.ts";
-import {
-  BAR,
-  button,
-  hintCode,
-  lastEvent,
-  painted,
-  RAISED_BAR,
-  reactionOn,
-} from "./helpers.ts";
+import { BAR, button, hintCode, lastEvent, painted, reactionOn } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -309,8 +301,8 @@ test("a visual fallback yields to stable targets inside the picture", async ({
   await page.locator("#projected-source").evaluate((figure) =>
     Object.assign((figure as HTMLElement).dataset, {
       lfProjection: "",
-      lfDatum: "document",
-      lfDatumLabel: "Captured document",
+      lfItem: "document",
+      lfItemLabel: "Captured document",
     }),
   );
 
@@ -335,7 +327,7 @@ test("a visual fallback yields to stable targets inside the picture", async ({
   await expect(page.locator("#figure")).not.toHaveAttribute("data-lf-mark", PENDING);
   await page.keyboard.press("Escape");
 
-  await altClick(page.locator('[data-lf-datum="document"] pre'));
+  await altClick(page.locator('[data-lf-item="document"] pre'));
   const field = page.locator(FIELD);
   await expect(field).toBeFocused();
   await sending(page, "the comment on the projected document", async () => {
@@ -343,7 +335,7 @@ test("a visual fallback yields to stable targets inside the picture", async ({
     await page.keyboard.press("ControlOrMeta+Enter");
   });
   const anchor = (await lastEvent(served))["anchor"] as Record<string, unknown>;
-  expect([anchor["element"], anchor["datum"]]).toEqual(["source", "document"]);
+  expect([anchor["element"], anchor["item"]]).toEqual(["source", "document"]);
 });
 
 test("a picture in a control stays the control's, and any other takes a comment", async ({
@@ -372,7 +364,7 @@ test("a picture in a control stays the control's, and any other takes a comment"
     element: "unlinked",
     part: null,
   });
-  const raised = page.locator(RAISED_BAR);
+  const raised = page.locator(BAR);
 
   await test.step("linked", async () => {
     await page.locator("#linked").click();
@@ -472,12 +464,15 @@ test("a declared visual part raises the same box from the keyboard", async ({
   expect(await selectedText(page)).toBe("");
   await expect(page.locator(FIELD)).toBeFocused();
 
-  // Escape hands the user back to the part, not the proxy, which shows nothing itself, and
-  // the box rests in the room beside the diagram.
+  // Escape hands the user back to the part, not the proxy, which shows nothing itself;
+  // no box rests beside the diagram, and the panel names the ringed diagram for `c`.
   await page.keyboard.press("Escape");
-  await expect(bar).toHaveAttribute("data-lf-rest", "");
+  await expect(bar).toBeHidden();
   await expect(pendingIn(start)).toHaveCount(0);
   await expect(start).toBeFocused();
+  await expect(
+    page.locator(".lf-fp-field .lf-compose-press .lf-compose-press-word"),
+  ).toHaveText("Comment on diagram…");
 });
 
 test("one semantic visual target takes one proxy and hands back its subject", async ({
@@ -520,7 +515,7 @@ test("one semantic visual target takes one proxy and hands back its subject", as
     await expect(page.locator(".lf-response-options")).toBeHidden();
     await expect(bar.locator(FIELD)).toBeFocused();
     await page.keyboard.press("Escape");
-    await expect(page.locator(RAISED_BAR)).toBeHidden();
+    await expect(page.locator(BAR)).toBeHidden();
     await expect(gallery).toBeFocused();
   });
 });

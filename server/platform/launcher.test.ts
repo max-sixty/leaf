@@ -8,7 +8,6 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { spawnSync } from "node:child_process";
 import * as path from "node:path";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { collectStreamText } from "../commands/cli-test-helpers";
@@ -403,12 +402,9 @@ describe("platform/launcher (bin/leaf)", () => {
       const dir = yield* tempDir;
       const installed = path.join(dir, "plugin");
       yield* fs.makeDirectory(installed);
-      const unpacked = spawnSync(
-        "sh",
-        ["-c", 'git -C "$0" archive HEAD | tar -xf - -C "$1"', PLUGIN_ROOT, installed],
-        { encoding: "utf8" },
-      );
-      assert.deepStrictEqual([unpacked.status, unpacked.stderr], [0, ""]);
+      const archived = Bun.spawnSync(["git", "-C", PLUGIN_ROOT, "archive", "HEAD"]);
+      assert.deepStrictEqual([archived.exitCode, archived.stderr.toString()], [0, ""]);
+      yield* Effect.promise(() => new Bun.Archive(archived.stdout).extract(installed));
 
       const shipped = yield* fs.readDirectory(installed, { recursive: true });
       assert.include(shipped, "server/main.ts");

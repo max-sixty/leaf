@@ -3,11 +3,11 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageReading = Mount.make(
   "test/ShadowReadingStage",
@@ -18,7 +18,7 @@ const StageReading = Mount.make(
       if (!(host instanceof HTMLElement)) return Component.noop;
       const paragraph = document.createElement("p");
       paragraph.textContent = initial.words;
-      shadowStage(host, [paragraph]);
+      mountShadowRoot(host, [paragraph]);
       return Component.noop;
     }),
 );
@@ -32,7 +32,7 @@ const ShadowReading = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.onMount(
           StageReading({

@@ -5,7 +5,6 @@
  * Keeps raw `node:*` calls isolated in `server/platform/`.
  */
 import {
-  Bytes,
   Clock,
   Effect,
   PlatformError,
@@ -143,7 +142,7 @@ export const fsyncFd = (fd: number): Effect.Effect<void, PlatformError.PlatformE
   });
 
 /** Flush directory entries on `dirPath` asynchronously so creates and renames survive crashes. */
-export const fsyncDirectory = (
+const fsyncDirectory = (
   dirPath: string,
 ): Effect.Effect<void, PlatformError.PlatformError> =>
   Effect.acquireUseRelease(
@@ -232,7 +231,8 @@ export const openFileDescriptor = (
 
 /**
  * Write all bytes to an open raw POSIX descriptor, retrying `EAGAIN` /
- * `EWOULDBLOCK` and surfacing `EPIPE` as `BrokenPipeError`.
+ * `EWOULDBLOCK` and surfacing `EPIPE` (or macOS `socketpair` `ENOTCONN`) as
+ * `BrokenPipeError`.
  */
 export const writeRawFd = Effect.fnUntraced(function* (
   fd: number,
@@ -254,10 +254,12 @@ export const writeRawFd = Effect.fnUntraced(function* (
           throw cause;
         }
       },
-      catch: (cause): BrokenPipeError | PlatformError.PlatformError =>
-        errorCode(cause) === "EPIPE"
-          ? new BrokenPipeError({ message: `${label} closed (EPIPE)` })
-          : toPlatformError("write", label, cause),
+      catch: (cause): BrokenPipeError | PlatformError.PlatformError => {
+        const code = errorCode(cause);
+        return code === "EPIPE" || code === "ENOTCONN"
+          ? new BrokenPipeError({ message: `${label} closed (${code})` })
+          : toPlatformError("write", label, cause);
+      },
     });
     if (outcome._tag === "again") {
       yield* Effect.sleep("1 millis");
@@ -362,7 +364,7 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   );
 });
 
-/** Truncate, write `payload`, and asynchronously `fsync` a held lease descriptor (`server.lock` / leases). */
+/** Truncate and write `payload` to a held lease descriptor (`server.lock` / leases). */
 export const writeLeaseFd = Effect.fn("fsOps.writeLeaseFd")(function* (
   fd: number,
   payload: Uint8Array | string,
@@ -375,9 +377,6 @@ export const writeLeaseFd = Effect.fn("fsOps.writeLeaseFd")(function* (
     },
     catch: (cause) => fdSystemError("writeLease", fd, cause),
   });
-  yield* fsyncFd(fd).pipe(
-    Effect.mapError((err) => fdSystemError("writeLease", fd, err.reason.cause)),
-  );
 });
 
 /** `fstat` one raw file descriptor (size + mtimeMs for log rotation checks). */
@@ -462,6 +461,22 @@ export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined>
     Effect.orElseSucceed(() => undefined),
   );
 
+/**
+ * Async single-syscall metadata fingerprint (`kind:size:mtimeMs:ino:mode:ctimeNs`),
+ * or `null` when absent or unreadable. Includes `ctimeNs` for regular files so
+ * mtime-restored and sub-millisecond rewrites move the stamp (see #11790).
+ */
+export const fileStamp = (filePath: string): Effect.Effect<string | null> =>
+  Effect.tryPromise(() => fsPromises.stat(filePath, { bigint: true })).pipe(
+    Effect.map((st) => {
+      const kind = st.isFile() ? "F" : st.isDirectory() ? "D" : "O";
+      const mtimeMs = st.mtimeNs / 1_000_000n;
+      const ctime = st.isFile() ? st.ctimeNs : "-";
+      return `${kind}:${st.size}:${mtimeMs}:${st.ino}:${st.mode}:${ctime}`;
+    }),
+    Effect.orElseSucceed(() => null),
+  );
+
 export interface NoFollowFileStat {
   readonly ino: bigint;
   readonly mtimeMs: number;
@@ -480,11 +495,10 @@ export class RegularFileReadError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-/** Open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verify `S_ISREG`, and read up to `maxBytes`. */
+/** Open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verify `S_ISREG`, and read the file. */
 export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow")(
   function* (
     filePath: string,
-    maxBytes: number,
   ): Effect.fn.Return<
     { readonly bytes: Uint8Array; readonly stat: NoFollowFileStat },
     RegularFileReadError
@@ -498,23 +512,8 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
         try {
           const st = fs.fstatSync(fd, { bigint: true });
           if (!st.isFile()) throw { _notRegular: true };
-          const chunks: Array<Uint8Array> = [];
-          let total = 0;
-          const buf = new Uint8Array(Math.min(65536, maxBytes));
-          while (total < maxBytes) {
-            const n = fs.readSync(
-              fd,
-              buf,
-              0,
-              Math.min(buf.byteLength, maxBytes - total),
-              null,
-            );
-            if (n <= 0) break;
-            chunks.push(buf.slice(0, n));
-            total += n;
-          }
           return {
-            bytes: Bytes.concat(chunks),
+            bytes: fs.readFileSync(fd),
             stat: {
               ino: st.ino,
               mtimeMs: Number(st.mtimeNs / 1_000_000n),

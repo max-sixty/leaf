@@ -479,8 +479,8 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           missingRev.stdout[0]!,
           `Leaf can't read the page: it lacks the files of ${activation}`,
         );
-        assert.include(missingRev.stdout[0]!, "drafts@*.json");
-        assert.include(missingRev.stdout[0]!, "service@*.json");
+        assert.include(missingRev.stdout[0]!, "drafts.json");
+        assert.include(missingRev.stdout[0]!, "service.json");
         assert.include(
           missingRev.stdout[0]!,
           `leaf server start ${canonicalPageDir} --port PORT`,
@@ -538,7 +538,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         assert.include(noLayerJson.error, "has no layer.json; run `leaf page init ");
         assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
-        // Newer protocol in layer.json is refused with structured newer-layer finding.
+        // Newer protocol in layer.json is refused with structured newer-protocol finding.
         yield* fs.writeFileString(
           pathService.join(uninitDir, "layer.json"),
           JSON.stringify({
@@ -553,7 +553,7 @@ describe("commands/page-inspect (model & CLI parity)", () => {
           readonly findings: ReadonlyArray<{ readonly code: string }>;
         };
         assert.include(newerJson.error, "initialized by a Leaf newer than this one");
-        assert.strictEqual(newerJson.findings[0]?.code, "newer-layer");
+        assert.strictEqual(newerJson.findings[0]?.code, "newer-protocol");
 
         // Unavailable package in layer.json refuses with layer-unavailable finding and repair instructions.
         yield* fs.writeFileString(

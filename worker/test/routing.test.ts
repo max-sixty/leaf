@@ -42,7 +42,6 @@ const routes = {
 const manifest = {
   release: "a".repeat(64),
   scope: "60.1",
-  drafts_format: "leaf-drafts/51",
   routes,
   pages,
 };

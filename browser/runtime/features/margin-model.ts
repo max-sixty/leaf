@@ -32,7 +32,7 @@ import {
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
 import { threadLeading, threadWords } from "../records/thread/workflow.js";
-import { leafSays, runOf, wordsText } from "../base/voice.js";
+import { leafText, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
   ContributionModel,
@@ -52,7 +52,7 @@ type State = ContributionState;
 type UserAttention = { word: Words; reason: string };
 /** What a press on an item does, which the item carries as data
  *  (features/annotation-inventory.js, `makeItemActs`): open its thread, resume its
- *  draft, or run its package's reading, each named by the item itself; walk to a
+ *  draft, or run its contributed reading, each named by the item itself; walk to a
  *  question; or bring the entry's target into view with what to say there, a
  *  change's toggling its card first. A change is named by its place among the
  *  comparison's changes (`index`), which are made afresh each time the comparison is
@@ -89,7 +89,7 @@ export type ThreadItem = AnnotationBase & {
   thread: ThreadRecord;
   drafted?: true;
 };
-export type DraftItem = AnnotationBase & {
+type DraftItem = AnnotationBase & {
   kind: "draft";
   marker?: true;
   draft: string;
@@ -128,7 +128,7 @@ export type ThreadChoice = {
   items: readonly [ThreadItem, ...ThreadItem[]];
   text: string;
 };
-export type DraftChoice = {
+type DraftChoice = {
   key: string;
   kind: "draft";
   items: readonly [DraftItem, ...DraftItem[]];
@@ -311,13 +311,13 @@ export const railChoices = <O extends Offer>(entry: MarginRow<O>) =>
 const STATUS_KINDS = new Set<Kind>([
   "question",
   "sent",
-  "pickup",
+  "delivery",
   "waiting",
   "activity",
 ]);
 /** Whether `entry` carries only status/attention readings that draw in the open desktop
  *  rail and stay omitted off-rail (`place === "pin"`). Contributed controls, notices,
- *  threads, drafts, changes, and package readings still pin off-rail. */
+ *  threads, drafts, changes, and contributed readings still pin off-rail. */
 export function railOnlyRow<O extends Offer>(entry: MarginRow<O>): boolean {
   if (
     entry.controls.length > 0 ||
@@ -443,8 +443,9 @@ const userAttention = (items: readonly AnnotationItem[]) => {
   }
   return first;
 };
+// Whether a reading waits on the user: on a question of the page's, or in a thread.
 export const awaitingUser = (items: readonly AnnotationItem[]) =>
-  Boolean(userAttention(items));
+  items.some((item) => item.kind === "question" || Boolean(item.userAttention));
 // Agent messages the user has not taken in, across every thread a reading
 // carries: each Thread's canonical `unread`, summed rather than re-derived.
 export const unreadIn = (items: readonly AnnotationItem[]) =>
@@ -452,7 +453,7 @@ export const unreadIn = (items: readonly AnnotationItem[]) =>
 // Whether any unread thread a reading carries also waits on the user: kept per item
 // so a read thread that waits on the user, beside an unread one on the same target that
 // doesn't, leaves the unread dot blue, matching the icon.
-export const unreadOnUser = (items: readonly AnnotationItem[]) =>
+export const unreadUserTurn = (items: readonly AnnotationItem[]) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 // Whether a reading carries an unsent draft the user put away: a standalone draft, or
 // a thread holding a reply or rewrite draft (records/draft-editors.js, `putAwayDraftsAtom`).
@@ -461,7 +462,7 @@ export const hasDrafts = (items: readonly AnnotationItem[]) =>
 
 const withDraft = (line: Words | null, draft: boolean): Words | null => {
   if (!draft) return line;
-  const mark = leafSays("Draft");
+  const mark = leafText("Draft");
   return line ? Object.freeze([...runOf(line), " · ", mark]) : mark;
 };
 
@@ -476,7 +477,7 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 // (`progressFace`), so the line says its word.
 export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boolean) {
   const leading = threadLeading(thread, agent);
-  const onUser = leading?.turn === "user";
+  const isUserTurn = leading?.turn === "user";
   const receipt = leading?.turn === "agent" ? leading.workflow : null;
   const unread = thread.unread.length;
   // The thread's word, said by whoever says it, with its On it's age (`threadWords`).
@@ -485,7 +486,7 @@ export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boole
       ? threadWords(thread, agent)
       : null;
   return {
-    userAttention: onUser
+    userAttention: isUserTurn
       ? {
           word: leading.word,
           reason: thread.leading?.source.kind === "update" ? "resend" : "question",
@@ -493,7 +494,7 @@ export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boole
       : null,
     unread,
     context: withDraft(
-      word || (unread ? leafSays(`${unread} unread`) : null),
+      word || (unread ? leafText(`${unread} unread`) : null),
       hasDraft,
     ),
     mapContext: withDraft(word, hasDraft),
@@ -512,7 +513,7 @@ export function readingContext(choice: ReadingChoice | null | undefined) {
   if (attention) return withDraft(attention.word, hasDrafts(items));
   if (items.length === 1) return items[0].context ?? null;
   const unread = unreadIn(items);
-  return withDraft(unread ? leafSays(`${unread} unread`) : null, hasDrafts(items));
+  return withDraft(unread ? leafText(`${unread} unread`) : null, hasDrafts(items));
 }
 
 // The line a reading's name says too: a thread's, which is its word or what it holds

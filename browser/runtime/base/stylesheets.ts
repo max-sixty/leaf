@@ -2,32 +2,14 @@
    sheets only when delivery selected the overlay renderer. The document adopts the
    chrome; the document and every shadow stage adopt the marks.
 
-   Every delivery carries their text in the document (`deliverySheets` in
-   server/serving/delivery.ts), and this module constructs them once as it evaluates,
-   with no request and no await. */
-const loadSheets = () => {
-  const delivery = document.querySelector(
-    'script[type="application/json"][data-lf-runtime][data-lf-sheets]',
-  );
-  if (!delivery) throw new Error("The document has no runtime stylesheets");
-  const text: { chrome: string; marks: string; annotations?: string } = JSON.parse(
-    delivery.textContent,
-  );
-  const constructed = (rules: string) => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(rules);
-    return sheet;
-  };
-  return {
-    chrome: constructed(text.chrome),
-    marks: constructed(text.marks),
-    annotations: text.annotations ? [constructed(text.annotations)] : [],
-  };
-};
-
-const sheets = loadSheets();
-
-export const chromeSheet = sheets.chrome;
+   Delivery lists each non-empty immutable sheet (or blob URL in an offline export) in
+   `script[data-lf-runtime][data-lf-preload-urls]` (`deliveryPreloadUrls` in
+   server/serving/delivery.ts), and `prepaint.js` starts fetching them at parse time so
+   every engine downloads each sheet once without CSSOM round-tripping (WebKit never
+   matches `rel="preload" as="fetch"` with `fetch()`). The sheet objects exist
+   synchronously so shadow stages and text fields can adopt `marksSheet`;
+   `loadSheets()` fills them from `window.lfPreloadReads` before boot adopts them. */
+export const chromeSheet = new CSSStyleSheet();
 
 // The chrome sheet's shared vocabulary: every class a rule outside its `:where(.lf-chrome)`
 // block names, and so every class with which that sheet reaches an element in the page,
@@ -38,5 +20,17 @@ export const chromeSheet = sheets.chrome;
 // widens the widget contract; this list is where that is decided, and the render suite
 // (test_a_coined_class_cannot_reach_the_chromes_rules) holds the sheet to it both ways.
 export const chromeSharedClasses = Object.freeze(["lf-ui"]);
-export const marksSheet = sheets.marks;
-export const annotationSheets = sheets.annotations;
+export const marksSheet = new CSSStyleSheet();
+export const annotationSheet = new CSSStyleSheet();
+
+export async function loadSheets(): Promise<void> {
+  const reads = (window.lfPreloadReads ?? []).filter(([kind]) => kind !== "registry");
+  const texts = await Promise.all(reads.map(([, read]) => read));
+  const sheets = {
+    chrome: chromeSheet,
+    marks: marksSheet,
+    annotations: annotationSheet,
+  };
+  for (const [name, sheet] of Object.entries(sheets))
+    sheet.replaceSync(texts.filter((_, i) => reads[i]![0] === name).join(""));
+}

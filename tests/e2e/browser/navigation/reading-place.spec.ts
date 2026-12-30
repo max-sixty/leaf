@@ -25,11 +25,11 @@ import {
   panelControl,
   panelSettled,
   panelView,
-  pressVisible,
   rendered,
   resized,
   scrollSettled,
   select,
+  tabOnto,
   told,
   waitForRevision,
   waitUntilReady,
@@ -346,17 +346,6 @@ const TWO_LINE_PATCH = `diff --git a/app.py b/app.py
 +b = 20
 `;
 
-const EXACT_ENDS_PAGE = leafPage(
-  "Exact ends",
-  "<h1>Exact ends</h1>" +
-    '<p id="spaced">Tend · sandboxing keeps the runner apart from the host.</p>' +
-    '<p id="marked"><em>Emphasis</em> and then the words after it carry on.</p>' +
-    '<div style="height:1600px"></div>' +
-    '<lf-group id="ask" label="Which route?"><h2>Which route?</h2>' +
-    '<lf-options id="routes"><lf-option id="left">Left</lf-option>' +
-    '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
-);
-
 const ROUTED_PAGE = leafPage(
   "Routed by address",
   `
@@ -466,15 +455,6 @@ const NAMES_ITS_PLACE = leafPage(
 `,
 );
 
-const UNNAMED_PROSE = `
-<h1>Unnamed prose</h1>
-<div><p>The passage without a name carries the words to select and more after them.</p></div>
-<div style="height:1600px"></div>
-<lf-group id="ask" label="Which route?"><h2>Which route?</h2>
-<lf-options id="routes"><lf-option id="left">Left</lf-option>
-<lf-option id="right">Right</lf-option></lf-options></lf-group>
-`;
-
 const ITEMS_FILES = pageWidgets(
   {
     "lf-items": {
@@ -542,8 +522,6 @@ const ALIGN_CURRENT_PAGE = leafPage(
     '<textarea id="native" aria-label="Native editor">Editor words</textarea>' +
     '<a href="#align-heading">A Go-to destination</a><div style="height:1400px"></div>',
 );
-
-const ALIGN_ROW = "command:reading.align.top";
 
 const DIFF_PAGE = leafPage(
   "diff",
@@ -843,7 +821,9 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
 `,
     );
     await openPage(page, (await serve(html)).url);
-    await page.locator("#reference").click();
+    // By key, so the focus history returns shows, which `c` follows.
+    await tabOnto(page.locator("#reference"));
+    await page.keyboard.press("Enter");
     await expect(page.locator("#destination")).toBeFocused();
     await scrollSettled(page);
     await page.goBack();
@@ -856,7 +836,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await page.keyboard.press("c");
     await expect(page.locator(".lf-response-control")).toHaveAttribute(
       "aria-label",
-      "Comment on a · Read the destination",
+      "Comment on link · Read the destination",
     );
   });
 
@@ -939,7 +919,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
           await appendComment(served, `About ${words}.`, {
             anchor: {
               element: "patch",
-              datum: lineKey("app.py", "new", words),
+              item: lineKey("app.py", "new", words),
               source: "review-patch",
               data_revision: 1,
             },
@@ -979,106 +959,6 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       await expect(stops[0]!).toBeFocused();
     });
   }
-
-  test("history returns only a visible caret", async ({ page, serve }) => {
-    const html = leafPage(
-      "Return to prose",
-      `
-<h1>Return to prose</h1>
-<details id="source-fold" open><summary>The source</summary>
-<p id="source">Read this source passage before the question.</p></details>
-<div style="height:1600px"></div>
-<lf-group id="question" label="Where should we build?"><h2 id="question-h">Where should we build?</h2>
-<lf-options id="places"><lf-option id="here">Here</lf-option>
-<lf-option id="there">There</lf-option></lf-options></lf-group>
-`,
-    );
-    await openPage(page, (await serve(html)).url);
-    const readCaret = () =>
-      page.evaluate(() => {
-        const s = getSelection();
-        return s?.focusNode
-          ? { at: s.focusNode.parentElement?.id ?? null, offset: s.focusOffset }
-          : null;
-      });
-
-    for (const closeSource of [false, true] as const) {
-      await test.step(
-        closeSource ? "disclosure closed" : "disclosure open",
-        async () => {
-          await page.locator("#source").click();
-          const before = await readCaret();
-          expect(before?.at).toBe("source");
-          await page.keyboard.press("q");
-          await expect(page.locator("#question")).toBeFocused();
-          if (closeSource) {
-            await page.locator("#source-fold > summary").click();
-          }
-          await page.goBack();
-          await page.waitForFunction(() => document.activeElement === document.body);
-          expect(await readCaret()).toEqual(closeSource ? null : before);
-        },
-      );
-    }
-  });
-
-  test(
-    "history returns exact caret ends and selections with trailing space",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      await openPage(page, (await serve(EXACT_ENDS_PAGE)).url);
-
-      const caretOffset = (block: string) =>
-        page.evaluate((id: string) => {
-          const s = getSelection();
-          if (!s?.rangeCount || !s.isCollapsed) return null;
-          const el = document.getElementById(id)!;
-          if (!el.contains(s.focusNode)) return null;
-          const r = document.createRange();
-          r.setStart(el, 0);
-          r.setEnd(s.focusNode!, s.focusOffset);
-          return r.toString().length;
-        }, block);
-
-      for (const [block, expected] of [
-        ["spaced", 4],
-        ["marked", 8],
-      ] as const) {
-        await test.step(`caret in ${block}`, async () => {
-          await page.evaluate((id: string) => {
-            const at = document.getElementById(id)!;
-            if (id === "spaced") getSelection()!.collapse(at.firstChild!, 4);
-            else getSelection()!.collapse(at, 1);
-          }, block);
-          expect(await caretOffset(block)).toBe(expected);
-          await page.keyboard.press("q");
-          await expect(page.locator("#ask")).toBeFocused();
-          await waitNavIdle(page);
-          await page.goBack();
-          // `q` left the caret standing, so only focus says that the return is done.
-          await expect(page.locator("#ask")).not.toBeFocused();
-          await waitNavIdle(page);
-          expect(await caretOffset(block)).toBe(expected);
-        });
-      }
-
-      await test.step("selection with trailing space", async () => {
-        await page.evaluate(() => {
-          const text = document.getElementById("spaced")!.firstChild as Text;
-          const at = text.data.indexOf("keeps");
-          getSelection()!.setBaseAndExtent(text, at, text, at + "keeps the ".length);
-        });
-        expect(await page.evaluate(() => getSelection()?.toString())).toBe(
-          "keeps the ",
-        );
-        await page.keyboard.press("q");
-        await expect(page.locator("#ask")).toBeFocused();
-        await waitNavIdle(page);
-        await page.goBack();
-        await page.waitForFunction(() => getSelection()?.toString() === "keeps the ");
-      });
-    },
-  );
 
   test(
     "a page that routes by its address hears every step",
@@ -1432,57 +1312,6 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     },
   );
 
-  test("history returns a selection in unnamed prose across a revision", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(leafPage("Unnamed prose", UNNAMED_PROSE));
-    await openPage(page, served.baseUrl);
-    await page.evaluate(() => {
-      const text = [...document.querySelectorAll("p")].find((p) =>
-        p.textContent?.includes("without a name"),
-      )!.firstChild as Text;
-      const at = text.data.indexOf("words to select");
-      getSelection()!.setBaseAndExtent(text, at, text, at + "words to select".length);
-    });
-    await page.keyboard.press("q");
-    await expect(page.locator("#ask")).toBeFocused();
-    await waitNavIdle(page);
-    await page.goBack();
-    await page.waitForFunction(() => getSelection()?.toString() === "words to select");
-
-    await waitNavIdle(page);
-    await page.goForward();
-    await expect(page.locator("#ask")).toBeFocused();
-    // The return puts the entry's selection back once the browser has applied the
-    // traversal (records/history.js), so clearing it any earlier is undone, and the
-    // selection then holds the revision, whose first paragraph it changes.
-    await waitNavIdle(page);
-    await page.evaluate(() => getSelection()?.removeAllRanges());
-    await expect(page.getByText("“words to select”")).toHaveCount(0);
-    await served.publish(
-      2,
-      leafPage(
-        "Unnamed prose",
-        UNNAMED_PROSE.replace(
-          "<p>The passage",
-          "<p>New words come first, and the words to see. The passage",
-        ),
-      ),
-      "words before the selection",
-    );
-    await told(page);
-    await expect(page.getByText("New words come first")).toBeAttached();
-    await waitNavIdle(page);
-    await page.goBack();
-    await page.waitForFunction(() => {
-      const s = getSelection();
-      if (!s || s.toString() !== "words to select") return false;
-      const anchor = s.anchorNode as Text;
-      return anchor.data.slice(s.anchorOffset - 9, s.anchorOffset) === "ries the ";
-    });
-  });
-
   test("history returns a widget's named control across a revision", async ({
     page,
     serve,
@@ -1682,7 +1511,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         await openPage(page, served.baseUrl);
         const list = page.locator("#list");
         const row = (n: number) =>
-          page.locator(`#patch [data-lf-datum-label="a.py · new line ${n}"]`);
+          page.locator(`#patch [data-lf-item-label="a.py · new line ${n}"]`);
         await list.getByRole("link", { name: "First" }).click();
         await expect(row(20)).toBeInViewport();
         await list.scrollIntoViewIfNeeded();
@@ -1898,10 +1727,6 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       );
       if (focusable) {
         await expect(page.locator("#elsewhere")).toBeFocused();
-      } else {
-        await page.waitForFunction(() =>
-          Boolean(getSelection()?.focusNode?.parentElement?.closest("#elsewhere")),
-        );
       }
       await waitNavIdle(page);
       if (focusable) {
@@ -2046,7 +1871,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         '<p id="wrapped" style="position: sticky; top: 100px; margin: 0">' +
         "Sticky words inside an inline wrapper, held in the window by sticking.</p>" +
         "</span></section>" +
-        '<div id="pane" data-bound="start" style="height: 300px; overflow: auto">' +
+        '<div id="pane" data-scrollable="start" style="height: 300px; overflow: auto">' +
         '<p id="heading" style="position: sticky; top: 0; margin: 0; background: white">' +
         "Sticky words standing directly in the pane, at its top as it scrolls.</p>" +
         times(
@@ -2137,7 +1962,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       leafPage(
         "A long document",
         '<lf-text-document id="log" source="log-text"></lf-text-document>',
-        { head: "<style>#log { --lf-bound: 400px; }</style>" },
+        { head: "<style>#log { --lf-scroll-height: 400px; }</style>" },
       ),
     );
     const text = times(
@@ -2217,7 +2042,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
   test("a reading in a scaled pane follows its scroll", async ({ page, serve }) => {
     const source = leafPage(
       "A scaled pane",
-      '<div id="pane" data-bound="start" style="height: 200px; width: 700px;' +
+      '<div id="pane" data-scrollable="start" style="height: 200px; width: 700px;' +
         ' overflow: auto; transform: scale(0.5); transform-origin: top left">' +
         '<div style="height: 1200px; position: relative">' +
         '<p id="p0" style="position: absolute; top: 0; margin: 0">' +
@@ -2337,12 +2162,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         const el = document.querySelector<HTMLElement>("#record")!;
         el.dataset["lfGen"] = "1";
         el.dataset["lfProjection"] = "";
-        el.dataset["lfDatum"] = "record";
+        el.dataset["lfItem"] = "record";
         window.scrollBy(0, el.getBoundingClientRect().top - 80);
       });
       await scrollSettled(page);
       const place = await reading.call("notePlace", page);
-      expect(place.datum).toBe("record");
+      expect(place.item).toBe("record");
       expect(place.quote?.startsWith(record)).toBe(true);
     });
 
@@ -2351,7 +2176,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         for (const row of document.querySelector("#rows")!.children) {
           const el = row as HTMLElement;
           el.dataset["lfProjection"] = "";
-          el.dataset["lfDatum"] = el.id;
+          el.dataset["lfItem"] = el.id;
         }
         window.scrollBy(
           0,
@@ -2360,7 +2185,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       });
       await scrollSettled(page);
       const place = await reading.call("notePlace", page);
-      expect(place.datum).toBeTruthy();
+      expect(place.item).toBeTruthy();
       expect(place.quote?.startsWith("The same words")).toBe(true);
       expect(place.datumTop).not.toBeNull();
       await page.evaluate(() => {
@@ -2370,7 +2195,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       await scrollSettled(page);
       await reading.call("restoreNotedPlace", page);
       await scrollSettled(page);
-      const afterY = (await page.locator(`#${place.datum}`).boundingBox())!.y;
+      const afterY = (await page.locator(`#${place.item}`).boundingBox())!.y;
       expect(Math.abs(afterY - place.datumTop!)).toBeLessThanOrEqual(2);
     });
   });
@@ -2458,6 +2283,8 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         (goal: number) => Math.abs(document.scrollingElement!.scrollTop - goal) <= 2,
         top,
       );
+      // The page is placed a frame before the user is put back in it.
+      await waitNavIdle(page);
     };
 
     const card = page.locator(".lf-margin-thread .lf-page-thread");
@@ -2624,7 +2451,7 @@ ${context}
     const source = leafPage(
       "Bounded alignment",
       "<h1>Outside reading</h1><p>Unrelated page words remain where they were.</p>" +
-        '<div id="inspection" data-bound="start" style="height:300px;overflow:auto;scroll-padding-top:36px">' +
+        '<div id="inspection" data-scrollable="start" style="height:300px;overflow:auto;scroll-padding-top:36px">' +
         '<div style="height:300px;width:1400px"></div>' +
         '<h2 id="nested-heading" tabindex="0">An inspection heading</h2>' +
         '<p id="nested-reading">A bounded paragraph stays with its own reading region.</p>' +
@@ -2653,7 +2480,7 @@ ${context}
     await expectAligned(page, "#nested-reading", "#inspection");
   });
 
-  test("align from touch menu reserves z and stays in empty threads without following page caret", async ({
+  test("align reserves z in Go to and stays in empty threads without following page caret", async ({
     browser,
     serve,
   }) => {
@@ -2683,35 +2510,13 @@ ${context}
       await panelSettled(page, false);
     });
 
-    await test.step("touch menu Align reserves z in Go to and preserves selection", async () => {
-      await page.keyboard.press("q");
-      await page.locator("#align-yes").getByRole("checkbox").focus();
-      await expect(page.locator("#align-yes").getByRole("checkbox")).toBeFocused();
-      await page.evaluate(() => window.scrollBy(0, -160));
-      const control = await panelControl(page, ALIGN_ROW, "navigate");
-      await expect(control).toBeEnabled();
-      await pressVisible(page, control, { touch: true });
-      await expectAligned(page, "#align-ask", null, false);
-
+    await test.step("Go to gives no destination the letter z", async () => {
       await page.locator("#align-heading").focus();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();
       const codes = await allChipCodes(page);
       expect(codes.length).toBeGreaterThan(0);
       expect(codes.every((c) => !c.includes("z"))).toBe(true);
-      await page.keyboard.press("Escape");
-
-      const point = await wordPoint(page.locator("#remembered"), "amber");
-      await page.mouse.dblclick(point.x, point.y);
-      await rememberSelection(page, -80);
-      await pressVisible(page, await panelControl(page, ALIGN_ROW, "navigate"), {
-        touch: true,
-      });
-      await expectAligned(page, "#remembered");
-      await expectSelectionKept(page);
-      await page.locator("#native").focus();
-      await page.keyboard.type("gz");
-      await expect(page.locator("#native")).toHaveValue("gzEditor words");
     });
   });
 
@@ -2739,7 +2544,7 @@ ${context}
       return s.focusOffset;
     });
     expect(held).toBeGreaterThan(0);
-    const control = await panelControl(page, ALIGN_ROW, "navigate");
+    const control = await panelControl(page, "command:page.search.open");
     const stamp = await served.publish(
       2,
       source.replace("The amber passage keeps ", "Amber "),
@@ -2753,7 +2558,9 @@ ${context}
       }),
     ).toBeLessThan(held);
     await control.click();
-    await expectAligned(page, "#remembered");
+    await expect(
+      page.getByRole("searchbox", { name: "Search page text" }),
+    ).toBeFocused();
   });
 
   test("align in the panel stays there without travel", async ({ page, serve }) => {
@@ -2935,14 +2742,14 @@ ${context}
     const source = leafPage(
       "A tall item two panes deep",
       '<h1>Read the opening</h1><div style="height:700px"></div>' +
-        '<div id="outer" data-bound="start" style="height:300px;overflow:auto">' +
+        '<div id="outer" data-scrollable="start" style="height:300px;overflow:auto">' +
         '<div style="height:200px"></div>' +
-        '<div id="inner" data-bound="start" style="height:250px;overflow:auto;scroll-padding-top:24px">' +
+        '<div id="inner" data-scrollable="start" style="height:250px;overflow:auto;scroll-padding-top:24px">' +
         `<pre id="tall" tabindex="0" style="margin:0">${lines}</pre>` +
         '<div style="height:600px"></div></div><div style="height:1000px"></div></div>' +
-        '<div id="outer-reading" data-bound="start" style="height:300px;overflow:auto">' +
+        '<div id="outer-reading" data-scrollable="start" style="height:300px;overflow:auto">' +
         '<div style="height:300px"></div>' +
-        '<div id="inner-reading" data-bound="start" style="height:250px;overflow:auto">' +
+        '<div id="inner-reading" data-scrollable="start" style="height:250px;overflow:auto">' +
         `<pre id="tall-ending" style="margin:0">${lines}</pre>` +
         '<div style="height:400px"></div></div><div style="height:500px"></div></div>' +
         '<div style="height:3000px"></div>',
@@ -3001,7 +2808,7 @@ ${context}
         '<p id="quarter-target" tabindex="0" style="width:120px;height:30px;margin:0 0 0 40px">Opening words</p>' +
         '<div style="width:600px;height:1200px"></div>';
       const inner =
-        '<div id="quarter-inner" data-bound="start" ' +
+        '<div id="quarter-inner" data-scrollable="start" ' +
         'style="width:180px;height:180px;overflow:auto;margin-left:40px;' +
         'transform:translateY(180px) rotate(-90deg);transform-origin:left top">' +
         targetMarkup +
@@ -3009,7 +2816,7 @@ ${context}
       const source = leafPage(
         "Vertical travel through a quarter turn",
         '<h1>Reveal the reading place</h1><div style="height:900px"></div>' +
-          '<div id="quarter-port" data-bound="start" ' +
+          '<div id="quarter-port" data-scrollable="start" ' +
           'style="width:300px;height:300px;overflow:auto;' +
           'transform:translateX(300px) rotate(90deg);transform-origin:left top">' +
           (quarterTurn === "owning" ? targetMarkup : inner) +
@@ -3044,6 +2851,8 @@ ${context}
       await selectRememberedBackwards(page);
       await page.keyboard.press("Escape");
       await page.locator("#selected-details summary").click();
+      // A key ends the hold on the disclosure, which would undo a script's scroll.
+      await page.keyboard.press("Shift");
       await page.locator("#away").scrollIntoViewIfNeeded();
       const before = await page.evaluate(() => scrollY);
       const stood = await page
@@ -3072,6 +2881,8 @@ ${context}
       await selectRememberedBackwards(page);
       await page.keyboard.press("Escape");
       await page.locator("#selected-details summary").click();
+      // A key ends the hold on the disclosure, which would undo a script's scroll.
+      await page.keyboard.press("Shift");
       await page.locator("#away").scrollIntoViewIfNeeded();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();
@@ -3219,7 +3030,7 @@ ${context}
     );
     await page.keyboard.press("Escape");
     await page.locator("#away").scrollIntoViewIfNeeded();
-    await (await panelControl(page, "command:selection.restore", "navigate")).tap();
+    await (await panelControl(page, "command:selection.restore")).tap();
     await page.waitForFunction(
       (expected: string) => getSelection()?.toString() === expected,
       selected,
@@ -3284,7 +3095,7 @@ ${context}
       const served = await serve(authored);
       await served.setData("review-patch", patch);
       await openPage(page, served.baseUrl);
-      const line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']");
+      const line = page.locator("lf-diff [data-lf-item-label='app.py · new line 1']");
       await expect(line).toContainText("amber");
       const point = await wordPoint(line, "amber");
       await page.mouse.dblclick(point.x, point.y);
@@ -3375,6 +3186,10 @@ ${context}
       "aria-selected",
       "true",
     );
+    await expect(page.locator("#remembered")).toBeInViewport();
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+    await page.keyboard.press("g");
+    await page.keyboard.press("v");
     await page.waitForFunction(() =>
       getSelection()?.toString().includes("amber passage"),
     );
@@ -3518,7 +3333,7 @@ ${context}
       const source = leafPage(
         "Landing during a scroll",
         `${filler}<h2 id="section"><span id="named">The section</span> the reader landed on</h2>` +
-          `<div id="log" data-bound="start" style="height: 400px">${rows}</div>${filler.repeat(20)}`,
+          `<div id="log" data-scrollable="start" style="height: 400px">${rows}</div>${filler.repeat(20)}`,
       );
       await openPage(page, (await serve(source)).url);
       await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -3548,68 +3363,6 @@ ${context}
       });
       expect(Math.abs(after.page - pageTop)).toBeLessThanOrEqual(2);
       expect(after.log).toBeLessThan(after.limit - 200);
-    },
-  );
-
-  test(
-    "history returns a selection across lines of a diff",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const served = await serve(
-        leafPage(
-          "Selection across lines",
-          '<h1 id="title">Wording</h1><lf-diff id="patch" source="patch-data"></lf-diff>' +
-            '<div style="height:1600px"></div>' +
-            '<lf-group id="ask" label="Which route?"><h2>Which route?</h2>' +
-            '<lf-options id="routes"><lf-option id="left">Left</lf-option>' +
-            '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
-        ),
-        { packages: ["diff"] },
-      );
-      await served.setData(
-        "patch-data",
-        "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n" +
-          "@@ -10,2 +10,3 @@\n Text in the tree says what holds now.\n" +
-          "-Old wording.\n+Instructions must reach a reader who has only\n" +
-          "+that text and the files it points to.\n",
-      );
-      await openPage(page, served.url);
-      const first = lineKey(
-        "AGENTS.md",
-        "new",
-        "Instructions must reach a reader who has only",
-      );
-      const last = lineKey("AGENTS.md", "new", "that text and the files it points to.");
-      await page.locator("#patch").evaluate(
-        (diff, [k1, k2]: readonly [string, string]) => {
-          const at = (
-            key: string,
-            word: string,
-            after: number,
-          ): readonly [Text, number] => {
-            const line = diff.querySelector(`[data-lf-datum='${key}']`)!;
-            const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-            for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-              const t = node as Text;
-              const i = t.data.indexOf(word);
-              if (i >= 0) return [t, i + after * word.length];
-            }
-            throw new Error(`missing ${word} in ${key}`);
-          };
-          const [from, to] = [at(k1, "reach", 0), at(k2, "files", 1)];
-          getSelection()!.setBaseAndExtent(from[0], from[1], to[0], to[1]);
-        },
-        [first, last] as const,
-      );
-      const words = await reading.call("selectedWords", page);
-      expect(words).toBeTruthy();
-      expect(words!.startsWith("reach")).toBe(true);
-      expect(words!.endsWith("files")).toBe(true);
-      await page.keyboard.press("q");
-      await expect(page.locator("#ask")).toBeFocused();
-      await waitNavIdle(page);
-      await page.goBack();
-      await reading.waitFor("selects", page, [words!], { polling: PROBE_POLL_MS });
     },
   );
 

@@ -44,7 +44,7 @@ test("lf-group seats its Thread button on live heading-led groups", () =>
     assert.equal(marks(hgroupScene).length, 1);
 
     // Omitted without page id, inside an exhibit, or in a thread message.
-    for (const extra of [{ id: "" }, { exhibit: true }, { surface: "message" }])
+    for (const extra of [{ id: "" }, { readonly: true }, { surface: "message" }])
       assert.equal((yield* start(extra)).all(controlsLocator).length, 0, extra);
 
     // Omitted when the group does not open with a visible heading, leaving the top-right

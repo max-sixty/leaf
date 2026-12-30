@@ -30,11 +30,11 @@ allowed-tools:
   - Bash(leaf page list:*)
   - Bash(leaf page media:*)
   - Bash(leaf page observations:*)
-  - Bash(leaf page picture:*)
+  - Bash(leaf page publish:*)
   - Bash(leaf page reference:*)
   - Bash(leaf page release:*)
+  - Bash(leaf page render-drawing:*)
   - Bash(leaf page report:*)
-  - Bash(leaf page stamp:*)
   - Bash(leaf page state:*)
   - Bash(leaf page try --help)
   - Bash(leaf server --help)
@@ -47,7 +47,7 @@ allowed-tools:
   - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
-  - Read(~/.local/state/leaf/screens/**)
+  - Read(~/.local/state/leaf/screenshots/**)
   - Read(/${CLAUDE_SKILL_DIR}/**)
 ---
 
@@ -156,30 +156,9 @@ leaf task status <page> <task> done --text "<where the result is>"
 Where the user asked a question, tell them the answer in one short line as soon as you
 know it. Then write the page, which shows the figures and reasons behind it.
 
-A code review still to be done is two jobs: finding what is wrong, and showing it. Do
-both yourself, and hand over the page with your verdict, only where you can't start a
-subagent or where every case worth testing runs at once from what is already set up:
-reviews done beside a page have missed the cases that take setting up. Otherwise give
-the first to a background subagent without this session's history, in the same turn as
-the request. Decide from what you read, without running the project's tests to find out:
-until you have decided, nobody is reviewing and the user has no page.
-
-The subagent's brief is the user's request in their own words and where the change is,
-leaving out anything about showing it on a Leaf page. It reviews as it would have for
-them in chat. Have it message you each fault as soon as it has shown it, with what shows
-it, before it looks for the next, and its whole review at the end.
-
-Meanwhile put the change itself on the page: what its author says it does, as their
-claim, and its diff with the parts that matter first. You have tested none of it, so say
-that there is no verdict yet and add nothing of your own about how it works. Give the
-verdict and the faults their places from the start, so that they fill in without moving
-what the user is reading. Run `leaf page check`, serve the page, send its URL in one
-short line ("Hand over the page") and open a task for the review. Put each fault on the
-page as it comes. The subagent has done the checking, so say what it says, no more
-widely, and don't review the change again. The user hasn't met it, so write the review
-as yours. When its whole review is in, add the verdict, the small faults in a closed
-list, what it couldn't check, and any decision left to the user. When a question about
-the review needs more than it sent you, ask the same subagent.
+For a code review, give finding faults to a fresh background subagent in the same turn
+while putting the change on the page (`references/page-authoring.md`, "Code reviews on a
+page").
 
 For substantial new material after a long session, including a full rewrite of a document
 shown on the page, start an author subagent without this session's history, so that it
@@ -192,7 +171,7 @@ integrate the returned files.
 ## Check and review
 
 Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
-pictures it saves (`browser.screens`): the page as it opens, up to eight screens down,
+pictures it saves (`browser.screenshots`): the page as it opens, up to eight screens down,
 in the user's window and at a phone's width. Fix what the user would notice there, such
 as an empty chart, a table that can't be read on a phone or a decision pushed out of
 view. A fix to wording or spacing needs no second check, and neither does a revision
@@ -208,10 +187,10 @@ has the page, they are waiting, so save a revision before trying its controls.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,
-"Pre-handover review"). It adds the page's other colour scheme and a try at the reader's
+"Pre-handoff review"). It adds the page's other colour scheme and a try at the reader's
 task, by pointer and keyboard. A quick page that the user reacts to once gets none. A
 record, which is a page used beyond this conversation, always gets one, and a version
-note after it ("Stamp checkpoints" there).
+note after it ("Publish checkpoints" there).
 
 ## Hand over the page
 
@@ -340,7 +319,7 @@ carry its rules.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before a subagent takes a
   message or page work.
 - `references/threads.md`: before opening, editing, summarizing or resolving a thread.
-- `references/page-checkpoints.md`: before a pre-handover review, stamping,
+- `references/page-checkpoints.md`: before a pre-handoff review, publishing a version,
   or ending a page.
 
 ### Serve or extend a page
@@ -349,5 +328,7 @@ carry its rules.
 - `references/serving-pages.md`: for a copy of a page, a link for a phone or another
   computer, an unreachable URL, a persistent page, what changes a page's URL, a page that a
   Leaf update broke, or taking up another session's page.
-- `references/extending-leaf.md`: when writing a custom widget, page script helper,
-  theme, or package.
+- `references/extending-leaf.md`: when writing a custom widget, page script helper, or
+  package.
+- `references/extending-styling.md`: when writing a theme, styling a widget or Leaf's
+  chrome, or handling widget scrolling, sizing, sticky headers, or motion.

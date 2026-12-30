@@ -20,20 +20,18 @@
  * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
  * caret after its trailing space is ready to type content, so even an empty new item
  * already shows its bullet or number. The user can move back into the marker to edit every source
- * character. The constructs come from the renderer that sends the message
+ * character. That line then stands as typed, its indent included and with no list's
+ * inset, and so does a line that so far holds only a marker's start: a list's inset
+ * shows only with its bullet or number. The constructs come from the renderer that sends the message
  * (`markdownTokens`), never from a second grammar, so the preview and the message agree
  * on what is a link, a heading or code.
  *
  * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
  * always the source, which is what the log holds. A key does what it does in a textarea,
- * except that Return and a fence's closing marks also write whitespace and markers:
- * - Return and Shift+Enter continue the quotes and list items the caret stands in, and on
- *   an empty one leave it. On a blank last line of an open code block they close it and
- *   begin the line below (field-editor-blocks.js, `leaveCode`).
- * - Closing marks typed at the end of a fence's code move to a line of their own, where
- *   they close it, and a character typed straight after closing marks starts the line
- *   below (field-editor-settling.js, `fenceBreak`), so a fence is left as a code span is,
- *   by typing its marks and going on.
+ * except Return and Shift+Enter in a list or quote: they keep the new line in it, and on
+ * a line that holds only its marker they end it (field-editor-blocks.js, `newLine`).
+ * Cmd+] and Cmd+[ (Ctrl off a Mac) add and take two spaces at the start of each selected
+ * line, which nests a list item or takes it out.
  * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
  * containers it lands in.
  *
@@ -45,7 +43,8 @@
  * Every line of the source is a row, and every blank line a row of the words' height,
  * so each Return shows a line. The user chose this for how dependable it is: a line's
  * height follows from the words alone, so no caret move, click or selection lays a run
- * out again. A body the field edits in place draws its blocks by the same rule: a line of
+ * out again, except a list item's as its marker shows, since the line then leaves the
+ * list's inset. A body the field edits in place draws its blocks by the same rule: a line of
  * space for each source line it draws nothing for, such as a blank line or a link's
  * definition, which the field draws as a row of the words' height, a definition one row
  * tall until the caret comes to it, and touching where there is none (lib/markdown.js,
@@ -87,7 +86,7 @@
  * The placeholder is a layer under the words, shown while the field is empty. It reads
  * the `placeholder` attribute, and a child in slot `placeholder` stands in its place when
  * a box wants more than one run of text there, such as a label and the key that sends.
- * The placeholder is drawn in the theme's quiet ink (`--lf-quiet`). A box that wants
+ * The placeholder is drawn in the theme's muted ink (`--lf-muted`). A box that wants
  * another face for its words styles `::part(placeholder)`, which a child in slot
  * `placeholder` inherits. The words are hidden from assistive technology, which reads
  * them as the content node's `aria-placeholder`.
@@ -157,11 +156,7 @@
  * Leaf's key dispatcher owns submission and Escape. Return inserts a newline unless
  * its owner cancels `lf-edit-return` to reserve the press for submission. Android's
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
- * editing route is explicit. A line begun with Return or Shift+Enter continues each quote
- * and list item the caret stands in, and on a line holding only their markers, it leaves
- * the innermost (`continueBlocks`, field-editor-blocks.js). In a list, Return begins the
- * next item and Shift+Enter a line of the same one, and where the owner reserves Return,
- * Shift+Enter begins the next item. Mod+Z and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
+ * editing route is explicit. Shift+Enter inserts one either way. Mod+Z and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
  * for what its draft holds beside them (`record`), such as an anchored comment box's drawing, each
  * taken back or redone in the order it was made.
  *
@@ -188,7 +183,7 @@ import { afterPresentation } from "../../readings/presentation.js";
 import { differing } from "../../lib/text-alignment.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
-import { keeps } from "../../lib/keeps.js";
+import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
@@ -249,7 +244,7 @@ sheet.replaceSync(`
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
      height whether it shows the plain words or a keyed hint. */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;
-    block-size: 1lh; contain: inline-size; color: var(--lf-quiet); }
+    block-size: 1lh; contain: inline-size; color: var(--lf-muted); }
   .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
   .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip;
     text-overflow: ellipsis; }
@@ -285,19 +280,19 @@ sheet.replaceSync(`
   .lf-md-mark { color: var(--lf-muted); }
   .lf-md-unseen { -webkit-text-fill-color: transparent; }
   code { font-family: var(--lf-mono); font-size: var(--lf-code-inline-size);
-    background: var(--lf-code-inline-bg, var(--lf-chip)); border-radius: var(--lf-r-s);
-    padding: var(--lf-code-inline-pad); box-decoration-break: slice; }
+    background: var(--lf-chip); border-radius: var(--lf-r-s);
+    padding: 1px 5px; box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
   /* In a field editing a body, a heading stands at its level's size and a table at the
      table's, as the body draws them (prose-face.css, \`h1\`, \`table\`). A message's
      heading is bold at its words' size. */
   :host([body]) {
-    & .lf-md-h1 { font-size: var(--lf-t-1); line-height: 1.16; letter-spacing: -0.014em; }
-    & .lf-md-h2 { font-size: var(--lf-t-2); line-height: 1.25; letter-spacing: -0.008em; }
-    & .lf-md-h3 { font-size: var(--lf-t-3); line-height: 1.3; }
+    & .lf-md-h1 { font-size: var(--lf-text-2xl); line-height: 1.16; letter-spacing: -0.014em; }
+    & .lf-md-h2 { font-size: var(--lf-text-xl); line-height: 1.25; letter-spacing: -0.008em; }
+    & .lf-md-h3 { font-size: var(--lf-text-lg); line-height: 1.3; }
     & .lf-md-h5 { font-size: 0.83em; }
     & .lf-md-h6 { font-size: 0.67em; }
-    & .lf-md-table { font-size: var(--lf-t-5); }
+    & .lf-md-table { font-size: var(--lf-text-sm); }
   }
   .lf-md-link { color: var(--lf-accent); text-decoration: underline var(--lf-link-underline);
     text-underline-offset: var(--lf-link-underline-offset); }
@@ -312,7 +307,7 @@ sheet.replaceSync(`
   .lf-md-item { margin-inline-start: var(--lf-list-inset); }
   /* The source's markers that open a line stand in the insets before its words, each as
      wide as its container's rule and inset, so each stands beside the rule it draws,
-     unseen while the caret is away, and revealing one moves no word: their run takes no
+     unseen while the caret is away, and revealing a quote's moves no word: their run takes no
      room, and stands back from the words by its own width. Every item of the run keeps
      its width, an inline mark too, such as the bold of words broken across the line
      before, which wraps the markers it covers and would otherwise shrink to its widest
@@ -332,12 +327,12 @@ sheet.replaceSync(`
   .lf-md-number { list-style-type: decimal; }
   .lf-md-code-block { direction: ltr; color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
-    line-height: var(--lf-code-line); color: var(--lf-code-ink); background: var(--lf-pre-bg);
-    font-variant-ligatures: none; border-inline: 1px solid var(--lf-code-border);
+    line-height: var(--lf-code-line); color: var(--lf-ink); background: var(--lf-card);
+    font-variant-ligatures: none; border-inline: 1px solid var(--lf-rule);
     padding-inline: var(--lf-pre-inset); }
-  .lf-md-code-first { border-block-start: 1px solid var(--lf-code-border);
+  .lf-md-code-first { border-block-start: 1px solid var(--lf-rule);
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
-  .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
+  .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-rule);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
   /* A picture fits the field as media fits its container in a message, centred on its
      line (prose-face.css), and the mark after a link that leaves the page is Leaf's
@@ -388,12 +383,12 @@ sheet.replaceSync(`
   .lf-md-align-center { text-align: center; }
   .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre; }
   .lf-md-pipe-open { justify-content: flex-end; }
-  .cm-line.lf-md-table-head { font-size: var(--lf-t-working-label); color: var(--lf-muted);
+  .cm-line.lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
     font-weight: 600; }
   .lf-md-table-head .lf-md-cell { padding-block-end: 0; border: 0; }
   .cm-line.lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
-    font-size: var(--lf-t-working-label); line-height: 8px;
-    padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-border); }
+    font-size: var(--lf-text-label); line-height: 8px;
+    padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-rule); }
   .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
   .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
     overflow-wrap: anywhere; }
@@ -424,7 +419,7 @@ type FieldEditor = typeof import("./field-editor.js");
 /** The words, selection and undo history a field holds, as data another field takes up
  *  (`LeafText.held`, `adopt`): a draft before the field has built its editor, else the
  *  editor's state and how far the field was scrolled through its words. */
-export type FieldHeld =
+type FieldHeld =
   | { readonly kind: "draft"; readonly text: string; readonly draft: Draft }
   | {
       readonly kind: "state";
@@ -475,6 +470,7 @@ class Draft {
 
 /** For its tag (`runtime-globals.ts`). */
 export type LeafTextElement = LeafText;
+
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
 
 /** The event with which a field says it is about to take an edit of its own, from the
@@ -928,7 +924,8 @@ class LeafText extends HTMLElement {
     const wanted = this.#contentAttributes();
     for (const name of ["aria-label", "aria-placeholder"])
       if (!(name in wanted)) this.#rest.removeAttribute(name);
-    for (const [name, value] of Object.entries(wanted)) keeps(this.#rest, name, value);
+    for (const [name, value] of Object.entries(wanted))
+      setAttrIfChanged(this.#rest, name, value);
     if (this.#rest.readOnly !== this.#readOnly) this.#rest.readOnly = this.#readOnly;
   }
 
@@ -1377,7 +1374,7 @@ class LeafText extends HTMLElement {
     return this.getAttribute("placeholder") ?? "";
   }
   set placeholder(text) {
-    keeps(this, "placeholder", text || null);
+    setAttrIfChanged(this, "placeholder", text || null);
   }
 
   get readOnly() {

@@ -100,9 +100,8 @@
  *   only for what Threads holds while it is read (`threadsListing`), and its Close ends
  *   its tabs, on the row, which its growing view never moves, so a
  *   tab, filter, search or Close the user presses stays under the pointer as the list
- *   fits what it shows; a line for ✕ alone read as a missing name (browser/AGENTS.md,
- *   "A control takes only its own room"). The maintainer kept this split for Close as a
- *   stopgap and wants a better design. Putting Close at the top-right of headered views
+ *   fits what it shows; a line for ✕ alone read as a missing name. The maintainer kept
+ *   this split for Close as a stopgap and wants a better design. Putting Close at the top-right of headered views
  *   and at the bottom-right of the tabbed view's tabs makes ✕ jump corners as the user
  *   moves between a list and a thread, so the panel has no single place for closing an
  *   open view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a
@@ -161,28 +160,30 @@
  *   `declareCover`).
  *
  * The Leaf menu is the tabbed view's first tab, beside Questions, Tasks and Threads: the
- * full status over the rest of the page's
- * controls, each one line, with its key where it has one, and a chevron on a row that
- * opens a list of its own (Versions, and the groups Navigate and Annotations). Such a
- * list opens over the menu, its way back returning there. While the menu stands, the
+ * full status, then the tools that mark up the page as one bar of presses, then the rest
+ * of the page's controls, each one line, with its key where it has one, and a chevron on
+ * a row that opens a list of its own (Versions, Errors). Such a list opens over the menu,
+ * its way back returning there. menu.ts holds the arrangement. The user chose it over the
+ * same rows sorted, over two columns, and over the submenus Navigate and Annotations,
+ * which kept every mode a second press away. While the menu stands, the
  * field is its search (menu.js), narrowing the rows to the words typed, with the
  * threads and versions they name and a press that hands the words to the command
  * reference. The user chose this over the menu as a small list of its
  * own over the icon, which reaches neither Questions nor Threads and, with
  * its lists, keeps a second surface with its own opening, holding and fade beside the
  * views. Rejected with it: the tabbed view's tabs at that menu's foot, a menu of rows for
- * Questions and Threads, and an icon that folds the panel or opens Tasks. A row that
- * copies a text is one press in the menu wherever the page can copy (`canCopy`);
- * which session or Leaf the page runs stands only in About this page
- * (page-about.js). Navigation conveniences such as Page Map, Resume writing, Restore
- * selection, and Align current item at top stand under Navigate on desktop and touch
- * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
- * there: external actions as clickable controls (`data-lf-control`, trial), with key
- * caps where keys apply, `Comment…`/`Reply…` with `c` while `c` enters the field
- * (`pressReading`), and under a finger `Comment…` alone after the status. The menu's rows carry every other key and `?` opens the full
- * reference, which the user chose over a hint or two in the line over the field, to
- * keep the panel quietest. A row shows its key only where it runs from where focus
- * stands, as the row's end does, so no row shows one while the user types in the
+ * Questions and Threads, and an icon that folds the panel or opens Tasks. Copy link
+ * stands beside the tabbed view's Close, one press from every tab, wherever the page can
+ * copy (`canCopy`), which the user chose over a row of the menu; which session or Leaf the
+ * page runs stands only in About this page (page-about.js). Page Map stands in the menu on
+ * desktop and touch alike, and Resume writing and Restore selection while there is
+ * something to go back to. The row's end shows the presses standing there: external
+ * actions as clickable controls (`data-lf-control`), with key caps where keys apply,
+ * `Comment…`/`Reply…` with `c` while `c` enters the field (`pressReading`), and under a
+ * finger `Comment…` alone after the status. The menu's rows carry every other key and `?`
+ * opens the full reference, which the user chose over a hint or two in the line over the
+ * field, to keep the panel quietest. A row shows its key only where it runs from where
+ * focus stands, as the row's end does, so no row shows one while the user types in the
  * menu's search. The field the
  * user clicks in is the field they write in: a page
  * comment where no thread is open, a reply where one is: the reply box every view of a
@@ -231,7 +232,7 @@
  * needs no draw waits on none.
  *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
- * panel/box-motion.ts) animate panel fold/unfold, More room, view switches,
+ * panel/box-motion.ts) animate panel collapse/expand, Widen panel, view switches,
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, as the
  * panel's state changes what the box stands at, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
@@ -257,6 +258,7 @@ import {
   Html,
   Layer,
   Mount,
+  PubSub,
   Renderer,
   Schema,
   Stream,
@@ -266,23 +268,22 @@ import {
 import { boxElement, entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
-import { closestAcross, isHTML, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { closestAcross, isHTML } from "../shared/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { PanelThread, threadResolution } from "../records/thread/card.js";
 import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
-import { IconFeature } from "../readings/seat.js";
-import { DocumentConfig } from "../state/context.js";
-import { partCommands } from "../records/thread/message-part.js";
-import { type AtomRead, readAtom } from "../base/state-atom.js";
+import { IconFeature } from "../readings/widget-host-feature.js";
+import { DocumentConfig, SHARE_ROOT } from "../state/context.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import {
   FloatingPanel,
   FloatingPanelView,
   panelIconView,
   SettleThreads,
-  type PanelCallbacks,
   shownAnew,
 } from "./panel-view.js";
 import {
@@ -294,60 +295,25 @@ import {
   TAB_LABELS,
   threadOf,
 } from "./panel-routes.js";
-import {
-  clearPanelRow,
-  closePanel,
-  fieldExit,
-  goBack,
-  listPlace,
-  openPanel,
-  putPanelAway,
-  viewIsLaunched,
-  viewIsQuiet,
-  viewTitle,
-} from "./panel-nav.js";
-import {
-  doneWriting,
-  hasFieldDraft,
-  keptRest,
-  listArrived,
-  panelAtom,
-  panelExpanded,
-  panelNow,
-  panelRow,
-  panelSearch,
-  panelShows,
-  panelTop,
-  panelTrail,
-  putRowAway,
-  selectWorkListTab,
-  takeUpWords,
-  type SearchMode,
-} from "./panel-state.js";
-import {
-  standBox,
-  boxFlippedAtom,
-  boxPointerAtom,
-  heldHeight,
-  longDraftAtom,
-} from "./box-motion.js";
-import { clearedAtom, followGestures } from "./icon-gestures.js";
-import { threadPlaceAtom } from "./thread-place.js";
+import { listPlace, PanelNav } from "./panel-nav.js";
+import { keptRest, listArrived, PanelStore, type SearchMode } from "./panel-state.js";
+import { PanelBox } from "./box-motion.js";
+import { clearedAtom, makeGestureFollower } from "./icon-gestures.js";
 import { createMenu } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
-import { PanelAct, PanelEvents, tellView } from "./panel-events.js";
+import { PanelAct, PanelActs, PanelEvents } from "./panel-events.js";
 import { DoPress, pressesOn } from "./presses.js";
-import { createField, passing } from "./field.js";
+import { createField } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
-import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
-import { agentLayout, chosenGrouping } from "./question-groups.js";
+import { PanelAnchor, registerIcon, setIconOpen } from "./icon.js";
 import { type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { threadCounts } from "../lib/thread-readings.js";
+import { threadCounts } from "../shared/thread-readings.js";
 import { wordsText } from "../base/voice.js";
+import { canCopy } from "../transport/copy-control.js";
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import {
   noticeReadingAtom,
@@ -356,7 +322,7 @@ import {
 } from "../transport/notifications.js";
 import {
   lastPlace,
-  onCurrentLocation,
+  onLocationChange,
   PRESS_FOCUSES,
   documentHoldsKeysAtom,
 } from "../dom/focus.js";
@@ -367,7 +333,6 @@ import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { typingAtom } from "../dom/on-screen-keyboard.js";
 import { supplyClearance } from "../features/anchor-travel.js";
-import { ThreadActions } from "../records/thread/actions.js";
 
 const IconMessage = UiSchema.TaggedEnum({ PressedIcon: {} });
 
@@ -408,15 +373,17 @@ export type PanelDrawing = Effect.Success<typeof panelCore>["drawing"];
 const modeOwnsExit = (search: SearchMode) => !search || search === "menu";
 
 const panelCore = Effect.gen(function* () {
-  const menu = createMenu();
+  const panel = yield* PanelStore;
+  const nav = yield* PanelNav;
+  const box = yield* PanelBox;
+  const panelActs = yield* PanelActs;
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const read: AtomRead = (atom) => registry.get(atom);
+  const menu = createMenu(panel);
   const threads = yield* createThreads;
   const thread = yield* createPanelThread;
   const workLists = yield* createWorkLists;
   const field = yield* createField(thread.showThread);
-  const { commands } = yield* ThreadActions;
-  const panelCallbacks: PanelCallbacks = {
-    partCommands: partCommands(commands),
-  };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
   // on while its box stands (`bind`). The peek must follow the icon in the tree so
@@ -426,15 +393,15 @@ const panelCore = Effect.gen(function* () {
   // its press is announced and logged like the key's.
   function panelProps(get: AtomRead) {
     get(panelFocusedAtom);
-    const state = get(panelAtom);
+    const state = get(panel.atom);
     const top = state.trail.at(-1) ?? null;
-    const search = panelSearch(get);
-    const words = hasFieldDraft(get);
+    const search = panel.search(get);
+    const words = panel.hasFieldDraft(get);
     const reading = get(field.reading);
     const selection = !search && reading.says === "selection" && words;
-    const { anchored, held, folded } = panelRow(get);
+    const { anchored, held, folded } = panel.row(get);
     const statusModel = panelStatus(get);
-    const exit = fieldExit(get);
+    const exit = nav.fieldExit(get);
     // A view's Close ends the line its presses stand on: a list's tabs at its foot, or
     // the head line, where a thread's presses stand and every other view's name. A
     // search's own ✕ ends the row under a list's tabs while it holds the field, so the
@@ -451,22 +418,22 @@ const panelCore = Effect.gen(function* () {
         : selection
           ? { kind: "text" as const, text: "Selection" }
           : null;
-    const expanded = panelExpanded(get);
+    const expanded = panel.expanded(get);
     const parent = state.trail.at(-2);
     return {
       rest: folded ? "mark" : "row",
-      flipped: get(boxFlippedAtom),
-      reach: get(threadPlaceAtom)?.reach,
-      // The box offers More room while the draft runs long or stands wide, with no view
+      flipped: get(box.boxFlippedAtom),
+      reach: get(box.threadPlaceAtom)?.reach,
+      // The box offers Widen panel while the draft runs long or stands wide, with no view
       // open: search takes no draft, and a thread's view carries Expand in its head.
-      long: (get(longDraftAtom) || expanded) && !search && !top,
+      long: (get(box.longDraftAtom) || expanded) && !search && !top,
       // Only the page field competes with the seated anchored comment box. An open
       // view already keeps that seat out, regardless of what its reply field says.
       offers: !top && !search && reading.offers,
       asks: statusModel.asks,
       // The fold's corner mark, offered where the fold runs: not while a page mode holds
       // the row up (keys.js, the fold's row).
-      corner: !anchored && !held && get(boxPointerAtom) === "corner",
+      corner: !anchored && !held && get(box.boxPointerAtom) === "corner",
       unfocused: !get(documentHoldsKeysAtom),
       yields: get(typingElsewhereAtom),
       // The view's head line: the way back to the list it opened over, a ‹ alone that names
@@ -475,9 +442,9 @@ const panelCore = Effect.gen(function* () {
       // has no foot.
       head: top
         ? {
-            backLabel: parent ? `Back to ${viewTitle(parent, get)}` : null,
-            title: viewTitle(top, get),
-            quiet: Boolean(viewIsQuiet(top)),
+            backLabel: parent ? `Back to ${nav.viewTitle(parent, get)}` : null,
+            title: nav.viewTitle(top, get),
+            quiet: nav.viewIsQuiet(top),
           }
         : null,
       thread: thread.head(get),
@@ -500,13 +467,12 @@ const panelCore = Effect.gen(function* () {
       },
       peek: peekProps(folded, get),
       keys: get(keys.scopes),
-      callbacks: panelCallbacks,
     } as const;
   }
   const panelFocusedAtom = Atom.make((get) => inPanel(get));
   const typingElsewhereAtom = Atom.make((get) => get(typingAtom) && !inPanel(get));
 
-  const openCount = (get: AtomRead = readAtom) =>
+  const openCount = (get: AtomRead = read) =>
     listArrived("threads", get)
       ? threadCounts(get(threadStateAtom).collection.threads).open
       : null;
@@ -518,8 +484,6 @@ const panelCore = Effect.gen(function* () {
         return { kind: "versions" as const, props: get(versionsAtom) };
       case "menu":
         return { kind: "menu" as const, props: menu.menu(get) };
-      case "group":
-        return { kind: "menu" as const, props: menu.group(route.group.name, get) };
       case "threads":
         return { kind: "threads" as const, props: threads.list(get) };
       case "work-list":
@@ -532,22 +496,18 @@ const panelCore = Effect.gen(function* () {
     }
   }
   function stageProps(route: PanelRoute, get: AtomRead) {
-    const state = get(panelAtom);
+    const state = get(panel.atom);
     return {
       openingKey: state.opening,
       // The view's own node, drawn afresh from its top only where the user asks for a
-      // list anew, by turning to the other work list or choosing another arrangement of
-      // it, never by an arrangement news brings, as the grouping the agent's first plan
-      // leads Questions to.
+      // list anew, by turning to the other work list.
       viewKey:
         route.view === "work-list"
-          ? `${state.opening}:${state.workListTab}:${
-              state.workListTab === "user" ? get(chosenGrouping) : get(agentLayout)
-            }`
+          ? `${state.opening}:${state.workListTab}`
           : state.opening,
       route: route.view,
       entry: route.thread ? null : state.entry,
-      room: heldHeight(get),
+      room: box.heldHeight(get),
       body: stageBody(route, get),
     };
   }
@@ -562,7 +522,7 @@ const panelCore = Effect.gen(function* () {
   // over a menu of its own standing over the icon, which reaches neither list nor
   // Threads.
   function tabsProps(current: PanelTabId, get: AtomRead) {
-    const lists = get(workLists.lists);
+    const counts = get(workLists.counts);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
     const counted = get(workListsAtom).phase === "ready";
@@ -576,7 +536,7 @@ const panelCore = Effect.gen(function* () {
           : tab === "threads"
             ? openCount(get)
             : counted
-              ? lists[tab].length
+              ? counts[tab]
               : null,
       command: current === tab || tab === "menu" ? null : TAB_DOORS[tab],
       // The icon's error dot, which leads on to the menu's Errors.
@@ -586,23 +546,20 @@ const panelCore = Effect.gen(function* () {
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
   // them, ended by its Close; a view outside TABBED_VIEWS has no foot.
   function controlsProps(top: PanelRoute, search: SearchMode, get: AtomRead) {
-    const state = get(panelAtom);
+    const state = get(panel.atom);
     const current =
       top.view === "work-list"
         ? state.workListTab
         : top.view === "threads"
           ? "threads"
           : "menu";
-    const aux =
-      top.view === "threads"
-        ? { kind: "find" as const, pressed: state.searching }
-        : top.view === "work-list"
-          ? workLists.arrangement(get)
-          : null;
     return {
       tabs: tabsProps(current, get),
-      aux,
-      closeUnoffered: Boolean(search) && !panelShows("menu", get),
+      // Whether Threads' search stands open, or null where Threads doesn't stand.
+      finding: top.view === "threads" ? state.searching : null,
+      // Where the page's link starts, where the page has one to share and can copy it.
+      shareRoot: SHARE_ROOT && canCopy() ? SHARE_ROOT : null,
+      closeUnoffered: Boolean(search) && !panel.shows("menu", get),
     };
   }
   // The panel's one floating pill (`.lf-fp-peek`): while folded, passing notices come
@@ -612,9 +569,9 @@ const panelCore = Effect.gen(function* () {
   // Maintainer note: max-sixty does not love this floating toast/peek as a separate
   // primitive; revisit whether a better pattern fits Leaf's chrome or whether we need
   // the primitive at all.
-  function peekProps(folded: boolean, get: AtomRead = readAtom) {
+  function peekProps(folded: boolean, get: AtomRead = read) {
     if (folded) {
-      const notice = passing(get);
+      const notice = field.passing(get);
       if (notice) {
         const words = noticeWords(notice);
         return {
@@ -630,38 +587,38 @@ const panelCore = Effect.gen(function* () {
     return ready ? { kind: "ready" as const, words: ready } : null;
   }
   // Where the user goes, while the box stands (`bind`).
-  const followLocation = (read: AtomRead) =>
-    onCurrentLocation((node) => {
+  const followLocation = () =>
+    onLocationChange((node) => {
       // Entering the editable page comment field stands the row for writing, and puts
       // away a view over it, so bare `Comment…` stands alone over the page (matching
       // `g C`). A row the user keeps unfolded stands for writing only while they are in
       // it, so one they left empty isn't open once a seat takes it.
       const pageBox = fieldEditor(".lf-fp-box");
       if (node && node === pageBox && !pageBox.readOnly) {
-        takeUpWords();
-        clearPanelRow();
-      } else if (!underPanel(node) && keptRest(read) === "row") doneWriting();
-      if (panelTop(read)?.thread && under(node, boxElement(read))) closePanel();
+        panel.expandRow();
+        nav.clearPanelRow();
+      } else if (!underPanel(node) && keptRest(read) === "row") panel.doneWriting();
+      if (panel.top(read)?.thread && under(node, boxElement(read))) nav.closePanel();
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
-  const putAwayFrom = (host: HTMLElement, read: AtomRead) =>
+  const putAwayFrom = (host: HTMLElement) =>
     onMenuPressAway(
       (path) =>
-        (panelTrail(read).length > 0 || panelRow(read).overFold) &&
+        (panel.trail(read).length > 0 || panel.row(read).overFold) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () => (panelTrail(read).length > 0 ? closePanel() : putRowAway()),
-      () => viewIsLaunched(panelTop(read)),
+      () => (panel.trail(read).length > 0 ? nav.closePanel() : panel.collapseRow()),
+      () => nav.viewIsLaunched(panel.top(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------
-  const icon = createIcon(field);
-  const keys = createPanelKeys(icon, workLists);
+  const icon = yield* createIcon(field);
+  const keys = yield* createPanelKeys(icon, workLists);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
   // (dom/page-modes.js, `onYield`): the user is done writing, and the views open go away.
   function yieldToMode() {
-    if (panelTrail().length) putPanelAway();
-    doneWriting();
+    if (panel.trail().length) nav.putPanelAway();
+    panel.doneWriting();
   }
   // The panel's work on its box, while the box stands: the box's Mount binds it as the
   // document's root draws the box, and releases it as the box goes (`features`,
@@ -671,7 +628,7 @@ const panelCore = Effect.gen(function* () {
   // thread presentation, declares the panel's keys, and follows where the user is, the
   // panel's state and the moments the icon answers. Around each draw of the
   // document's root it holds where the user is in the panel (`before`, `after`).
-  function bind(host: HTMLElement, read: AtomRead) {
+  function bind(host: HTMLElement) {
     const shell = <N extends HTMLElement = HTMLElement>(selector: string) => {
       const node = host.querySelector<N>(selector);
       if (!node) throw new Error(`Floating panel template is missing ${selector}`);
@@ -687,6 +644,7 @@ const panelCore = Effect.gen(function* () {
       editorSeat: shell(".lf-fp-editors"),
       restBox: shell(".lf-fp-rest-box"),
       searchInput: shell<HTMLInputElement>("input.lf-fp-search"),
+      openThreadId: () => panel.thread()?.id ?? null,
     };
     const unstand = standNodes(at);
     const listening = new AbortController();
@@ -697,20 +655,19 @@ const panelCore = Effect.gen(function* () {
       if (!under(closestAcross(pressed, PRESS_FOCUSES), host)) event.preventDefault();
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
-    const box = standBox(at, read);
+    const standing = box.standBox(at);
     const fitOpened = workLists.fitter();
     const stops = [
       field.bind(at),
-      box.release,
+      standing.release,
       thread.bind(at),
-      threads.bind(read),
+      threads.bind(),
       workLists.bind(),
-      followLocation(read),
+      followLocation(),
       followPagePlace(),
-      putAwayFrom(host, read),
+      putAwayFrom(host),
       keys.giveWayAt(),
       supplyClearance(keys.clearFor),
-      followGestures(host),
       unstand,
     ];
     // Where the user stood in the panel as a draw began, held across it, whether it drew
@@ -718,14 +675,14 @@ const panelCore = Effect.gen(function* () {
     // (field.js, `leavesReply`), and the opening the last such draw left.
     let keeping: ReturnType<typeof holdFocus> = null;
     let drawing = { fresh: false, leavesReply: false };
-    let drawnOpening = panelNow().opening;
+    let drawnOpening = panel.peek().opening;
     return {
       // Before a draw of the root writes anything, told whether it draws a new reading:
       // where the user is in the panel, held across it, and where the box stands.
       before(fresh: boolean) {
         drawing = { fresh, leavesReply: field.leavesReply() };
         keeping = holdFocus(host, { key: "data-lf-key" });
-        box.before();
+        standing.before();
       },
       // Once a draw has written: where the draw took the user's node away, they land on
       // the node its key (`data-lf-key`) marks now, else on the view the same opening
@@ -741,14 +698,14 @@ const panelCore = Effect.gen(function* () {
         keeping = null;
         const { fresh, leavesReply } = drawing;
         void keep?.(
-          () => (panelNow().opening === drawnOpening ? shownView() : null),
+          () => (panel.peek().opening === drawnOpening ? shownView() : null),
           () =>
             leavesReply || lastPlace().node?.matches(".lf-fp-peek-press")
               ? drawnPanelIcon()
               : null,
         );
-        if (fresh) drawnOpening = panelNow().opening;
-        box.after(fresh);
+        if (fresh) drawnOpening = panel.peek().opening;
+        standing.after(fresh);
         if (fresh) fitOpened();
       },
       release() {
@@ -783,8 +740,8 @@ const panelCore = Effect.gen(function* () {
     // moved since (`intent`). `listShown` names the list that stands open, the list tab,
     // the row focus is on in it and how far it was read, which the record keeps
     // (records/history.js). The lists it names are those whose route is the view's name
-    // alone, as Threads, the work lists and Versions are; one a route qualifies, as a
-    // menu group or Errors, stays shut.
+    // alone, as Threads, the work lists and Versions are; Errors, which its route
+    // qualifies, stays shut.
     // Whether an element is one of the controls a mode puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
     // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the
@@ -793,33 +750,34 @@ const panelCore = Effect.gen(function* () {
     // before the row draws it. Go-to, itself a mode, leaves these controls out of its
     // map (page-keys/go-to-targets.ts), since each would only end it.
     heldByMode: (element: Element) =>
-      modeSays(readAtom) !== null &&
-      modeOwnsExit(panelSearch()) &&
+      modeSays(read) !== null &&
+      modeOwnsExit(panel.search()) &&
       element.closest(".lf-fp-row") !== null &&
       element.closest(".lf-fp-exit, .lf-compose-press, .lf-stop-press") !== null,
     putThreadAway: (list: RecordList | null, from: string | null) => {
-      const top = panelTop();
+      const top = panel.top();
       const route = list && ({ view: list.view } as PanelRoute);
-      if (list?.tab) selectWorkListTab(list.tab);
+      if (list?.tab) panel.selectWorkListTab(list.tab);
       if (
-        threadOf(top, readAtom(threadStateAtom)) &&
+        threadOf(top, read(threadStateAtom)) &&
         route &&
-        panelTrail().at(-2)?.view === route.view
+        panel.trail().at(-2)?.view === route.view
       )
-        return goBack(list);
-      if (threadOf(top, readAtom(threadStateAtom))) closePanel();
+        return nav.goBack(list);
+      if (threadOf(top, read(threadStateAtom))) nav.closePanel();
       const opened =
-        route && !panelShows(route.view) ? openPanel(route, { focus: false }) : null;
+        route && !panel.shows(route.view)
+          ? nav.openPanel(route, { focus: false })
+          : null;
       // With no list to return to, nothing the panel draws is waited on.
       if (!list) return Promise.resolve();
       // The view returns the user to the list as they left it (panel-view.js,
       // `PutAway`); the entry waits for the list to stand still.
-      tellView(
+      PubSub.publishUnsafe(
+        panelActs,
         PanelAct.PutAway({
           row: list.row,
-          from: from
-            ? (threadNamed(from, readAtom(threadStateAtom))?.key ?? null)
-            : null,
+          from: from ? (threadNamed(from, read(threadStateAtom))?.key ?? null) : null,
           rowTop: list.rowTop,
           scroll: list.scroll,
           coarse: coarsePointer.matches,
@@ -830,12 +788,12 @@ const panelCore = Effect.gen(function* () {
       );
     },
     listShown: () => {
-      const top = panelTop();
+      const top = panel.top();
       const place = top && listPlace();
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
       return {
         view: top.view,
-        tab: top.view === "work-list" ? panelNow().workListTab : null,
+        tab: top.view === "work-list" ? panel.peek().workListTab : null,
         ...place,
       };
     },
@@ -849,7 +807,9 @@ const panelCore = Effect.gen(function* () {
  *  view that draws it. */
 export const createPanel = Effect.gen(function* () {
   const config = yield* DocumentConfig;
+  const nav = yield* PanelNav;
   const { drawing, ...asked } = yield* panelCore;
+  const followGestures = makeGestureFollower();
   // ---------- the panel and the icon as the document's root draws them ----------
   // What the view and the icon draw, from the root's first draw.
   const reading = UiAtom.share(
@@ -866,11 +826,11 @@ export const createPanel = Effect.gen(function* () {
       if (!(drawn instanceof HTMLElement))
         throw new Error("The floating panel's box drew no host");
       const registry = yield* AtomRegistry.AtomRegistry;
-      const read: AtomRead = (atom) => registry.get(atom);
       const work = yield* Effect.acquireRelease(
-        Effect.sync(() => drawing.bind(drawn, read)),
+        Effect.sync(() => drawing.bind(drawn)),
         ({ release }) => Effect.sync(release),
       );
+      yield* followGestures(drawn);
       let drawnReading = registry.get(reading.atom);
       yield* Renderer.onFlush({
         before: () => {
@@ -916,14 +876,14 @@ export const createPanel = Effect.gen(function* () {
       ).children(PanelView(h, { props: {} }));
     },
   });
-  // Leaf's icon where the page seats it (`<lf-icon>`, readings/seat.js), which
+  // Leaf's icon where the page seats it (`<lf-icon>`, readings/widget-host-feature.js), which
   // draws the panel's icon while the panel stands anchored to it.
   const Icon = Html.component({
     name: "leaf/Icon",
     props: IconFeature.props,
     model: Schema.Null,
     message: IconMessage,
-    reads: { panel: reading, seat: PanelSeat },
+    reads: { panel: reading, seat: PanelAnchor },
   }).make({
     init: () => null,
     update: {
@@ -939,14 +899,14 @@ export const createPanel = Effect.gen(function* () {
         h
           .el("lf-icon")
           .attrs(attrs)
-          .attr("data-lf-panel-seat", seated ? "" : undefined)
+          .attr("data-lf-panel-anchor", seated ? "" : undefined)
           .onMount(WatchIcon({ id, open: seated && panel.rest === "row" })),
         node,
       );
       return seated
         ? el.children(
             h.span
-              .class("lf-chrome lf-fp-seat")
+              .class("lf-chrome lf-fp-anchor")
               .attr("data-lf-cleared", panel.badges.cleared ? "" : undefined)
               .onMount(KeepChromeKeys())
               .children(
@@ -979,7 +939,7 @@ export const createPanel = Effect.gen(function* () {
           const registry = yield* AtomRegistry.AtomRegistry;
           yield* registered(() =>
             registry.subscribe(entersPanel, (enters) => {
-              if (enters) closePanel();
+              if (enters) nav.closePanel();
             }),
           );
         }),

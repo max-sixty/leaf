@@ -23,7 +23,7 @@ import {
 interface Anchor {
   readonly element: string;
   readonly quote?: string;
-  readonly datum?: string;
+  readonly item?: string;
 }
 
 interface PageState {
@@ -219,9 +219,9 @@ test.describe("shipped logs", () => {
       // the thread's note.
       for (const { id, anchor } of attached) {
         if (anchor!.quote) continue;
-        const { element, datum } = anchor!;
+        const { element, item } = anchor!;
         const holder = page.locator(
-          `#${element}` + (datum ? ` [data-lf-datum=${JSON.stringify(datum)}]` : ""),
+          `#${element}` + (item ? ` [data-lf-item=${JSON.stringify(item)}]` : ""),
         );
         // One in a view its widget doesn't show has no box until the thread's way to it
         // opens the view.

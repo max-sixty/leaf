@@ -1,5 +1,6 @@
 /* What tests/e2e/browser/controls/press-away.spec.ts does inside a page. */
-import { focusDestination, onPressAway, onUserInput } from "/runtime/widget-api.js";
+import { Focus } from "/runtime/effect-widget.js";
+import { onPressAway, onUserInput } from "/runtime/widget-api.js";
 
 let completed = 0;
 const inputBlurs: boolean[] = [];
@@ -44,6 +45,6 @@ export function returnToSampleOnPress(control: HTMLElement, sample: string): voi
     event.preventDefault();
     const frame = document.getElementById(sample)?.querySelector("iframe");
     if (!frame) throw new Error(`no sample ${sample} with a frame`);
-    focusDestination(frame, "return");
+    Focus.to(frame, "return");
   });
 }

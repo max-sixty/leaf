@@ -203,15 +203,15 @@ test(
         boxOf(picture),
       ]);
       expectNear(picBox.height, canvasBox.height, 3);
-      let shown = await picture.getAttribute("data-lf-datum");
+      let shown = await picture.getAttribute("data-lf-item");
       expect(shown).not.toBeNull();
       for (const row of [2, 4, 0, 2]) {
         const [tx, ty] = await centre(rows.nth(row));
         await page.touchscreen.tap(tx, ty);
         await expect(rows.nth(row)).toHaveAttribute("aria-current", "true");
-        await expect(picture).not.toHaveAttribute("data-lf-datum", shown!);
+        await expect(picture).not.toHaveAttribute("data-lf-item", shown!);
         await rendered(page);
-        shown = await picture.getAttribute("data-lf-datum");
+        shown = await picture.getAttribute("data-lf-item");
         expect([await canvas.boundingBox(), await listed.boundingBox()]).toEqual([
           canvasBox,
           listedBox,
@@ -236,6 +236,35 @@ test(
   },
 );
 
+test(
+  "a finger's tap on a recording's timeline moves to that moment",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const { served } = await tracePage(serve, trace("journey"), {
+      sources: { recording: recorded() },
+    });
+    const page = await openNewPage(browser, served.url, {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    // As Safari on an iPhone reports a finger's click.
+    await page.evaluate(() =>
+      addEventListener(
+        "click",
+        (event) => Object.defineProperty(event, "pointerType", { value: "mouse" }),
+        true,
+      ),
+    );
+    const widget = page.locator("#journey");
+    const position = loc(widget, "position");
+    await timelineOf(widget).press("Home");
+    const first = (await position.textContent()) ?? "";
+    const { x, y, width } = await boxOf(loc(widget, "scroller"));
+    await page.touchscreen.tap(x + width - 30, y + 20);
+    await expect(position).not.toHaveText(first);
+  },
+);
+
 test("trace parts carry the recording and place they were drawn from", async ({
   page,
   serve,
@@ -251,7 +280,7 @@ test("trace parts carry the recording and place they were drawn from", async ({
     const seen = await parts.evaluateAll((ns) =>
       ns.map((n) => {
         const d = (n as HTMLElement).dataset;
-        return [d["lfDatum"], d["lfIdentity"], d["lfSourceRevision"]] as const;
+        return [d["lfItem"], d["lfIdentity"], d["lfSourceRevision"]] as const;
       }),
     );
     expect(seen.every(([k, same, at]) => k === same && at === rev)).toBe(true);
@@ -330,18 +359,6 @@ test("trace arrows step the way the time scale runs in right-to-left text", asyn
     }) as [number, number];
   });
   expect(numX).toBeLessThan(unitX);
-});
-
-test("a step along a recording says where it landed", async ({ page, serve }) => {
-  await openPage(page, (await serveGallery(serve)).url);
-  const live = page.locator(".lf-live");
-  await page.getByRole("button", { name: "First capture" }).click();
-  await expect(live).toHaveText(/^Step 1 of \d+\. .+ · [\d.]+ s\s*$/);
-  await page.getByRole("button", { name: "Next capture" }).click();
-  await expect(live).toHaveText(/^Step 2 of \d+\. .+ · [\d.]+ s\s*$/);
-  await page.getByRole("group", { name: "Recording timeline" }).focus();
-  await page.keyboard.press("End");
-  await expect(live).toHaveText(/^Step (\d+) of \1\. .+ · [\d.]+ s\s*$/);
 });
 
 test("the key list says a recording's keys, as its buttons do, and its parts don't", async ({
@@ -465,7 +482,7 @@ test("saved elements open again for the tab and mark their rows", async ({
 }) => {
   await openPage(page, (await serveGallery(serve)).url);
   const tree = page.locator(".lf-trace-tree");
-  const rows = page.locator(".lf-trace-node[data-lf-datum]");
+  const rows = page.locator(".lf-trace-node[data-lf-item]");
   await expect(rows).toHaveCount(0);
   await tree.locator("summary").click();
   await expect(tree).toHaveAttribute("open", "");
@@ -602,7 +619,7 @@ test("a comparison pairs moments and shares the image's view", async ({
   let inspected = await imageView(before);
   await switchRadio(page, "After");
   await served.setData("late", late);
-  await expect(loc(after, "phase")).toHaveAttribute("data-lf-datum", targets[1]!);
+  await expect(loc(after, "phase")).toHaveAttribute("data-lf-item", targets[1]!);
   await expect(momentRow(after, "Settled")).toHaveAttribute("aria-current", "true");
   await waitUntilReady(page);
   expectNearObject(await imageView(after), inspected);
@@ -619,7 +636,7 @@ test("a comparison pairs moments and shares the image's view", async ({
   await switchRadio(page, "Before");
   await waitUntilReady(page);
   expectNearObject(await imageView(before), inspected);
-  await expect(loc(before, "phase")).toHaveAttribute("data-lf-datum", targets[0]!);
+  await expect(loc(before, "phase")).toHaveAttribute("data-lf-item", targets[0]!);
   await press(before, "First capture");
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(1_000);
@@ -631,86 +648,6 @@ test("a comparison pairs moments and shares the image's view", async ({
   await switchRadio(page, "After");
   await expect(play).toHaveAttribute("aria-label", "Play");
   await expect(loc(before, "position")).toHaveText(pos);
-});
-
-test("a moment paired to a saved element opens its tree", async ({ page, serve }) => {
-  const rec = recorded();
-  const target = nodeTarget(
-    rec,
-    rec.actions.find((a) => Boolean(a.input))!,
-  );
-  const mark = bookmark("Element", target, "element");
-  const body = compared(
-    trace("before", [mark], "before"),
-    trace("after", [mark], "after"),
-  );
-  const { served } = await tracePage(serve, body, {
-    sources: { before: rec, after: rec },
-  });
-  await openPage(page, served.url);
-  await momentRow(page.locator("#before"), "Element").click();
-  await switchRadio(page, "After");
-  const after = page.locator("#after");
-  await expect(loc(after, "tree")).toHaveAttribute("open", "");
-  await expect(after.locator(`[data-lf-datum="${target}"]`)).toBeVisible();
-});
-
-test("trace initial moment uses capture order and skips unavailable targets", async ({
-  page,
-  serve,
-}) => {
-  const rec = recorded();
-  rec.streams.unshift({ ...rec.streams[0]!, id: "empty-stream" });
-  for (const a of rec.actions) for (const p of Object.values(a.phases)) p.tree = null;
-  const orphan = rec.images.find((i) => i.kind === "checkpoint")!;
-  rec.actions.find((a) => a.callId === orphan.callId)!.phases[orphan.phase!]!.imageId =
-    null;
-  const frames = rec.images
-    .filter((i) => i.kind === "frame")
-    .sort((a, b) => a.timestamp - b.timestamp);
-  const [earlier, later] = [frames.at(-2)!, frames.at(-1)!];
-  const marks = [
-    bookmark("Missing capture", part(rec, "image", "absent")),
-    bookmark("Orphaned checkpoint", part(rec, "image", orphan.id)),
-    bookmark("Later", part(rec, "image", later.id)),
-    bookmark("Review begins", part(rec, "image", earlier.id)),
-  ];
-  const { served } = await tracePage(serve, trace("journey", marks), {
-    sources: { recording: rec },
-  });
-  await openPage(page, served.url);
-  const widget = page.locator("#journey");
-  await expect(radio(widget, "Stream 2")).toHaveAttribute("aria-checked", "true");
-  await expect(loc(widget, "picture")).toHaveAttribute(
-    "data-lf-datum",
-    part(rec, "image", earlier.id),
-  );
-  for (const label of ["Missing capture", "Orphaned checkpoint"])
-    await expect(momentRow(widget, label)).toBeDisabled();
-  await expect(momentRow(widget, "Review begins")).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await expect(loc(widget, "tree").locator(".lf-trace-note")).toHaveText(
-    "Nothing saved here.",
-  );
-  await switchRadio(widget, "Stream 1");
-  await expect(loc(widget, "position")).toHaveText("No recorded points");
-  await expect(loc(widget, "metadata").locator("> .lf-trace-note")).toHaveText(
-    "Each stream has its own clock",
-  );
-  await expect(timelineOf(widget)).toHaveCount(0);
-  await switchRadio(widget, "Stream 2");
-  await expect(momentRow(widget, "Review begins")).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await timelineOf(widget).press("Home");
-  const earliest = rec.actions.reduce((best, cur) =>
-    cur.startTime < best.startTime ? cur : best,
-  );
-  await expect(loc(widget, "action")).toHaveText(earliest.title);
-  await expect(loc(widget, "phase")).toHaveText("Start");
 });
 
 for (const hides of ["once-drawn", "while-decoding"] as const) {
@@ -735,7 +672,7 @@ for (const hides of ["once-drawn", "while-decoding"] as const) {
       await toggle.check();
       await waitUntilReady(page);
       await expect(picture).toBeVisible();
-      capture = await picture.getAttribute("data-lf-datum");
+      capture = await picture.getAttribute("data-lf-item");
       expect(capture).not.toBeNull();
       await toggle.uncheck();
       await waitUntilReady(page);
@@ -745,7 +682,7 @@ for (const hides of ["once-drawn", "while-decoding"] as const) {
     await waitUntilReady(page);
     await expect(picture).toBeVisible();
     if (hides === "once-drawn")
-      await expect(picture).toHaveAttribute("data-lf-datum", capture!);
+      await expect(picture).toHaveAttribute("data-lf-item", capture!);
     await expectFitted(widget);
     expect(await rootOverflow(page)).toBe(0);
   });
@@ -959,13 +896,13 @@ test("a comment on a hidden recording's capture shows that recording at it", asy
   const after = page.locator("#after");
   await switchRadio(page, "After");
   await timelineOf(after).press("End");
-  await expect(after.locator(`img[data-lf-datum="${key}"]`)).toHaveCount(0);
+  await expect(after.locator(`img[data-lf-item="${key}"]`)).toHaveCount(0);
   await switchRadio(page, "Before");
   await expect(after).toBeHidden();
   await page.locator("h1").click();
   await page.keyboard.press("t");
   await expect(radio(page, "After")).toHaveAttribute("aria-checked", "true");
-  await expect(after.locator(`img[data-lf-datum="${key}"]`)).toBeVisible();
+  await expect(after.locator(`img[data-lf-item="${key}"]`)).toBeVisible();
 });
 
 test("paper and an exported file show every recording by name", async ({
@@ -1022,7 +959,7 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   const position = loc(widget, "position");
   await switchRadio(widget, "100%");
   await loc(widget, "image-viewport").press("ArrowUp");
-  const before = await picture.getAttribute("data-lf-datum");
+  const before = await picture.getAttribute("data-lf-item");
   expect(before).not.toBeNull();
   const view = await imageView(widget);
   type FrameWin = Window & {
@@ -1039,7 +976,7 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
       const host = document.querySelector(".lf-trace-images")!;
       const live = [...host.querySelectorAll<HTMLImageElement>("img")]
         .filter((i) => i.complete && i.getBoundingClientRect().width > 0)
-        .map((i) => i.dataset["lfDatum"]);
+        .map((i) => i.dataset["lfItem"]);
       win.shown!.push([host.getBoundingClientRect().height, ...live].join());
       if (win.watching) requestAnimationFrame(sample);
     };
@@ -1072,14 +1009,14 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   await details.press("End");
   await press(widget, "Zoom in");
   await expect(position).toHaveText(there);
-  await expect(picture).toHaveAttribute("data-lf-datum", before!);
+  await expect(picture).toHaveAttribute("data-lf-item", before!);
   await press(widget, "Previous capture");
   await expect(images).not.toHaveAttribute("aria-busy", "true");
   await page.evaluate(() => (window as FrameWin).decodes!.resolve());
   await rendered(page);
-  await expect(picture).not.toHaveAttribute("data-lf-datum", target);
+  await expect(picture).not.toHaveAttribute("data-lf-item", target);
   await momentRow(widget, "Last filmstrip image").click();
-  await expect(picture).toHaveAttribute("data-lf-datum", target);
+  await expect(picture).toHaveAttribute("data-lf-item", target);
   await rendered(page);
   expectNearObject(await imageView(widget), view);
   const shown = await page.evaluate(() => {

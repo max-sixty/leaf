@@ -917,8 +917,25 @@ export async function playgroundExplanation(
   await settle(page);
 }
 
+/** The aim on a setting, by its legend, which its fill reaches over. */
+export async function playgroundSettingAim(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await page.locator("#focus-model > legend").hover({ position: { x: 4, y: 4 } });
+  await page.keyboard.down("Alt");
+  await ctx.expect(page.locator("#focus-model[data-lf-aimed]")).toHaveCount(1);
+  await settle(page);
+}
+
 export async function playgroundOptionTip(page: Playwright.Page): Promise<void> {
   await page.locator("#focus-model-brackets, #priority-high").first().hover();
+  await restPastDwell(page);
+}
+
+/** The pointer on a preset that turns some options on and leaves one that is on already. */
+export async function playgroundPresetAimed(page: Playwright.Page): Promise<void> {
+  await page.locator("#preset-contrast").hover();
   await restPastDwell(page);
 }
 
@@ -940,6 +957,27 @@ export async function playgroundSent(
   await ctx.expect(page.locator(".lf-fp-badge[data-lf-shown]")).toBeVisible();
 }
 
+/** A playground sent on one preset and then reset, showing the edited button's ringed
+ *  corner mark and the sent marks on the previously sent preset and radio options. */
+export async function playgroundEdited(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  const pg = page.locator("#focus-playground");
+  await pg.scrollIntoViewIfNeeded();
+  await page.locator("#preset-brackets").click();
+  const send = pg.locator("[data-lf-playground-submit]");
+  await send.click();
+  await ctx.expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
+  await pg.locator('button[type="reset"]').click();
+  await ctx.expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+  await pg.locator(":scope > form:first-of-type").evaluate((form) => {
+    form.scrollTop = 0;
+  });
+  await page.mouse.move(0, 0);
+  await settle(page);
+}
+
 export async function playgroundTallStage(page: Playwright.Page): Promise<void> {
   const choice = page.locator("#alert-board label:has(> input[type=radio])").last();
   await choice.scrollIntoViewIfNeeded();
@@ -951,19 +989,6 @@ export async function pageEnd(page: Playwright.Page): Promise<void> {
   await page.evaluate(() => {
     scrollTo(0, document.scrollingElement!.scrollHeight);
   });
-}
-
-export async function marginGallery(page: Playwright.Page): Promise<void> {
-  await page
-    .locator('#bg-gallery-tabs [role="tab"]')
-    .getByText("Page & layout", { exact: true })
-    .click();
-  await settle(page);
-  await page
-    .locator("#bg-margin-controls-samples .margin-entry-gallery-projection")
-    .evaluate((projection) => {
-      projection.scrollIntoView({ block: "start" });
-    });
 }
 
 export async function traceControls(page: Playwright.Page): Promise<void> {

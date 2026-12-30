@@ -10,9 +10,9 @@
    Every box a view of Leaf's draws to scroll vertically is a region, so every question
    that names the box scrolling a node (`scrollerFor`, and `scrollersOf` for the boxes
    around it) gets that box rather than the page: a pane's body, the Threads list, a
-   compound widget's parts, and a block a view draws bounded with `bound` or data-bound,
+   compound widget's parts, and a block a view draws bounded with `scrollable` or data-scrollable,
    which `bounds.js` holds. A box that page CSS makes scroll is not a region, and
-   neither is a box that a `data-lf-bound` no view draws bounds in CSS alone: nothing
+   neither is a box that a `data-lf-scrollable` no view draws bounds in CSS alone: nothing
    here searches the DOM for scrollers. Such a box scrolls as on any page. The browser's
    scroll anchoring keeps the user's line in it through a revision that updates the page
    in place, and a reload starts it at its top. The reading keys and the wheel find the
@@ -27,7 +27,7 @@
    `ReadingRegion`, which makes the box a region's body, under the name its args give,
    for as long as the box stands. A box that scrolls without being a region takes an
    empty name, which draws the mark alone and mounts nothing. A bounded box takes its
-   `bound`, which the Mount holds as `bounds.js` says.
+   `scrollable`, which the Mount holds as `bounds.js` says.
    `data-lf-scroll-host="<name>"` on a box around it makes that box the host. A box that
    carries a mount of its own holds its region through the `ReadingRegions` part, which
    applies the same combinator from a layer of its own. An imperative owner no view
@@ -68,7 +68,7 @@
    `onReadingInput` tells a reader where the user explicitly clicked. It includes
    unfocusable words, which update the reading region without a focus arrival, and a
    control already holding focus, where the browser announces none. A step by Tab is
-   an arrival, which a reader hears from `onCurrentLocation` (dom/focus.js) as it hears
+   an arrival, which a reader hears from `onLocationChange` (dom/focus.js) as it hears
    every other. Mechanical returns, programmatic arrivals and scrolling are not
    choices of another passage. Each consumer interprets that target in its own
    domain. */
@@ -78,16 +78,16 @@ import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
+import { under } from "../lib/composed-tree.js";
 import {
   closestAcross,
   isElement,
   eachRenderedElement,
   openRoot,
   skipped,
-  under,
   renderedUnder,
   renderedParent,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import { holdReach, reachReadingScroller } from "../dom/reach.js";
@@ -95,7 +95,7 @@ import { holdBound } from "./bounds.js";
 import { marks } from "../state/kernel-facts.js";
 import { authoredScope, focusInPage, inPage, pageDocument } from "./passages.js";
 import { deepFocus } from "../dom/focus-targets.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { onLocationChange } from "../dom/focus.js";
 import { onLanding, onLetGo } from "../dom/focus-layers.js";
 
 export type ReadingRegion = {
@@ -288,7 +288,7 @@ export const readingRegionFor = (node: Node | null | undefined) => {
 // (`releaseFocus`) or a press on nothing puts the user. Anything in the chrome names
 // nothing new, so opening a menu leaves the pane the user was reading as the answer.
 // A key press is not among them: its target is where focus already stands, which
-// arrived as a change where the user is (dom/focus.js, `onCurrentLocation`), or the body,
+// arrived as a change where the user is (dom/focus.js, `onLocationChange`), or the body,
 // which is where a click on words leaves it.
 //
 // The page's own answer is kept apart from a surface's. A region in the chrome, such as
@@ -339,11 +339,11 @@ for (const type of ["pointerdown", "wheel", "touchstart", "click"])
     { capture: true, passive: true },
   );
 // An arrival, by whatever route, a move inside a widget's shadow tree included.
-onCurrentLocation((node) => {
+onLocationChange((node) => {
   if (node) actedAt(node);
 });
 // A landing in the document, which leaves the user at nothing (`landAtReading`,
-// readings/let-go.js, or `releaseFocus`, dom/focus-layers.js), puts them back in the
+// readings/focus-return.js, or `releaseFocus`, dom/focus-layers.js), puts them back in the
 // region of the block it lands on.
 onLanding(actedAt);
 export const recentReadingRegion = () => readingRegion(recentRegionId);
@@ -696,7 +696,7 @@ addEventListener("resize", () => nextRender(() => measureRegions(null)), {
 //   reads its mark.
 const BODY = PAGE_PAINT_ATTRIBUTE.scrollSurface;
 const HOST = PAGE_PAINT_ATTRIBUTE.scrollHost;
-const BOUND = marks.bound.attribute;
+const BOUND = marks.scrollable.attribute;
 // The id of the region `name` that `owner` names, or one of this document alone where a
 // standing box already holds that one.
 const freeRegionId = (owner: Element | null, name: string, body: Element) => {
@@ -729,7 +729,7 @@ export const ReadingRegion = Mount.make(
     args: {
       name: Schema.String,
       subject: Schema.optional(Schema.NullOr(Schema.String)),
-      bound: Schema.optional(Schema.String),
+      scrollable: Schema.optional(Schema.String),
     },
     beforeCommit: true,
   },
@@ -738,27 +738,27 @@ export const ReadingRegion = Mount.make(
   (node: unknown, _initial, changes) => {
     const body = node as Element;
     let held: { name: string; hold: ReturnType<typeof holdRegion> } | null = null;
-    // A box its view bounds is the region `bound`, held afresh as its bound changes.
+    // A box its view marks scrollable is held afresh as its `scrollable` mode changes.
     // Each hold takes an id no standing region holds, and keeps it whichever box
-    // scrolls the bound while it lasts.
-    let bounded: { bound: string; stop: () => void } | null = null;
+    // scrolls while it lasts.
+    let bounded: { scrollable: string; stop: () => void } | null = null;
     const boundRegion = () => {
       const id = freeRegionId(body, "bound", body);
       return (box: Element) => registerReadingRegion({ id, host: body, body: box });
     };
-    return Stream.runForEach(changes, ({ name, subject, bound }) =>
+    return Stream.runForEach(changes, ({ name, subject, scrollable }) =>
       Effect.sync(() => {
         if (held?.name !== name) {
           held?.hold?.stop();
           held = { name, hold: holdRegion(body, name) };
         }
         if (held.hold) showReadingSubject(held.hold.region, subject ?? null);
-        if (bounded?.bound !== bound) {
+        if (bounded?.scrollable !== scrollable) {
           bounded?.stop();
           bounded =
-            bound === undefined
+            scrollable === undefined
               ? null
-              : { bound, stop: holdBound(body, bound, boundRegion()) };
+              : { scrollable, stop: holdBound(body, scrollable, boundRegion()) };
         }
       }),
     ).pipe(
@@ -775,29 +775,32 @@ export const ReadingRegion = Mount.make(
 
 /** The region an element's drawn attributes state, as a tree that draws authored
  *  elements passes it to `ReadingRegion`: the name its `data-lf-scroll` gives it and
- *  the bound it has, or none where they neither name a region nor bound it. */
+ *  the scrollable mode it has, or none where they neither name a region nor mark it scrollable. */
 export const regionArgs = (
   attrs: Readonly<Record<string, string>>,
 ): RegionArgs | undefined => {
   const name = attrs[BODY];
-  const bound = attrs[BOUND];
-  if (bound !== undefined) return { name: name ?? "", bound };
+  const scrollable = attrs[BOUND];
+  if (scrollable !== undefined) return { name: name ?? "", scrollable };
   return name ? { name } : undefined;
 };
 
 /** Makes a box scroll a reading region named `name` for as long as it stands (the
  *  header): Leaf keeps the reader's place in it across revisions, lands in it, and
  *  paints its edges. An empty `name` marks a box that scrolls without being a region:
- *  Leaf paints its edges alone, and without a `bound` the box takes no Mount for it.
+ *  Leaf paints its edges alone, and without `scrollable` the box takes no Mount for it.
  *  `subject` names what the region shows, once the draw that shows it has committed.
- *  `bound`, `start` or `end`, bounds the box as the registry's `bound` does a widget.
+ *  `scrollable`, `start` or `end`, caps the box as the registry's `scrollable` does a widget.
  *  Apply it as `h.div.pipe(asReadingRegion({ name }))`; a box that carries a mount of
  *  its own holds its region through `ReadingRegions`. */
 export const asReadingRegion =
   (args: RegionArgs) =>
   <B extends View.ElementBuilder<any, any, any, any, any>>(box: B) =>
-    args.name || args.bound !== undefined
-      ? box.attr(BODY, args.name).attr(BOUND, args.bound).onMount(ReadingRegion(args))
+    args.name || args.scrollable !== undefined
+      ? box
+          .attr(BODY, args.name)
+          .attr(BOUND, args.scrollable)
+          .onMount(ReadingRegion(args))
       : box.attr(BODY, "");
 
 /** `asReadingRegion` for a box that carries a mount of its own: the `region` part

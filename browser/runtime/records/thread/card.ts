@@ -1,13 +1,13 @@
 /* A thread's card: the component a surface draws for each thread it seats, keyed by the
    thread (`ThreadCard`). It draws the thread's view (thread-view.ts, `ThreadCardView`)
    in its own node, `.lf-page-thread`, from the thread as the document's registry reads
-   it, and holds back news that would move what the reader reads (held-news.ts).
+   it, and holds back news that would move what the reader reads (deferred-updates.ts).
 
    What must outlive one card lives in the registry, keyed by the thread, so a card drawn
    on another surface takes it up: the reply's words, caret and undo history (replies.ts,
    which the card's scope hands back as it ends); the summaries the user opened or closed
    (transcript.ts, `foldsAtom`); and what each place drawing the thread shows
-   (held-news.ts, `placesAtom`), a card being the place its surface names. A card
+   (deferred-updates.ts, `placesAtom`), a card being the place its surface names. A card
    drawn anew starts from a hold the card it takes over from left, so a hold survives a
    move. What dies with the node stays in the card's Model: its helpers, and whether New
    reply stands (answers.ts).
@@ -24,14 +24,14 @@
      (`ResolutionPress`), stands the reply box in its field and reports the thread's keys
      under its own scopes (`PanelThread`). An answer the agent owes the user shows at
      once there, since the view makes room for it itself;
-   - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
+   - a primary thread view's whole thread (`reader`, primary-reader.ts) draws as a seat does,
      where the reader's view draws its part.
 
    The card's Mount measures each reading as it comes against what the card draws, since
    only the drawn transcript says whether the news would move what the reader sees: the
    news, whether growth where it lands is seen, where the user stands, and the summaries
    arriving over the message they are on (`Measured`). The thread's places owner decides
-   from that what the card shows (held-news.ts, `decide`) before the flush that draws
+   from that what the card shows (deferred-updates.ts, `decide`) before the flush that draws
    the reading, so that flush draws the card, and the panel's head line and field that
    read what it shows, from one decided reading. The card measures again as it leaves
    the reader's sight or the reading breaks, which ends its own hold alone, and as a
@@ -47,7 +47,7 @@ import {
   Effect,
   Equal,
   Html,
-  HtmlCommand,
+  Layer,
   Mount,
   Option,
   Queue,
@@ -66,20 +66,19 @@ import {
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
-  callbackRef,
   contents,
   objectRef,
   objectSchema,
   registered,
 } from "../../lib/effect-helpers.js";
-import { excerptWords } from "../../lib/words.js";
+import { excerptWords } from "../../lib/text-format.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import {
-  currentLocationIn,
+  isLocationWithin,
   focusDestination,
   focused,
-  onCurrentLocation,
+  onLocationChange,
 } from "../../dom/focus.js";
 import { afterPress } from "../../dom/press.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -92,7 +91,7 @@ import { threadNamed, threadStateAtom } from "./state.js";
 import { hasUnread } from "../../state/thread/model.js";
 import { ThreadActions } from "./actions.js";
 import { OpenFirstUnread, ReadTracking } from "./read.js";
-import { LISTED_NAME, type MessageCommands } from "./messages.js";
+import { LISTED_NAME } from "./messages.js";
 import {
   quoteReading,
   resolutionProps,
@@ -119,16 +118,17 @@ import {
   ThreadPlaces,
   transcriptFoot,
   transcriptMessage,
-  transcriptNewsMoves,
+  transcriptChangeMoves,
   watchHeldParts,
   type ShownThread,
   type ThreadChange,
-} from "./held-news.js";
+} from "./deferred-updates.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { threadRewrites } from "./message-edit.js";
+import { openRewrite } from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
+import { Notifications } from "../../transport/notifications.js";
 import {
   inUse,
   landAnswer,
@@ -150,6 +150,7 @@ import { inHandAtom } from "../editor-sessions.js";
 import {
   askedQuestion,
   drawingScopes,
+  messageAround,
   messageScopes,
   nameDrawing,
   threadQuestion,
@@ -214,7 +215,7 @@ export class FloatingThread extends Context.Service<
 /** The thread as a card draws it, held news included, which its reply box's words read:
  *  whether it is resolved and by which agent, and whose turn it is (workflow.js,
  *  `threadLeading`). */
-export type DrawnThread = Pick<ThreadReading, "resolved" | "resolvedBy" | "leading">;
+export type RenderedThread = Pick<ThreadReading, "resolved" | "resolvedBy" | "leading">;
 /** What a card the floating panel's view draws, and the view's head line, read of the
  *  panel (panel/thread.ts): what the view does each time the card has
  *  drawn the thread, before the card fits its answer: it lands the reader where its
@@ -234,7 +235,7 @@ export class PanelThread extends Context.Service<
   }>
 >()("leaf/PanelThread") {}
 
-// The surfaces a card stands on (held-news.ts): the margin's card floats over the page
+// The surfaces a card stands on (deferred-updates.ts): the margin's card floats over the page
 // and places itself (`FloatingThread`), so no landing scrolls the page to it; a widget's
 // seat (inline.ts) lets its thread go on to the next surface as it stops drawing the
 // card; and the floating panel's view scrolls the card in its own box and draws the
@@ -246,11 +247,6 @@ export class PanelThread extends Context.Service<
 
 const ShownSchema = objectRef<ShownThread>();
 
-/** What the card acts by beside its view (`CardWork`): what its transcript acts by, with
- *  its rewrites of the user's own messages. */
-type Helpers = Readonly<{
-  transcript: MessageCommands;
-}>;
 // A press the card's Mount answers (`asked`): New reply, or a jump to the messages'
 // start or end, numbered so a repeated press asks again.
 const Asked = Schema.Struct({
@@ -261,7 +257,6 @@ const Asked = Schema.Struct({
 // reading it sent into (`sent`): where the box stood as the user sent, numbered so each
 // send lands once.
 const Sent = Schema.Struct({ foot: SendFootSchema, n: Schema.Number });
-const HelpersSchema = objectRef<Helpers>();
 
 const CardRef = Html.ref("ThreadCard.node", "div");
 
@@ -269,8 +264,6 @@ const ReadingSchema = objectRef<ThreadReading>();
 const ThreadCardMessage = UiSchema.TaggedEnum({
   // What the thread's places show changed.
   PlacesChanged: {},
-  // What the card acts by stands (`CardWork`).
-  Acquired: { helpers: HelpersSchema },
   // Its view asked for one of the thread's acts.
   Heard: {
     event: objectSchema<ThreadCardEvent>(),
@@ -340,14 +333,14 @@ function floatingMoves(
 }
 
 // Whether growth where `change` lands would move what the reader sees of the card
-// `node`'s transcript (held-news.ts, `transcriptNewsMoves`): a reply `reply` pinned to its
+// `node`'s transcript (deferred-updates.ts, `transcriptChangeMoves`): a reply `reply` pinned to its
 // scrollport takes growth at the thread's end.
 function transcriptMoves(node: Element, reply: Element | null, change: ThreadChange) {
   const transcript = node.querySelector(".lf-thread-transcript");
   if (!transcript) return false;
   const pinned = pinnedReply(reply);
   const followed = pinned && !change.news.settled ? transcriptFoot(transcript) : null;
-  return transcriptNewsMoves(transcript, change, { followed });
+  return transcriptChangeMoves(transcript, change, { followed });
 }
 
 // Keep surviving folds open where they were and new folds over a message
@@ -381,7 +374,7 @@ const boxed = (args: { readonly region: string | null; readonly surface: string 
      the card draws it, held news included. In the panel's view the box stands in the
      field and says what the field says (`PanelThread`);
    - it measures each reading against what the card draws (the header) and tells the
-     thread's places (held-news.ts, `Measured`). It measures a reading as it comes, as
+     thread's places (deferred-updates.ts, `Measured`). It measures a reading as it comes, as
      a view's message parts are measured (message-part.ts, `MeasureParts`), so the draw
      that shows the reading also shows what the places decide. It measures once a draw
      stands where it has yet to measure the reading drawn, as after its first draw, and
@@ -404,8 +397,6 @@ const CardWork = Mount.makeStream(
     args: {
       key: Schema.String,
       scope: Schema.String,
-      // The scope its messages report under, which names the drawing to a rewrite.
-      messages: Schema.String,
       reading: ReadingSchema,
       shown: Schema.NullOr(ShownSchema),
       standing: Schema.NullOr(ReadingSchema),
@@ -422,7 +413,6 @@ const CardWork = Mount.makeStream(
   (node: HTMLElement, args, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const { commands } = yield* ThreadActions;
         const { afterPass } = yield* ReadTracking;
         const surface = Option.getOrNull(yield* Effect.serviceOption(FloatingThread));
         const panel =
@@ -441,7 +431,7 @@ const CardWork = Mount.makeStream(
             invalidate(cardsDrawnAtom);
             // The card's own name among the drawings of its thread, which signs what it
             // tells the thread's places, so its leaving drops only a place it measured
-            // at last (held-news.ts, `decide`).
+            // at last (deferred-updates.ts, `decide`).
             const by = randomId();
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
@@ -453,23 +443,7 @@ const CardWork = Mount.makeStream(
                 });
               }),
             );
-            const drawn = () => current.shown ?? plain(current.reading);
-            const { edit } = threadRewrites({
-              messages: () => drawn().messages.filter((message) => !message.progress),
-              drawing: () => args.messages,
-              box: () => threadPart(node, "reply"),
-              home: () => node,
-            });
-            // A press on a reply's reactions is the user acting in the thread, so what it
-            // holds shows with it.
-            const helpers: Helpers = {
-              transcript: {
-                ...commands,
-                reaction: { ...commands.reaction, pressed: release },
-                edit,
-              },
-            };
-            offer(ThreadCardMessage.Acquired({ helpers }));
+            offer(ThreadCardMessage.Viewed());
             // The thread's reply row, which shrinks as a send's words leave it
             // (reply-box.ts, `replyShrink`): the card's own, or the panel's field, which
             // draws the reply to the thread its view shows.
@@ -482,8 +456,8 @@ const CardWork = Mount.makeStream(
                     ?.closest(SAY_ROW) ?? null)
                 : node.querySelector(THREAD_SAY_ROW);
 
-            // The transcript the view draws once the card's acts stand, and the box that
-            // scrolls it, where one does (`boxed`): its own, or the panel's view.
+            // The transcript the view draws, and the box that scrolls it, where one does
+            // (`boxed`): its own, or the panel's view.
             let list: HTMLElement | null = null;
             const transcript = () =>
               (list ??= node.querySelector<HTMLElement>(
@@ -573,7 +547,7 @@ const CardWork = Mount.makeStream(
                   resolution: Boolean(
                     change?.news.settled && resolution && growthIsSeen(resolution),
                   ),
-                  inside: currentLocationIn(readAtom, node),
+                  inside: isLocationWithin(readAtom, node),
                   seen: seen(),
                   folded: next.folded,
                   kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
@@ -594,7 +568,7 @@ const CardWork = Mount.makeStream(
               decided = null;
               decideFor(current);
             };
-            // The hold an arrival on a control in the card takes (`onCurrentLocation`
+            // The hold an arrival on a control in the card takes (`onLocationChange`
             // below), kept once the card draws what the thread held.
             let keepPlace: (() => void) | null = null;
             yield* Effect.addFinalizer(() => Effect.sync(() => keepPlace?.()));
@@ -627,7 +601,7 @@ const CardWork = Mount.makeStream(
                 const sent = next.sent;
                 if (sent && sent.n !== landed) {
                   landed = sent.n;
-                  if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
+                  if (isLocationWithin(readAtom, node)) landSend(node, sent.foot);
                 }
                 if (panel) {
                   panel.drawn(key);
@@ -672,9 +646,9 @@ const CardWork = Mount.makeStream(
             // thread. A focus Leaf restores or drops is no arrival. A head line's row
             // dropping to one thread takes its steps away, and a user it drops from one
             // goes on to Close, the line's next control.
-            let inside = currentLocationIn(readAtom, node);
+            let inside = isLocationWithin(readAtom, node);
             yield* registered(() =>
-              onCurrentLocation((at, cause, left) => {
+              onLocationChange((at, cause, left) => {
                 const was = inside;
                 inside = Boolean(at && node.contains(at));
                 if (
@@ -717,7 +691,7 @@ const CardWork = Mount.makeStream(
             // Each reading as it comes, before the draw that shows it, against what the
             // card draws now. A reading that comes before the card has drawn the places'
             // last decision is measured against a drawing they no longer show, so they
-            // drop that measure (held-news.ts, `decide`), and the card measures the
+            // drop that measure (deferred-updates.ts, `decide`), and the card measures the
             // reading again once that draw stands (`run`).
             yield* registered(() =>
               registry.subscribe(threadReadingAtom(key), (reading) => {
@@ -745,13 +719,18 @@ const ViewDrawn = Command.make("ThreadCard.viewDrawn", { args: {} }, () =>
   }),
 );
 
-// ↑ from the reply box rewrites the user's message `id` names.
+// ↑ from the reply box rewrites the user's message `id` names, where this card draws it.
 const EditMessage = Command.make(
   "ThreadCard.editMessage",
-  { args: { id: Schema.String, walk: callbackRef<(id: string) => void>() } },
-  ({ id, walk }) =>
-    Effect.sync(() => {
-      walk(id);
+  { args: { id: Schema.String, thread: Schema.String } },
+  ({ id, thread }) =>
+    Effect.gen(function* () {
+      const node = yield* cardNode;
+      const message = node?.querySelector(
+        `.lf-msg[data-lf-message="${CSS.escape(id)}"]`,
+      );
+      const drawing = messageAround(message ?? null)?.scope;
+      if (drawing) openRewrite(id, drawing, thread, { walked: true });
       return Component.noop;
     }),
 );
@@ -763,11 +742,10 @@ const LandInReply = Command.make("ThreadCard.landInReply", { args: {} }, () =>
     return Component.noop;
   }),
 );
-const AlreadyResolved = Command.make(
+export class AlreadyResolved extends Command.Service<AlreadyResolved>()(
   "ThreadCard.alreadyResolved",
   { args: { id: Schema.String } },
-  ({ id }) => Effect.sync(() => (sayAlreadyResolved(id), Component.noop)),
-);
+) {}
 /** Resolves or reopens the thread as `press`, a press of its resolution on the surface
  *  `press.surface`, means (`ResolutionPress`): it shows what every place of the thread
  *  holds, then resolves or reopens it, and takes the user on in their walk (folding.ts,
@@ -782,6 +760,7 @@ function pressResolution(
   }: Readonly<{ key: string; id: string; reopen: boolean; surface: string }>,
   { node, landing }: { node: HTMLElement | null; landing: Landing | null },
   commands: ThreadCommands["resolution"],
+  notifications: Context.Service.Shape<typeof Notifications>,
   read: AtomRead,
 ) {
   showHeld(key);
@@ -800,7 +779,7 @@ function pressResolution(
       threadPart(wholeThread(node), "controls"),
       threadPart(node, "reply"),
     ].filter((place) => place !== null);
-    const within = () => places.find((at) => currentLocationIn(readAtom, at));
+    const within = () => places.find((at) => isLocationWithin(readAtom, at));
     const mayLand = retainUserIntent({
       source: within() ?? node,
       available: () => node.isConnected,
@@ -819,6 +798,7 @@ function pressResolution(
     key,
     resolved: reopen,
     prepareLanding: () => landing ?? ownLanding(),
+    notifications,
     read,
     ...commands,
   });
@@ -844,29 +824,43 @@ export class ResolutionPress extends Command.Service<ResolutionPress>()(
     },
   },
 ) {}
-/** What a resolution's press acts by (`ResolutionPress`), which every view drawing one
- *  provides: a card, and the floating panel's head line and field end. */
-export const threadResolution = ResolutionPress.toLayer(
-  Effect.gen(function* () {
-    const { commands } = yield* ThreadActions;
-    const registry = yield* AtomRegistry.AtomRegistry;
-    return (press) =>
-      Effect.gen(function* () {
-        const panel =
-          press.surface === PANEL
-            ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
-            : null;
-        yield* pressResolution(
-          press,
-          panel?.resolving(press.reopen) ?? {
-            node: yield* cardNode,
-            landing: null,
-          },
-          commands.resolution,
-          (atom) => registry.get(atom),
-        );
-      });
-  }),
+/** What a resolution's press acts by (`ResolutionPress`, `AlreadyResolved`), which every
+ *  view drawing one provides: a card, and the floating panel's head line and field end. */
+export const threadResolution = Layer.mergeAll(
+  ResolutionPress.toLayer(
+    Effect.gen(function* () {
+      const { commands } = yield* ThreadActions;
+      const notifications = yield* Notifications;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      return (press) =>
+        Effect.gen(function* () {
+          const panel =
+            press.surface === PANEL
+              ? Option.getOrNull(yield* Effect.serviceOption(PanelThread))
+              : null;
+          yield* pressResolution(
+            press,
+            panel?.resolving(press.reopen) ?? {
+              node: yield* cardNode,
+              landing: null,
+            },
+            commands.resolution,
+            notifications,
+            (atom) => registry.get(atom),
+          );
+        });
+    }),
+  ),
+  AlreadyResolved.toLayer(
+    Effect.gen(function* () {
+      const notifications = yield* Notifications;
+      return ({ id }) =>
+        Effect.sync(() => {
+          sayAlreadyResolved(id, notifications);
+          return Component.noop;
+        });
+    }),
+  ),
 );
 
 // ---------------------------------------------------------------------------
@@ -874,7 +868,7 @@ export const threadResolution = ResolutionPress.toLayer(
 // ---------------------------------------------------------------------------
 
 /** A thread's card, keyed by the thread: `ThreadCard(h, { key, props: { thread,
- *  surface, folded, leaving?, line?, region? } })`, `thread` naming it by key, `surface` the
+ *  surface, folded, resolves?, leaving?, line?, region? } })`, `thread` naming it by key, `surface` the
  *  surface drawing it (the header), to its transcript's read tracking and rewrites too,
  *  and `folded` whether it stands in a closed disclosure, where nothing it changes moves
  *  what the reader sees. A floating card draws the surface's head line (`line`), and its
@@ -887,13 +881,14 @@ const ThreadCardNoDeps = Html.component({
     thread: Schema.String,
     surface: Schema.String,
     folded: Schema.Boolean,
+    // False where the view drawing the card offers its Resolve itself.
+    resolves: Schema.optional(Schema.Boolean),
     // Whether the surface is giving the thread up, as it fades out.
     leaving: Schema.optional(Schema.Boolean),
     line: Schema.optional(Schema.NullOr(objectSchema<HeadLine>())),
     region: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   model: Schema.Struct({
-    helpers: Schema.NullOr(HelpersSchema),
     // Whether the thread stood resolved as the card last told its surface, null
     // before it first shows the thread.
     told: Schema.NullOr(Schema.Boolean),
@@ -920,7 +915,6 @@ const ThreadCardNoDeps = Html.component({
   },
 }).make({
   init: () => ({
-    helpers: null,
     told: null,
     unreadSeat: false,
     awaited: false,
@@ -945,12 +939,7 @@ const ThreadCardNoDeps = Html.component({
             }),
           );
     },
-    // The view first draws the thread in the draw this update starts; once that draw
-    // has committed, what the view draws next arrives (`arrived`).
-    Acquired: ($, { helpers }) =>
-      $.evolve({ helpers: () => helpers }).run(
-        HtmlCommand.measure(CardRef, () => ThreadCardMessage.Viewed()),
-      ),
+    // Once the first draw has committed, what the view draws next arrives (`arrived`).
     Viewed: ($) =>
       $.model.arrived
         ? $.model
@@ -1001,14 +990,7 @@ const ThreadCardNoDeps = Html.component({
             ? $.emit(ThreadCardEvents.ReplyChanged())
             : $.model;
         case "RequestedEditLast":
-          return $.model.helpers
-            ? $.run(
-                EditMessage.make({
-                  id: event.id,
-                  walk: $.model.helpers.transcript.edit.walk,
-                }),
-              )
-            : $.model;
+          return $.run(EditMessage.make({ id: event.id, thread: thread.key }));
         case "ReplySent":
           return $.evolve({
             sent: (was) => ({ foot: event.foot, n: (was?.n ?? 0) + 1 }),
@@ -1033,9 +1015,9 @@ const ThreadCardNoDeps = Html.component({
     const apart = surface === PANEL;
     const scope = `thread.${h.id("keys")}`;
     const messages = apart ? PANEL_MESSAGES_SCOPE : `${scope}.messages`;
-    const helpers = model.helpers;
     const quote = source.quote;
-    const resolution = apart ? null : resolutionProps(drawn);
+    const resolution =
+      apart || h.props.resolves === false ? null : resolutionProps(drawn);
     const line = h.props.line ?? null;
     const region = h.props.region ?? null;
     const scrolls = boxed({ region, surface });
@@ -1073,7 +1055,6 @@ const ThreadCardNoDeps = Html.component({
           CardWork({
             key: drawn.key,
             scope,
-            messages,
             reading: live,
             shown,
             standing,
@@ -1087,47 +1068,44 @@ const ThreadCardNoDeps = Html.component({
             sent: model.sent,
           }),
         )
-        // The view draws once the card's acts stand, in the flush after its node.
         .children(
-          helpers &&
-            ThreadCardView(h, {
-              key: "view",
-              props: {
-                line,
-                scrolls,
-                quote,
-                // The panel's view stands away from the words the thread is about, so it
-                // quotes them over the messages.
-                quoteShown: Boolean(quote && (apart || quote.unmarked)),
-                quoteTrail: apart,
-                quoteId: h.id("quote"),
-                news: apart ? null : drawn.news,
-                resolution,
-                unread: line && model.unreadSeat ? hasUnread(drawn.source) : null,
-                reply: apart
-                  ? null
-                  : {
-                      hint: drawn.resolved ? REOPEN_HINT : REPLY_HINT,
-                      releases: surface === SEAT,
-                    },
-                keys: { scope, of: drawn.id, replies: !apart },
-                transcript: {
-                  leaving: h.props.leaving,
-                  thread: drawn.key,
-                  messages: drawn.messages,
-                  summaries: drawn.summaries,
-                  keptOpen: drawn.keptOpen,
-                  working: drawn.working,
-                  surface,
-                  arrived: model.arrived,
-                  awaited: model.awaited,
-                  region,
-                  keys: { scope: messages, of: drawn.id, at: apart ? "" : scope },
-                  commands: helpers.transcript,
-                },
+          ThreadCardView(h, {
+            key: "view",
+            props: {
+              line,
+              scrolls,
+              quote,
+              // The panel's view stands away from the words the thread is about, so it
+              // quotes them over the messages.
+              quoteShown: Boolean(quote && (apart || quote.unmarked)),
+              quoteTrail: apart,
+              quoteId: h.id("quote"),
+              news: apart ? null : drawn.news,
+              resolution,
+              unread: line && model.unreadSeat ? hasUnread(drawn.source) : null,
+              reply: apart
+                ? null
+                : {
+                    hint: drawn.resolved ? REOPEN_HINT : REPLY_HINT,
+                    releases: surface === SEAT,
+                  },
+              keys: { scope, of: drawn.id, replies: !apart },
+              transcript: {
+                leaving: h.props.leaving,
+                thread: drawn.key,
+                messages: drawn.messages,
+                summaries: drawn.summaries,
+                keptOpen: drawn.keptOpen,
+                working: drawn.working,
+                surface,
+                arrived: model.arrived,
+                awaited: model.awaited,
+                region,
+                keys: { scope: messages, of: drawn.id, at: apart ? "" : scope },
               },
-              onEmit: (event) => ThreadCardMessage.Heard({ event }),
-            }),
+            },
+            onEmit: (event) => ThreadCardMessage.Heard({ event }),
+          }),
         )
     );
   },

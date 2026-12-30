@@ -229,11 +229,16 @@ test("thread aggregation preserves canonical user attention and question precede
     },
   });
   const item = marker("question", "comment", {
-    userAttention: { word: { text: "On you", voice: "agent" }, reason: "question" },
+    userAttention: {
+      word: { text: "Your turn", voice: "agent" },
+      reason: "question",
+    },
   });
   assert.equal(awaitingUser([recovery]), true);
+  // A question of the page's waits on the user as a thread's does.
+  assert.equal(awaitingUser([{ kind: "question" }]), true);
   assert.equal(readingContext({ items: [recovery] }).text, "Send it again");
-  assert.equal(readingContext({ items: [recovery, item] }).text, "On you");
+  assert.equal(readingContext({ items: [recovery, item] }).text, "Your turn");
 });
 
 test("a thread's margin entry and Page Map row say the word Threads gives it", () => {
@@ -244,7 +249,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "w",
     state: "running",
     reason: null,
-    taken_in: true,
+    delivered: true,
   });
   const thread = (leading, { workflows = [], unread = 0 } = {}) => ({
     resolved: null,
@@ -253,7 +258,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     unread: Array.from({ length: unread }, (_, index) => ({ message: `m${index}` })),
   });
   // A record of `kind` on `next_actor`, standing as `standing` says
-  // (`server/records/standing.ts`).
+  // (`server/records/work-status.ts`).
   const record = (kind, next_actor, standing = {}) => ({
     id: `${kind}:r`,
     source: { kind, id: "r" },
@@ -296,7 +301,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "s",
     state: "stalled",
     reason: "stopped",
-    taken_in: true,
+    delivered: true,
   });
   assert.deepEqual(
     said(
@@ -313,24 +318,24 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     ),
     both("Stopped", "leaf"),
   );
-  const onUser = thread(record("message", "user"), { unread: 1 });
-  assert.deepEqual(threadMarks(onUser, "Claude", false).userAttention, {
+  const userTurn = thread(record("message", "user"), { unread: 1 });
+  assert.deepEqual(threadMarks(userTurn, "Claude", false).userAttention, {
     word: { text: "Your turn", voice: "agent" },
     reason: "question",
   });
-  assert.deepEqual(said(onUser), both("Your turn", "agent"));
+  assert.deepEqual(said(userTurn), both("Your turn", "agent"));
   // An update handed back is the user's to send again, in Leaf's voice.
   const failed = Object.freeze({
     id: "f",
     subject: { kind: "thread", id: "th" },
     state: "waiting",
-    reason: "handed_back",
-    taken_in: true,
+    reason: "delivery_failed",
+    delivered: true,
   });
   const handedBack = thread(
     record("update", "user", {
       state: "waiting",
-      reason: "handed_back",
+      reason: "delivery_failed",
       workflow: "f",
     }),
     { workflows: [failed] },
@@ -349,7 +354,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     ].map((line) => [line.text, line.voice]),
     both("Draft", "leaf"),
   );
-  assert.deepEqual(threadMarks(onUser, "Claude", true).context, [
+  assert.deepEqual(threadMarks(userTurn, "Claude", true).context, [
     { text: "Your turn", voice: "agent" },
     " · ",
     { text: "Draft", voice: "leaf" },
@@ -370,8 +375,8 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     ...threadMarks(quiet, "Claude", true),
     drafted: true,
   });
-  const onUserItem = marker("t3", "comment", {
-    ...threadMarks(onUser, "Claude", true),
+  const userTurnItem = marker("t3", "comment", {
+    ...threadMarks(userTurn, "Claude", true),
     drafted: true,
   });
   const standaloneDraft = marker("d1", "draft");
@@ -383,7 +388,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     text: "Draft",
     voice: "leaf",
   });
-  assert.deepEqual(readingContext({ items: [onUserItem] }), [
+  assert.deepEqual(readingContext({ items: [userTurnItem] }), [
     { text: "Your turn", voice: "agent" },
     " · ",
     { text: "Draft", voice: "leaf" },
@@ -692,7 +697,7 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
   assert.equal(pluralKind(KINDS["question"]), "Questions");
   assert.equal(pluralKind(KINDS.sent), "Queued updates");
   assert.equal(countedKind(KINDS.comment, 2), "2 threads");
-  assert.equal(countedKind(KINDS.restated, 2), "2 rewritten");
+  assert.equal(countedKind(KINDS.invalidated, 2), "2 rewritten");
   assert.equal(countedKind(KINDS["question"], 2), "2 questions");
   assert.equal(countedKind(KINDS.user, 2), "2 of my changes");
   assert.equal(countedKind(KINDS.activity, 3), "3 working");
@@ -704,7 +709,7 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
 
 test("railOnlyRow identifies status-only rows while preserving interactive pins", () => {
   // Status-only rows stay rail-only (even alongside a widget-owned ThreadMark thread).
-  for (const kind of ["question", "sent", "pickup", "waiting", "activity"]) {
+  for (const kind of ["question", "sent", "delivery", "waiting", "activity"]) {
     assert.equal(
       railOnlyRow(
         inventory({ items: [marker("s", kind, { act: { kind: "reveal" } })] }),

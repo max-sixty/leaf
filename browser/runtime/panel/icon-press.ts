@@ -1,21 +1,26 @@
 /* The icon as the floating panel reads and presses it (panel.js): the marks it
    carries, what a press does, and what it says of itself. */
-import { openDoor, putPanelAway } from "./panel-nav.js";
-import { leftDraftsAtom } from "./left-drafts.js";
-import { panelRow, panelTop } from "./panel-state.js";
-import { Atom, type Effect } from "/vendor/effect-ui.js";
+import { PanelNav } from "./panel-nav.js";
+import { makeSavedDraftsAtom } from "./saved-drafts.js";
+import { PanelStore } from "./panel-state.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { threadLeading } from "../records/thread/workflow.js";
 import { questionsCountAtom } from "../state/work-list-api.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { isNews } from "../lib/thread-readings.js";
-import { passing, type createField } from "./field.js";
+import { isNews } from "../shared/thread-readings.js";
+import type { createField } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";
 
-export function createIcon(field: Effect.Success<ReturnType<typeof createField>>) {
+export const createIcon = Effect.fnUntraced(function* (
+  field: Effect.Success<ReturnType<typeof createField>>,
+) {
+  const panel = yield* PanelStore;
+  const nav = yield* PanelNav;
+  const savedDraftsAtom = makeSavedDraftsAtom(panel);
   // What the marks count: what waits on the user, the threads with news, and the drafts
   // put away. Where no thread has news, the icon's unread dot turns grey for drafts
   // the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and pressing the
@@ -30,22 +35,24 @@ export function createIcon(field: Effect.Success<ReturnType<typeof createField>>
     return {
       questions: get(questionsCountAtom),
       news: news.length,
-      newsOnUser: news.some((thread) => threadLeading(thread, agent)?.turn === "user"),
-      kept: news.length ? 0 : get(leftDraftsAtom).length,
+      newsUserTurn: news.some(
+        (thread) => threadLeading(thread, agent)?.turn === "user",
+      ),
+      kept: news.length ? 0 : get(savedDraftsAtom).length,
       // Whether an error waits unseen that the field doesn't say.
       unseen: errorsWaiting(get, get(field.said)),
     };
   });
   // A press opens Threads whatever the page's state, and puts away the view that stands
   // (panel.js, "The row", says why).
-  const press = () => (panelTop() ? putPanelAway() : openDoor("threads"));
-  const pressName = (get: AtomRead) => (panelTop(get) ? "Close" : "Threads");
+  const press = () => (panel.top() ? nav.putPanelAway() : nav.openDoor("threads"));
+  const pressName = (get: AtomRead) => (panel.top(get) ? "Close" : "Threads");
 
   // What the icon draws. Its name carries the status's summary for a screen reader;
   // its tooltip says the status in full, folded, where neither the row nor the menu shows
   // it, and stays away while a notice stands at the folded icon's side.
   function face(get: AtomRead) {
-    const { anchored, folded } = panelRow(get);
+    const { anchored, folded } = panel.row(get);
     const { questions, news, kept } = get(marks);
     const status = panelStatus(get);
     // In the row, whose view stands with its tabs, the icon keeps its name over an open
@@ -63,12 +70,12 @@ export function createIcon(field: Effect.Success<ReturnType<typeof createField>>
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      expanded: Boolean(panelTop(get)),
+      expanded: Boolean(panel.top(get)),
       says:
-        folded && passing(get)
+        folded && field.passing(get)
           ? null
           : { name, dot, status: folded ? status.explanationParts : null },
     };
   }
   return { marks, press, pressName, face };
-}
+});

@@ -2,7 +2,7 @@
    the page beside its target (document-root.ts, `ChromeRoot`), in the floating panel's row
    on a page that draws its own annotations (panel/panel-view.ts), or in the outlet a
    widget offers for its target (threads.ts, `ThreadCards`), which the comment's seat names
-   (box.js, `commentSeatAtom`). One surface draws the box at a time, and a surface the box
+   (box.js, `commentOfferAtom`). One surface draws the box at a time, and a surface the box
    comes to draws it afresh: Effect UI places a node only in the view that draws it, and a
    widget draws its own outlet (the maintainer's pick).
 
@@ -49,26 +49,25 @@ import {
 } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
+import { COMMENT_HINT } from "../../base/voice.js";
+import { gripView } from "./grip-view.js";
 import { focusDestination } from "../../dom/focus.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { runsIf, type KeyRow } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
-import { contents, keepsFocus, noop } from "../../lib/effect-helpers.js";
+import { actionPress, buttonAttributes } from "../../lib/controls.js";
+import { contents, noop } from "../../lib/effect-helpers.js";
 import { actionSvg } from "../../lib/symbols.js";
-import { drawInline, inlineText } from "../../lib/inline.js";
+import { inlineText } from "../../lib/inline.js";
 import { PRESS } from "../../lib/keys.js";
-import { TitleWhereCut } from "../../lib/tooltip.js";
 import { resolveAnchor } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";
 import { exactTarget } from "../../readings/resolved-target.js";
 import { CommentField, type ShelfDrawing } from "../../records/comment-field.js";
 import { leaveCommand } from "../../records/dialog-opening.js";
-import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
-import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
+import { anchorLabelWith } from "../../records/thread/messages.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { Margin } from "../overlay.js";
 import { boxChoices, reactHere } from "../reactions.js";
@@ -78,11 +77,9 @@ import {
   boxDraftAtom,
   boxField,
   CommentBox,
-  commentKeys,
-  commentSeatAtom,
+  commentOfferAtom,
   placement,
   responseOffer,
-  resting,
   standsBy,
 } from "./box.js";
 import { Draw } from "./drawing.js";
@@ -102,20 +99,6 @@ const COMMENT_FIELD = "lf-comment-field";
 // The name of what `anchor` points at, as the box says it, without the section sign a
 // heading's name starts with.
 const targetName = (label: string) => label.replace(/^§\s*/, "");
-// The face the box rests with beside its resting target: the target's name, the words of
-// a draft kept there, since `c` opens the box on them, and the keys that open it.
-const restFace = (get: AtomRead) => {
-  const target = get(resting);
-  const key = target ? commentKeys(get).join(" ") : "";
-  if (!target || !key) return null;
-  const ctx = anchoredCommentBoxCtx(target.anchor);
-  const draft = get(draftsAtom).find(({ context }) => context === ctx);
-  return {
-    label: targetName(inlineText(anchorLabelWith(get, target.anchor, null))),
-    words: draft ? draftWords(draft, get) : "",
-    key,
-  };
-};
 // The open box: the draft it writes and what its field says and sends, which the draft's
 // mode decides; the quote the field is described by; the reactions a live page offers,
 // each pressed where it stands on the target; and the second send an outlet's hold
@@ -147,21 +130,19 @@ const openBox = (get: AtomRead) => {
       : about
         ? "Comment on the design…"
         : COMMENT_HINT,
-    alternate: suggest || drawing ? null : (get(commentSeatAtom)?.hold ?? null),
+    alternate: suggest || drawing ? null : (get(commentOfferAtom)?.hold ?? null),
   };
 };
 const boxAtom = Atom.make((get) => {
   const { on } = get(box.atom);
-  const at = on ?? get(resting);
-  const target = at?.anchor?.element ? elementById(at.anchor.element) : null;
+  const target = on?.anchor?.element ? elementById(on.anchor.element) : null;
   const placed = get(placement.atom)?.placed;
   return {
     open: openBox(get),
-    rest: restFace(get),
     offer: responseOffer(get),
     subject: standsBy(get),
     // The plane the box paints in, its target's.
-    plane: at && (target && inChrome(target) ? "chrome" : "page"),
+    plane: on && (target && inChrome(target) ? "chrome" : "page"),
     // Whether the floating box stands under what it is about.
     under: Boolean(on && placed && get(placed.atom)?.at.startsWith("bottom")),
   };
@@ -185,11 +166,10 @@ const DrawingShelf = UiAtom.share(
 // What the box acts by
 // ---------------------------------------------------------------------------
 
-/** What the user did in the box: a press on the box at rest; its field's words, sends and
- *  the drawing's presses in its shelf; and Other responses, opened by the ⋯ with the
- *  pointer or key it names, walked, closed, left, or answered. */
+/** What the user did in the box: its field's words, sends and the drawing's presses in
+ *  its shelf; and Other responses, opened by the ⋯ with the pointer or key it names,
+ *  walked, closed, left, or answered. */
 const BoxMessage = UiSchema.TaggedEnum({
-  PressedRest: {},
   Edited: { draft: Schema.String, value: Schema.String },
   Sending: { raw: Schema.String, alternate: Schema.Boolean, lands: Schema.Boolean },
   UndidStroke: {},
@@ -215,11 +195,6 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
       const get: AtomRead = (atom) => registry.get(atom);
       const act = (message: (typeof BoxMessage)["Type"]): unknown => {
         switch (message._tag) {
-          // The box at rest leaves focus on its target until the press opens the field.
-          case "PressedRest": {
-            const target = get(resting);
-            return target && comment.commentOn(target);
-          }
           case "Edited":
             return comment.saveWords(message.draft, message.value);
           case "Sending":
@@ -257,7 +232,7 @@ export class BoxAct extends Command.Service<BoxAct>()("leaf/AnchoredCommentBox.a
  *  (document-root.js, `ChromeRoot`). The chrome does it rather than the box, since a box
  *  put away from a widget's outlet is drawn afresh at its home, and a view hears no change
  *  to what it read as it was first drawn. */
-export const BoxStands = UiAtom.share(
+export const IsBoxOpen = UiAtom.share(
   Atom.make((get) => get(box.atom).on !== null),
   { name: "AnchoredCommentBox.stands", schema: Schema.Boolean },
 );
@@ -295,11 +270,11 @@ type Face = { action?: string; glyph?: string; label: string };
 // The box's choices share one control grammar of their own: the field's type, border,
 // height and floating elevation, without claiming to be target-margin entries, so Suggest
 // and the reactions change vocabulary without each inventing a button shape
-// (lib/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own actions
+// (shared/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own actions
 // their symbol (symbols.js, `ACTIONS`); its label is its accessible name and tooltip.
 const responsePress = (h: H, cls: string, { action, glyph, label }: Face) =>
   h.button
-    .attrs(pressAttributes("response", `${cls} lf-response-action`))
+    .attrs(buttonAttributes("response", `${cls} lf-response-action`))
     .attr("data-lf-behavior", "action")
     .attr("aria-label", label)
     .attr("title", label)
@@ -551,7 +526,7 @@ export const AnchoredCommentBox = Html.component({
   },
   view: (h) => {
     const { surface } = h.props;
-    const { open, rest, offer, subject, plane, under } = h.reads.box;
+    const { open, offer, subject, plane, under } = h.reads.box;
     const floating = surface === "floating";
     const reactions = open?.reactions ?? null;
     // `e` opens the options on this list, and moves the user there while they stand open.
@@ -582,8 +557,7 @@ export const AnchoredCommentBox = Html.component({
       .attr("part", "comment-box")
       // In flow, as an outlet and the floating panel's row stand it, or floating.
       .attr("data-lf-presentation", floating ? undefined : "inline")
-      .attr("data-lf-paint-plane", plane ?? undefined)
-      .attr("data-lf-rest", rest ? "" : undefined);
+      .attr("data-lf-paint-plane", plane ?? undefined);
     return (floating ? shell.onMount(FloatingPlace({ subject })) : shell).children(
       open
         ? h.div
@@ -603,33 +577,6 @@ export const AnchoredCommentBox = Html.component({
               field(h, open, offer, h.reads.drawing, floating),
             )
         : null,
-      // The field's face while the box rests. `c` is its keyboard route, and the box goes
-      // with the focus Tab would take to it, so Tab skips it, and a press on it leaves
-      // focus on its target until the press opens the field.
-      h.button
-        .key("rest")
-        .attrs(pressAttributes("response", "lf-anchored-comment-box-rest"))
-        .attr("tabindex", "-1")
-        .attr("aria-description", rest?.label ? `Comment on ${rest.label}` : undefined)
-        .on("mousedown", () => undefined, keepsFocus)
-        .on("click", BoxMessage.PressedRest())
-        .onMount(TitleWhereCut({}))
-        .children(
-          rest
-            ? h.span
-                .class("lf-compose-placeholder")
-                .attr("data-lf-words", rest.words ? "" : undefined)
-                .children(
-                  h.span
-                    .class("lf-compose-placeholder-words")
-                    .children(rest.words ? drawInline(h, rest.words) : COMMENT_HINT),
-                  h.kbd
-                    .class("lf-key-badge")
-                    .attr("aria-hidden", "true")
-                    .children(rest.key),
-                )
-            : null,
-        ),
       Popover(h, {
         key: "options",
         props: {
@@ -716,9 +663,7 @@ export const AnchoredCommentBox = Html.component({
       }),
       // Floating, the box is carried by its edge (annotation-overlay/surface-grip.js),
       // which its placement hears (`FloatingPlace`).
-      floating
-        ? h.div.key("grip").class("lf-ui lf-surface-grip").attr("title", DRAG_TITLE)
-        : null,
+      floating ? gripView(h) : null,
     );
   },
 });

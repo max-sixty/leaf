@@ -42,8 +42,9 @@
       }
 
       .fi-pane {
+        --lf-surface: var(--p-surface);
         --p-bg: #ffffff;
-        --p-surface: #faf9f5;
+        --p-surface: #ffffff;
         --p-chip: #eeece4;
         --p-ink: #1c1b18;
         --p-ink-2: #4a4740;
@@ -51,15 +52,17 @@
         --p-border: #d6d2c7;
         --p-rule: #e6e3da;
         --p-existing: #2563eb;
-        border: 1px solid var(--p-rule);
         border-radius: var(--lf-r);
         background: var(--p-surface);
         color: var(--p-ink);
+        box-shadow:
+          0 0 0 1px var(--p-border),
+          var(--lf-raise-1);
         overflow: hidden;
         transition:
-          background var(--lf-motion-mark) var(--lf-motion-ease),
-          border-color var(--lf-motion-mark) var(--lf-motion-ease),
-          color var(--lf-motion-mark) var(--lf-motion-ease);
+          background var(--lf-motion-disclosure) ease-out,
+          box-shadow var(--lf-motion-disclosure) ease-out,
+          color var(--lf-motion-disclosure) ease-out;
       }
 
       #focus-playground[data-lf-playground-field-palette="dark"] .fi-pane {
@@ -96,23 +99,6 @@
         --demo-accent: #c186d4;
         --demo-accent-soft: color-mix(in srgb, #c186d4 34%, transparent);
         --demo-accent-wash: color-mix(in srgb, #c186d4 13%, transparent);
-      }
-
-      .fi-pane-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--lf-sp-2);
-        padding: 7px 12px;
-        border-block-end: 1px solid var(--p-rule);
-        background: var(--p-bg);
-        font: var(--lf-font-small);
-        color: var(--p-muted);
-      }
-
-      .fi-pane-head strong {
-        color: var(--p-ink);
-        font-weight: 600;
       }
 
       .fi-scene-stack {
@@ -226,11 +212,11 @@
 
       .fi-proposed .fi-focused {
         transition:
-          outline-color var(--lf-motion-mark) var(--lf-motion-ease),
-          outline-offset var(--lf-motion-mark) var(--lf-motion-ease),
-          box-shadow var(--lf-motion-mark) var(--lf-motion-ease),
-          background-color var(--lf-motion-mark) var(--lf-motion-ease),
-          border-color var(--lf-motion-mark) var(--lf-motion-ease);
+          outline-color var(--lf-motion-disclosure) ease-out,
+          outline-offset var(--lf-motion-disclosure) ease-out,
+          box-shadow var(--lf-motion-disclosure) ease-out,
+          background-color var(--lf-motion-disclosure) ease-out,
+          border-color var(--lf-motion-disclosure) ease-out;
       }
 
       #focus-playground[data-lf-playground-field-model="soft-ring"]
@@ -295,10 +281,10 @@
         display: grid;
         padding: 9px 12px;
         border: 1px solid var(--lf-rule);
-        border-radius: var(--lf-r-s);
+        border-radius: calc(var(--lf-r) / 2);
         background: var(--lf-card);
         font: var(--lf-font-small);
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
       }
 
       .fi-caption-item {
@@ -328,12 +314,12 @@
         max-width: 100%;
         min-height: 210px;
         margin-inline: auto;
-        border: 1px solid var(--lf-border);
+        border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
         background: var(--lf-card);
         box-shadow: var(--lf-raise-1);
         overflow: hidden;
-        transition: max-width var(--lf-motion-mark) var(--lf-motion-ease);
+        transition: max-width var(--lf-motion-disclosure) ease-out;
       }
 
       #explore-layout[data-lf-playground-field-viewport="sidecar"] .ex-window {
@@ -352,7 +338,7 @@
         border-block-end: 1px solid var(--lf-rule);
         background: var(--lf-field);
         font: var(--lf-font-small);
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
       }
 
       #explore-layout[data-lf-playground-field-outline="stickybar"] .ex-topbar {
@@ -389,7 +375,7 @@
         inline-size: 10px;
         block-size: 2px;
         border-radius: 2px;
-        background: var(--lf-border);
+        background: var(--lf-rule);
       }
 
       .ex-tick[data-current] {
@@ -401,10 +387,10 @@
         display: none;
         padding: 6px 10px;
         border: 1px solid var(--lf-rule);
-        border-radius: var(--lf-r-s);
+        border-radius: calc(var(--lf-r) / 2);
         background: var(--lf-field);
         font: var(--lf-font-small);
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
       }
 
       #explore-layout[data-lf-playground-field-outline="inflow"] .ex-disclosure {
@@ -426,15 +412,15 @@
       .ex-doc p {
         margin: 0 0 8px;
         font: var(--lf-font-small);
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
       }
 
       .ex-wide-box {
         padding: 8px 10px;
-        border: 1px dashed var(--lf-border);
-        border-radius: var(--lf-r-s);
+        border: 1px dashed var(--lf-rule);
+        border-radius: calc(var(--lf-r) / 2);
         background: var(--lf-field);
-        font: var(--lf-font-fine);
+        font: var(--lf-font-small);
         color: var(--lf-muted);
       }
 
@@ -635,66 +621,70 @@
 
           <div class="fi-stage" id="focus-stage">
             <div class="lf-compare">
-              <div class="fi-pane fi-existing">
-                <div class="fi-pane-head">
+              <figure class="fi-existing" id="focus-existing">
+                <figcaption>
                   <strong>Existing</strong>
-                  <span>2px solid outline</span>
+                  <p>2px solid outline</p>
+                </figcaption>
+                <div class="fi-pane">
+                  <div class="fi-scene-stack" aria-hidden="true">
+                    <div class="fi-scene" data-scene="button">
+                      <span class="fi-mock-btn fi-focused">Deploy release</span>
+                      <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
+                    </div>
+                    <div class="fi-scene" data-scene="input">
+                      <div class="fi-mock-input fi-focused">
+                        checkout-service <span>Filter</span>
+                      </div>
+                    </div>
+                    <div class="fi-scene" data-scene="card">
+                      <div class="fi-mock-card fi-focused">
+                        <strong>Rollout phase 2</strong>
+                        <small>18 checks passed · 2m ago</small>
+                      </div>
+                    </div>
+                    <div class="fi-scene" data-scene="toolbar">
+                      <div class="fi-mock-toolbar">
+                        <span class="fi-mock-tool">Overview</span>
+                        <span class="fi-mock-tool fi-focused">Metrics</span>
+                        <span class="fi-mock-tool">Logs</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div class="fi-scene-stack" aria-hidden="true">
-                  <div class="fi-scene" data-scene="button">
-                    <span class="fi-mock-btn fi-focused">Deploy release</span>
-                    <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
-                  </div>
-                  <div class="fi-scene" data-scene="input">
-                    <div class="fi-mock-input fi-focused">
-                      checkout-service <span>Filter</span>
-                    </div>
-                  </div>
-                  <div class="fi-scene" data-scene="card">
-                    <div class="fi-mock-card fi-focused">
-                      <strong>Rollout phase 2</strong>
-                      <small>18 checks passed · 2m ago</small>
-                    </div>
-                  </div>
-                  <div class="fi-scene" data-scene="toolbar">
-                    <div class="fi-mock-toolbar">
-                      <span class="fi-mock-tool">Overview</span>
-                      <span class="fi-mock-tool fi-focused">Metrics</span>
-                      <span class="fi-mock-tool">Logs</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              </figure>
 
-              <div class="fi-pane fi-proposed">
-                <div class="fi-pane-head">
+              <figure class="fi-proposed" id="focus-proposed">
+                <figcaption>
                   <strong>Proposed</strong>
+                </figcaption>
+                <div class="fi-pane">
+                  <div class="fi-scene-stack" aria-hidden="true">
+                    <div class="fi-scene" data-scene="button">
+                      <span class="fi-mock-btn fi-focused">Deploy release</span>
+                      <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
+                    </div>
+                    <div class="fi-scene" data-scene="input">
+                      <div class="fi-mock-input fi-focused">
+                        checkout-service <span>Filter</span>
+                      </div>
+                    </div>
+                    <div class="fi-scene" data-scene="card">
+                      <div class="fi-mock-card fi-focused">
+                        <strong>Rollout phase 2</strong>
+                        <small>18 checks passed · 2m ago</small>
+                      </div>
+                    </div>
+                    <div class="fi-scene" data-scene="toolbar">
+                      <div class="fi-mock-toolbar">
+                        <span class="fi-mock-tool">Overview</span>
+                        <span class="fi-mock-tool fi-focused">Metrics</span>
+                        <span class="fi-mock-tool">Logs</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div class="fi-scene-stack" aria-hidden="true">
-                  <div class="fi-scene" data-scene="button">
-                    <span class="fi-mock-btn fi-focused">Deploy release</span>
-                    <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
-                  </div>
-                  <div class="fi-scene" data-scene="input">
-                    <div class="fi-mock-input fi-focused">
-                      checkout-service <span>Filter</span>
-                    </div>
-                  </div>
-                  <div class="fi-scene" data-scene="card">
-                    <div class="fi-mock-card fi-focused">
-                      <strong>Rollout phase 2</strong>
-                      <small>18 checks passed · 2m ago</small>
-                    </div>
-                  </div>
-                  <div class="fi-scene" data-scene="toolbar">
-                    <div class="fi-mock-toolbar">
-                      <span class="fi-mock-tool">Overview</span>
-                      <span class="fi-mock-tool fi-focused">Metrics</span>
-                      <span class="fi-mock-tool">Logs</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              </figure>
             </div>
 
             <div class="fi-caption-stack" aria-live="polite">
@@ -785,8 +775,8 @@
                 <p>
                   Switch the viewport width above to watch the simulated frame animate
                   via
-                  <code>transition: max-width var(--lf-motion-mark)</code> with zero
-                  JavaScript.
+                  <code>transition: max-width var(--lf-motion-disclosure)</code> with
+                  zero JavaScript.
                 </p>
                 <div class="ex-wide-box">
                   Wide comparison table / available breakout stays clear of gutter

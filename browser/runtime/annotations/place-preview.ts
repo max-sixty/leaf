@@ -14,7 +14,7 @@
      `ownNaming`): a heading's words, the heading a section opens with, a tab's label, a
      table's or figure's caption, an `aria-label`; and for a place with no name of its
      own, or one the page draws nothing of, the name of the part it stands in, by the
-     rule Questions groups its items by (records/thread/placement.js, `partOver`): the
+     rule a line of Questions names it by (records/thread/placement.js, `partOver`): the
      heading over it, or the nearest element holding it that the contract names;
    - its first few parts, in the page's order, each as the page draws it now and each a
      line of detail, cut at the card's foot where the window ends: a heading, a
@@ -85,7 +85,7 @@ import {
   readingUnder,
 } from "../readings/passages.js";
 import {
-  drawInline,
+  renderInline,
   excerptInline,
   inlineText,
   joinInline,
@@ -98,8 +98,8 @@ import {
   headingAfter,
   partOver,
 } from "../records/thread/placement.js";
-import { leafSays, voicedNodes } from "../base/voice.js";
-import { capitalized, counted, labelWords } from "../lib/words.js";
+import { leafText, voicedNodes } from "../base/voice.js";
+import { capitalized, counted, labelWords } from "../lib/text-format.js";
 import type { Words } from "../base/voice.js";
 import type { Naming } from "../readings/addressable-names.js";
 import type { ActionSpec } from "../../types/domain.js";
@@ -134,39 +134,42 @@ const CODE = LINES * 1000;
 // records/projection/data.js), and a link to the part a widget's key names lands on one.
 const DRAWN = `${LEAF_DRAWN}, ${LEAF_SURFACE}`;
 const LIST = "ul, ol, menu, dl";
-// How the preview being read reads, set as it starts, and read by nothing after it
-// ends: `whole` where the page draws none of what the place holds, which then reads
+// How a preview reads, held in a local per-call context inside `readPlace`:
+// `whole` where the page draws none of what the place holds, which then reads
 // whole, as the platform's `innerText` reads an element it does not render; `stop`, the
 // heading that ends a heading's excerpt (`headingAfter`), null for any other place; and
 // `ended` once the reading has met it.
-let reading: { whole: boolean; stop: Element | null; ended: boolean } = {
-  whole: false,
-  stop: null,
-  ended: false,
+type Reading = {
+  readonly whole: boolean;
+  readonly stop: Element | null;
+  ended: boolean;
 };
-const full = (parts: readonly Part[]) => reading.ended || parts.length >= PARTS;
+const full = (ctx: Reading, parts: readonly Part[]) =>
+  ctx.ended || parts.length >= PARTS;
 // The words an element shows, as the page draws them now, up to the heading that ends
 // the excerpt (readings/passages.js, `says`): the one reader of every word the preview says.
 // `whole` reads them drawn or not, as a widget's members are named (`membersPart`).
 // Each reading reads no more than the preview shows (readings/passages.js, `excerpt`), and words
 // cut short end in an ellipsis.
 const said = (
+  ctx: Reading,
   element: Element,
   format: "prose" | "lines" = "prose",
-  whole: boolean = reading.whole,
+  whole: boolean = ctx.whole,
   upTo: number = READ,
-) => excerpt(element, { format, drawn: !whole, until: reading.stop, upTo });
-const words = (element: Element, whole: boolean = reading.whole): Inline => {
+) => excerpt(element, { format, drawn: !whole, until: ctx.stop, upTo });
+const words = (ctx: Reading, element: Element, whole: boolean = ctx.whole): Inline => {
   const { inline, cut } = excerptInlineOf(element, {
     drawn: !whole,
-    until: reading.stop,
+    until: ctx.stop,
     upTo: READ,
   });
   return cut && inline ? joinInline([inline, "…"], "") : inline;
 };
 // Whether the page draws what `element` holds, for a part with no words of its own to
 // ask, as a list's item counted or a row of a table.
-const draws = (element: Element) => reading.whole || drawsWithin(element, false);
+const draws = (ctx: Reading, element: Element) =>
+  ctx.whole || drawsWithin(element, false);
 
 /** The place the fragment of `link` names, from where the link stands: an element by its
  * id, in the link's own message or on the page, or the part of a widget its key names. */
@@ -184,16 +187,16 @@ export type PlaceReading = {
 /** A place on the page as its card shows it, or null where it holds nothing to show. */
 export function readPlace(place: Element): PlaceReading | null {
   const heading = place.matches(HEADING);
-  reading = {
+  const ctx: Reading = {
     whole: !drawsWithin(place, false),
     stop: heading ? headingAfter(place) : null,
     ended: false,
   };
   const title = heading ? null : leadingTitle(place);
-  const name = heading ? words(place) : placeName(place);
+  const name = heading ? words(ctx, place) : placeName(ctx, place);
   const nameText = inlineText(name);
   // A caption or a lone heading that names the place says nothing again below it.
-  const parts = (heading ? sectionParts(place) : partsOf(place, title))
+  const parts = (heading ? sectionParts(ctx, place) : partsOf(ctx, place, title))
     .filter(
       (part) =>
         part.kind === "state" ||
@@ -214,7 +217,7 @@ export function readPlace(place: Element): PlaceReading | null {
 /** The face a place's card wears (lib/tooltip.js, `tooltipFace`), each part a line. */
 export const placeFace = <Msg>(h: Html.H<Msg>, { name, parts, foot }: PlaceReading) =>
   tooltipFace(h, {
-    name: name ? drawInline(h, name) : null,
+    name: name ? renderInline(h, name) : null,
     detail: [
       ...parts.map((part) => partView(h, part)),
       foot &&
@@ -235,19 +238,19 @@ export const placeFace = <Msg>(h: Html.H<Msg>, { name, parts, foot }: PlaceReadi
 // sub-heading's. Its parts then say its words. A widget in no named part takes its
 // word. A name an element gives is read as the page draws it, as the parts are, so a
 // name the page draws nothing of, as a title hidden away, gives way to the next.
-function placeName(place: Element) {
+function placeName(ctx: Reading, place: Element) {
   return (
-    namedBy(ownNaming(place)) ||
-    partName(partOver(readAtom, place)) ||
+    namedBy(ctx, ownNaming(place)) ||
+    partName(ctx, partOver(readAtom, place)) ||
     (registry[place.localName] ? capitalized(kindWord(place)) : "")
   );
 }
-const partName = (part: Element | null) =>
-  !part ? "" : part.matches(HEADING) ? words(part) : namedBy(ownNaming(part));
+const partName = (ctx: Reading, part: Element | null) =>
+  !part ? "" : part.matches(HEADING) ? words(ctx, part) : namedBy(ctx, ownNaming(part));
 
 // A name's words, read as the page draws them where an element gives them.
-const namedBy = (naming: Naming | null, whole: boolean = reading.whole) =>
-  !naming ? "" : "words" in naming ? naming.words : words(naming.by, whole);
+const namedBy = (ctx: Reading, naming: Naming | null, whole: boolean = ctx.whole) =>
+  !naming ? "" : "words" in naming ? naming.words : words(ctx, naming.by, whole);
 
 // The blocks after a heading in the page's reading, from the heading out to the part it
 // heads (readings/passages.js, `headed`), as the reader asks for them: the next heading of the
@@ -275,79 +278,89 @@ function* after(node: Node): Generator<Element> {
 }
 
 // The parts of the blocks a heading heads.
-function sectionParts(heading: Element) {
+function sectionParts(ctx: Reading, heading: Element) {
   const parts: Part[] = [];
   for (const block of sectionOf(heading)) {
-    if (full(parts)) break;
-    read(block, parts, null);
+    if (full(ctx, parts)) break;
+    read(ctx, block, parts, null);
   }
   return parts;
 }
 
-function partsOf(place: Element, title: Element | null) {
+function partsOf(ctx: Reading, place: Element, title: Element | null) {
   const parts: Part[] = [];
-  read(place, parts, title);
+  read(ctx, place, parts, title);
   return parts;
 }
 
 // Read `element` into `parts`, until they hold what the preview shows. A title, and
 // what stands before it, has been said by the name; `title` is null once it has passed.
 /** @returns the title still to come, or null once it has passed */
-function read(element: Element, parts: Part[], title: Element | null): Element | null {
-  if (element === reading.stop) reading.ended = true;
-  if (reading.ended || element === title) return null;
+function read(
+  ctx: Reading,
+  element: Element,
+  parts: Part[],
+  title: Element | null,
+): Element | null {
+  if (element === ctx.stop) ctx.ended = true;
+  if (ctx.ended || element === title) return null;
   if (element.matches(DRAWN) || (title && !readingUnder(title, element))) return title;
   // A question the user has answered shows its answer in place of its options; one
   // still open shows its options and then whose turn it is.
   const asks = question(element);
   if (!asks?.settled) {
-    if (!title) drawn(element, parts);
+    if (!title) drawn(ctx, element, parts);
     // Words standing beside a title of their own, as a titled item's do, follow it.
     else if (element.matches(TEXT_BLOCK) || holdsText(element)) {
       const { inline, cut } = excerptInlineOf(element, {
-        drawn: !reading.whole,
-        until: reading.stop,
+        drawn: !ctx.whole,
+        until: ctx.stop,
         upTo: READ,
         after: title,
       });
       part(parts, "text", cut && inline ? joinInline([inline, "…"], "") : inline);
-    } else readChildren(element, parts, title);
+    } else readChildren(ctx, element, parts, title);
   }
   if (asks) parts.push({ kind: "state", words: asks.words });
   return null;
 }
 
 // The part `element` makes as the page draws it, or its children's parts.
-function drawn(element: Element, parts: Part[]) {
+function drawn(ctx: Reading, element: Element, parts: Part[]) {
   // A block holding the heading that ends the excerpt says what stands before it there.
-  const holdsStop = reading.stop !== null && readingUnder(reading.stop, element);
+  const holdsStop = ctx.stop !== null && readingUnder(ctx.stop, element);
   const textual = element.matches(TEXT_BLOCK) || holdsText(element);
-  if (element.matches(HEADING)) part(parts, "heading", words(element));
-  else if (holdsStop && !textual) readChildren(element, parts, null);
-  else if (element.matches(LIST)) listPart(element, parts);
-  else if (element.localName === "table") tablePart(element, parts);
+  if (element.matches(HEADING)) part(parts, "heading", words(ctx, element));
+  else if (holdsStop && !textual) readChildren(ctx, element, parts, null);
+  else if (element.matches(LIST)) listPart(ctx, element, parts);
+  else if (element.localName === "table") tablePart(ctx, element, parts);
   else if (element.localName === "figure" || element.localName === "img")
-    figurePart(element, parts);
+    figurePart(ctx, element, parts);
   else if (element.localName === "pre") {
     // Its first lines, and where the block runs on, the ellipsis cut prose ends in
-    // (lib/words.js, `excerptWords`).
-    const { text, cut } = said(element, "lines", reading.whole, CODE);
+    // (lib/text-format.js, `excerptWords`).
+    const { text, cut } = said(ctx, element, "lines", ctx.whole, CODE);
     const all = text.trimEnd();
     const lines = all.split("\n").slice(0, LINES).join("\n").trimEnd();
     if (lines.trim())
       parts.push({ kind: "code", lines: cut || lines !== all ? `${lines}…` : lines });
   } else if (textual) {
-    part(parts, "text", words(element));
-    if (holdsStop) reading.ended = true;
-  } else if (!membersPart(element, parts)) readChildren(element, parts, null);
+    part(parts, "text", words(ctx, element));
+    if (holdsStop) ctx.ended = true;
+  } else if (!membersPart(ctx, element, parts)) readChildren(ctx, element, parts, null);
 }
 
 // A widget's children are the author's, which its drawing may hold (`authoredHolder`).
-function readChildren(element: Element, parts: Part[], title: Element | null) {
+function readChildren(
+  ctx: Reading,
+  element: Element,
+  parts: Part[],
+  title: Element | null,
+) {
   let still = title;
   for (const child of readingChildren(authoredHolder(element))) {
-    if (full(parts)) break;
-    still = read(child, parts, still);
+    if (full(ctx, parts)) break;
+    still = read(ctx, child, parts, still);
   }
   return still;
 }
@@ -362,15 +375,17 @@ const holdsText = (element: Element) =>
     (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
   );
 
-function listPart(list: Element, parts: Part[]) {
+function listPart(ctx: Reading, list: Element, parts: Part[]) {
   const items = [...list.children].filter(
-    (item) => item.matches(list.localName === "dl" ? "dt" : "li") && draws(item),
+    (item) => item.matches(list.localName === "dl" ? "dt" : "li") && draws(ctx, item),
   );
   const shown: { words: Inline; chosen: boolean }[] = [];
   for (const item of items) {
     if (shown.length >= ITEMS) break;
     const said =
-      item.localName === "dt" ? termWords(item) : excerptInline(words(item), WORDS);
+      item.localName === "dt"
+        ? termWords(ctx, item)
+        : excerptInline(words(ctx, item), WORDS);
     if (said) shown.push({ words: said, chosen: false });
   }
   listed(parts, shown, items.length);
@@ -379,7 +394,7 @@ function listPart(list: Element, parts: Part[]) {
 // A widget whose content is its members (`content: members`), as a question's options,
 // a board's columns or a set of tabs are, reads as a list of their names, the first few
 // and every one the widget's answer picks, marked as picked.
-function membersPart(element: Element, parts: Part[]) {
+function membersPart(ctx: Reading, element: Element, parts: Part[]) {
   if (declarationFor(element)?.content !== "members") return false;
   // Each member is named, shown or not, as a set of tabs names each of its panels and
   // a settled question its folded options. The members are the widget's own children,
@@ -403,7 +418,7 @@ function membersPart(element: Element, parts: Part[]) {
     .filter((member) => kept.has(member))
     .map((member) => ({
       words: excerptInline(
-        namedBy(ownNaming(member), true) || words(member, true),
+        namedBy(ctx, ownNaming(member), true) || words(ctx, member, true),
         WORDS,
       ),
       chosen: chosen.has(member.id),
@@ -440,28 +455,31 @@ function listed(
 }
 
 // A term with the descriptions after it, as a list of facts reads: “Observed: 1 in 40”.
-function termWords(term: Element): Inline {
+function termWords(ctx: Reading, term: Element): Inline {
   const told: Inline[] = [];
   for (
     let at = term.nextElementSibling;
     at?.localName === "dd";
     at = at.nextElementSibling
   )
-    told.push(words(at));
-  return excerptInline(joinInline([words(term), joinInline(told, "; ")], ": "), WORDS);
+    told.push(words(ctx, at));
+  return excerptInline(
+    joinInline([words(ctx, term), joinInline(told, "; ")], ": "),
+    WORDS,
+  );
 }
 
-function tablePart(table: Element, parts: Part[]) {
+function tablePart(ctx: Reading, table: Element, parts: Part[]) {
   const caption = table.querySelector(":scope > caption");
-  if (caption) part(parts, "heading", words(caption));
+  if (caption) part(parts, "heading", words(ctx, caption));
   const rows = (table as HTMLTableElement).rows;
   const shown: { words: Inline; head: boolean }[][] = [];
   for (const row of rows) {
     if (shown.length >= ROWS) break;
-    if (!draws(row)) continue;
+    if (!draws(ctx, row)) continue;
     const cells = [...row.cells]
       .slice(0, COLUMNS)
-      .map((cell) => ({ words: words(cell), head: cell.localName === "th" }));
+      .map((cell) => ({ words: words(ctx, cell), head: cell.localName === "th" }));
     if (cells.some((cell) => cell.words)) shown.push(cells);
   }
   const rest = rows.length - shown.length;
@@ -473,16 +491,16 @@ function tablePart(table: Element, parts: Part[]) {
     });
 }
 
-function figurePart(figure: Element, parts: Part[]) {
+function figurePart(ctx: Reading, figure: Element, parts: Part[]) {
   const image = (
     figure.localName === "img" ? figure : figure.querySelector("img:not([data-lf-gen])")
   ) as HTMLImageElement | null;
   const drawing = figure.querySelector("svg");
   const figcaption = figure.querySelector(":scope > figcaption");
-  const caption = figcaption ? words(figcaption) : "";
+  const caption = figcaption ? words(ctx, figcaption) : "";
   // A picture is said where the page draws it, as its words are.
   const shows = (picture: Element | null) =>
-    Boolean(picture && (reading.whole || drawsWithin(picture)));
+    Boolean(picture && (ctx.whole || drawsWithin(picture)));
   const src = image && shows(image) ? image.currentSrc || image.src : "";
   if (src)
     parts.push({
@@ -513,14 +531,14 @@ function question(element: Element): { words: Words; settled: boolean } | null {
   if (!hasSource(item, "widget")) return null;
   if (item.state === "ended") return { words: questionEnding(item), settled: true };
   return item.next_actor === "user"
-    ? { words: leafSays("Waiting on me"), settled: false }
+    ? { words: leafText("Waiting on me"), settled: false }
     : null;
 }
 
 // A part as the preview's face draws it, with the face's builder.
 const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
   const span = (kind: string, said: Inline) =>
-    h.span.class(`lf-place-${kind}`).children(drawInline(h, said));
+    h.span.class(`lf-place-${kind}`).children(renderInline(h, said));
   const more = (said: string | null) => (said ? span("more", said) : null);
   switch (part.kind) {
     case "heading":
@@ -543,7 +561,7 @@ const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
           h.span
             .class("lf-place-item")
             .attr("data-lf-chosen", item.chosen ? "" : undefined)
-            .children(drawInline(h, item.words)),
+            .children(renderInline(h, item.words)),
         ),
         more(part.more),
       );
@@ -560,7 +578,7 @@ const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
                 h.span
                   .class("lf-place-cell")
                   .attr("data-lf-head", cell.head ? "" : undefined)
-                  .children(drawInline(h, cell.words)),
+                  .children(renderInline(h, cell.words)),
               ),
             ),
           ),

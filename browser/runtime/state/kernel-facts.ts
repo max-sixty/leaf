@@ -52,7 +52,7 @@ export const marks: Record<keyof typeof declaredMarks, Mark> & Record<string, Ma
 
 const kinds = Object.entries(kernel.$events.kinds);
 // The kinds said in a thread, and each widget kind with the side that writes the
-// verb (`verbs`) it carries. `contract-types.mjs` derives the matching types.
+// verb (`verbs`) it carries. `contract-types.ts` derives the matching types.
 export const MESSAGE_KINDS = new Set(
   kinds.filter(([, kind]) => "message" in kind && kind.message).map(([name]) => name),
 );
@@ -71,9 +71,8 @@ export const PAGE_PROTOCOL = kernel.$events.protocol;
 export const drawingSchema = kernel.$events.kinds.comment.record.properties.drawing;
 // How long the words are that a comment keeps of what the user saw (`anchor.shown`).
 export const SHOWN_WORDS =
-  kernel.$events.kinds.comment.record.properties.anchor.properties.shown.properties.says
-    .maxLength;
+  kernel.$events.kinds.comment.record.properties.anchor.properties.shown.properties
+    .excerpt.maxLength;
 
-// The anchored comment box draft's format, numbering its shape as `state.Record` numbers a
-// record's.
-export const DRAFT_FORMAT = `leaf-draft/${kernel.$events.draft.since}`;
+// Marks an anchored comment box's draft payload apart from a widget's own payload.
+export const DRAFT_FORMAT = "leaf-draft";

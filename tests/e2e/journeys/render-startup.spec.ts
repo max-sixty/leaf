@@ -82,7 +82,6 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
     serve,
   }) => {
     const preview = {
-      format: "leaf-preview/13",
       example: "triage-board",
       checkout: "fb77",
       interaction: "user",
@@ -96,7 +95,7 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
     const row = "dt:text-is('Preview') + dd";
 
     const withPreview = await serve(leafPage("Preview", "<h1>Preview</h1>"), {
-      files: { "preview@13.json": JSON.stringify(preview) },
+      files: { "preview.json": JSON.stringify(preview) },
     });
     const page = await openPage(await browser.newPage(), withPreview.url);
     await (await panelControl(page, "about")).click();
@@ -106,8 +105,10 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       (at: string) => new Date(at).toLocaleDateString("en-GB", { dateStyle: "medium" }),
       committed!,
     );
-    await expect(about.locator("pre")).toContainText(
-      `Leaf ${commit}, ${committedDate}, protocol ${KERNEL_PROTOCOL}\n`,
+    const leafVersion = "dt:text-is('Leaf') + dd";
+    await about.locator("summary").click();
+    await expect(about.locator(leafVersion)).toHaveText(
+      `${commit}, ${committedDate}, protocol ${KERNEL_PROTOCOL}`,
     );
     await page.close();
 
@@ -118,7 +119,8 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       name: "About this page",
       exact: true,
     });
-    await expect(ordinaryAbout.locator("pre")).toContainText(commit!);
+    await ordinaryAbout.locator("summary").click();
+    await expect(ordinaryAbout.locator(leafVersion)).toContainText(commit!);
     await expect(ordinaryAbout.locator(row)).toHaveCount(0);
   });
 
@@ -259,13 +261,9 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       readonly viewed: number;
     }
     const readReader = (): ReaderSnapshot | null => {
-      const file = fs
-        .readdirSync(served.pageDir)
-        .find((name) => name.startsWith("reader@") && name.endsWith(".json"));
-      return file
-        ? (JSON.parse(
-            fs.readFileSync(path.join(served.pageDir, file), "utf8"),
-          ) as ReaderSnapshot)
+      const file = path.join(served.pageDir, "reader.json");
+      return fs.existsSync(file)
+        ? (JSON.parse(fs.readFileSync(file, "utf8")) as ReaderSnapshot)
         : null;
     };
 
@@ -356,7 +354,7 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       ),
     ).toBe(true);
     await expect(
-      page.getByRole("status").filter({ hasText: "Leaf couldn't start" }),
+      page.getByRole("status").filter({ hasText: "Leaf couldn’t start" }),
     ).toHaveCount(0);
     await consumeBrowserErrors(page, "staged bare text");
     await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");

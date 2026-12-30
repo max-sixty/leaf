@@ -1036,7 +1036,7 @@ graph LR
     </div>
   </div>
 </section>
-<lf-code id="walk" hi="2"><pre><code class="language-python">
+<lf-code id="walk" highlight="2"><pre><code class="language-python">
 def bracket(temp):
     if temp &lt; 0:
         return "steel"

@@ -1,29 +1,22 @@
 /* Threads and its drafts, as the floating panel lists them (threads-list.ts): the rows it
    draws, the rows it holds still while news arrives, behind a notice that says what
    joined, until a press releases them (`settle`), and what a press of a draft does. */
-import { closePanel, openPanel, putAwayThen } from "./panel-nav.js";
+import { PanelNav } from "./panel-nav.js";
 import { inPanel, panelNodes, shownView } from "./panel-nodes.js";
-import {
-  closeThreadsSearch,
-  panelAtom,
-  panelNow,
-  panelShows,
-  toggleUnfolded,
-} from "./panel-state.js";
+import { PanelStore } from "./panel-state.js";
 import { threadByKey } from "./panel-routes.js";
-import { Atom, Equal, Option, Effect } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
+import { Atom, AtomRegistry, Equal, Option, Effect } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
-import { byRenderedOrder } from "../lib/shadow-tree.js";
-import { counted } from "../lib/words.js";
+import { byRenderedOrder } from "../shared/shadow-tree.js";
+import { counted } from "../lib/text-format.js";
 import { followFiling } from "../readings/passages.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import {
   registerListedDraftDestination,
   type EditorDestination,
 } from "../records/draft-editors.js";
-import { newsCount } from "../records/thread/held-news.js";
+import { heldCount } from "../records/thread/deferred-updates.js";
 import {
   anchorLabelWith,
   draftWords,
@@ -68,14 +61,17 @@ export const threadHolds = (get: AtomRead, thread: ThreadRecord, words: string) 
     .includes(words.toLowerCase());
 
 export const createThreads = Effect.gen(function* () {
+  const panel = yield* PanelStore;
+  const nav = yield* PanelNav;
+  const registry = yield* AtomRegistry.AtomRegistry;
   const modes = yield* PageModes;
   const { resumeDraft } = yield* WritingResume;
   // The words Threads' search holds, and what of its list a hold lasts for: the opening,
   // its search and its fold.
-  const words = (get: AtomRead) => get(panelAtom).query.trim().toLowerCase();
+  const words = (get: AtomRead) => get(panel.atom).query.trim().toLowerCase();
   const settleKeyAtom = Atom.make((get) => {
-    const { openingId, searching, query, unfolded } = get(panelAtom);
-    return panelShows("threads", get)
+    const { openingId, searching, query, unfolded } = get(panel.atom);
+    return panel.shows("threads", get)
       ? [openingId, searching, query, unfolded.has("resolved")].join("\0")
       : null;
   });
@@ -98,7 +94,7 @@ export const createThreads = Effect.gen(function* () {
   // standing list
   // draws each row in the section and the place it drew it in, and a thread new to it
   // not at all, and says what joined or changed section in the notice a thread's held
-  // news uses (records/thread/held-news.js, `NewsNotice`) until the user presses it,
+  // news uses (records/thread/deferred-updates.js, `HeldNotice`) until the user presses it,
   // which lets the list settle and lands on the first row it names (panel-view.ts,
   // `PressedJoined`). The notice stands
   // over the list, in the view's head, which grows the panel upward by its line so no
@@ -303,16 +299,17 @@ export const createThreads = Effect.gen(function* () {
   // written while nothing reads it would keep the written rows and stop following the
   // threads.
   const settle = (inResolved: boolean) => {
-    if (!panelShows("threads")) return;
-    if (inResolved && !panelNow().unfolded.has("resolved")) toggleUnfolded("resolved");
-    else documentRuntime.registry.set(baselineAtom, undefined);
+    if (!panel.shows("threads")) return;
+    if (inResolved && !panel.peek().unfolded.has("resolved"))
+      panel.toggleUnfolded("resolved");
+    else registry.set(baselineAtom, undefined);
   };
 
-  // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts):
+  // The notice props while the list holds a row, else null (`HeldNotice`, panel-view.ts):
   // what it says, the rows it holds (`keys`), and whether every one of them joined
   // Resolved (`inResolved`), which its press unfolds to show them (`settle`).
   function notice(get: AtomRead) {
-    if (!panelShows("threads", get)) return null;
+    if (!panel.shows("threads", get)) return null;
     const { joined } = threadsListing(get);
     const drafts = draftsListing(get).joined;
     const facts = [
@@ -321,7 +318,7 @@ export const createThreads = Effect.gen(function* () {
     ];
     if (!facts.length) return null;
     return {
-      text: newsCount(joined.length + drafts.length),
+      text: heldCount(joined.length + drafts.length),
       label: facts.join(" · "),
       keys: [
         ...drafts.map(({ key }) => key),
@@ -358,7 +355,7 @@ export const createThreads = Effect.gen(function* () {
         .flatMap(({ thread }) => get(rowAtom(thread.key)) ?? []);
     const open = inSection(false);
     const resolved = inSection(true);
-    const resolvedOpen = get(panelAtom).unfolded.has("resolved");
+    const resolvedOpen = get(panel.atom).unfolded.has("resolved");
     return {
       drafts: drafts.rows,
       // Rows the notice over the list holds, so a list drawing none isn't called empty.
@@ -375,7 +372,7 @@ export const createThreads = Effect.gen(function* () {
 
   // A draft's row writes on in it, where its words stand.
   const resume = (context: string) =>
-    putAwayThen(() => {
+    nav.putAwayThen(() => {
       modes.leaveAll();
       void resumeDraft(context);
     });
@@ -383,13 +380,13 @@ export const createThreads = Effect.gen(function* () {
   // Destination for listed drafts that have no box on the page (orphaned reply/rewrite,
   // displaced widget, or saved page comment): opens Threads with search cleared and held
   // drafts settled so `showDraft` focuses the row without moving or mutating its words.
-  const bind = (read: AtomRead) =>
+  const bind = () =>
     registerListedDraftDestination((context): EditorDestination | null => {
       const host = panelNodes()?.host;
-      if (!host || !read(draftsAtom).some((draft) => draft.context === context))
+      if (!host || !registry.get(draftsAtom).some((draft) => draft.context === context))
         return null;
       const row = () =>
-        panelShows("threads")
+        panel.shows("threads")
           ? (shownView()?.querySelector<HTMLElement>(
               `[data-lf-draft="${CSS.escape(context)}"]`,
             ) ?? null)
@@ -400,13 +397,17 @@ export const createThreads = Effect.gen(function* () {
         input: () => null,
         frame: row,
         close: () => {
-          if (panelShows("threads") && !inPanel()) closePanel();
+          if (panel.shows("threads") && !inPanel((atom) => registry.get(atom)))
+            nav.closePanel();
         },
         open: () => {
           Atom.batch(() => {
-            closeThreadsSearch();
+            panel.closeThreadsSearch();
             settle(false);
-            opening = openPanel({ view: "threads" }, { reopen: true, focus: false });
+            opening = nav.openPanel(
+              { view: "threads" },
+              { reopen: true, focus: false },
+            );
           });
         },
         present: () => opening,

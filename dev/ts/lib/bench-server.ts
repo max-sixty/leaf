@@ -20,9 +20,13 @@ import { Effect, FileSystem, Layer } from "effect";
 import { type Program, parseSync, Visitor } from "oxc-parser";
 import { Delivery } from "../../../server/agents/delivery.ts";
 import { LiveAgentsLayer } from "../../../server/agents/live-layer.ts";
+import { Presence } from "../../../server/agents/presence.ts";
 import { cmdPageState } from "../../../server/commands/page-state.ts";
 import { cmdInit } from "../../../server/pages/vendoring.ts";
 import { jsonlLine } from "../../../server/platform/command-result.ts";
+import { FileLock } from "../../../server/platform/file-lock.ts";
+import { writeLeaseFd } from "../../../server/platform/fs-ops.ts";
+import { SERVER_LOCK } from "../../../server/platform/leases.ts";
 import { activateSource } from "../../../server/records/activation.ts";
 import { loadPageSnapshotView } from "../../../server/records/admission.ts";
 import {
@@ -34,9 +38,13 @@ import { described, widgetFacts } from "../../../server/records/facts.ts";
 import { cmdDataSet } from "../../../server/records/page-data.ts";
 import { pageReading } from "../../../server/records/projection.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
+import { writeDraft } from "../../../server/serving/drafts.ts";
 import { makeLivePageSource } from "../../../server/serving/page-source.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
+import { OptInTracerLayer } from "../../../server/serving/tracer.ts";
 import { bindFile } from "../../../server/source/file-bindings.ts";
+import { canonicalPath } from "../../../server/storage/files.ts";
+import { StateHome } from "../../../server/storage/state-home.ts";
 import type { CoverageSession } from "../bench-server.ts";
 
 export interface PageSpec {
@@ -47,6 +55,7 @@ export interface PageSpec {
   readonly bindings: Readonly<Record<string, string>>;
   readonly data: Readonly<Record<string, unknown>>;
   readonly commands: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly listings?: number | undefined;
 }
 
 export interface BenchPlan {
@@ -61,16 +70,31 @@ export interface BenchPlan {
 type PathName =
   | "append"
   | "state"
+  | "listing"
+  | "draft"
   | "delivery"
   | "agent"
   | "cold"
   | "thread"
-  | "activate";
+  | "activate"
+  | "neighbors";
 
 const PHASES: ReadonlyArray<ReadonlyArray<PathName>> = [
-  ["append", "state", "delivery", "agent", "cold", "thread"],
+  [
+    "append",
+    "state",
+    "listing",
+    "draft",
+    "delivery",
+    "agent",
+    "cold",
+    "thread",
+    "neighbors",
+  ],
   ["activate"],
 ];
+
+const LIVE_NEIGHBOR_CAP = 16;
 
 const SELF_URLS = new Set([
   new URL("../bench-server.ts", import.meta.url).href,
@@ -297,6 +321,7 @@ const interleaved = <T>(rounds: number, items: ReadonlyArray<T>): ReadonlyArray<
 
 const BenchLayer = ServingRuntime.layer.pipe(
   Layer.provideMerge(LiveAgentsLayer),
+  Layer.provideMerge(OptInTracerLayer),
   Layer.provideMerge(BunServices.layer),
 );
 
@@ -314,8 +339,11 @@ const makePageSteps = <T>(
 ) =>
   Effect.gen(function* () {
     const delivery = yield* Delivery;
+    const presence = yield* Presence;
+    const fileLock = yield* FileLock;
+    const stateHome = yield* StateHome;
     const baseContext = yield* Effect.context<
-      Effect.Services<typeof cmdPageState> | Delivery
+      Effect.Services<typeof cmdPageState> | Delivery | Presence | FileLock | StateHome
     >();
     const provideBase = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(Effect.provideContext(baseContext as never)) as Effect.Effect<
@@ -339,8 +367,28 @@ const makePageSteps = <T>(
       const authored = fs.readFileSync(indexFile, "utf8");
       const expectsDelivery = events.some(requiresAgentAttention);
       let saves = 0;
+      let draftSerial = 0;
+      let lastDraftAttempt: string | null = null;
 
       const steps: Partial<Record<PathName, MeasuredStep<T>>> = {
+        draft: {
+          run: () =>
+            provideBase(
+              Effect.suspend(() => {
+                draftSerial += 1;
+                const attempt = `bench_draft_${draftSerial}`;
+                const expect = lastDraftAttempt === null ? [] : [lastDraftAttempt];
+                lastDraftAttempt = attempt;
+                return measure(
+                  writeDraft(page, {
+                    context: "bench",
+                    expect,
+                    record: { attempt, text: `Draft ${draftSerial}` },
+                  }),
+                );
+              }),
+            ),
+        },
         delivery: {
           run: () =>
             provideBase(
@@ -409,6 +457,77 @@ const makePageSteps = <T>(
         const source = yield* makeLivePageSource(page);
         sourcesBySize.set(spec.size, source);
         steps.state = { run: () => measure(source.stateFor(undefined)) };
+        steps.listing = { run: () => measure(source.pageListing) };
+      }
+
+      if (spec.listings !== undefined && spec.listings > 0) {
+        const total = spec.listings;
+        const liveCount = Math.min(LIVE_NEIGHBOR_CAP, total);
+        const liveDirs: Array<string> = [];
+        for (let i = 0; i < liveCount; i++) {
+          const rawDir = path.join(plan.directory, `neighbor-${spec.size}-${i}`);
+          fs.mkdirSync(rawDir, { recursive: true });
+          const dir = yield* canonicalPath(rawDir);
+          const lease = yield* fileLock.acquire(path.join(dir, SERVER_LOCK));
+          yield* writeLeaseFd(lease.fd, `bench-srv-${i}`);
+          liveDirs.push(dir);
+        }
+        // Re-seed before each run so versions that delete stale listings and
+        // versions that skip them both scan the same `spec.listings` files.
+        const seedListings = () => {
+          fs.rmSync(stateHome.pageListingsDir, { recursive: true, force: true });
+          fs.mkdirSync(stateHome.pageListingsDir, { recursive: true });
+          const nowIso = "2026-12-30T12:00:00.000Z";
+          for (let i = 0; i < liveDirs.length; i++) {
+            const key = `${String(i).padStart(4, "0")}${"a".repeat(60)}`;
+            fs.writeFileSync(
+              path.join(stateHome.pageListingsDir, `${key}.json`),
+              JSON.stringify({
+                page: liveDirs[i],
+                server_id: `bench-srv-${i}`,
+                url: `http://127.0.0.1:${40000 + i}/${"b".repeat(16)}/?t=${"c".repeat(32)}`,
+                title: `Neighbor ${i}`,
+                claim_session: `bench-session-${i}`,
+                session_name: `Bench Session ${i}`,
+                session_cwd: "/tmp/bench",
+                agent: "Claude",
+                activity: {
+                  presence: "away",
+                  state: "idle",
+                  reason: null,
+                  intervention: null,
+                  detail: "",
+                  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+                  ts: nowIso,
+                  next_transition_at: null,
+                  step: null,
+                },
+                questions: [],
+                threads: { open: 0, unread: 0 },
+                unread_threads: [],
+              }),
+            );
+          }
+          for (let i = liveCount; i < total; i++) {
+            const key = `${String(i).padStart(4, "0")}${"d".repeat(56)}@6`;
+            fs.writeFileSync(
+              path.join(stateHome.pageListingsDir, `${key}.json`),
+              JSON.stringify({
+                format: "leaf-page-listing/6",
+                page: liveDirs[i % liveCount],
+                server_id: `old-${i}`,
+              }),
+            );
+          }
+        };
+        steps.neighbors = {
+          run: () =>
+            provideBase(
+              Effect.sync(seedListings).pipe(
+                Effect.andThen(measure(presence.otherPages(page))),
+              ),
+            ),
+        };
       }
 
       if (spec.commands.length > 0) {
@@ -825,7 +944,7 @@ export const runCountMode = (plan: BenchPlan, coverage: CoverageSession) => {
                 );
                 yield* sourcesBySize.get(firstSpec.size)!.stateFor(undefined);
                 const steps = stepsBySize.get(firstSpec.size)!;
-                for (const pathName of ["append", "state"] as const) {
+                for (const pathName of ["append", "state", "listing"] as const) {
                   const step = steps[pathName];
                   if (step !== undefined) yield* step.run();
                 }
@@ -841,10 +960,12 @@ export const runCountMode = (plan: BenchPlan, coverage: CoverageSession) => {
                 );
                 const steps = stepsBySize.get(firstSpec.size)!;
                 for (const pathName of [
+                  "draft",
                   "delivery",
                   "agent",
                   "cold",
                   "thread",
+                  "neighbors",
                   "activate",
                 ] as const) {
                   const step = steps[pathName];
@@ -868,7 +989,7 @@ export const runCountMode = (plan: BenchPlan, coverage: CoverageSession) => {
             );
             yield* sourcesBySize.get(size)!.stateFor(undefined);
             const steps = stepsBySize.get(size)!;
-            for (const pathName of ["append", "state"] as const) {
+            for (const pathName of ["append", "state", "listing"] as const) {
               const step = steps[pathName];
               if (step !== undefined) record(size, pathName, yield* step.run());
             }
@@ -888,10 +1009,12 @@ export const runCountMode = (plan: BenchPlan, coverage: CoverageSession) => {
           for (const size of orderedSizes) {
             const steps = stepsBySize.get(size)!;
             for (const pathName of [
+              "draft",
               "delivery",
               "agent",
               "cold",
               "thread",
+              "neighbors",
               "activate",
             ] as const) {
               const step = steps[pathName];

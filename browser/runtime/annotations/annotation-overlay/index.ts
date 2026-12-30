@@ -15,9 +15,9 @@
  * page has a strip for them and as pins where it doesn't. A widget that draws a Thread
  * button carries its own threads there; the margin marks what has no such button: a
  * thread on words, a paragraph, a row or an option, and a suggestion with its Accept and
- * Reject. Drawing the rail alone would save the pins' seating (`pin-seating.js`), and
+ * Reject. Drawing the rail alone would save the pins' seating (`pin-placement.js`), and
  * would leave a thread on a block and a suggestion with no mark on a phone, in a narrow
  * pane or on a workspace page. */
-export { createMarginProjection } from "./margin-projection.js";
+export { MarginOverlay } from "./margin-projection.js";
 export { floatingSelections } from "./floating.js";
 export { anchorBox } from "../../dom/css-anchors.js";

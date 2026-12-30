@@ -1,13 +1,13 @@
 /* Step through an authored sequence of events, drawn by an Effect UI component
- * (runtime/effect-widget.js) from the authored lanes, which Seat renders inert until
+ * (runtime/effect-widget.js) from the authored lanes, which WidgetHost renders inert until
  * the module loads and replaces with the drawing.
  *
  * It opens whole: every mark is filled and no playhead stands. Previous and Next, the
  * Left and Right arrows, Home and End, a row of the step list and a press on a mark all
  * set the step. Next goes from the whole picture to the first step, and Previous from
- * the first step back to the whole picture. The step is tab-local view state, the
- * Model's `time`, never a page event: two readers stepping the same page don't
- * disagree about anything Leaf records. It is kept for the tab (`kept`) by the time it
+ * the first step back to the whole picture. The step is tab-local view state, kept in
+ * `TimelineKept`, never a page event: two readers stepping the same page don't
+ * disagree about anything Leaf records. It is kept for the tab by the time it
  * stands at, so a revision that adds a step before it keeps the reader at the same
  * moment, and one that removes that moment shows the whole picture. A step moves only
  * the playhead, which stands at its new time at once, since a reader steps in runs and
@@ -43,9 +43,9 @@ import {
   Announce,
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
   Kept,
-  quietWord,
+  srOnly,
   type SourceElement,
   type SourceNode,
   SourceNodes,
@@ -58,15 +58,15 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { nextPass, noop, observeSize } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { paper } from "/runtime/lib/paper.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import {
   assignRows,
+  axisLeft,
   axisMarks,
   drawAxisMarks,
   elapsed,
@@ -76,7 +76,7 @@ import {
   AXIS_LABEL_CHROME as LABEL_CHROME,
 } from "/runtime/lib/time-axis.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 
 type TimelineRun = {
   readonly label: string;
@@ -295,9 +295,12 @@ const describe = (reading: TimelineReading, event: TimelineEvent) =>
 
 const TimelineProps = Schema.Struct(widgetProps);
 type TimelineProps = typeof TimelineProps.Type;
+export const TimelineKept = Kept.atom({
+  key: "time",
+  schema: Schema.NullOr(Schema.Number),
+  defaultValue: () => null,
+});
 const TimelineModel = Schema.Struct({
-  /** The time of the step the reader stands at, and null in the whole picture. */
-  time: Schema.NullOr(Schema.Number),
   focusedStep: Schema.NullOr(Schema.Number),
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
@@ -326,34 +329,24 @@ type TimelineMessage = typeof TimelineMessage.Type;
  * for paper before it prints but runs no size observer there; it does report the print
  * media change, at the paper's width. */
 const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
-  listenEvents<TimelineMessage>((send, signal) => {
-    let frame = 0;
-    const measure = () => {
-      if (!node.clientWidth) return;
+  Stream.mergeAll(
+    [
+      Stream.succeed(undefined),
+      Stream.fromEventListener(document.fonts, "loadingdone"),
+      Stream.fromEventListener(paper, "change"),
+      observeSize(node).pipe(Stream.tap(() => nextPass)),
+    ],
+    { concurrency: "unbounded" },
+  ).pipe(
+    Stream.filter(() => node.clientWidth > 0),
+    Stream.map(() => {
       const style = getComputedStyle(node);
-      send(
-        TimelineMessage.MeasuredRuler({
-          width: node.clientWidth,
-          font: `600 ${style.fontSize} ${style.fontFamily}`,
-        }),
-      );
-    };
-    const later = () => {
-      frame ||= nextRender(() => {
-        frame = 0;
-        measure();
+      return TimelineMessage.MeasuredRuler({
+        width: node.clientWidth,
+        font: `600 ${style.fontSize} ${style.fontFamily}`,
       });
-    };
-    document.fonts.addEventListener("loadingdone", measure, { signal });
-    paper.addEventListener("change", measure, { signal });
-    const sizes = sizeObserver(later);
-    sizes.observe(node);
-    measure();
-    return () => {
-      sizes.disconnect();
-      cancelRender(frame);
-    };
-  }),
+    }),
+  ),
 );
 
 /** The timeline's keys at the step `current`, each row with the step its press goes to,
@@ -475,7 +468,10 @@ type TimelineUpdate = Component.Update<
   typeof TimelineModel.Type,
   TimelineMessage,
   never,
-  TimelineProps
+  TimelineProps,
+  {},
+  TimelineMessage,
+  { readonly time: { readonly provider: typeof TimelineKept } }
 >;
 
 const stepPlace = ({ steps, start }: TimelineReading, index: number) =>
@@ -485,10 +481,8 @@ function selectStep($: TimelineUpdate, target: number, announce: boolean) {
   const reading = readTimeline($.props);
   const selected = reading.steps[target];
   const time = selected?.time ?? null;
-  if (time === $.model.time) return $.model;
-  const step = $.evolve({ time }).run(
-    Kept.set({ id: $.props.id ?? "", name: "time", scope: $.props.scope }, time),
-  );
+  if (time === $.reads.time) return $.model;
+  const step = $.run(TimelineKept.set($.props, time));
   if (!announce) return step;
   const count = reading.steps.length;
   if (!selected)
@@ -516,9 +510,14 @@ export const Timeline = Html.component({
   props: TimelineProps,
   model: TimelineModel,
   message: TimelineMessage,
+  reads: {
+    time: {
+      provider: TimelineKept,
+      select: (_model, props) => props,
+    },
+  },
 }).make({
-  init: ({ props }) => ({
-    time: typeof props.kept?.time === "number" ? props.kept.time : null,
+  init: () => ({
     focusedStep: null,
     ruler: null,
   }),
@@ -540,7 +539,7 @@ export const Timeline = Html.component({
   view: (h, model) => {
     const reading = readTimeline(h.props);
     const label = h.props.attrs?.label ?? "Timeline";
-    const current = reading.steps.findIndex((step) => step.time === model.time);
+    const current = reading.steps.findIndex((step) => step.time === h.reads.time);
     const step = reading.steps[current];
     const stop = model.focusedStep ?? Math.max(current, 0);
     const steps = timelineKeys(
@@ -594,7 +593,7 @@ export const Timeline = Html.component({
       h.span
         .class("lf-timeline-step-lane")
         .children(
-          quietWord(h, lane.abbr ? lane.label : null),
+          srOnly(h, lane.abbr ? lane.label : null),
           lane.abbr
             ? h.span.attr("aria-hidden", "true").children(lane.abbr)
             : lane.label,
@@ -605,7 +604,7 @@ export const Timeline = Html.component({
     const eventMark = (event: TimelineEvent) => {
       const placed = layout?.placed.get(event.id);
       const { state, done } = stateAt(event, step?.time ?? Infinity);
-      const at = along(event.at);
+      const x = axisLeft(event.at / reading.duration, EDGE);
       return h.div
         .key(event.id)
         .class("lf-timeline-event")
@@ -616,21 +615,21 @@ export const Timeline = Html.component({
         })
         .children(
           h.span
-            .class("lf-timeline-label", "lf-on-axis")
+            .class("lf-timeline-label", "lf-timeline-on-axis")
             .attr("data-lf-place", placed?.place ?? "start")
             .style({
               "--lf-timeline-row-index": String(placed?.row ?? 0),
-              "--lf-axis-at": at,
+              "--lf-timeline-x": x,
             })
             .children(
               h.span.class("lf-timeline-words").children(event.label),
               lengthAfter(event),
             ),
           h.span
-            .class("lf-timeline-mark", "lf-on-axis")
+            .class("lf-timeline-mark", "lf-timeline-on-axis")
             .attr("data-lf-kind", event.end === null ? "instant" : "span")
             .style({
-              "--lf-axis-at": at,
+              "--lf-timeline-x": x,
               "--lf-timeline-span": along((event.end ?? event.at) - event.at),
               "--lf-timeline-done": String(done),
             }),
@@ -638,7 +637,7 @@ export const Timeline = Html.component({
     };
     // A click on a chart mark or label enters the timeline's key scope without adding
     // a stop before its controls in Tab order, unless its author gave it a stop.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attr("tabindex", h.props.attrs?.tabindex ?? "-1")
         .onMount(
@@ -668,7 +667,7 @@ export const Timeline = Html.component({
               .attr("data-lf-echo", "")
               .style({
                 "--lf-timeline-bands": String(reading.bands),
-                "--lf-axis-edge": `${EDGE}px`,
+                "--lf-timeline-edge": `${EDGE}px`,
               })
               .children(
                 reading.runs.map((run) =>
@@ -708,18 +707,19 @@ export const Timeline = Html.component({
                     ),
                 ),
                 step &&
-                  h.div
-                    .class("lf-timeline-playhead")
-                    .children(
-                      h.span
-                        .class("lf-timeline-playhead-line", "lf-on-axis")
-                        .style({ "--lf-axis-at": along(step.time) }),
-                    ),
+                  h.div.class("lf-timeline-playhead").children(
+                    h.span
+                      .class("lf-timeline-playhead-line", "lf-timeline-on-axis")
+                      .style({
+                        "--lf-timeline-x": axisLeft(step.time / reading.duration, EDGE),
+                      }),
+                  ),
               ),
             h.ol
               .class("lf-timeline-steps", "lf-rows")
               .attr("data-lf-gen", "1")
               .attr("data-lf-scroll", "")
+              .attr("data-lf-scroll-fade", "end")
               .attr("data-lf-said", "")
               .style({
                 "--lf-timeline-columns": String(columns.length),
@@ -776,7 +776,7 @@ export const Timeline = Html.component({
                                     : { gridColumn: String(column + 2) },
                                 )
                                 .children(
-                                  quietWord(
+                                  srOnly(
                                     h,
                                     run === null ? null : reading.runs[run]?.label,
                                   ),
@@ -823,4 +823,4 @@ export const Timeline = Html.component({
   },
 });
 
-export default defineWidget("lf-timeline", Timeline, { kept: ["time"] });
+export default defineWidget("lf-timeline", Timeline);

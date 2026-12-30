@@ -26,13 +26,11 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { Leases, type ServerChangingError } from "../platform/leases";
 import {
   RefusedError,
   type StructuredFinding,
   toStructuredFinding,
   errorMessage,
-  type RecordCorruptError,
 } from "../platform/refusals";
 import { activateCheckedSource } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -57,7 +55,7 @@ import {
   readPackageBytes,
 } from "../source/layer-sheets";
 import {
-  declarationAdvice,
+  declarationWarnings,
   kernelEventKinds,
   parseRegistryDeclarations,
 } from "../source/registry";
@@ -67,7 +65,9 @@ import {
   pageUnreadable,
   revisionEvents,
 } from "../source/revisions";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import {
+  DRAFTS_FILE,
   PACKAGES_DIR,
   canonicalPath,
   expandHome,
@@ -117,8 +117,8 @@ const refusePackageTarget = Effect.fnUntraced(function* (
 });
 
 /**
- * Refuse a page whose event log holds unknown event kinds or names a revision
- * whose manifest file is missing.
+ * Refuse a page whose event log holds unknown event kinds, names a revision
+ * whose manifest file is missing, or carries an unreadable `drafts.json`.
  */
 export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function* (
   pageDir: string,
@@ -163,6 +163,17 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
       );
     }
   }
+
+  const draftsPath = pathService.join(pageDir, DRAFTS_FILE);
+  yield* DRAFTS_RECORD.readStrict(draftsPath).pipe(
+    Effect.catchTag("RecordCorruptError", () =>
+      pageUnreadable(
+        `this Leaf can't read its unsent drafts in ${draftsPath}`,
+        pageDir,
+        { unreadableDrafts: true },
+      ),
+    ),
+  );
 });
 
 /** Gives a page whose layer another Leaf wrote the refusal `page init` would, if it would
@@ -172,7 +183,7 @@ export const refuseAsInit =
   <A, R>(reading: Effect.Effect<A, RefusedError | PlatformError.PlatformError, R>) =>
     reading.pipe(
       Effect.tapError((error) =>
-        error._tag === "RefusedError" && error.findings?.[0]?.code === "foreign-layer"
+        error._tag === "RefusedError" && error.findings?.[0]?.code === "older-protocol"
           ? refuseUnreadable(pageDir)
           : Effect.void,
       ),
@@ -197,8 +208,8 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
       Effect.catchTag("RefusedError", (err) => {
         const codes = (err.findings ?? []).map((f) => f.code);
         // Naming the packages afresh replaces a record that can't be read.
-        const replaces = named || codes.includes("foreign-layer");
-        return codes.includes("newer-layer") || !replaces
+        const replaces = named || codes.includes("older-protocol");
+        return codes.includes("newer-protocol") || !replaces
           ? Effect.fail(err)
           : Effect.succeed(null);
       }),
@@ -228,7 +239,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     const path = pathService.join(pkg.root, "registry.json");
     const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
     return Result.isSuccess(declared)
-      ? declarationAdvice(declared.success, registry, path).map(toStructuredFinding)
+      ? declarationWarnings(declared.success, registry, path).map(toStructuredFinding)
       : [];
   });
 
@@ -331,37 +342,40 @@ const writePlanRecord = Effect.fn("vendoring.writePlanRecord")(function* (
   yield* writeLayerRecord(pageDir, { packages: plan.packages });
 });
 
-const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
+const initFreshUnlocked = Effect.fn("vendoring.initFresh")(function* (
+  canonicalDir: string,
+  plan: PageInitPlan,
+): Effect.fn.Return<
+  void,
+  FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | Claims
+> {
+  const claims = yield* Claims;
+  yield* claims.remove(canonicalDir);
+  yield* clearConnections(canonicalDir);
+  yield* clearBindings(canonicalDir);
+  yield* clearRenderReading(canonicalDir);
+  yield* writePlanRecord(canonicalDir, plan);
+  yield* startLog(canonicalDir);
+});
+
+const reinitUnlocked = Effect.fn("vendoring.reinit")(function* (
   pageDir: string,
   selected: ReadonlyArray<string> | undefined,
+  harness: HarnessInstance | null,
 ): Effect.fn.Return<
   {
     readonly plan: PageInitPlan;
     readonly errors: ReadonlyArray<string>;
   },
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Claims
 > {
   const claims = yield* Claims;
   const canonicalDir = yield* canonicalPath(pageDir);
-
-  if (!(yield* initialized(canonicalDir))) {
-    const plan = yield* planPage(canonicalDir, selected, true);
-    yield* claims.remove(canonicalDir);
-    yield* clearConnections(canonicalDir);
-    yield* clearBindings(canonicalDir);
-    yield* clearRenderReading(canonicalDir);
-    yield* writePlanRecord(canonicalDir, plan);
-    yield* startLog(canonicalDir);
-    return { plan, errors: [] };
-  }
-
   return yield* withPageTransaction(canonicalDir, {}, (tx) =>
     Effect.gen(function* () {
+      yield* claims.refuseHeld(canonicalDir, harness);
       const plan = yield* planPage(canonicalDir, selected, false);
       if (!plan.changed) return { plan, errors: [] };
       yield* refuseUnreadable(canonicalDir);
@@ -386,8 +400,6 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
   options?: { readonly deadline?: Duration.Input | undefined },
 ) {
   const claims = yield* Claims;
-  const fileLock = yield* FileLock;
-  const leases = yield* Leases;
   if (
     harness !== null &&
     claimantMatches((yield* claims.read(pageDir))?.claim, harness)
@@ -395,22 +407,16 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
     yield* claims.refusePastHooks(pageDir, harness);
   }
   yield* refuseUnreadable(pageDir);
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      yield* planPage(pageDir, undefined, false);
-      const lock = yield* leases.acquireServing(pageDir, options);
-      if (!(yield* canRenew(pageDir, harness))) return null;
-      const { errors } = yield* withRestartingServer(
-        pageDir,
-        lock,
-        fileLock.withLock(pageDir, () => initOrReinitUnlocked(pageDir, undefined), {
-          directory: true,
-        }),
-        options,
-      );
-      return errors.length > 0 ? agentFindings.unreadyReinit(pageDir, errors) : null;
-    }),
-  ).pipe(
+  return yield* Effect.gen(function* () {
+    yield* planPage(pageDir, undefined, false);
+    if (!(yield* canRenew(pageDir, harness))) return null;
+    const { errors } = yield* withRestartingServer(
+      pageDir,
+      reinitUnlocked(pageDir, undefined, harness),
+      options,
+    );
+    return errors.length > 0 ? agentFindings.unreadyReinit(pageDir, errors) : null;
+  }).pipe(
     Effect.catch((error) =>
       Effect.succeed(agentFindings.renewalRefused(pageDir, errorMessage(error))),
     ),
@@ -436,16 +442,10 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   },
 ): Effect.fn.Return<
   PageInitResult,
-  | RefusedError
-  | ServerChangingError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
-  | Leases
   | RevisionCache
   | Claims
   | Harnesses
@@ -454,7 +454,6 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const fileLock = yield* FileLock;
-  const leases = yield* Leases;
   const claims = yield* Claims;
   const harnesses = yield* Harnesses;
   const pathService = yield* Path.Path;
@@ -495,25 +494,35 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
         reason: `${canonicalDir} is not initialized`,
       });
     }
-    const { plan } = yield* fileLock
-      .withLock(canonicalDir, () => initOrReinitUnlocked(canonicalDir, selected), {
-        directory: true,
-      })
-      .pipe(
-        Effect.onError(() =>
-          made
-            ? fs.readDirectory(canonicalDir).pipe(
-                Effect.flatMap((entries) =>
-                  entries.length === 0
-                    ? fs.remove(canonicalDir, { recursive: true })
-                    : Effect.void,
-                ),
-                Effect.ignore,
-              )
-            : Effect.void,
-        ),
+    const created = yield* Effect.gen(function* () {
+      // Validate package selection before taking the directory lock so refused inits
+      // leave no files in a newly created or uninitialized folder.
+      const checked = yield* planPage(canonicalDir, selected, true);
+      return yield* fileLock.withLock(
+        canonicalDir,
+        () =>
+          Effect.gen(function* () {
+            if (yield* initialized(canonicalDir)) return null;
+            yield* initFreshUnlocked(canonicalDir, checked);
+            return checked;
+          }),
+        { directory: true },
       );
-    return yield* finish(plan);
+    }).pipe(
+      Effect.onError(() =>
+        made
+          ? fs.readDirectory(canonicalDir).pipe(
+              Effect.flatMap((entries) =>
+                entries.length === 0
+                  ? fs.remove(canonicalDir, { recursive: true })
+                  : Effect.void,
+              ),
+              Effect.ignore,
+            )
+          : Effect.void,
+      ),
+    );
+    if (created !== null) return yield* finish(created);
   }
 
   const harness = yield* harnesses.fromEnv;
@@ -526,11 +535,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   }
 
   if (dryRun) {
-    const plan = yield* fileLock.withLock(
-      canonicalDir,
-      () => planPage(canonicalDir, selected, false),
-      { directory: true },
-    );
+    const plan = yield* planPage(canonicalDir, selected, false);
     return {
       page: canonicalDir,
       changed: plan.changed,
@@ -538,31 +543,15 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   }
 
   // Dry plan before stopping any running server.
-  const prePlan = yield* fileLock.withLock(
-    canonicalDir,
-    () => planPage(canonicalDir, selected, false),
-    { directory: true },
-  );
+  const prePlan = yield* planPage(canonicalDir, selected, false);
   if (!prePlan.changed) {
     return yield* finish(prePlan);
   }
   yield* refuseUnreadable(canonicalDir);
 
-  const { plan, errors } = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const lock = yield* leases.acquireServing(canonicalDir);
-      // Another session may have claimed the page while this one waited.
-      yield* claims.refuseHeld(canonicalDir, harness);
-      return yield* withRestartingServer(
-        canonicalDir,
-        lock,
-        fileLock.withLock(
-          canonicalDir,
-          () => initOrReinitUnlocked(canonicalDir, selected),
-          { directory: true },
-        ),
-      );
-    }),
+  const { plan, errors } = yield* withRestartingServer(
+    canonicalDir,
+    reinitUnlocked(canonicalDir, selected, harness),
   );
 
   if (plan.dropped.length > 0) {

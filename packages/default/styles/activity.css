@@ -4,22 +4,26 @@
  * muted. A withdrawn row keeps its place, struck through and marked withdrawn. */
 lf-activity {
   display: block;
-  margin: var(--lf-sp-3) 0;
+  margin: var(--lf-block-gap) 0;
   font: var(--lf-font-ui);
 }
-/* The feed's notice ("Show activity · 1 new") is an inline press on the feed's line
-   (controls.css), across the feed and the aim floor tall, so its words changing move
-   no edge of it. */
+/* The feed's fold (controls.css, `.lf-fold`), as wide as its word, with the press that
+   shows what the feed holds back after it, so that press coming and going moves
+   neither the fold nor the rows. */
+lf-activity .lf-activity-head {
+  display: flex;
+  align-items: center;
+  gap: var(--lf-sp-2);
+}
+/* Its frame, drawn under a pointer or the keys, hangs out past the feed's edge, which
+   the arrow keeps in line with the rows. */
+lf-activity .lf-activity-toggle {
+  inline-size: auto;
+  padding: 0 var(--lf-sp-1);
+  margin-inline-start: calc(-1px - var(--lf-sp-1));
+}
 lf-activity .lf-activity-news {
-  display: block;
-  box-sizing: border-box;
-  inline-size: 100%;
-  block-size: var(--lf-aim-floor);
-  min-block-size: var(--lf-aim-floor);
-  text-align: start;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 lf-activity .lf-activity-list {
   list-style: none;
@@ -28,12 +32,12 @@ lf-activity .lf-activity-list {
 }
 @media screen {
   html[data-lf-interactive] lf-activity {
-    min-block-size: var(--lf-aim-floor);
+    min-block-size: var(--lf-target-min);
   }
-  /* A bounded feed scrolls its list (`data-lf-bound-box`, lf-activity.ts), never the
+  /* A bounded feed scrolls its list (`data-lf-scroll-box`, lf-activity.ts), never the
      host, so the host keeps no room for marks inside it. Its loading view, drawn before
      the list exists, keeps none either, so the feed's first draw moves nothing below it. */
-  lf-activity[data-lf-bound] {
+  lf-activity[data-lf-scrollable] {
     padding: 0;
   }
 }
@@ -53,7 +57,7 @@ lf-activity .lf-activity-actor {
   font-weight: 600;
 }
 lf-activity .lf-activity-what {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 /* A row's place: a widget it reached is a link, drawn as the page's links are
    (code-face.css), and a thread it reached a press among the line's words, the inline
@@ -61,8 +65,8 @@ lf-activity .lf-activity-what {
 lf-activity a[href].lf-activity-target {
   color: var(--lf-accent);
   text-decoration: underline;
-  text-underline-offset: var(--lf-link-underline-offset);
-  text-decoration-color: var(--lf-link-underline);
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, var(--lf-accent) 35%, transparent);
 }
 @media (hover: hover) {
   lf-activity a[href].lf-activity-target:hover {
@@ -73,7 +77,7 @@ lf-activity button.lf-activity-target {
   text-align: start;
 }
 lf-activity :is(span, a:not([href])).lf-activity-target {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   text-decoration: none;
 }
 lf-activity .lf-activity-time {
@@ -91,10 +95,10 @@ lf-activity .lf-activity-time::before {
 }
 lf-activity .lf-activity-withdrawn {
   color: var(--lf-muted);
-  font: var(--lf-font-chip);
-  border: 1px solid var(--lf-border);
-  border-radius: var(--lf-r-s);
-  padding: var(--lf-chip-pad);
+  font: var(--lf-font-small);
+  border: 1px solid var(--lf-rule);
+  border-radius: calc(var(--lf-r) / 2);
+  padding: 0 8px;
 }
 lf-activity
   [data-lf-withdrawn]

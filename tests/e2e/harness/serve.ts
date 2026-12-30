@@ -19,7 +19,7 @@ import type {
 } from "../../../server/agents/thread-types.ts";
 import type { LeafHost } from "./leaf-host.ts";
 import { type IsolatedSession, LEAF, REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
-import { WIDGET_FIXTURES } from "./widget-fixture.ts";
+import { widgetFixture } from "./widget-fixture.ts";
 
 export const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
@@ -58,9 +58,10 @@ export function addTestWidgetPackage(
     JSON.stringify({ [tag]: declaration, ...options.registryExtra }, null, 2),
     "utf8",
   );
-  fs.copyFileSync(
-    path.join(WIDGET_FIXTURES, options.moduleFixture),
+  fs.writeFileSync(
     path.join(widgetsDir, `${tag}.js`),
+    widgetFixture(options.moduleFixture.replace(/\.(?:js|ts)$/, "")),
+    "utf8",
   );
 }
 
@@ -265,7 +266,7 @@ async function stampVersion(
   env: NodeJS.ProcessEnv,
   replace?: { readonly candidateDir: string; readonly digest: string },
 ): Promise<StampResult> {
-  const args = ["page", "stamp", pageDir, "--text", note];
+  const args = ["page", "publish", pageDir, "--text", note];
   if (replace) {
     args.push("--replace", replace.candidateDir, replace.digest);
   }
@@ -350,9 +351,9 @@ interface ServeOptions {
 }
 
 export interface ServedPage {
-  /** Handover URL for the latest stamped version (`versions/v<version>.html?t=...`). */
+  /** Handoff URL for the latest stamped version (`versions/v<version>.html?t=...`). */
   readonly url: string;
-  /** Root handover URL printed by `leaf server run --lifetime temporary`. */
+  /** Root handoff URL printed by `leaf server run --lifetime temporary`. */
   readonly baseUrl: string;
   readonly pageDir: string;
   /** Number of stamped versions (1 for `serve()`, or total versions for `serve.authored()`). */

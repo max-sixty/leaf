@@ -38,12 +38,12 @@ import {
 import { describeFailure } from "../../lib/exception.js";
 import { clamp } from "../../lib/rect.js";
 import { contents, noop } from "../../lib/effect-helpers.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { afterOwedFrame } from "../../base/rendering.js";
 import { eventInvalidation } from "../../base/state-atom.js";
 import { layoutWindow } from "../../dom/geometry.js";
 import { focused } from "../../dom/focus.js";
-import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
+import { PageModes, isPageModeActive, type PageMode } from "../../dom/page-modes.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { pageImage } from "../../host/page-image.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
@@ -62,7 +62,7 @@ const firstKey = (command: string) =>
 
 const captureMode: PageMode = { id: "capture-area", nestsIn: ["design"] };
 const Stands = UiAtom.share(
-  Atom.make((get) => pageModeStands(get, "capture-area")),
+  Atom.make((get) => isPageModeActive(get, "capture-area")),
   { name: "CaptureArea.stands" },
 );
 const Openable = UiAtom.share(
@@ -379,7 +379,7 @@ const doorKeys = (openable: boolean): KeyScope => ({
       command: "capture.area.open",
       title: "Capture area",
       keys: [],
-      touch: { words: "Capture area", group: "annotate", retains: true },
+      touch: { words: "Capture area", retains: true },
       does: runsIf(openable),
     },
   ],

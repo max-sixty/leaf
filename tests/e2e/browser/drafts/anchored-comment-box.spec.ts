@@ -36,7 +36,7 @@ import {
   holdMatching,
   openPage,
   PANEL,
-  panelMenuAt,
+  panelMenu,
   panelSettled,
   pressDraftControl,
   refuse,
@@ -194,7 +194,7 @@ test.describe("single-space message content with shift watch", () => {
         await send.hover();
         const hovered = await glyphActionFace(send);
         expect(hovered.press).toBe("rgba(0, 0, 0, 0)");
-        expect(hovered.disc).toBe(await tokenColour(page, "--lf-ok-wash"));
+        expect(hovered.disc).toBe(await tokenColour(page, "--lf-ok-tint"));
         await sending(page, `the ${boxKind} message`, () => send.click());
       }
       const messages = (await served.readEvents()).filter(
@@ -838,7 +838,7 @@ test("resume writing keeps to the comment on its way while no other words wait",
   await roundTrip(page);
 });
 
-test("resume writing is available as a touch action under Navigate", async ({
+test("resume writing is available as a touch action in the menu", async ({
   browser,
   browserName,
   serve,
@@ -857,7 +857,7 @@ test("resume writing is available as a touch action under Navigate", async ({
   await writeField(general, "A touch draft");
   await touch.keyboard.press("Escape");
   await expect(general).not.toBeFocused();
-  const nav = await panelMenuAt(touch, "navigate");
+  const nav = await panelMenu(touch);
   await nav.locator('.lf-fp-item[data-lf-row="command:writing.resume"]').click();
   await expect(general).toBeFocused();
   await expect(general).toHaveJSProperty("value", "A touch draft");
@@ -935,29 +935,21 @@ for (const [label, folded] of [
       const field = page.locator(".lf-anchored-comment-box leaf-text");
       await expect(field).toBeFocused();
       await rendered(page);
-      await expect(panel).toHaveAttribute("data-lf-rest", folded ? "mark" : "row");
+      // The box opens partly under the row, which folds to its icon rather than stand
+      // over the field the user types in (panel/keys.ts, `giveWay`).
+      await expect(panel).toHaveAttribute("data-lf-rest", "mark");
       const opened = await page.evaluate(() => scrollY);
       await page.keyboard.type("W");
       await rendered(page);
       await scrollSettled(page);
-      const moved = (await page.evaluate(() => scrollY)) - opened;
-      if (folded) {
-        expect(moved).toBe(0);
-      } else {
-        expect(moved).toBeGreaterThan(0);
-        expect(moved).toBeLessThanOrEqual(40);
-      }
+      expect((await page.evaluate(() => scrollY)) - opened).toBe(0);
       await page.keyboard.type("hy does this line hold so many words here");
       await rendered(page);
       await scrollSettled(page);
       const after = (await page.evaluate(() => scrollY)) - opened;
       expect(after).toBeGreaterThanOrEqual(0);
       expect(after).toBeLessThanOrEqual(70);
-      if (!folded) {
-        const box = (await field.boundingBox())!;
-        const panelBox = (await panel.boundingBox())!;
-        expect(box.y + box.height).toBeLessThanOrEqual(panelBox.y + 1);
-      }
+      await expect(panel).toHaveAttribute("data-lf-rest", "mark");
       await expect(field).toBeFocused();
     },
   );
@@ -993,6 +985,8 @@ for (const hiddenTab of [false, true] as const) {
       await page.keyboard.press("Enter");
     }
     await resized(page, 390, 844);
+    // A key ends the hold on the fold just pressed, which would undo a script's scroll.
+    await page.keyboard.press("Shift");
     await page.locator("#elsewhere").scrollIntoViewIfNeeded();
     await scrollSettled(page);
     await expect(page.locator("#elsewhere")).toBeInViewport();
@@ -1113,7 +1107,7 @@ test("resume writing opens words whose box is gone as a comment on the page", as
   await expect(box).toHaveJSProperty("value", joined);
   expect(await readCaret(box)).toEqual([joined.length, joined.length]);
   await expect(next.locator(".lf-live")).toHaveText(
-    "Draft moved to the page's comment box",
+    "Draft moved to the page’s comment box",
   );
   expect(await storedDraftText(next, "widget:edit:editable")).toBeNull();
   expect(await storedDraftText(next, "general")).toBe(joined);
@@ -1166,7 +1160,7 @@ test("an older version leaves words whose box is missing where they are", async 
 
   await pinned.locator("body").focus();
   await pressKeys(pinned, "g", "i");
-  await expectPanelSays(pinned, "Draft kept; can't be edited on this version");
+  await expectPanelSays(pinned, "Draft kept; can’t be edited on this version");
   expect(await storedDraftText(pinned, "widget:edit:editable")).toBe("An unsent edit.");
   expect(await storedDraftText(pinned, "general")).toBeNull();
 });
@@ -1341,9 +1335,9 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
     readonly text: string;
     readonly heading: boolean;
     readonly syntax: string[];
+    readonly shown: string[];
     readonly strong: string | undefined;
     readonly listed: boolean;
-    readonly shownMarkers: string[];
     readonly cells: string[];
   }
 
@@ -1355,9 +1349,9 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
           text: line.textContent,
           heading: line.classList.contains('lf-md-heading'),
           syntax: [...line.querySelectorAll('.lf-md-mark, .lf-md-unseen')].map(m => m.textContent),
+          shown: [...line.querySelectorAll('.lf-md-mark')].map(m => m.textContent),
           strong: line.querySelector('strong')?.textContent,
           listed: getComputedStyle(line.closest('.lf-md-item') ?? line).display === 'list-item',
-          shownMarkers: [...line.querySelectorAll('.lf-md-marker:not(.lf-md-unseen)')].map(m => m.textContent),
           cells: [...line.querySelectorAll('.lf-md-cell')].map(c => c.textContent),
         }));
       }`,
@@ -1383,15 +1377,13 @@ test("markdown decoration keeps source editable", async ({ page, serve }) => {
     await expect(field).toHaveJSProperty("value", "- First\n- ");
     lines = await reading();
     expect(lines).toHaveLength(2);
-    expect(lines.every((line) => line.listed && line.shownMarkers.length === 0)).toBe(
-      true,
-    );
+    expect(lines.every((line) => line.listed && line.shown.length === 0)).toBe(true);
     await field.press("ArrowLeft");
-    expect((await reading()).at(-1)!.shownMarkers).toEqual(["- "]);
+    expect((await reading()).at(-1)!.shown).toEqual(["- "]);
     await field.press("Shift+ArrowLeft");
     await page.keyboard.type("*");
     await expect(field).toHaveJSProperty("value", "- First\n* ");
-    expect((await reading()).at(-1)!.shownMarkers).toEqual(["* "]);
+    expect((await reading()).at(-1)!.shown).toEqual(["* "]);
     await field.press("ArrowRight");
     expect((await reading()).at(-1)!.listed).toBe(true);
     await page.keyboard.type("Carts");

@@ -50,6 +50,7 @@ import {
   type HookHarnessName,
   type HookPayload,
 } from "./harnesses/types";
+import { Harnesses } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { runningWorkItems } from "./page-ops";
@@ -69,6 +70,7 @@ import {
   type ServerStatus,
   checkServerState,
   cmdWait,
+  watchBetweenTurns,
 } from "./watch";
 
 const runHook = Effect.fnUntraced(function* (
@@ -109,7 +111,7 @@ describe("agents/wake-contracts — pure state machines", () => {
       turn_closed: null,
       session_began: iso(4),
       live_turn: null,
-      handover: { ts: iso(0) },
+      handoff: { ts: iso(0) },
       unanswered_wake: null,
       ...o,
     });
@@ -173,10 +175,10 @@ describe("agents/wake-contracts — pure state machines", () => {
     );
   });
 
-  it("reminds a session once per running item until status change, handover + new start, or new delivery", () => {
+  it("reminds a session once per running item until status change, handoff + new start, or new delivery", () => {
     const rem = (seq: number, session = "s1") =>
       ev({
-        kind: "pickup",
+        kind: "delivery",
         id: `r${seq}`,
         seq,
         author: "page",
@@ -204,9 +206,9 @@ describe("agents/wake-contracts — pure state machines", () => {
       item: "t",
       state: "later",
     });
-    const hand = ev({ kind: "handover", id: "h4", seq: 4, author: "agent" });
+    const hand = ev({ kind: "handoff", id: "h4", seq: 4, author: "agent" });
     const deliv = ev({
-      kind: "pickup",
+      kind: "delivery",
       id: "p4",
       seq: 4,
       author: "page",
@@ -234,7 +236,7 @@ describe("agents/wake-contracts — pure state machines", () => {
     }
   });
 
-  it("keeps a thread correction owed over a restated start", () => {
+  it("keeps a thread correction owed over an invalidated start", () => {
     const base = DateTime.makeUnsafe("2026-12-12T00:00:00.000Z");
     const at = (m: number) =>
       DateTime.formatIso(DateTime.addDuration(base, Duration.minutes(m)));
@@ -246,7 +248,7 @@ describe("agents/wake-contracts — pure state machines", () => {
       turn_closed: null,
       session_began: at(0),
       live_turn: null,
-      handover: {},
+      handoff: {},
       cursor: 99,
       listening: true,
       unanswered_wake: null,
@@ -264,7 +266,7 @@ describe("agents/wake-contracts — pure state machines", () => {
         ...fields,
       });
     const pu = (seq: number, item: string) =>
-      mk("pickup", seq, {
+      mk("delivery", seq, {
         author: "page",
         events: [item],
         session: "s",
@@ -287,8 +289,8 @@ describe("agents/wake-contracts — pure state machines", () => {
       mk("reply", 6, { author: "user", parent: "e1", text: "Actually cancel it." }),
       pu(7, "e6"),
     ];
-    const restated = [...events, st(8, "e1", "still checking")];
-    for (const log of [events, restated]) {
+    const invalidated = [...events, st(8, "e1", "still checking")];
+    for (const log of [events, invalidated]) {
       const ws = workState(
         "page",
         log,
@@ -307,7 +309,7 @@ describe("agents/wake-contracts — pure state machines", () => {
     }
     const wsStarted = workState(
       "page",
-      [...restated, st(10, "e6", "cancelling")],
+      [...invalidated, st(10, "e6", "cancelling")],
       null,
       null,
       { ...present, turn_closed: at(11) },
@@ -836,6 +838,85 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
   );
 
   it.effect(
+    "a closed terminal is woken for a comment its agent never had, and not for what it left",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-closed-" });
+        const sid = "cc-closed";
+        const saved = path.join(dir, `${sid}.jsonl`);
+        const nudges: Array<string> = [];
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const wake = yield* Wake;
+          const delivery = yield* Delivery;
+          const page = yield* initPage(path.join(dir, "page"));
+          yield* claimSession(page, { id: sid });
+          yield* fs.writeFileString(saved, "{}\n");
+          yield* sessions.recordTranscript(yield* sessions.promptTurn(sid), saved);
+          const taken = yield* appendComment(page, "Taken by the turn.");
+          yield* withPageTransaction(page, {}, (t) =>
+            delivery
+              .recordPickup(t, [taken], { phase: "opened" })
+              .pipe(Effect.andThen(delivery.recordAck(t, taken.seq))),
+          );
+
+          yield* sessions.endHarnessInstance(sid);
+          const holder = yield* claims.holder(page);
+          assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
+          yield* wake.wakeSession(sid);
+          yield* withPageTransaction(page, {}, (t) =>
+            t.appendAdmitted({
+              kind: "error",
+              author: "page",
+              revision: 1,
+              text: "a script on the page threw",
+            }),
+          );
+          yield* wake.wakeSession(sid);
+          assert.deepStrictEqual(nudges, []);
+
+          // The process may run on with another session, so its watch leaves the comment.
+          yield* appendComment(page, "Written since.");
+          const harness = (yield* (yield* Harnesses).fromEnv)!;
+          assert.isNull(
+            yield* watchBetweenTurns(harness, {
+              hook_event_name: "Stop",
+              session_id: sid,
+            }),
+          );
+          assert.strictEqual(nudges.length, 1);
+          assert.include(nudges[0]!, "Written since.");
+
+          // A process that dies in a turn leaves the turn open.
+          yield* sessions.promptTurn(sid);
+          yield* appendComment(page, "Written after a crash.");
+          yield* wake.wakeSession(sid);
+          assert.strictEqual(nudges.length, 2);
+
+          // Once its saved conversation is gone, nothing can reopen it.
+          yield* fs.remove(saved);
+          assert.isNull(yield* claims.holder(page));
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer(
+              envFor("claude-code", path.join(dir, "state"), sid, {
+                CLAUDE_CONFIG_DIR: path.join(dir, "claude"),
+              }),
+              {
+                wrapHarnesses: harnessOverrides({
+                  nudge: (line) => Effect.sync(() => (nudges.push(line()), true)),
+                }),
+              },
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
     "sibling-page unanswered wakes, wake counting by unanswered input, and cmdWait as wake",
     () =>
       Effect.gen(function* () {
@@ -969,7 +1050,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live(
+  it.effect(
     "deduplicates concurrent sibling wakes serialized under the session lock",
     () =>
       Effect.gen(function* () {
@@ -1010,14 +1091,14 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
               yield* claimSession(pB, { id: "sib-race" });
               yield* sessions.promptTurn("sib-race");
               yield* sessions.closeTurn("sib-race");
-              yield* Effect.sleep(Duration.millis(5));
+              yield* TestClock.adjust(Duration.seconds(1));
               idleSince = DateTime.formatIso(yield* DateTime.now);
 
               yield* appendComment(pA, "Initial.");
               assert.isTrue(yield* wake.wakePendingPage(pA));
               yield* appendComment(pA, "Second A.");
               yield* appendComment(pB, "Second B.");
-              yield* Effect.sleep(Duration.millis(5));
+              yield* TestClock.adjust(Duration.seconds(1));
               idleSince = DateTime.formatIso(yield* DateTime.now);
 
               holdFirst = true;

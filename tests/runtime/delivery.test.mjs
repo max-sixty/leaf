@@ -4,14 +4,14 @@
    `drainEffect` runs under Effect's `TestClock`, so retry pauses advance deterministically
    with no wall-clock waits. */
 import assert from "node:assert/strict";
-import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Effect, Layer, Stream } from "/vendor/effect-ui.js";
+import { Effect, Latch, Layer, Queue, Stream } from "/vendor/effect-ui.js";
 import { applicationState, sendingAtom } from "/runtime/state/semantic-state.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -80,10 +80,9 @@ const logs = (event) =>
     servedState({ taken: ++seq, reading: `r-${seq}`, events: [event] }),
   );
 
-function setupDelivery(t, { stateApplicationLayer } = {}) {
+const deliveryLayer = (stateApplicationLayer) => {
   const applied = [];
   const rejected = [];
-  const core = coreServicesLayer;
   const appLayer =
     stateApplicationLayer ??
     Layer.succeed(StateApplication, {
@@ -94,21 +93,57 @@ function setupDelivery(t, { stateApplicationLayer } = {}) {
         }),
       settle: (commit) => Effect.sync(commit),
     });
-  const restoreDelivery = provideDocumentLayer(
-    document,
-    Delivery.layer({
+  return {
+    applied,
+    rejected,
+    layer: Delivery.layer({
       accountRefused: (attempts) => rejected.push(...attempts),
-    }).pipe(Layer.provideMerge(appLayer), Layer.provideMerge(core)),
-  );
-  const delivery = getService(Delivery);
+    }).pipe(Layer.provideMerge(appLayer), Layer.provideMerge(coreServicesLayer)),
+  };
+};
+
+const clearUnresolved = () => {
+  window.happyDOM.cancelAsync();
+  const remaining = applicationState.peek().unresolved;
+  for (const entry of remaining) applicationState.refuse(entry.event.attempt);
+};
+
+function setupDelivery(t) {
+  const { layer, ...heard } = deliveryLayer();
+  const restoreDelivery = provideDocumentLayer(document, layer);
   t.after(() => {
     restoreDelivery();
-    window.happyDOM.cancelAsync();
-    const remaining = applicationState.peek().unresolved;
-    for (const entry of remaining) applicationState.refuse(entry.event.attempt);
+    clearUnresolved();
   });
-  return { delivery, applied, rejected };
+  return { delivery: getService(Delivery), ...heard };
 }
+
+const setupDeliveryEffect = (t, { stateApplicationLayer } = {}) =>
+  Effect.gen(function* () {
+    const { layer, ...heard } = deliveryLayer(stateApplicationLayer);
+    yield* provideDocumentTestLayer(layer);
+    t.after(clearUnresolved);
+    return { delivery: getService(Delivery), ...heard };
+  });
+
+/** Wait until `reached()` holds and its try has failed: a try in flight holds its 120 s
+ *  timeout on `TestClock`, and a retry pause does not. */
+const waitForRetryPause = (reached) =>
+  TestClock.testClockWith((clock) =>
+    Effect.yieldNow.pipe(
+      Effect.repeat({
+        until: () => {
+          const { timestamp, sleeps } = clock.stateUnsafe();
+          return reached() && !sleeps.some(([at]) => at - timestamp > 60_000);
+        },
+        times: 100,
+      }),
+      Effect.andThen(Effect.yieldNow),
+      Effect.andThen(
+        Effect.sync(() => assert.ok(reached(), "delivery never entered retry pause")),
+      ),
+    ),
+  );
 
 test("drain() starts the first POST synchronously in the calling task", async (t) => {
   const { delivery } = setupDelivery(t);
@@ -135,6 +170,7 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
   let inFlight = 0;
   let maxInFlight = 0;
   const gates = [];
+  const secondStarted = Promise.withResolvers();
   t.mock.method(globalThis, "fetch", async (url, init) => {
     const path = new URL(url, location.href).pathname;
     if (path === "/api/interaction") return new Response(null, { status: 204 });
@@ -144,6 +180,7 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
     const body = JSON.parse(String(init?.body));
     const gate = Promise.withResolvers();
     gates.push(gate);
+    if (gates.length === 2) secondStarted.resolve();
     await gate.promise;
     inFlight -= 1;
     return accepts(body.attempt);
@@ -155,37 +192,37 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
   delivery.drain();
   assert.equal(gates.length, 1);
   gates[0].resolve(undefined);
-  await setImmediate();
+  await secondStarted.promise;
   assert.equal(gates.length, 2);
   gates[1].resolve(undefined);
-  const [firstAnswer, secondAnswer] = await Promise.all([first.answer, second.answer]);
+  const [initialState, secondAnswer] = await Promise.all([first.answer, second.answer]);
   assert.equal(maxInFlight, 1);
-  assert.equal(firstAnswer.attempt, first.event.attempt);
+  assert.equal(initialState.attempt, first.event.attempt);
   assert.equal(secondAnswer.attempt, second.event.attempt);
 });
 
-test("transient network and 503 failures hold an error and retry on TestClock until accepted", async (t) => {
-  const { delivery, applied } = setupDelivery(t);
-  let calls = 0;
-  let handle;
-  t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    assert.equal(path, "/api/event");
-    calls += 1;
-    if (calls === 1) throw new TypeError("Failed to fetch");
-    if (calls === 2) return new Response("starting container", { status: 503 });
-    return accepts(handle.event.attempt);
-  });
-
-  handle = delivery.enqueue({ kind: "comment", text: "hello" });
-
-  await Effect.runPromise(
+effectTest(
+  "transient network and 503 failures hold an error and retry on TestClock until accepted",
+  (t) =>
     Effect.gen(function* () {
+      const { delivery, applied } = yield* setupDeliveryEffect(t);
+      let calls = 0;
+      let handle;
+      t.mock.method(globalThis, "fetch", async (url) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        assert.equal(path, "/api/event");
+        calls += 1;
+        if (calls === 1) throw new TypeError("Failed to fetch");
+        if (calls === 2) return new Response("starting container", { status: 503 });
+        return accepts(handle.event.attempt);
+      });
+
+      handle = delivery.enqueue({ kind: "comment", text: "hello" });
+
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       // Let the forked fiber issue the first POST, fail, and enter the 2000 ms retry pause.
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(calls, 1);
+      yield* waitForRetryPause(() => calls === 1);
       assert.ok(
         readAtom(errorsAtom).some(
           (error) => error.message === "Comment not through yet — trying again…",
@@ -194,8 +231,7 @@ test("transient network and 503 failures hold an error and retry on TestClock un
 
       // Advance TestClock through the first retry pause -> hits 503.
       yield* TestClock.adjust(2000);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(calls, 2);
+      yield* waitForRetryPause(() => calls === 2);
       assert.ok(
         readAtom(errorsAtom).some(
           (error) => error.message === "Comment not through yet — trying again…",
@@ -205,64 +241,66 @@ test("transient network and 503 failures hold an error and retry on TestClock un
       // Advance TestClock through the second retry pause -> accepted.
       yield* TestClock.adjust(2000);
       yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
 
-  assert.equal(calls, 3);
-  assert.equal(applied.length, 1);
-  assert.equal((await handle.answer)?.attempt, handle.event.attempt);
-  assert.equal(
-    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
-    false,
-    "held retry error must clear once delivery settles",
-  );
-  assert.equal((await handle.answer).attempt, handle.event.attempt);
-});
+      assert.equal(calls, 3);
+      assert.equal(applied.length, 1);
+      const answer = yield* Effect.promise(() => handle.answer);
+      assert.equal(answer?.attempt, handle.event.attempt);
+      assert.equal(
+        readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
+        false,
+        "held retry error must clear once delivery settles",
+      );
+    }),
+);
 
-test("a send the server answers without taking reads as unsent until it gets through", async (t) => {
-  const { delivery } = setupDelivery(t);
-  applicationState.setReach({ reach: "reached" });
-  let taking = false;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    return taking
-      ? accepts(JSON.parse(String(init?.body)).attempt)
-      : Response.json({ ok: false, error: "No space left" }, { status: 500 });
-  });
-  const handles = ["one", "two"].map((text) =>
-    delivery.enqueue({ kind: "comment", text }),
-  );
-  assert.deepEqual(unsent(), [false, false]);
-  await Effect.runPromise(
+effectTest(
+  "a send the server answers without taking reads as unsent until it gets through",
+  (t) =>
     Effect.gen(function* () {
+      const { delivery } = yield* setupDeliveryEffect(t);
+      applicationState.setReach({ reach: "reached" });
+      let taking = false;
+      let tries = 0;
+      t.mock.method(globalThis, "fetch", async (url, init) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        tries += 1;
+        return taking
+          ? accepts(JSON.parse(String(init?.body)).attempt)
+          : Response.json({ ok: false, error: "No space left" }, { status: 500 });
+      });
+      const handles = ["one", "two"].map((text) =>
+        delivery.enqueue({ kind: "comment", text }),
+      );
+      assert.deepEqual(unsent(), [false, false]);
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      yield* Effect.promise(() => setImmediate());
+      yield* waitForRetryPause(() => tries === 1);
       assert.deepEqual(unsent(), [true, true]);
       taking = true;
       yield* TestClock.adjust(2000);
       yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
-  assert.ok(await handles[1].answer);
-  assert.ok(!unsent().includes(true));
-});
+      assert.ok(yield* Effect.promise(() => handles[1].answer));
+      assert.ok(!unsent().includes(true));
+    }),
+);
 
-test("a send the network never answers reads as unsent after two seconds, and goes on", async (t) => {
-  const { delivery } = setupDelivery(t);
-  applicationState.setReach({ reach: "reached" });
-  const answered = Promise.withResolvers();
-  let tries = 0;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    if (new URL(url, location.href).pathname === "/api/interaction")
-      return new Response(null, { status: 204 });
-    tries += 1;
-    await answered.promise;
-    return accepts(JSON.parse(String(init?.body)).attempt);
-  });
-  const handle = delivery.enqueue({ kind: "comment", text: "one" });
-  await Effect.runPromise(
+effectTest(
+  "a send the network never answers reads as unsent after two seconds, and goes on",
+  (t) =>
     Effect.gen(function* () {
+      const { delivery } = yield* setupDeliveryEffect(t);
+      applicationState.setReach({ reach: "reached" });
+      const answered = Promise.withResolvers();
+      let tries = 0;
+      t.mock.method(globalThis, "fetch", async (url, init) => {
+        if (new URL(url, location.href).pathname === "/api/interaction")
+          return new Response(null, { status: 204 });
+        tries += 1;
+        await answered.promise;
+        return accepts(JSON.parse(String(init?.body)).attempt);
+      });
+      const handle = delivery.enqueue({ kind: "comment", text: "one" });
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       yield* TestClock.adjust(1999);
       assert.deepEqual(unsent(), [false]);
@@ -270,187 +308,193 @@ test("a send the network never answers reads as unsent after two seconds, and go
       assert.deepEqual(unsent(), [true]);
       answered.resolve();
       yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
-  assert.ok(await handle.answer);
-  assert.equal(tries, 1);
-  assert.ok(!unsent().includes(true));
-});
+      assert.ok(yield* Effect.promise(() => handle.answer));
+      assert.equal(tries, 1);
+      assert.ok(!unsent().includes(true));
+    }),
+);
 
-test("sends behind a slow one read as unsent until each gets through", async (t) => {
-  const { delivery } = setupDelivery(t);
-  applicationState.setReach({ reach: "reached" });
-  let answer;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    if (new URL(url, location.href).pathname === "/api/interaction")
-      return new Response(null, { status: 204 });
-    await new Promise((resolve) => (answer = resolve));
-    return accepts(JSON.parse(String(init?.body)).attempt);
-  });
-  const attempts = ["one", "two", "three"].map(
-    (text) => delivery.enqueue({ kind: "comment", text }).event.attempt,
-  );
-  const said = [];
-  const stop = documentRuntime.registry.subscribe(
-    applicationState.atom,
-    ({ effective }) => {
-      const last = effective.workflows.find(
-        ({ id }) => id === `pending:${attempts[2]}`,
-      );
-      if (last && last.unsent !== said.at(-1)) said.push(last.unsent);
-    },
-  );
-  t.after(stop);
-  await Effect.runPromise(
+effectTest("sends behind a slow one read as unsent until each gets through", (t) =>
+  Effect.gen(function* () {
+    const { delivery } = yield* setupDeliveryEffect(t);
+    applicationState.setReach({ reach: "reached" });
+    const started = yield* Queue.unbounded();
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+      if (new URL(url, location.href).pathname === "/api/interaction")
+        return new Response(null, { status: 204 });
+      await new Promise((resolve) => Queue.offerUnsafe(started, resolve));
+      return accepts(JSON.parse(String(init?.body)).attempt);
+    });
+    const attempts = ["one", "two", "three"].map(
+      (text) => delivery.enqueue({ kind: "comment", text }).event.attempt,
+    );
+    const said = [];
+    const stop = documentRuntime.registry.subscribe(
+      applicationState.atom,
+      ({ effective }) => {
+        const last = effective.workflows.find(
+          ({ id }) => id === `pending:${attempts[2]}`,
+        );
+        if (last && last.unsent !== said.at(-1)) said.push(last.unsent);
+      },
+    );
+    t.after(stop);
+    const fiber = yield* Effect.forkChild(delivery.drainEffect);
+    for (let sent = 0; sent < attempts.length; sent++) {
+      const answer = yield* Queue.take(started);
+      yield* TestClock.adjust(3000);
+      answer();
+    }
+    yield* Fiber.join(fiber);
+    // Unsent until its own answer, and never queued before it.
+    assert.deepEqual(said, [true, false]);
+    // Nothing waits now, so the next send starts afresh.
+    assert.equal(applicationState.peek().missed, false);
+  }),
+);
+
+effectTest(
+  "a send behind a refused one stays unsent until its own try gets through",
+  (t) =>
     Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      for (let sent = 0; sent < attempts.length; sent++) {
-        yield* TestClock.adjust(3000);
-        answer();
-        yield* Effect.promise(() => setImmediate());
-      }
-      yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
-  // Unsent until its own answer, and never queued before it.
-  assert.deepEqual(said, [true, false]);
-  // Nothing waits now, so the next send starts afresh.
-  assert.equal(applicationState.peek().missed, false);
-});
-
-test("a send behind a refused one stays unsent until its own try gets through", async (t) => {
-  const { delivery } = setupDelivery(t);
-  applicationState.setReach({ reach: "reached" });
-  const failure = () => Response.json({ ok: false, error: "Full" }, { status: 500 });
-  const second = Promise.withResolvers();
-  let tries = 0;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    const { attempt } = JSON.parse(String(init?.body));
-    tries += 1;
-    if (tries === 1) return failure();
-    if (tries === 2)
-      return Response.json(
-        { ok: false, error: "refused", final: true, attempt },
-        { status: 409 },
+      const { delivery } = yield* setupDeliveryEffect(t);
+      applicationState.setReach({ reach: "reached" });
+      const failure = () =>
+        Response.json({ ok: false, error: "Full" }, { status: 500 });
+      const second = Promise.withResolvers();
+      const thirdStarted = yield* Latch.make(false);
+      let tries = 0;
+      t.mock.method(globalThis, "fetch", async (url, init) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        const { attempt } = JSON.parse(String(init?.body));
+        tries += 1;
+        if (tries === 1) return failure();
+        if (tries === 2)
+          return Response.json(
+            { ok: false, error: "refused", final: true, attempt },
+            { status: 409 },
+          );
+        if (tries === 3) {
+          thirdStarted.openUnsafe();
+          return second.promise;
+        }
+        return accepts(attempt);
+      });
+      let waits;
+      const said = [];
+      const stop = documentRuntime.registry.subscribe(
+        applicationState.atom,
+        ({ effective }) => {
+          const send = effective.workflows.find(({ id }) => id === `pending:${waits}`);
+          if (send && send.unsent !== said.at(-1)) said.push(send.unsent);
+        },
       );
-    if (tries === 3) return second.promise;
-    return accepts(attempt);
-  });
-  let waits;
-  const said = [];
-  const stop = documentRuntime.registry.subscribe(
-    applicationState.atom,
-    ({ effective }) => {
-      const send = effective.workflows.find(({ id }) => id === `pending:${waits}`);
-      if (send && send.unsent !== said.at(-1)) said.push(send.unsent);
-    },
-  );
-  t.after(stop);
+      t.after(stop);
 
-  delivery.enqueue({ kind: "comment", text: "one" });
-  await Effect.runPromise(
-    Effect.gen(function* () {
+      delivery.enqueue({ kind: "comment", text: "one" });
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      yield* Effect.promise(() => setImmediate());
+      yield* waitForRetryPause(() => tries === 1);
       waits = delivery.enqueue({ kind: "comment", text: "two" }).event.attempt;
       yield* TestClock.adjust(2000);
-      yield* Effect.promise(() => setImmediate());
+      yield* thirdStarted.await;
       assert.equal(tries, 3);
       second.resolve(failure());
-      yield* Effect.promise(() => setImmediate());
+      yield* waitForRetryPause(() => tries === 3);
       assert.deepEqual(said, [true]);
       yield* TestClock.adjust(2000);
       yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
-  // Nothing waits now, so the next send starts afresh.
-  assert.equal(applicationState.peek().missed, false);
-});
+      // Nothing waits now, so the next send starts afresh.
+      assert.equal(applicationState.peek().missed, false);
+    }),
+);
 
-test("retry errors name a reaction, lost access and an undo", async (t) => {
-  const { delivery } = setupDelivery(t);
-  let calls = 0;
-  let first;
-  let second;
-  t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    assert.equal(path, "/api/event");
-    calls += 1;
-    if (calls === 1) throw new TypeError("Failed to fetch");
-    if (calls === 2) return new Response("{}", { status: 401 });
-    if (calls === 3) {
-      return accepts(first.event.attempt);
-    }
-    if (calls === 4) throw new TypeError("Failed to fetch");
-    return accepts(second.event.attempt);
-  });
+effectTest("retry errors name a reaction, lost access and an undo", (t) =>
+  Effect.gen(function* () {
+    const { delivery } = yield* setupDeliveryEffect(t);
+    let calls = 0;
+    let first;
+    let second;
+    t.mock.method(globalThis, "fetch", async (url) => {
+      const path = new URL(url, location.href).pathname;
+      if (path === "/api/interaction") return new Response(null, { status: 204 });
+      assert.equal(path, "/api/event");
+      calls += 1;
+      if (calls === 1) throw new TypeError("Failed to fetch");
+      if (calls === 2) return new Response("{}", { status: 401 });
+      if (calls === 3) {
+        return accepts(first.event.attempt);
+      }
+      if (calls === 4) throw new TypeError("Failed to fetch");
+      return accepts(second.event.attempt);
+    });
 
-  first = delivery.enqueue({ kind: "comment", emoji: "👍", revision: 1 });
+    first = delivery.enqueue({ kind: "comment", emoji: "👍", revision: 1 });
 
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(
-        readAtom(errorsAtom)[0]?.message,
-        "Reaction not through yet — trying again…",
-      );
+    const fiber = yield* Effect.forkChild(delivery.drainEffect);
+    yield* waitForRetryPause(() => calls === 1);
+    assert.equal(
+      readAtom(errorsAtom)[0]?.message,
+      "Reaction not through yet — trying again…",
+    );
 
-      // Lose tab access before the next retry, and queue an undo behind the reaction.
-      second = delivery.enqueue({ kind: "undo", undoes: "ev-1" });
-      yield* TestClock.adjust(2000);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(
-        readAtom(errorsAtom)[0]?.message,
-        "Lost access — open the agent's link in a new tab",
-      );
+    // Lose tab access before the next retry, and queue an undo behind the reaction.
+    second = delivery.enqueue({ kind: "undo", undoes: "ev-1" });
+    yield* TestClock.adjust(2000);
+    yield* waitForRetryPause(() => calls === 2);
+    assert.equal(
+      readAtom(errorsAtom)[0]?.message,
+      "Lost access — open the agent’s link in a new tab",
+    );
 
-      // Reaction succeeds on call 3; undo fails offline on call 4.
-      yield* TestClock.adjust(2000);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(
-        readAtom(errorsAtom)[0]?.message,
-        "Undo not through yet — trying again…",
-      );
+    // Reaction succeeds on call 3; undo fails offline on call 4.
+    yield* TestClock.adjust(2000);
+    yield* waitForRetryPause(() => calls === 4);
+    assert.equal(
+      readAtom(errorsAtom)[0]?.message,
+      "Undo not through yet — trying again…",
+    );
 
-      yield* TestClock.adjust(2000);
-      yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
+    yield* TestClock.adjust(2000);
+    yield* Fiber.join(fiber);
 
-  assert.equal((await first.answer).attempt, first.event.attempt);
-  assert.equal((await second.answer).attempt, second.event.attempt);
-});
+    assert.equal(
+      (yield* Effect.promise(() => first.answer)).attempt,
+      first.event.attempt,
+    );
+    assert.equal(
+      (yield* Effect.promise(() => second.answer)).attempt,
+      second.event.attempt,
+    );
+  }),
+);
 
-test("a send while the server can't be reached waits without an error", async (t) => {
-  const { delivery } = setupDelivery(t);
-  applicationState.setReach({ reach: "unreachable" });
-  let calls = 0;
-  let handle;
-  t.mock.method(globalThis, "fetch", async (url) => {
-    if (new URL(url, location.href).pathname === "/api/interaction")
-      return new Response(null, { status: 204 });
-    calls += 1;
-    if (calls === 1) throw new TypeError("Failed to fetch");
-    return accepts(handle.event.attempt);
-  });
-  handle = delivery.enqueue({ kind: "comment", text: "while offline" });
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(calls, 1);
-      assert.deepEqual(readAtom(errorsAtom), []);
-      yield* TestClock.adjust(2000);
-      yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
-  assert.equal((await handle.answer).attempt, handle.event.attempt);
-  applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` }));
-});
+effectTest("a send while the server can't be reached waits without an error", (t) =>
+  Effect.gen(function* () {
+    const { delivery } = yield* setupDeliveryEffect(t);
+    applicationState.setReach({ reach: "unreachable" });
+    let calls = 0;
+    let handle;
+    t.mock.method(globalThis, "fetch", async (url) => {
+      if (new URL(url, location.href).pathname === "/api/interaction")
+        return new Response(null, { status: 204 });
+      calls += 1;
+      if (calls === 1) throw new TypeError("Failed to fetch");
+      return accepts(handle.event.attempt);
+    });
+    handle = delivery.enqueue({ kind: "comment", text: "while offline" });
+    const fiber = yield* Effect.forkChild(delivery.drainEffect);
+    yield* waitForRetryPause(() => calls === 1);
+    assert.deepEqual(readAtom(errorsAtom), []);
+    yield* TestClock.adjust(2000);
+    yield* Fiber.join(fiber);
+    assert.equal(
+      (yield* Effect.promise(() => handle.answer)).attempt,
+      handle.event.attempt,
+    );
+    applicationState.adopt(servedState({ taken: ++seq, reading: `held-${seq}` }));
+  }),
+);
 
 test("a notice says what waits for the server, where no message draws its receipt", (t) => {
   const { delivery } = setupDelivery(t);
@@ -479,26 +523,26 @@ test("a notice says what waits for the server, where no message draws its receip
   assert.equal(notices({ kind: "resolve", thread: "asked" }), true);
 });
 
-test("observing admission through a poll interrupts an active retry pause immediately", async (t) => {
-  const { delivery } = setupDelivery(t);
-  let calls = 0;
-  t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    assert.equal(path, "/api/event");
-    calls += 1;
-    throw new TypeError("Failed to fetch");
-  });
-
-  const handle = delivery.enqueue({ kind: "comment", text: "from poll" });
-  const accepted = admittedEvent(handle.event.attempt);
-
-  await Effect.runPromise(
+effectTest(
+  "observing admission through a poll interrupts an active retry pause immediately",
+  (t) =>
     Effect.gen(function* () {
+      const { delivery } = yield* setupDeliveryEffect(t);
+      let calls = 0;
+      t.mock.method(globalThis, "fetch", async (url) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        assert.equal(path, "/api/event");
+        calls += 1;
+        throw new TypeError("Failed to fetch");
+      });
+
+      const handle = delivery.enqueue({ kind: "comment", text: "from poll" });
+      const accepted = admittedEvent(handle.event.attempt);
+
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       // Let the first POST fail and enter the 2000 ms retry sleep.
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(calls, 1);
+      yield* waitForRetryPause(() => calls === 1);
       assert.ok(
         readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
       );
@@ -506,80 +550,89 @@ test("observing admission through a poll interrupts an active retry pause immedi
       // Do NOT advance TestClock: a reading that logs the gesture interrupts the sleep.
       logs(accepted);
       yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
 
-  assert.equal(calls, 1, "poll admission must not wait for or send another POST");
-  assert.equal(
-    readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
-    false,
-    "held retry error must clear when poll admission wins",
-  );
-  assert.equal((await handle.answer).id, accepted.id);
-});
+      assert.equal(calls, 1, "poll admission must not wait for or send another POST");
+      assert.equal(
+        readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
+        false,
+        "held retry error must clear when poll admission wins",
+      );
+      assert.equal((yield* Effect.promise(() => handle.answer)).id, accepted.id);
+    }),
+);
 
-test("interrupting an in-flight POST on poll admission still pairs sends and acked", async (t) => {
-  const { delivery } = setupDelivery(t);
-  let aborted = false;
-  t.mock.method(globalThis, "fetch", (url, init) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction")
-      return Promise.resolve(new Response(null, { status: 204 }));
-    assert.equal(path, "/api/event");
-    return new Promise((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => {
-        aborted = true;
-        reject(new DOMException("aborted", "AbortError"));
-      });
-    });
-  });
-
-  const handle = delivery.enqueue({ kind: "comment", text: "in flight" });
-  const accepted = admittedEvent(handle.event.attempt);
-
-  await Effect.runPromise(
+effectTest(
+  "interrupting an in-flight POST on poll admission still pairs sends and acked",
+  (t) =>
     Effect.gen(function* () {
+      const { delivery } = yield* setupDeliveryEffect(t);
+      let aborted = false;
+      const inFlight = yield* Latch.make(false);
+      t.mock.method(globalThis, "fetch", (url, init) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction")
+          return Promise.resolve(new Response(null, { status: 204 }));
+        assert.equal(path, "/api/event");
+        inFlight.openUnsafe();
+        return new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            aborted = true;
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        });
+      });
+
+      const handle = delivery.enqueue({ kind: "comment", text: "in flight" });
+      const accepted = admittedEvent(handle.event.attempt);
+
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      yield* Effect.promise(() => setImmediate());
+      yield* inFlight.await;
       logs(accepted);
       yield* Fiber.join(fiber);
-    }),
-  );
 
-  const traffic = JSON.parse(document.documentElement.getAttribute("data-lf-traffic"));
-  assert.equal(aborted, true);
-  assert.equal(traffic.acked, traffic.sends);
-  assert.equal((await handle.answer).id, accepted.id);
-});
-
-test("a send abandoned with its server goes again, and the gesture behind it follows", async (t) => {
-  const { delivery } = setupDelivery(t);
-  const posted = [];
-  let answers = false;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    assert.equal(path, "/api/event");
-    const { attempt } = JSON.parse(String(init?.body));
-    posted.push(attempt);
-    // A connection that died without a word: only the page can end the request.
-    if (!answers)
-      return new Promise((_, reject) =>
-        init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+      const traffic = JSON.parse(
+        document.documentElement.getAttribute("data-lf-traffic"),
       );
-    return accepts(attempt);
-  });
+      assert.equal(aborted, true);
+      assert.equal(traffic.acked, traffic.sends);
+      assert.equal((yield* Effect.promise(() => handle.answer)).id, accepted.id);
+    }),
+);
 
-  const first = delivery.enqueue({ kind: "comment", text: "one" });
-  const second = delivery.enqueue({ kind: "comment", text: "two" });
-  await Effect.runPromise(
+effectTest(
+  "a send abandoned with its server goes again, and the gesture behind it follows",
+  (t) =>
     Effect.gen(function* () {
+      const { delivery } = yield* setupDeliveryEffect(t);
+      const posted = [];
+      let answers = false;
+      const inFlight = yield* Latch.make(false);
+      t.mock.method(globalThis, "fetch", async (url, init) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        assert.equal(path, "/api/event");
+        const { attempt } = JSON.parse(String(init?.body));
+        posted.push(attempt);
+        // A connection that died without a word: only the page can end the request.
+        if (!answers) {
+          inFlight.openUnsafe();
+          return new Promise((_, reject) =>
+            init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+          );
+        }
+        return accepts(attempt);
+      });
+
+      const first = delivery.enqueue({ kind: "comment", text: "one" });
+      const second = delivery.enqueue({ kind: "comment", text: "two" });
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      yield* Effect.promise(() => setImmediate());
+      yield* inFlight.await;
+      // Let `whileAnswering`'s `raceFirst` sibling attach to `answersFail` before release.
+      yield* Effect.yieldNow;
       assert.deepEqual(posted, [first.event.attempt]);
 
       yield* getService(ServerClient).abandonRequests;
-      yield* Effect.promise(() => setImmediate());
+      yield* waitForRetryPause(() => posted.length === 1);
       assert.match(readAtom(errorsAtom)[0]?.message, /not through yet/u);
 
       answers = true;
@@ -590,9 +643,8 @@ test("a send abandoned with its server goes again, and the gesture behind it fol
         first.event.attempt,
         second.event.attempt,
       ]);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
-});
+    }),
+);
 
 // A reading that logs a gesture takes it off the application's ledger before its sender
 // has the answer that reading came with. Its attempt names it until the sender has it,
@@ -615,72 +667,78 @@ test("an attempt stays taken until its sender has its answer, after a reading lo
   handle.resolve(admitted);
 });
 
-test("a final server refusal settles without retrying and reports the server's reason", async (t) => {
-  const { delivery, rejected } = setupDelivery(t);
-  let calls = 0;
-  t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    assert.equal(path, "/api/event");
-    calls += 1;
-    return Response.json(
-      { ok: false, final: true, error: "section is locked" },
-      { status: 409 },
-    );
-  });
+effectTest(
+  "a final server refusal settles without retrying and reports the server's reason",
+  (t) =>
+    Effect.gen(function* () {
+      const { delivery, rejected } = yield* setupDeliveryEffect(t);
+      let calls = 0;
+      t.mock.method(globalThis, "fetch", async (url) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        assert.equal(path, "/api/event");
+        calls += 1;
+        return Response.json(
+          { ok: false, final: true, error: "section is locked" },
+          { status: 409 },
+        );
+      });
 
-  const handle = delivery.enqueue({ kind: "comment", text: "locked" });
+      const handle = delivery.enqueue({ kind: "comment", text: "locked" });
 
-  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+      yield* delivery.drainEffect;
 
-  assert.equal(calls, 1);
-  assert.deepEqual(rejected, [handle.event.attempt]);
-  assert.equal(await handle.answer, null);
-  await setImmediate();
-  assert.equal(
-    readAtom(errorsAtom)[0]?.message,
-    "Comment not saved: Commented “locked” — section is locked",
-  );
-});
+      assert.equal(calls, 1);
+      assert.deepEqual(rejected, [handle.event.attempt]);
+      assert.equal(yield* Effect.promise(() => handle.answer), null);
+      assert.equal(
+        readAtom(errorsAtom)[0]?.message,
+        "Comment not saved: Commented “locked” — section is locked",
+      );
+    }),
+);
 
-test("an action says what its tab had read, and a refusal names each act before the reason", async (t) => {
-  const { delivery } = setupDelivery(t);
-  const posted = [];
-  t.mock.method(globalThis, "fetch", async (url, { body } = {}) => {
-    if (new URL(url, location.href).pathname === "/api/interaction")
-      return new Response(null, { status: 204 });
-    posted.push(JSON.parse(body));
-    return Response.json(
-      { ok: false, final: true, error: "it changed" },
-      { status: 400 },
-    );
-  });
-  const act = {
-    kind: "action",
-    widget: "roof",
-    verb: "choose",
-    detail: {},
-    says: "set the roof",
-    revision: 1,
-  };
-  const { through_seq } = applicationState.peek().authoritative.browser.basis;
+effectTest(
+  "an action says what its tab had read, and a refusal names each act before the reason",
+  (t) =>
+    Effect.gen(function* () {
+      const { delivery } = yield* setupDeliveryEffect(t);
+      const posted = [];
+      t.mock.method(globalThis, "fetch", async (url, { body } = {}) => {
+        if (new URL(url, location.href).pathname === "/api/interaction")
+          return new Response(null, { status: 204 });
+        posted.push(JSON.parse(body));
+        return Response.json(
+          { ok: false, final: true, error: "it changed" },
+          { status: 400 },
+        );
+      });
+      const act = {
+        kind: "action",
+        widget: "roof",
+        verb: "choose",
+        detail: {},
+        summary: "set the roof",
+        revision: 1,
+      };
+      const { through_seq } = applicationState.peek().authoritative.browser.basis;
 
-  delivery.enqueue(act);
-  const second = delivery.enqueue(act);
-  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+      delivery.enqueue(act);
+      const second = delivery.enqueue(act);
+      yield* delivery.drainEffect;
 
-  assert.deepEqual(
-    posted.map(({ through_seq }) => through_seq),
-    [through_seq, through_seq],
-  );
-  assert.equal(await second.answer, null);
-  await setImmediate();
-  const said = readAtom(errorsAtom).map(({ message }) => message);
-  assert.deepEqual(
-    said,
-    Array(2).fill("Not saved: Set the roof in a widget — it changed"),
-  );
-});
+      assert.deepEqual(
+        posted.map(({ through_seq }) => through_seq),
+        [through_seq, through_seq],
+      );
+      assert.equal(yield* Effect.promise(() => second.answer), null);
+      const said = readAtom(errorsAtom).map(({ message }) => message);
+      assert.deepEqual(
+        said,
+        Array(2).fill("Not saved: Set the roof in a widget — it changed"),
+      );
+    }),
+);
 
 test("an attempt starts with its browser's id, which every tab shares after a clearing", (t) => {
   const start = () => newAttempt().slice(0, 32);
@@ -702,79 +760,87 @@ test("an attempt starts with its browser's id, which every tab shares after a cl
   assert.equal(newAttempt().length, 32);
 });
 
-test("a refusal gives back its words and its reply's with the error, before either sender hears", async (t) => {
-  const { delivery } = setupDelivery(t);
-  t.mock.method(globalThis, "fetch", async (url) => {
-    const path = new URL(url, location.href).pathname;
-    if (path !== "/api/event") return new Response(null, { status: 204 });
-    return Response.json(
-      { ok: false, final: true, error: "refused before append" },
-      { status: 400 },
-    );
-  });
-  // What the user finds as `sent`'s sender hears.
-  const heard = [];
-  const send = (ctx, text, event) => {
-    saveDraft(ctx, text);
-    let sent;
-    sendMessage(
-      ctx,
-      () => true,
-      (attempt) => (sent = delivery.enqueue({ ...event, text, attempt })).answer,
-      () => heard.push(`back to ${loadDraft(ctx)?.text}`),
-    );
-    assert.equal(loadDraft(ctx), null);
-    void sent.answer.then(() =>
-      heard.push([
-        loadDraft(PAGE_DRAFT)?.text,
-        loadDraft(PAGE_DRAFT)?.held,
-        readAtom(errorsAtom)[0]?.message.includes("refused before append"),
-      ]),
-    );
-    return sent.event.attempt;
-  };
-  const comment = send(PAGE_DRAFT, "refused", { kind: "comment" });
-  send(replyContext(comment), "under it", {
-    kind: "reply",
-    parent: applicationState.entry(comment).localId,
-  });
-
-  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
-  await setImmediate();
-
-  const found = ["refused", "under it", true];
-  assert.deepEqual(heard, ["back to refused", found, found]);
-});
-
-test("an answer that says nothing of the gesture is no answer, so the gesture goes again", async (t) => {
-  const { delivery } = setupDelivery(t);
-  // What something between the page and its server may say in its place.
-  const bodies = [
-    "null",
-    '"ok"',
-    "[]",
-    '{"ok":true}',
-    '{"ok":true,"event":{"id":"ev-other","attempt":"another"}}',
-    "<h1>Sign in to Wi-Fi</h1>",
-  ];
-  const posted = [];
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    assert.equal(path, "/api/event");
-    const { attempt } = JSON.parse(String(init?.body));
-    posted.push(attempt);
-    const body = bodies[posted.length - 1];
-    return body === undefined ? accepts(attempt) : new Response(body);
-  });
-
-  const first = delivery.enqueue({ kind: "comment", text: "one" });
-  const second = delivery.enqueue({ kind: "comment", text: "two" });
-  await Effect.runPromise(
+effectTest(
+  "a refusal gives back its words and its reply's with the error, before either sender hears",
+  (t) =>
     Effect.gen(function* () {
+      const { delivery } = yield* setupDeliveryEffect(t);
+      t.mock.method(globalThis, "fetch", async (url) => {
+        const path = new URL(url, location.href).pathname;
+        if (path !== "/api/event") return new Response(null, { status: 204 });
+        return Response.json(
+          { ok: false, final: true, error: "refused before append" },
+          { status: 400 },
+        );
+      });
+      // What the user finds as `sent`'s sender hears.
+      const heard = [];
+      const answers = [];
+      const send = (ctx, text, event) => {
+        saveDraft(ctx, text);
+        let sent;
+        sendMessage(
+          ctx,
+          () => true,
+          (attempt) => (sent = delivery.enqueue({ ...event, text, attempt })).answer,
+          () => heard.push(`back to ${loadDraft(ctx)?.text}`),
+        );
+        assert.equal(loadDraft(ctx), null);
+        answers.push(
+          sent.answer.then(() =>
+            heard.push([
+              loadDraft(PAGE_DRAFT)?.text,
+              loadDraft(PAGE_DRAFT)?.held,
+              readAtom(errorsAtom)[0]?.message.includes("refused before append"),
+            ]),
+          ),
+        );
+        return sent.event.attempt;
+      };
+      const comment = send(PAGE_DRAFT, "refused", { kind: "comment" });
+      send(replyContext(comment), "under it", {
+        kind: "reply",
+        parent: applicationState.entry(comment).localId,
+      });
+
+      yield* delivery.drainEffect;
+      yield* Effect.promise(() => Promise.all(answers));
+
+      const found = ["refused", "under it", true];
+      assert.deepEqual(heard, ["back to refused", found, found]);
+    }),
+);
+
+effectTest(
+  "an answer that says nothing of the gesture is no answer, so the gesture goes again",
+  (t) =>
+    Effect.gen(function* () {
+      const { delivery } = yield* setupDeliveryEffect(t);
+      // What something between the page and its server may say in its place.
+      const bodies = [
+        "null",
+        '"ok"',
+        "[]",
+        '{"ok":true}',
+        '{"ok":true,"event":{"id":"ev-other","attempt":"another"}}',
+        "<h1>Sign in to Wi-Fi</h1>",
+      ];
+      const posted = [];
+      t.mock.method(globalThis, "fetch", async (url, init) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        assert.equal(path, "/api/event");
+        const { attempt } = JSON.parse(String(init?.body));
+        posted.push(attempt);
+        const body = bodies[posted.length - 1];
+        return body === undefined ? accepts(attempt) : new Response(body);
+      });
+
+      const first = delivery.enqueue({ kind: "comment", text: "one" });
+      const second = delivery.enqueue({ kind: "comment", text: "two" });
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      for (const body of bodies) {
-        yield* Effect.promise(() => setImmediate());
+      for (const [index, body] of bodies.entries()) {
+        yield* waitForRetryPause(() => posted.length === index + 1);
         assert.equal(
           readAtom(errorsAtom)[0]?.message,
           "Comment not through yet — trying again…",
@@ -783,112 +849,139 @@ test("an answer that says nothing of the gesture is no answer, so the gesture go
         yield* TestClock.adjust(2000);
       }
       yield* Fiber.join(fiber);
-    }).pipe(Effect.provide(TestClock.layer())),
-  );
 
-  assert.equal((await first.answer).attempt, first.event.attempt);
-  assert.equal((await second.answer).attempt, second.event.attempt);
-  assert.deepEqual(posted, [
-    ...Array(bodies.length + 1).fill(first.event.attempt),
-    second.event.attempt,
-  ]);
-});
+      assert.equal(
+        (yield* Effect.promise(() => first.answer)).attempt,
+        first.event.attempt,
+      );
+      assert.equal(
+        (yield* Effect.promise(() => second.answer)).attempt,
+        second.event.attempt,
+      );
+      assert.deepEqual(posted, [
+        ...Array(bodies.length + 1).fill(first.event.attempt),
+        second.event.attempt,
+      ]);
+    }),
+);
 
-test("an answer whose state this page can't read still says the log holds the gesture", async (t) => {
-  const { delivery, applied } = setupDelivery(t);
-  const reported = Promise.withResolvers();
-  t.mock.method(console, "error", () => {});
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    const event = JSON.parse(String(init?.body));
-    if (event.kind === "error") {
-      reported.resolve(event.text);
-      return Response.json({ ok: true, event });
-    }
-    return event.text === "malformed"
-      ? Response.json({ ok: true, event: admittedEvent(event.attempt), state: {} })
-      : accepts(event.attempt);
-  });
+effectTest(
+  "an answer whose state this page can't read still says the log holds the gesture",
+  (t) =>
+    Effect.gen(function* () {
+      const { delivery, applied } = yield* setupDeliveryEffect(t);
+      const reported = Promise.withResolvers();
+      t.mock.method(console, "error", () => {});
+      t.mock.method(globalThis, "fetch", async (url, init) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        const event = JSON.parse(String(init?.body));
+        if (event.kind === "error") {
+          reported.resolve(event.text);
+          return Response.json({ ok: true, event });
+        }
+        return event.text === "malformed"
+          ? Response.json({ ok: true, event: admittedEvent(event.attempt), state: {} })
+          : accepts(event.attempt);
+      });
 
-  const first = delivery.enqueue({ kind: "comment", text: "malformed" });
-  const second = delivery.enqueue({ kind: "comment", text: "behind it" });
-  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
+      const first = delivery.enqueue({ kind: "comment", text: "malformed" });
+      const second = delivery.enqueue({ kind: "comment", text: "behind it" });
+      yield* delivery.drainEffect;
 
-  assert.equal((await first.answer).attempt, first.event.attempt);
-  assert.equal((await second.answer).attempt, second.event.attempt);
-  assert.equal(applied.length, 1);
-  assert.match(await reported.promise, /state in event response/u);
-});
+      assert.equal(
+        (yield* Effect.promise(() => first.answer)).attempt,
+        first.event.attempt,
+      );
+      assert.equal(
+        (yield* Effect.promise(() => second.answer)).attempt,
+        second.event.attempt,
+      );
+      assert.equal(applied.length, 1);
+      assert.match(
+        yield* Effect.promise(() => reported.promise),
+        /state in event response/u,
+      );
+    }),
+);
 
-test("accepted state is in hand before the gesture leaves the queue and its scoped application does not block the next send", async (t) => {
-  const firstApplyGate = Promise.withResolvers();
-  let firstReading = null;
-  const stateApplicationLayer = StateApplication.layer({
-    accountPending: () => {},
-  }).pipe(
-    Layer.provide(
-      Layer.succeed(
-        Versions,
-        /** @type {any} */ ({
-          prepareActivation: (state) =>
-            state.reading === firstReading
-              ? Effect.promise(() => firstApplyGate.promise).pipe(Effect.as(null))
-              : Effect.succeed(null),
-          rereads: Stream.empty,
-        }),
-      ),
-    ),
-  );
-  const { delivery } = setupDelivery(t, { stateApplicationLayer });
-  const stateApplication = getService(StateApplication);
+effectTest(
+  "accepted state is in hand before the gesture leaves the queue and its scoped application does not block the next send",
+  (t) =>
+    Effect.gen(function* () {
+      const firstApplyGate = Promise.withResolvers();
+      let firstReading = null;
+      const stateApplicationLayer = StateApplication.layer({
+        accountPending: () => {},
+      }).pipe(
+        Layer.provide(
+          Layer.succeed(
+            Versions,
+            /** @type {any} */ ({
+              prepareActivation: (state) =>
+                state.reading === firstReading
+                  ? Effect.promise(() => firstApplyGate.promise).pipe(Effect.as(null))
+                  : Effect.succeed(null),
+              rereads: Stream.empty,
+            }),
+          ),
+        ),
+      );
+      const { delivery } = yield* setupDeliveryEffect(t, { stateApplicationLayer });
+      const stateApplication = getService(StateApplication);
 
-  const posted = [];
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    const path = new URL(url, location.href).pathname;
-    if (path === "/api/interaction") return new Response(null, { status: 204 });
-    const { attempt } = JSON.parse(String(init?.body));
-    posted.push(attempt);
-    const event = admittedEvent(attempt);
-    const nextState = servedState({
-      taken: ++seq,
-      reading: `r-${seq}`,
-      events: [event],
-    });
-    nextState.layer.identity = undefined;
-    if (posted.length === 1) firstReading = nextState.reading;
-    return Response.json({ ok: true, event, needs_reply: false, state: nextState });
-  });
+      const posted = [];
+      t.mock.method(globalThis, "fetch", async (url, init) => {
+        const path = new URL(url, location.href).pathname;
+        if (path === "/api/interaction") return new Response(null, { status: 204 });
+        const { attempt } = JSON.parse(String(init?.body));
+        posted.push(attempt);
+        const event = admittedEvent(attempt);
+        const nextState = servedState({
+          taken: ++seq,
+          reading: `r-${seq}`,
+          events: [event],
+        });
+        nextState.layer.identity = undefined;
+        if (posted.length === 1) firstReading = nextState.reading;
+        return Response.json({ ok: true, event, needs_reply: false, state: nextState });
+      });
 
-  const first = delivery.enqueue({ kind: "comment", text: "first" });
-  const second = delivery.enqueue({ kind: "comment", text: "second" });
-  let inHandAtAccept = null;
-  const stopSendingWatch = documentRuntime.registry.subscribe(
-    sendingAtom,
-    (attempts) => {
-      if (inHandAtAccept === null && !attempts.includes(first.event.attempt))
-        inHandAtAccept = stateApplication.stateInHand()?.reading ?? null;
-    },
-  );
-  t.after(stopSendingWatch);
+      const first = delivery.enqueue({ kind: "comment", text: "first" });
+      const second = delivery.enqueue({ kind: "comment", text: "second" });
+      let inHandAtAccept = null;
+      const stopSendingWatch = documentRuntime.registry.subscribe(
+        sendingAtom,
+        (attempts) => {
+          if (inHandAtAccept === null && !attempts.includes(first.event.attempt))
+            inHandAtAccept = stateApplication.stateInHand()?.reading ?? null;
+        },
+      );
+      t.after(stopSendingWatch);
 
-  let firstResolved = false;
-  void first.answer.then(() => {
-    firstResolved = true;
-  });
+      let firstResolved = false;
+      void first.answer.then(() => {
+        firstResolved = true;
+      });
 
-  // Drain finishes POSTing both gestures without waiting for first's state application.
-  await Effect.runPromise(delivery.drainEffect.pipe(Effect.provide(TestClock.layer())));
-  await setImmediate();
-  assert.deepEqual(posted, [first.event.attempt, second.event.attempt]);
-  assert.equal(inHandAtAccept, firstReading);
-  assert.equal(firstResolved, false);
-  assert.equal((await second.answer).attempt, second.event.attempt);
+      // Drain finishes POSTing both gestures without waiting for first's state application.
+      yield* delivery.drainEffect;
+      assert.deepEqual(posted, [first.event.attempt, second.event.attempt]);
+      assert.equal(inHandAtAccept, firstReading);
+      assert.equal(
+        (yield* Effect.promise(() => second.answer)).attempt,
+        second.event.attempt,
+      );
+      assert.equal(firstResolved, false);
 
-  // Settling first's state application resolves first.answer.
-  firstApplyGate.resolve();
-  assert.equal((await first.answer).attempt, first.event.attempt);
-});
+      // Settling first's state application resolves first.answer.
+      firstApplyGate.resolve();
+      assert.equal(
+        (yield* Effect.promise(() => first.answer)).attempt,
+        first.event.attempt,
+      );
+    }),
+);
 
 test("bookkeeping delivery reports accepted, refused, or unreached and applies returned state", async (t) => {
   const { delivery, applied } = setupDelivery(t);

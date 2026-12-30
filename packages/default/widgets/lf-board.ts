@@ -21,7 +21,7 @@
  *
  * A card with `for` is the board's view of another widget's pick, such as a
  * proposal's answer in its own section, and the pick stays that widget's. The card's
- * Seat binds that widget's `choice` output and reports it up to its enclosing
+ * WidgetHost binds that widget's `choice` output and reports it up to its enclosing
  * `BoardCardShare` scope (`lf-card.js`), so the board draws the card in the column
  * whose `value` the pick names, or in the first column without a `value` where the
  * pick names none or no column holds it. Dropping the card in another column asks its
@@ -51,20 +51,22 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { focusDestination, onCurrentLocation } from "/runtime/widget-api.js";
+import { onLocationChange } from "/runtime/widget-api.js";
 import {
   Announce,
   asReadingRegion,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
+  Focus,
   RecordAction,
   type SourceElement,
   SourceElementRef,
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
@@ -98,7 +100,10 @@ type ParsedCard = {
 
 type CardView = ParsedCard & { readonly choice: Choice | null };
 
-const BoardProps = Schema.Struct(widgetProps);
+const BoardProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-board">>()),
+});
 type Props = typeof BoardProps.Type;
 
 /** A card's place: its column, and its index among that column's cards. */
@@ -189,10 +194,10 @@ const Holding = Subscription.make("BoardHold", null, () =>
 // Focus leaving the grip of a card grabbed by keyboard, where it stands while the grab
 // lasts. A move that keeps focus on the grip, and the window losing focus, tell no new
 // location; a drop, focus falling to the body as a change takes its node away, leaves
-// the user where they were (`onCurrentLocation`).
+// the user where they were (`onLocationChange`).
 const LeavingGrip = Subscription.make("BoardLeftGrip", null, () =>
   listenEvents<Message>((send) => {
-    const stop = onCurrentLocation((node, cause, left) => {
+    const stop = onLocationChange((node, cause, left) => {
       if (cause !== "drop" && node !== left && left) send(BoardMessage.LeftGrip());
     });
     return () => void stop();
@@ -242,8 +247,7 @@ const available = (props: Props) => Boolean(props.state?.move?.available);
 // The board's own move state, which positions every card it places.
 const position = (props: Props) => {
   const move = props.state?.move;
-  if (!move || !("ranks" in move))
-    throw new Error("Board requires positional move state");
+  if (!move) throw new Error("Board requires positional move state");
   return { value: move.value, ranks: move.ranks };
 };
 
@@ -458,7 +462,7 @@ const BoardCardSlot = Html.component({
   view: (h) => {
     const { cardId, node, face, wears, hand } = h.props;
     return wrapBoardCardScope(h, cardId, face, () =>
-      drawSource(h, node, {
+      renderSource(h, node, {
         attrs: {
           role: "listitem",
           class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
@@ -518,7 +522,7 @@ function send(
     RecordAction.make({
       verb: "move",
       detail: move,
-      says: `${to.column === from ? "Reordered in" : "Moved to"} ${labelOf(columns, to.column)}`,
+      summary: `${to.column === from ? "Reordered in" : "Moved to"} ${labelOf(columns, to.column)}`,
     }).pipe(Command.as(BoardMessage.CompletedRecordAction())),
   );
 }
@@ -569,7 +573,7 @@ function buildFaces(
   placement: Placement | null,
 ): Record<string, CardFace> {
   const faces: Record<string, CardFace> = {};
-  if (props.exhibit || !placement) return faces;
+  if (props.readonly || !placement) return faces;
   const standing = new Map(
     Object.entries(placement).flatMap(([column, list]) =>
       list.map((card) => [card, column] as const),
@@ -772,7 +776,7 @@ export const Board = Html.component({
       const order = placement
         ? (placement[column.id] ?? []).filter((id) => cardIds.has(id))
         : cards.filter((card) => card.column === column.id).map((card) => card.id);
-      return drawSource(h, column.node, {
+      return renderSource(h, column.node, {
         attrs: {
           role: "list",
           "aria-label": column.label,
@@ -802,7 +806,7 @@ export const Board = Html.component({
     });
 
     // The board's columns scroll sideways in its own `<lf-board>`.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .pipe(asReadingRegion({ name: "" }))
         .ref(BoardRoot)
@@ -881,13 +885,13 @@ const TrackCards = Mount.makeStream(
               if (!grip) return;
               if (event._tag === "Started") {
                 cancelRender(returning);
-                focusDestination(grip, "press");
+                Focus.to(grip, "press");
                 grip.blur();
               }
               if (ended)
                 returning = nextFrame(() => {
                   if (document.activeElement === document.body)
-                    focusDestination(grip, "return");
+                    Focus.to(grip, "return");
                 });
             }),
           ),

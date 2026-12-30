@@ -4,25 +4,15 @@
  * claims (`server/records/tasks.ts`, `goals.ts`, `workflows.ts`, `activity.ts`, `admission.ts`,
  * `server/commands/task.ts`, `server/commands/thread.ts`, `server/agents/`).
  */
-import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Deferred,
-  Effect,
-  Fiber,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  Result,
-} from "effect";
+import { assert, it } from "@effect/vitest";
+import { ConfigProvider, Deferred, Effect, Fiber, Layer, Option, Result } from "effect";
 import defaultRegistryJson from "../../packages/default/registry.json";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
 import { Sessions, turnIdOf } from "../agents/sessions";
+import { testWorkspaceLayer, withEnv, Workspace } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { Wake } from "../agents/wake";
 import {
@@ -35,6 +25,7 @@ import { threadCommand } from "../commands/thread";
 import { cmdClaim, cmdClose } from "../pages/hosting";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
+import { Leases } from "../platform/leases";
 import { localNowIso } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { acceptEvent } from "../serving/event-endpoint";
@@ -46,6 +37,7 @@ import type { ComposedRegistry, RegistryObject } from "../source/registry";
 import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { listRevisions, loadRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { withActivatedPage } from "./activation";
 import {
   type PresenceReading,
@@ -60,7 +52,7 @@ import { admitEvents, createMemoryPageView } from "./admission";
 import { type EventRecord, readEvents, readPageLog } from "./events";
 import { checkSource } from "./source-checks";
 import { cmdStamp } from "./stamping";
-import { answered, isOpen } from "./standing";
+import { answered, isOpen } from "./work-status";
 import { TaskReading, answerRef } from "./tasks";
 import { leafPage } from "./test-helpers";
 import { withPageTransaction } from "./transaction";
@@ -115,7 +107,7 @@ const IDLE_PRESENCE: PresenceReading = {
   listening: false,
   turn_takes_input: false,
   input_wakes: false,
-  handover: {},
+  handoff: {},
   unanswered_wake: null,
 };
 
@@ -154,21 +146,34 @@ const stripRef = (
 ): ReadonlyArray<readonly [string, Record<string, unknown>]> =>
   items.map(({ input, answer: { ref: _ref, ...rest } }) => [input, rest]);
 
-const makeLayer = (env: Record<string, string | undefined>) => {
-  const clean: Record<string, string> = {};
-  for (const [k, v] of Object.entries(env)) {
-    if (v !== undefined) clean[k] = v;
-  }
-  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(clean));
-  const sigLayer = Layer.succeed(
-    SignalExit,
-    SignalExit.of({ setExitCode: () => Effect.void, receivedSignal: Effect.undefined }),
-  );
-  return WakeNotifier.liveLayer.pipe(
-    Layer.provideMerge(LiveAgentsLayer),
-    Layer.provideMerge(Layer.mergeAll(BunServices.layer, envLayer, sigLayer)),
-  );
-};
+const SignalExitNoop = Layer.succeed(
+  SignalExit,
+  SignalExit.of({ setExitCode: () => Effect.void, receivedSignal: Effect.undefined }),
+);
+
+const TaskWorkspaceLayer = Layer.unwrap(
+  Effect.map(Workspace, (ws) =>
+    WakeNotifier.liveLayer.pipe(
+      Layer.provideMerge(LiveAgentsLayer),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          ConfigProvider.layer(ConfigProvider.fromEnvRecord(ws.env)),
+          SignalExitNoop,
+        ),
+      ),
+    ),
+  ),
+).pipe(
+  Layer.provideMerge(
+    testWorkspaceLayer({
+      prefix: "leaf-tasks-",
+      extraEnv: (dir, p) => ({ XDG_CONFIG_HOME: p.join(dir, "xdg") }),
+    }),
+  ),
+  Layer.orDie,
+);
+
+let pageSeq = 0;
 
 type WrittenEvent = Record<string, unknown> & { readonly id: string };
 
@@ -201,16 +206,10 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
   readonly queueBoard?: boolean;
   readonly sessionId?: string;
 }) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const root = yield* fs.realPath(
-    yield* fs.makeTempDirectoryScoped({ prefix: "leaf-tasks-" }),
-  );
-  const pageDir = yield* canonicalPath(pathService.join(root, "page"));
-  const stateHome = pathService.join(root, "state");
-  const xdg = pathService.join(root, "xdg");
+  const { at, env: baseEnv, fs, path: pathService } = yield* Workspace;
+  const seq = ++pageSeq;
+  const pageDir = yield* canonicalPath(at(`page-${seq}`));
   yield* fs.makeDirectory(pageDir, { recursive: true });
-  yield* fs.makeDirectory(stateHome, { recursive: true });
   yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
   yield* fs.writeFileString(
     pathService.join(pageDir, "layer.json"),
@@ -231,24 +230,17 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     options?.html ?? PAGE,
   );
 
-  const sessionId = options?.sessionId ?? "task-test-sess";
+  const sessionId = options?.sessionId ?? `task-test-sess-${seq}`;
   let currentEnv: Record<string, string | undefined> = {
-    XDG_STATE_HOME: stateHome,
-    XDG_CONFIG_HOME: xdg,
-    CLAUDE_CODE_SESSION_ID: undefined,
-    CLAUDE_PID: undefined,
+    ...baseEnv,
     LEAF_AGENT: undefined,
-    CODEX_THREAD_ID: undefined,
-    PI_SESSION_ID: undefined,
-    ANTIGRAVITY_CONVERSATION_ID: undefined,
   };
-  const layerFor = (override?: Record<string, string | undefined>) =>
-    makeLayer({ ...currentEnv, ...(override ?? {}) });
+  const inEnv = (override?: Record<string, string | undefined>) =>
+    withEnv({ ...currentEnv, ...(override ?? {}) });
 
   const writeHtml = (html: string) =>
     fs.writeFileString(pathService.join(pageDir, "index.html"), html);
-  const stamp = (text = "Initial version") =>
-    cmdStamp(pageDir, text).pipe(Effect.provide(layerFor()));
+  const stamp = (text = "Initial version") => cmdStamp(pageDir, text).pipe(inEnv());
   const asking = () =>
     writeHtml(PAGE.replace(PAGE_GROUP, '<lf-options id="choice">')).pipe(
       Effect.andThen(stamp()),
@@ -259,8 +251,14 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       CLAUDE_CODE_SESSION_ID: sid,
       CLAUDE_PID: String(process.pid),
     };
-    return cmdClaim(pageDir).pipe(Effect.provide(layerFor()));
+    return cmdClaim(pageDir).pipe(inEnv());
   };
+  const watch = (sid = sessionId) =>
+    Effect.gen(function* () {
+      const leases = yield* Leases;
+      const home = yield* StateHome;
+      return yield* leases.takeLease(home.sessionLeasePath(sid, "wait"));
+    }).pipe(inEnv());
   const append = (
     event: Readonly<Record<string, unknown>>,
     opts?: { readonly now?: string },
@@ -271,7 +269,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       (tx) => tx.appendAdmitted(event),
     ).pipe(
       Effect.map((r) => r.record),
-      Effect.provide(layerFor()),
+      inEnv(),
     );
 
   const comment = (text: string, extra?: Record<string, unknown>) =>
@@ -287,7 +285,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       verb: "choose",
       detail: { value },
     });
-  const handover = () => append({ kind: "handover", author: "agent" });
+  const handoff = () => append({ kind: "handoff", author: "agent" });
   const ackThrough = (through: number) =>
     append({ kind: "ack", author: "page", through });
 
@@ -308,7 +306,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
         group === "task"
           ? runLeafCommand(taskCommand, args, opts)
           : runLeafCommand(threadCommand, args, opts)
-      ).pipe(Effect.provide(layerFor(envOverride)));
+      ).pipe(inEnv(envOverride));
       const out = stdout.join("\n");
       const lastLine = out.trim().split("\n").at(-1) ?? "";
       const parsed = lastLine.startsWith("{")
@@ -409,17 +407,17 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     Effect.gen(function* () {
       const holder = yield* (yield* Claims).holder(pageDir);
       return answerRef(pageDir, inputId, holder?.claim.id ?? null);
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
 
   const state = (opts?: { readonly all?: boolean }) =>
     cmdPageState(pageDir, undefined, { includeFinished: opts?.all }).pipe(
       Effect.map((r) => r as WholePageState),
-      Effect.provide(layerFor()),
+      inEnv(),
     );
   const threadState = (target: string, opts?: { readonly all?: boolean }) =>
     cmdPageState(pageDir, target, { includeFinished: opts?.all }).pipe(
       Effect.map((r) => r as ThreadPageState),
-      Effect.provide(layerFor()),
+      inEnv(),
     );
   const openTask = (id?: string) =>
     state().pipe(
@@ -435,7 +433,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       const events = yield* readEvents(pageDir);
       const { work } = yield* (yield* Presence).readWork(pageDir, events);
       return { work, events };
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
   const served = () =>
     Effect.gen(function* () {
       const presence = yield* Presence;
@@ -460,26 +458,27 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
         files: {},
         presence: present,
       });
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
   const deliver = (batch: ReadonlyArray<EventRecord>) =>
     Effect.gen(function* () {
       const log = yield* readPageLog(pageDir);
       assert.isDefined(log);
       return yield* (yield* Delivery).batchData(pageDir, log!, batch);
-    }).pipe(Effect.provide(layerFor()));
+    }).pipe(inEnv());
 
   return {
     pageDir,
-    layerFor,
+    inEnv,
     writeHtml,
     stamp,
     asking,
     claim,
+    watch,
     append,
     comment,
     reply,
     choose,
-    handover,
+    handoff,
     ackThrough,
     runCli,
     written,
@@ -499,8 +498,13 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
   };
 });
 
-describe("update tasks, work lists, and owed-answer contracts", () => {
-  it.live(
+const withTaskWorkspace = it.layer(TaskWorkspaceLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+});
+
+withTaskWorkspace("update tasks, work lists, and owed-answer contracts", (it) => {
+  it.effect(
     "two consecutive user messages publish one update record both workflows name, and answering clears both",
     () =>
       Effect.gen(function* () {
@@ -546,7 +550,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
             { parent: second.id, responds: second.id },
             { text: "Answered together" },
           ),
-        ).pipe(Effect.provide(p.layerFor()));
+        ).pipe(p.inEnv());
 
         const after = yield* p.state({ all: true });
         assert.deepStrictEqual(after.workflows, []);
@@ -558,7 +562,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           [done!.id, done!.next_actor, done!.answered],
           [rec.id, null, true],
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
   it.effect(
@@ -659,7 +663,13 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
 
         const { allRecords, queues } = fold(leafPage("Review", "<h1>Review</h1>"), [
           { kind: "comment", id: "e1", author: "user", revision: 1, text: "Q" },
-          { kind: "comment", id: "e2", author: "user", revision: 1, text: "Another" },
+          {
+            kind: "comment",
+            id: "e2",
+            author: "user",
+            revision: 1,
+            text: "Another",
+          },
           {
             kind: "reply",
             id: "e3",
@@ -698,7 +708,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
       }),
   );
 
-  it.live(
+  it.effect(
     "blockingAnswers, turnAnswers, and Wake.leftOwed match owed updates and exclude queued/handed-back/quiet acts",
     () =>
       Effect.gen(function* () {
@@ -725,7 +735,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
               attempt: "the-failed-attempt",
             },
           ),
-        ).pipe(Effect.provide(p.layerFor()));
+        ).pipe(p.inEnv());
 
         const board = yield* p.append({
           kind: "comment",
@@ -788,7 +798,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
             }),
           );
           yield* (yield* Sessions).closeTurn("queued-sess");
-        }).pipe(Effect.provide(qPage.layerFor()));
+        }).pipe(qPage.inEnv());
         yield* qPage.ackThrough(waiting.seq);
 
         assert.deepStrictEqual(
@@ -797,7 +807,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
         );
         const leftBefore = yield* Wake.use((w) =>
           withPageTransaction(qPage.pageDir, {}, (tx) => w.leftOwed(tx)),
-        ).pipe(Effect.provide(qPage.layerFor()));
+        ).pipe(qPage.inEnv());
         assert.isNull(leftBefore);
 
         yield* qPage.taskStatus(started.id, "running", ["--text", "Cutting the lede"]);
@@ -806,10 +816,10 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           [started.id, { kind: "reply", parent: started.id, responds: started.id }],
         ]);
         assert.deepStrictEqual(stripRef(turnAnswers(qAfter)), []);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "tracks both work lists across invalid saves until settled, and puts a thread question ahead of a handed-back resend",
     () =>
       Effect.gen(function* () {
@@ -894,12 +904,14 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
         ]);
         assert.deepStrictEqual(withQ.work_lists.tasks, []);
         assert.strictEqual(withQ.threads[0]?.leading, `message:${asked.id}`);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });
 
-describe("own tasks, reply --task, subjects, browser door, and page close", () => {
-  it.live(
+const OWN_TASKS_SUITE =
+  "own tasks, reply --task, subjects, browser door, and page close";
+withTaskWorkspace(OWN_TASKS_SUITE, (it) => {
+  it.effect(
     "reply --task holds its thread past resolve, enforces answer declarations, preserves long titles, and gates page close",
     () =>
       Effect.gen(function* () {
@@ -915,7 +927,7 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
           ["On it.", []],
           ["On it.", ["--done", "--task", "Tighten"]],
           ["On it.", ["--task", "   "]],
-          ["On it.", ["--ephemeral", "--done"]],
+          ["On it.", ["--progress", "--done"]],
           ['On it.\n\n<figure id="sketch"><p>A sketch.</p></figure>', []],
         ] as const) {
           yield* p.refuses("thread", ["reply", ref, "--text", text, ...flags]);
@@ -965,9 +977,7 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
         );
 
         yield* p.ackThrough(comment.seq);
-        const closeErr = yield* Effect.flip(
-          cmdClose(p.pageDir).pipe(Effect.provide(p.layerFor())),
-        );
+        const closeErr = yield* Effect.flip(cmdClose(p.pageDir).pipe(p.inEnv()));
         assert.include(
           closeErr.message,
           `1 open task: ${ownTask.id} (Rebuild the banner quieter)`,
@@ -987,7 +997,7 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
           [endedTask!.id, endedTask!.state, endedTask!.outcome, endedTask!.end?.detail],
           [ownTask.id, "ended", "done", "version 2"],
         );
-        yield* cmdClose(p.pageDir).pipe(Effect.provide(p.layerFor()));
+        yield* cmdClose(p.pageDir).pipe(p.inEnv());
 
         const c2 = yield* p.comment("Tighten it.");
         const doneReply = yield* p.threadReply(
@@ -1018,10 +1028,10 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
           ))["task"],
           { title: collapsed },
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "validates subjects, widget tasks surviving widget removal, reaction roots, cross-session ending, and browser refusal",
     () =>
       Effect.gen(function* () {
@@ -1078,7 +1088,10 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
 
         const comment = yield* p.comment("Hm.");
         const threaded = yield* p.taskCreate(comment.id, "Look into it");
-        assert.deepStrictEqual(threaded["subject"], { kind: "thread", id: comment.id });
+        assert.deepStrictEqual(threaded["subject"], {
+          kind: "thread",
+          id: comment.id,
+        });
         yield* p.taskStatus(threaded.id, "dropped", ["--text", "not needed"]);
         for (const [args, expect] of [
           [
@@ -1156,7 +1169,7 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
             kind: "task_status",
             item: id,
             state: "done",
-          }).pipe(Effect.provide(bPage.layerFor()));
+          }).pipe(bPage.inEnv());
           assert.strictEqual(status, 400);
         }
         yield* bPage.refuses("task", [
@@ -1205,17 +1218,20 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
             );
           }
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });
 
-describe("task state machine, starts, handovers, and lock-ordered claims", () => {
-  it.live(
-    "enforces full task status state machine, CLI flags, update-status/unowed-update rules, and coalesced page batches",
+const STATE_MACHINE_SUITE =
+  "task state machine, starts, handovers, and lock-ordered claims";
+withTaskWorkspace(STATE_MACHINE_SUITE, (it) => {
+  it.effect(
+    "enforces full task status state machine, CLI flags, update-status/not-pending-update rules, and coalesced page batches",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const tid = (yield* p.taskCreate("page", "Cut over wake gate")).id;
         const reading = () =>
@@ -1299,12 +1315,12 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         assert.isFalse((yield* reading()).starts.has(tid));
 
         yield* p.taskStatus(tid, "on_hold", ["--text", "CI green"]);
-        yield* p.handover();
+        yield* p.handoff();
         assert.strictEqual((yield* p.openTask())["detail"], "CI green");
 
         const deferred = yield* p.taskStatus(tid, "later");
         assert.isUndefined(deferred["detail"]);
-        yield* p.handover();
+        yield* p.handoff();
         const afterLater = yield* p.openTask();
         assert.deepStrictEqual(
           [afterLater["state"], afterLater["detail"]],
@@ -1326,7 +1342,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           ["running", null, "Merging now"],
         );
 
-        yield* p.handover();
+        yield* p.handoff();
         const afterHo = yield* p.openTask();
         assert.deepStrictEqual([afterHo["state"], afterHo["start"]], ["waiting", null]);
 
@@ -1363,7 +1379,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           "task_status",
         );
 
-        // Page widget presses: superseded -> `unowed-update`, non-done -> `update-status` naming `done`, done settles once.
+        // Page widget presses: superseded -> `not-pending-update`, non-done -> `update-status` naming `done`, done settles once.
         yield* p.writeHtml(PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">'));
         yield* p.stamp("Ask for a pick");
         const firstPick = yield* p.choose("plan-choice", ["flag-first"], 2);
@@ -1371,7 +1387,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, firstPick.id, "done"],
-          "unowed-update",
+          "not-pending-update",
         );
         for (const bad of [
           ["later"],
@@ -1394,7 +1410,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, secondPick.id, "done"],
-          "unowed-update",
+          "not-pending-update",
         );
 
         // `reply --task --later` -> `on_hold` -> delivery `on_hold` -> `running` clears `on_hold` -> `done`.
@@ -1496,7 +1512,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
               detail: { unit: "c-a", value: "todo", rank: "i" },
             },
             {
-              kind: "pickup",
+              kind: "delivery",
               id: "p3",
               author: "agent",
               phase: "opened",
@@ -1507,21 +1523,22 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           assert.isTrue(Result.isSuccess(settle("e3", "done", [...log, later[0]!])));
           assert.isTrue(Result.isFailure(settle("e1", "done", [...log, ...later])));
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "starts track moves, corrections, page/widget tasks, handovers, equal timestamps, reopens, and stale recordless receipts",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const c1 = yield* p.comment("why?", { id: "c1" });
         yield* p.refuses(
           "task",
           ["status", p.pageDir, "nope", "running", "--text", "reading traces"],
-          "unowed-start",
+          "not-pending-start",
         );
 
         const ownId = (yield* p.taskCreate("page", "Add a glossary")).id;
@@ -1548,12 +1565,12 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         );
         assert.strictEqual(live.activity.detail, "reading the traces");
 
-        const ho = yield* p.handover();
-        assert.deepStrictEqual([ho.kind, ho.attention], ["handover", false]);
+        const ho = yield* p.handoff();
+        assert.deepStrictEqual([ho.kind, ho.attention], ["handoff", false]);
         const afterHo = yield* p.state();
         assert.notInclude(["running", "stalled"], String(afterHo.activity["state"]));
         assert.deepStrictEqual(
-          afterHo.workflows.map((w) => [w.state, w.taken_in]),
+          afterHo.workflows.map((w) => [w.state, w.delivered]),
           [["waiting", false]],
         );
         assert.deepStrictEqual(
@@ -1569,7 +1586,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         const c2 = yield* p.reply("c1", "and this?", { id: "c2" });
         const beforePickup = yield* p.served();
         assert.deepStrictEqual(
-          beforePickup.workflows.map((w) => [w.input, w.state, w.taken_in]),
+          beforePickup.workflows.map((w) => [w.input, w.state, w.delivered]),
           [
             ["c1", "running", true],
             ["c2", "waiting", false],
@@ -1585,9 +1602,9 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           withPageTransaction(p.pageDir, {}, (tx) =>
             d.recordPickup(tx, [c1, c2], { phase: "opened" }),
           ),
-        ).pipe(Effect.provide(p.layerFor()));
+        ).pipe(p.inEnv());
         assert.deepStrictEqual(
-          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
           [
             ["c1", "running", true],
             ["c2", "waiting", true],
@@ -1670,6 +1687,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           ),
         });
         yield* wPage.claim();
+        yield* wPage.watch();
         yield* wPage.stamp();
         const pick1 = yield* wPage.choose("choice", ["flag-first"]);
         yield* wPage.taskStatus(pick1.id, "running", ["--text", "Building flag"]);
@@ -1677,7 +1695,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
 
         const pick2 = yield* wPage.choose("choice", ["backfill-first"]);
         assert.deepStrictEqual(
-          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
           [[pick2.id, "waiting", false]],
         );
 
@@ -1716,7 +1734,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         assert.strictEqual(edit1.attention, false);
         const draftTask = (yield* wPage.taskCreate("draft", "Read the draft")).id;
         yield* wPage.taskStatus(draftTask, "running", ["--text", "Reading draft"]);
-        yield* wPage.handover();
+        yield* wPage.handoff();
         const edit2 = yield* wPage.append({
           kind: "action",
           author: "user",
@@ -1761,7 +1779,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
               turn: turnIdOf(life),
             }),
           );
-        }).pipe(Effect.provide(mPage.layerFor()));
+        }).pipe(mPage.inEnv());
         const afterPickup = yield* mPage.readWorkNow();
         assert.strictEqual(afterPickup.work.activity.state, "running");
         assert.deepStrictEqual(
@@ -1784,10 +1802,10 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         assert.isFalse(
           (yield* mPage.served()).workflows.some((w) => w.input === staleAnswer.id),
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "starts thread own task via task status, progress on reference, and progress on task message; manages on_hold deliveries; and orders concurrent claims under the log lock",
     () =>
       Effect.gen(function* () {
@@ -1810,7 +1828,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
             const addr = route === "progress-ref" ? ref : ([p.pageDir, ownId] as const);
             const prog = yield* p.threadReply(
               addr,
-              "--ephemeral",
+              "--progress",
               "--text",
               "Waiting on the build",
             );
@@ -1872,7 +1890,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         );
 
         yield* hPage.taskStatus(heldId, "running", ["--text", "Building"]);
-        yield* hPage.handover();
+        yield* hPage.handoff();
         assert.deepStrictEqual(
           ((yield* hPage.deliver([ping])).on_hold ?? []).map((x) => x["id"]),
           [createdId],
@@ -1901,31 +1919,24 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
                 thread: c.id,
               });
             }),
-          ).pipe(Effect.provide(rPage.layerFor()), Effect.forkChild);
+          ).pipe(rPage.inEnv(), Effect.forkChild);
 
           yield* Deferred.await(lockHeld);
-          const lockLayer = rPage.layerFor().pipe(
-            Layer.merge(
-              Layer.effect(
-                FileLock,
-                Effect.map(FileLock, (realLock) =>
-                  FileLock.of({
-                    ...realLock,
-                    withLock: (filePath, use, opts) =>
-                      Effect.gen(function* () {
-                        if (filePath.endsWith(`/${EVENTS_FILE}`)) {
-                          yield* Deferred.succeed(waiterArrived, undefined);
-                        }
-                        return yield* realLock.withLock(filePath, use, opts);
-                      }),
-                  }),
-                ),
-              ).pipe(Layer.provide(FileLock.layer)),
-            ),
+          const realLock = yield* FileLock;
+          const spyLock = Layer.succeed(
+            FileLock,
+            FileLock.of({
+              ...realLock,
+              withLock: (filePath, use, opts) =>
+                Effect.gen(function* () {
+                  if (filePath.endsWith(`/${EVENTS_FILE}`)) {
+                    yield* Deferred.succeed(waiterArrived, undefined);
+                  }
+                  return yield* realLock.withLock(filePath, use, opts);
+                }),
+            }),
           );
-          const waitLayer = lockLayer.pipe(
-            Layer.merge(Layer.fresh(Thread.layer).pipe(Layer.provide(lockLayer))),
-          );
+          const waitLayer = Layer.fresh(Thread.layer).pipe(Layer.provideMerge(spyLock));
           const runWaiter = Effect.gen(function* () {
             if (mode === "task-start") {
               return yield* withActivatedPage(rPage.pageDir, ({ tx }) =>
@@ -1939,9 +1950,9 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
               ).pipe(Effect.asVoid, Effect.result);
             }
             return yield* Thread.use((t) =>
-              t.postAnswer(ref, { text: "Tightening it", ephemeral: true }),
+              t.postAnswer(ref, { text: "Tightening it", progress: true }),
             ).pipe(Effect.asVoid, Effect.result);
-          }).pipe(Effect.provide(waitLayer));
+          }).pipe(rPage.inEnv(), Effect.provide(waitLayer));
 
           const claimFiber = yield* Effect.forkChild(runWaiter);
           yield* Deferred.await(waiterArrived);
@@ -1956,31 +1967,35 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
             if (Result.isFailure(outcome)) {
               assert.strictEqual(outcome.failure._tag, "RefusedError");
               if (outcome.failure._tag === "RefusedError") {
-                assert.strictEqual(outcome.failure.findings![0]!.code, "unowed-start");
+                assert.strictEqual(
+                  outcome.failure.findings![0]!.code,
+                  "not-pending-start",
+                );
               }
             }
             assert.strictEqual(last.kind, "resolve");
           } else {
             assert.isTrue(Result.isSuccess(outcome));
             assert.strictEqual(last.kind, "reply");
-            assert.strictEqual(last.ephemeral, true);
+            assert.strictEqual(last.progress, true);
             assert.isFalse("start" in last);
           }
           const finalState = yield* rPage.state();
           assert.deepStrictEqual(finalState.workflows, []);
           assert.notStrictEqual(finalState.activity["state"], "running");
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });
 
-describe("goals (--parent and widget goal attribute)", () => {
-  it.live(
+withTaskWorkspace("goals (--parent and widget goal attribute)", (it) => {
+  it.effect(
     "propagates steps and leading across nested goals, keeps rows for running/parked goals, and enforces --parent and widget goal rules",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const task = (title: string, ...flags: ReadonlyArray<string>) =>
           p.taskCreate("page", title, ...flags).pipe(Effect.map((r) => r.id));
@@ -2092,7 +2107,7 @@ describe("goals (--parent and widget goal attribute)", () => {
                 '<lf-option id="which-b">B</lf-option></lf-options>',
             },
           ),
-        ).pipe(Effect.provide(mPage.layerFor()));
+        ).pipe(mPage.inEnv());
         assert.isUndefined(widgetReply["question"]);
         const expectedSteps = [owedStep.id, `message:${wordStep.id}`, "widget:which"];
         assert.deepStrictEqual((yield* mPage.record(mg))?.["steps"], expectedSteps);
@@ -2149,7 +2164,7 @@ describe("goals (--parent and widget goal attribute)", () => {
             `Which?\n\n<lf-options id="flag" goal="${otherGoal}"><lf-option id="flag-a">A</lf-option><lf-option id="flag-b">B</lf-option></lf-options>`,
             { title: "Flag", question: true, parentTask: wGoal },
           ),
-        ).pipe(Effect.provide(mPage.layerFor()));
+        ).pipe(mPage.inEnv());
         assert.strictEqual(flagThread.parent_task, wGoal);
         assert.deepStrictEqual((yield* mPage.record(wGoal))?.["steps"], [
           cmdStep,
@@ -2172,11 +2187,11 @@ describe("goals (--parent and widget goal attribute)", () => {
           const checked = yield* checkSource(
             gCheck.pageDir,
             yield* readEvents(gCheck.pageDir),
-          ).pipe(Effect.provide(gCheck.layerFor()));
+          ).pipe(gCheck.inEnv());
           assert.deepStrictEqual(checked.errors, []);
           const adv = checked.notes.find((f) => f.code === "unknown-goal");
           assert.isDefined(adv, `expected unknown-goal for ${JSON.stringify(badGoal)}`);
-          assert.strictEqual(adv!.severity, "advice");
+          assert.strictEqual(adv!.severity, "warning");
           assert.strictEqual(adv!.values["goal"], badGoal);
           assert.isTrue(
             (yield* gCheck.state()).work_lists.questions.some(
@@ -2219,12 +2234,12 @@ describe("goals (--parent and widget goal attribute)", () => {
           "Go",
         );
         assert.strictEqual(stepUnderDone["parent_task"], doneGoal);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });
 
-describe("task gates and atomic compound writes", () => {
-  it.live(
+withTaskWorkspace("task gates and atomic compound writes", (it) => {
+  it.effect(
     "gates widget questions across task create, reply --task, and task status, and rolls back invalid compound writes atomically",
     () =>
       Effect.gen(function* () {
@@ -2239,7 +2254,7 @@ describe("task gates and atomic compound writes", () => {
         yield* p.claim();
         yield* p.stamp();
 
-        // A `--task` reply without `--gates` returns the decision its comment was on to Questions.
+        // A `--task` reply without `--blocks` returns the decision its comment was on to Questions.
         const cUngated = yield* p.comment("Check A first.", {
           anchor: { element: "grp-a" },
         });
@@ -2269,7 +2284,7 @@ describe("task gates and atomic compound writes", () => {
           "running",
           "--text",
           "it's half drawn",
-          "--gates",
+          "--blocks",
           "widget:decide-a",
         );
         const [note] = own["findings"] as ReadonlyArray<{
@@ -2283,12 +2298,12 @@ describe("task gates and atomic compound writes", () => {
         });
         assert.include(
           note!.text,
-          `\`leaf task status ${p.pageDir} ${own.id} running --text 'it'"'"'s half drawn' --gates widget:decide-a --gates <id>\``,
+          `\`leaf task status ${p.pageDir} ${own.id} running --text 'it'"'"'s half drawn' --blocks widget:decide-a --blocks <id>\``,
         );
         const quiet = yield* p.taskCreate(
           "page",
           "Redraw B",
-          "--gates",
+          "--blocks",
           "widget:decide-b",
         );
         assert.isUndefined(quiet["findings"]);
@@ -2301,8 +2316,8 @@ describe("task gates and atomic compound writes", () => {
         const ref = yield* p.ref(comment.id);
 
         for (const bad of [
-          ["--done", "--gates", "widget:decide-a", "--text", "Done"],
-          ["--no-reply", "--gates", "widget:decide-a"],
+          ["--done", "--blocks", "widget:decide-a", "--text", "Done"],
+          ["--no-reply", "--blocks", "widget:decide-a"],
           ["--done", "--running", "Working", "--text", "Done."],
           ["--task", "Build", "--running", "Go", "--later", "--text", "On it."],
           ["--task", "Build", "--running", "Go", "--on-hold", "CI", "--text", "On it."],
@@ -2312,7 +2327,7 @@ describe("task gates and atomic compound writes", () => {
 
         yield* p.refuses(
           "task",
-          ["create", p.pageDir, "page", "--title", "Audit", "--gates", "decide-a"],
+          ["create", p.pageDir, "page", "--title", "Audit", "--blocks", "decide-a"],
           "unknown-gate-target",
         );
         yield* p.refuses(
@@ -2322,7 +2337,7 @@ describe("task gates and atomic compound writes", () => {
             ref,
             "--task",
             "Audit",
-            "--gates",
+            "--blocks",
             "decide-a",
             "--text",
             "Auditing.",
@@ -2331,7 +2346,7 @@ describe("task gates and atomic compound writes", () => {
         );
         yield* p.refuses(
           "task",
-          ["create", p.pageDir, "page", "--title", "Audit", "--gates", "message:x"],
+          ["create", p.pageDir, "page", "--title", "Audit", "--blocks", "message:x"],
           "unknown-gate-target",
         );
 
@@ -2366,12 +2381,12 @@ describe("task gates and atomic compound writes", () => {
           "Audit A",
           "--on-hold",
           "subagent auditing",
-          "--gates",
+          "--blocks",
           "widget:decide-a",
           "--text",
           "Auditing A.",
         );
-        assert.deepStrictEqual((replied["task"] as { gates: unknown }).gates, [
+        assert.deepStrictEqual((replied["task"] as { blocks: unknown }).blocks, [
           "widget:decide-a",
         ]);
         assert.deepStrictEqual(
@@ -2385,7 +2400,7 @@ describe("task gates and atomic compound writes", () => {
         );
         yield* p.refuses(
           "task",
-          ["status", p.pageDir, replied.id, "done", "--gates", "widget:decide-a"],
+          ["status", p.pageDir, replied.id, "done", "--blocks", "widget:decide-a"],
           { exitCode: 2 },
         );
         yield* p.taskStatus(replied.id, "done", ["--text", "Posted"]);
@@ -2398,7 +2413,7 @@ describe("task gates and atomic compound writes", () => {
           "running",
           "--text",
           "Scanning files",
-          "--gates",
+          "--blocks",
           "widget:decide-b",
         )).id;
         assert.deepStrictEqual(
@@ -2410,12 +2425,12 @@ describe("task gates and atomic compound writes", () => {
           ["widget:decide-a"],
         );
 
-        // `task status ... running --text ... --gates`: blank detail & update target refuse cleanly.
+        // `task status ... running --text ... --blocks`: blank detail & update target refuse cleanly.
         const c2 = yield* p.comment("Rework.", { anchor: { element: "grp-a" } });
         const beforeRg = (yield* readEvents(p.pageDir)).length;
         for (const bad of [
-          [cid, "running", "--text", "", "--gates", "widget:decide-a"],
-          [c2.id, "running", "--text", "Checking", "--gates", "widget:decide-a"],
+          [cid, "running", "--text", "", "--blocks", "widget:decide-a"],
+          [c2.id, "running", "--text", "Checking", "--blocks", "widget:decide-a"],
         ]) {
           yield* p.refuses("task", ["status", p.pageDir, ...bad]);
         }
@@ -2424,7 +2439,7 @@ describe("task gates and atomic compound writes", () => {
         const startedRg = yield* p.taskStatus(cid, "running", [
           "--text",
           "Prototyping",
-          "--gates",
+          "--blocks",
           "widget:decide-a",
         ]);
         assert.strictEqual(startedRg["kind"], "task_status");
@@ -2437,7 +2452,7 @@ describe("task gates and atomic compound writes", () => {
           ["widget:decide-b"],
         );
         yield* p.taskStatus(cid, "running", ["--text", "Running tests"]);
-        assert.deepStrictEqual((yield* p.openTask(cid))["gates"], ["widget:decide-a"]);
+        assert.deepStrictEqual((yield* p.openTask(cid))["blocks"], ["widget:decide-a"]);
 
         const beforeReplyRun = (yield* readEvents(p.pageDir)).length;
         const r2id = (yield* p.threadReply(
@@ -2456,12 +2471,12 @@ describe("task gates and atomic compound writes", () => {
         yield* p.taskStatus(r2id, "on_hold", [
           "--text",
           "subagent auditing",
-          "--gates",
+          "--blocks",
           "widget:decide-b",
         ]);
         const finalSt = yield* p.state();
         assert.deepStrictEqual(finalSt.work_lists.questions, []);
-        assert.deepStrictEqual(finalSt.tasks.find((t) => t.id === r2id)?.["gates"], [
+        assert.deepStrictEqual(finalSt.tasks.find((t) => t.id === r2id)?.["blocks"], [
           "widget:decide-b",
         ]);
 
@@ -2492,12 +2507,12 @@ describe("task gates and atomic compound writes", () => {
           title: "Hold bare",
           state: "on_hold",
         });
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });
 
-describe("message questions, reactions, reopening, and word answers", () => {
-  it.live(
+withTaskWorkspace("message questions, reactions, reopening, and word answers", (it) => {
+  it.effect(
     "handles explicit --question routes, reactions/undo, resolve-ending, reopening single/multiple questions, and word answers to thread choices",
     () =>
       Effect.gen(function* () {
@@ -2548,7 +2563,7 @@ describe("message questions, reactions, reopening, and word answers", () => {
           assert.isTrue(endedItem.answered);
           assert.deepStrictEqual(endedItem.answer, {
             value: { text: "Staging." },
-            says: "Staging.",
+            summary: "Staging.",
             event: {
               id: ans.id,
               kind: ans.kind,
@@ -2582,7 +2597,7 @@ describe("message questions, reactions, reopening, and word answers", () => {
             author: "agent",
             parent: q.id,
             text: "Still checking.",
-            ephemeral: true,
+            progress: true,
           });
           const openIds = () =>
             p.served().pipe(
@@ -2782,7 +2797,7 @@ describe("message questions, reactions, reopening, and word answers", () => {
               '<lf-option id="store-account" label="Account store"><strong>Account store</strong></lf-option>' +
               '<lf-option id="store-own" label="Their own store"><strong>Their own store</strong></lf-option></lf-options>',
           }),
-        ).pipe(Effect.provide(cPage.layerFor()));
+        ).pipe(cPage.inEnv());
         const said = yield* cPage.reply(cc.id, "Account.");
         const delivered = yield* cPage.deliver([said]);
         const delivWords = delivered.events[0]!;
@@ -2834,7 +2849,7 @@ describe("message questions, reactions, reopening, and word answers", () => {
         const beforeGuard = (yield* readEvents(qGuard.pageDir)).length;
         for (const extra of [
           { author: "user" },
-          { ephemeral: true },
+          { progress: true },
           { task: { title: "Work" } },
           { failure: "failed", responds: qRoot.id },
         ]) {
@@ -2851,6 +2866,6 @@ describe("message questions, reactions, reopening, and word answers", () => {
           assert.isTrue(Result.isFailure(res), JSON.stringify(extra));
         }
         assert.strictEqual((yield* readEvents(qGuard.pageDir)).length, beforeGuard);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 });

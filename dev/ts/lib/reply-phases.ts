@@ -41,12 +41,12 @@ import { DateTime, Effect, FileSystem, Option, Predicate } from "effect";
 import { Flag } from "effect/cli";
 import hooksJson from "../../../hooks/hooks.json";
 import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
+import { parseRfc3339Micros } from "../../../server/platform/rfc3339.ts";
 import { shellQuote } from "../../../server/platform/util.ts";
 import { parseJsonlObjects } from "../../../server/records/events.ts";
 import {
   type ObservationInstant,
   observationTime,
-  parseAwareInstant,
 } from "../../../server/records/observations.ts";
 import { userError } from "./cli.ts";
 import type { ContentPart, PhaseRecord } from "./harnesses/child.ts";
@@ -122,7 +122,7 @@ const parseJsonOption = Option.liftThrowable((text: string): unknown =>
 );
 
 /** The instant of a recorded `ts`, which `readObservations` has already checked. */
-export const instantUs = (ts: string) => Option.getOrThrow(parseAwareInstant(ts));
+export const instantUs = (ts: string) => Option.getOrThrow(parseRfc3339Micros(ts));
 
 /** `instant` as an ISO time in this machine's timezone. */
 export const localIso = (instant: ObservationInstant): string =>

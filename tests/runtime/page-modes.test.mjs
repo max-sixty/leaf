@@ -10,12 +10,12 @@ import {
   pageModeHandBack,
   takeHandBack,
   PageModes,
-  pageModeStands,
+  isPageModeActive,
 } from "/runtime/dom/page-modes.js";
 
 const standing = () =>
   ["draw", "design", "changes", "select-mode", "page-search", "capture-area"].filter(
-    (id) => pageModeStands(readAtom, id),
+    (id) => isPageModeActive(readAtom, id),
   );
 // The service, a mode that says what happens to it, and everything said, in order.
 function modesHeard(t) {

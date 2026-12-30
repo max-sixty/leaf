@@ -10,6 +10,7 @@ import {
   panelField,
   writeField,
 } from "../harness/actions.ts";
+import { readStrippedTs } from "../harness/in-page.ts";
 import { authenticatedUrl, leafPage, LONG_PAGE } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import { openPage, panelSettled, rendered, told } from "../harness/waits.ts";
@@ -20,7 +21,7 @@ import {
   startWebsiteServerProcess,
 } from "./site-helpers.ts";
 
-const WEBSITE_VERIFIER_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
+const WEBSITE_VERIFIER_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.ts");
 
 interface VerifierWindow extends Window {
   __leafVerifier: {
@@ -53,7 +54,7 @@ for (const readElsewhere of [false, true] as const) {
     const served = await serve(LONG_PAGE);
     const pageDir = served.pageDir;
     const page = await openPage(await browser.newPage(), served.url);
-    await page.addInitScript({ path: WEBSITE_VERIFIER_SCRIPT });
+    await page.addInitScript({ content: readStrippedTs(WEBSITE_VERIFIER_SCRIPT) });
     await page.reload();
     await told(page);
 
@@ -84,7 +85,7 @@ for (const readElsewhere of [false, true] as const) {
     await writeField(reply, "While you look");
 
     await served.appendEvent({
-      kind: "pickup",
+      kind: "delivery",
       author: "page",
       events: [commentId],
       phase: "opened",
@@ -99,7 +100,7 @@ for (const readElsewhere of [false, true] as const) {
     expect(owed).toBeDefined();
     const ref = owed!.answer.ref;
     await served.run(
-      ["thread", "reply", ref, "--ephemeral", "--text", "Looking at the page."],
+      ["thread", "reply", ref, "--progress", "--text", "Looking at the page."],
       { env: hostedEnv },
     );
     await told(page);
@@ -177,7 +178,7 @@ for (const readElsewhere of [false, true] as const) {
     await rendered(page);
 
     const finalReplies = (await served.readEvents()).filter(
-      (event) => event.kind === "reply" && !event["ephemeral"],
+      (event) => event.kind === "reply" && !event["progress"],
     );
     expect(finalReplies).toHaveLength(1);
     const answer = finalReplies[0]!;
@@ -271,7 +272,6 @@ test("a hosted page shows a file its agent changed while keeping sibling frame i
   const manifest = {
     release,
     scope: "1.1",
-    drafts_format: "drafts",
     routes: { layer: [], session: [], files: [] },
     pages: {
       "/examples/designs": {

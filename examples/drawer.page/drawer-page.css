@@ -20,6 +20,7 @@ main > header p {
   gap: 8px;
 }
 .phone figcaption {
+  margin: 0;
   text-align: center;
   font-weight: 600;
 }
@@ -33,7 +34,7 @@ main > header p {
   min-width: 0;
   width: 100%;
   height: var(--tall);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: 26px;
   background: #fbf6ec;
 }
@@ -153,7 +154,7 @@ main > header #drawer-asked {
     gap: 8px 12px;
     margin: 0;
     padding: 0 var(--lf-sp-3) 8px;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
   #curve {
     align-items: start;

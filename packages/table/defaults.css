@@ -5,10 +5,10 @@
  * each row where the columns no longer fit.
  *
  * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
- * marks"). The answer the agent recommends is a ring in the agent's blue, which the header
- * names once with the recommendation's own chip (idioms.css, `.lf-recommended`) and a
- * stacked row beside the answer. Only the user's answer fills a mark (controls.css,
- * `.lf-picked`), and the ring stays where the agent put it. */
+ * marks"). The answer the agent recommends is a ring in the agent's blue, which the foot
+ * names once beside Done as a quiet key and a stacked row names beside the answer with the
+ * recommendation's own chip (idioms.css, `.lf-recommended`). Only the user's answer fills
+ * a mark (controls.css, `.lf-picked`), and the ring stays where the agent put it. */
 /* How far the columns' room falls short of what they need, cut to 1px: anything over 0
  * stacks the rows. */
 @property --lf-table-short {
@@ -18,6 +18,7 @@
 }
 lf-table {
   display: block;
+  margin: var(--lf-block-gap) 0;
   container-type: inline-size;
   /* The headers stuck above the table, under which its own stands: a theme's table sets
    * `--lf-top` to nothing for what it holds. */
@@ -33,6 +34,7 @@ lf-table {
  * own least width. Under 44rem a row of facts reads better stacked than in columns. */
 lf-table > table {
   display: table;
+  margin: 0;
   overflow: visible;
   padding-block-end: 0;
   border-collapse: separate;
@@ -73,7 +75,7 @@ lf-table > table > caption {
       position: sticky;
       inset-block-start: var(--lf-table-top);
       z-index: 2;
-      background: var(--lf-ground);
+      background: var(--lf-surface);
     }
     /* A row the keys land on stops clear of the header. */
     lf-table > table > tbody > tr {
@@ -92,45 +94,19 @@ lf-table > table > caption {
 }
 td.lf-table-answer {
   vertical-align: top;
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
 }
 /* A theme's column-head look stops at a generated cell, so this one says it again. */
 th.lf-table-answer {
   padding: 20px var(--lf-sp-1) 8px;
-  border-block-end-color: var(--lf-border);
+  border-block-end-color: var(--lf-rule);
   color: var(--lf-muted);
   font-weight: 600;
   white-space: nowrap;
 }
-/* The header's one word on the marks, in the room over the names, before the columns it
- * speaks for. */
-.lf-table-key {
-  position: absolute;
-  inset-block-start: 1px;
-  inset-inline-end: 100%;
-  font: var(--lf-font-fine);
-  &::before {
-    content: "";
-    display: inline-block;
-    box-sizing: border-box;
-    inline-size: 10px;
-    block-size: 10px;
-    margin-inline-end: 3px;
-    border: 1.5px solid var(--lf-accent);
-    border-radius: 50%;
-    vertical-align: -1px;
-  }
-  &::after {
-    margin-inline-start: 0;
-  }
-  & > .lf-key-badge {
-    position: absolute;
-    inset-inline-end: calc(100% + 3px);
-  }
-}
 /* The end of a row that takes no answer, such as a group's heading. */
 .lf-table-answer:empty {
-  border-block-end-color: var(--lf-border);
+  border-block-end-color: var(--lf-rule);
 }
 .lf-table-answer > .lf-key-badge {
   position: absolute;
@@ -151,36 +127,60 @@ lf-table > table > tbody > tr,
   inset: 0;
 }
 .lf-table-mark {
+  --lf-table-mark: round(1.25em, 1px);
   cursor: pointer;
   display: inline-grid;
-  grid-template-columns: var(--lf-choice-mark);
+  grid-template-columns: var(--lf-table-mark);
   justify-content: center;
   align-items: center;
   block-size: calc(1lh + 16px);
 }
 .lf-table-mark[aria-checked="false"]::before {
   content: "";
+  grid-area: 1 / 1;
   box-sizing: border-box;
-  block-size: var(--lf-choice-mark);
-  border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-ground));
+  block-size: var(--lf-table-mark);
+  border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-surface));
   border-radius: 50%;
 }
 .lf-table-mark:has(> .lf-recommended)::before {
   border-color: var(--lf-accent);
+}
+/* The key that agrees covers the focused row's ring. */
+.lf-table-mark > .lf-key-badge {
+  position: static;
+  grid-area: 1 / 1;
+  justify-self: center;
 }
 /* The word a mark says for itself where no header stands over it. */
 .lf-table-word {
   display: none;
 }
 @media (hover: hover) {
-  /* A ground, since WebKit paints no shadow (`--lf-offer-hover-shadow`) on a table row. */
+  /* A ground, since WebKit paints no inset hover shadow on a table row. */
   lf-table > table > tbody > tr[data-lf-row]:hover {
-    background: var(--lf-offer-hover);
+    background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
   }
   /* Ink, as on an option's mark. A recommended answer keeps its blue, which says what it
    * is. */
   .lf-table-mark:hover:not([aria-disabled="true"], :has(> .lf-recommended))::before {
     border-color: var(--lf-ink);
+  }
+}
+/* What the blue ring means, flush under the answer columns on the Done baseline. */
+.lf-table-key {
+  color: var(--lf-muted);
+  font: var(--lf-font-small);
+  &::before {
+    content: "";
+    display: inline-block;
+    box-sizing: border-box;
+    inline-size: 10px;
+    block-size: 10px;
+    margin-inline-end: 4px;
+    border: 1.5px solid var(--lf-accent);
+    border-radius: 50%;
+    vertical-align: -1px;
   }
 }
 /* A forced palette draws every ring in one colour, so a recommended answer's is
@@ -208,7 +208,7 @@ lf-table > table > tbody > tr,
   /* Done stands level with the first line, so a press that changes how many lines the
    * counts take doesn't move it. */
   align-items: first baseline;
-  --lf-table-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
+  --lf-table-reach: max(0px, (var(--lf-target-min) - 1lh) / 2);
   gap: max(var(--lf-sp-1), var(--lf-table-reach)) var(--lf-sp-3);
   padding-block: var(--lf-sp-2);
   font: var(--lf-font-ui);
@@ -261,7 +261,8 @@ lf-table > table > tbody > tr,
     flex-basis: 100%;
     font-weight: 600;
   }
-  lf-table > table > thead {
+  lf-table > table > thead,
+  .lf-table-key {
     display: none;
   }
   lf-table > table > tbody > tr > [data-lf-column]:not(:first-child) {
@@ -289,10 +290,10 @@ lf-table > table > tbody > tr,
     display: none;
   }
   .lf-table-mark {
-    grid-template-columns: var(--lf-choice-mark) auto;
+    grid-template-columns: var(--lf-table-mark) auto;
     column-gap: var(--lf-sp-1);
     block-size: auto;
-    min-block-size: var(--lf-aim-floor);
+    min-block-size: var(--lf-target-min);
   }
   .lf-table-word {
     display: inline;
@@ -315,6 +316,6 @@ lf-table > table > tbody > tr,
   }
   tr[data-lf-row="left"] > .lf-table-answer:has(.lf-recommended)::after {
     content: "Recommended: " attr(data-lf-answer);
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
   }
 }

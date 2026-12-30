@@ -101,7 +101,7 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
     const nativeFetch = window.fetch.bind(window);
     window.lfRegistryGate = new Promise((r) => { window.lfReleaseRegistry = r; });
     window.fetch = async (...args) => {
-      const url = typeof args[0] === "string" ? args[0] : args[0].url;
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
       if (new URL(url, location.href).pathname.endsWith("/registry.json")) {
         window.lfRegistryBlocked = true;
         return window.lfRegistryGate.then(() => nativeFetch(...args));
@@ -159,6 +159,40 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
   await expect(
     page.locator(`${PANEL_THREAD} .lf-thread-quote-head`),
   ).not.toHaveAttribute("data-lf-detached", "");
+});
+
+test("overlay and widget imports start without waiting on earlier boot fetches", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "parallel-boot",
+      '<h1 id="t">Boot</h1><lf-code id="c"><pre>x</pre></lf-code>',
+    ),
+  );
+  const overlayAsked = Promise.withResolvers<void>();
+  const widgetAsked = Promise.withResolvers<void>();
+  page.on("request", (req) => {
+    const pathname = pagePath(req.url());
+    if (pathname.endsWith("/runtime/annotations/annotation-overlay/index.js")) {
+      overlayAsked.resolve();
+    }
+    if (pathname.endsWith("/widgets/lf-code.js")) {
+      widgetAsked.resolve();
+    }
+  });
+  await holdRoutes(page, "**/annotation-overlay/index.js", async (overlayHeld) => {
+    await holdRoutes(page, "**/registry.json", async (registryHeld) => {
+      await page.goto(served.url, { waitUntil: "domcontentloaded" });
+      await registryHeld;
+      await overlayAsked.promise;
+    });
+    await overlayHeld;
+    await widgetAsked.promise;
+  });
+  await waitUntilReady(page);
+  await expect(page.locator("#c .lf-code-line")).toHaveCount(1);
 });
 
 test("a page loads only the widget modules its markup uses, and loads a reply's widget on arrival", async ({
@@ -329,7 +363,7 @@ test(
     const served = await serve(LONG_PAGE);
     const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
     await holdRoutes(page, "**/vendor/codemirror.esm.js", async (held) => {
-      await page.goto(served.url, { waitUntil: "load" });
+      await page.goto(served.url, { waitUntil: "domcontentloaded" });
       await held;
       await expect.poll(() => readiness(page)).toBe("arrived");
 

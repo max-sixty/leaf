@@ -43,7 +43,9 @@
  *   else the page's own press, Open latest on an older revision, or Next question while
  *   its walk would take the user anywhere (to a stop where they are on none, or to
  *   another, since on a walk's only stop its press leaves them where they are; field.ts,
- *   `pagePress`); else Comment… and its key. The user chose Questions alone at rest over
+ *   `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
+ *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) when keys
+ *   are advertised; else Comment… and its key. The user chose Questions alone at rest over
  *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
  *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
  *   thread), else Reply… and its key, after whose turn it is or a notice's words;
@@ -92,7 +94,7 @@
  * `peekProps`). */
 import {
   inlineWords,
-  leafSays,
+  leafText,
   saidBy,
   wordsText,
   COMMENT_HINT,
@@ -130,7 +132,7 @@ export type FieldFacts = {
   writing: boolean;
   /** the newest error the field can say, with the press that recovers from it */
   error: { message: string; press: BoxPress | null } | null;
-  /** the words selected on the page, as quoted */
+  /** the words selected on the page, in quotes, or the name of what a finger held */
   selected: string | null;
   /** a notice while it shows, its press where that can run now, whether it has a press
    * at all (`owned`), runnable or not, and whether it is news, which answers no gesture
@@ -157,6 +159,8 @@ export type FieldFacts = {
   walkPress: () => BoxPress | null;
   /** the page's own press */
   pagePress: () => BoxPress | null;
+  /** a quiet hint press naming the target `c` acts on when no box already stands there */
+  commentPress?: (() => BoxPress | null) | undefined;
   /** the thread's own press (Reopen on a resolved thread) */
   threadPress?: (() => BoxPress | null) | undefined;
 };
@@ -190,7 +194,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     claims: (f) =>
       f.error &&
       (f.writing || (f.selected === null && !(f.notice?.owned && !f.notice.news)))
-        ? leafSays(f.error.message)
+        ? leafText(f.error.message)
         : null,
     press: (f) => f.error?.press ?? null,
     end: "key",
@@ -212,7 +216,8 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // addresses selected words whenever they stand. Its end says Comment… and c, as at
   // rest, which the user chose over c alone after the quote. Where the page shows no
   // keys, as to a finger, that end is blank, so the words say Comment themselves. Under
-  // a draft the mode chip names them.
+  // a draft the mode chip names them. What a finger held that has no words under it
+  // (annotations/composing/long-press.ts) is offered the same way.
   {
     says: "selection",
     claims: (f) =>
@@ -223,7 +228,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
               [
                 f.goTo && `${f.goTo} · `,
                 !f.keys && "Comment on ",
-                [{ tag: "bdi", children: [`“${f.selected}”`] }],
+                [{ tag: "bdi", children: [f.selected] }],
               ],
               "",
             ),
@@ -349,7 +354,11 @@ function endOf(
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
   const says = wordsText(words) && (f.keys || reading.says === "status");
-  return (!f.still && stands(f.pagePress())) || (says ? COMMENT_HINT : "");
+  return (
+    (!f.still && stands(f.pagePress())) ||
+    (!f.still && stands(f.commentPress?.())) ||
+    (says ? COMMENT_HINT : "")
+  );
 }
 
 /** A press that stands at the field's end (the header): one a key of its would make from

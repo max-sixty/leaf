@@ -3,8 +3,8 @@
 A module of an `in_page/` directory holds code a test or tool runs in the page, written
 in TypeScript and checked with the runtime it imports (`browser/types/tsconfig.json`):
 `tests/in_page/` for code only the suite runs, and this directory for code `leaf-dev`
-runs too. `build/typescript.mjs` compiles each to the JavaScript the page imports. The
-suite and `dev/ts/` call a module through `inPage<typeof Mod>`
+runs too. `tests/e2e/harness/in-page.ts` strips types on demand so no compiled `.js`
+siblings are committed. The suite and `dev/ts/` call a module through `inPage<typeof Mod>`
 (`tests/e2e/harness/in-page.ts`, `dev/ts/lib/browser.ts`). The page imports each module
 once a document, so its module-level state lasts until the next navigation, and the
 module's `/runtime/…` imports reach the page's own runtime. A page that runs such code
@@ -13,8 +13,8 @@ A module that imports the runtime runs only in a page Leaf serves; one that impo
 also runs in a document `setContent` writes.
 
 Code that must run before the page loads, as an init script does, is a module that
-imports only types and exports nothing, which compiles to a script with no import or
-export, and its caller installs its `.js` itself (`painted`; `website`). `watch_runtime`, which hands the health watches what they read of the
+imports only types and exports nothing, which strips to a script with no import or
+export, and its caller installs it through `readStrippedTs` (`painted`; `website`). `watch_runtime`, which hands the health watches what they read of the
 runtime, also imports the watches and the runtime's own rules they apply, so the harness
 bundles them into its script (`tests/e2e/harness/watches.ts`). Such code reaches a
 runtime module through a loader that imports the module's address on the page,

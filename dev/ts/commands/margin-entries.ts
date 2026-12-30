@@ -148,10 +148,8 @@ const THREADS: ReadonlyArray<Face> = [
   }),
 ];
 
-// An unanswered question, whose row shows that it waits on the user; first on the
-// page of all that waits on the user, so `q` arrives at it and selects its marker.
+// An unanswered question, whose row shows that it waits on the user.
 const ASKED = face("waiting-question", "A question waiting on the user");
-const SELECTED = face("selected", "The question the user arrived at with q, selected");
 
 const CHOICES: ReadonlyArray<Face> = [
   face("queued", "A choice queued for the agent (Sent, in the old catalogue)", {
@@ -240,14 +238,14 @@ const WORKING: ReadonlyArray<string> = [...THREADS, ...CHOICES].flatMap((f) =>
   f.working !== undefined ? [f.working] : [],
 );
 
-const LATER = new Set<string>([SELECTED.name, "pointed", "focused"]);
+const LATER = new Set<string>(["pointed", "focused"]);
 
 const SECTIONS: ReadonlyArray<GallerySection<Face>> = [
   { id: "threads", title: "Threads", items: THREADS },
   {
     id: "questions-and-choices",
     title: "Questions and choices",
-    items: [ASKED, SELECTED, ...CHOICES],
+    items: [ASKED, ...CHOICES],
   },
   {
     id: "contributed-controls",
@@ -287,16 +285,6 @@ const fixture = (): string => {
 const LATER_ACTIONS: ReadonlyArray<
   readonly [string, (page: Playwright.Page) => Promise<string>]
 > = [
-  [
-    SELECTED.name,
-    async (page) => {
-      await page.keyboard.press("q");
-      await page.waitForSelector(
-        `[data-lf-margin-for="${ASKED.name}"] [data-lf-target-selected]`,
-      );
-      return ASKED.name;
-    },
-  ],
   [
     "pointed",
     async (page) => {
@@ -416,11 +404,6 @@ export default makeGalleryCommand({
           for (const name of restingNames) {
             await captureRow(name, name);
           }
-          // The comment box rests beside the place the user is on, over its row, which
-          // these captures leave out.
-          await page.addStyleTag({
-            content: ".lf-anchored-comment-box { display: none !important }",
-          });
           for (const [name, act] of LATER_ACTIONS) {
             const row = await act(page);
             await settle(page);

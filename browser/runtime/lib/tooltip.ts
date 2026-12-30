@@ -38,7 +38,7 @@
 
    While a tooltip stands it is Escape's first step, and Escape does nothing else
    (browser/AGENTS.md, "Pointing reads; pressing acts"). Each says it stands to the page
-   (`StandingTooltips`), which takes that step in its one order of what closes next
+   (`OpenTooltips`), which takes that step in its one order of what closes next
    and tells every standing tooltip to close; under a root that provides none, as a
    story's, the kit's own Escape closes it. */
 import {
@@ -61,14 +61,14 @@ import type { View } from "effect/ui";
 import type { PreviewCardTriggerElement } from "effect/ui/kit";
 import { contents, listenEvents } from "./effect-helpers.js";
 import {
-  drawInline,
+  renderInline,
   inlineFromNodes,
   InlineSchema,
   inlineText,
   joinInline,
   type Inline,
 } from "./inline.js";
-import { keeps } from "./keeps.js";
+import { setAttrIfChanged } from "./dom-diff.js";
 
 // The presses that reach a control, each the chips of its steps, as `g` then `t`.
 const Keys = Schema.Array(Schema.Array(Schema.String));
@@ -117,7 +117,7 @@ const cutInline = (node: Element): Inline =>
 export const titleWhereCut = (node: Element, signal?: AbortSignal) =>
   node.addEventListener(
     "pointerenter",
-    () => keeps(node, "title", inlineText(cutInline(node)) || null),
+    () => setAttrIfChanged(node, "title", inlineText(cutInline(node)) || null),
     { passive: true, ...(signal && { signal }) },
   );
 /** `titleWhereCut` for a line a view draws. */
@@ -129,8 +129,8 @@ export const TitleWhereCut = Mount.makeStream("TitleWhereCut", {}, (node: Elemen
  *  and 0 while it doesn't, and the turn below which they are put away: each standing
  *  one with an earlier turn closes (the header). The page's root provides it
  *  (dom/tooltip-keys.js). */
-export const StandingTooltips = Component.sharedKey({
-  name: "StandingTooltips",
+export const OpenTooltips = Component.sharedKey({
+  name: "OpenTooltips",
   schema: Schema.Number,
   reports: Schema.Number,
 });
@@ -145,8 +145,9 @@ export const LEAVE = 300;
 
 /** What the pointer or the keyboard aims at, where the kit's trigger can't hear it: things
  *  that are no button or link. They are those under `node` that `things` selects, or
- *  `node` itself. `shown` says whether a tip of theirs stands, and `rest` is how long the
- *  pointer rests before one opens, the kit's own wait unless given. */
+ *  `node` itself. `shown` says whether a non-`.lf-preview` tip of theirs stands
+ *  (`hearRest` checks `.lf-preview` itself), and `rest` is how long the pointer rests
+ *  before one opens, the kit's own wait unless given. */
 type Aimed = {
   things?: string | undefined;
   shown?: (() => boolean) | undefined;
@@ -194,7 +195,7 @@ function hearRest(
       const thing = at(target);
       if (pointerType === "touch" || !thing || thing === at(relatedTarget)) return;
       clearTimeout(wait);
-      if (shown()) rests(thing);
+      if (node.querySelector(".lf-preview") !== null || shown()) rests(thing);
       else wait = setTimeout(() => rests(thing), rest);
     },
     options,
@@ -455,7 +456,7 @@ const ControlTooltip = Html.component({
   message: ControlTooltipMessage,
   reads: {
     putAway: {
-      provider: StandingTooltips,
+      provider: OpenTooltips,
       optional: true,
       report: (model, props) => (stands(model, props) && model.shown?.turn) || 0,
       onChange: (below) => ControlTooltipMessage.PutAway({ below }),
@@ -550,7 +551,7 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
           [...(keys.length ? keys : tip.keys)].map((steps) => [steps.join(" "), steps]),
         ).values(),
       ];
-      const name = words.name || drawInline(h, tip.cut);
+      const name = words.name || renderInline(h, tip.cut);
       return contents(h, [
         tip.trigger(control),
         tip.open
@@ -581,7 +582,7 @@ const PlacedTooltip = Html.component({
   events: PlacedTooltipEvents,
   reads: {
     putAway: {
-      provider: StandingTooltips,
+      provider: OpenTooltips,
       optional: true,
       report: (turn) => turn,
       onChange: (below) => PlacedTooltipMessage.PutAway({ below }),
@@ -630,7 +631,7 @@ const PlacedTooltip = Html.component({
  *  side, above, unless `side` names another, as `tooltip`'s does. It takes no pointer
  *  unless it is `hoverable`, as one a control opens is, which the pointer can move onto
  *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape, a
- *  press or another tooltip opening under its root puts it away (`StandingTooltips`). */
+ *  press or another tooltip opening under its root puts it away (`OpenTooltips`). */
 export const placedTip = <Msg, R = never>(
   h: Html.H<Msg>,
   {

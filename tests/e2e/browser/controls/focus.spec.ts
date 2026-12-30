@@ -3,6 +3,7 @@
 import type { Locator, Page } from "playwright/test";
 import type * as ControlsFocus from "../../../in_page/controls_focus.ts";
 import type * as Focus from "../../../in_page/focus.ts";
+import { openLine } from "../../harness/panel.ts";
 import {
   openDevtools,
   openPanelThread,
@@ -245,6 +246,7 @@ test("Show from Questions lands focus inside the opened margin card", async ({
   const card = page
     .locator(`${panelView("work-list")} .lf-fp-work-item`)
     .filter({ hasText: "Blocking on the vendor's fix" });
+  await openLine(card);
   await card.locator(".lf-fp-show").click();
   const preview = page.locator(".lf-margin-preview");
   await expect(preview).toBeVisible();
@@ -520,18 +522,20 @@ test("withdrawing a reaction does not reclaim focus or draft words from a newer 
       anchor: { element: "first-control" },
     });
     await told(page);
-    await page.locator("#first-control").click();
+    await tabOnto(page.locator("#first-control"));
     await page.keyboard.press("e");
     let before = 0;
     let current = page.locator("#later-control");
     await holdRoutes(page, "**/api/event", async (held) => {
       await page.keyboard.press("1");
       await held;
-      await page.locator("#later-control").click();
       if (openDraft) {
+        await tabOnto(page.locator("#later-control"));
         await page.keyboard.press("c");
         current = page.locator(".lf-response-control");
         await writeField(current, "Keep this newer draft");
+      } else {
+        await page.locator("#later-control").click();
       }
       await expect(current).toBeFocused();
       before = await page.evaluate(() => scrollY);
@@ -557,7 +561,7 @@ test("a reaction taken back before it is logged leaves no error behind", async (
     leafPage("Too soon", '<h1>Review</h1><button id="aim">A control</button>'),
   );
   await openPage(page, served.url);
-  await page.locator("#aim").click();
+  await tabOnto(page.locator("#aim"));
   await holdRoutes(page, "**/api/event", async (held) => {
     await page.keyboard.press("e");
     await page.keyboard.press("1");
@@ -593,7 +597,7 @@ test("a command reference pick completes in one gesture and yields to a newer cl
   await openPage(page, served.url);
 
   for (const newerControl of [false, true]) {
-    await page.locator("#origin").click();
+    await tabOnto(page.locator("#origin"));
     await page.keyboard.press("?");
     const search = page.getByRole("combobox", { name: "Search commands" });
     await search.fill("comment on the control");
@@ -1161,7 +1165,7 @@ const linkRun = (name: string) =>
   ).join("");
 const EDGES_PAGE = leafPage(
   "controls at scrollers' edges",
-  `<h1>Edges</h1><div id="log" data-bound="start">${linkRun("top")}` +
+  `<h1>Edges</h1><div id="log" data-scrollable="start">${linkRun("top")}` +
     Object.entries(EDGE_CONTROLS)
       .map(([name, control]) => control + linkRun(name))
       .join("") +

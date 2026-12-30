@@ -7,11 +7,14 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Layer } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { servedMessage as said, servedThread } from "../served.mjs";
 import { settled as drawn } from "./timing.mjs";
 
+const { getService, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
+const { ThreadActions } = await import("/runtime/records/thread/actions.js");
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
 const { mountChrome } = await import("./chrome-root.mjs");
@@ -40,10 +43,23 @@ function reply({ liked = false } = {}) {
   ]);
   const [record] = readThreadRecords([thread], NO_DOCUMENT, new Map(), []);
   const message = record.msgs.find(({ id }) => id === "answer");
-  const order = [];
+  const sent = [];
+  const restore = provideDocumentLayer(
+    document,
+    Layer.succeed(ThreadActions, {
+      ...getService(ThreadActions),
+      commands: {
+        reply: { actions: {} },
+        showTask: () => {},
+        reaction: {
+          actions: { setReaction: (...args) => sent.push(args) },
+        },
+      },
+    }),
+  );
   const box = document.createElement("div");
   document.body.replaceChildren(box);
-  const alone = mountChrome(
+  const mounted = mountChrome(
     ThreadMessage,
     box,
     Atom.make({
@@ -52,26 +68,17 @@ function reply({ liked = false } = {}) {
       folded: false,
       arrived: false,
       news: null,
-      asked: null,
+      copying: null,
       keys: null,
-      commands: {
-        reply: { actions: {} },
-        edit: {
-          land: () => {},
-          saved: () => {},
-          previous: () => null,
-          opening: () => {},
-          reveal: () => {},
-        },
-        showTask: () => {},
-        reaction: {
-          actions: { setReaction: (...args) => order.push(["send", ...args]) },
-          pressed: () => order.push("news"),
-        },
-      },
     }),
   );
-  return { alone, box, order };
+  const alone = {
+    close() {
+      mounted.close();
+      restore();
+    },
+  };
+  return { alone, box, sent };
 }
 
 const pressed = (box, emoji) =>
@@ -101,15 +108,15 @@ test("the closed strip holds the reactions in force, and the open list every one
   alone.close();
 });
 
-test("a press sends the reaction's opposite state, closes the list and reveals held news", async () => {
+test("a press sends the reaction's opposite state and closes the list", async () => {
   for (const liked of [false, true]) {
-    const { alone, box, order } = reply({ liked });
+    const { alone, box, sent } = reply({ liked });
     await drawn();
     await opened(box);
     box.querySelector('.lf-react-palette [data-lf-emoji="👍"]').click();
     await drawn();
-    const [, thread, message] = order[0];
-    assert.deepEqual(order, [["send", thread, message, "👍", !liked], "news"]);
+    const [thread, message] = sent[0];
+    assert.deepEqual(sent, [[thread, message, "👍", !liked]]);
     assert.equal(box.querySelector(".lf-react-palette"), null);
     alone.close();
   }

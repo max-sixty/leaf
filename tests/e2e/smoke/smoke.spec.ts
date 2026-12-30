@@ -1,7 +1,9 @@
 /** The real-browser smoke gate that every pull request and scheduled run keeps. */
+import fs from "node:fs";
 import path from "node:path";
 import { EDITOR_ROOTS, undo } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { readStrippedTs } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
@@ -44,8 +46,16 @@ test("a page opens on the runtime's separate modules, as a checkout serves it", 
   const files = new Set<string>();
   await page.route(/\/(leaf|runtime\/.+)\.js(on)?$/, (route) => {
     const file = /\/((leaf|runtime\/.+)\.js(on)?)$/.exec(route.request().url())![1]!;
+    // When `dist/kernel` is built, the server's HTML emits `modulepreload` hints for
+    // joined chunks that unjoined `leaf.js` never imports; pass those straight through.
+    if (/^runtime\/bundle-[^/]+\.js$/.test(file)) return route.continue();
     files.add(file);
-    return route.fulfill({ path: path.join(REPO_ROOT, "browser", file) });
+    const target = path.join(REPO_ROOT, "browser", file);
+    if (fs.existsSync(target)) return route.fulfill({ path: target });
+    return route.fulfill({
+      contentType: "text/javascript",
+      body: readStrippedTs(`${target.slice(0, -3)}.ts`),
+    });
   });
   await openPage(page, (await serve.authored("ship-review")).url);
   await expectQuestionsAnswered(page, "1/3");
@@ -306,7 +316,7 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
   await expect(editor).toBeFocused();
   await rendered(page);
 
-  // Build heading, paragraph with bold + hard break, bullet list (then exit onto blank
+  // Build heading, paragraph with bold + hard break, bullet list (then exit onto a blank
   // line), and a blockquote (then exit the same way), asserting caret truthfulness.
   await page.keyboard.type("# Plan");
   await page.keyboard.press("Enter");
@@ -325,11 +335,13 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
   await page.keyboard.type("second");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
   await rendered(page);
   // Blank line after exiting a list stands at the plain margin with a truthful caret.
   expect(await caretTruthfulProbe(page, draft)).toBeNull();
 
   await page.keyboard.type("> quoted");
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.keyboard.type("more");

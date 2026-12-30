@@ -91,7 +91,7 @@ const serveCommentedLongDiff = (serve: ServeFixture, tail = "") =>
         text: "Why this value?",
         anchor: {
           element: "patch",
-          datum: lineKey(LONG_DIFF_PATH, "new", "    let value_1 = 1;"),
+          item: lineKey(LONG_DIFF_PATH, "new", "    let value_1 = 1;"),
         },
       },
     ],
@@ -508,8 +508,8 @@ test("a rewrite reads its deletions above its additions", async ({ page, serve }
   await waitDiffsRendered(page);
 
   const sides = await page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>("#rewrite [data-lf-datum]")]
-      .map((row) => row.dataset["lfDatumLabel"]!.split(" · ")[1]!)
+    [...document.querySelectorAll<HTMLElement>("#rewrite [data-lf-item]")]
+      .map((row) => row.dataset["lfItemLabel"]!.split(" · ")[1]!)
       .filter((line) => line !== "file"),
   );
   expect(sides).toEqual([
@@ -717,7 +717,7 @@ test("diff scrolls long lines unless told to wrap, and marks and colours them", 
 
   await page.emulateMedia({ media: "screen" });
   await page
-    .locator("lf-diff#code [data-lf-datum-label='src/app.py · new line 1']")
+    .locator("lf-diff#code [data-lf-item-label='src/app.py · new line 1']")
     .hover();
   await page.locator("lf-diff#code .lf-diff-line-comment").last().click();
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
@@ -752,7 +752,7 @@ test("any box that scrolls starts the sticky header slot again", async ({
     leafPage(
       "Scrolling boxes",
       `<h1>Scrolling boxes</h1><div id="box" class="lf-scroll">${longDiff("in-box")}</div>` +
-        `<div id="inline" data-bound="start" style="max-height: 320px; overflow: auto">${longDiff("in-inline")}</div>` +
+        `<div id="inline" data-scrollable="start" style="max-height: 320px; overflow: auto">${longDiff("in-inline")}</div>` +
         `<div id="hidden" class="lf-scroll" style="max-height: 320px; overflow: hidden">${longDiff("in-hidden")}</div>` +
         `<div id="panel" class="tall"><p>Panel.</p></div>${"<p>Filler.</p>".repeat(60)}`,
       {
@@ -1082,8 +1082,8 @@ test("inline diff lines and files can start comments", async ({ page, serve }) =
 
   const file = page
     .locator("lf-diff .lf-diff-file")
-    .filter({ has: page.locator('[data-lf-datum=\'["app.py","file"]\']') });
-  const line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']");
+    .filter({ has: page.locator('[data-lf-item=\'["app.py","file"]\']') });
+  const line = page.locator("lf-diff [data-lf-item-label='app.py · new line 1']");
   await expect(file.locator(".lf-diff-file-comment")).toHaveCount(1);
   await expect(line).toHaveCount(1);
   await expect(page.locator("lf-diff .lf-diff-line-comment")).toHaveCount(2);
@@ -1125,8 +1125,8 @@ test("inline diff lines and files can start comments", async ({ page, serve }) =
 
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments.map((e) => e["anchor"])).toMatchObject([
-    { element: "patch", datum: '["app.py","file"]' },
-    { element: "patch", datum: lineKey("app.py", "new", "new") },
+    { element: "patch", item: '["app.py","file"]' },
+    { element: "patch", item: lineKey("app.py", "new", "new") },
   ]);
 });
 
@@ -1246,7 +1246,7 @@ test("a diff refresh keeps the reader's inspection", async ({
   const search = page.locator("lf-diff .lf-diff-search input");
   await search.fill("handlers");
   await page
-    .locator("lf-diff [data-lf-datum-label='app/handlers.py · new line 81']")
+    .locator("lf-diff [data-lf-item-label='app/handlers.py · new line 81']")
     .scrollIntoViewIfNeeded();
   await scrollSettled(page);
 
@@ -1263,7 +1263,7 @@ test("a diff refresh keeps the reader's inspection", async ({
         ].map((d) => d.open),
         focus: document.activeElement?.className,
         top: diff
-          .querySelector("[data-lf-datum-label='app/handlers.py · new line 81']")!
+          .querySelector("[data-lf-item-label='app/handlers.py · new line 81']")!
           .getBoundingClientRect().top,
       };
     });
@@ -1287,7 +1287,7 @@ test("a changed diff file keeps its sideways reader", async ({ page, serve }) =>
     await page.keyboard.press("]");
     await expect(
       page.locator(
-        `lf-diff [data-lf-datum-label='app/handlers.py · old line ${line} · new line ${line}']`,
+        `lf-diff [data-lf-item-label='app/handlers.py · old line ${line} · new line ${line}']`,
       ),
     ).toBeFocused();
   }
@@ -1296,12 +1296,12 @@ test("a changed diff file keeps its sideways reader", async ({ page, serve }) =>
     page.evaluate(() => ({
       scroll: scrollY,
       sideways: document
-        .querySelector("lf-diff [data-lf-datum-label='app/handlers.py · new line 81']")!
+        .querySelector("lf-diff [data-lf-item-label='app/handlers.py · new line 81']")!
         .closest("code")!.scrollLeft,
-      focus: (document.activeElement as HTMLElement | null)?.dataset["lfDatum"] ?? null,
+      focus: (document.activeElement as HTMLElement | null)?.dataset["lfItem"] ?? null,
     }));
   await page
-    .locator("lf-diff [data-lf-datum-label='app/handlers.py · new line 81']")
+    .locator("lf-diff [data-lf-item-label='app/handlers.py · new line 81']")
     .evaluate((row) => (row.closest("code")!.scrollLeft = 200));
   await scrollSettled(page);
   const before = await read();
@@ -1335,7 +1335,7 @@ test("a diff refresh keeps a selection in unchanged lines", async ({
   ] as const) {
     await test.step(`${diff} ${edit}`, async () => {
       const row = page.locator(
-        `${diff} [data-lf-datum-label='app/handlers.py · new line 41']`,
+        `${diff} [data-lf-item-label='app/handlers.py · new line 41']`,
       );
       await row.scrollIntoViewIfNeeded();
       const [start, end] = await row.evaluate(
@@ -1383,13 +1383,13 @@ test("a diff refresh keeps a selection in unchanged lines", async ({
         rows.map((r) => {
           const comments = r.querySelectorAll(".lf-diff-line-comment");
           const line = comments[0]?.nextElementSibling as HTMLElement | null;
-          const said = line?.dataset["lfDatumLabel"] ?? "";
+          const said = line?.dataset["lfItemLabel"] ?? "";
           const [oldNum, nowNum] = [...(comments[0]?.children ?? [])].map(
             (c) => c.textContent ?? "",
           );
           return (
             comments.length === 1 &&
-            Boolean(line?.dataset["lfDatum"]) &&
+            Boolean(line?.dataset["lfItem"]) &&
             (said.includes("new line") ? nowNum : oldNum) === said.split(" ").at(-1) &&
             (r as HTMLElement).dataset["lineType"] === line?.dataset["lineType"]
           );
@@ -1452,8 +1452,8 @@ test("a diff of a file and its committed text follows the typing", async ({
   await expect(diff.locator(".lf-diff-line")).toHaveCount(8);
   expect(
     await diff.evaluate((d) =>
-      [...d.querySelectorAll<HTMLElement>("[data-lf-datum]")]
-        .map((r) => r.dataset["lfDatumLabel"]!.replace("notes.md · ", ""))
+      [...d.querySelectorAll<HTMLElement>("[data-lf-item]")]
+        .map((r) => r.dataset["lfItemLabel"]!.replace("notes.md · ", ""))
         .filter((l) => l !== "file"),
     ),
   ).toEqual([
@@ -1469,7 +1469,7 @@ test("a diff of a file and its committed text follows the typing", async ({
   await diff.locator(".lf-diff-expand").first().click();
   await expect(diff.locator(".lf-diff-line")).toHaveCount(10);
   await expect(
-    diff.locator("[data-lf-datum-label='notes.md · old line 1 · new line 1']"),
+    diff.locator("[data-lf-item-label='notes.md · old line 1 · new line 1']"),
   ).toContainText("Line 1");
   expect(fs.readFileSync(filePath, "utf8")).toBe(edited);
 });
@@ -1546,7 +1546,7 @@ test(
       "**/vendor/syntax/*.js",
     );
     const files = page.locator("lf-diff .lf-diff-rows");
-    const line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 2']");
+    const line = page.locator("lf-diff [data-lf-item-label='app.py · new line 2']");
     try {
       const [r1P, r2P] = [held.next(), held.next()];
       await openUnupgraded(page, served.url);
@@ -1750,7 +1750,7 @@ test("a step into a file a revision removes ends there", async ({ page, serve })
   await served.setData("review-patch", singleLineFiles("a.py", "b.py"));
   await told(page);
   await expect(
-    page.locator("lf-diff [data-lf-datum-label='a.py · new line 1']"),
+    page.locator("lf-diff [data-lf-item-label='a.py · new line 1']"),
   ).toHaveCount(1);
   await rendered(page);
   await scrollSettled(page);
@@ -1820,7 +1820,7 @@ test("a diff recovers from each failure on the next good source", async ({
     await rendered(page);
     await expect(error).toHaveCount(0);
     await expect(
-      page.locator("lf-diff [data-lf-datum-label='app/handlers.py · new line 2']"),
+      page.locator("lf-diff [data-lf-item-label='app/handlers.py · new line 2']"),
     ).toContainText("new first");
   }
 
@@ -1891,7 +1891,7 @@ test("a diff file keeps focus when its evidence changes kind", async ({
         const start = await readOwner();
         let room = start.above;
         const line2 = page.locator(
-          `${diff} [data-lf-datum-label='app/handlers.py · new line 2']`,
+          `${diff} [data-lf-item-label='app/handlers.py · new line 2']`,
         );
         for (const patch of [other, initial] as const) {
           await setSource(patch);
@@ -1995,7 +1995,7 @@ test(
     const first = patch("a.py", "@@ -1,3 +1,3 @@\n one\n-old\n+new\n three\n");
     const served = await serve(LONG_LINE_DIFF_PAGE);
     const root = await appendComment(served, "Why?", {
-      anchor: { element: "patch", datum: lineKey("a.py", "new", "new") },
+      anchor: { element: "patch", item: lineKey("a.py", "new", "new") },
     });
     await appendAgentReply(served, root, "Here is the plan.", {
       markup:
@@ -2017,7 +2017,7 @@ test(
     await told(page);
     await rendered(page);
     await expect(
-      page.locator("lf-diff [data-lf-datum-label='a.py · new line 3']"),
+      page.locator("lf-diff [data-lf-item-label='a.py · new line 3']"),
     ).toHaveText("new");
     expect(await outlet.evaluate((n) => n === (window as DiffWindow).lfOutlet)).toBe(
       true,
@@ -2156,7 +2156,7 @@ test("a file opened while a newer source draws shows the newer lines", async ({
   const b = page.locator("lf-diff summary").nth(1);
   await a.click();
   await expect(
-    page.locator("lf-diff [data-lf-datum-label='a.py · new line 1']"),
+    page.locator("lf-diff [data-lf-item-label='a.py · new line 1']"),
   ).toHaveText("first");
 
   await diffHolds.call("holdDiffs", page);
@@ -2167,10 +2167,10 @@ test("a file opened while a newer source draws shows the newer lines", async ({
   await diffHolds.call("releaseDiffs", page);
 
   await expect(
-    page.locator("lf-diff [data-lf-datum-label='b.py · new line 1']"),
+    page.locator("lf-diff [data-lf-item-label='b.py · new line 1']"),
   ).toHaveText("latest");
   await expect(
-    page.locator("lf-diff [data-lf-datum-label='a.py · new line 1']"),
+    page.locator("lf-diff [data-lf-item-label='a.py · new line 1']"),
   ).toHaveText("latest");
 });
 
@@ -2185,7 +2185,7 @@ test("a diff row fills to the end of its line and to the end of a narrow box", a
   expect([filled.short, filled.narrow]).toEqual([0, 0]);
 
   await page
-    .locator("lf-diff [data-lf-datum-label='app/routes.py · new line 201']")
+    .locator("lf-diff [data-lf-item-label='app/routes.py · new line 201']")
     .evaluate((row, phrase: string) => {
       const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
       const nodes: Text[] = [];
@@ -2404,7 +2404,7 @@ test("a diff conversation's reply rests as the margin card's field", async ({
     return {
       height: box.getBoundingClientRect().height,
       line:
-        Number.parseFloat(style.getPropertyValue("--lf-line")) +
+        Number.parseFloat(style.getPropertyValue("--lf-control-height")) +
         2 * Number.parseFloat(style.getPropertyValue("--lf-thread-pad")),
       framed: style.borderTopColor !== "rgba(0, 0, 0, 0)",
       rule: style.backgroundImage,
@@ -2633,14 +2633,14 @@ test(
 );
 
 test("a press in a file conversation lands where it aims", async ({ page, serve }) => {
-  const datum = JSON.stringify(["long.py", "file"]);
+  const item = JSON.stringify(["long.py", "file"]);
   const served = await serve(LONG_LINE_DIFF_PAGE, {
     events: Array.from({ length: 6 }, (_, n) => ({
       kind: "comment",
       author: "user" as const,
       revision: 1,
       text: `Earlier point ${n}`,
-      anchor: { element: "patch", datum },
+      anchor: { element: "patch", item },
     })),
   });
   await served.setData("review-patch", LONG_ADDED_FILE);
@@ -3111,11 +3111,11 @@ test("author notes follow source lines and survive a source refresh", async ({
       const reader = el.closest("code")!.getBoundingClientRect();
       return {
         id: el.id,
-        datum:
+        item:
           el
             .closest(".lf-code-note")
-            ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-datum]")
-            ?.dataset["lfDatumLabel"] ?? null,
+            ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-item]")
+            ?.dataset["lfItemLabel"] ?? null,
         width: card.width,
         right: card.right,
         readerWidth: reader.width,
@@ -3123,7 +3123,7 @@ test("author notes follow source lines and survive a source refresh", async ({
       };
     }),
   );
-  expect(Object.fromEntries(placement.map((r) => [r.id, r.datum]))).toEqual({
+  expect(Object.fromEntries(placement.map((r) => [r.id, r.item]))).toEqual({
     "old-note": "app.py · old line 2",
     "new-note": "app.py · new line 2",
     "context-note": "app.py · old line 1 · new line 1",
@@ -3261,8 +3261,8 @@ test("a comment by key goes on the diff line pressed", async ({ page, serve }) =
   await writeField(box, "Why this?");
   await sending(page, "the comment", () => box.press("ControlOrMeta+Enter"));
   const comment = (await served.readEvents()).find((event) => event.kind === "comment");
-  expect((comment!["anchor"] as Anchor).datum).toBe(
-    await line.getAttribute("data-lf-datum"),
+  expect((comment!["anchor"] as Anchor).item).toBe(
+    await line.getAttribute("data-lf-item"),
   );
 });
 
@@ -3359,7 +3359,7 @@ test("fragment link to note in unrendered diff file lands on first click", async
       await diffHolds.call("releaseDiffs", page);
 
       await expect(
-        page.locator(`#${diffId} [data-lf-datum-label='${filePath} · new line 48']`),
+        page.locator(`#${diffId} [data-lf-item-label='${filePath} · new line 48']`),
       ).toBeVisible();
       await rendered(page);
       const note = page.locator(`#${noteId}`);
@@ -3374,18 +3374,18 @@ test("fragment link to note in unrendered diff file lands on first click", async
             inBox:
               noteBox.top >= bodyBox.top - 1 && noteBox.bottom <= bodyBox.bottom + 1,
             focused: document.activeElement === noteEl,
-            datum:
+            item:
               noteEl
                 .closest(".lf-code-note")
-                ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-datum]")
-                ?.dataset["lfDatumLabel"] ?? null,
+                ?.previousElementSibling?.querySelector<HTMLElement>("[data-lf-item]")
+                ?.dataset["lfItemLabel"] ?? null,
           };
         },
         [bodyId, noteId] as const,
       );
       expect(metrics.scrollTop).toBeGreaterThan(0);
       expect(metrics.inBox).toBe(true);
-      expect(metrics.datum).toBe(`${filePath} · new line 48`);
+      expect(metrics.item).toBe(`${filePath} · new line 48`);
       expect(metrics.focused).toBe(true);
       await expect(note).toBeInViewport();
     });
@@ -3451,11 +3451,11 @@ test("comments on code open with their starts beside the line numbers", async ({
     ),
   );
   const line = (text: string) => JSON.stringify(["reminders.py", "new", indent + text]);
-  const on = (quote: string, datum: string, from?: string) =>
+  const on = (quote: string, item: string, from?: string) =>
     appendComment(served, "Which runs?", {
       anchor: {
         element: "patch",
-        datum: line(datum),
+        item: line(item),
         ...(from && { from: line(from) }),
         quote,
         prefix: "",
@@ -3637,7 +3637,7 @@ for (const source of ["push-1", "push-2"])
         await appendComment(served, `About ${n}`, {
           anchor: {
             element: "patch",
-            datum: lineKey(FILE, "new", first[n]!),
+            item: lineKey(FILE, "new", first[n]!),
             source: "push-1",
             quote: first[n]!,
           },
@@ -3648,7 +3648,7 @@ for (const source of ["push-1", "push-2"])
     await openPage(page, served.baseUrl);
     const seats = page.locator("lf-diff .lf-diff-thread-outlet");
     await expect(seats).toHaveCount(4);
-    const reading = page.locator("lf-diff [data-lf-datum]", { hasText: first[40]! });
+    const reading = page.locator("lf-diff [data-lf-item]", { hasText: first[40]! });
     const line = reading.last();
     await line.evaluate((node) => node.scrollIntoView({ block: "center" }));
     await scrollSettled(page);
@@ -3657,7 +3657,7 @@ for (const source of ["push-1", "push-2"])
       const words = node.textContent;
       const seen: (number | null)[] = [];
       const look = () => {
-        const rows = [...document.querySelectorAll("lf-diff [data-lf-datum]")];
+        const rows = [...document.querySelectorAll("lf-diff [data-lf-item]")];
         const row = rows.findLast((each) => each.textContent === words);
         seen.push(row ? row.getBoundingClientRect().top : null);
         requestAnimationFrame(look);
@@ -3682,7 +3682,7 @@ for (const source of ["push-1", "push-2"])
       await waitForRevision(page, 2);
     }
     await expect(
-      page.locator("lf-diff [data-lf-datum]", { hasText: "strict=True" }),
+      page.locator("lf-diff [data-lf-item]", { hasText: "strict=True" }),
     ).toHaveCount(2);
     await told(page);
     await oneFrame(page);
@@ -3698,7 +3698,7 @@ for (const source of ["push-1", "push-2"])
     if (source === "push-1") return;
     await openPage(page, served.versionUrl(1));
     await expect(
-      page.locator("lf-diff [data-lf-datum]", { hasText: first[44]! }),
+      page.locator("lf-diff [data-lf-item]", { hasText: first[44]! }),
     ).toHaveCount(2);
     await expect(seats).toHaveCount(4);
   });
@@ -3709,7 +3709,7 @@ test("hidden lines expand, persist, and reveal in a hydrated diff", async ({
   serve,
 }) => {
   const lineAt = (scope: Page | Locator, n: number) =>
-    scope.locator(`[data-lf-datum-label="app.py · old line ${n} · new line ${n}"]`);
+    scope.locator(`[data-lf-item-label="app.py · old line ${n} · new line ${n}"]`);
   const threadOn25 = (scope: Page | Locator) =>
     scope.locator('[aria-label="Thread on app.py · old line 25 · new line 25"]');
   const before = Array.from(
@@ -3780,8 +3780,8 @@ test("hidden lines expand, persist, and reveal in a hydrated diff", async ({
       .evaluate(
         (note) =>
           note.parentElement?.previousElementSibling?.querySelector<HTMLElement>(
-            "[data-lf-datum]",
-          )?.dataset["lfDatumLabel"] ?? null,
+            "[data-lf-item]",
+          )?.dataset["lfItemLabel"] ?? null,
       ),
   ).toBe("app.py · old line 64 · new line 64");
 

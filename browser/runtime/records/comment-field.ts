@@ -76,11 +76,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { capitalized, counted } from "../lib/words.js";
+import { capitalized, counted } from "../lib/text-format.js";
 import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../lib/tooltip.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { closestAcross } from "../shared/shadow-tree.js";
 import { canvas2D } from "../lib/canvas.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { ariaKeys, spell, submitBindings } from "../dom/keyboard/bindings.js";
@@ -97,7 +97,7 @@ import {
   ScopeBindings,
   UnderFinger,
 } from "../dom/keyboard/shown-keys.js";
-import { focusDestination, focused, focusLost } from "../dom/focus.js";
+import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
@@ -109,6 +109,7 @@ import {
   isQuoteAlone,
   widgetDraft,
 } from "./drafts.js";
+import { Draft } from "./draft-delivery.js";
 import { StopPips, WalkStopsSchema } from "./walk-pips.js";
 import {
   editorsForContext,
@@ -275,7 +276,7 @@ export const RestPressSchema = Schema.Struct({
   hint: Schema.optional(Schema.Boolean),
   tone: Schema.optional(Schema.Literals(["user", "thread"])),
 });
-export type RestPress = typeof RestPressSchema.Type;
+type RestPress = typeof RestPressSchema.Type;
 
 /** What makes a box hold something to send: any character (`words`), words beyond
  *  space (`text`), as an answer typed under a question, or always, as a rewrite, which an empty box
@@ -380,6 +381,9 @@ const FieldModel = Schema.Struct({
       lands: Schema.Boolean,
     }),
   ),
+  // The pasted file's object URL each landed picture stood at while it uploaded, which
+  // keys its tile in the shelf from then on (`shelf`).
+  stoodAt: Schema.Record(Schema.String, Schema.String),
 });
 type Model = typeof FieldModel.Type;
 
@@ -390,10 +394,12 @@ const FieldMessage = UiSchema.TaggedEnum({
   CameBack: {},
   // An upload landing, or a step of the box's history taken back or redone, changes its
   // pictures from `from` to `to` (`changePictures`), and then goes on with the press of
-  // Send kept while they uploaded.
+  // Send kept while they uploaded. A landing says which object URL each of its pictures
+  // stood at (`stoodAt`).
   PutMedia: {
     from: Schema.Array(Schema.String),
     to: Schema.Array(Schema.String),
+    stoodAt: Schema.Record(Schema.String, Schema.String),
     send: Schema.NullOr(
       Schema.Struct({ alternate: Schema.Boolean, lands: Schema.Boolean }),
     ),
@@ -546,10 +552,13 @@ const backFrom = <R>(
 ) =>
   Effect.gen(function* () {
     const from = focused(get);
-    // After the owner's send, which may hand the user on.
+    const place = lastPlace();
+    // After the owner's send, which may hand the user on, onto where the press left
+    // them too, as Safari's press on Save focuses the thread around it.
     yield* Effect.yieldNow;
     const editor = yield* editorOf;
-    if (editor && from !== editor && (focused(get) === from || focusLost(get)))
+    const stayed = focused(get) === from && lastPlace() === place;
+    if (editor && from !== editor && (stayed || focusLost(get)))
       focusDestination(editor, "return");
   });
 const BackToWords = Command.make("CommentField.backToWords", {}, () =>
@@ -778,8 +787,15 @@ const AttachEditor = Mount.makeStream(
             box.addEventListener("dragover", allowFiles, options);
             box.addEventListener("drop", takePictures, { capture: true, signal });
             if (args.cuts) titleWhereCut(editor, signal);
-            const putMedia: SessionField["putMedia"] = (from, to, kept) =>
-              send(FieldMessage.PutMedia({ from: [...from], to: [...to], send: kept }));
+            const putMedia: SessionField["putMedia"] = (from, to, kept, stoodAt = {}) =>
+              send(
+                FieldMessage.PutMedia({
+                  from: [...from],
+                  to: [...to],
+                  send: kept,
+                  stoodAt: { ...stoodAt },
+                }),
+              );
             (editor as WithMedia)[PUT_MEDIA] = (from, to) => putMedia(from, to, null);
             const unregister = registerDraftEditor(args.draft, {
               input: editor,
@@ -1137,21 +1153,31 @@ const mediaItem = (
 // reach. The drawing also takes back its last stroke here: the route a pointer or a
 // finger has to that, wherever the box stands. Each is keyed by what it shows, an
 // image by its picture and how many of the same came before it, so a picture coming or
-// going leaves the others' presses, and the focus on one, where they were.
+// going leaves the others' presses, and the focus on one, where they were. A landed
+// picture keeps the key of the pasted file it stood at while it uploaded (`stoodAt`), so
+// its tile keeps its element and only its source changes. A browser paints an element's
+// old picture until its new source has loaded, but paints a new element's picture only
+// once it has loaded, even one decoded already, and meanwhile the empty tile shrinks and
+// moves the pictures after it.
 const shelf = (
   h: H,
   drawing: ShelfDrawing | null,
   paths: readonly string[],
   uploading: readonly string[],
   sent: boolean,
+  stoodAt: Readonly<Record<string, string>>,
 ) => {
   const seen = new Map<string, number>();
-  const keyOf = (url: string) => {
-    const before = seen.get(url) ?? 0;
-    seen.set(url, before + 1);
-    return `image:${before}:${url}`;
+  const keyOf = (picture: string) => {
+    const before = seen.get(picture) ?? 0;
+    seen.set(picture, before + 1);
+    return `image:${before}:${picture}`;
   };
-  const media = [...paths.map(scopedMediaUrl), ...uploading];
+  // A picture that has landed stands once, as itself, while its upload ends.
+  const landed = new Set(paths.flatMap((path) => stoodAt[path] ?? []));
+  const arriving = uploading.filter((url) => !landed.has(url));
+  const media = [...paths.map(scopedMediaUrl), ...arriving];
+  const keys = [...paths.map((path) => stoodAt[path] ?? path), ...arriving].map(keyOf);
   const items = h.div
     .class(sent ? "lf-msg-media" : "lf-compose-media")
     .attr("role", "group")
@@ -1160,7 +1186,15 @@ const shelf = (
     .children(
       drawing ? drawingItem(h, drawing) : null,
       media.map((url, index) =>
-        mediaItem(h, url, index, media.length, sent, keyOf(url), index >= paths.length),
+        mediaItem(
+          h,
+          url,
+          index,
+          media.length,
+          sent,
+          keys[index]!,
+          index >= paths.length,
+        ),
       ),
     );
   // A comment field's shelf scrolls its attachments sideways (response.css); a rewrite's
@@ -1207,6 +1241,7 @@ const CommentFieldNoDeps = Html.component({
     sends: null,
     scope: "",
     dictates: false,
+    stoodAt: {},
   }),
   update: {
     Typed: ($, { text }) =>
@@ -1238,12 +1273,13 @@ const CommentFieldNoDeps = Html.component({
       return own === $.model.own ? $ : $.evolve({ own });
     },
     CameBack: ($) => ($.reads.error === null ? $ : $.run(acting("pass", $.props))),
-    PutMedia: ($, { from, to, send }) => {
+    PutMedia: ($, { from, to, send, stoodAt }) => {
       const { text, paths } = shownDraft($.props, $.reads.draft);
       const raw = writeAttachedMedia(text, changePictures(paths, from, to));
       const held = send === null || $.props.busy || $.reads.error !== null;
       return edited($, $.props, raw).evolve({
         sends: held ? null : { text: raw, ...send },
+        stoodAt: { ...$.model.stoodAt, ...stoodAt },
       });
     },
     PressedSend: ($, { alternate }) =>
@@ -1278,7 +1314,7 @@ const CommentFieldNoDeps = Html.component({
     // why, over an earlier refusal too, so every paste is answered.
     Pasted: ($, { pictures }) => {
       const passed = $.run(acting("pass", $.props));
-      if ($.props.busy || $.reads.session.uploading !== null) return passed;
+      if ($.props.busy) return passed;
       const refusal = $.props.refusesMedia;
       return refusal
         ? passed.run(acting("refuse", $.props, refusal))
@@ -1484,6 +1520,7 @@ const CommentFieldNoDeps = Html.component({
               paths,
               session.uploading ?? [],
               shelfPlace === "message",
+              model.stoodAt,
             ),
             words: editor,
             trailing: h.slots.trailing,
@@ -1582,49 +1619,94 @@ const restPress = (h: Html.H<Msg>, { word, keys, hint, tone }: RestPress) =>
       keys.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
     );
 
-/** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
- *  in the draft it names for them (records/drafts.js, `widgetDraft`), so a package
- *  names no draft of its own (widget-api.js), and a send of a box holding only space
- *  says it holds nothing. It wears a comment box's border and ring, which
- *  `framed: false` leaves to a box the package draws round it. */
-export const WidgetField = <M>(
-  h: Html.H<M>,
-  {
-    key,
-    props: { widget, verb, unit, framed = true, ...props },
-    onEmit,
-  }: {
-    key: string;
-    props: Pick<CommentFieldProps, "name" | "label" | "hint" | "sends"> &
-      Partial<Pick<CommentFieldProps, "refusesMedia" | "busy" | "cornerAtRest">> & {
-        widget: string;
-        verb: string;
-        unit?: string;
-        framed?: boolean;
-      };
-    onEmit: {
-      Edited: (event: Extract<FieldEvent, { _tag: "Edited" }>) => M | undefined;
-      RequestedSend: (
-        event: Extract<FieldEvent, { _tag: "RequestedSend" }>,
-      ) => M | undefined;
-    };
+const WidgetFieldProps = Schema.Struct({
+  widget: Schema.String,
+  verb: Schema.String,
+  unit: Schema.optional(Schema.String),
+  framed: Schema.optional(Schema.Boolean),
+  name: Schema.String,
+  label: Schema.String,
+  hint: Schema.String,
+  sends: Schema.String,
+  refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
+  busy: Schema.optional(Schema.Boolean),
+  cornerAtRest: Schema.optional(Schema.Boolean),
+});
+
+const WidgetFieldMessage = UiSchema.TaggedEnum({
+  Edited: { value: Schema.String },
+  RequestedSend: { text: Schema.String },
+});
+
+const WidgetFieldEvents = UiSchema.TaggedEnum({
+  RequestedSend: {
+    text: Schema.String,
+    attempt: Schema.optional(Schema.String),
   },
-) => {
-  const draft = widgetDraft(widget, verb, unit);
-  return CommentField(h, {
-    key: `${key}:${draft}`,
-    props: {
-      ...props,
-      draft,
-      content: "text",
-      ring: framed ? "box" : "surface",
-      shelf: "under",
+});
+
+/** The field a package draws for its widget `widget`'s verb `verb`: Leaf keeps its words
+ *  in the verb's `Draft` (`widgetDraft`), saving edits automatically and reporting the
+ *  draft's `attempt` on `RequestedSend`, so a package neither names a draft nor writes a
+ *  save Command of its own. A send of a box holding only space says it holds nothing. It
+ *  wears a comment box's border and ring, which `framed: false` leaves to a box the
+ *  package draws round it. */
+export const WidgetField = Html.component({
+  name: "WidgetField",
+  props: WidgetFieldProps,
+  model: Schema.Null,
+  message: WidgetFieldMessage,
+  events: WidgetFieldEvents,
+  reads: {
+    draft: {
+      provider: Draft,
+      select: (_model, props) => ({
+        id: props.widget,
+        verb: props.verb,
+        unit: props.unit,
+      }),
     },
-    onEmit: (event) =>
-      event._tag === "Edited"
-        ? onEmit.Edited(event)
-        : event._tag === "RequestedSend"
-          ? onEmit.RequestedSend(event)
-          : undefined,
-  });
-};
+  },
+}).make({
+  init: () => null,
+  update: {
+    Edited: ($, { value }) =>
+      !value && $.reads.draft === null
+        ? $.model
+        : $.run(
+            Draft.set(
+              { id: $.props.widget, verb: $.props.verb, unit: $.props.unit },
+              value,
+            ),
+          ),
+    RequestedSend: ($, { text }) => {
+      const attempt = $.reads.draft?.attempt;
+      return $.emit(
+        WidgetFieldEvents.RequestedSend({
+          text,
+          ...(attempt !== undefined && { attempt }),
+        }),
+      );
+    },
+  },
+  view: (h) => {
+    const { widget, verb, unit, framed = true, ...props } = h.props;
+    const draft = widgetDraft(widget, verb, unit);
+    return CommentField(h, {
+      key: draft,
+      props: {
+        ...props,
+        draft,
+        content: "text",
+        ring: framed ? "box" : "surface",
+        shelf: "under",
+      },
+      onEmit: (event) =>
+        event._tag === "Edited"
+          ? WidgetFieldMessage.Edited({ value: event.value })
+          : event._tag === "RequestedSend"
+            ? WidgetFieldMessage.RequestedSend({ text: event.text })
+            : undefined,
+    });
+  },
+});

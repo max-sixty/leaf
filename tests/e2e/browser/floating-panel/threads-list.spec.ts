@@ -2,6 +2,7 @@
  *  passage lighting, Threads search, keyboard navigation, Back scroll/triple-click,
  *  and cross-browser key & wheel regressions (`@firefox`, `@webkit`). */
 import type { Page } from "playwright/test";
+import { openLine } from "../../harness/panel.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -670,7 +671,7 @@ test("Back restores list scroll and never passes a triple-click to the page", as
 }) => {
   await test.step("Back returns Threads and Questions scrolled to the row that opened the thread", async () => {
     const served = await serve(LONG_PAGE, { comments: 14 });
-    for (let n = 0; n < 8; n += 1) {
+    for (let n = 0; n < 16; n += 1) {
       await appendComment(served, `Which build ships on day ${n}?`, {
         author: "agent",
         question: true,
@@ -716,14 +717,15 @@ test("Back restores list scroll and never passes a triple-click to the page", as
     await (await panelTab(page, "Questions")).click();
     const questions = viewOf(page, "work-list");
     const card = questions.locator(".lf-fp-work-item").nth(4);
-    const reply = card.locator(".lf-fp-work-head .lf-fp-reply");
+    await openLine(card);
+    const reply = card.locator(".lf-fp-reply");
     const qRead = await centreScroll(reply);
     expect(qRead).toBeGreaterThan(0);
     await settled(page);
     await reply.click();
     await expect(viewOf(page, "thread")).toBeVisible();
     await back.click();
-    await expect(card).toBeFocused();
+    await expect(card.locator(".lf-fp-work-line")).toBeFocused();
     await expect(questions).toHaveJSProperty("scrollTop", qRead);
   });
 
@@ -789,7 +791,7 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
         .getByRole("button", { name: "Threads 2", exact: true })
         .locator(".lf-fp-count"),
     ).toHaveText("2");
-    const cards = questions.locator(".lf-fp-work-go");
+    const cards = questions.locator(".lf-fp-work-line");
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toBeFocused();
     await pressKeys(page, "ArrowDown");
@@ -850,3 +852,56 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
     await expect(rows.nth(1)).toBeInViewport();
   });
 });
+
+for (const focuses of [true, false])
+  test(`ArrowDown from a pressed tab ${focuses ? "with" : "without"} focus enters its list and leaves the page where it is`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(LONG_PAGE);
+    for (const text of ["Which build should ship?", "Which day suits the launch?"])
+      await appendComment(served, text, { author: "agent", question: true });
+    await floating(page, served.url);
+    // Safari, and Firefox on a Mac, take focus from where it was and give a pressed button
+    // none. Playwright's builds focus the button.
+    if (!focuses)
+      await page.evaluate(() =>
+        addEventListener("mousedown", (press) => {
+          press.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur();
+        }),
+      );
+    await leafBtn(page).click();
+    const search = page.locator(".lf-fp-search");
+
+    await (await panelTab(page, "Menu")).click();
+    await pressKeys(page, "ArrowDown");
+    const items = viewOf(page, "menu").locator(".lf-fp-item:not(:disabled)");
+    await expect(search).toBeFocused();
+    await expectSelected(items.first());
+    await pressKeys(page, "ArrowDown");
+    await expectSelected(items.nth(1));
+
+    for (const [tab, route, row] of [
+      ["Questions", "work-list", ".lf-fp-work-line"],
+      ["Threads", "threads", ".lf-fp-thread"],
+    ] as const) {
+      await (await panelTab(page, tab)).click();
+      const rows = viewOf(page, route).locator(row);
+      await expect(rows).toHaveCount(2);
+      await pressKeys(page, "ArrowDown");
+      await expect(rows.first()).toBeFocused();
+    }
+
+    await pressKeys(page, "/");
+    await (await panelTab(page, "Threads")).click();
+    await pressKeys(page, "ArrowDown");
+    await expect(search).toBeFocused();
+    await expectSelected(viewOf(page, "threads").locator(".lf-fp-thread").first());
+
+    // Tasks holds nothing to enter, and the page still stays.
+    await (await panelTab(page, "Tasks")).click();
+    await pressKeys(page, "ArrowDown", "End");
+    await scrollSettled(page);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });

@@ -3,7 +3,7 @@
  *
  * The status says that the page failed to start (`startupFailedAtom`), or how the server
  * answered its latest read (`reach`) and what the reading it adopted says, in the words
- * state/activity-words.js gives it (`statusEntryAtom`). It paints the tab's icon in its
+ * state/status-copy.js gives it (`statusEntryAtom`). It paints the tab's icon in its
  * tone and announces each state that lasts, in the row's one line.
  *
  * `PageStatus`, which the chrome draws on a live page (document-root.js), keeps what the
@@ -17,14 +17,15 @@ import {
   Effect,
   Equal,
   Html,
+  HttpClientResponse,
   Mount,
   Schema,
   Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { pageStatus, statusModel } from "../state/activity-words.js";
-import { keeps } from "../lib/keeps.js";
+import { pageStatus, statusModel } from "../state/status-copy.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
@@ -32,7 +33,6 @@ import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
 import { startupFailedAtom } from "../readings/presentation.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { Errors } from "../transport/errors.js";
-import { readServed } from "../transport/http.js";
 import { ServerClient } from "../transport/server-client.js";
 
 // ---------- status ----------
@@ -98,8 +98,12 @@ const PaintTab = Mount.make(
   { args: { tone: Schema.String } },
   (mark: HTMLElement, _first, changes) =>
     Effect.gen(function* () {
-      const svg = yield* readServed(runtimeResource("/icon.svg"), (response) =>
-        response.text(),
+      const { http } = yield* ServerClient;
+      const svg = yield* Effect.scoped(
+        http.get(runtimeResource("/icon.svg")).pipe(
+          Effect.flatMap(HttpClientResponse.filterStatusOk),
+          Effect.flatMap((response) => response.text),
+        ),
       );
       const icon = new DOMParser().parseFromString(
         svg,
@@ -107,7 +111,11 @@ const PaintTab = Mount.make(
       ).documentElement;
       yield* Stream.runForEach(changes, () =>
         Effect.sync(() =>
-          keeps(tabLink, "href", iconUrl(icon, getComputedStyle(mark).backgroundColor)),
+          setAttrIfChanged(
+            tabLink,
+            "href",
+            iconUrl(icon, getComputedStyle(mark).backgroundColor),
+          ),
         ),
       );
     }).pipe(
@@ -159,7 +167,7 @@ export const tellStatusLayer = TellStatus.toLayer(
       Effect.sync(() => {
         hold(blocked);
         if (announce !== null) say.announce(announce);
-        if (pickUp) say.gesture("pickup");
+        if (pickUp) say.gesture("delivery");
       });
   }),
 );

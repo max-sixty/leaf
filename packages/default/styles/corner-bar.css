@@ -7,12 +7,8 @@
 lf-text-document .lf-text-document-bar {
   position: absolute;
   z-index: 1;
-  inset-block-start: calc(
-    var(--lf-block-control-inset) - var(--lf-corner-bar-border, 0px)
-  );
-  inset-inline-end: calc(
-    var(--lf-block-control-inset) - var(--lf-corner-bar-border, 0px)
-  );
+  inset-block-start: calc(5px - var(--lf-corner-bar-border, 0px));
+  inset-inline-end: calc(5px - var(--lf-corner-bar-border, 0px));
   opacity: 0;
   pointer-events: none;
 }
@@ -26,18 +22,18 @@ lf-text-document
 @media screen and (hover: none) {
   .lf-code-source,
   lf-text-document:not([preview]) .lf-text-document-listing {
-    padding-block-end: var(--lf-aim-floor);
+    padding-block-end: var(--lf-target-min);
   }
   .lf-code-bar,
   lf-text-document:not([preview]) .lf-text-document-bar {
-    inset-block: auto calc(var(--lf-aim-floor) / 2 - var(--lf-corner-bar-border, 0px));
+    inset-block: auto calc(var(--lf-target-min) / 2 - var(--lf-corner-bar-border, 0px));
     translate: 0 50%;
     opacity: 1;
     pointer-events: auto;
   }
   .lf-code-bar:has(> :only-child),
   lf-text-document:not([preview]) .lf-text-document-bar {
-    inset-inline-end: calc(var(--lf-aim-floor) / 2 - var(--lf-corner-bar-border, 0px));
+    inset-inline-end: calc(var(--lf-target-min) / 2 - var(--lf-corner-bar-border, 0px));
     translate: 50% 50%;
   }
 }

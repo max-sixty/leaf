@@ -2,7 +2,7 @@
  * Built for long-form writing, design reviews, and reports: warm paper under near-black
  * ink, 17px Charter/Georgia serif on `body`, and Leaf's native controls, code blocks,
  * and editorial prose rules (`./vendor/reading-faces.css`, generated from the canonical
- * kernel sources by `build/styles.mjs`).
+ * kernel sources by `build/styles.ts`).
  *
  * A theme builds on this one where the page lists it after this package, and stands
  * alone where the page lists it without (`server/pages/vendoring.ts`). As the
@@ -25,7 +25,7 @@
 }
 
 body {
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
-  font: var(--lf-t-4)/1.6 var(--lf-serif);
+  font: var(--lf-text-base)/1.6 var(--lf-serif);
 }

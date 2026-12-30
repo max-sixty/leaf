@@ -3,11 +3,12 @@
  * a frozen preview or publication (`capturePageSnapshot`) both provide.
  *
  * `makeLivePageSource` holds a scoped `HeldActivation` ref, `RevisionCache`,
- * `TailStore`, `openWatchFeed`-driven change buses, and `RcRef`-managed
+ * `DeltaStore`, `openWatchFeed`-driven change buses, and `RcRef`-managed
  * `SubscriptionRef` SSE broadcasters that run only while tabs are connected.
  */
 import {
   Clock,
+  Context,
   Effect,
   Equal,
   FileSystem,
@@ -23,8 +24,9 @@ import {
   Stream,
   SubscriptionRef,
   SynchronizedRef,
+  Tracer,
 } from "effect";
-import { threadCounts } from "../../browser/runtime/lib/thread-readings";
+import { threadCounts } from "../../browser/runtime/shared/thread-readings";
 import {
   FileLock,
   type FileLockError,
@@ -40,7 +42,7 @@ import {
   type HeldActivation,
   withActivatedPage,
 } from "../records/activation";
-import { sourceHandedOver, workState } from "../records/activity";
+import { sourceHandedOff, workState } from "../records/activity";
 import { type EventRecord, readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
@@ -59,26 +61,36 @@ import {
 } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { PRESENCE_CACHE_TTL, Presence, presenceFingerprint } from "../agents/presence";
+import {
+  type LiveFacts,
+  PRESENCE_CACHE_TTL,
+  Presence,
+  presenceFingerprint,
+} from "../agents/presence";
+import type { ResolvedClaim } from "../agents/schemas";
 import { type DraftsHostError, type DraftsReading, readDrafts } from "./drafts";
 import type { ServedReading, ServedState, ServedViewResponse } from "./served-state";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,
   compactActivity,
-  pagesReading,
+  pagesFingerprint,
   questionRows,
   unreadThreadHeaders,
 } from "./listing-publisher";
 import { browserWords } from "./context";
-import { joinReading, openWatchFeed, unleasedPageReadingMeta } from "./page-inputs";
+import {
+  joinFingerprint,
+  openWatchFeed,
+  unleasedPageFingerprintMeta,
+} from "./page-inputs";
 import {
   type ExecutingArtifact,
   type ServingResource,
   ServingRuntime,
 } from "./runtime";
 import { buildServedReading, neededRevisions, servedView } from "./served-page";
-import { makeTailStore } from "./tail";
+import { makeDeltaStore } from "./delta";
 
 export type PageSourceError =
   | RefusedError
@@ -104,8 +116,8 @@ export interface DraftsSummary {
   readonly version: number;
 }
 
-export interface NewsFrame {
-  readonly event: "news" | "pages";
+export interface StreamFrame {
+  readonly event: "freshness" | "pages";
   readonly data: string;
 }
 
@@ -139,14 +151,17 @@ export interface PageSource {
     ReadonlyArray<Readonly<Record<string, unknown>>>,
     PageSourceError
   >;
-  readonly newsToken: Effect.Effect<string, PageSourceError>;
+  readonly otherPage: (
+    pageKey: string,
+  ) => Effect.Effect<Readonly<Record<string, unknown>> | undefined, PageSourceError>;
+  readonly freshnessToken: Effect.Effect<string, PageSourceError>;
   readonly stateFor: (
     viewRevision: number | undefined,
   ) => Effect.Effect<ServedState, PageSourceError>;
   readonly formatStateDelivery: (
     state: Readonly<Record<string, unknown>>,
     options?: {
-      readonly heldBasis?: string | undefined;
+      readonly stateKey?: string | undefined;
       readonly heldDataVersion?: string | undefined;
     },
   ) => Effect.Effect<Readonly<Record<string, unknown>>>;
@@ -155,7 +170,12 @@ export interface PageSource {
     throughSeq?: number,
   ) => Effect.Effect<ServedViewResponse, PageSourceError>;
   readonly pageListing: Effect.Effect<
-    { readonly listing: PageListingPayload },
+    {
+      readonly listing: PageListingPayload;
+      readonly reading?: string | undefined;
+      readonly claim?: ResolvedClaim | null | undefined;
+      readonly live?: LiveFacts | undefined;
+    },
     PageSourceError
   >;
   readonly sampleInputs: (revision: number) => Effect.Effect<
@@ -170,11 +190,11 @@ export interface PageSource {
   readonly notifyChanged: Effect.Effect<void>;
   /** Push a drafts update directly to all open SSE tabs with zero extra file reads. */
   readonly notifyDrafts: (drafts: DraftsSummary) => Effect.Effect<void>;
-  /** Subscribe to the shared single-reading SSE news/pages broadcaster. */
-  readonly subscribeNews: (options: {
+  /** Subscribe to the shared single-reading SSE freshness/pages broadcaster. */
+  readonly subscribeStream: (options: {
     readonly includePages: boolean;
     readonly isSample: boolean;
-  }) => Stream.Stream<NewsFrame, PageSourceError>;
+  }) => Stream.Stream<StreamFrame, PageSourceError>;
   /** Subscribe to page-directory change notifications (empty for static snapshots). */
   readonly watchChanges: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
 }
@@ -224,7 +244,7 @@ export const readBase = Effect.fnUntraced(function* <E, R>(from: {
   return { shown, loadedRevs, activeLoaded, work };
 });
 
-interface NewsSnapshot {
+interface FreshnessSnapshot {
   readonly reading: string;
   readonly drafts: DraftsSummary;
 }
@@ -236,27 +256,27 @@ const draftsSummary = (drafts: DraftsSummary): DraftsSummary => ({
   version: drafts.version,
 });
 
-const newsJson = (reading: string, drafts: DraftsSummary): string =>
+const freshnessJson = (reading: string, drafts: DraftsSummary): string =>
   JSON.stringify({ reading, drafts: draftsSummary(drafts) });
 
-/** The one reading of a frozen page's news. */
-export const frozenNews =
-  (reading: string, drafts: DraftsSummary): PageSource["subscribeNews"] =>
+/** The one reading of a frozen page's stream. */
+export const frozenStream =
+  (reading: string, drafts: DraftsSummary): PageSource["subscribeStream"] =>
   ({ includePages }) =>
-    Stream.fromIterable<NewsFrame>([
-      { event: "news", data: newsJson(reading, drafts) },
+    Stream.fromIterable<StreamFrame>([
+      { event: "freshness", data: freshnessJson(reading, drafts) },
       ...(includePages ? [{ event: "pages" as const, data: EMPTY_PAGES_JSON }] : []),
     ]);
 
 const pagesJson = (listed: ReadonlyArray<Readonly<Record<string, unknown>>>): string =>
-  JSON.stringify({ reading: pagesReading(listed), pages: listed });
+  JSON.stringify({ reading: pagesFingerprint(listed), pages: listed });
 
 const EMPTY_PAGES_JSON = pagesJson([]);
 
 const feedStream = <A>(
   ref: SubscriptionRef.SubscriptionRef<FeedState<A>>,
-  toFrame: (value: A) => NewsFrame,
-): Stream.Stream<NewsFrame, PageSourceError> =>
+  toFrame: (value: A) => StreamFrame,
+): Stream.Stream<StreamFrame, PageSourceError> =>
   SubscriptionRef.changes(ref).pipe(
     Stream.filter((entry) => entry !== null),
     Stream.changes,
@@ -299,7 +319,12 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const runtime = yield* ServingRuntime;
   const revisionCache = yield* RevisionCache;
   const presence = yield* Presence;
-  const provideAll = Effect.provideContext(yield* Effect.context<LivePageSourceDeps>());
+  const provideAll = Effect.provideContext(
+    Context.omit(
+      Scope.Scope,
+      Tracer.ParentSpan,
+    )(yield* Effect.context<LivePageSourceDeps>()),
+  );
 
   const canonicalDir = yield* canonicalPath(pageDir);
   const preview =
@@ -310,7 +335,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const producer = yield* runtime.producer;
 
   const heldRef = yield* SynchronizedRef.make<HeldActivation | null>(null);
-  const tailStore = makeTailStore();
+  const tailStore = makeDeltaStore();
   const pageChangeBus = yield* PubSub.sliding<void>(1);
   const draftsBus = yield* PubSub.sliding<void>(1);
   const dataTurn = yield* Semaphore.make(1);
@@ -318,7 +343,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
 
   const loadEvents = provideAll(readEvents(canonicalDir));
   const loadDrafts = provideAll(readDrafts(canonicalDir));
-  const filesMeta = unleasedPageReadingMeta(canonicalDir, { canonical: true });
+  const filesMeta = unleasedPageFingerprintMeta(canonicalDir, { canonical: true });
   type FilesMeta = Effect.Success<typeof filesMeta>;
   const lastFilesRef = yield* Ref.make<FilesMeta | null>(null);
 
@@ -346,39 +371,39 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       return meta.reading;
     });
 
-  const newsToken: Effect.Effect<string, PageSourceError> = provideAll(
+  const freshnessToken: Effect.Effect<string, PageSourceError> = provideAll(
     Effect.gen(function* () {
       const files = yield* keepFiles(yield* filesMeta);
       const pres = yield* presence.presenceReading(canonicalDir, files);
-      return joinReading(files, pres);
+      return joinFingerprint(files, pres);
     }),
   );
 
   // Presence-only refresh for quiet 2s heartbeats when no page file changed. Bound files
   // are read again, since the watch misses an edit made before it is set, and every one
   // after the file's folder is replaced, as by a branch switch.
-  const heartbeatNewsToken: Effect.Effect<string, PageSourceError> = provideAll(
+  const heartbeatFreshnessToken: Effect.Effect<string, PageSourceError> = provideAll(
     Effect.gen(function* () {
       const last = yield* Ref.get(lastFilesRef);
-      if (last === null || last.binds) return yield* newsToken;
+      if (last === null || last.binds) return yield* freshnessToken;
       const pres = yield* presence.presenceReading(canonicalDir, last.reading);
-      return joinReading(last.reading, pres);
+      return joinFingerprint(last.reading, pres);
     }),
   );
 
-  const newsRef = yield* SubscriptionRef.make<FeedState<NewsSnapshot>>(null);
+  const freshnessRef = yield* SubscriptionRef.make<FeedState<FreshnessSnapshot>>(null);
   const pagesRef = yield* SubscriptionRef.make<FeedState<string>>(null);
-  const newsLock = yield* Semaphore.make(1);
+  const freshnessLock = yield* Semaphore.make(1);
 
-  const readNews = Effect.all([newsToken, loadDrafts]).pipe(
+  const readFreshness = Effect.all([freshnessToken, loadDrafts]).pipe(
     Effect.flatMap(([reading, drafts]) =>
       SubscriptionRef.set(
-        newsRef,
+        freshnessRef,
         Result.succeed({ reading, drafts: draftsSummary(drafts) }),
       ),
     ),
   );
-  const refreshNews = newsLock.withPermits(1)(readNews);
+  const refreshFreshness = freshnessLock.withPermits(1)(readFreshness);
 
   const refreshPages = provideAll(presence.otherPages(canonicalDir)).pipe(
     Effect.flatMap((listed) =>
@@ -386,40 +411,42 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     ),
   );
 
-  const updateNews = (
-    update: (cur: NewsSnapshot) => NewsSnapshot,
+  const updateFreshness = (
+    update: (cur: FreshnessSnapshot) => FreshnessSnapshot,
   ): Effect.Effect<void> =>
-    SubscriptionRef.updateSome(newsRef, (cur) =>
+    SubscriptionRef.updateSome(freshnessRef, (cur) =>
       cur !== null && Result.isSuccess(cur)
         ? Option.some(Result.succeed(update(cur.success)))
         : Option.none(),
     );
 
   const notifyDrafts = (drafts: DraftsSummary): Effect.Effect<void> =>
-    updateNews((cur) => ({ reading: cur.reading, drafts: draftsSummary(drafts) }));
+    updateFreshness((cur) => ({ reading: cur.reading, drafts: draftsSummary(drafts) }));
 
   // Shared single-reading SSE pumps: lazily started on first subscriber and torn down
   // by `RcRef` when the last disconnects (zero idle I/O or `page-listings` watch).
-  const newsPump = yield* RcRef.make({
+  const freshnessPump = yield* RcRef.make({
     acquire: Effect.gen(function* () {
       const pageSub = yield* PubSub.subscribe(pageChangeBus);
       const draftsSub = yield* PubSub.subscribe(draftsBus);
 
       const handleTrigger = (trigger: "page" | "drafts" | "heartbeat") =>
-        newsLock
+        freshnessLock
           .withPermits(1)(
             trigger === "page"
-              ? readNews
+              ? readFreshness
               : trigger === "drafts"
                 ? loadDrafts.pipe(Effect.flatMap(notifyDrafts))
-                : heartbeatNewsToken.pipe(
+                : heartbeatFreshnessToken.pipe(
                     Effect.flatMap((reading) =>
-                      updateNews((cur) => ({ reading, drafts: cur.drafts })),
+                      updateFreshness((cur) => ({ reading, drafts: cur.drafts })),
                     ),
                   ),
           )
           .pipe(
-            Effect.catch((error) => SubscriptionRef.set(newsRef, Result.fail(error))),
+            Effect.catch((error) =>
+              SubscriptionRef.set(freshnessRef, Result.fail(error)),
+            ),
           );
 
       yield* Stream.merge(
@@ -456,57 +483,46 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     }),
   });
 
-  const executingFor = (
+  const executingFor = Effect.fnUntraced(function* (
     revision: number,
     preloadedEvents?: ReadonlyArray<EventRecord>,
-  ): Effect.Effect<ExecutingArtifact, PageSourceError> =>
-    provideAll(
-      Effect.gen(function* () {
-        const events = preloadedEvents ?? (yield* readEvents(canonicalDir));
-        const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        return yield* runtime.executing(loaded.artifact, canonicalDir);
-      }),
-    );
+  ) {
+    const events = preloadedEvents ?? (yield* readEvents(canonicalDir));
+    const loaded = yield* revisionCache.load(canonicalDir, revision, events);
+    return yield* runtime.executing(loaded.artifact, canonicalDir);
+  }, provideAll);
 
-  const executingByIdentity = (
-    identity: string,
-  ): Effect.Effect<ExecutingArtifact | undefined, PageSourceError> =>
-    provideAll(
-      Effect.gen(function* () {
-        const cached = yield* runtime.executingByIdentity(canonicalDir, identity);
-        if (cached !== undefined) return cached;
-        const events = yield* readEvents(canonicalDir);
-        const revs = [...listRevisions(events)].sort((a, b) => b - a);
-        for (const rev of revs) {
-          const exec = yield* executingFor(rev, events).pipe(
-            Effect.catchTag("RefusedError", () => Effect.undefined),
-          );
-          if (exec !== undefined && exec.identity === identity) {
-            return exec;
-          }
-        }
-        return undefined;
-      }),
-    );
+  const executingByIdentity = Effect.fnUntraced(function* (identity: string) {
+    const cached = yield* runtime.executingByIdentity(canonicalDir, identity);
+    if (cached !== undefined) return cached;
+    const events = yield* readEvents(canonicalDir);
+    const revs = [...listRevisions(events)].sort((a, b) => b - a);
+    for (const rev of revs) {
+      const exec = yield* executingFor(rev, events).pipe(
+        Effect.catchTag("RefusedError", () => Effect.undefined),
+      );
+      if (exec !== undefined && exec.identity === identity) {
+        return exec;
+      }
+    }
+    return undefined;
+  }, provideAll);
 
-  const layerFor = (
+  const layerFor = Effect.fnUntraced(function* (
     revision: number | null,
     preloadedEvents?: ReadonlyArray<EventRecord>,
-  ): Effect.Effect<PageLayerInfo, PageSourceError> =>
-    provideAll(
-      Effect.gen(function* () {
-        if (revision !== null) {
-          const exec = yield* executingFor(revision, preloadedEvents);
-          return {
-            packages: exec.artifact.packages,
-            identity: exec.layerIdentity,
-          };
-        }
-        const layerRec = yield* readLayerRecord(canonicalDir);
-        const packages = layerRec?.packages ?? [];
-        return yield* runtime.layerMetadata(canonicalDir, packages);
-      }),
-    );
+  ): Effect.fn.Return<PageLayerInfo, PageSourceError, LivePageSourceDeps> {
+    if (revision !== null) {
+      const exec = yield* executingFor(revision, preloadedEvents);
+      return {
+        packages: exec.artifact.packages,
+        identity: exec.layerIdentity,
+      };
+    }
+    const layerRec = yield* readLayerRecord(canonicalDir);
+    const packages = layerRec?.packages ?? [];
+    return yield* runtime.layerMetadata(canonicalDir, packages);
+  }, provideAll);
 
   /**
    * Activate the saved source, then take the reading's token and the log together under
@@ -545,7 +561,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       const allRevs = new Set(listRevisions(events));
       const activeRev = activation.revision;
       const now = yield* localNowIso;
-      const present = yield* presence.presence(canonicalDir, events);
+      const {
+        presence: present,
+        claim,
+        live,
+      } = yield* presence.presenceFacts(canonicalDir, events);
       const base = yield* readBase({
         pageDir: canonicalDir,
         events,
@@ -557,7 +577,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         now,
         load: (rev) => revisionCache.load(canonicalDir, rev, events),
       });
-      return { files, events, allRevs, activeRev, now, present, ...base };
+      return { files, events, allRevs, activeRev, now, present, claim, live, ...base };
     });
 
   const stateFor = (
@@ -569,7 +589,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         let sourceError: string | null = null;
         if (moment.activation.error !== null) {
           const savedNs = yield* revisionWritten(canonicalDir);
-          if (sourceHandedOver(base.present, base.work.turn, savedNs)) {
+          if (sourceHandedOff(base.present, base.work.turn, savedNs)) {
             sourceError = browserWords(moment.activation.error, canonicalDir);
           }
         }
@@ -619,7 +639,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           sourceError,
           viewRevision: base.shown,
         });
-        const stateReading = joinReading(base.files, presenceFingerprint(base.present));
+        const stateReading = joinFingerprint(
+          base.files,
+          presenceFingerprint(base.present),
+        );
         return {
           layer: { ...layerInfo, producer },
           ...reading,
@@ -683,11 +706,13 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         agent: base.present.agent,
         activity: compactActivity(served.activity),
         questions:
-          preview === undefined && view !== undefined ? questionRows(view) : [],
+          preview === undefined && view !== undefined
+            ? questionRows(view, base.work.durable)
+            : [],
         threads: threadCounts(threads),
         unread_threads: unreadThreadHeaders(threads),
       };
-      return { listing };
+      return { listing, reading: moment.files, claim: base.claim, live: base.live };
     }),
   );
 
@@ -718,7 +743,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     events: loadEvents,
     drafts: loadDrafts,
     otherPages: provideAll(presence.otherPages(canonicalDir)),
-    newsToken,
+    otherPage: (pageKey) => provideAll(presence.otherPage(canonicalDir, pageKey)),
+    freshnessToken,
     stateFor,
     formatStateDelivery: (state, opts) =>
       Effect.sync(() => tailStore.formatDelivery(state, opts)),
@@ -726,42 +752,44 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     pageListing,
     sampleInputs,
     // Until another tab hears that a draft was sent, typing there goes into it, so
-    // that news doesn't wait on the page's reading. Only push early when the drafts
+    // that draft freshness doesn't wait on the page's reading. Only push early when the drafts
     // summary itself moved so unchanged sends never broadcast a stale reading.
-    notifyChanged: SubscriptionRef.get(newsRef).pipe(
+    notifyChanged: SubscriptionRef.get(freshnessRef).pipe(
       Effect.flatMap((cur) =>
         cur !== null && Result.isSuccess(cur)
           ? loadDrafts.pipe(
               Effect.flatMap(notifyDrafts),
-              Effect.catch((error) => SubscriptionRef.set(newsRef, Result.fail(error))),
+              Effect.catch((error) =>
+                SubscriptionRef.set(freshnessRef, Result.fail(error)),
+              ),
             )
           : Effect.void,
       ),
       Effect.andThen(pageMoved),
     ),
     notifyDrafts,
-    subscribeNews: ({ includePages, isSample }) =>
+    subscribeStream: ({ includePages, isSample }) =>
       Stream.unwrap(
         Effect.gen(function* () {
           const wantPages = includePages && !isSample;
           yield* Effect.all(
             [
-              RcRef.get(newsPump).pipe(Effect.andThen(refreshNews)),
+              RcRef.get(freshnessPump).pipe(Effect.andThen(refreshFreshness)),
               wantPages
                 ? RcRef.get(pagesPump).pipe(Effect.andThen(refreshPages))
                 : Effect.void,
             ],
             { concurrency: "unbounded" },
           );
-          const newsStream = feedStream(newsRef, (s) => ({
-            event: "news",
-            data: newsJson(s.reading, s.drafts),
+          const freshnessStream = feedStream(freshnessRef, (s) => ({
+            event: "freshness",
+            data: freshnessJson(s.reading, s.drafts),
           }));
-          if (!includePages) return newsStream;
-          const pagesStream: Stream.Stream<NewsFrame, PageSourceError> = isSample
+          if (!includePages) return freshnessStream;
+          const pagesStream: Stream.Stream<StreamFrame, PageSourceError> = isSample
             ? Stream.succeed({ event: "pages", data: EMPTY_PAGES_JSON })
             : feedStream(pagesRef, (data) => ({ event: "pages", data }));
-          return Stream.merge(newsStream, pagesStream);
+          return Stream.merge(freshnessStream, pagesStream);
         }),
       ),
     watchChanges: PubSub.subscribe(pageChangeBus).pipe(

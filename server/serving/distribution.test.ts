@@ -3,6 +3,7 @@ import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { readShipped } from "../platform/shipped-js";
 import { readLayerPackages } from "../source/layer";
 import { composeLayerFiles } from "../source/layer-sheets";
 import { pluginRoot } from "../storage/files";
@@ -115,8 +116,8 @@ describe("server/serving/distribution", () => {
         const editedRegistry = `${shippedRegistry}\n`;
         yield* fs.writeFileString(registryPath, editedRegistry);
 
-        const sourceLeafText = yield* fs.readFileString(
-          pathService.join(assets, "leaf.js"),
+        const sourceLeafText = textDecoder.decode(
+          yield* readShipped(pathService.join(assets, "leaf.js")),
         );
         const regFiles = (yield* ServingRuntime.make(temp)).resources(
           new Map(),
@@ -129,9 +130,9 @@ describe("server/serving/distribution", () => {
         ).toBe(editedRegistry);
         yield* fs.writeFileString(registryPath, shippedRegistry);
 
-        // Editing a runtime JS module invalidates the kernel and moves identity.
-        const contextPath = pathService.join(assets, "runtime", "state", "context.js");
-        const editedContext = `${yield* fs.readFileString(contextPath)}\n`;
+        // Editing a runtime module invalidates the kernel and moves identity.
+        const contextPath = pathService.join(assets, "runtime", "state", "context.ts");
+        const editedContext = `${yield* fs.readFileString(contextPath)}\nexport const editedContextMarker = 1;\n`;
         yield* fs.writeFileString(contextPath, editedContext);
 
         const stale = yield* ServingRuntime.make(temp);
@@ -141,7 +142,7 @@ describe("server/serving/distribution", () => {
         );
         expect(
           textDecoder.decode(staleFiles.get("/runtime/state/context.js")!.data),
-        ).toBe(editedContext);
+        ).toContain("editedContextMarker");
         expect(
           [...staleFiles.keys()].some((path) => path.startsWith("/runtime/bundle-")),
         ).toBe(false);
@@ -181,8 +182,8 @@ describe("server/serving/distribution", () => {
         );
         const assets = pathService.join(temp, "browser");
         yield* writeTreeFile(
-          pathService.join(temp, "server", "render", "render-probes", "layout.js"),
-          "export const probe = 1;\n",
+          pathService.join(temp, "server", "render", "render-probes", "layout.ts"),
+          "export const probe: number = 1;\n",
         );
         yield* writeTreeFile(
           pathService.join(assets, "base.css"),
@@ -224,9 +225,9 @@ describe("server/serving/distribution", () => {
           "server",
           "render",
           "render-probes",
-          "layout.js",
+          "layout.ts",
         );
-        yield* writeTreeFile(probePath, "export const probe = 1;\n");
+        yield* writeTreeFile(probePath, "export const probe: number = 1;\n");
         yield* fs.makeDirectory(pathService.join(temp, "browser"), {
           recursive: true,
         });
@@ -250,7 +251,7 @@ describe("server/serving/distribution", () => {
 
         const before = (yield* ServingRuntime.make(temp)).identity;
 
-        yield* writeTreeFile(probePath, "export const probe = 2;\n");
+        yield* writeTreeFile(probePath, "export const probe: number = 2;\n");
         expect((yield* ServingRuntime.make(temp)).identity).toBe(before);
 
         yield* writeTreeFile(

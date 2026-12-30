@@ -1,11 +1,11 @@
 /* Going to a question or a task, and the question walk, `q` and Shift+`q`.
 
    `PageNavigation.goTo` takes a record's id from a widget's `Navigate`, a card of
-   Questions or Tasks, or the Page Map. `stopOf` (question-groups.ts) alone decides where
+   Questions or Tasks, or the Page Map. `stopOf` (question-stops.ts) alone decides where
    a record is arrived at, for it and for the walk.
 
    Every question on the page has a seat, whoever it
-   waits on, in the order the panel's Questions lists them (question-groups.ts), one for
+   waits on, in the order the panel's Questions lists them (question-stops.ts), one for
    each place a question is arrived at. `q` goes to the next seat waiting on the user
    after the one they are at or last let go of; only from a place at no question does it
    take the nearest. What waits is the server's reading, less a thread the page draws
@@ -21,12 +21,13 @@
    Experimental: change this freely. */
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, weakFamily, type AtomRead } from "../base/state-atom.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { onLocationChange } from "../dom/focus.js";
 import { createQuestionArrival } from "../features/question-view.js";
 import { PageNavigation, AnchorTravel } from "../records/app-services.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { registered } from "../lib/effect-helpers.js";
-import { closestAcross, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { closestAcross } from "../shared/shadow-tree.js";
 import { drawnWidget } from "../readings/references.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { readingBlock } from "../readings/reading-place.js";
@@ -37,11 +38,10 @@ import {
   questionAt,
   questionHolding,
 } from "../records/current-target.js";
-import { prepareNavigationStep } from "../records/history.js";
+import { History } from "../records/history.js";
 import { questionEnding } from "../records/questions/answer.js";
-import { answeredInWords } from "../records/questions/model.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
-import { showHeld } from "../records/thread/held-news.js";
+import { showHeld } from "../records/thread/deferred-updates.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import type { StopMark } from "../records/walk-pips.js";
 import { retireWalk } from "../records/walk-position.js";
@@ -54,19 +54,18 @@ import {
   Walks,
 } from "../records/walks.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
-import { isNews } from "../lib/thread-readings.js";
+import { isNews } from "../shared/thread-readings.js";
 import type { CurrentWorkListItem as WorkListItem } from "../state/work-list-api.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 import { Notifications } from "../transport/notifications.js";
 import {
-  groupingWith,
   heldQuestions,
-  questionGroupsWith,
   questionStop,
   seatOf,
   stopElement,
   type QuestionStop,
-} from "./question-groups.js";
+} from "./question-stops.js";
+import { PanelStore } from "./panel-state.js";
 import { workListTitleWith } from "./work-list-title.js";
 
 type PlacedStop = QuestionStop &
@@ -90,21 +89,8 @@ export const NEXT_QUESTION = Object.freeze({
 const seatsAtom = Atom.make((get): readonly PlacedStop[] => {
   const inventory = get(workAtom);
   const threads = get(threadStateAtom);
-  const items = heldQuestions(get);
-  // An open question's row carries those asked in words about it (`also`), and its seat
-  // still does after, so answering it takes it out of no goal.
-  const asked = Map.groupBy(
-    items.filter(({ record }) => answeredInWords(record)),
-    (item) => questionAt(get, seatOf(get, item).place)?.id,
-  );
-  const carrying = new Map(
-    items
-      .filter(({ record }) => record.next_actor !== "user")
-      .map(({ id }) => [id, (asked.get(id) ?? []).map((item) => item.id)]),
-  );
-  const groups = questionGroupsWith(get, items, groupingWith(get), carrying);
   const seats = new Map<Element | string, PlacedStop>();
-  for (const item of groups.flatMap(({ items }) => items)) {
+  for (const item of heldQuestions(get)) {
     const { stop, place } = seatOf(get, item);
     const asks =
       stop.kind === "question"
@@ -162,9 +148,9 @@ function seatAt(get: AtomRead, at: WalkOrigin | null) {
   return seat ? seat.key : null;
 }
 
-type StandingWalk = Omit<Walk<PlacedStop>, "arrive" | "landed">;
+type ActiveWalk = Omit<Walk<PlacedStop>, "arrive" | "landed">;
 // The walk, or as much of it as `region` holds.
-const walkOver = (region: Element | null): StandingWalk => {
+const walkOver = (region: Element | null): ActiveWalk => {
   const seats = Atom.make((get) => {
     const all = get(seatsAtom);
     if (!region) return all;
@@ -200,16 +186,21 @@ export const QUESTION_WALK = walkOver(null);
 export const pageNavigationLayer = Layer.effect(
   PageNavigation,
   Effect.gen(function* () {
+    const panel = yield* PanelStore;
     const walks = yield* Walks;
     const notifications = yield* Notifications;
     const travel = yield* AnchorTravel;
+    const history = yield* History;
     const { arrive, openPageThread } = travel;
-    const arriveAtRecord = createQuestionArrival(travel);
+    const arriveAtRecord = createQuestionArrival({
+      ...travel,
+      prepareNavigationStep: history.prepareNavigationStep,
+    });
     function arriveAtElement(find: () => Element | null) {
       const intent = retainUserIntent({ available: () => Boolean(find()) });
       const where = find();
       if (!where) return Promise.resolve(false);
-      const departure = prepareNavigationStep();
+      const departure = history.prepareNavigationStep();
       departure.plan(where);
       return arrive(
         () => {
@@ -241,14 +232,19 @@ export const pageNavigationLayer = Layer.effect(
     // they went anywhere else. Tab passes over what it crosses, so it changes neither.
     let last: string | null = null;
     yield* registered(() =>
-      onCurrentLocation((node, cause) => {
+      onLocationChange((node, cause) => {
         if (cause !== "step" && node)
           last = QUESTION_WALK.on(readAtom, locationAt(node, placeOf(readAtom, node)));
       }),
     );
-    const arriving = (walk: StandingWalk): Walk<PlacedStop> => ({
+    const arriving = (walk: ActiveWalk): Walk<PlacedStop> => ({
       ...walk,
-      arrive: (stop) => Effect.promise(() => arriveAt(stop)),
+      // The stop's own line opens where Questions stands.
+      arrive: (stop) =>
+        Effect.promise(() => {
+          if (panel.peek().workListTab === "user") panel.setOpenItems(stop.holds);
+          return arriveAt(stop);
+        }),
     });
     const questions = arriving(QUESTION_WALK);
     const within = weakFamily((region: Element) => arriving(walkOver(region)));

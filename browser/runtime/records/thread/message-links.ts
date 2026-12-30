@@ -11,7 +11,11 @@
    A drawing's own link (`drawingLink`) goes to what it was drawn on: on the version
    shown, or on the version it was drawn on once this one no longer shows it. */
 import { Atom, UiAtom } from "/vendor/effect-ui.js";
-import { fragmentId, fragmentOf } from "../../base/anchor-coordinate.js";
+import {
+  fragmentId,
+  fragmentOf,
+  fragmentThread,
+} from "../../base/anchor-coordinate.js";
 import { fragmentAddress } from "../../readings/anchor-resolution.js";
 import { elementByIdWith, settledAway } from "../../readings/passages.js";
 import { pageUrl } from "../../state/context.js";
@@ -26,11 +30,11 @@ import {
 
 /** Why a link to a section the shown revision lacks goes nowhere. */
 export const missingReference = (href: string) =>
-  `§ ${fragmentId(href)} isn't in the version shown`;
+  `§ ${fragmentId(href)} isn’t in the version shown`;
 
-/** Whether `href` names a place on the page. */
+/** Whether `href` names a place on the page, which a link to a thread doesn't. */
 export const pageLink = (href: string | null | undefined): href is string =>
-  Boolean(href?.startsWith("#"));
+  Boolean(href?.startsWith("#") && fragmentThread(href) === null);
 
 /** The page's links (`pageLinks`), noting in `links` each place on the page that a
  *  rendering's links name, as the rendering writes it. */
@@ -62,7 +66,7 @@ export const MissingLinks = UiAtom.family(missingLinks, { name: "MissingLinks" }
 export function drawingLink({ root, drawn_on: drawnOn }: ThreadRecord) {
   if (!root.drawing) return null;
   const { anchor } = root;
-  const place = fragmentOf(anchor?.element ?? "", anchor?.part ?? anchor?.datum);
+  const place = fragmentOf(anchor?.element ?? "", anchor?.part ?? anchor?.item);
   if (!drawnOn) return { href: place, words: "Drawing comment" };
   return {
     href: `${pageUrl(drawnOn.url.slice(1))}?pin${place}`,

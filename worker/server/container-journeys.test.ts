@@ -74,7 +74,7 @@ async function take(output) {
   while (true) {
     const raw = readFileSync(eventsPath, "utf8");
     const events = raw.trim().split("\\n").filter(Boolean).map((l) => JSON.parse(l));
-    if (events.some((e) => e.kind === "pickup" && e.phase === "opened")) break;
+    if (events.some((e) => e.kind === "delivery" && e.phase === "opened")) break;
     await Bun.sleep(10);
   }
   for (const event of batch.events) {
@@ -88,7 +88,7 @@ async function take(output) {
       if (res.exitCode !== 0) throw new Error(res.stderr.toString());
     } else if (progress) {
       const res = Bun.spawnSync(
-        [leafBin, "thread", "reply", ref, "--ephemeral", "--text", progress],
+        [leafBin, "thread", "reply", ref, "--progress", "--text", progress],
         { stderr: "pipe" },
       );
       if (res.exitCode !== 0) throw new Error(res.stderr.toString());
@@ -346,7 +346,7 @@ const makeContainers = Effect.fnUntraced(function* (options: {
     storedEvents().filter((ev) => ev.kind === "reply");
 
   const savesNews = (): boolean =>
-    options.store.state.publications.at(-1)?.responses["api/news"] !== undefined;
+    options.store.state.publications.at(-1)?.responses["api/stream"] !== undefined;
 
   return {
     tempRoot,
@@ -544,7 +544,7 @@ describe("worker/server/container-journeys", () => {
                 .storedEvents()
                 .some(
                   (ev) =>
-                    ev.kind === "pickup" &&
+                    ev.kind === "delivery" &&
                     ev.phase === "opened" &&
                     ev.events?.includes(commentId),
                 );
@@ -575,7 +575,7 @@ describe("worker/server/container-journeys", () => {
             Effect.sync(() => {
               const finalReplies = containers
                 .storedReplies()
-                .filter((r) => r.ephemeral !== true);
+                .filter((r) => r.progress !== true);
               return finalReplies.length === 1 ? finalReplies[0] : undefined;
             }),
           );

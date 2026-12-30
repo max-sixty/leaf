@@ -1,13 +1,13 @@
 /* A widget that moves its authored children into its declared shadow tree only when
- * asked: its element's `stage()` stages them (`shadowStage`). */
+ * asked: its element's `stage()` stages them (`mountShadowRoot`). */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const AttachStage = Mount.make(
   "test/LateStageAttach",
@@ -18,7 +18,7 @@ const AttachStage = Mount.make(
       if (host) {
         Object.assign(host, {
           stage: () => {
-            shadowStage(host, [...node.childNodes]);
+            mountShadowRoot(host, [...node.childNodes]);
           },
         });
       }
@@ -35,12 +35,12 @@ const LateStage = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
           .onMount(AttachStage({}))
-          .children(drawSource(h, h.props.children ?? [])),
+          .children(renderSource(h, h.props.children ?? [])),
       ),
     ),
 });

@@ -86,7 +86,7 @@ graph LR
 );
 
 describe("records/activation", () => {
-  it("auto-activates index.html into r1, stays idempotent when unchanged, and activates r2 with replaced/restated/moved", async () => {
+  it("auto-activates index.html into r1, stays idempotent when unchanged, and activates r2 with replaced/invalidated/moved", async () => {
     await runScoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -174,14 +174,14 @@ describe("records/activation", () => {
           }),
         );
 
-        // 4. Edit index.html: rewrite intro and the heading, mark #a restated, drop #b.
+        // 4. Edit index.html: rewrite intro and the heading, mark #a invalidated, drop #b.
         const htmlV2 = [
           "<!doctype html>",
           "<html>",
           "<head><title>Plan v2</title></head>",
           "<body>",
           '  <section id="intro"><p>Freshly revised opening statement.</p></section>',
-          '  <lf-group id="qsec"><h2>Choose one</h2><lf-options id="pick"><lf-option id="a" label="A" restated>A</lf-option></lf-options></lf-group>',
+          '  <lf-group id="qsec"><h2>Choose one</h2><lf-options id="pick"><lf-option id="a" label="A" invalidated>A</lf-option></lf-options></lf-group>',
           "</body>",
           "</html>",
         ].join("\n");
@@ -209,7 +209,7 @@ describe("records/activation", () => {
         expect(r2.loadedTitle).toBe("Plan v2");
         expect(r2.lastEvent.kind).toBe("activation");
         expect(r2.lastEvent.revision).toBe(2);
-        expect(r2.lastEvent.restated).toEqual(["a"]);
+        expect(r2.lastEvent.invalidated).toEqual(["a"]);
         expect(r2.lastEvent.replaced?.ids).toEqual(["b"]);
         expect(r2.lastEvent.moved).toEqual({
           [onIntro.id]: { element: "intro" },
@@ -271,7 +271,7 @@ describe("records/activation", () => {
         const saved = Effect.fnUntraced(function* (file: string, text: string) {
           yield* fs.writeFileString(pathService.join(authored, file), text);
           return yield* withActivatedPage(pageDir, ({ activeReading }) =>
-            Effect.succeed(activeReading!.executable),
+            Effect.succeed(activeReading!.reloadDigest),
           );
         });
 
@@ -399,10 +399,10 @@ describe("records/activation", () => {
         expect(first.held!.activation.revision).toBe(1);
 
         // 2. Repeated call with matching `held` skips checkSource completely (`checked === null`),
-        //    including after writing session/drafts files (`waiter.lock`, `drafts@73.json`).
+        //    including after writing session/drafts files (`waiter.lock`, `drafts.json`).
         const stampBeforeSession = yield* sourceStamp(pageDir);
         yield* fs.writeFileString(pathService.join(pageDir, "waiter.lock"), "");
-        yield* fs.writeFileString(pathService.join(pageDir, "drafts@73.json"), "{}");
+        yield* fs.writeFileString(pathService.join(pageDir, "drafts.json"), "{}");
         expect(yield* sourceStamp(pageDir)).toBe(stampBeforeSession);
         const hit = yield* withActivatedPage(
           pageDir,
@@ -623,7 +623,7 @@ describe("records/activation", () => {
     const comment = {
       kind: "comment",
       text: "This row",
-      anchor: { element: "log", datum: "1", source: "feed" },
+      anchor: { element: "log", item: "1", source: "feed" },
     };
     const html = `<!doctype html><html><head><title>Feed</title></head><body>
 <script type="application/json" id="feed-events">${JSON.stringify([comment])}</script>
@@ -641,7 +641,7 @@ describe("records/activation", () => {
         const arrivals = {
           stored: (pageDir: string) => store(pageDir, "first"),
           torn: (pageDir: string) =>
-            fs.writeFileString(pathService.join(pageDir, "data", "feed@16.json"), "{"),
+            fs.writeFileString(pathService.join(pageDir, "data", "feed.json"), "{"),
           bound: (pageDir: string) =>
             FILE_BINDINGS_RECORD.write(pathService.join(pageDir, FILE_BINDINGS_FILE), {
               bindings: { feed: "feed.log" },
@@ -789,6 +789,31 @@ describe("records/activation", () => {
           error: null,
           created: true,
         });
+      }),
+    );
+  });
+
+  it("stamps a held page's source once", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* makeTempPage(BASE_PLAN_PAGE);
+        const { held } = yield* withActivatedPage(pageDir, Effect.succeed);
+        const reads: Array<string> = [];
+        yield* withActivatedPage(pageDir, () => Effect.void, { held: held! }).pipe(
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.make({
+              ...fs,
+              readFile: (target) => {
+                reads.push(pathService.basename(target));
+                return fs.readFile(target);
+              },
+            }),
+          ),
+        );
+        expect(reads.filter((name) => name === "layer.json")).toHaveLength(1);
       }),
     );
   });

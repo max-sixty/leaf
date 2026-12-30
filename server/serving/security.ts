@@ -3,26 +3,39 @@
  * loopback proxy-header trust, handover-key cookie authentication, and
  * delivery headers.
  */
-import { Bytes, Effect, Option, Predicate, Result, Stream } from "effect";
+import { ByteSize, Bytes, Effect, Option, Result, Stream } from "effect";
 import type { Headers, HttpServerRequest } from "effect/http";
 import { isLoopbackIp, timingSafeEqualString } from "../platform/util";
 import { escapeHtml } from "../source/html";
-import { decodeUtf8Strict } from "../source/urls";
 import { sha256Hex } from "../storage/state-home";
 
-const MAX_POSTED_DEPTH = 64;
-const MAX_POSTED_BYTES = 10 * 1024 * 1024;
+export const MAX_BODY_SIZE = ByteSize.mebibytes(10);
+export const MAX_POSTED_BYTES = ByteSize.toNumberUnsafe(MAX_BODY_SIZE);
+/** The largest picture a page on the user's own machine takes, since a full-screen
+ *  screenshot runs past `MAX_POSTED_BYTES`. That stays the limit on `leaf.page`, where
+ *  anyone can upload. */
+export const MAX_LOCAL_IMAGE_BYTES = ByteSize.toNumberUnsafe(ByteSize.mebibytes(50));
 export const KEY_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
-export const STRICT_COOKIE_SUFFIX = "_strict";
 
 export const NO_KEY_MESSAGE = "open the link your agent gave you; it carries the key";
 export const ANOTHER_PAGE_MESSAGE =
   "This port is serving another page; open your page's own link.";
 export const READ_ONLY_MESSAGE = "the preview server is read-only";
 
-const TOO_DEEP = `request body nests deeper than ${MAX_POSTED_DEPTH} levels`;
-const NOT_JSON = "request body must be sent as application/json";
-const TOO_LARGE = `exceeds the ${MAX_POSTED_BYTES / (1024 * 1024)} MiB limit`;
+export const NOT_JSON = "request body must be sent as application/json";
+const tooLarge = (limit: number): string =>
+  `exceeds the ${limit / (1024 * 1024)} MiB limit`;
+export const BODY_TOO_LARGE = `request body ${tooLarge(MAX_POSTED_BYTES)}`;
+
+/** Refuse missing or non-JSON `Content-Type` headers (CSRF preflight gate). */
+export const requireJsonContentType = (
+  contentType: string | undefined,
+): Result.Result<void, string> => {
+  const mediaType = (contentType ?? "").split(";", 1)[0]!.trim().toLowerCase();
+  return mediaType === "application/json"
+    ? Result.succeed(undefined)
+    : Result.fail(NOT_JSON);
+};
 
 /**
  * Drain the request body stream while keeping at most `limit` bytes.
@@ -53,87 +66,16 @@ export const readBoundedBody = (
     Effect.orElseSucceed(() => new Uint8Array(0)),
   );
 
-const nestsDeeperThan = (value: unknown, limit: number): boolean => {
-  let level: Array<unknown> = [value];
-  for (let depth = 0; depth < limit; depth++) {
-    const next: Array<unknown> = [];
-    for (const held of level) {
-      if (Array.isArray(held)) {
-        for (const item of held) next.push(item);
-      } else if (Predicate.isObject(held)) {
-        for (const item of Object.values(held)) next.push(item);
-      }
-    }
-    level = next;
-    if (level.length === 0) return false;
-  }
-  return level.some((held) => Array.isArray(held) || Predicate.isObject(held));
-};
-
-const containsNonFiniteNumber = (value: unknown): boolean => {
-  const stack: Array<unknown> = [value];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (typeof current === "number") {
-      if (!Number.isFinite(current)) return true;
-    } else if (Array.isArray(current)) {
-      for (const item of current) stack.push(item);
-    } else if (Predicate.isObject(current)) {
-      for (const item of Object.values(current)) stack.push(item);
-    }
-  }
-  return false;
-};
-
-/**
- * Decode one bounded JSON object body.
- */
-export const parsePostedJson = (
-  body: Uint8Array | null,
-  contentType: string,
-): Result.Result<Record<string, unknown>, string> => {
-  const mediaType = (contentType.split(";", 1)[0] ?? "").trim().toLowerCase();
-  if (mediaType !== "application/json") {
-    return Result.fail(NOT_JSON);
-  }
-  if (body === null) {
-    return Result.fail(`request body ${TOO_LARGE}`);
-  }
-  const decodedText = decodeUtf8Strict(body);
-  if (Result.isFailure(decodedText)) {
-    return Result.fail("invalid JSON");
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(decodedText.success);
-  } catch (error) {
-    if (error instanceof RangeError) {
-      return Result.fail(TOO_DEEP);
-    }
-    return Result.fail("invalid JSON");
-  }
-  if (nestsDeeperThan(parsed, MAX_POSTED_DEPTH)) {
-    return Result.fail(TOO_DEEP);
-  }
-  if (containsNonFiniteNumber(parsed)) {
-    return Result.fail("invalid JSON");
-  }
-  if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
-    return Result.fail("request body must be a JSON object");
-  }
-  return Result.succeed(parsed);
-};
-
-/**
- * Validate one bounded uploaded raster image body.
- */
-export const parseUploadedMedia = (
-  body: Uint8Array | null,
-): Result.Result<Uint8Array, string> => {
-  if (body === null) return Result.fail(`image ${TOO_LARGE}`);
-  if (body.byteLength === 0) return Result.fail("image body is empty");
-  return Result.succeed(body);
-};
+/** Read one uploaded raster image of at most `limit` bytes, or say why not. */
+export const readUploadedImage = (
+  request: HttpServerRequest.HttpServerRequest,
+  limit: number,
+): Effect.Effect<Result.Result<Uint8Array, string>> =>
+  Effect.map(readBoundedBody(request, limit), (body) => {
+    if (body === null) return Result.fail(`image ${tooLarge(limit)}`);
+    if (body.byteLength === 0) return Result.fail("image body is empty");
+    return Result.succeed(body);
+  });
 
 export const keyCookieName = (token: string): string =>
   `lf_key_${sha256Hex(token).slice(0, 32)}`;
@@ -141,7 +83,7 @@ export const keyCookieName = (token: string): string =>
 export interface KeyCookieSpec {
   readonly name: string;
   readonly value: string;
-  readonly sameSite: "lax" | "strict" | "none";
+  readonly sameSite: "lax" | "none";
   readonly secure: boolean;
   readonly partitioned: boolean;
 }
@@ -159,67 +101,49 @@ const namesOwnMachine = (host: string): boolean => {
 };
 
 /**
- * Compute the `Set-Cookie` policies that hold the handover key in a browser.
+ * Compute the `Set-Cookie` policy that holds the handover key in a browser.
  */
-export const keyCookieSpecs = (
+export const keyCookieSpec = (
   token: string,
   headers: Headers.Headers,
   scheme: string,
-): ReadonlyArray<KeyCookieSpec> => {
+): KeyCookieSpec => {
   const name = keyCookieName(token);
   const dest = headers["sec-fetch-dest"] ?? "";
   const framed = dest === "iframe" || dest === "frame";
   const loopback = namesOwnMachine(headers["host"] ?? "");
   if (framed && (loopback || headers["sec-fetch-site"] === "cross-site")) {
-    return [
-      {
-        name,
-        value: token,
-        sameSite: "none",
-        secure: true,
-        partitioned: true,
-      },
-    ];
+    return {
+      name,
+      value: token,
+      sameSite: "none",
+      secure: true,
+      partitioned: true,
+    };
   }
   const isHttps = scheme === "https";
-  const prefix = isHttps ? "__Secure-" : "";
-  return [
-    {
-      name: `${prefix}${name}`,
-      value: token,
-      sameSite: "lax",
-      secure: isHttps,
-      partitioned: false,
-    },
-    {
-      name: `${prefix}${name}${STRICT_COOKIE_SUFFIX}`,
-      value: token,
-      sameSite: "strict",
-      secure: isHttps,
-      partitioned: false,
-    },
-  ];
+  return {
+    name: `${isHttps ? "__Secure-" : ""}${name}`,
+    value: token,
+    sameSite: "lax",
+    secure: isHttps,
+    partitioned: false,
+  };
 };
 
-export const checkKeyAuthorization = (
+/** How a request presents the key: in its link, in the browser's cookie, or not at all. */
+export const presentedKey = (
   token: string,
   queryToken: string,
   cookies: Readonly<Record<string, string>>,
-  countedCookie: string | null,
-): { readonly authorized: boolean; readonly setCookie: boolean } => {
-  if (queryToken.length > 0 && timingSafeEqualString(queryToken, token)) {
-    return { authorized: true, setCookie: true };
-  }
-  if (countedCookie === null) {
-    return { authorized: false, setCookie: false };
-  }
-  for (const candidate of [countedCookie, `__Secure-${countedCookie}`]) {
-    const presented = cookies[candidate];
-    if (presented !== undefined && timingSafeEqualString(presented, token)) {
-      return { authorized: true, setCookie: false };
-    }
-  }
-  return { authorized: false, setCookie: false };
+): "link" | "cookie" | null => {
+  if (queryToken.length > 0 && timingSafeEqualString(queryToken, token)) return "link";
+  const name = keyCookieName(token);
+  const held = [name, `__Secure-${name}`].some((candidate) => {
+    const value = cookies[candidate];
+    return value !== undefined && timingSafeEqualString(value, token);
+  });
+  return held ? "cookie" : null;
 };
 
 export interface EffectiveRequestOrigin {
@@ -300,12 +224,24 @@ button.addEventListener("click", () => {
   if (document.execCommand("copy")) {
     getSelection().removeAllRanges();
     say("check", "Code copied");
-  } else say("cross", "Unable to copy code");
+  } else say("cross", "Code not copied");
   clearTimeout(reset);
   reset = setTimeout(say, 1000, "copy", "Copy code");
 });
 say("copy", "Copy code");
 `;
+
+const noticeHtml = (heading: string, body: string): string =>
+  "<!doctype html><html lang=en><meta charset=utf-8>" +
+  "<meta name=viewport content='width=device-width,initial-scale=1'>" +
+  "<meta name=color-scheme content='light dark'>" +
+  `<title>Leaf — ${heading.toLowerCase()}</title>` +
+  "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
+  "margin:18vh auto;padding:0 1.25rem}" +
+  "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
+  "pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;" +
+  "padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);" +
+  `border-radius:6px}${COPY_STYLE}</style><h1>${heading}</h1>${body}\n`;
 
 export const noKeyHtml = (options?: {
   readonly linkCommand?: string | undefined;
@@ -319,17 +255,14 @@ export const noKeyHtml = (options?: {
         "</button></pre>" +
         `<script type=module>${options.symbolsScript}${COPY_SCRIPT}</script>`
       : "Ask your agent.</p>";
-  return (
-    "<!doctype html><html lang=en><meta charset=utf-8>" +
-    "<meta name=viewport content='width=device-width,initial-scale=1'>" +
-    "<meta name=color-scheme content='light dark'>" +
-    "<title>Leaf — key required</title>" +
-    "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
-    "margin:18vh auto;padding:0 1.25rem}" +
-    "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
-    "pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;" +
-    "padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);" +
-    `border-radius:6px}${COPY_STYLE}</style>` +
-    `<h1>Key required</h1><p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}\n`
+  return noticeHtml(
+    "Key required",
+    `<p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}`,
   );
 };
+
+/** For a browser that has the key, at an address that names another page. */
+export const ANOTHER_PAGE_HTML = noticeHtml(
+  "Another page",
+  `<p>${ANOTHER_PAGE_MESSAGE}</p>`,
+);

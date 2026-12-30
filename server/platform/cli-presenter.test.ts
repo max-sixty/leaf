@@ -175,7 +175,7 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
           resultCommand("send", {}, Schema.Struct({}), () =>
             noteFindings({
               code: "old-server",
-              severity: "advice",
+              severity: "warning",
               refuses: false,
               values: {},
               said: "the server is old",
@@ -195,7 +195,7 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
         [
           {
             error: "no page\nthe server is old",
-            findings: [{ code: "old-server", severity: "advice" }],
+            findings: [{ code: "old-server", severity: "warning" }],
           },
         ],
       );

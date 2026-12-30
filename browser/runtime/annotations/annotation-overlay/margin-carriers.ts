@@ -36,6 +36,7 @@ import {
   headerLevels,
   nameAnchor,
   scrollsWith,
+  stuckOrFixed,
 } from "../../dom/css-anchors.js";
 import {
   clippedRect,
@@ -45,9 +46,9 @@ import {
 } from "../../dom/geometry.js";
 import { clippingAxes } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
-import { layoutPx } from "../../lib/keeps.js";
+import { layoutPx } from "../../lib/dom-diff.js";
 import { standStore } from "../../readings/target-paint-geometry.js";
-import { isText, renderedParent } from "../../lib/shadow-tree.js";
+import { isText, renderedParent } from "../../shared/shadow-tree.js";
 
 import type { Box } from "../../base/box.js";
 import type { Anchor, CutLevel } from "../../dom/css-anchors.js";
@@ -67,14 +68,14 @@ type CarrierStand = {
    holding its rows, its carriers and its runs of header frames in document order. Each
    frame, run and carrier keeps its key from pass to pass, so the rail keeps its box. The
    rail draws the boxes; the layout writes where each stands, as it measures it each pass,
-   on the box the rail draws for its key (margin-layout.js, `StandHome`), so a scroll that
+   on the box the rail draws for its key (margin-layout.js, `MountMarginHome`), so a scroll that
    moves no row to another home redraws nothing. */
 export type CarrierHome = {
   readonly kind: "carrier";
   readonly key: string;
   readonly rows: string[];
 };
-export type RowHome = { readonly kind: "row"; readonly row: string };
+type RowHome = { readonly kind: "row"; readonly row: string };
 export type CutHome = {
   readonly kind: "cut";
   readonly key: string;
@@ -156,20 +157,15 @@ function scrollSources(node: Node) {
 // A row takes a carrier only where the root lane can't carry it. Layout moves the root
 // lane in the task that scrolls the document, but a carrier only as the next frame
 // renders, so until then a script reading the row's box or hit-testing it finds it where
-// it stood. Painting and the user's presses are right either way, so what the root
-// lane buys is a row scripts, Playwright's actions and probes find where it is drawn.
+// it stood. The root lane also keeps a row on its words through a scroll in WebKit, where
+// a carrier trails them (browser/browser-support.md, "A fixed box anchored to what
+// scrolls, in WebKit").
 // Rejected: a carrier anchored to every passage's words, which in
 // Chromium and WebKit also carried a row through a transform moving its words while the
 // transform ran. A row in the root lane trails such a transform, as a row on an element
 // does, and both are placed again once a CSS transition or animation ends. A Web
 // Animations motion (`element.animate`) fires no end event, so rows on what it moves
 // wait for the next pass its owner brings.
-const stuckOrFixed = (node: Node) => {
-  let at: Node | null = isText(node) ? renderedParent(node) : node;
-  for (; at instanceof Element; at = renderedParent(at))
-    if (/^(sticky|fixed)$/.test(getComputedStyle(at).position)) return true;
-  return false;
-};
 function carrierAnchor(subject: Element | Text, scroller: Element): Anchor | null {
   const inner =
     scrollSources(subject)[0] ?? (scroller === pageScroller ? null : scroller);

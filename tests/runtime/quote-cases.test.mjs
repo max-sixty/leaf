@@ -13,7 +13,7 @@ import {
   textNodesUnder,
 } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 
 const { cases } = JSON.parse(
   readFileSync(new URL("../quote_cases.json", import.meta.url), "utf8"),
@@ -28,13 +28,13 @@ for (const { id, markup, anchor, before, ...widgets } of cases)
     for (const [tag, shadow] of Object.entries(widgets.stage ?? {}))
       for (const host of document.querySelectorAll(tag)) {
         if (shadow === true) {
-          shadowStage(host, [...host.childNodes]);
+          mountShadowRoot(host, [...host.childNodes]);
           continue;
         }
         const light = host.innerHTML;
         const tree = document.createElement("template");
         tree.innerHTML = /** @type {string} */ (shadow);
-        shadowStage(host, [...tree.content.childNodes]);
+        mountShadowRoot(host, [...tree.content.childNodes]);
         host.innerHTML = light;
       }
     const section = document.getElementById(anchor.element);

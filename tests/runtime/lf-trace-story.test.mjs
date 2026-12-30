@@ -10,7 +10,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { Busy, Kept } from "/runtime/effect-widget.js";
+import { Announce, Tell } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -21,6 +21,7 @@ import {
   Trace,
   TraceCompareMessage,
   TraceCompareShare,
+  TraceView,
 } from "../../packages/playwright/widgets/lf-trace.js";
 
 const sha = "a".repeat(64);
@@ -121,60 +122,69 @@ const bookmark = (/** @type {Record<string, string>} */ attrs) => ({
   attrs,
   children: [],
 });
-const props = { id: "walk", value: read(recording), children: [], exhibit: false };
+const props = { id: "walk", value: read(recording), children: [], readonly: false };
 
-/** @param {(s: any) => void} steps @param {object} [given] */
-const story = (steps, given = {}) =>
-  Effect.gen(function* () {
-    const s = /** @type {any} */ (yield* Story.make(Trace, { ...props, ...given }));
-    /** @type {any} */
-    let kept;
-    const settle = () => {
-      for (const { command } of [...s.pending]) {
-        if (command.name !== "ShowTraceEvidence") kept = command.args;
-        s.resolve(command, Component.noop);
-      }
-    };
-    steps({
-      send: (
-        /** @type {string} */ _tag,
-        fields = {},
-        /** @type {string} */ tells = "",
-      ) => {
-        s.send({ _tag, ...fields });
-        if (tells)
-          s.sent(
-            TraceCompareShare,
-            TraceCompareMessage.ChoseMoment({ id: "walk", key: tells }),
-          );
-        settle();
-      },
-      props: (/** @type {object} */ next) => {
-        s.props((/** @type {object} */ held) => ({ ...held, ...next }));
-        settle();
-      },
-      told: (/** @type {object} */ changes) => {
-        const shared = { activeId: "walk", view: null, paired: null, ...changes };
-        s.shared(TraceCompareShare, shared);
-        settle();
-        s.send({ _tag: "SyncedComparison", shared });
-        settle();
-      },
-      kept: () => kept,
-      stands: () => {
-        const { selected, time } = s.model.places[s.model.scope];
-        return time === null ? selected : [selected, time];
-      },
-      place: () => s.model.places[s.model.scope],
-      reports: () => s.current.reports.compare,
-      get model() {
-        return s.model;
-      },
-      get subscriptions() {
-        return s.subscriptions;
-      },
-    });
-  }).pipe(Effect.scoped, Effect.runSync);
+/** @param {(s: any) => void} steps @param {object & { initialView?: any }} [given] */
+const story = (steps, { initialView, ...given } = {}) => {
+  const fullProps = { ...props, ...given };
+  if (initialView !== undefined)
+    documentRuntime.registry.set(TraceView.family(fullProps), initialView);
+  try {
+    return Effect.gen(function* () {
+      const s = /** @type {any} */ (yield* Story.make(Trace, fullProps));
+      /** @type {any} */
+      let kept;
+      const settle = () => {
+        for (const { command } of [...s.pending]) {
+          if (command.name !== "ShowTraceEvidence") kept = command.args;
+          s.resolve(command, Component.noop);
+        }
+      };
+      steps({
+        send: (
+          /** @type {string} */ _tag,
+          fields = {},
+          /** @type {string} */ tells = "",
+        ) => {
+          s.send({ _tag, ...fields });
+          if (tells)
+            s.sent(
+              TraceCompareShare,
+              TraceCompareMessage.ChoseMoment({ id: "walk", key: tells }),
+            );
+          settle();
+        },
+        props: (/** @type {object} */ next) => {
+          s.props((/** @type {object} */ held) => ({ ...held, ...next }));
+          settle();
+        },
+        told: (/** @type {object} */ changes) => {
+          const shared = { activeId: "walk", view: null, paired: null, ...changes };
+          s.shared(TraceCompareShare, shared);
+          settle();
+          s.send({ _tag: "SyncedComparison", shared });
+          settle();
+        },
+        kept: () => kept,
+        stands: () => {
+          const { selected, time } = s.model.places[s.model.scope];
+          return time === null ? selected : [selected, time];
+        },
+        place: () => s.model.places[s.model.scope],
+        reports: () => s.current.reports.compare,
+        get model() {
+          return s.model;
+        },
+        get subscriptions() {
+          return s.subscriptions;
+        },
+      });
+    }).pipe(Effect.scoped, Effect.runSync);
+  } finally {
+    if (initialView !== undefined)
+      documentRuntime.registry.set(TraceView.family(fullProps), undefined);
+  }
+};
 
 test("a step moves the playhead to the next capture, or back to the one it shows", () =>
   story((s) => {
@@ -310,7 +320,7 @@ test("a view the tab kept is where its recording opens, however late it arrives"
       ["review", 2, kept.image],
     );
   };
-  story(opens, { kept: { view: kept } });
+  story(opens, { initialView: kept });
   story(
     (s) => {
       s.props({ value: read(recording) });
@@ -321,7 +331,7 @@ test("a view the tab kept is where its recording opens, however late it arrives"
         [1, null, "review"],
       );
     },
-    { kept: { view: kept }, value: undefined },
+    { initialView: kept, value: undefined },
   );
 });
 
@@ -568,7 +578,7 @@ test("an image away from the playhead says when it was taken", () =>
     assert.equal(s.says("selection"), "");
     s.send("PressedEnd", { end: "last" });
     s.send("DecodedPicture", { id: "i5", viewed: false });
-    assert.equal(s.says("missing-image"), "Image couldn’t load");
+    assert.equal(s.says("missing-image"), "Image couldn’t be loaded");
   }));
 
 test("moments number in time order across pages, and a page lists its own", () => {
@@ -634,16 +644,18 @@ test("a recording in a sample takes no press or key", () =>
       for (const name of ["play", "next", "zoom-in"])
         assert.equal(s.drawn(name)[0].attrs.disabled, "", name);
     },
-    { exhibit: true, children: [bookmark({ target: phase("click", "after") })] },
+    { readonly: true, children: [bookmark({ target: phase("click", "after") })] },
   ));
 
 test("the recording is busy until the image it waits for is on screen", () => {
+  const busyTells = (view) =>
+    Scene.children(view, Tell).filter(({ props }) => props.busy === true);
   const scene = Scene.start(Trace, props);
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(scene.view, Busy).length, 1);
+  assert.equal(busyTells(scene.view).length, 1);
   scene.given((model) => ({ ...model, shown: "i1", viewed: true }));
-  assert.deepEqual(Scene.children(scene.view, Busy), []);
+  assert.deepEqual(busyTells(scene.view), []);
 });
 
 /** @param {string} markup @param {(container: HTMLElement, tree: any, parse: (markup: string) => any) => Promise<void>} steps */
@@ -689,7 +701,7 @@ async function mounted(markup, steps) {
   } finally {
     tree.close();
     container.remove();
-    documentRuntime.registry.set(Kept.family({ id: "kept", name: "view" }), undefined);
+    documentRuntime.registry.set(TraceView.family({ id: "kept" }), undefined);
     HTMLElement.prototype.attachInternals = attach;
   }
 }
@@ -726,6 +738,108 @@ test("a recording taken out and put back in a later task keeps how the user look
     await drawSettled();
     assert.deepEqual(says(), left);
   });
+});
+
+test("a step along a recording announces its step count, label, and timestamp", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Trace, props);
+    const announcements = [];
+    const step = (msg) => {
+      s.send(msg);
+      for (const { command } of [...s.pending]) {
+        if (command.name === Announce.key) announcements.push(command.args.words);
+        s.resolve(command, Component.noop);
+      }
+    };
+    step({ _tag: "PressedEnd", end: "first" });
+    step({ _tag: "Stepped", delta: 1 });
+    step({ _tag: "PressedEnd", end: "last" });
+    assert.equal(announcements.length, 3);
+    assert.match(announcements[0], /^Step 1 of 5\. .+ · 0\.110 s$/);
+    assert.match(announcements[1], /^Step 2 of 5\. .+ · 0\.210 s$/);
+    assert.match(announcements[2], /^Step 5 of 5\. .+ · 1\.110 s$/);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("a moment paired to a saved element opens the tree and marks that node", () => {
+  const target = `${phase("click", "after")}-node-30`; // hex("0")
+  const value = withTrees({ "click-after": [node] });
+  drawnStory(
+    (s) => {
+      assert.equal(s.model.treeOpen, false);
+      assert.equal(s.drawn("node")[0]?.attrs["data-lf-item"], undefined);
+      s.told({ paired: { sourceId: "before", key: "element", seq: 1 } });
+      assert.equal(s.model.treeOpen, true);
+      const [drawnNode] = s.drawn("node");
+      assert.equal(drawnNode?.attrs["data-lf-item"], target);
+    },
+    {
+      value: read(value),
+      children: [bookmark({ label: "Element", target, key: "element" })],
+    },
+  );
+});
+
+test("initial moment skips empty streams and unavailable targets, picks earliest capture order, and resets on Home", () => {
+  const orphan = recording.images[0];
+  const earlier = { ...frame, id: "f-early", timestamp: 2050 };
+  const later = { ...frame, id: "f-late", timestamp: 2090 };
+  const earliest = call("setup", 1050, 1080, []);
+  const orphanedActions = [
+    earliest,
+    ...recording.actions.map((a) =>
+      a.callId === orphan.callId
+        ? {
+            ...a,
+            phases: {
+              ...a.phases,
+              [orphan.phase]: { ...a.phases[orphan.phase], imageId: null },
+            },
+          }
+        : a,
+    ),
+  ];
+  const value = {
+    ...recording,
+    streams: [{ ...recording.streams[0], id: "empty-stream" }, ...recording.streams],
+    actions: orphanedActions,
+    images: [...recording.images, earlier, later],
+  };
+  drawnStory(
+    (s) => {
+      // Skips empty first stream and lands on the earlier available capture moment.
+      assert.equal(s.model.scope, "s");
+      assert.equal(s.stands(), image("f-early"));
+      const row = (label) =>
+        s.drawn("bookmark").find((n) => n.attrs["aria-label"]?.includes(label));
+      assert.equal(row("Missing capture")?.attrs["aria-disabled"], "true");
+      assert.equal(row("Orphaned checkpoint")?.attrs["aria-disabled"], "true");
+      assert.equal(row("Review begins")?.attrs["aria-current"], "true");
+      assert.equal(row("Later")?.attrs["aria-current"], undefined);
+      assert.match(s.says("note"), /Nothing saved here\./);
+
+      // Switching to the empty stream reports no recorded points and hides the timeline.
+      s.send("ChoseScope", { scope: "empty-stream" });
+      assert.equal(s.says("position"), "No recorded points");
+      assert.match(s.says("note"), /Each stream has its own clock/);
+      assert.equal(s.drawn("timeline").length, 0);
+
+      // Returning to stream 2 keeps the chosen moment; Home moves to earliest action start.
+      s.send("ChoseScope", { scope: "s" });
+      assert.equal(row("Review begins")?.attrs["aria-current"], "true");
+      s.send("PressedEnd", { end: "first" });
+      assert.equal(s.says("action"), earliest.title);
+      assert.equal(s.says("phase"), "Start");
+    },
+    {
+      value: read(value),
+      children: [
+        bookmark({ label: "Missing capture", target: image("absent") }),
+        bookmark({ label: "Orphaned checkpoint", target: image(orphan.id) }),
+        bookmark({ label: "Later", target: image(later.id) }),
+        bookmark({ label: "Review begins", target: image(earlier.id) }),
+      ],
+    },
+  );
 });
 
 test("a labelled recording is a region unless its author gave it a role", () =>

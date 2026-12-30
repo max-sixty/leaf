@@ -126,7 +126,7 @@ const testFencingAndTitles = Effect.fnUntraced(function* ({ dir, env }: AgentsEn
   yield* postDone(yield* refFor(page, second.id), "Used B.");
   assert.strictEqual((yield* readEvents(page)).at(-1)!["responds"], second.id);
 
-  // Untitled thread naming: `--title` rejected, ephemeral & failure leave untitled,
+  // Untitled thread naming: `--title` rejected, progress & failure leave untitled,
   // substantive `--done`, quoted reaction, and reopening `--question` stamp fallback title.
   const tp = yield* initTestPage(dir, "titles");
   const asked = yield* say(tp, "user", "Which store?");
@@ -136,7 +136,7 @@ const testFencingAndTitles = Effect.fnUntraced(function* ({ dir, env }: AgentsEn
     env,
   );
   assert.strictEqual(withTitle.exitCode, 2);
-  yield* thread.postAnswer(askedRef, { text: "Checking.", ephemeral: true });
+  yield* thread.postAnswer(askedRef, { text: "Checking.", progress: true });
   assert.deepStrictEqual(yield* threadTitles(tp), { [asked.id]: null });
   yield* postDone(askedRef, "SQLite");
   assert.deepStrictEqual(yield* threadTitles(tp), { [asked.id]: "Which store?" });
@@ -279,12 +279,12 @@ const testQuestionAndOwedRef = Effect.fnUntraced(function* ({
   const successor = yield* deliveredRef(owedPage, q.id);
   assert.notStrictEqual(successor, ref);
   const pickupsBefore = (yield* readEvents(owedPage)).filter(
-    (e) => e.kind === "pickup",
+    (e) => e.kind === "delivery",
   ).length;
   yield* delivery.receiveDelivery(earlier).pipe(Effect.ignore);
   assert.strictEqual(yield* deliveredRef(owedPage, q.id), successor);
   assert.strictEqual(
-    (yield* readEvents(owedPage)).filter((e) => e.kind === "pickup").length,
+    (yield* readEvents(owedPage)).filter((e) => e.kind === "delivery").length,
     pickupsBefore,
   );
 });
@@ -310,7 +310,7 @@ const testRevisionAdvice = (earlier: null | "progress" | "failure-markup") =>
       const pre = yield* say(page, "user", "Can you check this?");
       const preRef = yield* refFor(page, pre.id);
       if (earlier === "progress") {
-        yield* thread.postAnswer(preRef, { text: "Checking.", ephemeral: true });
+        yield* thread.postAnswer(preRef, { text: "Checking.", progress: true });
       } else {
         yield* thread.failAnswer(
           page,
@@ -470,7 +470,7 @@ const testRetriesTasksAndAuthorApi = Effect.fnUntraced(function* ({
   const apiPage = yield* initTestPage(dir, "author-api");
   const askApi = yield* say(apiPage, "user", "Which option?");
   const apiRef = yield* refFor(apiPage, askApi.id);
-  yield* thread.postAnswer(apiRef, { text: "Checking the options.", ephemeral: true });
+  yield* thread.postAnswer(apiRef, { text: "Checking the options.", progress: true });
   assert.strictEqual(
     (yield* presence.readWork(
       apiPage,
@@ -630,7 +630,7 @@ const testFailureProgressAndExtraAddress = Effect.fnUntraced(function* ({
   const activeBefore = yield* activeRev(p1);
   const asked = yield* say(p1, "user", "Please answer.");
   const ref1 = yield* refFor(p1, asked.id);
-  yield* thread.postAnswer(ref1, { text: "Looking into it.", ephemeral: true });
+  yield* thread.postAnswer(ref1, { text: "Looking into it.", progress: true });
   yield* fs.writeFileString(idx1, "<lf-unknown>Unfinished draft</lf-unknown>");
   const failed = (yield* thread.failAnswer(
     p1,
@@ -688,20 +688,20 @@ const testFailureProgressAndExtraAddress = Effect.fnUntraced(function* ({
 
   const badProgCode = yield* refusedCode(ref2, {
     text: 'Checking.\n\n<lf-options id="check"><lf-option id="check-now">Now</lf-option></lf-options>',
-    ephemeral: true,
+    progress: true,
   });
-  assert.strictEqual(badProgCode, "ephemeral-content");
+  assert.strictEqual(badProgCode, "progress-content");
   const multiErr = yield* thread
-    .postAnswer(ref2, { text: "Checking\nthe store.", ephemeral: true })
+    .postAnswer(ref2, { text: "Checking\nthe store.", progress: true })
     .pipe(Effect.flip);
   assert.include(multiErr.message, "/text");
 
   yield* fs.writeFileString(idx2, "<lf-unknown>Unfinished draft</lf-unknown>");
   const formatted = yield* thread.postAnswer(ref2, {
     text: "Checking <em>this</em> now.\n",
-    ephemeral: true,
+    progress: true,
   });
-  assert.strictEqual(formatted["ephemeral"], true);
+  assert.strictEqual(formatted["progress"], true);
   assert.isNotNull(loggedFragment(formatted));
   assert.strictEqual(yield* activeRev(p2), active2);
   assert.strictEqual((formatted["start"] as { item: string }).item, c2.id);
@@ -710,11 +710,11 @@ const testFailureProgressAndExtraAddress = Effect.fnUntraced(function* ({
     formatted.id,
   );
 
-  // Proactive ephemeral by message id writes no start and leaves original start intact.
+  // Proactive progress by message id writes no start and leaves original start intact.
   const proactive = yield* thread.postReply(
     p2,
     { parent: c2.id },
-    { text: "Proactive", ephemeral: true },
+    { text: "Proactive", progress: true },
   );
   assert.notProperty(proactive, "start");
   assert.strictEqual(
@@ -723,7 +723,7 @@ const testFailureProgressAndExtraAddress = Effect.fnUntraced(function* ({
   );
 
   yield* fs.writeFileString(idx2, `${orig2}<!-- pending edit -->`);
-  yield* thread.postAnswer(ref2, { text: "Verifying the store.", ephemeral: true });
+  yield* thread.postAnswer(ref2, { text: "Verifying the store.", progress: true });
   assert.strictEqual(yield* activeRev(p2), active2);
   const durable = yield* postDone(ref2, "The durable answer.");
   assert.notStrictEqual(yield* activeRev(p2), active2);
@@ -806,12 +806,12 @@ const testTaskRefsAndAtomicResolve = Effect.fnUntraced(function* ({
   });
   const action = yield* act(multiPage, "plan-choice", "choose", { value: [] });
   const actRef = yield* refFor(multiPage, action.id);
-  for (const ephemeral of [false, true] as const) {
+  for (const progress of [false, true] as const) {
     const before = yield* readEvents(multiPage);
     const code = yield* refusedCode(actRef, {
       text: "Not a revision.",
-      ephemeral,
-      done: !ephemeral,
+      progress,
+      done: !progress,
     });
     assert.strictEqual(code, "unknown-comment");
     assert.deepStrictEqual(yield* readEvents(multiPage), before);
@@ -832,7 +832,7 @@ const testTaskRefsAndAtomicResolve = Effect.fnUntraced(function* ({
   );
   assert.deepStrictEqual(
     [wf!["task"], update!.next_actor, wf!["state"], wf!["reason"]],
-    [update!.id, "user", "waiting", "handed_back"],
+    [update!.id, "user", "waiting", "delivery_failed"],
   );
   assert.deepStrictEqual(multiReading.work.answers, []);
   assert.isFalse(multiEvents.some((e) => e.kind === "reply"));
@@ -903,7 +903,7 @@ const testTaskRefsAndAtomicResolve = Effect.fnUntraced(function* ({
     [
       [ref4, "--question", "--resolve", "--text", "A or B?"],
       [ref4, "--task", "Investigate", "--resolve", "--text", "On it."],
-      [ref4, "--ephemeral", "--resolve", "--text", "Checking."],
+      [ref4, "--progress", "--resolve", "--text", "Checking."],
       [ref4, "--resolve", "--text", "Missing declaration."],
       [ref4, "--done", "--resolve", "--text", `Pick:\n\n${QUESTION_WIDGET}`],
     ],

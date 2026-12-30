@@ -4,9 +4,9 @@
  * names no other place for it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -33,7 +33,7 @@ const MonthItems = Html.component({
   init: () => ({ month: 1 }),
   update: { Month: ($, { month }) => $.evolve({ month: () => month }) },
   view: (h, { month }) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.input
           .attrs({ type: "range", min: "1", max: "2", "aria-label": "Month" })
@@ -43,7 +43,7 @@ const MonthItems = Html.component({
           h.button
             .key(key)
             .attrs(
-              datumMarks(key, h.props.plan?.origin ?? null, { label, identity: key }),
+              itemMarks(key, h.props.plan?.origin ?? null, { label, identity: key }),
             )
             .children(label),
         ),
@@ -52,6 +52,6 @@ const MonthItems = Html.component({
 });
 
 export default defineWidget(tag, MonthItems, {
-  datumLabel: (key) => ITEMS.find((item) => item.key === key)?.label ?? null,
+  itemLabel: (key) => ITEMS.find((item) => item.key === key)?.label ?? null,
   ...(tag.endsWith("-named") && { standIn: (key: string) => [key] }),
 });

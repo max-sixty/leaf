@@ -4,8 +4,8 @@
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
-import { turnMessage } from "../../browser/runtime/lib/thread-readings";
-import { collection } from "../../browser/runtime/lib/work-standing";
+import { turnMessage } from "../../browser/runtime/shared/thread-readings";
+import { collection } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
@@ -35,7 +35,7 @@ import {
   type DistributiveOmit,
   type RecordCollection,
   answered,
-} from "./standing";
+} from "./work-status";
 import { type UpdateTaskRecord, TaskReading, updateTask } from "./tasks";
 import {
   type FoldedThread,
@@ -53,14 +53,14 @@ import {
 /** A user's update handed to the agent, before a session's presence says how it stands. */
 export type WorkflowEvidence = DistributiveOmit<
   ServedWorkflow,
-  "state" | "reason" | "taken_in" | "thread"
+  "state" | "reason" | "delivered" | "thread"
 > & {
   readonly pickup: "opened" | "queued" | null;
-  readonly handed_back: boolean;
+  readonly delivery_failed: boolean;
   readonly start: ServedStart | null;
 };
 
-interface Handover {
+interface Handoff {
   readonly records: RecordCollection<UpdateTaskRecord>;
   readonly workflows: ReadonlyArray<WorkflowEvidence>;
   readonly newest: ReadonlyMap<string, number>;
@@ -101,11 +101,11 @@ const pageActionClocks = (
 ): {
   readonly coordSeq: ReadonlyMap<string, number>;
   readonly reopenedSeq: ReadonlyMap<string, number>;
-  readonly settledSeq: ReadonlyMap<string, number>;
+  readonly settled: ReadonlyMap<string, EventRecord>;
 } => {
   const coordSeq = new Map<string, number>();
   const reopenedSeq = new Map<string, number>();
-  const settledSeq = new Map<string, number>();
+  const settled = new Map<string, EventRecord>();
   // A delivery queued before an undo may be read after it, so the whole log says which.
   const known = knownInput(events);
 
@@ -113,7 +113,7 @@ const pageActionClocks = (
     if (event.kind === "task_status" && event.state === "done") {
       const action = byId.get(event.item);
       if (action?.kind === "action" && action.meaning.scope === "page") {
-        settledSeq.set(coordinateKey(eventCoordinate(action)), event.seq);
+        settled.set(coordinateKey(eventCoordinate(action)), event);
       }
       continue;
     }
@@ -130,7 +130,7 @@ const pageActionClocks = (
       }
     }
   }
-  return { coordSeq, reopenedSeq, settledSeq };
+  return { coordSeq, reopenedSeq, settled };
 };
 
 const handedOver = (params: {
@@ -140,13 +140,13 @@ const handedOver = (params: {
   readonly events: ReadonlyArray<EventRecord>;
   readonly taskReading: TaskReading;
   readonly questions: RecordCollection<QuestionRecord>;
-}): Handover => {
+}): Handoff => {
   const { threads, threadReading, page, events, taskReading, questions } = params;
-  const deliveries = new Map<string, Map<string, EventMap["pickup"]>>();
-  const first = new Map<string, EventMap["pickup"]>();
+  const deliveries = new Map<string, Map<string, EventMap["delivery"]>>();
+  const first = new Map<string, EventMap["delivery"]>();
 
   for (const event of events) {
-    if (event.kind !== "pickup") continue;
+    if (event.kind !== "delivery") continue;
     for (const eventId of event.events) {
       getOrInsert(deliveries, eventId, () => new Map()).set(event.phase, event);
       if (event.phase !== "failed" && !first.has(eventId)) first.set(eventId, event);
@@ -207,9 +207,9 @@ const handedOver = (params: {
     const record = updateTask(source.id, subject, thread, message, {
       nextActor: actor,
       answer,
-      says:
+      summary:
         thread === null && source.kind === "action" && !answersQuestion(source)
-          ? source.says
+          ? source.summary
           : undefined,
     });
     records.set(source.id, record);
@@ -269,7 +269,7 @@ const handedOver = (params: {
       session: authorRec?.session ?? null,
       failure:
         failure !== null ? { id: failure.id, attempt: failure.attempt ?? null } : null,
-      handed_back: failure !== null,
+      delivery_failed: failure !== null,
       start,
       started_by:
         start !== null
@@ -305,7 +305,7 @@ const handedOver = (params: {
     }
   };
 
-  const { coordSeq, reopenedSeq, settledSeq } = pageActionClocks(events, byId);
+  const { coordSeq, reopenedSeq, settled } = pageActionClocks(events, byId);
   const inThread = new Map<string | undefined, Array<EventMap["action"]>>();
 
   // The agent owes the press that answered each question, and each press a verb declares
@@ -322,10 +322,17 @@ const handedOver = (params: {
         continue;
       }
       // Settled by a `done` there since it was made. An answer an undo brought back over
-      // one the agent knew of is owed again, but work it has done stays done.
+      // one the agent knew of is owed again, but work it has done stays done. Keep a
+      // settled `task: true` press in `updates` (with `next_actor: null`) so `done` shows it.
       const coordinate = coordinateKey(eventCoordinate(source));
       const since = Math.max(source.seq, (answers && reopenedSeq.get(coordinate)) || 0);
-      if (since <= (settledSeq.get(coordinate) ?? 0)) continue;
+      const settledEvent = settled.get(coordinate);
+      if (settledEvent !== undefined && since <= settledEvent.seq) {
+        if (spec.task === true && !answers) {
+          publish(source, null, null, settledEvent);
+        }
+        continue;
+      }
       const gaveUp = deliveries.get(source.id)?.get("failed");
       const changed = coordSeq.get(coordinate) ?? 0;
       addBatch([source], null, gaveUp && gaveUp.seq >= changed ? gaveUp : null);
@@ -431,7 +438,7 @@ export class WorkReading {
   private _threadQuestions: ReadonlyArray<QuestionRecord> | undefined;
   private _questions: RecordCollection<QuestionRecord> | undefined;
   private _document: DocumentReading | null | undefined;
-  private _handover: Handover | undefined;
+  private _handover: Handoff | undefined;
   private _steps: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
 
   constructor(
@@ -523,7 +530,7 @@ export class WorkReading {
     return this._document;
   }
 
-  private get handover(): Handover {
+  private get handoff(): Handoff {
     return (this._handover ??= handedOver({
       threads: this.threads,
       threadReading: this.page !== null ? this.thread : null,
@@ -535,16 +542,16 @@ export class WorkReading {
   }
 
   get workflows(): ReadonlyArray<WorkflowEvidence> {
-    return this.handover.workflows;
+    return this.handoff.workflows;
   }
 
   get updates(): RecordCollection<UpdateTaskRecord> {
-    return this.handover.records;
+    return this.handoff.records;
   }
 
   /** The place in each thread (`settle`) of its newest input, which a reply answers. */
   get newestInputs(): ReadonlyMap<string, number> {
-    return this.handover.newest;
+    return this.handoff.newest;
   }
 
   get steps(): ReadonlyMap<string, ReadonlyArray<string>> {

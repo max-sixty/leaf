@@ -1,13 +1,68 @@
 /* The goals the agent's tasks and questions opened under, and the tasks each question
  * waits behind, which the work widgets share. */
 import { Atom } from "/vendor/effect-ui.js";
-import { joinInline, type Inline } from "/runtime/lib/inline.js";
-import { nameOf, readWork } from "/runtime/widget-api.js";
+import { inlineText, joinInline, type Inline } from "/runtime/lib/inline.js";
+import { stepStatus, type StatusMark } from "/runtime/lib/status-mark.js";
+import { nameOf, readWork, sourceById } from "/runtime/widget-api.js";
 
 type Work = ReturnType<typeof readWork>["work"];
 export type Item = ReturnType<typeof readWork>["all"][number];
 export type Step = Work["plan"][number];
 export type TaskRow = Work["tasks"][number];
+
+type AtomGet = Parameters<typeof readWork>[0];
+
+/** Secondary context label for a question prompt (widget label, goal, or thread title). */
+export function questionContext(
+  get: AtomGet,
+  item: Item,
+  goals: ReadonlyMap<string, Inline>,
+  topics: ReadonlyMap<string, Inline | null>,
+): Inline | null {
+  const namePlain = inlineText(nameOf(get, item));
+  const label = item.source.kind === "widget" ? nameOf(get, item.source.id) : "";
+  const context: Inline | null =
+    (inlineText(label) !== namePlain && label) ||
+    goals.get(item.id) ||
+    (item.thread ? (topics.get(item.thread) ?? null) : null) ||
+    null;
+  return context && inlineText(context) !== namePlain ? context : null;
+}
+
+/** Shared view model for a task row in `lf-agent-work` and `lf-open-items`. */
+export function describeTaskRow(get: AtomGet, row: TaskRow) {
+  const { record: item, question, status } = row;
+  const { id, thread, source, state, outcome, reason } = item;
+  const subject = "subject" in source ? source.subject : source;
+  const title = nameOf(get, item);
+  const running = state === "running" && reason === null;
+  const summary = taskSummary(row);
+  const standing: StatusMark = stepStatus({ outcome, lead: item });
+  return {
+    id,
+    title,
+    // Only the current answer has words. Earlier updates to the same widget
+    // and a pending answer without an event have no attributable value.
+    answer: question?.source.kind === "widget" ? (question.answer?.summary ?? "") : "",
+    detail: inlineText(summary.detail) === inlineText(title) ? null : summary.detail,
+    status: summary.status,
+    voice: status?.voice,
+    standing,
+    tone: running
+      ? ("active" as const)
+      : outcome === "failed"
+        ? ("failed" as const)
+        : reason || state === "stalled" || state === "on_hold"
+          ? ("held" as const)
+          : undefined,
+    time: running ? item.start?.ts : (item.end ?? item.answer)?.event?.ts,
+    thread,
+    message: item.answer?.event?.id ?? item.message,
+    linked:
+      thread !== null ||
+      (subject.kind !== "page" && Boolean(sourceById(get, subject.id))),
+  };
+}
 
 /** Action label for a prompt waiting on the user. */
 export const promptAction = (source: { readonly kind: string }) =>
@@ -58,16 +113,16 @@ export const gatingTasks = Atom.make((get) => {
   const open = new Map<string, Inline[]>();
   const ended = new Map<string, Inline[]>();
   for (const record of all) {
-    if (!("gates" in record)) continue;
+    if (!("blocks" in record)) continue;
     const done = record.state === "ended";
-    const gates = done ? ended : open;
-    for (const id of record.gates ?? []) {
-      const titles = gates.get(id) ?? [];
+    const blocks = done ? ended : open;
+    for (const id of record.blocks ?? []) {
+      const titles = blocks.get(id) ?? [];
       const title = nameOf(get, record);
       titles.push(
         done ? joinInline([endings.get(record.id)?.text, title], " · ") : title,
       );
-      gates.set(id, titles);
+      blocks.set(id, titles);
     }
   }
   return { open, ended };

@@ -101,6 +101,15 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-summary", "fleet", fleet.fleetSummary, {
     region: "lf-fleet",
   }),
+  makeState("fleet-thread", "fleet", fleet.fleetThread, {
+    region: "lf-fleet",
+  }),
+  makeState("fleet-chat", "fleet", fleet.fleetChat, {
+    region: "lf-fleet",
+  }),
+  makeState("fleet-summary-answered", "fleet", fleet.fleetSummaryAnswered, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-session-menu", "fleet", fleet.fleetSessionMenu, {
     region: ".lf-fleet-popover:visible",
   }),
@@ -114,7 +123,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#inbox",
   }),
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
-    region: ".lf-fleet-composer",
+    region: "lf-fleet",
   }),
   makeState(
     "dynamic-request-preview",
@@ -132,6 +141,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#ed-opening",
   }),
   makeState("page-about", "review-a-plan", panel.pageAbout, {
+    region: ".lf-about-dialog",
+  }),
+  makeState("page-about-details", "review-a-plan", panel.pageAboutDetails, {
     region: ".lf-about-dialog",
   }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {
@@ -490,15 +502,15 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     "notification-playground",
     widgets.playgroundExplanation,
   ),
+  makeState("playground-setting-aim", "playground", widgets.playgroundSettingAim),
   makeState("playground-option-tip", "playground", widgets.playgroundOptionTip),
+  makeState("playground-preset-aimed", "playground", widgets.playgroundPresetAimed),
   makeState("playground-inline-end", "motion-playground", widgets.pageEnd),
   makeState("playground-sent", "release-query", widgets.playgroundSent),
+  makeState("playground-edited", "playground", widgets.playgroundEdited),
   makeState("playground-tall-stage", "alert-thresholds", widgets.playgroundTallStage),
   makeState("playground-short-window", "release-query", widgets.pageEnd, {
     window: win(844, 390),
-  }),
-  makeState("margin-gallery", "feature-gallery", widgets.marginGallery, {
-    window: WINDOWS.phone,
   }),
   makeState("release-draft", "release-notes", widgets.draftEdit),
   makeState("gallery-draft-edit", "feature-gallery", widgets.galleryDraftEdit, {
@@ -700,6 +712,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     window: WINDOWS.phone,
   }),
   makeState("plan-more", "review-a-plan", panel.moreMenu),
+  makeState("plan-menu-working", "review-a-plan", panel.menuWorking, {
+    region: ".lf-floating-panel",
+  }),
   makeState("plan-menu-search", "review-a-plan", panel.menuSearch),
   makeState("plan-capture", "review-a-plan", panel.captureArea),
   makeState("plan-capture-drag", "review-a-plan", panel.captureSmallDrag, {

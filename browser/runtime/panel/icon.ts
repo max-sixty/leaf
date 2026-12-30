@@ -2,10 +2,10 @@
    rendered inside the single document Effect UI root (`panel/panel.ts`, `Icon`).
 
    The page places `<lf-icon>` in document flow and styles its outer box. This
-   module selects as `PanelSeat` the first connected seat, in rendered order, that stands
+   module selects as `PanelAnchor` the first connected seat, in rendered order, that stands
    in the window the page is laid out in. That seat alone renders the real `.lf-fp-icon`
-   button inside itself, wears `data-lf-panel-seat` (claiming `--lf-icon`), and
-   mirrors `:state(open)`. Once the page scrolls or hides every seat away, `PanelSeat`
+   button inside itself, wears `data-lf-panel-anchor` (claiming `--lf-icon`), and
+   mirrors `:state(open)`. Once the page scrolls or hides every seat away, `PanelAnchor`
    drops to `null` so the panel draws `.lf-fp-icon` back inside its own row at its
    ordinary placement. A panel over the seat, or an on-screen keyboard that slides the
    window up past it, leaves the icon where it is.
@@ -15,7 +15,7 @@
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
-import { renderedOrder } from "../lib/shadow-tree.js";
+import { renderedOrder } from "../shared/shadow-tree.js";
 
 const TAG = "lf-icon";
 // The seats standing in the window, each with its id.
@@ -32,12 +32,12 @@ class IconElement extends HTMLElement {
 
 /** Id of the single visible `<lf-icon>` currently hosting `.lf-fp-icon`, or
  *  `null` when the floating panel hosts `.lf-fp-icon` in its own row. */
-export const PanelSeat = UiAtom.share(
+export const PanelAnchor = UiAtom.share(
   Atom.make((get) => {
     const [first] = [...get(seats.atom)].sort(([a], [b]) => renderedOrder(a, b));
     return first?.[1] ?? null;
   }),
-  { name: "PanelSeat", schema: Schema.NullOr(Schema.String) },
+  { name: "PanelAnchor", schema: Schema.NullOr(Schema.String) },
 );
 
 /** Whether a visible `<lf-icon>` currently seats the icon. */

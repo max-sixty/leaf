@@ -10,8 +10,9 @@ import {
   inChrome,
   LEAF_DRAWN,
   servedElements,
+  builtIn,
 } from "/runtime/check-api.js";
-import { builtIn, upFrom } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/composed-tree.js";
 
 const declared = (el: Element | null) =>
   el !== null && (declarationFor(el) !== undefined || customElements.get(el.localName));
@@ -294,7 +295,7 @@ export function splitEdges() {
 // finds next. An element the runtime adds beside the page's own changes those answers for
 // as long as it stands, so the page's own rules restyle and move its content, which
 // nothing Leaf draws may do (browser/AGENTS.md, "The page holds still under the user's aim"). What the runtime
-// says about an element stands in the chrome instead (features/details-shelf.js).
+// says about an element stands in the chrome instead (features/aria-details-host.js).
 //
 // The page's own elements are the document tree under `body`, excluding Leaf's own surfaces.
 // A widget's own children are its module's to arrange, whether the layer declares it or

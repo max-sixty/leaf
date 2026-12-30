@@ -43,14 +43,14 @@ import {
   turns,
 } from "../../state/thread/model.js";
 import {
-  drawInline,
+  renderInline,
   excerptInline,
   inlineFromNodes,
   inlineText,
   joinInline,
   type Inline,
 } from "../../lib/inline.js";
-import { counted, excerptWords, labelWords } from "../../lib/words.js";
+import { counted, excerptWords, labelWords } from "../../lib/text-format.js";
 import {
   isCanonicalMediaUrl,
   readAttachedMedia,
@@ -70,8 +70,8 @@ import {
 } from "./workflow.js";
 import {
   ageSince,
-  agentSays,
-  leafSays,
+  agentText,
+  leafText,
   runOf,
   voicedNodes,
   wordsText,
@@ -103,8 +103,8 @@ import {
   LABEL_WORDS,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
-import { tagWord } from "../../lib/element-word.js";
-import { datumLabel } from "../../readings/anchor-resolution.js";
+import { addressableWord } from "../../lib/element-label.js";
+import { itemLabel } from "../../readings/anchor-resolution.js";
 import { visualPartLabel } from "../../state/visual-parts.js";
 import { warmWidgetModules } from "../widget-loader.js";
 import { draftAtom } from "../drafts.js";
@@ -116,16 +116,13 @@ import { dropMessageElement, keepMessageElement, messageHolding } from "./select
 import { registeredTag, registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
-import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
-import { isNews } from "../../lib/thread-readings.js";
+import { isNews } from "../../shared/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
 import type { Anchor, Thread, Workflow } from "../../../types/domain.js";
-import type { threadRewrites } from "./message-edit.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
-import type { ThreadActs } from "./actions.js";
 
 // A message's words, drawn into `element`, the box the view draws them in, and
 // reconciled as a revision reconciles authored markup (dom/dom-children.js,
@@ -330,7 +327,7 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
 // Authored messages hold the complete captured reading of their words.
 // Other messages and summaries still need their prose rendered here.
 // What a deleted message reads in its place, in Leaf's voice, as what the user did.
-export const DELETED = leafSays("Deleted");
+export const DELETED = leafText("Deleted");
 
 export function messageText(message: {
   readonly id?: string;
@@ -382,7 +379,7 @@ export function messageWords(
 }
 
 // A thread's name, as every surface reads it: its title, else its opening message's words
-// (`messageWords`). A surface clips it to its own room, draws it with `drawInline` or
+// (`messageWords`). A surface clips it to its own room, draws it with `renderInline` or
 // `threadHeadingNodes`, and reads `inlineText` for search, accessible names, and logs.
 export const threadName = (thread: {
   readonly title: string | null;
@@ -473,7 +470,7 @@ export const threadHeadingNodes = <Msg>(
           .children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
-    : [drawInline(h, name)];
+    : [renderInline(h, name)];
 
 /** What a thread's row wears in Threads and Page Map, for a view that draws it later
  *  (`threadRowParts`). */
@@ -502,7 +499,7 @@ export const threadRowParts = <Msg>(
 
 // What the head line over a thread's view reads where no title is on its way, in
 // Leaf's voice, as Deleted is.
-const UNTITLED = leafSays("Untitled");
+const UNTITLED = leafText("Untitled");
 
 // The heading on the head line over a view of the thread, the floating panel's or a
 // margin card's: its heading (`threadHeadingNodes`) where it has a title or one is on
@@ -567,10 +564,10 @@ function threadStands(
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
   const parts = [
     ...(word ? [word] : []),
-    ...(detail ? [agentSays(labelWords(detail))] : []),
-    ...(unread ? [leafSays(`${unread} unread`)] : []),
-    ...(hasDraft ? [leafSays("Draft")] : []),
-    leafSays(counted(turns(thread).length, "message")),
+    ...(detail ? [agentText(labelWords(detail))] : []),
+    ...(unread ? [leafText(`${unread} unread`)] : []),
+    ...(hasDraft ? [leafText("Draft")] : []),
+    leafText(counted(turns(thread).length, "message")),
   ].filter((part) => !saidParts.has(wordsText(part)));
   // The age an On it carries follows its word, where the line says the word at all.
   const dated = since && word && parts[0] === word;
@@ -631,7 +628,7 @@ function threadsSaid(
               {
                 turn: null,
                 lead: "",
-                words: leafSays(
+                words: leafText(
                   `and ${counted(threads.length - LISTED, "more thread", "more threads")}`,
                 ),
               },
@@ -698,13 +695,13 @@ export const ThreadsSay = Html.component({
       h,
       said
         ? tooltipFace(h, {
-            name: drawInline(h, said.name),
+            name: renderInline(h, said.name),
             detail: said.lines.map((line) =>
               isThreadLine(line)
                 ? h.span
                     .attr("data-lf-turn", line.turn ?? undefined)
-                    .children(drawInline(h, line.lead), voicedNodes(h, line.words))
-                : drawInline(h, line),
+                    .children(renderInline(h, line.lead), voicedNodes(h, line.words))
+                : renderInline(h, line),
             ),
           })
         : [],
@@ -729,7 +726,7 @@ export const draftWords = (draft: ListedDraft, get: AtomRead): Inline => {
 };
 // Each wording of an agent's authored message parses once into immutable `SourceNode`s
 // and an inert `sourceBox` (for closed-thread element metadata). Every surface drawing
-// the message mounts its own `Seat` widgets from those shared `SourceNode`s backed by
+// the message mounts its own `WidgetHost` widgets from those shared `SourceNode`s backed by
 // the shared `WidgetState`, `Kept`, and `Views` atoms, with per-drawing `Output` scoped
 // by `DrawingScope` (`transcript.ts`).
 // An edit redraws the message with the new wording's `SourceNode`s; local DOM state
@@ -967,9 +964,9 @@ export function messageReading(
     key: messageKey(message),
     id: message.id,
     thread: message.thread,
-    // The agent's progress message (`ephemeral`): a step of work in hand, which the
+    // The agent's progress message (`progress`): a step of work in hand, which the
     // thread shows as a face, not a message, until something ends it (transcript.js).
-    progress: Boolean(message.ephemeral),
+    progress: Boolean(message.progress),
     // What an answer leaves standing, while it stands: Leaf's "Waiting on me" for the
     // question the user owes words to, the agent's On it or Still to do (`ownTaskWord`)
     // for a task it opened itself and has not ended (thread-card.js), with that task's
@@ -1031,15 +1028,6 @@ export function messageReading(
   });
 }
 
-export type MessageCommands = {
-  reply: {
-    actions: Pick<ThreadActs, "edit">;
-  };
-  reaction: ReactionCommands;
-  edit: ReturnType<typeof threadRewrites>["edit"];
-  showTask: (task: string) => unknown;
-};
-
 // The tint a turn arrives in, a message or a step's face (transcript.js):
 // one phase drives every paint of its ground (surfaces.css, `--lf-msg-arrival`).
 // CSS resolves the tint and resting colour at the node after insertion; Firefox's Web
@@ -1075,7 +1063,7 @@ function coordinatePlace(
       ? designName(addressable)
       : gone || anchor?.element || "the page";
   }
-  const datum = datumLabel(get, anchor);
+  const datum = itemLabel(get, anchor);
   if (datum) return anchor?.quote ? datum : `§ ${datum}`;
   if (anchor?.quote || !anchor?.element) return "";
   // The section's word and name are what its Source says, in the page or the message
@@ -1138,8 +1126,10 @@ export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
   if (!element || !section || addressableAt(section)) return undefined;
   const words = registeredTag(element.tag)
     ? ""
-    : excerptWords(element.says, LABEL_WORDS);
-  return [tagWord(element.tag), element.name || words].filter(Boolean).join(" · ");
+    : excerptWords(element.excerpt, LABEL_WORDS);
+  return [addressableWord({ tag: element.tag, attrs: {} }), element.name || words]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 // Where an anchor stands, apart from the words it quotes: "design · heading · t", or

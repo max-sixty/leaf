@@ -185,17 +185,17 @@ test("code the user cannot tell from its block is reported, on every ground", as
       `<style>
 #code-diff { --lf-syn-number: #1c1b18; }
 @media (prefers-color-scheme: light) {
-  #snippet { --lf-syn-comment: var(--lf-code-ink); }
+  #snippet { --lf-syn-comment: var(--lf-ink); }
   #snippet { --lf-syn-keyword: #8b8577; }
   #snippet-faint-name { --lf-syn-name: #8b8577; }
-  #tinted { --lf-hi-tint: #6f6a60; }
+  #tinted { --lf-warn-tint: #6f6a60; }
 }
 </style>
 </head>`,
     ).replace(
       "</main>",
       `${codeBlock("snippet")}${codeBlock("snippet-faint-name")}
-<lf-code id="tinted" hi="2"><pre><code class="language-python">
+<lf-code id="tinted" highlight="2"><pre><code class="language-python">
 first = "on the block's own colour"
 second = "on the band"
 </code></pre></lf-code>

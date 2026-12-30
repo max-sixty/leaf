@@ -2,7 +2,6 @@
    draws): each press or edit is a message of the view's, which does what presses.js says;
    and what happened outside the view that lands the user in it. */
 import { Context, Effect, Layer, PubSub, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { getService } from "../base/document-context.js";
 import { PANEL_TABS } from "./panel-routes.js";
 
 export const TabId = Schema.Literals(PANEL_TABS);
@@ -28,19 +27,14 @@ export const PANEL_EVENTS = {
   // A tab pressed on the strip, turned to from a list the user goes on from, or entered
   // by an arrow from the list it follows.
   PressedTab: { tab: TabId },
-  TurnedTab: { tab: TabId },
   EnteredTab: { tab: TabId },
-  SelectedArrangement: { value: Schema.String },
   // Threads' search asked for by `/`, and its press, which also closes it.
   AskedFind: {},
   ToggledFind: {},
-  // A row that opens a list over the menu, Errors or a group's; and a row of the page's
-  // controls, by a click or by the key that pressed it from the menu's search
+  // The row that opens Errors over the menu; and a row of the page's controls, by a click or by the key that pressed it from the menu's search
   // (`binding`).
   PressedErrors: {},
-  PressedGroup: { name: Schema.String },
   PressedControl: { key: Schema.String, binding: Schema.NullOr(Schema.String) },
-  Copied: {},
   CopyRefused: {},
   PressedFindCommands: { query: Schema.String },
   PressedAskAgent: { words: Schema.String },
@@ -85,7 +79,7 @@ export const PanelEvents = UiSchema.TaggedEnum(PANEL_EVENTS);
 export type PanelEvents = (typeof PanelEvents)["Type"];
 
 /** What happened outside the panel's view that lands the user in it, as the panel's
- *  parts tell the view (`tellView`): the page's field asked for, by `g C` or by a send
+ *  parts tell the view (`PanelActs`): the page's field asked for, by `g C` or by a send
  *  the server refused (`PageFieldAsked`); a thread put away to the list an entry of
  *  history names, as the user left it (`PutAway`); a work list's open card folded back to
  *  its line (`ItemFolded`); an own task's row opened in Tasks (`TaskShown`). */
@@ -115,7 +109,3 @@ export const viewChannel = <I, A>(service: Context.Key<I, PubSub.PubSub<A>>) =>
     service,
     Effect.acquireRelease(PubSub.unbounded<A>(), (channel) => PubSub.shutdown(channel)),
   );
-/** Tells the panel's view `act` (`PanelActs`). */
-export const tellView = (act: PanelAct) => {
-  PubSub.publishUnsafe(getService(PanelActs), act);
-};

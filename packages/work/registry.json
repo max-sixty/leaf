@@ -22,5 +22,60 @@
     },
     "content": "empty",
     "example": "<lf-work-plan id=\"plan\"></lf-work-plan>"
+  },
+  "lf-open-items": {
+    "description": "Experimental interactive summary of open items: Decisions, Recommended actions (one-click acceptance), In progress, Calls made, Proposals, and Done, with quiet dismiss and restore for calls, proposals, and finished items.",
+    "content": "members",
+    "verbatim": true,
+    "verbs": {
+      "dismiss": {
+        "record": {
+          "kind": "attribute",
+          "attr": "dismissed"
+        }
+      },
+      "clear": {
+        "detail": {
+          "properties": {
+            "finished": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true
+            }
+          },
+          "required": ["finished"]
+        }
+      },
+      "act": {
+        "task": true,
+        "unit": "item",
+        "detail": {
+          "properties": {
+            "item": { "type": "string", "minLength": 1 },
+            "action": { "enum": ["take", "reverse"] }
+          },
+          "required": ["item", "action"]
+        }
+      }
+    },
+    "instructions": "Place `<lf-open-items id=\"open-items\">` where the reader checks what needs them and where the work stands. Decisions, Recommended (single-choice `lf-options` with one `.lf-recommended` option), In progress, and Done read directly from the page's real Questions, Tasks, and Done lists — never duplicate them here. Add `<lf-open-item>` children only for what those lists do not hold: `kind=\"call\"` for a reversible judgment call the agent made (Dismiss or Reverse), `kind=\"proposal\"` for an optional ambitious offer (Take up or Dismiss), and `kind=\"done\"` for an outcome finished outside the page (Dismiss). Dismiss records a quiet, undoable dismissal; Take up and Reverse open a task on the agent.",
+    "example": "<lf-open-items id=\"open-items\">\n  <lf-open-item id=\"oi-variance\" kind=\"call\" label=\"Kept two-pass variance for accuracy\">\n    <p>Multi-dimensional inputs run 1.6x slower; reverse to switch to a shifted single pass.</p>\n  </lf-open-item>\n  <lf-open-item id=\"oi-stop\" kind=\"proposal\" label=\"Add a Stop button on Leaf pages\">\n    <p>Halt a running turn from the page instead of finding its window.</p>\n  </lf-open-item>\n  <lf-open-item id=\"oi-merged\" kind=\"done\" label=\"Landed retry fix on main\">\n    <p>Merged after checks passed; branch deleted.</p>\n  </lf-open-item>\n</lf-open-items>"
+  },
+  "lf-open-item": {
+    "description": "One reversible call, optional proposal, or finished outcome inside `lf-open-items`.",
+    "attributes": {
+      "properties": {
+        "kind": { "enum": ["call", "proposal", "done"] },
+        "label": { "type": "string", "minLength": 1 },
+        "for": { "type": "string" },
+        "invalidated": { "type": "boolean" }
+      },
+      "required": ["id", "kind", "label"]
+    },
+    "owners": ["lf-open-items"],
+    "refers": {
+      "for": {}
+    },
+    "instructions": "Set `id` to a stable id, `kind` to `call`, `proposal`, or `done`, and `label` to a concise title drawn as the row's heading. Put supporting prose or a `<details>` disclosure in the body. Use `for` to link to the relevant section or evidence elsewhere on the page. Mark an item `invalidated` when its facts change enough to bring a dismissed or acted-on item back."
   }
 }

@@ -183,8 +183,8 @@ test("a file request without an answer retains its original cause", async (t) =>
     throw fault;
   });
   await assert.rejects(issue(ReadFile.make({ binding: "notes" })), (error) => {
-    assert.equal(error.message, "The page's server did not answer.");
-    assert.equal(error.cause.name, "HttpError");
+    assert.equal(error.message, "The page’s server did not answer.");
+    assert.equal(error.cause._tag, "HttpClientError");
     assert.equal(error.cause.cause, fault);
     return true;
   });
@@ -217,7 +217,7 @@ test("file read and save translate unbound, malformed, and proxy answers into ed
   );
   // A 4xx response without the server's own JSON `error` is a proxy failure, not a refusal.
   fetch.mock.mockImplementation(async () => new Response("Forbidden", { status: 403 }));
-  await assert.rejects(save(), /The page's server answered HTTP 403\./);
+  await assert.rejects(save(), /The page’s server answered HTTP 403\./);
 });
 
 // Kept last: a foreign `Leaf-Layer` starts the document's delivery reload and marks

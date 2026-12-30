@@ -1,7 +1,7 @@
 /* User reading and editing continuity across live revisions, layout shifts, region
  * subjects, and document arrivals (`features/version.js`).
  *
- * Retained nodes keep their mechanical state. Replaced nodes use `records/carry.js`'s
+ * Retained nodes keep their mechanical state. Replaced nodes use `records/form-preservation.js`'s
  * authored-id contract. Both installs restore authored values and disclosures; the
  * patch passes its retained nodes so restoration skips them. Registered draft editors
  * carry native editing under their existing replacement identity; module state cannot
@@ -13,7 +13,7 @@
  * keeps (records/history.js, `beginArrival`): the view an in-place patch restores
  * (`captureView`), the thread view and where they were in it, which reader the margin's
  * rule opens it in where its passage is gone (records/thread/address.js, `claim`), the
- * panel's list, focus with its caret, the selection, and the values typed into authored
+ * panel's list, focus with its caret, and the values typed into authored
  * controls and their disclosures, but for a control the user has changed since the
  * document started. What the checkpoint doesn't hold, a reload loses whoever asked for
  * it: an open popover, the comparison, the pointer's place and a resolved thread's
@@ -52,7 +52,7 @@ import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
@@ -76,7 +76,8 @@ import {
   sizeObserver,
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../lib/scroll-range.js";
-import { builtIn, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
@@ -128,8 +129,8 @@ import type {
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { fieldFor, keepTyped, restoreCarry } from "../records/carry.js";
-import type { CarryRecord, TypedWords } from "../records/carry.js";
+import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
+import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
@@ -142,15 +143,16 @@ import {
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import {
   arrivedControls,
-  pendingRestoration,
-  retarget,
-  returnToRecord,
+  type CapturedView,
+  type HistoryService,
+  type Restoration,
 } from "../records/history.js";
-import type { CapturedView, Restoration } from "../records/history.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
+import type { UserInputsService } from "../dom/user-inputs.js";
+import type { NotificationsService } from "../transport/notifications.js";
 import type { ServerClientService } from "../transport/server-client.js";
 import { scrollToFragment } from "./anchor-travel.js";
 import {
@@ -164,17 +166,22 @@ type Controls = readonly (CarryRecord | TypedWords)[];
 
 export const createVersionContinuity = Effect.fnUntraced(function* ({
   serverClient,
-  edited,
+  history,
+  inputs,
+  notifications,
   get,
   signal,
 }: {
   serverClient: ServerClientService;
-  /** Whether the user has changed a control (dom/user-inputs.js, `UserInputs`). */
-  edited: (node: Element) => boolean;
+  history: HistoryService;
+  /** What the user has changed in this document (dom/user-inputs.js, `UserInputs`). */
+  inputs: UserInputsService;
+  notifications: NotificationsService;
   get: AtomRead;
   /** Aborted as the scope that made continuity closes, which ends everything it heard. */
   signal: AbortSignal;
 }) {
+  const { edited } = inputs;
   // A watcher continuity starts stands until its scope closes (`signal`).
   const whileOpen = (remove: () => unknown) =>
     signal.addEventListener("abort", remove, { once: true });
@@ -1046,7 +1053,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const pane = paneBeside(at);
       if (pane) recordLocation(pane);
     };
-    whileOpen(onCurrentLocation(recordCurrentLocation));
+    whileOpen(onLocationChange(recordCurrentLocation));
     whileOpen(onReadingInput(recordCurrentLocation));
     // Caret and selection keys are work in the same focused destination even
     // when they change no text and produce no input or focus event.
@@ -1134,7 +1141,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     // earlier visible `aria-details` subject's start when both fit the band — taken in the
     // geometry of that step, so an already-aligned target stays where it is. The fragment
     // is read before widgets upgrade, since the page's open view is then named in the URL
-    // (records/views.js, as a root view holder's open panel), and that is display state, not a
+    // (records/views.js, as a root view switcher's open panel), and that is display state, not a
     // destination. A reload or history traversal returns to its entry's record instead
     // (records/history.js), and input during the arrival ends it. A URL naming a widget's
     // key asks the widget to draw the key's part (`revealFragment`) where the page doesn't
@@ -1161,7 +1168,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       if (!intent()) return;
       // The browser aimed its target (`:target`) at the element as it parsed, which
       // the root has since drawn anew (document-root.ts).
-      if (first && aimedAt && location.hash === arrivedAt) retarget();
+      if (first && aimedAt && location.hash === arrivedAt) history.retarget();
       if (
         address?.key != null &&
         !drawing &&
@@ -1238,7 +1245,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     addEventListener(
       "pagehide",
       () => {
-        if (anchoringIsReady() && !pendingRestoration()?.owes())
+        if (anchoringIsReady() && !history.pendingRestoration()?.owes())
           savedViews.set({
             ...captureView(),
             newestShown: Math.max(
@@ -1263,7 +1270,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     }));
     const restoreArrived = (tell = false) => {
       if (!owed.length) return;
-      restoreCarry(unchanged(), new Map(), tell);
+      restoreCarry(unchanged(), inputs, new Map(), tell);
       // A widget may have taken focus as it was drawn, which the arrival keeps.
       currentIntent.handoff(() => {});
     };
@@ -1274,21 +1281,23 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       landContinuity(async () => {
         // Words the user typed that no control holds now, as where their field's id names
         // none that can hold them, join the page's own draft, unless the user has typed
-        // there since (records/carry.js, the header). They go first, so a later step that
+        // there since (records/form-preservation.js, the header). They go first, so a later step that
         // fails, or a reload during one, leaves them in the draft.
         const root = get(applicationState.atom);
         keepOnPage(
           root,
           unchanged().filter(
             (record): record is TypedWords =>
-              "words" in record && !keepTyped(record.words, fieldFor(root, record)),
+              "words" in record &&
+              !keepTyped(record.words, fieldFor(root, record), inputs),
           ),
+          notifications,
         );
         owed = [];
         standWhereLeft();
         stopHearing();
         if (!currentIntent()) return;
-        await returnToRecord(restoration, restoreOnceDrawn);
+        await history.returnToRecord(restoration, url, restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&

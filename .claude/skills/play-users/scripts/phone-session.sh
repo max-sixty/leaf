@@ -48,7 +48,7 @@ serve_message() {
     echo '<body style="font: 17px system-ui">From Claude:'
     while read -r name url; do echo "<p><a href='$url'>$name</a></p>"; done < "$ROUND/links"
   } > "$ROUND/message/index.html"
-  (trap "" HUP; exec python3 -m http.server 8900 --bind 127.0.0.1 -d "$ROUND/message") \
+  (trap "" HUP; exec bun -e 'Bun.serve({ hostname: "127.0.0.1", port: 8900, fetch: () => new Response(Bun.file(process.argv[1])) });' -- "$ROUND/message/index.html") \
     < /dev/null > /dev/null 2>&1 &
   reaches 8900
 }

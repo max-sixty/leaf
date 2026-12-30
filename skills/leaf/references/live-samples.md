@@ -148,8 +148,9 @@ frame.remove();
   and three removed while they load hold up every later sample.
 - Leaf sets the frame's height. With `window: true`, set it yourself.
 - `host.reset()` starts the sample again.
-  `host.setAppearance({ attributes, properties })` sets attributes and custom properties
-  on the sample's root, through a Reset too. Each call replaces the last. Call it before
-  awaiting `ready` so that the sample first draws with them.
+  `host.setAppearance({ attributes, properties })` sets `data-*` attributes and CSS
+  custom properties on the sample's root, through a Reset too, and ignores any other
+  name. Each call replaces the last, and `host.setAppearance(undefined)` clears them.
+  Call it before awaiting `ready` so that the sample first draws with them.
 - In a widget, use `mountSampleEffect(frame, { source, window })` in a Mount. It takes
   no signal, since the sample ends with the Mount.

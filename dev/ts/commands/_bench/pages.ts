@@ -426,7 +426,7 @@ const sideAsks = (n: number): string => {
 
 const viewHolders = (n: number): string =>
   page(
-    "View holders",
+    "View switchers",
     repeat(1, n, (g) => {
       const tabs = repeat(
         1,
@@ -458,7 +458,7 @@ const codeBlocks = (n: number): string =>
         "Section",
         (g) =>
           `<p>Some words about block ${g}.</p>` +
-          `<lf-code id="c${g}" hi="3">` +
+          `<lf-code id="c${g}" highlight="3">` +
           `<pre><code class="language-python">${steps(4, `block ${g} `)}</code></pre>` +
           `<lf-note id="c${g}-n1" at="2">What step one returns, in block ${g}.</lf-note>` +
           `<lf-note id="c${g}-n2" at="6">The third step, for block ${g}.</lf-note>` +
@@ -510,7 +510,7 @@ const comment = (
   id: string,
   text: string,
   element: string,
-  place: { readonly quote?: string; readonly datum?: string } = {},
+  place: { readonly quote?: string; readonly item?: string } = {},
 ): LogEvent => ({
   kind: "comment",
   author: "user",
@@ -528,7 +528,7 @@ const CONTEXT_LINES = range(16).filter((line) => line % 4 !== 3);
 
 const lineComment = (id: string, t: number, element: string, line: number): LogEvent =>
   comment(id, `A question ${t} about this line?`, element, {
-    datum: JSON.stringify(["steps.py", "new", `step_${line} = ${line}`]),
+    item: JSON.stringify(["steps.py", "new", `step_${line} = ${line}`]),
   });
 
 const answer = (t: number): LogEvent => ({
@@ -862,6 +862,7 @@ export const COLLECTIONS: Readonly<Record<string, Collection>> = {
   batch: makeCollection(() => proseSections(64), {
     log: (n) => range(n).map(sectionComment),
   }),
+  neighbors: makeCollection(() => askSections(4)),
 };
 
 // The pages the browser reads by default; any other page is one more name here.

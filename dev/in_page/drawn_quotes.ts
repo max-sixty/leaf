@@ -1,5 +1,6 @@
 /* The words a reader can comment on that the browser draws, which the eval harness's
-   user selects to comment on a passage (eval_user.py, `comment_on_passage`). */
+   user selects to comment on a passage (`commentOnPassage`,
+   dev/ts/commands/_eval/eval-user.ts). */
 import { pageText } from "/runtime/check-api.js";
 
 // The drawn words, each mapped back to its text node, with runs of space collapsed as

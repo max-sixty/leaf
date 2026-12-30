@@ -4,11 +4,11 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
 const SyncCircles = Mount.make(
@@ -16,8 +16,12 @@ const SyncCircles = Mount.make(
   { args: { time: Schema.Number } },
   (node: HTMLElement, initial, changes) => {
     const draw = (time: number) => {
-      keeps(node.querySelector("#forward"), "cx", 20 + (260 * time) / 1000);
-      keeps(node.querySelector("#backward"), "cx", 280 - (260 * time) / 1000);
+      setAttrIfChanged(node.querySelector("#forward"), "cx", 20 + (260 * time) / 1000);
+      setAttrIfChanged(
+        node.querySelector("#backward"),
+        "cx",
+        280 - (260 * time) / 1000,
+      );
     };
     return Effect.sync(() => draw(initial.time)).pipe(
       Effect.andThen(
@@ -46,12 +50,12 @@ const TravelSketch = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
           .onMount(SyncCircles({ time: h.reads.motion?.time ?? 0 }))
-          .children(drawSource(h, h.props.children ?? [])),
+          .children(renderSource(h, h.props.children ?? [])),
       ),
     ),
 });

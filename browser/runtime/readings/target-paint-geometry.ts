@@ -21,6 +21,7 @@ import {
   cutFrameStyle,
   nameAnchor,
   scrollsWith,
+  stuckOrFixed,
 } from "../dom/css-anchors.js";
 import {
   headerCuts,
@@ -30,10 +31,12 @@ import {
   scrollsContent,
   shownBox,
 } from "../dom/geometry.js";
-import { hasArea, intersect } from "../lib/rect.js";
+import { contains, hasArea, intersect, union } from "../lib/rect.js";
+import { pageScroller } from "../dom/scrolling.js";
 import { objectIds } from "../base/ids.js";
-import { createStateAtom } from "../base/state-atom.js";
-import { layoutPx } from "../lib/keeps.js";
+import { afterScript } from "../base/rendering.js";
+import { createStateAtom, invalidation } from "../base/state-atom.js";
+import { layoutPx } from "../lib/dom-diff.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import {
   Atom,
@@ -69,6 +72,13 @@ type AnchorLevel = {
 };
 type PlacedLevel = Level & AnchorLevel & { from: { left: number; top: number } };
 type SetPlacement = { surface: Element | null; levels: PlacedLevel[] };
+type Point = { x: number; y: number };
+/** Layout moved what the page's paint and floating chrome stand on
+ *  (annotations/page-geometry.js, `pageShifted`). */
+export const pageLaidOut = invalidation();
+/** The margin has laid out its rows (annotation-overlay/margin-layout.js), as it does
+ *  after any change to the page that may have moved what they stand by. */
+export const marginLaidOut = invalidation();
 /** Where a box stands, in client coordinates: its corner, and its far edges where it
  *  takes a width or a height of the set's measuring rather than its own. */
 export type StandRect = { left: number; top: number; right?: number; bottom?: number };
@@ -79,6 +89,7 @@ type PaintItem = {
   anchor?: Anchor | null;
   plane?: string;
   cut?: boolean | "block";
+  overhangs?: boolean;
   style?: Readonly<Record<string, string>>;
 } & (
   | { target?: null; rect: StandRect }
@@ -98,6 +109,7 @@ type ReadPaint = { node: string; target: Element | null } & (
       plane: string;
       framed: boolean;
       key: string;
+      page: Point | null;
       anchor: Anchor | null;
       at: Box | null;
     }
@@ -111,8 +123,14 @@ type ReadPaint = { node: string; target: Element | null } & (
 // fixed where the window holds it. Each other frame is anchored to the scroller whose
 // band it cuts, and each box to its own target, so it follows that target through
 // layout, a transform or a sticky offset as well: a scroll anywhere around a target
-// moves its box and every cut over it in the frame that scrolls, and placing it again
-// after the scroll writes nothing. Boxes the same frames cut share a stand.
+// moves its box and every cut over it with it, and placing it again after the scroll
+// writes nothing. Boxes the same frames cut share a stand.
+//
+// A box that the page's own scroll alone carries takes no anchor. It stands in the
+// document (`onPage`), as the margin's root lane does (margin-carriers.js), since in
+// WebKit an anchored box trails its target through a scroll (browser/browser-support.md,
+// "A fixed box anchored to what scrolls, in WebKit"). Layout moves the target without the
+// box, so the set places it again as layout moves the page (`Place`).
 //
 // Where an anchor cannot position the stand (`anchoredBy`), as for a target in a native
 // layer the stand is not in or a box in the chrome after the stand, every frame and box
@@ -163,16 +181,21 @@ function anchorLevels(
 
 // How the boxes of a stand over `levels`, whose levels carry their holders' anchors
 // (`anchorLevels`), stand: anchored where `anchored` says they will be and every frame's
-// holder can be, else where the window holds them, written from `origin`, the client
-// point the carrier's corner stands at (`boxStyle`); and the levels its frames cut at,
+// holder can be, else where the window holds them, or the document where `page` gives its
+// corner, written from `origin`, the client point the carrier's corner stands at
+// (`boxStyle`); and the levels its frames cut at,
 // each anchored as its boxes are. It reads neither style nor layout, so a pass can stand
 // many stands after its writes begin.
-function standing(levels: (Level & AnchorLevel)[], anchored: boolean) {
+function standing(
+  levels: (Level & AnchorLevel)[],
+  anchored: boolean,
+  page: Point | null,
+) {
   anchored &&= levels.every(({ holder, anchor }) => !holder || anchor !== null);
   const band = levels.at(-1)?.band;
   const stood: Stood = anchored
     ? { anchored: true, origin: null }
-    : { anchored: false, origin: { x: band?.left ?? 0, y: band?.top ?? 0 } };
+    : { anchored: false, origin: page ?? { x: band?.left ?? 0, y: band?.top ?? 0 } };
   const cuts = levels.map(({ anchor, at, reading, band, axes }) => ({
     anchor: anchored ? anchor : null,
     at: anchored ? at : null,
@@ -182,6 +205,14 @@ function standing(levels: (Level & AnchorLevel)[], anchored: boolean) {
   }));
   return { stood, cuts };
 }
+
+// Whether a box over `target`, at `box`, cut by `levels`, stands in the document: nothing
+// but the page's scroll moves the target, and the box lies inside `page`, the page's own
+// boxes, which a box in the document would lengthen the page by passing.
+const onPage = (target: Element, box: StandRect, levels: Level[], page: Box) =>
+  !levels.length &&
+  contains(page, { right: Infinity, bottom: Infinity, ...box }) &&
+  !stuckOrFixed(target);
 
 // The style that stands a box over `rect` in a stand `stood` answered: anchored to
 // `anchor`, read at `at` as `rect` was, or from `stood.origin`, the client point its
@@ -271,9 +302,10 @@ const keyOf = (
   anchor: Anchor | null,
   plane: string,
   framed: boolean,
+  page: Point | null,
 ) =>
-  !surface
-    ? `${plane}|window`
+  !surface || page
+    ? `${plane}|${page ? "page" : "window"}`
     : [
         plane,
         framed ? "cut" : "open",
@@ -289,13 +321,25 @@ const keyOf = (
 // target's nearness through `near`, and stops watching those no item names.
 function readItems(
   items: readonly PaintItem[],
-  root: Element,
+  root: HTMLElement,
   near: ReturnType<typeof nearTargets>,
   clips: ClipCache,
 ): ReadPaint[] {
   const holders = new Map<Element, DOMRect>();
   const holderAnchors = new Map<Element, AnchorLevel>();
   const targets = new Set<Element>();
+  // A set with nothing to place lays nothing out.
+  if (!items.length) {
+    near.keep(targets);
+    return [];
+  }
+  // The page's extent. It takes the root and the body, since a Layout holds the root to
+  // the window's height and its body runs on past it (layouts.css), and reads their boxes
+  // rather than the scroll extent, which a box already in the document can lengthen.
+  const rootBox = pageScroller.getBoundingClientRect();
+  const pageBox = union([rootBox, document.body.getBoundingClientRect()]);
+  // The corner a box in the document stands from: that of the box holding `root`.
+  const { x, y } = root.offsetParent?.getBoundingClientRect() ?? rootBox;
   const read = items.map((item): ReadPaint => {
     const { node, held = false, anchor, plane = "page" } = item;
     const { cut = true } = item;
@@ -309,9 +353,10 @@ function readItems(
         rect: item.rect,
         plane,
         framed,
+        page: null,
         anchor: null,
         at: null,
-        key: keyOf(placed, null, plane, framed),
+        key: keyOf(placed, null, plane, framed, null),
       };
     }
     const target = item.target;
@@ -323,12 +368,6 @@ function readItems(
     if (!(right > left && bottom > top)) return { node, target, placed: null };
     const box = typeof rect === "function" ? rect(placed) : (rect ?? placed.rect);
     near.watch(target, clips);
-    const carriedBy =
-      anchor === undefined
-        ? anchoredBy(target, root)
-        : anchor && anchorReaches(anchor, root)
-          ? anchor
-          : null;
     // A box no scroller's edge cuts is carried by its anchor alone, under the frames
     // its target's headers cut.
     if (!framed)
@@ -347,6 +386,17 @@ function readItems(
           .filter(({ axes }) => axes.y)
           .map((level) => ({ ...level, axes: { x: false, y: true } })),
       };
+    const page =
+      framed && !item.overhangs && onPage(target, box, placed.levels, pageBox)
+        ? { x, y }
+        : null;
+    const carriedBy = page
+      ? null
+      : anchor === undefined
+        ? anchoredBy(target, root)
+        : anchor && anchorReaches(anchor, root)
+          ? anchor
+          : null;
     // Capture each holder's reading, and the anchor carrying its frame, with the
     // level it positions, each read once a pass.
     const levels = anchorLevels(placed.levels, root, holderAnchors).map((level) => {
@@ -371,9 +421,10 @@ function readItems(
       rect: box,
       plane,
       framed,
+      page,
       anchor: carriedBy,
       at: carriedBy && anchorBox(carriedBy),
-      key: keyOf(placedLevels, carriedBy, plane, framed),
+      key: keyOf(placedLevels, carriedBy, plane, framed, page),
     };
   });
   near.keep(targets);
@@ -385,11 +436,12 @@ const visibilityOf = (framed: boolean) =>
   framed ? "always" : "var(--lf-anchor-visible)";
 
 /** A stand of a set a view draws (`paintHomes`): its key, the plane it stacks in
- *  (`data-lf-paint-plane`), the keys of the frames that cut it, outermost first, and the
+ *  (`data-lf-paint-plane`), whether it stands in the document (`onPage`), the keys of the frames that cut it, outermost first, and the
  *  boxes standing in it, by their keys, in paint order. */
 type PaintHome = Readonly<{
   key: string;
   plane: string;
+  onPage: boolean;
   frames: readonly string[];
   boxes: readonly string[];
 }>;
@@ -397,9 +449,10 @@ type PaintHome = Readonly<{
 const PaintAtom = Schema.declare((u): u is Atom.Atom<SetPaint> => Atom.isAtom(u));
 
 /** A set of paint boxes, each over a target and standing in the frames that cut it
- *  (`placement`), anchored to it where the anchor reaches (`anchoredBy`), the boxes the
+ *  (`placement`), in the document where the page's scroll alone carries it (`onPage`), or
+ *  else anchored to its target where the anchor reaches (`anchoredBy`), the boxes the
  *  same frames cut sharing a stand, so no scroll writes any of them. A view draws the
- *  set: each stand as `div.lf-paint-stand` (fixed, its plane in `data-lf-paint-plane`),
+ *  set: each stand as `div.lf-paint-stand` (its plane in `data-lf-paint-plane`),
  *  holding its frames as nested `div.lf-paint-frame`s, outermost first, the innermost
  *  holding a `div.lf-paint-carrier` with the stand's boxes, from where the last pass
  *  stood each box (`atom`, `PaintHome`, drawn by `drawStands`). A box whose node
@@ -413,9 +466,10 @@ const PaintAtom = Schema.declare((u): u is Atom.Atom<SetPaint> => Atom.isAtom(u)
  *
  *  `Place`, a Mount on the element the view draws the stands in, keeps the set where the
  *  atom it is handed (`SetPaint`) says: it places every box in the next rendering pass
- *  each time the atom publishes, and refreshes the atom as an element it watches changes
- *  size. So the atom follows through `get` whatever else moves its boxes. A set placed
- *  by more than that, as the key chips and the aim's label are, calls `place` itself.
+ *  each time the atom publishes, refreshes the atom as an element it watches changes
+ *  size, and places them again as layout moves the page (`pageLaidOut`,
+ *  `marginLaidOut`). So the atom follows through `get` whatever else moves its boxes. A
+ *  set placed by more than that, as the key chips and the aim's label are, calls `place` itself.
  *
  *  `place(root, items)` takes every box of the set, in paint order, `root` being the
  *  element the view draws the stands in, each `{ node, target, rect }`, named by its key
@@ -431,7 +485,9 @@ const PaintAtom = Schema.declare((u): u is Atom.Atom<SetPaint> => Atom.isAtom(u)
  *  declared over its target (dom/geometry.js, `headerCuts`), as every box following
  *  scrolled content does. `cut: "block"` is for a box standing off its target's side, as a
  *  margin bar does: the frames cut it above and below alone, so a table that scrolls
- *  sideways leaves the bar beside it. A box with no target stands where the window holds it. An
+ *  sideways leaves the bar beside it. `overhangs` says that what the box draws reaches
+ *  past its `rect`, as the legend's name does, so it never stands in the document, which
+ *  it could lengthen. A box with no target stands where the window holds it. An
  *  item's `style` is the rest of what the pass read for its box, written with where it
  *  stands, as a mark's turn or the corners it rounds. It reads every box's geometry and
  *  anchor before it writes any, and the names those anchors need before it gives any,
@@ -480,7 +536,7 @@ export function paintHomes(name: string) {
   }
 
   function place(
-    root: Element,
+    root: HTMLElement,
     items: readonly PaintItem[],
     clips: ClipCache = new Map(),
   ) {
@@ -491,10 +547,14 @@ export function paintHomes(name: string) {
     boxes = [];
     for (const [index, item] of read.entries()) {
       if (!item.placed) continue;
-      const { key, anchor, plane, framed } = item;
+      const { key, anchor, plane, framed, page } = item;
       let how = stood.get(key);
       if (!how) {
-        const { stood: standsAs, cuts } = standing(item.placed.levels, Boolean(anchor));
+        const { stood: standsAs, cuts } = standing(
+          item.placed.levels,
+          Boolean(anchor),
+          page,
+        );
         how = { ...standsAs, visibility: visibilityOf(framed) };
         stood.set(key, how);
         const frames = cuts.map((cut, i) => {
@@ -502,7 +562,7 @@ export function paintHomes(name: string) {
           set(frame, cutFrameStyle(cut));
           return frame;
         });
-        stands.push({ key, plane, frames });
+        stands.push({ key, plane, onPage: page !== null, frames });
       }
       boxes.push({
         key: item.node,
@@ -529,12 +589,23 @@ export function paintHomes(name: string) {
         let paint: SetPaint = { items: () => [], watches: [] };
         let frame = 0;
         const pass = () => {
+          cancelRender(frame);
           frame = 0;
           place(root, paint.items());
         };
+        // Layout moves a target without its box in the document, so the set is placed
+        // again before that layout paints. The margin hears moves that change no size.
+        const unfollow = [
+          registry.subscribe(pageLaidOut, () => afterScript(pass)),
+          registry.subscribe(marginLaidOut, () => {
+            if (stands.some(({ onPage }) => onPage)) afterScript(pass);
+          }),
+        ];
         const sizes = sizeObserver(() => registry.refresh(followed));
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            for (const end of unfollow) end();
+            paint = { items: () => [], watches: [] };
             cancelRender(frame);
             sizes.disconnect();
             place(root, []);
@@ -639,7 +710,7 @@ export const drawStands = <Msg, R = never>(
         class: "lf-ui lf-target-paint lf-paint-stand",
         "data-lf-paint-plane": home.plane,
       })
-      .style({ position: "fixed" })
+      .style({ position: home.onPage ? "absolute" : "fixed" })
       .children(inner);
   });
 

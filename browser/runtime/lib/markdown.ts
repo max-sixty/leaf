@@ -22,7 +22,7 @@ import {
   createMarkdownDialect,
   parserItem,
   type YamlParser,
-} from "./markdown-dialect.js";
+} from "../shared/markdown-dialect.js";
 import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 import type { MarkdownIt, StateInline, Token } from "markdown-it";
@@ -495,18 +495,34 @@ function spelledText(
   return { text, starts, ends };
 }
 
-// How a span of HTML source reads: markup, which draws no words (a comment, a tag, whose
-// quoted attributes may hold a `>`, a declaration or processing instruction, and a
-// script or style with what it holds), a character reference, or a line ending.
-const HTML_READING =
-  /(<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\2\s*>|$)|<(?:\/?[a-z](?:[^>"']|"[^"]*"|'[^']*')*|[!?][^>]*)>?)|&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);?|\r\n?/gi;
+// The pieces HTML's tokenizer reads, each at the scan's place: a comment, declaration or
+// stray `</`; a tag up to its attributes; one attribute, whose value alone opens a quote;
+// and a character, reference or line ending.
+const COMMENT = /<!--(?:-?>|[^]*?(?:--!?>|$))|<(?:[!?]|\/(?=[^a-zA-Z]))[^>]*>?/y;
+const TAG = /<(\/?)([a-zA-Z][^\t\n\f\r />]*)/y;
+const ATTRIBUTE =
+  /[\t\n\f\r /]+|=?[^\t\n\f\r />=]*(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"?|'[^']*'?|[^\t\n\f\r >]*))?/y;
+const TEXT = /&(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z][a-zA-Z\d]*);?|\r\n?|[^]/y;
+// Rawtext and non-rendered RCDATA elements whose bodies draw no visible words.
+const HIDES = new Set([
+  "script",
+  "style",
+  "title",
+  "xmp",
+  "iframe",
+  "noembed",
+  "noframes",
+  "noscript",
+]);
 
 // The words a span of HTML source draws, as a rendering's words read them
 // (`fragmentWords`): its text outside markup, each character reference as what the
 // browser reads it as, each line ending as a newline, and a `<br>`, which a browser
-// also reads `</br>` as, as a line break. For each character of `text`, `starts` holds
-// where in the span it starts and `ends` where it ends, so a caret between two
-// characters can stand on either one's line, wherever markup puts the other.
+// also reads `</br>` as, as a line break. Non-rendered rawtext/RCDATA bodies (`HIDES`)
+// are skipped, and `<textarea>` decodes entities without parsing child tags. For each
+// character of `text`, `starts` holds where in the span it starts and `ends` where it
+// ends, so a caret between two characters can stand on either one's line, wherever markup
+// puts the other.
 function htmlText(span: string): { text: string; starts: number[]; ends: number[] } {
   let text = "";
   const starts: number[] = [];
@@ -518,17 +534,41 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
       ends.push(end);
     }
   };
-  let from = 0;
-  for (const { index, 0: found, 1: markup } of span.matchAll(HTML_READING)) {
-    for (let at = from; at < index; at++) read(span.charAt(at), at, at + 1);
-    const end = index + found.length;
-    if (markup === undefined) {
+  let at = 0;
+  const next = (piece: RegExp) => {
+    piece.lastIndex = at;
+    const found = piece.exec(span);
+    if (found) at = piece.lastIndex;
+    return found;
+  };
+  // The element whose content the scan is in, which only its own end tag ends.
+  let within = "";
+  while (at < span.length) {
+    const start = at;
+    if (!within && next(COMMENT)) continue;
+    const [, closing, name = ""] = next(TAG) ?? [];
+    const tag = name.toLowerCase();
+    if (tag && (!within || (closing && tag === within && at < span.length))) {
+      while (at < span.length && span[at] !== ">") next(ATTRIBUTE);
+      const closed = at++ < span.length;
+      if (within) within = "";
+      else if (closed && tag === "br") read("\n", start, at);
+      else if (closed && !closing && (HIDES.has(tag) || tag === "textarea"))
+        within = tag;
+      continue;
+    }
+    at = start;
+    if (HIDES.has(within)) {
+      const lt = span.indexOf("<", at + 1);
+      at = lt < 0 ? span.length : lt;
+      continue;
+    }
+    const found = next(TEXT)![0];
+    if (found.length > 1 && found.startsWith("&")) {
       probe.innerHTML = found;
-      read(found.startsWith("&") ? probe.content.textContent : "\n", index, end);
-    } else if (/^<\/?br\b/i.test(markup)) read("\n", index, end);
-    from = end;
+      read(probe.content.textContent, start, at);
+    } else read(found.startsWith("\r") ? "\n" : found, start, at);
   }
-  for (let at = from; at < span.length; at++) read(span.charAt(at), at, at + 1);
   return { text, starts, ends };
 }
 

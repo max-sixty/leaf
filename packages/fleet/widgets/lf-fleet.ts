@@ -1,6 +1,6 @@
 /* `<lf-fleet>`: experimental live-pages rail and framed viewer.
  *
- * Reads this machine's other live pages reactively from `readLivePages` (zero extra
+ * Reads this machine's other live pages reactively from `LivePages` (zero extra
  * polling), saying the pages are loading until the list's first answer. Layout adapts
  * between a docked sidebar and an overlay drawer via CSS container queries alone
  * (`defaults.css`, `@container (width < 61.25rem)`, below which a framed page would clip its own wide
@@ -50,18 +50,17 @@
  * whether that stop has left the queue since.
  *
  * New session is one box for the user's words, with no field for a repository, harness,
- * branch or model: Fleet's agent reads those from the words, and decides what they leave
- * out. A launch the user is writing there is Leaf's draft for the `launch` verb, so
+ * branch or model: the session it starts reads those from the words. A launch the user is writing there is Leaf's draft for the `launch` verb, so
  * Escape, a press outside the box, a reload and a revision all keep it. Sending records
  * the `launch` action as that draft's generation, which empties the box once the log
  * takes it and gives the words back if it refuses them. Images pasted into the prompt upload as the
  * page's media, as in a comment, and the launcher gives the session each file's path
- * (`scripts/launch.ts`). The verb asks for the agent's attention:
- * Fleet's agent starts the session and answers in a thread on the page
- * (`instructions/author.md`). End session, beside Park in a session's `···`, saying how
+ * (`scripts/launch.ts`). The verb `runs` `scripts/new-session.ts`, so the session starts
+ * on the press, whatever Fleet's agent is doing, and the request's row stands for it until
+ * its own page takes its place (`fleetRequests`). End session, beside Park in a session's `···`, saying how
  * many pages it takes where the session holds several, records the `end` action
- * naming one of the session's pages, which asks for the agent's attention the same
- * way: Fleet's agent ends that session in its harness, or asks the user first where
+ * naming one of the session's pages, which gives Fleet's agent a task
+ * (`instructions/author.md`): it ends that session in its harness, or asks the user first where
  * ending it would lose work. Close page, in the `···` of each page beneath its
  * session's row, records the `close` action naming that page: Fleet's agent asks the
  * session holding it to close it. No confirmation precedes either press, since the
@@ -109,6 +108,7 @@ import {
   ListNavigation,
   Mount,
   Option,
+  Queue,
   Renderer,
   Schema,
   Stream,
@@ -121,38 +121,37 @@ import {
   Announce,
   asReadingRegion,
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  Draft,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
+  Focus,
   InputReading,
   Kept,
+  LivePages as SharedLivePages,
   RecordAction,
+  ScrollIntoView,
   widgetProps,
   type WidgetKeys,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   actionPress,
   type PressButton,
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
+import { noop, objectRef } from "/runtime/lib/effect-helpers.js";
 import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
-import { counted, signedCount } from "/runtime/lib/words.js";
-import {
-  draft,
-  focusDestination,
-  readLivePages,
-  scrollIntoView,
-  WidgetField,
-} from "/runtime/widget-api.js";
+import { counted, signedCount } from "/runtime/lib/text-format.js";
+import { backgroundFlash, WidgetField } from "/runtime/widget-api.js";
 import {
   addressedPage,
   agentOrder,
@@ -187,19 +186,20 @@ import {
   rowSubtitle,
   rowTooltipDetail,
   nextSweepStop,
-  type Standing,
-  type StandingMark,
+  type WorkStatus,
+  type StatusMark,
   type SweepStop,
   sweepStopLeft,
   sessionKey,
   sessionPlace,
+  sessionsWithoutPage,
   steppingOrder,
   SUMMARY,
   heldGoals,
   summaryGoals,
   sweepStops,
   syncRailOrder,
-  type ThreadStandings,
+  type ThreadStatuses,
   type Unread,
   unreadIn,
   visiblePagesInSections,
@@ -211,13 +211,14 @@ import type {
   DataFleetSessions,
 } from "../../../browser/types/contract.js";
 import { GlideRows } from "./glide.js";
+import { ChatNews, LIST, mainMarks } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
-import { standingMark, waitingMarks } from "./marks.js";
+import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
 
-const LivePages = UiAtom.share(
+export const LivePages = UiAtom.share(
   Atom.make((get) => {
-    const pages = readLivePages(get);
+    const pages = get(SharedLivePages.atom);
     return pages === null ? null : normalizePages(pages, location);
   }),
   { name: "Fleet.livePages" },
@@ -226,14 +227,14 @@ const LivePages = UiAtom.share(
 const NO_PAGES: readonly FleetPage[] = [];
 
 /** How the page's threads stand, for the ones that answer a request. */
-const Threads = UiAtom.share(
-  Atom.make((get): ThreadStandings =>
+export const Threads = UiAtom.share(
+  Atom.make((get): ThreadStatuses =>
     Object.fromEntries(
       readThreads(get).threads.map((thread) => [
         thread.id,
         {
           resolved: thread.resolved !== null,
-          onUser: thread.leading?.next_actor === "user",
+          userTurn: thread.leading?.next_actor === "user",
           unread: Object.keys(thread.unread).length > 0,
         },
       ]),
@@ -245,13 +246,13 @@ const Threads = UiAtom.share(
 const RailGroupSchema = Schema.Literals(["attention", "goal", "repo"]);
 const RailBandSchema = Schema.Literals([
   "needs_attention",
+  "unread",
   "working",
   "stranded",
   "quiet",
 ]);
 const RailSlotSchema = Schema.Struct({
   band: RailBandSchema,
-  onlyNews: Schema.Boolean,
   seq: Schema.Number,
 });
 const WaitingSchema = Schema.Struct({
@@ -296,6 +297,30 @@ const SweepSchema = Schema.Struct({
   index: Schema.Number,
 });
 
+const FleetKeptSchema = Schema.Struct({
+  railHidden: Schema.Boolean,
+  railGroup: Schema.NullOr(RailGroupSchema),
+  summaryShows: SummaryShows,
+  quietOpen: Schema.Boolean,
+  strandedOpen: Schema.Boolean,
+  parkedOpen: Schema.Boolean,
+  sessionsOpen: Schema.Boolean,
+});
+type FleetKeptState = typeof FleetKeptSchema.Type;
+export const FleetKept = Kept.atom({
+  key: "fleet",
+  schema: FleetKeptSchema,
+  defaultValue: (): FleetKeptState => ({
+    railHidden: false,
+    railGroup: null,
+    summaryShows: "both",
+    quietOpen: false,
+    strandedOpen: false,
+    parkedOpen: false,
+    sessionsOpen: false,
+  }),
+});
+
 const FleetModel = Schema.Struct({
   // The start of the key the address named on arrival (`addressedPage`).
   addressed: Schema.NullOr(Schema.String),
@@ -306,16 +331,10 @@ const FleetModel = Schema.Struct({
   focusSeq: Schema.Number,
   focusSurface: FocusSurfaceSchema,
   search: Schema.String,
-  // What the user groups the sidebar by, or null until they pick (`groupOf`).
-  railGroup: Schema.NullOr(RailGroupSchema),
-  summaryShows: SummaryShows,
   summaryAt: Schema.Number,
-  railHidden: Schema.Boolean,
+  // What the summary's chat shows (`messages.ts`).
+  summaryThread: Schema.String,
   railOverlayOpen: Schema.Boolean,
-  quietOpen: Schema.Boolean,
-  strandedOpen: Schema.Boolean,
-  parkedOpen: Schema.Boolean,
-  sessionsOpen: Schema.Boolean,
   // The row whose menu is open, and the section that drew it then.
   popover: Schema.NullOr(Schema.Struct({ key: Schema.String, section: Schema.String })),
   railOrder: Schema.Record(Schema.String, RailSlotSchema),
@@ -352,6 +371,7 @@ type FleetModel = typeof FleetModel.Type;
 
 const FleetProps = Schema.Struct({
   ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-fleet">>()),
   order: Schema.optional(InputReading<DataFleetOrder>()),
   answers: Schema.optional(InputReading<DataFleetAnswers>()),
   sessions: Schema.optional(InputReading<DataFleetSessions>()),
@@ -374,6 +394,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   SetGroup: { group: RailGroupSchema },
   SetSummaryShows: { shows: SummaryShows },
   SummaryStood: { at: Schema.Number },
+  SummaryThread: { shown: Schema.String },
   SetSearch: { query: Schema.String },
   ClearFilter: {},
   Settle: { glide: Schema.Boolean },
@@ -401,8 +422,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   DismissOverlayOrSearch: {},
   OpenComposer: {},
   CloseComposer: {},
-  PromptEdited: { value: Schema.String },
-  SendLaunch: {},
+  SendLaunch: { prompt: Schema.String, attempt: Schema.String },
   LaunchReady: {
     attempt: Schema.String,
     asked: Schema.String,
@@ -422,57 +442,24 @@ const HideRailRef = Html.ref("Fleet.hideRail", "button");
 const ShowRailRef = Html.ref("Fleet.showRail", "button");
 
 // Puts the user in the summary, as picking a page puts them in its frame.
-const FocusSummary = Command.make("Fleet.focusSummary", {}, () =>
-  Effect.gen(function* () {
-    yield* nextDraw;
-    const refs = yield* Renderer.Refs;
-    const host = Option.getOrNull(yield* refs.lookup(HostRef));
-    const summary = host?.querySelector(".lf-fleet-summary");
-    if (summary) focusDestination(summary, "move");
-    return Component.noop;
-  }),
-);
+const focusSummary = () =>
+  Focus.make({
+    ref: HostRef,
+    selector: ".lf-fleet-summary",
+    cause: "move",
+  });
 
-const FocusHostCmd = Command.make(
-  "Fleet.focusHost",
-  { args: { cause: Schema.Literals(["move", "return", "press"]) } },
-  ({ cause }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(HostRef));
-      if (host) focusDestination(host, cause);
-      return Component.noop;
-    }),
-);
+const focusHost = (cause: "move" | "return" | "press") =>
+  Focus.make({ ref: HostRef, cause });
 
-const FocusRowCmd = Command.make(
-  "Fleet.focusRow",
-  { args: { key: Schema.String } },
-  ({ key }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const row = Option.getOrNull(yield* refs.lookup(RowRef.at(key)));
-      if (row?.checkVisibility()) {
-        focusDestination(row, "move");
-        scrollIntoView(row, { block: "nearest" });
-      }
-      return Component.noop;
-    }),
-);
+const focusRow = (key: string) => [
+  Focus.make({ ref: RowRef.at(key), cause: "move" }),
+  ScrollIntoView.make({ ref: RowRef.at(key), block: "nearest" }),
+];
 
 // Shows the row of a page the user picked elsewhere, as in the summary or by a Sweep.
-const ShowRow = Command.make(
-  "Fleet.showRow",
-  { args: { key: Schema.String } },
-  ({ key }) =>
-    Effect.gen(function* () {
-      yield* nextDraw;
-      const refs = yield* Renderer.Refs;
-      const row = Option.getOrNull(yield* refs.lookup(RowRef.at(key)));
-      if (row?.checkVisibility()) scrollIntoView(row, { block: "nearest" });
-      return Component.noop;
-    }),
-);
+const showRow = (key: string) =>
+  ScrollIntoView.make({ ref: RowRef.at(key), block: "nearest" });
 
 // Moves focus along the rows the rail shows (`keys`, in order) from the row the user is
 // on, wrapping at either end, except that ArrowUp from the first row returns to a filter
@@ -500,14 +487,14 @@ const StepRowFocusCmd = Command.make(
       if (at === 0 && delta < 0 && toFilter) {
         const input = Option.getOrNull(yield* refs.lookup(SearchRef));
         if (input?.checkVisibility()) {
-          focusDestination(input, "move");
+          Focus.to(input, "move");
           return Component.noop;
         }
       }
       const next = rows[ListNavigation.step(at, rows.length - 1, delta > 0 ? 1 : -1)];
       if (next?.checkVisibility()) {
-        focusDestination(next, "move");
-        scrollIntoView(next, { block: "nearest" });
+        Focus.to(next, "move");
+        ScrollIntoView.to(next, { block: "nearest" });
       }
       return Component.noop;
     }),
@@ -521,7 +508,7 @@ const FocusSearchCmd = Command.make(
       const refs = yield* Renderer.Refs;
       const input = Option.getOrNull(yield* refs.lookup(SearchRef));
       if (input?.checkVisibility()) {
-        focusDestination(input, "move", { caret: [0, input.value.length] });
+        Focus.to(input, "move", { caret: [0, input.value.length] });
         return Component.noop;
       }
       return openIfHidden ? FleetMessage.OpenOverlayForSearch() : Component.noop;
@@ -541,54 +528,44 @@ const ComposerMount = Mount.makeStream(
   "Fleet.composer",
   { args: { widget: Schema.String } },
   (dialog: HTMLDialogElement, { widget }: { readonly widget: string }) =>
-    listenEvents<FleetMessage>((send, signal) => {
-      const stopResume = draft(widget, "launch").watch(() => {}, {
-        resume: () => ({
-          where: dialog.open ? dialog : (dialog.closest("lf-fleet") ?? dialog),
-          input: () =>
-            dialog.querySelector<HTMLElement & { value: string }>('[name="prompt"]'),
-          open: () => send(FleetMessage.OpenComposer()),
-          present: () =>
-            dialog.open ||
-            new Promise<void>((shown) =>
-              dialog.addEventListener("toggle", () => shown(), { once: true }),
-            ),
-        }),
-      });
-      onPressOutside(dialog, () => send(FleetMessage.CloseComposer()), signal);
-      return stopResume;
-    }),
-);
-
-const SaveLaunchPrompt = Command.make(
-  "Fleet.saveLaunchPrompt",
-  { args: { widget: Schema.String, text: Schema.String } },
-  ({ widget, text }) =>
-    Effect.sync(() => {
-      const kept = draft(widget, "launch");
-      if (text || kept.read()) kept.save(text);
-      return Component.noop;
-    }),
+    Stream.callback<FleetMessage>((queue) =>
+      Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
+        const send = (message: FleetMessage) => Queue.offerUnsafe(queue, message);
+        yield* Draft.register(
+          { id: widget, verb: "launch" },
+          {
+            resume: () => ({
+              where: dialog.open ? dialog : (dialog.closest("lf-fleet") ?? dialog),
+              input: () =>
+                dialog.querySelector<HTMLElement & { value: string }>(
+                  '[name="prompt"]',
+                ),
+              open: () => send(FleetMessage.OpenComposer()),
+              present: () =>
+                dialog.open ||
+                new Promise<void>((shown) =>
+                  dialog.addEventListener("toggle", () => shown(), { once: true }),
+                ),
+            }),
+          },
+        );
+        onPressOutside(dialog, () => send(FleetMessage.CloseComposer()), signal);
+      }),
+    ),
 );
 
 const isoNow = Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
   Effect.map((ms) => new Date(ms).toISOString()),
 );
 
-/* Reads the launch the draft holds, to be sent as that generation of it. */
-const ReadLaunch = Command.make(
-  "Fleet.readLaunch",
-  { args: { widget: Schema.String } },
-  ({ widget }) =>
-    Effect.gen(function* () {
-      const generation = draft(widget, "launch").read();
-      if (!generation) return Component.noop;
-      return FleetMessage.LaunchReady({
-        attempt: generation.attempt,
-        asked: yield* isoNow,
-        prompt: generation.text,
-      });
-    }),
+const DateLaunch = Command.make(
+  "Fleet.dateLaunch",
+  { args: { attempt: Schema.String, prompt: Schema.String } },
+  ({ attempt, prompt }) =>
+    isoNow.pipe(
+      Effect.map((asked) => FleetMessage.LaunchReady({ attempt, asked, prompt })),
+    ),
 );
 
 /* Dates a request about one page or session, its `subject`, and makes its id of both. */
@@ -604,23 +581,16 @@ const DateRequest = Command.make(
 );
 
 // Brings a launch the user just made into the list's view as its row is drawn, with its
-// band's head where the band fits.
+// band's head where the band fits, and flashes it, since the box they sent it from has
+// gone.
 const RevealRequest = Mount.make("Fleet.revealRequest", {}, (row: HTMLElement) =>
   Effect.sync(() => {
-    scrollIntoView(row, { block: "nearest", including: row.closest(".lf-fleet-band") });
+    ScrollIntoView.to(row, {
+      block: "nearest",
+      including: row.closest(".lf-fleet-band"),
+    });
+    backgroundFlash(row);
     return FleetMessage.RequestShown();
-  }),
-);
-
-// The reader leaving the window. Focus moving into the framed page, as a press on a row
-// moves it with the pointer still on the rail, blurs the window too but leaves the
-// document focused.
-const LeftWindow = Subscription.make("Fleet.leftWindow", null, () =>
-  listenEvents<FleetMessage>((send, signal) => {
-    const left = () => {
-      if (!document.hasFocus()) send(FleetMessage.Settle({ glide: true }));
-    };
-    window.addEventListener("blur", left, { signal });
   }),
 );
 
@@ -632,8 +602,7 @@ const StageMount = makeStageMount<FleetMessage>({
 
 const SEARCH_MARKS = searchFieldMarks("lf-fleet-search", {
   name: "fleet-filter",
-  label: "Filter pages",
-  placeholder: "Filter…",
+  label: "Find a page",
 });
 
 const GROUP_ITEMS: readonly { readonly id: RailGroup; readonly label: string }[] = [
@@ -642,30 +611,12 @@ const GROUP_ITEMS: readonly { readonly id: RailGroup; readonly label: string }[]
   { id: "repo", label: "Repo" },
 ];
 
-const KEPT_KEYS = [
-  "railHidden",
-  "railGroup",
-  "summaryShows",
-  "quietOpen",
-  "strandedOpen",
-  "parkedOpen",
-  "sessionsOpen",
-] as const;
-
-function keepValue(
-  props: { readonly id?: string | undefined; readonly scope?: string | undefined },
-  name: (typeof KEPT_KEYS)[number],
-  value: unknown,
-) {
-  return Kept.set({ id: props.id ?? "", name, scope: props.scope }, value);
-}
-
 const recordPark = (entry: RailEntry, as: string | null) =>
   RecordAction.make({
     verb: "park",
     detail: { entry: entry.key, as },
-    says: as ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
-  }).pipe(Command.asNoop);
+    summary: as ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
+  });
 
 function resurfacedWords(entries: readonly RailEntry[]): string | null {
   const [only] = entries;
@@ -688,10 +639,10 @@ function resolveSelectedKey(
 
 /** What the sidebar groups by: what the user picked, or else the agent's goals once it has
  *  given any. */
-const groupOf = (model: FleetModel, goals: readonly Goal[]): RailGroup =>
+const groupOf = (kept: FleetKeptState, goals: readonly Goal[]): RailGroup =>
   goals.length > 0
-    ? (model.railGroup ?? "goal")
-    : model.railGroup === "repo"
+    ? (kept.railGroup ?? "goal")
+    : kept.railGroup === "repo"
       ? "repo"
       : "attention";
 
@@ -703,7 +654,8 @@ type RailReading = {
   readonly props: FleetProps;
   readonly reads: {
     readonly pages: readonly FleetPage[] | null;
-    readonly threads: ThreadStandings;
+    readonly threads: ThreadStatuses;
+    readonly kept: FleetKeptState;
   };
 };
 
@@ -717,8 +669,15 @@ function railOf(
   parked: ParkedMap = readParked(props.state),
 ) {
   const pages = reads.pages ?? NO_PAGES;
-  const requests = fleetRequests(props.state, props.answers?.value, reads.threads);
   const entries = railEntries(pages);
+  const sessions = reads.pages ? runningSessions(props) : [];
+  const agent = props.sessions?.value?.agent ?? null;
+  const requests = fleetRequests(
+    props.state,
+    props.answers?.value,
+    reads.threads,
+    sessionsWithoutPage(sessions, [agent, ...entries.map(({ session }) => session)]),
+  );
   const held = heldFor(model);
   const synced = syncRailOrder(
     entries,
@@ -729,7 +688,8 @@ function railOf(
   );
   const ranks = held?.order ?? agentOrder(props.order?.value);
   const goals = held?.goals ?? agentGoals(props.order?.value);
-  const group = groupOf(model, goals);
+  const { kept } = reads;
+  const group = groupOf(kept, goals);
   const sectionsBy = (group: RailGroup, search: string) =>
     buildRailSections(entries, {
       group,
@@ -740,12 +700,12 @@ function railOf(
       goals,
       requests,
       heldRequests: held?.requests ?? null,
-      quietOpen: model.quietOpen,
-      strandedOpen: model.strandedOpen,
-      parkedOpen: model.parkedOpen,
-      sessions: reads.pages ? runningSessions(props) : [],
-      agent: props.sessions?.value?.agent ?? null,
-      sessionsOpen: model.sessionsOpen,
+      quietOpen: kept.quietOpen,
+      strandedOpen: kept.strandedOpen,
+      parkedOpen: kept.parkedOpen,
+      sessions,
+      agent,
+      sessionsOpen: kept.sessionsOpen,
     });
   const sections = sectionsBy(group, model.search);
   const visible = visiblePagesInSections(sections);
@@ -917,16 +877,17 @@ function parking(reading: RailReading, entry: RailEntry) {
   return {
     fields,
     record: recordPark(entry, as),
-    focus: next ? FocusRowCmd.make({ key: next.page_key }) : null,
+    focus: next ? focusRow(next.page_key) : [],
   };
 }
 
-/** The open section drawing the row `key` names (`entryRows`, or a session without a
- *  page by `sessionKey`). */
+/** The open section drawing the row `key` names (`entryRows`, a session without a page by
+ *  `sessionKey`, or a request by its id). */
 const openSectionOf = (sections: readonly RailSection[], key: string) =>
   sections.find(
     (section) =>
       section.drawn.some((entry) => entryRows(entry).includes(key)) ||
+      section.requests.some(({ id }) => id === key) ||
       (section.open && section.sessions.some((session) => sessionKey(session) === key)),
   )?.id ?? null;
 
@@ -944,7 +905,7 @@ const lineCounts = (h: Html.H<FleetMessage>, added: number, removed: number) => 
 ];
 
 type RowLines = {
-  readonly mark: StandingMark | "asked" | "failed" | null;
+  readonly mark: StatusMark | "asked" | "failed" | null;
   readonly title: string;
   readonly unread?: Unread;
   readonly counters?: readonly PriorityCounter[];
@@ -963,7 +924,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
   const {
     mark,
     title,
-    unread = { count: 0, onUser: false },
+    unread = { count: 0, userTurn: false },
     counters = [],
     subtitle,
     ts,
@@ -987,7 +948,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
     h.div
       .class("lf-fleet-row-main")
       .children(
-        mark === null ? null : standingMark(h, mark),
+        mark === null ? null : statusMark(h, mark),
         h.span.class("lf-fleet-row-title").children(title),
         beneath ? words : null,
         waitingMarks(h, unread, counters),
@@ -1023,7 +984,7 @@ function menuHead(
   h: Html.H<FleetMessage>,
   title: string,
   meta: readonly string[],
-  standing: Standing | null,
+  standing: WorkStatus | null,
 ) {
   const age = liveAge(h, standing?.ts ?? null);
   return h.div
@@ -1037,13 +998,15 @@ function menuHead(
         : null,
       standing
         ? h.div
-            .class("lf-fleet-pop-standing")
+            .class("lf-fleet-pop-status")
             .children(
-              standingMark(h, standing.mark),
-              h.span.children(
-                standing.text,
-                standing.dated ? [" ", liveAge(h, standing.ts)] : null,
-              ),
+              statusMark(h, standing.mark),
+              h.span
+                .attr("data-lf-voice", standing.voice)
+                .children(
+                  standing.text,
+                  standing.dated ? [" ", liveAge(h, standing.ts)] : null,
+                ),
             )
         : null,
     );
@@ -1092,14 +1055,14 @@ const menuAct = (
   words: string,
   message: FleetMessage,
   {
-    exhibit,
+    readonly,
     pending = false,
-  }: { readonly exhibit: boolean; readonly pending?: boolean },
+  }: { readonly readonly: boolean; readonly pending?: boolean },
 ) =>
   h.button
-    .attrs(pressAttributes("word", "lf-fleet-pop-act"))
+    .attrs(buttonAttributes("word", "lf-fleet-pop-act"))
     .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-    .attr("disabled", exhibit ? "" : undefined)
+    .attr("disabled", readonly ? "" : undefined)
     .attr("aria-disabled", pending ? "true" : undefined)
     .on("click", () => (pending ? undefined : message))
     .children(words);
@@ -1114,11 +1077,11 @@ const requestActs = (
   words: string,
   message: FleetMessage,
   {
-    exhibit,
+    readonly,
     verb,
     request,
   }: {
-    readonly exhibit: boolean;
+    readonly readonly: boolean;
     readonly verb: string;
     readonly request: FleetRequest | undefined;
   },
@@ -1129,11 +1092,11 @@ const requestActs = (
         popId,
         "Open answer",
         FleetMessage.OpenAnswer({ thread: request.thread }),
-        { exhibit },
+        { readonly },
       )
     : null,
   menuAct(h, popId, words, message, {
-    exhibit,
+    readonly,
     pending: request?.verb === verb && request.line === null,
   }),
 ];
@@ -1143,11 +1106,11 @@ const entryActs = (
   h: Html.H<FleetMessage>,
   popId: string,
   { key, session, pages }: RailEntry,
-  { parked, exhibit }: { readonly parked: boolean; readonly exhibit: boolean },
+  { parked, readonly }: { readonly parked: boolean; readonly readonly: boolean },
   request: FleetRequest | undefined,
 ) => [
   menuAct(h, popId, parked ? "Unpark" : "Park", FleetMessage.TogglePark({ key }), {
-    exhibit,
+    readonly,
   }),
   ...(session === null
     ? []
@@ -1156,7 +1119,7 @@ const entryActs = (
         popId,
         pages.length > 1 ? `End session · ${pages.length} pages` : "End session",
         FleetMessage.EndSession({ key }),
-        { exhibit, verb: "end", request },
+        { readonly, verb: "end", request },
       )),
 ];
 
@@ -1176,7 +1139,7 @@ type RowOptions = {
   readonly focusSurface: FocusSurface;
   readonly group: RailGroup;
   readonly popoverKey: string | null;
-  readonly exhibit: boolean;
+  readonly readonly: boolean;
   // The keys of the shown page's row, which stand on its button alone.
   readonly shownRow: WidgetKeys;
   // The user's requests with no row of their own (`requestJoins`), each of which the row
@@ -1201,14 +1164,14 @@ const rowPress = (
   attention: boolean,
   message: FleetMessage,
   lines: ReturnType<typeof rowLines>,
-  exhibit: boolean,
+  readonly: boolean,
 ) =>
   h.button
     .ref(RowRef.at(key))
-    .attrs(pressAttributes("row", "lf-fleet-row"))
+    .attrs(buttonAttributes("row", "lf-fleet-row"))
     .attr("data-lf-pill", "")
     .attr("data-lf-attention", attention ? "1" : undefined)
-    .attr("disabled", exhibit ? "" : undefined)
+    .attr("disabled", readonly ? "" : undefined)
     .on("click", message)
     .children(lines);
 
@@ -1234,15 +1197,18 @@ function drawRow(
       /** What the tooltip says under the row's title, before its age. */
       readonly says: string;
     };
+    /** The thread a press opens, on a row that stands for no page. */
+    readonly thread?: string | null | undefined;
     /** What the menu holds: its head, what waits on the user, what changed and its acts. */
     readonly meta: readonly string[];
-    readonly standing?: Standing | null;
+    readonly standing?: WorkStatus | null;
     readonly items?: (popId: string) => View.Input<FleetMessage>;
     readonly acts: (popId: string) => View.Children<FleetMessage, never>;
   },
-  { selectedKey, focusSurface, popoverKey, exhibit, shownRow }: RowOptions,
+  { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
-  const { lines, place, unparks, press, meta, standing = null, items, acts } = row;
+  const { lines, place, unparks, press, thread, meta, standing = null } = row;
+  const { items, acts } = row;
   const { title, changes = [] } = lines;
   const drawn = rowLines(h, lines, place === "beneath");
   const active = Boolean(press?.own) && selectedKey === key;
@@ -1250,6 +1216,16 @@ function drawRow(
   const popId = h.id("pop", key);
   const label = `Details and actions for ${title}`;
   const face = () => {
+    if (!press && thread) {
+      const opens = FleetMessage.OpenAnswer({ thread });
+      return tooltip(h, rowPress(h, key, false, opens, drawn, readonly), {
+        key: `row:${key}`,
+        side: "inline-end",
+        name: title,
+        detail: lines.subtitle ? [lines.subtitle.text] : [],
+        disabled: readonly || popoverOpen,
+      });
+    }
     if (!press) return h.div.class("lf-fleet-row lf-fleet-unpaged").children(drawn);
     const { page, attention, held, own, says } = press;
     const age = liveAge(h, standing?.ts ?? null);
@@ -1259,7 +1235,7 @@ function drawRow(
       attention,
       FleetMessage.SelectPage({ pageKey: page.page_key, target: null, thread: null }),
       drawn,
-      exhibit,
+      readonly,
     )
       .attr("data-lf-soft", active && focusSurface === "page" ? "" : undefined)
       .attr("aria-current", active ? "page" : undefined)
@@ -1273,7 +1249,7 @@ function drawRow(
       side: "inline-end",
       name: title,
       detail: [says && age ? h.span.children(says, " · ", age) : says || age],
-      disabled: exhibit || popoverOpen,
+      disabled: readonly || popoverOpen,
     });
   };
   return h.div
@@ -1289,8 +1265,8 @@ function drawRow(
         ? h.div.class("lf-fleet-parked-bar").children(
             face(),
             h.button
-              .attrs(pressAttributes("word", "lf-fleet-unpark-btn"))
-              .attr("disabled", exhibit ? "" : undefined)
+              .attrs(buttonAttributes("word", "lf-fleet-unpark-btn"))
+              .attr("disabled", readonly ? "" : undefined)
               .on("click", FleetMessage.TogglePark({ key: unparks.key }))
               .children("Unpark"),
           )
@@ -1301,14 +1277,14 @@ function drawRow(
           "symbol",
           "lf-fleet-more-btn",
           label,
-          { action: "more", key: `more:${key}`, disabled: exhibit || popoverOpen },
+          { action: "more", key: `more:${key}`, disabled: readonly || popoverOpen },
           (press) =>
             press
               .attr("popovertarget", popId)
               .attr("aria-haspopup", "dialog")
               // `dom/layer-stack.js` updates `aria-expanded` on `popovertarget` triggers.
               .attr("aria-expanded", "false")
-              .attr("disabled", exhibit ? "" : undefined),
+              .attr("disabled", readonly ? "" : undefined),
         ),
       ),
       h.div
@@ -1351,7 +1327,7 @@ function renderPageRow(
   entry: { readonly entry: RailEntry; readonly options: EntryOptions } | null,
   options: RowOptions,
 ) {
-  const { group, exhibit, requests } = options;
+  const { group, readonly, requests } = options;
   const ending = entry ? endingOf(entry.entry, requests) : undefined;
   const closing = requests.find(
     ({ verb, about }) => verb === "close" && about === page.page_key,
@@ -1379,7 +1355,8 @@ function renderPageRow(
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
       press: {
         page,
-        attention: needsAttention(page) || entry?.entry.standing.mark === "terminal",
+        attention:
+          needsAttention(page) || entry?.entry.standing.mark === "awaiting_user",
         held: entry?.options.held,
         own: true,
         // One line has little room for the agent's words.
@@ -1389,7 +1366,7 @@ function renderPageRow(
       },
       meta: entry ? pageMetaParts(page) : [],
       standing,
-      items: (popId) => pageMenuItems(h, page, entry?.entry ?? null, popId, exhibit),
+      items: (popId) => pageMenuItems(h, page, entry?.entry ?? null, popId, readonly),
       acts: (popId) => [
         ...(entry
           ? entryActs(h, popId, entry.entry, entry.options, request)
@@ -1398,7 +1375,7 @@ function renderPageRow(
               popId,
               "Close page",
               FleetMessage.ClosePage({ pageKey: page.page_key }),
-              { exhibit, verb: "close", request },
+              { readonly, verb: "close", request },
             )),
         openTab(h, page),
       ],
@@ -1408,7 +1385,7 @@ function renderPageRow(
 }
 
 /** A session holding several pages: its own row, with its mark and status line
- *  (`sessionStanding`) or the agent's reason, over a one-line row for each page. A
+ *  (`sessionWorkStatus`) or the agent's reason, over a one-line row for each page. A
  *  press on its row opens the shown page where that is one of its own, and its first
  *  page otherwise. Its menu holds what the session has changed, and Park and End session
  *  for all of it. */
@@ -1438,7 +1415,7 @@ function renderSession(
         unparks: options.showInlineUnpark ? entry : null,
         press: {
           page: pages.find((page) => page.page_key === options.selectedKey) ?? pages[0],
-          attention: pages.some(needsAttention) || standing.mark === "terminal",
+          attention: pages.some(needsAttention) || standing.mark === "awaiting_user",
           held: options.held,
           own: false,
           says: entryPlaceParts(entry).join(" · "),
@@ -1457,30 +1434,38 @@ const sessionName = (session: FleetSession) => session.name || "Untitled session
 
 /** A running session holding no page Fleet lists: a session's row with nothing beneath,
  *  by its name over its harness and where it works, whose menu holds what it has
- *  changed and asks Fleet's agent to get it a page. */
+ *  changed and asks Fleet's agent to get it a page. A session `launch` started goes on in
+ *  that request's row, by its words, whose press says how to open the session. */
 function renderUnpaged(
   h: Html.H<FleetMessage>,
   session: FleetSession,
   options: RowOptions,
+  launch: FleetRequest | null = null,
 ) {
-  const { exhibit, requests } = options;
-  const key = sessionKey(session);
+  const { readonly, requests } = options;
+  const about = sessionKey(session);
   const name = sessionName(session);
-  const asking = requests.find(({ verb, about }) => verb === "ask" && about === key);
+  const asking = requests.find((one) => one.verb === "ask" && one.about === about);
   const place = sessionPlace(session);
   return drawRow(
     h,
-    key,
+    launch?.id ?? about,
     {
       lines: {
-        mark: null,
-        title: name,
+        mark: launch ? "idle" : null,
+        title: launch?.title ?? name,
+        ...(launch
+          ? { unread: { count: launch.unread ? 1 : 0, userTurn: false } }
+          : {}),
         subtitle: asking
           ? requestLine(asking, "Page requested")
-          : { text: place, voice: "interface", tone: "default", dated: false },
-        ts: asking?.asked ?? null,
+          : launch
+            ? requestLine(launch, "Started")
+            : { text: place, voice: "interface", tone: "default", dated: false },
+        ts: asking?.asked ?? launch?.asked ?? null,
         changes: session.changes,
       },
+      thread: launch?.thread,
       meta: [place],
       acts: (popId) =>
         requestActs(
@@ -1492,7 +1477,7 @@ function renderUnpaged(
             session: session.session,
             name,
           }),
-          { exhibit, verb: "ask", request: asking },
+          { readonly, verb: "ask", request: asking },
         ),
     },
     options,
@@ -1504,20 +1489,26 @@ function renderUnpaged(
 function renderRequest(
   h: Html.H<FleetMessage>,
   request: FleetRequest,
-  options: { readonly revealed: boolean; readonly exhibit: boolean },
+  options: { readonly revealed: boolean; readonly readonly: boolean },
 ) {
-  const { revealed, exhibit } = options;
-  const { id, title, asked, line, failed, thread, onUser, unread } = request;
+  const { revealed, readonly } = options;
+  const { id, title, asked, line, failed, thread, userTurn, unread } = request;
   const shell = h.div
     .key(id)
     .class("lf-fleet-row-shell lf-fleet-request")
     .attr("data-lf-glide", id)
     .pipe((box) => (revealed ? box.onMount(RevealRequest()) : box));
   const lines = rowLines(h, {
-    mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
+    mark: failed
+      ? "failed"
+      : userTurn
+        ? "waiting_me"
+        : line === null
+          ? "asked"
+          : "idle",
     title,
-    unread: { count: unread ? 1 : 0, onUser },
-    counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
+    unread: { count: unread ? 1 : 0, userTurn },
+    counters: userTurn ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
     subtitle: requestLine(request, "Requested"),
     ts: asked,
   });
@@ -1535,14 +1526,14 @@ function renderRequest(
         requestNeedsUser(request) || unread,
         FleetMessage.OpenAnswer({ thread }),
         lines,
-        exhibit,
+        readonly,
       ),
       {
         key: `row:${id}`,
         side: "inline-end",
         name: title,
         detail: line ? [line] : [],
-        disabled: exhibit,
+        disabled: readonly,
       },
     ),
   );
@@ -1555,9 +1546,9 @@ function pageMenuItems(
   page: FleetPage,
   entry: RailEntry | null,
   popId: string,
-  exhibit: boolean,
+  readonly: boolean,
 ) {
-  const waits = entry?.standing.mark === "terminal" ? entry.standing.text : null;
+  const waits = entry?.standing.mark === "awaiting_user" ? entry.standing.text : null;
   const unread = dedupedUnreadThreads(page);
   const item = (
     key: string,
@@ -1568,13 +1559,16 @@ function pageMenuItems(
   ) =>
     h.button
       .key(key)
-      .attrs(pressAttributes("row", "lf-fleet-pop-item"))
+      .attrs(buttonAttributes("row", "lf-fleet-pop-item"))
       .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-      .attr("disabled", exhibit ? "" : undefined)
+      .attr("disabled", readonly ? "" : undefined)
       .on("click", FleetMessage.SelectPage({ pageKey: page.page_key, ...place }))
       .children(
         h.span.class("lf-fleet-pop-glyph").attr("aria-hidden", "true").children(glyph),
-        h.span.class("lf-fleet-pop-text").children(text),
+        h.span
+          .class("lf-fleet-pop-text")
+          .attr("data-lf-voice", key === "awaiting_user" ? "leaf" : undefined)
+          .children(text),
         kind && h.span.class("lf-fleet-pop-kind").children(kind),
       );
   if (waits === null && page.questions.length === 0 && unread.length === 0) return null;
@@ -1587,7 +1581,7 @@ function pageMenuItems(
             .attr("data-lf-tone", "ok")
             .children("Questions"),
           waits !== null
-            ? item("terminal", ">_", waits, null, {
+            ? item("awaiting_user", ">_", waits, null, {
                 target: null,
                 thread: null,
               })
@@ -1601,7 +1595,7 @@ function pageMenuItems(
                 ? "Reply"
                 : kind === "update"
                   ? "Send it again"
-                  : "Question",
+                  : "Answer",
               { target, thread },
             ),
           ),
@@ -1624,7 +1618,8 @@ function pageMenuItems(
   );
 }
 
-// The head of a band the user folds: its name and its count.
+// The head of a band the user folds: its name and its count, inside Leaf's shared
+// `.lf-rows-head` band so folding and open bands share one heading surface.
 function bandToggle(
   h: Html.H<FleetMessage>,
   band: {
@@ -1634,18 +1629,22 @@ function bandToggle(
     readonly open: boolean;
     readonly toggle: typeof CollapsibleSectionSchema.Type;
   },
-  exhibit: boolean,
+  readonly: boolean,
 ) {
-  return h.button
-    .attrs(pressAttributes("fold", "lf-fleet-band-toggle"))
-    .attr("data-lf-band", "")
+  return h.div
+    .class("lf-rows-head")
     .attr("data-lf-glide", `band:${band.id}`)
-    .attr("aria-expanded", band.open ? "true" : "false")
-    .attr("disabled", exhibit ? "" : undefined)
-    .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
     .children(
-      h.span.class("lf-fleet-band-label").children(band.label),
-      h.span.class("lf-fleet-band-count").children(String(band.count)),
+      h.button
+        .attrs(buttonAttributes("row", "lf-fleet-band-toggle lf-disclosure-marker"))
+        .attr("data-lf-band", "")
+        .attr("aria-expanded", band.open ? "true" : "false")
+        .attr("disabled", readonly ? "" : undefined)
+        .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
+        .children(
+          h.span.class("lf-row-main lf-fleet-band-label").children(band.label),
+          h.span.class("lf-row-end lf-fleet-band-count").children(String(band.count)),
+        ),
     );
 }
 
@@ -1654,7 +1653,7 @@ const symbolPress = (
   h: Html.H<FleetMessage>,
   className: string,
   label: string,
-  { action, key, exhibit }: { action: string; key: string; exhibit: boolean },
+  { action, key, readonly }: { action: string; key: string; readonly: boolean },
   message: FleetMessage,
   draw: (press: PressButton<FleetMessage>) => PressButton<FleetMessage> = (press) =>
     press,
@@ -1664,9 +1663,9 @@ const symbolPress = (
     "symbol",
     className,
     label,
-    { action, key, disabled: exhibit },
+    { action, key, disabled: readonly },
     (press) =>
-      draw(press.attr("disabled", exhibit ? "" : undefined).on("click", message)),
+      draw(press.attr("disabled", readonly ? "" : undefined).on("click", message)),
   );
 
 // The Sweep's bar over the stage: which stop of how many, the page and its question,
@@ -1676,7 +1675,7 @@ function renderSweep(
   sweep: { readonly stops: readonly SweepStop[]; readonly index: number },
   entries: readonly RailEntry[],
   parked: ParkedMap,
-  exhibit: boolean,
+  readonly: boolean,
 ) {
   const stop = sweep.stops[sweep.index];
   if (!stop) return null;
@@ -1693,7 +1692,7 @@ function renderSweep(
       h,
       "lf-fleet-sweep-step",
       label,
-      { action, key: `sweep-${action}`, exhibit },
+      { action, key: `sweep-${action}`, readonly },
       message,
     );
   return h.div
@@ -1717,8 +1716,8 @@ function renderSweep(
         // (`parking`).
         entry && !isParked(entry, parked)
           ? h.button
-              .attrs(pressAttributes("word", "lf-fleet-sweep-park"))
-              .attr("disabled", exhibit ? "" : undefined)
+              .attrs(buttonAttributes("word", "lf-fleet-sweep-park"))
+              .attr("disabled", readonly ? "" : undefined)
               .on("click", FleetMessage.TogglePark({ key: entry.key }))
               .children("Park")
           : null,
@@ -1769,15 +1768,17 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
                 sends: "start session",
               },
               onEmit: {
-                Edited: ({ value }) => FleetMessage.PromptEdited({ value }),
-                RequestedSend: () => FleetMessage.SendLaunch(),
+                RequestedSend: ({ text, attempt }) =>
+                  attempt
+                    ? FleetMessage.SendLaunch({ prompt: text, attempt })
+                    : undefined,
               },
             }),
         ),
   );
 }
 
-const Fleet = Html.component({
+export const Fleet = Html.component({
   name: "lf-fleet",
   props: FleetProps,
   model: FleetModel,
@@ -1788,9 +1789,14 @@ const Fleet = Html.component({
       onChange: () => FleetMessage.PagesChanged(),
     },
     threads: Threads,
+    chatNews: ChatNews,
+    kept: {
+      provider: FleetKept,
+      select: (_model, props) => props,
+    },
   },
 }).make({
-  init: ({ props }): FleetModel => ({
+  init: (): FleetModel => ({
     addressed: addressedId(),
     selectedKey: null,
     target: null,
@@ -1798,20 +1804,9 @@ const Fleet = Html.component({
     focusSeq: 0,
     focusSurface: "hub",
     search: "",
-    railGroup: Option.getOrNull(
-      Schema.decodeUnknownOption(RailGroupSchema)(props.kept?.railGroup),
-    ),
-    summaryShows: Option.getOrElse(
-      Schema.decodeUnknownOption(SummaryShows)(props.kept?.summaryShows),
-      () => "both" as const,
-    ),
     summaryAt: 0,
-    railHidden: props.kept?.railHidden === true,
+    summaryThread: LIST,
     railOverlayOpen: false,
-    quietOpen: props.kept?.quietOpen === true,
-    strandedOpen: props.kept?.strandedOpen === true,
-    parkedOpen: props.kept?.parkedOpen === true,
-    sessionsOpen: props.kept?.sessionsOpen === true,
     popover: null,
     railOrder: {},
     railSeq: 0,
@@ -1855,10 +1850,10 @@ const Fleet = Html.component({
       const pages = $.reads.pages ?? NO_PAGES;
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
       return $.evolve(showing($.model, pageKey, { target, thread, focus: true })).run(
-        ShowRow.make({ key: pageKey }),
+        showRow(pageKey),
       );
     },
-    ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(FocusSummary.make({})),
+    ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(focusSummary()),
     StepPage: ($, { delta, enter }) => {
       const { visible, selectedKey, rows } = railOf($);
       const order = [
@@ -1869,8 +1864,8 @@ const Fleet = Html.component({
       const next = order[ListNavigation.step(at, order.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
       const step = $.evolve(showing($.model, next, { focus: enter }));
-      if (!enter) return step.run(FocusRowCmd.make({ key: next }));
-      return next === SUMMARY ? step.run(FocusSummary.make({})) : step;
+      if (!enter) return step.run(...focusRow(next));
+      return next === SUMMARY ? step.run(focusSummary()) : step;
     },
     StepRowFocus: ($, { delta }) =>
       $.evolve({}).run(
@@ -1883,7 +1878,7 @@ const Fleet = Html.component({
     FocusRowAt: ($, { last }) => {
       const { rows } = railOf($);
       const key = last ? rows.at(-1) : rows[0];
-      return key ? $.evolve({}).run(FocusRowCmd.make({ key })) : $.model;
+      return key ? $.evolve({}).run(...focusRow(key)) : $.model;
     },
     OpenFirstMatch: ($) => {
       const { sections, entries, requests } = railOf($);
@@ -1898,12 +1893,13 @@ const Fleet = Html.component({
       );
     },
     SetGroup: ($, { group }) =>
-      $.evolve({ railGroup: group, popover: null }).run(
-        keepValue($.props, "railGroup", group),
+      $.evolve({ popover: null }).run(
+        FleetKept.set($.props, { ...$.reads.kept, railGroup: group }),
       ),
     SetSummaryShows: ($, { shows }) =>
-      $.evolve({ summaryShows: shows }).run(keepValue($.props, "summaryShows", shows)),
+      $.run(FleetKept.set($.props, { ...$.reads.kept, summaryShows: shows })),
     SummaryStood: ($, { at }) => $.evolve({ summaryAt: at }),
+    SummaryThread: ($, { shown }) => $.evolve({ summaryThread: shown }),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
     // The reader looked away with the pointer still on the rail: the moves held so far
     // apply, and the rows hold again from where they now stand.
@@ -1915,19 +1911,18 @@ const Fleet = Html.component({
             glide: glide ? $.model.glide + 1 : $.model.glide,
           }),
     ToggleRailHidden: ($) => {
-      const railHidden = !$.model.railHidden;
+      const railHidden = !$.reads.kept.railHidden;
       // Focus goes to the control that undoes the toggle, so Fleet's keys go on
       // working where the rail took away the control or row the user was on.
       return $.evolve({
-        railHidden,
         railOverlayOpen: false,
         popover: null,
       }).run(
         HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, noop),
-        keepValue($.props, "railHidden", railHidden),
+        FleetKept.set($.props, { ...$.reads.kept, railHidden }),
       );
     },
-    // The empty list's Clear filter goes away as the rows come back, so the user lands
+    // The empty list's Clear search goes away as the rows come back, so the user lands
     // in the filter they cleared.
     ClearFilter: ($) =>
       $.evolve({ search: "", popover: null }).run(
@@ -1940,9 +1935,9 @@ const Fleet = Html.component({
       }),
     ToggleSection: ($, { section }) => {
       const name = `${section}Open` as const;
-      const open = !$.model[name];
-      return $.evolve({ [name]: open, popover: null }).run(
-        keepValue($.props, name, open),
+      const open = !$.reads.kept[name];
+      return $.evolve({ popover: null }).run(
+        FleetKept.set($.props, { ...$.reads.kept, [name]: open }),
       );
     },
     PopoverToggled: ($, { key, open }) => {
@@ -1955,8 +1950,7 @@ const Fleet = Html.component({
       const entry = railOf($).entries.find((each) => each.key === key);
       if (!entry) return $.model;
       const { fields, record, focus } = parking($, entry);
-      const step = $.evolve(fields).run(record);
-      return focus ? step.run(focus) : step;
+      return $.evolve(fields).run(record, ...focus);
     },
     // End session names one of the session's pages, by which Fleet's agent finds the
     // session (`scripts/end.ts`).
@@ -2005,8 +1999,8 @@ const Fleet = Html.component({
         RecordAction.make({
           verb,
           detail: { request, asked, ...detail },
-          says,
-        }).pipe(Command.asNoop),
+          summary: says,
+        }),
       ),
     ToggleSweep: ($) => {
       if ($.model.sweep) return $.evolve({ sweep: null });
@@ -2014,7 +2008,7 @@ const Fleet = Html.component({
       const stops = sweepStops(entries, parked);
       if (stops.length === 0) return $.model;
       return $.evolve(sweepStopFields(pages, $.model, stops, 0)).run(
-        ShowRow.make({ key: stops[0]!.pageKey }),
+        showRow(stops[0]!.pageKey),
       );
     },
     StepSweep: ($, { delta }) => {
@@ -2024,18 +2018,18 @@ const Fleet = Html.component({
       const index = nextSweepStop(sweep.stops, sweep.index, delta > 0 ? 1 : -1, shut);
       if (index === null) return $.evolve({ sweep: null });
       return $.evolve(sweepStopFields(pages, $.model, sweep.stops, index)).run(
-        ShowRow.make({ key: sweep.stops[index]!.pageKey }),
+        showRow(sweep.stops[index]!.pageKey),
       );
     },
     FocusPage: ($) => {
       const { selectedKey } = railOf($);
       if (selectedKey === null) return $.model;
-      if (selectedKey === SUMMARY) return $.run(FocusSummary.make({}));
+      if (selectedKey === SUMMARY) return $.run(focusSummary());
       return $.evolve(showing($.model, selectedKey, { focus: true }));
     },
     FocusHub: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
-        FocusHostCmd.make({ cause: "press" }),
+        focusHost("press"),
       ),
     FocusSearch: ($) => $.evolve({}).run(FocusSearchCmd.make({ openIfHidden: true })),
     OpenOverlayForSearch: ($) =>
@@ -2076,26 +2070,22 @@ const Fleet = Html.component({
     },
     ReturnedFromPage: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
-        FocusHostCmd.make({ cause: "return" }),
+        focusHost("return"),
       ),
     // The drawer stays open behind the dialog, so closing it returns the user to New.
     OpenComposer: ($) => $.evolve({ composerOpen: true, popover: null }),
     // Closing keeps what the dialog holds, which is the draft's.
     CloseComposer: ($) => $.evolve({ composerOpen: false }),
-    PromptEdited: ($, { value }) =>
-      $.props.id
-        ? $.run(SaveLaunchPrompt.make({ widget: $.props.id, text: value }))
-        : $.model,
-    SendLaunch: ($) =>
+    SendLaunch: ($, { prompt, attempt }) =>
       $.props.id && $.props.state?.launch?.available
-        ? $.run(ReadLaunch.make({ widget: $.props.id }))
+        ? $.run(DateLaunch.make({ attempt, prompt }))
         : $.model,
     LaunchReady: ($, { attempt, asked, prompt }) =>
       $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
-        RecordAction.make({
+        RecordAction.withAdmission({
           verb: "launch",
           detail: { request: attempt, asked, prompt },
-          says: "Asked for a new session",
+          summary: "Asked for a new session",
           attempt,
         }).pipe(
           Command.map((outcome) =>
@@ -2110,9 +2100,7 @@ const Fleet = Html.component({
     DismissOverlayOrSearch: ($) => {
       if ($.model.search) return $.evolve({ search: "" });
       if ($.model.railOverlayOpen) {
-        return $.evolve({ railOverlayOpen: false }).run(
-          FocusHostCmd.make({ cause: "press" }),
-        );
+        return $.evolve({ railOverlayOpen: false }).run(focusHost("press"));
       }
       if ($.model.sweep) return $.evolve({ sweep: null });
       return $.model;
@@ -2120,15 +2108,19 @@ const Fleet = Html.component({
   },
   // Leaving the window or hiding the tab is the reader looking away from the rail even
   // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
+  // Focus moving into the framed page, as a press on a row moves it with the pointer
+  // still on the rail, blurs the window too but leaves the document focused (`within`).
   subscriptions: () => [
     InitialPages,
-    LeftWindow,
+    HtmlSubscription.onWindow("blur", ({ within }) =>
+      within ? undefined : FleetMessage.Settle({ glide: true }),
+    ),
     HtmlSubscription.onVisibility((visible) =>
       visible ? undefined : FleetMessage.Settle({ glide: false }),
     ),
   ],
   view: (h, model) => {
-    const exhibit = Boolean(h.props.exhibit);
+    const readonly = Boolean(h.props.readonly);
     const loading = h.reads.pages === null;
     const {
       pages,
@@ -2155,7 +2147,7 @@ const Fleet = Html.component({
     // Fleet's stepping keys don't reach into a framed page, nor into the summary, where
     // the arrows scroll.
     const inSummary = onSummary && model.focusSurface === "page";
-    const fleetKeys: DrawnKeys<FleetMessage> = {
+    const fleetKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet",
       at: "host",
       rows: [
@@ -2179,14 +2171,14 @@ const Fleet = Html.component({
         },
         {
           id: "fleet.sidebar",
-          title: model.railHidden ? "Show sidebar" : "Hide sidebar",
+          title: h.reads.kept.railHidden ? "Show sidebar" : "Hide sidebar",
           keys: ["f"],
           when: true,
           message: FleetMessage.ToggleRailHidden(),
         },
         {
           id: "fleet.filter",
-          title: "Filter pages",
+          title: "Find a page",
           keys: ["/"],
           when: true,
           message: FleetMessage.FocusSearch(),
@@ -2211,12 +2203,12 @@ const Fleet = Html.component({
         {
           id: "fleet.dismiss",
           title: model.search
-            ? "Clear filter"
+            ? "Clear search"
             : model.railOverlayOpen
               ? "Close sidebar overlay"
               : model.sweep
                 ? "End Sweep"
-                : "Clear filter or close sidebar overlay",
+                : "Clear search or close sidebar overlay",
           keys: ["Escape"],
           when:
             !popoverOpen &&
@@ -2228,8 +2220,8 @@ const Fleet = Html.component({
 
     // On a row, ArrowDown and ArrowUp move focus along the rail as `j` and `k` do, but
     // open no page, and ArrowRight on the shown page's row steps into the page.
-    const listKeys: DrawnKeys<FleetMessage> = {
-      title: "In Fleet's list",
+    const listKeys: RenderedKeys<FleetMessage> = {
+      title: "In Fleet’s list",
       rows: [
         {
           id: "fleet.row.next",
@@ -2251,8 +2243,8 @@ const Fleet = Html.component({
     };
     // The shown page's row carries a scope of its own, drawn around the whole list so
     // the row keeps its node as the shown page changes.
-    const shownRowKeys: DrawnKeys<FleetMessage> = {
-      title: "On the shown page's row",
+    const shownRowKeys: RenderedKeys<FleetMessage> = {
+      title: "On the shown page’s row",
       rows: [
         {
           id: "fleet.row.enter-page",
@@ -2267,8 +2259,8 @@ const Fleet = Html.component({
 
     // The filter's keys stand on its field, where Enter and the arrows come before the
     // keys its text claims, and on its box, so Escape there leaves the filter too.
-    const filterKeys: DrawnKeys<FleetMessage> = {
-      title: "In Fleet filter",
+    const filterKeys: RenderedKeys<FleetMessage> = {
+      title: "In Fleet’s search",
       rows: [
         {
           id: "fleet.filter.open",
@@ -2297,10 +2289,10 @@ const Fleet = Html.component({
         {
           id: "fleet.filter.escape",
           title: model.search
-            ? "Clear filter"
+            ? "Clear search"
             : model.railOverlayOpen
               ? "Close sidebar overlay"
-              : "Leave filter",
+              : "Leave search",
           keys: ["Escape"],
           when: true,
           message: model.search
@@ -2312,7 +2304,7 @@ const Fleet = Html.component({
       ],
     };
 
-    const iconNodes = exhibit
+    const iconNodes = readonly
       ? []
       : (h.props.children ?? []).filter(
           (child) => typeof child !== "string" && child.tag === "lf-icon",
@@ -2321,15 +2313,15 @@ const Fleet = Html.component({
     const listEmpty = loading
       ? "Loading pages…"
       : searching
-        ? "No matching pages"
-        : "No other live pages";
+        ? "Nothing matches."
+        : "No other live pages.";
 
     const drawSummaryRow = (shownRow: WidgetKeys) => {
       const row = h.button
         .ref(RowRef.at(SUMMARY))
-        .attrs(pressAttributes("row", "lf-fleet-row"))
+        .attrs(buttonAttributes("row", "lf-fleet-row"))
         .attr("data-lf-pill", "")
-        .attr("disabled", exhibit ? "" : undefined)
+        .attr("disabled", readonly ? "" : undefined)
         .attr(
           "data-lf-soft",
           onSummary && model.focusSurface === "page" ? "" : undefined,
@@ -2339,7 +2331,18 @@ const Fleet = Html.component({
         .children(
           h.span
             .class("lf-fleet-row-main")
-            .children(h.span.class("lf-fleet-row-title").children("Summary")),
+            .children(
+              symbolSvg(h, "summary", "lf-fleet-summary-icon"),
+              h.span.class("lf-fleet-row-title").children("Summary"),
+              threadsForYou(h, h.reads.chatNews),
+              questions > 0
+                ? h.span
+                    .class("lf-fleet-summary-count")
+                    .attr("role", "img")
+                    .attr("aria-label", counted(questions, "question"))
+                    .children(String(questions))
+                : null,
+            ),
         );
       return h.div
         .key(SUMMARY)
@@ -2354,7 +2357,7 @@ const Fleet = Html.component({
         focusSurface: model.focusSurface,
         group,
         popoverKey,
-        exhibit,
+        readonly,
         shownRow,
         requests: requests.filter(
           (request) => !requestJoins(request, heldFor(model)?.requests ?? null),
@@ -2363,6 +2366,7 @@ const Fleet = Html.component({
       };
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
+        const band = order[entry.key]?.band ?? entry.band;
         const options = {
           ...rowOptions,
           held:
@@ -2375,7 +2379,7 @@ const Fleet = Html.component({
           reason:
             group !== "repo" &&
             !entryParked &&
-            (order[entry.key]?.band ?? entry.band) === "needs_attention"
+            (band === "needs_attention" || band === "unread")
               ? (agentReason(
                   entry.key,
                   ranks,
@@ -2389,22 +2393,34 @@ const Fleet = Html.component({
       };
       return h.div
         .key(section.id)
-        .class("lf-fleet-band")
+        .class("lf-fleet-band lf-rows-group")
         .children(
           section.fold
-            ? bandToggle(h, { ...section, ...section.fold }, exhibit)
+            ? bandToggle(h, { ...section, ...section.fold }, readonly)
             : h.div
                 .class("lf-rows-head lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
-                .children(h.span.class("lf-fleet-band-label").children(section.label)),
+                .children(
+                  h.span
+                    .class("lf-row-main lf-fleet-band-label")
+                    .children(section.label),
+                  h.span
+                    .class("lf-row-end lf-fleet-band-count")
+                    .children(String(section.requests.length + section.entries.length)),
+                ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
-                section.requests.map((request) =>
-                  renderRequest(h, request, {
-                    revealed: model.revealed === request.id,
-                    exhibit,
-                  }),
-                ),
+                section.requests.map((request) => {
+                  const started = rowOptions.running.find(
+                    ({ session }) => session === request.session,
+                  );
+                  return started
+                    ? renderUnpaged(h, started, rowOptions, request)
+                    : renderRequest(h, request, {
+                        revealed: model.revealed === request.id,
+                        readonly,
+                      });
+                }),
                 section.drawn.flatMap(drawEntry),
                 section.open
                   ? section.sessions.map((session) =>
@@ -2442,14 +2458,14 @@ const Fleet = Html.component({
               h,
               "lf-fleet-rail-close",
               "Close sidebar",
-              { action: "close", key: "rail-close", exhibit },
+              { action: "close", key: "rail-close", readonly },
               FleetMessage.ToggleRailOverlay({ open: false }),
             ),
             symbolPress(
               h,
               "lf-fleet-rail-toggle",
               "Hide sidebar",
-              { action: "sidebar", key: "rail-hide", exhibit },
+              { action: "sidebar", key: "rail-hide", readonly },
               FleetMessage.ToggleRailHidden(),
               (press) => keys.control(press, "fleet.sidebar").ref(HideRailRef),
             ),
@@ -2470,7 +2486,7 @@ const Fleet = Html.component({
               optionClass: "lf-fleet-group-btn",
               value: (item) => item.id,
               checked: (item) => item.id === group,
-              disabled: exhibit,
+              disabled: readonly,
               onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
               render: (button, item) => button.children(item.label),
             }),
@@ -2490,7 +2506,7 @@ const Fleet = Html.component({
                         .control(filtering.scope(input), "fleet.filter")
                         .ref(SearchRef)
                         .value(model.search)
-                        .attr("disabled", exhibit ? "" : undefined)
+                        .attr("disabled", readonly ? "" : undefined)
                         .on("input", ({ value }) =>
                           FleetMessage.SetSearch({ query: value }),
                         ),
@@ -2499,10 +2515,10 @@ const Fleet = Html.component({
                 ),
             ),
             h.button
-              .attrs(pressAttributes("word", "lf-fleet-new"))
+              .attrs(buttonAttributes("word", "lf-fleet-new"))
               .attr("aria-haspopup", "dialog")
               .attr("aria-label", "New session")
-              .attr("disabled", exhibit ? "" : undefined)
+              .attr("disabled", readonly ? "" : undefined)
               .on("click", FleetMessage.OpenComposer())
               .children(symbolSvg(h, "add", "lf-action-symbol"), "New"),
           ),
@@ -2528,11 +2544,11 @@ const Fleet = Html.component({
                           searching
                             ? h.button
                                 .attrs(
-                                  pressAttributes("inline", "lf-fleet-clear-filter"),
+                                  buttonAttributes("inline", "lf-fleet-clear-filter"),
                                 )
-                                .attr("disabled", exhibit ? "" : undefined)
+                                .attr("disabled", readonly ? "" : undefined)
                                 .on("click", FleetMessage.ClearFilter())
-                                .children("Clear filter")
+                                .children("Clear search")
                             : null,
                         )
                     : null,
@@ -2542,7 +2558,7 @@ const Fleet = Html.component({
           ),
         )
         .pipe((box) =>
-          exhibit
+          readonly
             ? box
             : box.onMount(
                 GlideRows({
@@ -2559,16 +2575,16 @@ const Fleet = Html.component({
         );
 
     return withKeys(h, fleetKeys, (keys) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root
           .ref(HostRef)
           .attr("tabindex", "-1")
           // Fleet's keys answer from the page's arrival, as the user works the page
           // through them; a Fleet shown inside another page takes no focus.
-          .attr("autofocus", exhibit ? undefined : "")
+          .attr("autofocus", readonly ? undefined : "")
           .attr("data-lf-focus-surface", model.focusSurface)
-          .attr("data-lf-has-seat", hasSeat ? "1" : undefined)
-          .attr("data-lf-rail-hidden", model.railHidden ? "1" : "0")
+          .attr("data-lf-has-icon-slot", hasSeat ? "1" : undefined)
+          .attr("data-lf-rail-hidden", h.reads.kept.railHidden ? "1" : "0")
           .attr("data-lf-rail-overlay", model.railOverlayOpen ? "1" : "0")
           .children(
             h.div
@@ -2577,30 +2593,30 @@ const Fleet = Html.component({
               .children(
                 hasSeat
                   ? h.div
-                      .class("lf-fleet-seat")
+                      .class("lf-fleet-icon-slot")
                       .attr("data-lf-authored", "")
-                      .children(drawSource(h, iconNodes))
+                      .children(renderSource(h, iconNodes))
                   : null,
                 h.div
                   .class("lf-fleet-backdrop")
                   .attr("aria-hidden", "true")
                   .on("click", FleetMessage.ToggleRailOverlay({ open: false })),
                 drawRail(keys),
-                exhibit || !h.props.id ? null : renderComposer(h, model, h.props.id),
+                readonly || !h.props.id ? null : renderComposer(h, model, h.props.id),
                 h.div.class("lf-fleet-stage-col").children(
                   h.div.class("lf-fleet-ribbon").children(
                     symbolPress(
                       h,
                       "lf-fleet-show-rail",
                       "Show sidebar",
-                      { action: "sidebar", key: "rail-show", exhibit },
+                      { action: "sidebar", key: "rail-show", readonly },
                       FleetMessage.ToggleRailHidden(),
                       (press) => keys.control(press, "fleet.sidebar").ref(ShowRailRef),
                     ),
                     h.button
-                      .attrs(pressAttributes("word", "lf-fleet-ribbon-trigger"))
+                      .attrs(buttonAttributes("word", "lf-fleet-ribbon-trigger"))
                       .attr("aria-expanded", model.railOverlayOpen ? "true" : "false")
-                      .attr("disabled", exhibit ? "" : undefined)
+                      .attr("disabled", readonly ? "" : undefined)
                       .on("click", FleetMessage.ToggleRailOverlay({ open: null }))
                       .children(
                         h.span
@@ -2632,21 +2648,21 @@ const Fleet = Html.component({
                               h,
                               "lf-fleet-step-btn",
                               "Previous page",
-                              { action: "previous", key: "step-prev", exhibit },
+                              { action: "previous", key: "step-prev", readonly },
                               FleetMessage.StepPage({ delta: -1, enter: true }),
                             ),
                             symbolPress(
                               h,
                               "lf-fleet-step-btn",
                               "Next page",
-                              { action: "next", key: "step-next", exhibit },
+                              { action: "next", key: "step-next", readonly },
                               FleetMessage.StepPage({ delta: 1, enter: true }),
                             ),
                           )
                       : null,
                   ),
                   model.sweep
-                    ? renderSweep(h, model.sweep, entries, parked, exhibit)
+                    ? renderSweep(h, model.sweep, entries, parked, readonly)
                     : null,
                   // Keyed, so the Sweep's strip coming and going above it keeps the
                   // loaded pages.
@@ -2654,7 +2670,8 @@ const Fleet = Html.component({
                     .key("stage")
                     .class("lf-fleet-stage-wrap")
                     .children(
-                      exhibit
+                      h.span.key("main").attr("hidden", "").attrs(mainMarks),
+                      readonly
                         ? null
                         : h.div.class("lf-fleet-stage").onMount(
                             StageMount({
@@ -2667,7 +2684,7 @@ const Fleet = Html.component({
                               focusSeq: model.focusSeq,
                             }),
                           ),
-                      onSummary && !exhibit && h.props.id
+                      onSummary && !readonly && h.props.id
                         ? h.div
                             .key("summary")
                             .class("lf-fleet-stage")
@@ -2707,8 +2724,11 @@ const Fleet = Html.component({
                                   widget: h.props.id,
                                   source: h.props.order?.origin?.source ?? null,
                                   goals: loading ? null : summary(),
-                                  shows: model.summaryShows,
+                                  shows: h.reads.kept.summaryShows,
                                   at: model.summaryAt,
+                                  thread: model.summaryThread,
+                                  held: inEntries(model),
+                                  glide: model.glide,
                                 },
                                 onEmit: {
                                   Opened: (question) =>
@@ -2716,6 +2736,9 @@ const Fleet = Html.component({
                                   Shows: ({ shows }) =>
                                     FleetMessage.SetSummaryShows({ shows }),
                                   Stood: ({ at }) => FleetMessage.SummaryStood({ at }),
+                                  ShowedThread: ({ shown }) =>
+                                    FleetMessage.SummaryThread({ shown }),
+                                  Outdated: () => FleetMessage.Settle({ glide: true }),
                                 },
                               }),
                             )
@@ -2738,4 +2761,4 @@ const Fleet = Html.component({
   },
 });
 
-export default defineWidget("lf-fleet", Fleet, { kept: [...KEPT_KEYS] });
+export default defineWidget("lf-fleet", Fleet);

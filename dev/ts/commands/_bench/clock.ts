@@ -3,11 +3,15 @@
  * in thread ticks, and for Firefox the OS's count of a thread's CPU time,
  * `libproc`'s on macOS and the scheduler's on Linux.
  */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { Effect } from "effect";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
 import type * as Playwright from "playwright-core";
 import { Posix } from "../../../../server/platform/posix.ts";
+import {
+  listProcesses,
+  ProcessInfo,
+} from "../../../../server/platform/process-info.ts";
 
 // How long `pageProcess` spins a page's main thread to find its process, and how many
 // times it tries.
@@ -52,30 +56,25 @@ export const mainThreadMs = (pid: number): number => {
 };
 
 /** Each Firefox content process under this one, whose command line ends in `tab`. */
-const contentProcesses = (): Array<number> => {
-  const rows = execFileSync("ps", ["-Awwo", "pid=,ppid=,args="], {
-    encoding: "utf8",
-  })
-    .split("\n")
-    .map((row) => row.trim().split(/\s+/))
-    .map(([pid, ppid, ...args]) => ({
-      pid: Number(pid),
-      ppid: Number(ppid),
-      isTab: args.at(-1) === "tab",
-    }));
+const contentProcesses = async (): Promise<Array<number>> => {
+  const rows = await Effect.runPromise(
+    listProcesses.pipe(
+      Effect.provide(ProcessInfo.layer.pipe(Layer.provide(BunServices.layer))),
+    ),
+  );
   const under = (parent: number): typeof rows =>
     rows
       .filter((row) => row.ppid === parent)
       .flatMap((row) => [row, ...under(row.pid)]);
   return under(process.pid)
-    .filter(({ isTab }) => isTab)
+    .filter(({ argv }) => argv.join(" ").trim().split(/\s+/).at(-1) === "tab")
     .map(({ pid }) => pid);
 };
 
 const pageProcess = async (page: Playwright.Page): Promise<number> => {
   let contrasts: Array<readonly [pid: number, ms: number]> = [];
   for (let attempt = 0; attempt < SPIN_TRIES; attempt++) {
-    const pids = contentProcesses();
+    const pids = await contentProcesses();
     const times = () => pids.map(mainThreadMs);
     const ahead = times();
     await page.evaluate(function benchSpin(ms: number) {

@@ -303,6 +303,15 @@ describe("platform/playwright", () => {
             Reflect.set(launched.browser, "_channel", wrappedChannel);
 
             normalPid = yield* Effect.promise(() => readBrowserPid(launched.browser));
+            const { commandLine } = yield* Effect.promise(async () => {
+              const session = await launched.browser.newBrowserCDPSession();
+              try {
+                return await session.send("SystemInfo.getInfo");
+              } finally {
+                await session.detach().catch(() => undefined);
+              }
+            });
+            assert.match(commandLine, /--disable-features=\S*\bMacAppCodeSignClone\b/);
             const page = yield* Effect.promise(() => launched.browser.newPage());
             yield* Effect.promise(() => page.setContent("<h1>ready</h1>"));
             return yield* Effect.promise(() => page.locator("h1").textContent());

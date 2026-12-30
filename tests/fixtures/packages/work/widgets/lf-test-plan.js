@@ -1,8 +1,8 @@
-/* Compiled from lf-test-plan.ts by build/typescript.mjs; edit that file. */ import { Html, Schema } from "/vendor/effect-ui.js";
+import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -15,11 +15,11 @@ const TestPlan = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .attr("role", "group")
         .attr("aria-label", h.props.attrs?.label ?? "")
-        .children(drawSource(h, h.props.children ?? [])),
+        .children(renderSource(h, h.props.children ?? [])),
     ),
 });
 

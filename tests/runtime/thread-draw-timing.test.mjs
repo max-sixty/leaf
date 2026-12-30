@@ -76,18 +76,6 @@ test("Resume writing answers none where the message can no longer be rewritten",
   const [reading] = readings(said("mine", { kind: "comment", author: "user" }));
   const box = document.createElement("div");
   document.body.replaceChildren(box);
-  const commands = {
-    reply: { actions: {} },
-    edit: {
-      land: () => {},
-      saved: () => {},
-      previous: () => {},
-      walk: () => {},
-      reveal: () => {},
-    },
-    showTask: () => {},
-    reaction: { actions: {} },
-  };
   const props = Atom.make({
     message: { ...reading, editable: true },
     place: ALONE,
@@ -96,7 +84,6 @@ test("Resume writing answers none where the message can no longer be rewritten",
     news: null,
     copying: { scope: "alone", of: "mine", at: "", latest: true },
     keys: null,
-    commands,
   });
   const alone = mountChrome(ThreadMessage, box, props);
   await drawn();
@@ -111,7 +98,6 @@ test("Resume writing answers none where the message can no longer be rewritten",
     news: null,
     copying: { scope: "alone", of: "mine", at: "", latest: true },
     keys: null,
-    commands,
   });
   const settled = await Promise.race([
     opening,

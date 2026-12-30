@@ -1,4 +1,4 @@
-/** A widget whose module throws while naming an item (`datumLabel`) still takes a comment
+/** A widget whose module throws while naming an item (`itemLabel`) still takes a comment
  *  on it, and the error reaches the agent. */
 import fs from "node:fs";
 import path from "node:path";
@@ -10,7 +10,7 @@ import { altClick, openCompactComment } from "../aim/helpers.ts";
 
 const MODULE = `
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { datumMarks, defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { itemMarks, defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 const Rows = Html.component({
   name: "Rows",
   props: Schema.Struct(widgetProps),
@@ -20,14 +20,14 @@ const Rows = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
-        h.div.attrs({ ...datumMarks("maths", null), tabindex: "0" }).children("Maths"),
+        h.div.attrs({ ...itemMarks("maths", null), tabindex: "0" }).children("Maths"),
       ),
     ),
 });
 export default defineWidget("lf-rows", Rows, {
-  datumLabel: () => {
+  itemLabel: () => {
     throw new Error("no such lesson");
   },
 });
@@ -62,7 +62,7 @@ test("a widget that throws while naming an item still takes a comment on it", as
     { pageFilesDir },
   );
   await openPage(page, served.url);
-  await altClick(page.locator('[data-lf-datum="maths"]'));
+  await altClick(page.locator('[data-lf-item="maths"]'));
   await openCompactComment(page, "Move this to Tuesday");
   await sending(page, "Move this to Tuesday", () => page.keyboard.press("Enter"));
   const errors = async () =>
@@ -70,13 +70,13 @@ test("a widget that throws while naming an item still takes a comment on it", as
   await expect.poll(async () => (await errors()).length).toBe(1);
   // Each reading of the name fails again.
   await page.close();
-  await consumeBrowserErrors(page, "<lf-rows>'s datumLabel failed", "no such lesson");
+  await consumeBrowserErrors(page, "<lf-rows>'s itemLabel failed", "no such lesson");
   const events = await served.readEvents();
   expect(events.find(({ kind }) => kind === "comment")).toMatchObject({
     text: "Move this to Tuesday",
-    anchor: { element: "rows", datum: "maths" },
+    anchor: { element: "rows", item: "maths" },
   });
   expect((await errors())[0]).toMatchObject({
-    text: expect.stringContaining("<lf-rows>'s datumLabel failed: no such lesson"),
+    text: expect.stringContaining("<lf-rows>'s itemLabel failed: no such lesson"),
   });
 });

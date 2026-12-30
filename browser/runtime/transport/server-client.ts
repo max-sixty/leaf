@@ -38,7 +38,7 @@
    A request can wait forever on a connection that died without a word, as one to a
    server that hangs or across a network that changed. So every read of the page's state
    and drafts, and every write of an event or a draft, ends as a lost request
-   (`whileAnswering`) when the page's news stream fails, the sign that the server no
+   (`whileAnswering`) when the page's freshness stream fails, the sign that the server no
    longer answers (host/state-feed.js, `abandonRequests`), and at `ANSWER_TIMEOUT_MS`
    where no stream stands to say so. Each is asked again as any lost request is, and a
    gesture's attempt keeps a send the server did take from being logged twice.
@@ -47,7 +47,7 @@
    widget so the rest of the page and Threads remain usable, but a presentation
    failure neither rolls back accepted semantic state nor proves pending receipts were
    shown. The window error listener, module load failures, a failure a widget shows
-   (`ShowFailure`) or a custom element reports, the application's presentation and
+   (`Tell({ failure })`) or a custom element reports, the application's presentation and
    settlement of a gesture, and the render check all
    report through the same page-level evidence. The log keeps the first report of each
    fault, told by its context, message and throw site (`exceptionSite`), up to 20, so
@@ -72,15 +72,22 @@ import {
   type Cause,
   Context,
   Effect,
+  FetchHttpClient,
+  HttpBody,
+  HttpClient,
+  type HttpClientError,
+  HttpClientRequest,
+  type HttpClientResponse,
   Latch,
   Layer,
   Queue,
   Schema,
+  type Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { Faults } from "../base/effect-runtime.js";
 import { midUse } from "../dom/focus.js";
-import { exceptionSite, exceptionText } from "../lib/exception.js";
+import { describeFailure, exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic } from "./traffic.js";
 import { InteractionLog } from "./interaction-log.js";
 import { Notifications } from "./notifications.js";
@@ -89,17 +96,15 @@ import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../lib/failure.js";
 import { inSample } from "../base/sample-port.js";
-import { executeHttp, type HttpError, received } from "./http.js";
+import { leafHttp, type LeafHttp } from "./leaf-http.js";
 import type {
+  ApiContracts,
   BrowserCommand,
   ServedChange,
+  ServedDelta,
   ServedEvent,
-  ServedFileSnapshot,
   ServedMediaResponse,
-  ServedRefusal,
-  ServedStaleFile,
   ServedState,
-  ServedTail,
 } from "../../types/contract.js";
 import type { SourceReading } from "../../types/domain.js";
 
@@ -107,7 +112,7 @@ type WholeResponse = ServedState & {
   active: NonNullable<ServedState["active"]>;
   browser: NonNullable<ServedState["browser"]>;
 };
-export type StateResponse = WholeResponse | ServedTail;
+export type StateResponse = WholeResponse | ServedDelta;
 export type CompletedState = Omit<WholeResponse, "data"> & {
   data: { version: string; sources: Record<string, SourceReading> };
 };
@@ -117,17 +122,17 @@ type Held = {
 };
 
 // A state request names what the tab holds, and the answer leaves that out for its
-// reader to restore from the same holding (`Leaf-Held-Basis`,
+// reader to restore from the same holding (`Leaf-State-Key`,
 // server/serving/page-source.ts). An answer to a request naming the reading the tab
 // adopted, by its `browser.basis.key`, may carry only the changes since that reading,
 // each data source that changed among them, and the events logged after it
-// (server/serving/tail.ts). A whole answer at the data version the tab names leaves out
+// (server/serving/delta.ts). A whole answer at the data version the tab names leaves out
 // its sources, since data moves only when an agent sets it. A newer reading can be
 // adopted while a request is out, so its reader captures the holding before asking and
 // completes the answer from that.
 export const heldHeaders = ({ data, state }: Held) => ({
   ...(data.version !== null && { "Leaf-Data-Version": data.version }),
-  ...(state?.browser.basis.key && { "Leaf-Held-Basis": state.browser.basis.key }),
+  ...(state?.browser.basis.key && { "Leaf-State-Key": state.browser.basis.key }),
 });
 
 type Change = ServedChange;
@@ -135,7 +140,7 @@ type Container = Record<string, unknown> | unknown[];
 
 // The list a change names, from the held one: the items it sent and those it changed in
 // their places, those it moved or added after the item it pairs each with, in the
-// list's order, and the rest where they were (server/serving/tail.ts). A changed item
+// list's order, and the rest where they were (server/serving/delta.ts). A changed item
 // is the held one with its own changes applied, so what they leave alone in it, such
 // as each message of a thread one reply joined, keeps its identity too.
 function changedList(
@@ -233,10 +238,6 @@ export function completeState(answer: StateResponse, held: Held): CompletedState
   };
 }
 
-const FileSnapshotRef = Schema.declare(
-  (value): value is ServedFileSnapshot => typeof value === "object" && value !== null,
-);
-
 // An answer `admitResponse` refused: it came from another delivery, and whether the page
 // reloads is already settled there. Each caller says what that means for its request.
 export class LayerRefused extends Schema.TaggedError<
@@ -259,7 +260,7 @@ class RequestLost extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RequestLost", {}) {}
 
-/** The structured HTTP failure produced by requestJson, including a file conflict. */
+/** The structured HTTP failure produced by requestJson. */
 export class RequestError extends Schema.TaggedError<
   RequestError,
   { readonly brand: unique symbol }
@@ -268,50 +269,53 @@ export class RequestError extends Schema.TaggedError<
   status: Schema.Number,
   body: Schema.String,
   cause: Schema.optional(Schema.Any),
-  current: Schema.optional(Schema.UndefinedOr(FileSnapshotRef)),
   said: Schema.optional(Schema.UndefinedOr(Schema.String)),
 }) {}
 
+type ResponseHead = Readonly<{
+  status: number;
+  headers: Readonly<Record<string, string | undefined>>;
+}>;
+
+const isOk = (status: number) => status >= 200 && status < 300;
+
 // What a response's `text` says as JSON, or how the server refused.
 const parsedJson = <T>(
-  response: Response,
+  response: HttpClientResponse.HttpClientResponse,
   text: string,
   what: string,
 ): Effect.Effect<T, RequestError> =>
   Effect.gen(function* () {
-    const { status, ok, headers } = response;
+    const { status, headers } = response;
+    const ok = isOk(status);
     const unsaid = `${what}: HTTP ${status}`;
-    const json = headers.get("Content-Type")?.split(";").at(0)?.trim();
-    const answer =
+    const json = headers["content-type"]?.split(";").at(0)?.trim();
+    const answer: unknown =
       ok || json === "application/json"
         ? yield* Effect.try({
-            try: () => JSON.parse(text),
+            try: () => JSON.parse(text) as unknown,
             catch: (cause) =>
               new RequestError({ message: unsaid, status, body: text, cause }),
           })
         : null;
-    if (ok) return answer;
+    if (ok) return answer as T;
     // `said` is the server's own words for the refusal, where it gave any.
-    const refusal: ServedRefusal | ServedStaleFile | null = answer;
-    const said = typeof refusal?.error === "string" ? refusal.error : undefined;
-    const current =
-      refusal &&
-      "current" in refusal &&
-      typeof refusal.current === "object" &&
-      refusal.current !== null
-        ? refusal.current
+    const said =
+      typeof answer === "object" &&
+      answer !== null &&
+      "error" in answer &&
+      typeof answer.error === "string"
+        ? answer.error
         : undefined;
     return yield* new RequestError({
       message: said ?? unsaid,
       status,
       body: text,
       cause: undefined,
-      current,
       said,
     });
   });
 
-const encoder = new window.TextEncoder();
 // Below the 64 KiB limit, so a message too long for it goes out as an ordinary
 // request; a gesture's body is far smaller.
 const KEEPALIVE_BYTES = 60_000;
@@ -342,23 +346,63 @@ export type EventAnswer = Readonly<{
   state: CompletedState | null;
 }>;
 
+export type JsonEndpoint = {
+  [K in keyof ApiContracts]: ApiContracts[K]["response"] extends void ? never : K;
+}[keyof ApiContracts];
+
+type PathParamNames<S extends string> =
+  S extends `${string}/:${infer Param}/${infer Rest}`
+    ? Param | PathParamNames<`/${Rest}`>
+    : S extends `${string}/:${infer Param}`
+      ? Param
+      : never;
+
+type EndpointTarget<K extends keyof ApiContracts> = [PathParamNames<K>] extends [never]
+  ? { readonly params?: undefined; readonly url?: undefined }
+  : | {
+        readonly params: Readonly<Record<PathParamNames<K>, string>>;
+        readonly url?: undefined;
+      }
+    | { readonly url: string; readonly params?: undefined };
+
+type EndpointBody<K extends keyof ApiContracts> = ApiContracts[K] extends {
+  readonly request: infer Req;
+}
+  ? { readonly body: Req }
+  : { readonly body?: undefined };
+
+export type JsonRequestOptions<K extends JsonEndpoint> = EndpointTarget<K> &
+  EndpointBody<K> & {
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly init?: Pick<globalThis.RequestInit, "cache" | "keepalive" | "credentials">;
+    readonly what: string;
+  };
+
+type AdmittedHttp = HttpClient.HttpClient.With<
+  HttpClientError.HttpClientError | LayerRefused,
+  Scope.Scope
+>;
+
 export type ServerClientService = Readonly<{
-  pageUrl: (path: string) => string;
+  http: LeafHttp;
+  pageHttp: LeafHttp;
+  admittedHttp: AdmittedHttp;
   takeLeafUnload: () => boolean;
   leafReloads: () => boolean;
   reloadDocument: () => void;
   deliveryReloading: () => boolean;
   takeReload: () => boolean;
-  documentHeaders: (headers?: HeadersInit) => Headers;
   heldReading: () => Held;
-  requestJson: <T>(
-    url: string,
-    init: RequestInit,
-    what: string,
-  ) => Effect.Effect<T, HttpError | RequestError | LayerRefused>;
+  requestJson: <K extends JsonEndpoint>(
+    endpoint: K,
+    options: JsonRequestOptions<K>,
+  ) => Effect.Effect<
+    ApiContracts[K]["response"],
+    HttpClientError.HttpClientError | RequestError | LayerRefused
+  >;
   sameLayer: (identity: string) => boolean;
-  admitResponse: (response: Response) => boolean;
-  admitReading: (response: Response) => boolean;
+  admitResponse: (response: ResponseHead) => boolean;
+  admitReading: (response: ResponseHead) => boolean;
   keyRefused: () => boolean;
   sessionActiveAtom: Atom.Atom<boolean>;
   sessionIsActive: () => boolean;
@@ -372,11 +416,9 @@ export type ServerClientService = Readonly<{
     event: BrowserCommand,
   ) => Effect.Effect<
     EventAnswer,
-    EventPostError | HttpError | RequestLost | Cause.TimeoutError
+    EventPostError | HttpClientError.HttpClientError | RequestLost | Cause.TimeoutError
   >;
-  uploadMedia: (
-    file: Blob,
-  ) => Effect.Effect<string, EventPostError | HttpError | RequestError>;
+  uploadMedia: (file: Blob) => Effect.Effect<string, EventPostError | RequestError>;
   reportPageError: (reason: unknown, context?: string) => void;
   reportCarried: (reason: unknown, context?: string) => void;
 }>;
@@ -410,6 +452,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const errors = yield* Errors;
       const notifications = yield* Notifications;
       const interactionLog = yield* InteractionLog;
+      const http = leafHttp(yield* HttpClient.HttpClient);
 
       const sessionActive = Atom.make(!config.delivery.release);
       const agentStopped = Atom.make(false);
@@ -453,15 +496,15 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       const urlFor = (path: string) =>
         config.pageRoot !== null ? new URL(path, config.pageRoot).href : path;
 
-      const sameRelease = (response: Response) => {
-        const served = response.headers.get("Leaf-Release");
+      const sameRelease = (response: ResponseHead) => {
+        const served = response.headers["leaf-release"];
         return !release || !served || served === release;
       };
 
       // Whether an answer comes from a server running this document's runtime. A website
       // release names its runtime, so neither side names one there.
-      const sameRuntime = (response: Response) => {
-        const served = response.headers.get("Leaf-Runtime");
+      const sameRuntime = (response: ResponseHead) => {
+        const served = response.headers["leaf-runtime"];
         return !runtimeIdentity || !served || served === runtimeIdentity;
       };
 
@@ -470,13 +513,18 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       // the question open for the next foreign answer.
       const sourceMovedOn: Effect.Effect<boolean | undefined> = !probe
         ? Effect.succeed(true)
-        : executeHttp(probe, { cache: "no-store" }, (response) =>
-            Effect.sync(() => {
-              if (!response.ok) return undefined;
-              if (!sameRuntime(response)) return true;
-              const identity = response.headers.get("Leaf-Layer");
-              return identity ? identity !== layerIdentity : undefined;
-            }),
+        : Effect.scoped(
+            http.get(probe).pipe(
+              Effect.provideService(FetchHttpClient.RequestInit, {
+                cache: "no-store",
+              }),
+              Effect.map((response) => {
+                if (!isOk(response.status)) return undefined;
+                if (!sameRuntime(response)) return true;
+                const identity = response.headers["leaf-layer"];
+                return identity ? identity !== layerIdentity : undefined;
+              }),
+            ),
           ).pipe(Effect.orElseSucceed(() => undefined));
 
       // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
@@ -507,7 +555,12 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         ) as PerformanceNavigationTiming[];
         return arrival?.type === "reload" ? Math.max(0, 10_000 - performance.now()) : 0;
       }
-      const rested = Atom.make(Effect.suspend(() => Effect.sleep(sinceReload())));
+      const layerContext = yield* Effect.context<never>();
+      const rested = Atom.make(
+        Effect.suspend(() => Effect.sleep(sinceReload())).pipe(
+          Effect.provideContext(layerContext),
+        ),
+      );
 
       const reloadDue = Atom.make((get) => {
         const reload = get(reloadAtom);
@@ -545,39 +598,26 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         if (registry.get(reloadAtom) === null) foreign.openUnsafe();
       }
 
-      function documentHeaders(headers?: HeadersInit) {
-        const revision = registry.get(runtimeAtoms.revision);
-        const result = new Headers({
-          ...(revision && {
-            "Leaf-View-Revision": String(revision),
-          }),
-          ...(release && { "Leaf-Release": release }),
-        });
-        new Headers(headers).forEach((value, name) => result.set(name, value));
-        return result;
-      }
-
       function activateSession(broadcast: boolean) {
         const activated = !registry.get(sessionActive);
         registry.set(sessionActive, true);
         if (broadcast && activated) channel?.postMessage({ active: true });
       }
 
-      function observeSession(response: Response) {
-        const reference = response.headers.get("Leaf-Session-Reference");
-        if (reference !== null && /^\d{12}$/.test(reference))
+      function observeSession(response: ResponseHead) {
+        const reference = response.headers["leaf-session-reference"];
+        if (reference !== undefined && /^\d{12}$/.test(reference))
           registry.set(sessionReference, reference);
-        const mode = response.headers.get("Leaf-Session");
+        const mode = response.headers["leaf-session"];
         if (mode === "active") activateSession(true);
-        if (mode !== null)
+        if (mode !== undefined)
           registry.set(
             agentStopped,
-            mode === "passive" ||
-              response.headers.get("Leaf-State-Source") === "durable",
+            mode === "passive" || response.headers["leaf-state-source"] === "durable",
           );
       }
 
-      function observeKey(response: Response) {
+      function observeKey(response: ResponseHead) {
         registry.set(keyRefused, response.status === KEY_REFUSED);
       }
 
@@ -589,7 +629,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
 
       // Whether an answer comes from this document's delivery. One from another starts the
       // reload onto it.
-      function sameDelivery(response: Response, ofThisLayer: boolean) {
+      function sameDelivery(response: ResponseHead, ofThisLayer: boolean) {
         // The release goes first: a new release's answer may also name a new layer, and the
         // probe that would settle a layer is this release's own asset, gone once the edge
         // has moved on.
@@ -597,7 +637,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           oweReload("resting");
           return false;
         }
-        const identity = response.headers.get("Leaf-Layer");
+        const identity = response.headers["leaf-layer"];
         if (ofThisLayer && identity && !sameLayer(identity)) return false;
         if (!sameRuntime(response)) {
           reloadDelivery();
@@ -606,41 +646,62 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         return true;
       }
 
-      function admitted(response: Response, ofThisLayer: boolean) {
+      function admitted(response: ResponseHead, ofThisLayer: boolean) {
         observeSession(response);
         observeKey(response);
         // Failure responses still name session activation and its public reference. Their
         // status and error body belong to the caller, not to successful-payload admission.
-        if (!response.ok) return true;
+        if (!isOk(response.status)) return true;
         if (registry.get(reloadAtom) !== null || !sameDelivery(response, ofThisLayer))
           return false;
         holdWaiting(null);
         return true;
       }
 
-      const admitResponse = (response: Response) => admitted(response, true);
-      const admitReading = (response: Response) => admitted(response, false);
+      const admitResponse = (response: ResponseHead) => admitted(response, true);
+      const admitReading = (response: ResponseHead) => admitted(response, false);
+
+      // Page requests carry the document's revision and release defaults, preserving any
+      // explicit header such as a sample's owning revision.
+      const pageHttp: LeafHttp = http.pipe(
+        HttpClient.mapRequest((request) => {
+          const revision = registry.get(runtimeAtoms.revision);
+          return HttpClientRequest.setHeaders(request, {
+            ...(revision ? { "leaf-view-revision": String(revision) } : {}),
+            ...(release ? { "leaf-release": release } : {}),
+            ...request.headers,
+          });
+        }),
+      );
+
+      const admittedHttp: AdmittedHttp = pageHttp.pipe(
+        HttpClient.filterOrFail(
+          admitResponse,
+          () => new LayerRefused({ message: "Leaf's layer changed" }),
+        ),
+      );
 
       // The JSON a response carries, failing with the server's own words where it refused.
-      // A body lost on its way fails as a lost request does, with the browser's error.
-      const jsonOf = <T>(response: Response, what: string) =>
-        received(() => response.text()).pipe(
-          Effect.flatMap((text) => parsedJson<T>(response, text, what)),
-        );
-
-      const request = <A, E>(
-        url: string,
-        init: RequestInit,
-        read: (response: Response) => Effect.Effect<A, E>,
+      // A body lost on its way fails as a lost request does, with `HttpClientError`.
+      const jsonOf = <T>(
+        response: HttpClientResponse.HttpClientResponse,
+        what: string,
       ) =>
-        Effect.suspend(() =>
-          executeHttp(url, { ...init, headers: documentHeaders(init.headers) }, read),
+        response.text.pipe(
+          Effect.flatMap((text) => parsedJson<T>(response, text, what)),
         );
 
       // Whether the server has a document to give in place of this one. A reload without one
       // leaves the user the browser's own error page.
       const documentServed = Effect.suspend(() =>
-        request(location.href, { cache: "no-store" }, ({ ok }) => Effect.succeed(ok)),
+        Effect.scoped(
+          pageHttp.get(location.href).pipe(
+            Effect.provideService(FetchHttpClient.RequestInit, {
+              cache: "no-store",
+            }),
+            Effect.map(({ status }) => isOk(status)),
+          ),
+        ),
       ).pipe(
         whileAnswering,
         Effect.orElseSucceed(() => false),
@@ -671,24 +732,51 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         Effect.forkScoped({ startImmediately: true }),
       );
 
-      const requestJson = <T>(url: string, init: RequestInit, what: string) =>
-        request(
-          url,
-          init,
-          Effect.fnUntraced(function* (response) {
-            if (!admitResponse(response))
-              return yield* new LayerRefused({
-                message: `Leaf's layer changed while requesting ${what}`,
-              });
-            return yield* jsonOf<T>(response, what);
-          }),
+      const endpointUrl = (
+        endpoint: string,
+        params?: Readonly<Record<string, string>>,
+        url?: string,
+      ) => {
+        if (url !== undefined) return url;
+        const [, rawPath] = endpoint.split(" ", 2);
+        const path = rawPath!
+          .slice(1)
+          .replace(/:([^/]+)/g, (_, name: string) =>
+            encodeURIComponent(params![name]!),
+          );
+        return urlFor(path);
+      };
+
+      const requestJson: ServerClientService["requestJson"] = (endpoint, options) =>
+        Effect.scoped(
+          admittedHttp
+            .execute(
+              HttpClientRequest.make(endpoint.startsWith("POST ") ? "POST" : "GET")(
+                endpointUrl(endpoint, options.params, options.url),
+                {
+                  ...(options.headers !== undefined && { headers: options.headers }),
+                  ...(options.body !== undefined && {
+                    body: HttpBody.jsonUnsafe(options.body),
+                  }),
+                },
+              ),
+            )
+            .pipe(
+              Effect.provideService(FetchHttpClient.RequestInit, options.init ?? {}),
+              Effect.flatMap((response) =>
+                jsonOf<ApiContracts[typeof endpoint]["response"]>(
+                  response,
+                  options.what,
+                ),
+              ),
+            ),
         );
 
       // The state an answer carries, completed from what its request named, or null where it
       // carries none this document can read: another Leaf's, or a malformed one, which is
       // reported. What became of the event is in the answer beside it either way.
       const stateIn = (
-        response: Response,
+        response: ResponseHead,
         answer: EventAnswerBody | null,
         held: Held,
       ) => {
@@ -723,43 +811,46 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
               });
             }),
             () => {
-              const body = JSON.stringify(event);
-              return executeHttp(
-                urlFor("api/event"),
-                {
-                  method: "POST",
-                  headers: documentHeaders({
-                    "Content-Type": "application/json",
-                    ...heldHeaders(held),
-                  }),
-                  body,
-                  // A gesture sent as the tab closes, such as the edit a playground records on
-                  // leaving, still reaches the log: a keepalive request outlives its document,
-                  // which Firefox otherwise drops before it leaves. A page may have 64 KiB of
-                  // keepalive bodies in flight and the browser refuses a request past that, so
-                  // a longer message goes out tied to its document.
-                  keepalive: encoder.encode(body).byteLength < KEEPALIVE_BYTES,
-                },
-                (response) =>
-                  Effect.gen(function* () {
-                    logInteraction("event_response", {
-                      kind: event.kind,
-                      attempt: event.attempt ?? null,
-                      status: response.status,
-                    });
-                    const answer: EventAnswerBody | null = yield* Effect.promise(() =>
-                      response.json().catch(() => null),
-                    );
-                    const state = stateIn(response, answer, held);
-                    // A refused key is no answer to the event: the server read none of it, so the
-                    // send failed the way a lost connection fails and is retried as one. The page
-                    // status names the link that ends it.
-                    if (response.status === KEY_REFUSED)
-                      return yield* new EventPostError({
-                        message: "the server refused this page's key",
-                      });
-                    return { answer, state };
-                  }),
+              const body = HttpBody.jsonUnsafe(event);
+              return Effect.scoped(
+                pageHttp
+                  .execute(
+                    HttpClientRequest.post(urlFor("api/event")).pipe(
+                      HttpClientRequest.setHeaders(heldHeaders(held)),
+                      HttpClientRequest.setBody(body),
+                    ),
+                  )
+                  .pipe(
+                    // A gesture sent as the tab closes, such as the edit a playground records on
+                    // leaving, still reaches the log: a keepalive request outlives its document,
+                    // which Firefox otherwise drops before it leaves. A page may have 64 KiB of
+                    // keepalive bodies in flight and the browser refuses a request past that, so
+                    // a longer message goes out tied to its document.
+                    Effect.provideService(FetchHttpClient.RequestInit, {
+                      keepalive: body.contentLength < KEEPALIVE_BYTES,
+                    }),
+                    Effect.flatMap((response) =>
+                      Effect.gen(function* () {
+                        logInteraction("event_response", {
+                          kind: event.kind,
+                          attempt: event.attempt ?? null,
+                          status: response.status,
+                        });
+                        const answer = (yield* response.json.pipe(
+                          Effect.orElseSucceed(() => null),
+                        )) as EventAnswerBody | null;
+                        const state = stateIn(response, answer, held);
+                        // A refused key is no answer to the event: the server read none of it, so the
+                        // send failed the way a lost connection fails and is retried as one. The page
+                        // status names the link that ends it.
+                        if (response.status === KEY_REFUSED)
+                          return yield* new EventPostError({
+                            message: "the server refused this page's key",
+                          });
+                        return { answer, state };
+                      }),
+                    ),
+                  ),
               ).pipe(
                 whileAnswering,
                 Effect.tapError((error) =>
@@ -769,7 +860,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
                         logInteraction("event_response", {
                           kind: event.kind,
                           attempt: event.attempt ?? null,
-                          error: String(error),
+                          error: describeFailure(error.cause ?? error),
                         });
                       }),
                 ),
@@ -785,22 +876,26 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           : Effect.acquireUseRelease(
               Effect.sync(() => traffic.count("sends")),
               () =>
-                request(
-                  urlFor("api/media"),
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": file.type },
-                    body: file,
-                  },
-                  (response) => {
-                    admitResponse(response);
-                    return jsonOf<ServedMediaResponse>(response, "image upload");
-                  },
+                Effect.scoped(
+                  pageHttp
+                    .execute(
+                      HttpClientRequest.post(urlFor("api/media")).pipe(
+                        HttpClientRequest.setBody(
+                          HttpBody.raw(file, { contentType: file.type }),
+                        ),
+                      ),
+                    )
+                    .pipe(
+                      Effect.flatMap((response) => {
+                        admitResponse(response);
+                        return jsonOf<ServedMediaResponse>(response, "image upload");
+                      }),
+                    ),
                 ),
               () => Effect.sync(() => traffic.count("acked")),
             ).pipe(
               Effect.map(({ path }) => path),
-              Effect.catchTag("HttpError", () =>
+              Effect.catchTag("HttpClientError", () =>
                 Effect.fail(new EventPostError({ message: NO_ANSWER })),
               ),
             );
@@ -883,7 +978,9 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       );
 
       return {
-        pageUrl: urlFor,
+        http,
+        pageHttp,
+        admittedHttp,
         takeLeafUnload: () => {
           const asked = registry.get(unload) === "asked";
           if (asked) registry.set(unload, "taken");
@@ -897,7 +994,6 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
           if (owed) registry.set(reloadAtom, "taken");
           return owed;
         },
-        documentHeaders,
         heldReading,
         requestJson,
         sameLayer,

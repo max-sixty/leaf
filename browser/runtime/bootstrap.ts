@@ -31,7 +31,7 @@ import type {
   // `_leaf-recovered` is the mark recovery puts on the one document it asks for, so a
   // document that comes back on the same dead release, or fails to load again from the
   // same server, stops asking and leaves reloading to the user.
-  // `t` is the host key a handover link carries; the server has already answered it
+  // `t` is the host key a handoff link carries; the server has already answered it
   // with the cookie every later request rides on, so what stays in the address bar is
   // a link the user can copy, share, or screen without handing out every page on the
   // machine. All three leave before the user sees them.
@@ -85,9 +85,9 @@ import type {
       window.addEventListener("message", connect);
     });
     window.lfSampleConnection = connection;
-    // A framed sample paints once its page wears what the host offered with the port
-    // (host/sample-child.js, `WearAppearance`). A document opened as a window has no
-    // containing page and paints at once.
+    // A framed sample paints once the document root's first head sync writes what the
+    // host offered with the port (document-root.js, `mountDocument`). A document opened
+    // as a window has no containing page and paints at once.
     root.toggleAttribute("data-lf-sample-connecting", window.parent !== window);
     window.parent.postMessage(
       { type: "leaf-sample-connect", sample: pageRoot, nonce },
@@ -114,7 +114,7 @@ import type {
       );
     });
   }
-  const incarnation = script.dataset.lfServer;
+  const serverId = script.dataset.lfServer;
   const layer = script.dataset.lfLayer;
   const release = script.dataset.lfRelease;
   let recovering = false;
@@ -153,10 +153,10 @@ import type {
     status.textContent = root.hasAttribute("data-lf-outdated")
       ? `This browser is too old for Leaf. ${NEEDS} You can read this page, but not comment or answer on it.`
       : page
-        ? "Leaf couldn't start: this page has a problem its author needs to fix."
+        ? "Leaf couldn’t start: this page has a problem its author needs to fix."
         : recovered
-          ? "Leaf couldn't start. Reload to try again."
-          : "Leaf couldn't start. This page reloads when it can.";
+          ? "Leaf couldn’t start. Reload to try again."
+          : "Leaf couldn’t start. This page reloads when it can.";
     status.style.paddingInline = "1rem";
     if (!page) {
       const reload = document.createElement("button");
@@ -204,7 +204,7 @@ import type {
         const probe = script.getAttribute("data-lf-probe");
         if (probe === null)
           throw new Error("Startup recovery requires its delivery probe");
-        // Unlike every other request (transport/http.js, `pageFetch`), this names no
+        // Unlike every other request (transport/leaf-http.js, `leafHttp`), this names no
         // page: a document that hasn't started asks whichever server stands here now.
         const response = await window.fetch(probe, { cache: "no-store" });
         // The release this document names is gone, so nothing this document can load
@@ -216,7 +216,7 @@ import type {
           const identity = response.headers.get("Leaf-Layer");
           const currentRelease = response.headers.get("Leaf-Release");
           if (
-            (current && current !== incarnation) ||
+            (current && current !== serverId) ||
             (identity && identity !== layer) ||
             (release && currentRelease && currentRelease !== release)
           ) {

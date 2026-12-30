@@ -1,9 +1,17 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Fiber, FileSystem, Path, Queue, Stream } from "effect";
+import { Effect, Fiber, FileSystem, Layer, Path, Queue, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { FileLock } from "../platform/file-lock";
+import { appendRawRecord } from "../records/test-helpers";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
-import { collectStreamText, getMainTs, runMainProcess } from "./cli-test-helpers";
+import {
+  collectStreamText,
+  getMainTs,
+  runMainProcess,
+  runMainTruncatedStdout,
+} from "./cli-test-helpers";
 
 const spawnFollower = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -47,50 +55,10 @@ const spawnFollower = (args: ReadonlyArray<string>) =>
     };
   });
 
-const appendFromPython = (
-  logPath: string,
-  records: ReadonlyArray<Record<string, unknown>>,
-) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const script = `
-import fcntl, json, os, sys
-log_path = sys.argv[1]
-records = json.loads(sys.argv[2])
-fd = os.open(log_path, os.O_RDWR)
-try:
-    fcntl.flock(fd, fcntl.LOCK_EX)
-    try:
-        end = os.lseek(fd, 0, os.SEEK_END)
-        lines = []
-        for rec in records:
-            line = json.dumps(rec, ensure_ascii=False)
-            for ch in "\\u2028\\u2029\\u0085":
-                line = line.replace(ch, f"\\\\u{ord(ch):04x}")
-            lines.append(line + "\\n")
-        data = "".join(lines).encode("utf-8")
-        written = 0
-        while written < len(data):
-            written += os.pwrite(fd, data[written:], end + written)
-        os.fsync(fd)
-    finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
-finally:
-    os.close(fd)
-`;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make("python3", ["-c", script, logPath, JSON.stringify(records)], {
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const status = yield* handle.exitStatus;
-    assert.strictEqual(status._tag, "Exited");
-    if (status._tag === "Exited") {
-      assert.strictEqual(Number(status.code), 0);
-    }
-  });
+const appendLive = (pageDir: string, records: ReadonlyArray<Record<string, unknown>>) =>
+  Effect.forEach(records, (rec) => appendRawRecord(pageDir, rec)).pipe(
+    Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
+  );
 
 describe("commands/page-events (subprocess)", () => {
   it.live(
@@ -243,7 +211,7 @@ describe("commands/page-events (subprocess)", () => {
   );
 
   it.live(
-    "--follow streams live appends written by Python and exits 0 cleanly on SIGTERM and SIGINT",
+    "--follow streams live appends written concurrently and exits 0 cleanly on SIGTERM and SIGINT",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -261,16 +229,16 @@ describe("commands/page-events (subprocess)", () => {
         assert.strictEqual(ev1.seq, 1);
         assert.strictEqual(ev1.id, "e1");
 
-        // Python appends two live events (including unknown kind + U+2028 line separator).
-        yield* appendFromPython(logPath, [
+        // Append two live events under FileLock (including unknown kind + U+2028) while the follower tails events.jsonl.
+        yield* appendLive(dir, [
           {
-            id: "py1",
+            id: "live1",
             kind: "comment",
             author: "user",
             text: "hello\u2028world",
           },
           {
-            id: "py2",
+            id: "live2",
             kind: "future-custom-kind",
             author: "agent",
             extra: 42,
@@ -280,10 +248,10 @@ describe("commands/page-events (subprocess)", () => {
         const ev2 = yield* follower.nextEvent;
         const ev3 = yield* follower.nextEvent;
         assert.strictEqual(ev2.seq, 2);
-        assert.strictEqual(ev2.id, "py1");
+        assert.strictEqual(ev2.id, "live1");
         assert.strictEqual(ev2.text, "hello\u2028world");
         assert.strictEqual(ev3.seq, 3);
-        assert.strictEqual(ev3.id, "py2");
+        assert.strictEqual(ev3.id, "live2");
         assert.strictEqual(ev3.kind, "future-custom-kind");
         assert.strictEqual(ev3.extra, 42);
 
@@ -302,12 +270,12 @@ describe("commands/page-events (subprocess)", () => {
           "--after",
           "3",
         ]);
-        yield* appendFromPython(logPath, [
-          { id: "py3", kind: "comment", author: "user", text: "after resume" },
+        yield* appendLive(dir, [
+          { id: "live3", kind: "comment", author: "user", text: "after resume" },
         ]);
         const ev4 = yield* resumed.nextEvent;
         assert.strictEqual(ev4.seq, 4);
-        assert.strictEqual(ev4.id, "py3");
+        assert.strictEqual(ev4.id, "live3");
 
         process.kill(resumed.pid, "SIGINT");
         const intExit = yield* resumed.waitExit;
@@ -322,11 +290,9 @@ describe("commands/page-events (subprocess)", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const mainTs = yield* getMainTs;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ev-pipe-" });
         const logPath = pathService.join(dir, EVENTS_FILE);
-        // Write 2,000 events (> pipe buffer) so writing after `head -1` hits EPIPE.
+        // Write 2,000 events (> pipe buffer) so closing stdout after line 1 hits EPIPE.
         const pad = "x".repeat(200);
         const lines =
           Array.from({ length: 2000 }, (_, i) =>
@@ -334,29 +300,17 @@ describe("commands/page-events (subprocess)", () => {
           ).join("\n") + "\n";
         yield* fs.writeFileString(logPath, lines);
 
-        for (const followFlag of ["", "--follow"]) {
-          const cmd = `set -o pipefail; ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} page events ${JSON.stringify(dir)} ${followFlag} | head -1`;
-          const handle = yield* spawner.spawn(
-            ChildProcess.make("bash", ["-c", cmd], {
-              stdin: "ignore",
-              stdout: "pipe",
-              stderr: "pipe",
-            }),
+        for (const extra of [[], ["--follow"]] as const) {
+          const piped = yield* runMainTruncatedStdout(
+            ["page", "events", dir, ...extra],
+            (text) => text.includes("\n"),
           );
-          const [stdout, stderr, status] = yield* Effect.all(
-            [
-              collectStreamText(handle.stdout),
-              collectStreamText(handle.stderr),
-              handle.exitStatus,
-            ],
-            { concurrency: "unbounded" },
-          );
-          assert.strictEqual(status._tag, "Exited");
-          if (status._tag === "Exited") {
-            assert.strictEqual(Number(status.code), 0);
-          }
-          assert.strictEqual(stderr, "");
-          const first = JSON.parse(stdout.trim()) as Record<string, unknown>;
+          assert.strictEqual(piped.exitCode, 0, piped.stderr);
+          assert.strictEqual(piped.stderr, "");
+          const first = JSON.parse(piped.stdout.split("\n")[0]!) as Record<
+            string,
+            unknown
+          >;
           assert.strictEqual(first.seq, 1);
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

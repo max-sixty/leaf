@@ -6,8 +6,8 @@
  * - `matchingAttempt` idempotency & `attempt-conflict`
  * - `onThisPage` (including explicit `revision: null`), `voiced`, `attributeSlotErrors`
  * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
- * - Bound files (`files@50.json` + host grants) and 16-hex `valueRevision`
- * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
+ * - Bound files (`files.json` + host grants) and 16-hex `valueRevision`
+ * - `writeRefusal` (`older-protocol`, `newer-protocol`) & `loadPageSnapshotView`
  */
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
@@ -210,7 +210,7 @@ const TEST_REGISTRY: ComposedRegistry = {
     inputs: { file: { source: "source", contract: "text-document" } },
   },
   "lf-sample": {
-    exhibit: true,
+    demo: true,
     content: "prose",
     attributes: { type: "object", properties: { id: { type: "string" } } },
   },
@@ -422,12 +422,12 @@ describe("Event admission refusal classes & enrichment", () => {
         anchor: { element: "s" },
       },
     );
-    expect(Result.getOrThrow(onLong).facts?.element?.says).toBe(
+    expect(Result.getOrThrow(onLong).facts?.element?.excerpt).toBe(
       `${"🍃".repeat(9)}${" 😀".repeat(199)}…`,
     );
   });
 
-  test("widget action/report gates: sender, verb, detail, exhibit, members, positions, slots", () => {
+  test("widget action/report gates: sender, verb, detail, demo, members, positions, slots", () => {
     const view = makeView();
     expectRefused(
       admit(view, [], {
@@ -615,10 +615,10 @@ describe("Event admission refusal classes & enrichment", () => {
 
   test("stale-move, stale-decision, and left-out-widget across revisions", () => {
     const doc1 = parseSourceDocument(
-      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k1">1</lf-card><lf-card id="k2">2</lf-card></lf-column></lf-board><lf-draft id="d-restated"><pre>v1</pre></lf-draft><lf-draft id="d"><pre>v1</pre></lf-draft></main>`,
+      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k1">1</lf-card><lf-card id="k2">2</lf-card></lf-column></lf-board><lf-draft id="d-invalidated"><pre>v1</pre></lf-draft><lf-draft id="d"><pre>v1</pre></lf-draft></main>`,
     );
     const doc2 = parseSourceDocument(
-      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k2">2</lf-card><lf-card id="k1">1</lf-card></lf-column></lf-board><lf-draft id="d-restated" restated><pre>v2</pre></lf-draft></main>`,
+      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k2">2</lf-card><lf-card id="k1">1</lf-card></lf-column></lf-board><lf-draft id="d-invalidated" invalidated><pre>v2</pre></lf-draft></main>`,
     );
     const multiView = createMemoryPageView({
       revisions: new Map([
@@ -634,7 +634,7 @@ describe("Event admission refusal classes & enrichment", () => {
         ts: NOW,
         author: "page",
         revision: 2,
-        restated: ["d-restated"],
+        invalidated: ["d-invalidated"],
         activation: "r2-0000000000000000",
       }),
     ];
@@ -654,7 +654,7 @@ describe("Event admission refusal classes & enrichment", () => {
         kind: "action",
         author: "user",
         revision: 1,
-        widget: "d-restated",
+        widget: "d-invalidated",
         verb: "edit",
         detail: { value: "stale edit" },
       }),
@@ -674,7 +674,7 @@ describe("Event admission refusal classes & enrichment", () => {
     // Another browser's unread edit doesn't hide what the agent did since.
     const drafts = createMemoryPageView({ document: doc1, registry: TEST_REGISTRY });
     for (const [widget, code] of [
-      ["d-restated", "stale-decision"],
+      ["d-invalidated", "stale-decision"],
       ["d", "left-out-widget"],
     ] as const) {
       const edit = (browser: string, value: string) => ({
@@ -693,12 +693,12 @@ describe("Event admission refusal classes & enrichment", () => {
     }
   });
 
-  test("a pick whose every option a revision restated gives way to the markup", () => {
+  test("a pick whose every option a revision invalidated gives way to the markup", () => {
     const page = (felt = "", steel = "") =>
       parseSourceDocument(
         `<main><lf-options id="roof"><lf-option id="felt"${felt}>Felt</lf-option><lf-option id="steel"${steel}>Steel</lf-option></lf-options></main>`,
       );
-    const documents = [page(), page(" restated", " selected")];
+    const documents = [page(), page(" invalidated", " selected")];
     const view = createMemoryPageView({
       revisions: new Map(
         documents.map((document, at) => [
@@ -721,7 +721,7 @@ describe("Event admission refusal classes & enrichment", () => {
       ts: NOW,
       author: "page",
       revision: 2,
-      restated: ["felt"],
+      invalidated: ["felt"],
       activation: "r2-0000000000000000",
     });
     const reads = (
@@ -868,7 +868,7 @@ describe("Event admission refusal classes & enrichment", () => {
       }
   });
 
-  test("anchors: datum-unbound-source, datum-unsupplied-source, datum-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {
+  test("anchors: item-unbound-source, item-unsupplied-source, item-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {
     const view = makeView();
     expectRefused(
       admit(view, [], {
@@ -878,12 +878,12 @@ describe("Event admission refusal classes & enrichment", () => {
         text: "unbound",
         anchor: {
           element: "chart1",
-          datum: "42",
+          item: "42",
           source: "other-src",
           source_revision: "0123456789abcdef",
         },
       }),
-      "datum-unbound-source",
+      "item-unbound-source",
     );
 
     const unsuppliedView = makeView({ supplied: new Set(), sources: new Map() });
@@ -895,12 +895,12 @@ describe("Event admission refusal classes & enrichment", () => {
         text: "unsupplied",
         anchor: {
           element: "chart1",
-          datum: "42",
+          item: "42",
           source: "sales",
           source_revision: "0123456789abcdef",
         },
       }),
-      "datum-unsupplied-source",
+      "item-unsupplied-source",
     );
 
     const brokenDoc = parseSourceDocument(
@@ -915,12 +915,12 @@ describe("Event admission refusal classes & enrichment", () => {
         text: "undrawn",
         anchor: {
           element: "chart1",
-          datum: "42",
+          item: "42",
           source: "broken",
           source_revision: "fedcba9876543210",
         },
       }),
-      "datum-undrawn-source",
+      "item-undrawn-source",
     );
 
     expect(
@@ -932,7 +932,7 @@ describe("Event admission refusal classes & enrichment", () => {
           text: "good datum",
           anchor: {
             element: "chart1",
-            datum: "42",
+            item: "42",
             source: "sales",
             source_revision: "0123456789abcdef",
           },
@@ -1220,7 +1220,7 @@ describe("Event admission refusal classes & enrichment", () => {
         author: "agent",
         title: "Gated",
         subject: { kind: "page" },
-        gates: ["widget:missing"],
+        blocks: ["widget:missing"],
       }),
       "unknown-gate-target",
     );
@@ -1232,7 +1232,7 @@ describe("Event admission refusal classes & enrichment", () => {
         state: "running",
         detail: "working",
       }),
-      "unowed-start",
+      "not-pending-start",
     );
     expectRefused(
       admit(view, log, {
@@ -1249,7 +1249,7 @@ describe("Event admission refusal classes & enrichment", () => {
       author: "agent",
       title: "Fix pick",
       subject: { kind: "widget", id: "pick" },
-      gates: ["widget:pick"],
+      blocks: ["widget:pick"],
     });
     expect(Result.isSuccess(widgetTask)).toBe(true);
     if (Result.isSuccess(widgetTask)) {
@@ -1292,19 +1292,19 @@ describe("Event admission refusal classes & enrichment", () => {
         item: "tune1",
         state: "done",
       }),
-      "unowed-update",
+      "not-pending-update",
     );
   });
 
   test("voiced, onThisPage (including revision: null), and matchingAttempt", () => {
     const v = voiced(
-      { kind: "handover", author: "agent" },
+      { kind: "handoff", author: "agent" },
       { agent: "Claude", session: "s1" },
     );
     expect(v["agent"]).toBe("Claude");
     expect(v["session"]).toBe("s1");
     const explicit = voiced(
-      { kind: "handover", author: "agent", agent: "Other" },
+      { kind: "handoff", author: "agent", agent: "Other" },
       { agent: "Claude", session: "s1" },
     );
     expect(explicit["agent"]).toBe("Other");
@@ -1368,7 +1368,7 @@ describe("Event admission refusal classes & enrichment", () => {
     }
   });
 
-  test("writeRefusal, bound files (files@50.json + host grants), and data-source valueRevision", async () => {
+  test("writeRefusal, bound files (files.json + host grants), and data-source valueRevision", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1383,7 +1383,7 @@ describe("Event admission refusal classes & enrichment", () => {
               packages: ["default"],
             }),
           );
-          expect((yield* writeRefusal(olderDir))?.code).toBe("foreign-layer");
+          expect((yield* writeRefusal(olderDir))?.code).toBe("older-protocol");
 
           const newerDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-new-" });
           yield* fs.writeFileString(
@@ -1393,10 +1393,10 @@ describe("Event admission refusal classes & enrichment", () => {
               packages: ["default"],
             }),
           );
-          expect((yield* writeRefusal(newerDir))?.code).toBe("newer-layer");
+          expect((yield* writeRefusal(newerDir))?.code).toBe("newer-protocol");
 
-          // Page with data/sales@16.json (valid), data/broken@16.json (invalid value),
-          // and files@50.json binding an in-page file, a host-granted external file,
+          // Page with data/sales.json (valid), data/broken.json (invalid value),
+          // and files.json binding an in-page file, a host-granted external file,
           // and an ungranted external file.
           const stateRoot = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-state-",
@@ -1430,9 +1430,8 @@ describe("Event admission refusal classes & enrichment", () => {
           });
           const brokenValue = { count: "not-an-integer" };
           yield* fs.writeFileString(
-            path.join(resolvedPageDir, "data", "sales@16.json"),
+            path.join(resolvedPageDir, "data", "sales.json"),
             JSON.stringify({
-              format: "leaf-data-source/16",
               contract: "metrics",
               run: "r-1",
               updated: NOW,
@@ -1440,9 +1439,8 @@ describe("Event admission refusal classes & enrichment", () => {
             }),
           );
           yield* fs.writeFileString(
-            path.join(resolvedPageDir, "data", "broken@16.json"),
+            path.join(resolvedPageDir, "data", "broken.json"),
             JSON.stringify({
-              format: "leaf-data-source/16",
               contract: "metrics",
               run: "r-2",
               updated: NOW,
@@ -1450,13 +1448,12 @@ describe("Event admission refusal classes & enrichment", () => {
             }),
           );
           yield* fs.writeFileString(
-            path.join(resolvedPageDir, "data", "torn@16.json"),
-            '{"format": "leaf-data-sou',
+            path.join(resolvedPageDir, "data", "torn.json"),
+            '{"contract": "metrics",',
           );
           yield* fs.writeFileString(
-            path.join(resolvedPageDir, "files@50.json"),
+            path.join(resolvedPageDir, "files.json"),
             JSON.stringify({
-              format: "leaf-file-bindings/50",
               bindings: {
                 notes: "notes.md",
                 outside: grantedFile,
@@ -1468,9 +1465,8 @@ describe("Event admission refusal classes & enrichment", () => {
           const hostGrantsDir = path.join(stateRoot, "leaf", "file-bindings");
           yield* fs.makeDirectory(hostGrantsDir, { recursive: true });
           yield* fs.writeFileString(
-            path.join(hostGrantsDir, `${pageKeyOfCanonical(resolvedPageDir)}@50.json`),
+            path.join(hostGrantsDir, `${pageKeyOfCanonical(resolvedPageDir)}.json`),
             JSON.stringify({
-              format: "leaf-file-bindings/50",
               bindings: { outside: grantedFile },
             }),
           );
@@ -1514,7 +1510,7 @@ describe("Event admission refusal classes & enrichment", () => {
             sha256Hex(JSON.stringify({ count: 42 })).slice(0, 16),
           );
 
-          // Commenting on broken data source with its exact `valueRevision` is refused as `datum-undrawn-source`
+          // Commenting on broken data source with its exact `valueRevision` is refused as `item-undrawn-source`
           const brokenReading = snap.source("broken", TEST_REGISTRY);
           expect(brokenReading?.error).toBeDefined();
           expect(brokenReading?.revision).toBe(valueRevision(brokenValue));
@@ -1529,14 +1525,14 @@ describe("Event admission refusal classes & enrichment", () => {
                 text: "Broken datum",
                 anchor: {
                   element: "badchart",
-                  datum: "count",
+                  item: "count",
                   source: "broken",
                   source_revision: valueRevision(brokenValue),
                 },
               },
               { now: NOW },
             ),
-            "datum-undrawn-source",
+            "item-undrawn-source",
           );
 
           // Bound in-page file & host-granted external file are admitted; ungranted external file is refused
@@ -1561,7 +1557,7 @@ describe("Event admission refusal classes & enrichment", () => {
                   text: "Comment while the file was torn",
                   anchor: {
                     element: "tornchart",
-                    datum: "count",
+                    item: "count",
                     source: "torn",
                     source_revision: "0000000000000000",
                   },
@@ -1585,7 +1581,7 @@ describe("Event admission refusal classes & enrichment", () => {
                   text: "Comment on bound file line",
                   anchor: {
                     element: "doc1",
-                    datum: "line 1",
+                    item: "line 1",
                     source: "notes",
                     source_revision: "0000000000000000",
                   },
@@ -1607,7 +1603,7 @@ describe("Event admission refusal classes & enrichment", () => {
                   text: "Comment on host-granted file",
                   anchor: {
                     element: "doc2",
-                    datum: "external line 1",
+                    item: "external line 1",
                     source: "outside",
                     source_revision: "0000000000000000",
                   },
@@ -1628,14 +1624,14 @@ describe("Event admission refusal classes & enrichment", () => {
                 text: "Ungranted file",
                 anchor: {
                   element: "doc3",
-                  datum: "secret",
+                  item: "secret",
                   source: "denied",
                   source_revision: "0000000000000000",
                 },
               },
               { now: NOW },
             ),
-            "datum-unsupplied-source",
+            "item-unsupplied-source",
           );
         }),
       ).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, RevisionCache.layer))),
@@ -1701,9 +1697,8 @@ describe("an undo of an action the agent wasn't told of", () => {
         yield* fs.makeDirectory(path.join(pageDir, "data"));
         if (updated !== undefined) {
           yield* fs.writeFileString(
-            path.join(pageDir, "data", "days@16.json"),
+            path.join(pageDir, "data", "days.json"),
             JSON.stringify({
-              format: "leaf-data-source/16",
               contract: "metrics",
               run: "r-1",
               updated,

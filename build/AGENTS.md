@@ -1,7 +1,7 @@
 # Committed bundles
 
-This directory builds every browser file Leaf commits but doesn't write by hand.
-`build/browser/build.mjs` is the one builder, and its header lists every output and the
-script that writes it. `pnpm run build:browser` type-checks and writes them all.
-`leaf-dev lint` and `leaf-dev` arms compile changed TypeScript modules to
-their sibling `.js` themselves, and `node build/typescript.mjs` writes them on demand.
+This directory builds every browser and server bundle Leaf commits rather than writing by
+hand. `build/browser/build.ts` is the one builder, and its header lists every output
+and the script that writes it. `pnpm run build:browser` type-checks and writes them all.
+Shipped TypeScript modules under `browser/` and `packages/` are stripped on demand by
+the server (`server/platform/shipped-js.ts`), so no compiled `.js` siblings are committed.

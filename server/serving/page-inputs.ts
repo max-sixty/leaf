@@ -2,9 +2,9 @@
  * Page inputs, file-stamp readings, and scoped filesystem change feed.
  *
  * Declares every path inside and outside a page directory that moves its
- * reading token (`isPageInput`, `unleasedPageReadingMeta`, `pageReading`,
- * `sourceReading`), joins file stamps with presence fingerprints
- * (`joinReading`), and provides one shared scoped watcher (`openWatchFeed`)
+ * reading token (`isPageInput`, `unleasedPageFingerprintMeta`, `pageFingerprint`,
+ * `sourceFingerprint`), joins file stamps with presence fingerprints
+ * (`joinFingerprint`), and provides one shared scoped watcher (`openWatchFeed`)
  * that arms `FileSystem.watch` before the caller's first read, filters out
  * `UNWATCHED` noise, coalesces wakes via `Queue.sliding(1)`, and re-reads
  * file stamps every 2 s to recover from dropped OS events, refused watches,
@@ -25,7 +25,7 @@ import {
   Semaphore,
   Stream,
 } from "effect";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "../agents/schemas";
+import { LIFECYCLE_SUFFIX, PAGE_CLAIM } from "../agents/schemas";
 import {
   FileLock,
   type FileLockError,
@@ -47,11 +47,9 @@ import {
   fileStamp,
   isAbsentError,
   isWithinDir,
-  recordName,
   statIfExists,
   walkDirectoryFiles,
 } from "../storage/files";
-import type { RecordCorruptError } from "../platform/refusals";
 import { StateHome, sha256Hex } from "../storage/state-home";
 
 const UNWATCHED: ReadonlySet<string> = new Set([
@@ -95,8 +93,7 @@ export const isPageInput = (
   const top = parts[0]!;
   const leaf = parts[parts.length - 1]!;
   if (STAGED_NAME_RE.test(leaf)) return false;
-  const logicalTop = recordName(top);
-  if (UNWATCHED.has(logicalTop) || top.startsWith(`${OBSERVATIONS_FILE}.`)) {
+  if (UNWATCHED.has(top) || top.startsWith(`${OBSERVATIONS_FILE}.`)) {
     return false;
   }
   if (parts.length === 1) return true;
@@ -104,8 +101,8 @@ export const isPageInput = (
 };
 
 /**
- * Whether an absolute path under `pageDir` is a top-level drafts record
- * (`drafts.json` / `drafts@*.json`, excluding staged temp files and locks).
+ * Whether an absolute path under `pageDir` is the top-level drafts record
+ * (`drafts.json`, excluding staged temp files and locks).
  */
 const isDraftsInput = (
   pageDir: string,
@@ -117,7 +114,7 @@ const isDraftsInput = (
   const parts = rel.split(/[\\/]+/).filter((part) => part.length > 0 && part !== ".");
   if (parts.length !== 1) return false;
   const top = parts[0]!;
-  return !STAGED_NAME_RE.test(top) && recordName(top) === DRAFTS_FILE;
+  return !STAGED_NAME_RE.test(top) && top === DRAFTS_FILE;
 };
 
 interface WatchFeedSpec {
@@ -129,7 +126,7 @@ interface WatchFeedSpec {
 
 export interface WatchFeedOptions extends WatchFeedSpec {
   /**
-   * Optional separate callback fired on `drafts@*.json` watch events and on
+   * Optional separate callback fired on `drafts.json` watch events and on
    * each periodic 2 s look without waking the main page feed queue.
    */
   readonly onDrafts?: Effect.Effect<void> | undefined;
@@ -176,8 +173,7 @@ const pageWatchRoots = Effect.fnUntraced(function* (
 
   for (const entry of entries) {
     if (entry.type !== "Directory" || STAGED_NAME_RE.test(entry.name)) continue;
-    const logical = recordName(entry.name);
-    if (UNWATCHED.has(logical)) continue;
+    if (UNWATCHED.has(entry.name)) continue;
     const child = pathService.join(pageDir, entry.name);
     roots.push(child);
     if (TREES_SET.has(entry.name)) {
@@ -230,6 +226,13 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const onDrafts = options.onDrafts;
 
   const queue = yield* Queue.sliding<void>(1);
+  const touched = yield* Queue.sliding<void>(1);
+  yield* Queue.take(touched).pipe(
+    Effect.andThen(Effect.sleep(WATCH_BURST_SETTLE)),
+    Effect.andThen(Queue.offer(queue, undefined)),
+    Effect.forever,
+    Effect.forkIn(parentScope),
+  );
   const entries = new Map<
     string,
     { readonly scope: Scope.Closeable; readonly folder: string | null }
@@ -333,13 +336,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           ) {
             return onDrafts;
           }
-          return accepts(ev.path)
-            ? Queue.offer(queue, undefined).pipe(
-                Effect.delay(WATCH_BURST_SETTLE),
-                Effect.forkIn(parentScope),
-                Effect.asVoid,
-              )
-            : Effect.void;
+          return accepts(ev.path) ? Queue.offer(touched, undefined) : Effect.void;
         }),
         Effect.exit,
         Effect.andThen(Effect.sync(markReady)),
@@ -446,7 +443,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
 const hashStamps = (stamps: ReadonlyArray<readonly [string, unknown]>): string =>
   sha256Hex(JSON.stringify(stamps)).slice(0, 16);
 
-export const joinReading = (filesToken: string, presenceToken: string): string =>
+export const joinFingerprint = (filesToken: string, presenceToken: string): string =>
   `${filesToken}.${presenceToken}`;
 
 /**
@@ -466,13 +463,11 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
   names.sort();
 
-  const stamps: Array<readonly [string, string | null]> = [];
+  const entries: Array<readonly [string, string]> = [];
   for (const entryName of names) {
     if (STAGED_NAME_RE.test(entryName)) continue;
-    const logical = recordName(entryName);
-    if (UNWATCHED.has(logical)) continue;
-    const full = pathService.join(pageDir, entryName);
-    stamps.push([logical, yield* fileStamp(full)]);
+    if (UNWATCHED.has(entryName)) continue;
+    entries.push([entryName, pathService.join(pageDir, entryName)]);
   }
 
   for (const tree of TREES) {
@@ -483,11 +478,15 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
     }).pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
     for (const entry of treeEntries) {
       if (STAGED_NAME_RE.test(pathService.basename(entry.fullPath))) continue;
-      stamps.push([`${tree}/${entry.relPath}`, yield* fileStamp(entry.fullPath)]);
+      entries.push([`${tree}/${entry.relPath}`, entry.fullPath]);
     }
   }
 
-  return stamps;
+  return yield* Effect.forEach(
+    entries,
+    ([name, full]) => Effect.map(fileStamp(full), (stamp) => [name, stamp] as const),
+    { concurrency: 16 },
+  );
 });
 
 /**
@@ -503,25 +502,20 @@ const outsideStamps = Effect.fnUntraced(function* (
     readonly files: ReadonlyArray<string>;
     readonly binds: boolean;
   },
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | StateHome
 > {
-  const pathService = yield* Path.Path;
   const home = yield* StateHome;
   const canonicalDir = canonical ? pageDir : yield* canonicalPath(pageDir);
   const stamps: Array<readonly [string, unknown]> = [];
 
-  const claimBasePath = home.claimPath(canonicalDir);
-  const claimFilePath = PAGE_CLAIM.file(claimBasePath, pathService);
+  const claimFilePath = home.claimPath(canonicalDir);
   const files = [claimFilePath];
   stamps.push(["$claim", yield* fileStamp(claimFilePath)]);
 
-  const claimId = (yield* PAGE_CLAIM.read(claimBasePath))?.id;
+  const claimId = (yield* PAGE_CLAIM.read(claimFilePath))?.id;
   if (claimId !== undefined) {
-    const lifecycleFilePath = SESSION_LIFECYCLE.file(
-      home.sessionFile(claimId, LIFECYCLE_SUFFIX),
-      pathService,
-    );
+    const lifecycleFilePath = home.sessionFile(claimId, LIFECYCLE_SUFFIX);
     files.push(lifecycleFilePath);
     stamps.push(["$session", yield* fileStamp(lifecycleFilePath)]);
   }
@@ -540,37 +534,37 @@ const outsideStamps = Effect.fnUntraced(function* (
  * Unleased page reading token together with the files outside `pageDir` it covers, and
  * whether the page binds any of them.
  */
-export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReadingMeta")(
-  function* (
-    pageDir: string,
-    options?: { readonly canonical?: boolean | undefined },
-  ): Effect.fn.Return<
-    {
-      readonly reading: string;
-      readonly files: ReadonlyArray<string>;
-      readonly binds: boolean;
-    },
-    RecordCorruptError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | StateHome
-  > {
-    const own = yield* pageStamps(pageDir);
-    const { binds, files, stamps } = yield* outsideStamps(
-      pageDir,
-      options?.canonical === true,
-    );
-    return { reading: hashStamps([...own, ...stamps]), files, binds };
+export const unleasedPageFingerprintMeta = Effect.fn(
+  "pageInputs.unleasedPageFingerprintMeta",
+)(function* (
+  pageDir: string,
+  options?: { readonly canonical?: boolean | undefined },
+): Effect.fn.Return<
+  {
+    readonly reading: string;
+    readonly files: ReadonlyArray<string>;
+    readonly binds: boolean;
   },
-);
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | StateHome
+> {
+  const own = yield* pageStamps(pageDir);
+  const { binds, files, stamps } = yield* outsideStamps(
+    pageDir,
+    options?.canonical === true,
+  );
+  return { reading: hashStamps([...own, ...stamps]), files, binds };
+});
 
 /**
  * Page reading token taken under `events.jsonl`'s exclusive lock so it never
  * observes a half-written append.
  */
-export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
+export const pageFingerprint = Effect.fn("pageInputs.pageFingerprint")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string,
-  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const pathService = yield* Path.Path;
@@ -579,7 +573,7 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
   return yield* fileLock.withLock(
     pathService.join(canonicalDir, EVENTS_FILE),
     () =>
-      unleasedPageReadingMeta(canonicalDir, { canonical: true }).pipe(
+      unleasedPageFingerprintMeta(canonicalDir, { canonical: true }).pipe(
         Effect.map((r) => r.reading),
       ),
     { openExisting: true },
@@ -589,7 +583,7 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
 /**
  * A token for the page's files, leaving out its log and session lock files.
  */
-export const sourceReading = Effect.fn("pageInputs.sourceReading")(function* (
+export const sourceFingerprint = Effect.fn("pageInputs.sourceFingerprint")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string,

@@ -2,7 +2,7 @@
    ordering and labels without browser dependencies. */
 
 import { actionSymbol } from "../lib/symbols.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import type { Voice, Words } from "./voice.js";
 import type { Workflow } from "../../types/domain.js";
 import type { CompleteUnion } from "../../types/contract.js";
@@ -118,7 +118,7 @@ const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 const kinds = {
   action: { label: "Action", symbol: "dot", priority: -1 },
   change: { label: "Change", symbol: "change", priority: 0 },
-  restated: {
+  invalidated: {
     label: "Rewritten",
     plural: "Rewritten",
     symbol: "change",
@@ -143,10 +143,10 @@ const kinds = {
     indication: true,
     voice: "leaf",
   },
-  pickup: {
+  delivery: {
     label: "Delivered",
     plural: "Delivered updates",
-    symbol: "pickup",
+    symbol: "delivered",
     priority: 3,
     indication: true,
     voice: "leaf",
@@ -168,7 +168,7 @@ const kinds = {
     indication: true,
   },
   reported: {
-    label: "Agent's change",
+    label: "Agent’s change",
     symbol: "activity",
     priority: 4,
     indication: true,
@@ -191,7 +191,7 @@ export type KindFace = {
 };
 const COUNT_WORDS = new Map<KindFace, string>([
   [kinds.user, "of my changes"],
-  [kinds.reported, "of the agent's changes"],
+  [kinds.reported, "of the agent’s changes"],
 ]);
 export const pluralKind = (face: KindFace) => face.plural ?? `${face.label}s`;
 export function countedKind(face: KindFace, count: number) {
@@ -400,7 +400,7 @@ export function normalizeContributionReading(reading: ReadingOptions, owner: str
     entries: Object.freeze(normalizedEntries),
     // A reading carries only the fields a reading declares. The margin item made from
     // it (features/annotation-inventory.js) also holds what only Leaf's own readings
-    // say, such as a thread's `unread` and `userAttention`, so a package's field of
+    // say, such as a thread's `unread` and `userAttention`, so a contributed field of
     // that name would paint Leaf's marks.
     readings: Object.freeze(
       readings.map(({ id, text, kind }) =>

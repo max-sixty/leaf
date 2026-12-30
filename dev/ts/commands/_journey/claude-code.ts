@@ -52,13 +52,16 @@ import { NUDGE_OPENING } from "../../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../../server/agents/hook-transport.ts";
 import { isTurnOpen } from "../../../../server/agents/sessions.ts";
 import { shellQuote } from "../../../../server/platform/util.ts";
+import {
+  listProcesses,
+  ProcessInfo,
+} from "../../../../server/platform/process-info.ts";
 import { MODELS } from "../../lib/arms.ts";
 import { checkFlag, requireValue, userError } from "../../lib/errors.ts";
 import { holdsWithin } from "../../lib/harnesses/child.ts";
 import {
   claudeEnvironment,
   claudeHome,
-  listProcesses,
   sendSignal,
 } from "../../lib/harnesses/sandbox.ts";
 import { runProcess } from "../../lib/process.ts";
@@ -136,10 +139,12 @@ export const runs = (pid: number, needle: string) =>
       const under = (parent: number): boolean =>
         processes.some(
           (each) =>
-            each.parent === parent && (each.args.includes(needle) || under(each.pid)),
+            each.ppid === parent &&
+            (each.argv.join(" ").includes(needle) || under(each.pid)),
         );
       return under(pid);
     }),
+    Effect.provide(ProcessInfo.layer),
   );
 
 /**
@@ -357,11 +362,11 @@ export const makeClaudeCode = (
   });
 
   const approve = Effect.gen(function* () {
-    if ((yield* state) !== "terminal") return;
+    if ((yield* state) !== "awaiting_user") return;
     const prompt = asked(yield* screen);
     yield* press("Enter");
     yield* holdsWithin(
-      state.pipe(Effect.map((s) => s !== "terminal")),
+      state.pipe(Effect.map((s) => s !== "awaiting_user")),
       10,
       Effect.sleep("100 millis"),
     );

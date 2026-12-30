@@ -2,21 +2,19 @@
    Highlight API (`CSS.highlights`), with failures reported to the page. Authored text
    nodes and inline elements stay untouched in place. state/registry.js (`langForPath`)
    owns a filename's language reading. */
-import { ServerClient } from "../transport/server-client.js";
-import { getService } from "../base/document-context.js";
 import { elementsIn } from "../base/elements-in.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
-import { DATA_CONTENT } from "../lib/declared-fact.js";
-import { keeps } from "../lib/keeps.js";
-import { isElement, isText } from "../lib/shadow-tree.js";
+import { DATA_CONTENT } from "../shared/declared-fact.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
+import { isElement, isText } from "../shared/shadow-tree.js";
 import { codeLanguage, syntax, tokenHighlight } from "../lib/syntax-tokens.js";
 
 // The page's own code blocks: <pre><code class="language-python">, in the language
 // syntax-tokens.js reads off the class (`codeLanguage`). A widget whose body is data,
 // such as a code walkthrough, reads its `<pre>` the same way and draws it itself, so
 // that body (`DATA_BODY`, read off the widget's painted declaration) is no block of
-// the page's, nor is a Markdown body, which Leaf draws (lib/declared-fact.js, `DATA_CONTENT`).
+// the page's, nor is a Markdown body, which Leaf draws (shared/declared-fact.js, `DATA_CONTENT`).
 //
 // Painting uses `StaticRange` entries in `CSS.highlights` (`tokenHighlight`), leaving
 // authored text nodes and inline elements untouched so selections, anchor ranges, and
@@ -131,7 +129,7 @@ function unpaint(code: Element) {
 
 function clearBlock(code: Element) {
   unpaint(code);
-  keeps(code, RUNTIME_PAINT_ATTRIBUTE.syntax, null);
+  setAttrIfChanged(code, RUNTIME_PAINT_ATTRIBUTE.syntax, null);
 }
 
 const sameNodes = (prev: PaintedBlock, nodes: readonly Text[]) =>
@@ -165,7 +163,10 @@ export function clearHighlights(root: Document | DocumentFragment | Element) {
   for (const code of elementsIn(root, "code")) unpaint(code);
 }
 
-export async function highlightBlocks(root: Document | DocumentFragment | Element) {
+export async function highlightBlocks(
+  root: Document | DocumentFragment | Element,
+  reportError?: (err: unknown, context: string) => void,
+) {
   const prior = paintedByRoot.get(root);
   if (prior) {
     for (const code of prior) {
@@ -213,7 +214,7 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
           if (alreadyColoured(code, current, nodes, source)) break;
           unpaint(code);
           const ranges = paintRanges(nodes, tokens);
-          keeps(code, RUNTIME_PAINT_ATTRIBUTE.syntax, current);
+          setAttrIfChanged(code, RUNTIME_PAINT_ATTRIBUTE.syntax, current);
           painted.set(code, {
             source,
             nodes,
@@ -226,7 +227,7 @@ export async function highlightBlocks(root: Document | DocumentFragment | Elemen
           break;
         }
       } catch (err) {
-        getService(ServerClient).reportPageError(
+        reportError?.(
           err,
           `<pre><code class="language-${current}"> failed to highlight`,
         );

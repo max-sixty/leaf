@@ -1,9 +1,9 @@
 /**
  * Process inspection for macOS (`libproc` + `sysctl(KERN_PROCARGS2)`) and
- * Linux (`/proc/<pid>/{stat,status,exe,cmdline}` via Effect `FileSystem`).
+ * Linux (`/proc/<pid>/{stat,status,exe,cmdline,environ,cwd}` via Effect `FileSystem`).
  *
  * Uses Bun's native `process.kill(pid, 0)` and `process.getuid()`, dropping
- * to Darwin `libproc` or Linux `/proc` only when `EPERM` or metadata/argv
+ * to Darwin `libproc` or Linux `/proc` only when `EPERM` or metadata/argv/env/cwd
  * readings are needed (avoiding setuid `/bin/ps`, which macOS Seatbelt refuses).
  */
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
@@ -12,6 +12,7 @@ import {
   CTL_KERN,
   KERN_ARGMAX,
   KERN_PROCARGS2,
+  MAXPATHLEN,
   PROC_BSDINFO_COMM_LEN,
   PROC_BSDINFO_COMM_OFFSET,
   PROC_BSDINFO_NAME_LEN,
@@ -21,6 +22,9 @@ import {
   PROC_BSDINFO_SIZE,
   PROC_PIDPATHINFO_MAXSIZE,
   PROC_PIDTBSDINFO,
+  PROC_PIDVNODEPATHINFO,
+  PROC_VNODEPATHINFO_CDIR_PATH_OFFSET,
+  PROC_VNODEPATHINFO_SIZE,
   Posix,
 } from "./posix";
 
@@ -32,6 +36,13 @@ export interface ProcessDetails {
 export interface ProcessAncestor {
   readonly pid: number;
   readonly name: string;
+}
+
+export interface ProcessEntry {
+  readonly pid: number;
+  readonly ppid: number;
+  readonly name: string;
+  readonly argv: ReadonlyArray<string>;
 }
 
 const utf8Decoder = new TextDecoder();
@@ -54,42 +65,57 @@ const signalProbe = (pid: number): "alive" | "dead" | "eperm" => {
   }
 };
 
+/** Pure parser for NUL-delimited `KEY=VALUE` environment blocks (`/proc/<pid>/environ` and Darwin `KERN_PROCARGS2`). */
+export const parseEnviron = (bytes: Uint8Array): Readonly<Record<string, string>> => {
+  const entries: Array<readonly [string, string]> = [];
+  for (const entry of utf8Decoder.decode(bytes).split("\0")) {
+    const eq = entry.indexOf("=");
+    if (eq > 0) entries.push([entry.slice(0, eq), entry.slice(eq + 1)]);
+  }
+  return Object.fromEntries(entries);
+};
+
 /**
  * Pure parser for Darwin `sysctl([CTL_KERN, KERN_PROCARGS2, pid])` output:
  * `int32 argc`, NUL-terminated `exec_path`, zero or more NUL padding bytes,
- * then `argc` NUL-terminated `argv` strings. Returns `undefined` for truncated
- * buffers where fewer than `argc` arguments are present.
+ * `argc` NUL-terminated `argv` strings, then NUL-terminated `KEY=VALUE` `envp`
+ * strings terminated by an empty NUL before Darwin's `apple[]` auxiliary vector.
+ * Returns `undefined` for truncated buffers where fewer than `argc` arguments are present.
  */
 export const parseDarwinProcArgs2 = (
   buffer: Uint8Array,
-): ReadonlyArray<string> | undefined => {
+):
+  | {
+      readonly argv: ReadonlyArray<string>;
+      readonly env: Readonly<Record<string, string>>;
+    }
+  | undefined => {
   if (buffer.byteLength < 4) return undefined;
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
   const argc = view.getInt32(0, true);
   if (argc < 0) return undefined;
-  if (argc === 0) return [];
 
   let offset = 4;
-  while (offset < buffer.byteLength && buffer[offset] !== 0) {
-    offset++;
-  }
+  while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
   if (offset >= buffer.byteLength) return undefined;
-  while (offset < buffer.byteLength && buffer[offset] === 0) {
-    offset++;
-  }
+  while (offset < buffer.byteLength && buffer[offset] === 0) offset++;
 
   const argv: Array<string> = [];
   for (let i = 0; i < argc; i++) {
     if (offset >= buffer.byteLength) return undefined;
     const start = offset;
-    while (offset < buffer.byteLength && buffer[offset] !== 0) {
-      offset++;
-    }
+    while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
     if (offset >= buffer.byteLength) return undefined;
     argv.push(utf8Decoder.decode(buffer.subarray(start, offset)));
     offset++;
   }
-  return argv;
+
+  const envStart = offset;
+  while (offset < buffer.byteLength && buffer[offset] !== 0) {
+    while (offset < buffer.byteLength && buffer[offset] !== 0) offset++;
+    offset++;
+  }
+  return { argv, env: parseEnviron(buffer.subarray(envStart, offset)) };
 };
 
 /** Pure parser for Linux `/proc/<pid>/stat`, handling spaces and `)` in `comm`. */
@@ -136,19 +162,17 @@ export const parseLinuxCmdline = (bytes: Uint8Array): ReadonlyArray<string> => {
   return args;
 };
 
+// Kernel `comm` truncation limit (Linux `TASK_COMM_LEN - 1`, Darwin `MAXCOMLEN - 1`).
+// Callers fetch the executable path only for names at or past this limit, so a short
+// symlink name such as `codex` -> `codex-x86_64-unknown-linux-musl` stays `codex`.
+const KERNEL_COMM_TRUNC_LEN = 15;
+
 const restoreTruncatedName = (
   kernelName: string,
   executablePath: string | undefined,
   basename: (p: string) => string,
 ): string => {
-  // Only expand names that hit the kernel's 15-byte `comm` truncation limit
-  // (Linux `TASK_COMM_LEN - 1`, Darwin `MAXCOMLEN - 1`), so a short symlink
-  // name such as `codex` -> `codex-x86_64-unknown-linux-musl` stays `codex`.
-  if (
-    kernelName.length < 15 ||
-    executablePath === undefined ||
-    executablePath.length === 0
-  ) {
+  if (executablePath === undefined || executablePath.length === 0) {
     return kernelName;
   }
   const cleaned = executablePath.endsWith(" (deleted)")
@@ -189,6 +213,11 @@ export class ProcessInfo extends Context.Service<
     processInfo(pid: number): Effect.Effect<ProcessDetails | undefined>;
     ancestry(startPid?: number): Effect.Effect<ReadonlyArray<ProcessAncestor>>;
     processArgv(pid: number): Effect.Effect<ReadonlyArray<string> | undefined>;
+    readonly listPids: Effect.Effect<ReadonlyArray<number>>;
+    processEnv(
+      pid: number,
+    ): Effect.Effect<Readonly<Record<string, string>> | undefined>;
+    processCwd(pid: number): Effect.Effect<string | undefined>;
   }
 >()("leaf/server/platform/ProcessInfo") {
   static readonly layerDarwinNoDeps: Layer.Layer<
@@ -215,6 +244,9 @@ export class ProcessInfo extends Context.Service<
         return 262_144;
       })();
 
+      // Reused 1 MB scratch buffer for synchronous `KERN_PROCARGS2` sysctl calls.
+      const argBuf = new Uint8Array(defaultArgMax);
+
       const readBsdInfo = (pid: number): Uint8Array | undefined => {
         const buffer = new Uint8Array(PROC_BSDINFO_SIZE);
         const bytes = darwin.procPidInfo(pid, PROC_PIDTBSDINFO, 0n, buffer);
@@ -227,6 +259,16 @@ export class ProcessInfo extends Context.Service<
         return len > 0 ? utf8Decoder.decode(buffer.subarray(0, len)) : undefined;
       };
 
+      const readProcArgs2 = (pid: number) => {
+        if (!isValidPid(pid)) return undefined;
+        const mib = new Int32Array([CTL_KERN, KERN_PROCARGS2, pid]);
+        const oldLen = new BigUint64Array([BigInt(argBuf.byteLength)]);
+        const { rc } = darwin.sysctl(mib, argBuf, oldLen);
+        return rc === 0
+          ? parseDarwinProcArgs2(argBuf.subarray(0, Number(oldLen[0]!)))
+          : undefined;
+      };
+
       const pidAlive = Effect.fn("ProcessInfo.pidAlive")(function* (
         pid: number,
       ): Effect.fn.Return<boolean> {
@@ -236,8 +278,10 @@ export class ProcessInfo extends Context.Service<
         if (probe === "dead") return false;
         const bsd = readBsdInfo(pid);
         if (bsd === undefined) return false;
-        const ruid = new DataView(bsd.buffer).getUint32(PROC_BSDINFO_RUID_OFFSET, true);
-        return ruid === currentUid;
+        return (
+          new DataView(bsd.buffer).getUint32(PROC_BSDINFO_RUID_OFFSET, true) ===
+          currentUid
+        );
       });
 
       const processInfo = Effect.fn("ProcessInfo.processInfo")(function* (
@@ -260,7 +304,7 @@ export class ProcessInfo extends Context.Service<
         const kernelName = pbiName.length > 0 ? pbiName : pbiComm;
         const name = restoreTruncatedName(
           kernelName,
-          readExecPath(pid),
+          kernelName.length >= KERNEL_COMM_TRUNC_LEN ? readExecPath(pid) : undefined,
           pathService.basename,
         );
         return { ppid, name };
@@ -269,19 +313,41 @@ export class ProcessInfo extends Context.Service<
       const processArgv = Effect.fn("ProcessInfo.processArgv")(function* (
         pid: number,
       ): Effect.fn.Return<ReadonlyArray<string> | undefined> {
-        if (!isValidPid(pid)) return undefined;
-        const mib = new Int32Array([CTL_KERN, KERN_PROCARGS2, pid]);
-        let size = defaultArgMax;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const buffer = new Uint8Array(size);
-          const oldLen = new BigUint64Array([BigInt(size)]);
-          const { rc } = darwin.sysctl(mib, buffer, oldLen);
-          if (rc === 0) {
-            return parseDarwinProcArgs2(buffer.subarray(0, Number(oldLen[0]!)));
-          }
-          size *= 2;
+        return readProcArgs2(pid)?.argv;
+      });
+
+      const listPids: Effect.Effect<ReadonlyArray<number>> = Effect.sync(() => {
+        const estimate = darwin.procListAllPids(null);
+        if (estimate <= 0) return [];
+        const buffer = new Int32Array(estimate + 256);
+        const count = darwin.procListAllPids(buffer);
+        const pids: Array<number> = [];
+        for (let i = 0; i < count; i++) {
+          const pid = buffer[i]!;
+          if (pid > 0) pids.push(pid);
         }
-        return undefined;
+        return pids;
+      });
+
+      const processEnv = Effect.fn("ProcessInfo.processEnv")(function* (
+        pid: number,
+      ): Effect.fn.Return<Readonly<Record<string, string>> | undefined> {
+        return readProcArgs2(pid)?.env;
+      });
+
+      const processCwd = Effect.fn("ProcessInfo.processCwd")(function* (
+        pid: number,
+      ): Effect.fn.Return<string | undefined> {
+        if (!isValidPid(pid)) return undefined;
+        const buffer = new Uint8Array(PROC_VNODEPATHINFO_SIZE);
+        const bytes = darwin.procPidInfo(pid, PROC_PIDVNODEPATHINFO, 0n, buffer);
+        if (bytes !== PROC_VNODEPATHINFO_SIZE) return undefined;
+        const cwd = readCString(
+          buffer,
+          PROC_VNODEPATHINFO_CDIR_PATH_OFFSET,
+          MAXPATHLEN,
+        );
+        return cwd.length > 0 ? cwd : undefined;
       });
 
       return ProcessInfo.of({
@@ -289,6 +355,9 @@ export class ProcessInfo extends Context.Service<
         processInfo,
         ancestry: makeAncestry(processInfo),
         processArgv,
+        listPids,
+        processEnv,
+        processCwd,
       });
     }),
   );
@@ -328,9 +397,10 @@ export class ProcessInfo extends Context.Service<
         if (statText._tag === "None") return undefined;
         const parsed = parseLinuxProcStat(statText.value);
         if (parsed === undefined) return undefined;
-        const exePath = yield* fsService
-          .readLink(`/proc/${pid}/exe`)
-          .pipe(Effect.option);
+        const exePath =
+          parsed.name.length >= KERNEL_COMM_TRUNC_LEN
+            ? yield* fsService.readLink(`/proc/${pid}/exe`).pipe(Effect.option)
+            : ({ _tag: "None" } as const);
         const name = restoreTruncatedName(
           parsed.name,
           exePath._tag === "Some" ? exePath.value : undefined,
@@ -350,11 +420,48 @@ export class ProcessInfo extends Context.Service<
         return parseLinuxCmdline(bytes.value);
       });
 
+      const listPids: Effect.Effect<ReadonlyArray<number>> = fsService
+        .readDirectory("/proc")
+        .pipe(
+          Effect.orElseSucceed(() => [] as ReadonlyArray<string>),
+          Effect.map((entries) => {
+            const pids: Array<number> = [];
+            for (const entry of entries) {
+              if (!/^\d+$/.test(entry)) continue;
+              const pid = Number.parseInt(entry, 10);
+              if (isValidPid(pid)) pids.push(pid);
+            }
+            return pids;
+          }),
+        );
+
+      const processEnv = Effect.fn("ProcessInfo.processEnv")(function* (
+        pid: number,
+      ): Effect.fn.Return<Readonly<Record<string, string>> | undefined> {
+        if (!isValidPid(pid)) return undefined;
+        const bytes = yield* fsService
+          .readFile(`/proc/${pid}/environ`)
+          .pipe(Effect.option);
+        if (bytes._tag === "None") return undefined;
+        return parseEnviron(bytes.value);
+      });
+
+      const processCwd = Effect.fn("ProcessInfo.processCwd")(function* (
+        pid: number,
+      ): Effect.fn.Return<string | undefined> {
+        if (!isValidPid(pid)) return undefined;
+        const cwd = yield* fsService.readLink(`/proc/${pid}/cwd`).pipe(Effect.option);
+        return cwd._tag === "Some" && cwd.value.length > 0 ? cwd.value : undefined;
+      });
+
       return ProcessInfo.of({
         pidAlive,
         processInfo,
         ancestry: makeAncestry(processInfo),
         processArgv,
+        listPids,
+        processEnv,
+        processCwd,
       });
     }),
   );
@@ -371,3 +478,21 @@ export class ProcessInfo extends Context.Service<
     ),
   );
 }
+
+/** Every inspectable process on the host, with its parent PID, name, and argv. */
+export const listProcesses: Effect.Effect<
+  ReadonlyArray<ProcessEntry>,
+  never,
+  ProcessInfo
+> = Effect.gen(function* () {
+  const proc = yield* ProcessInfo;
+  const pids = yield* proc.listPids;
+  const entries: Array<ProcessEntry> = [];
+  for (const pid of pids) {
+    const info = yield* proc.processInfo(pid);
+    if (info === undefined) continue;
+    const argv = yield* proc.processArgv(pid);
+    entries.push({ pid, ppid: info.ppid, name: info.name, argv: argv ?? [] });
+  }
+  return entries;
+});

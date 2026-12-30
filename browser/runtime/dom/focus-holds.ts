@@ -24,7 +24,7 @@
    Nothing is owed while the user is still on the held node and it is drawn, nor once
    the last place they were put (dom/focus.js, `lastPlace`) is no longer the held one:
    a user who moved on during a wait, or an owner inside the change that landed them
-   itself, said the newer word, as with `handBack`. A node a restore carried them to is
+   itself, said the newer word, as with `returnFocus`. A node a restore carried them to is
    the held place under a new node (`carriedFrom`), so holds nest. Typing, pressing or
    scrolling in the held place is the user working there, and voids nothing.
 
@@ -53,7 +53,7 @@ import {
   isElement,
   nativeLayerHolding,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import {
   activeIn,
   deepFocus,

@@ -36,14 +36,9 @@
   --touch-wash: light-dark(#dde7fb, #1a3051);
   --row: 22px;
 }
-/* Leaf's quietest words would read under 4.5:1 in this ink. */
-[part~="panel"],
-[part~="comment-box"] {
-  --lf-quiet: color-mix(in srgb, var(--lf-ink) 70%, transparent);
-}
 body {
   margin: 0;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   font: 400 12px/1.5 var(--lf-mono);
   font-stretch: 75%;
@@ -313,11 +308,11 @@ body {
   padding-right: 40px;
   /* A thread passes under a name without crossing its letters. */
   text-shadow:
-    0 0 2px var(--lf-ground),
-    0 0 2px var(--lf-ground),
-    0 0 3px var(--lf-ground),
-    0 0 3px var(--lf-ground),
-    0 0 4px var(--lf-ground);
+    0 0 2px var(--lf-surface),
+    0 0 2px var(--lf-surface),
+    0 0 3px var(--lf-surface),
+    0 0 3px var(--lf-surface),
+    0 0 4px var(--lf-surface);
   justify-content: flex-start;
   white-space: nowrap;
   text-align: left;
@@ -398,8 +393,8 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   text-shadow:
-    0 0 2px var(--lf-ground),
-    0 0 3px var(--lf-ground);
+    0 0 2px var(--lf-surface),
+    0 0 3px var(--lf-surface);
 }
 #updates .said-q {
   font: 400 13px/1.4 var(--said);
@@ -515,7 +510,7 @@ body {
   z-index: 5;
   transform: translate(4px, -50%);
   padding: 0 5px;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   font-size: 11px;
   line-height: 15px;
   white-space: nowrap;
@@ -611,7 +606,7 @@ body {
   /* The foot lies over its end until the page is scrolled down to it. */
   padding: 18px 26px 130px;
   background: var(--sheet);
-  --lf-ground: var(--sheet);
+  --lf-surface: var(--sheet);
 }
 #updates .pane .title {
   display: flex;
@@ -670,7 +665,7 @@ body {
 }
 #updates .choose .on {
   background: var(--lf-ink);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
 }
 #updates .choose input {
   position: absolute;
@@ -963,7 +958,7 @@ body {
   bottom: 0;
   z-index: 7;
   margin: 0 -28px;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   border-top: 1px solid var(--lf-ink);
 }
 #updates .bar {
@@ -1011,7 +1006,7 @@ body {
   margin-left: auto;
   padding: 7px 16px;
   background: var(--lf-ink);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
 }
 #updates .order {
   display: grid;

@@ -11,6 +11,7 @@ import {
   Schema,
   Stream,
 } from "effect";
+import { parseRfc3339Utc } from "../platform/rfc3339";
 import {
   initialTailState,
   parseJsonlObjects,
@@ -19,7 +20,6 @@ import {
   type TailState,
 } from "../records/events";
 import { isAbsentError } from "../storage/files";
-import { parseAwareInstant } from "./schemas";
 
 const decodeMeta = Schema.decodeUnknownOption(
   Schema.fromJsonString(
@@ -51,7 +51,7 @@ const turnEvents = (records: ReadonlyArray<unknown>): ReadonlyArray<TurnEvent> =
   records.flatMap((record) => {
     const event = decodeTurnEvent(record);
     if (Option.isNone(event)) return [];
-    const at = parseAwareInstant(event.value.timestamp);
+    const at = parseRfc3339Utc(event.value.timestamp);
     if (Option.isNone(at)) return [];
     const { type, turn_id } = event.value.payload;
     return [{ turn: turn_id, starts: type === "task_started", at: at.value }];

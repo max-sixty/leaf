@@ -7,16 +7,8 @@ import { threadName } from "../records/thread/messages.js";
 import { threadNamed, type ThreadState } from "../records/thread/state.js";
 import type { RaisedError } from "../transport/errors.js";
 
-// The menu's groups, each a list of the page's controls declaring it, in the menu's place.
-export const GROUPS = Object.freeze([
-  { name: "navigate", label: "Navigate" },
-  { name: "annotate", label: "Annotations" },
-] as const);
-
-export type MenuGroup = (typeof GROUPS)[number];
-
 // The tabbed view's tabs, in their strip's order (`tabsProps`), which ← and → turn
-// (`SteppedTab`/`TurnedTab`, `panel-view.ts`), and the Go-to door to each list
+// (`SteppedTab`, `panel-view.ts`), and the Go-to door to each list
 // (page-keys/go-to-sequence.js), which its tab names.
 export const PANEL_TABS = Object.freeze(["menu", "user", "agent", "threads"] as const);
 
@@ -42,7 +34,6 @@ export const TABBED_VIEWS: ReadonlySet<PanelRoute["view"]> = new Set([
   "threads",
 ]);
 
-// Rows held elsewhere, so the menu and its groups leave them out: by the menu's foot.
 export const FOLD = "panel.floating.fold";
 // The icon's press by key (icon-press.js, `press`); the icon itself is the finger's route to it.
 export const ICON = "panel.floating.icon";
@@ -50,17 +41,12 @@ export const ICON = "panel.floating.icon";
 // version the user is on.
 export const LATEST_VERSION_COMMAND = "panel.floating.versions.latest";
 export const VERSIONS_COMPARE_COMMAND = "panel.floating.versions.compare";
-export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
-  "keyboard",
-  `command:${FOLD}`,
-]);
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of the work lists.
 export type PanelDoor = "threads" | WorkListOwner | "versions";
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }
-  | { view: "group"; group: MenuGroup }
   | { view: "errors"; errors: readonly RaisedError[] }
   | { view: "menu" }
   | { view: "threads" }
@@ -68,7 +54,6 @@ export type PanelRoute = (
   | { view: "versions" }
 ) & {
   thread?: string;
-  group?: MenuGroup;
   errors?: readonly RaisedError[];
 };
 
@@ -82,7 +67,6 @@ export type RouteFor<K extends PanelRoute["view"]> = Extract<PanelRoute, { view:
 // far it was scrolled, reaches the next.
 export function panelRouteKey(route: PanelRoute): string {
   if (route.view === "thread") return `thread:${route.thread}`;
-  if (route.view === "group") return `group:${route.group.name}`;
   return route.view;
 }
 
@@ -92,7 +76,6 @@ const ROUTE_OVER: Partial<
   thread: ["threads", "work-list", "menu"],
   versions: ["menu"],
   errors: ["menu"],
-  group: ["menu"],
 });
 
 export function panelRouteOver(

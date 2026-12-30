@@ -1,19 +1,19 @@
 /* Pure UI state machine and document-scoped Effect Atom store for the floating panel, and
    the facts every part of the panel reads of it. Each fact is a function of the `get` of
    the atom reading it, or read now without one. A part changes the panel through
-   the acts it names (`pushRoute` and the rest), `restPanel` and the acts of panel-nav.js.
+   the acts it names (`pushRoute` and the rest), `setRestingState` and the acts of panel-nav.js.
 
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `workListTab`, `threadExpanded`, `fieldExpanded`,
-   `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
-   advances); and `unreadSeatAt`, the opening that offers Next unread.
+   `unfolded` and `openItems`; and `unreadSeatAt`, the opening that offers Next unread.
 
    - Each act (`actsOn`) is one pure change of the state, published whole. It keeps the
      parent `PanelRoute`'s identity, for the place kept in each list a view opens over
      (panel-nav.js) and Questions' seating, advances `openingId` where the top route's
-     key changes, and resets the opening-scoped fields with it.
+     key changes, and keeps what the user searched or opened in a list only while that
+     list stands or a view stands over it.
    - `composed(acted, reading)` is the state the panel shows: what its acts left, with
      the thread the reading of where the open thread is drawn puts in its view over
      its lists, and the view's `opening`.
@@ -21,21 +21,28 @@
      (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
      registry resets it cleanly), exposing the composed state as `atom` and
      `peek()`, the acts, and a thread's arrival as `arrive()`. */
-import { drawnPanelIcon, panelNodes, viewStanding } from "./panel-nodes.js";
+import { drawnPanelIcon, panelNodes, activeView } from "./panel-nodes.js";
 import { workListsAtom } from "../state/work-list-api.js";
-import { Atom, Option } from "/vendor/effect-ui.js";
-import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  Layer,
+  Option,
+} from "/vendor/effect-ui.js";
 import { sameFields } from "../base/snapshot.js";
 import { type AtomRead, readAtom, stateUntil } from "../base/state-atom.js";
-import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
+import { box as commentBox, commentOutlet } from "../annotations/composing/box.js";
 import {
   offeredWords,
   offersToFinger,
   selectedBox,
 } from "../annotations/composing/page-selection.js";
+import { longPressTarget } from "../annotations/composing/long-press.js";
 import { pageSearchOpen } from "../annotations/composing/page-search.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { pageModesStand } from "../dom/page-modes.js";
+import { hasActivePageModes } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
 import {
@@ -86,7 +93,9 @@ export interface PanelUiState {
     readonly since: ThreadDrawn | null;
   } | null;
   readonly left: ThreadDrawn | null;
-  readonly openItem: string | null;
+  // The work list's items the user opened in place, the last opened last, or null while
+  // it stands as it opened.
+  readonly openItems: readonly string[] | null;
   // How the row stands on this page for now, over the rest the user keeps (`keptRest`),
   // which it leaves as it is. "row" from when they go to write on the page, or stand on
   // its draft as a `t` walk stop, until they are done (`doneWriting`) or a view opens.
@@ -105,7 +114,7 @@ export interface PanelUiState {
  *  they stood on in the list (`row`), else the one leading to the view they left
  *  (`left`, by its route's key), else to the list, or to the icon where they left a
  *  reply for nothing else (`icon`). */
-export type PanelEntry = Readonly<{
+type PanelEntry = Readonly<{
   at: string;
   press: boolean;
   coarse: boolean;
@@ -139,7 +148,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   unreadSeat: false,
   under: null,
   left: null,
-  openItem: null,
+  openItems: null,
   restHere: null,
   entry: null,
 });
@@ -176,6 +185,10 @@ function withTrail(
     // Threads' search lasts while Threads stands in the trail (including a thread opened
     // over it).
     searching: state.searching && trail.some((level) => level.view === "threads"),
+    // As do the lines opened in a work list.
+    openItems: trail.some((level) => level.view === "work-list")
+      ? state.openItems
+      : null,
     threadExpanded: state.threadExpanded && Boolean(after),
     restHere: written(state),
     ...turned,
@@ -183,7 +196,6 @@ function withTrail(
     openingId,
     // A change of view is entered as the act says, or not at all.
     ...(keyChanged && {
-      openItem: null,
       entry: entered ? { ...entered, at: `${openingId}:${state.workListTab}` } : null,
     }),
   };
@@ -274,7 +286,7 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
         : {
             ...state,
             workListTab: tab,
-            openItem: null,
+            openItems: null,
             entry: entry ? { ...entry, at: `${state.openingId}:${tab}` } : null,
           },
     ),
@@ -299,22 +311,13 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
         ? state
         : { ...state, unreadSeatAt: state.opening, unreadSeat: true },
     ),
-  toggleOpenItem: (key: string) =>
+  setOpenItems: (keys: readonly string[]) =>
     act((state) =>
-      state.trail.at(-1)?.view === "work-list"
-        ? { ...state, openItem: state.openItem === key ? null : key }
-        : state,
-    ),
-  setOpenItem: (key: string | null) =>
-    act((state) =>
-      key === state.openItem ||
-      (key !== null && state.trail.at(-1)?.view !== "work-list")
-        ? state
-        : { ...state, openItem: key },
+      state.trail.at(-1)?.view === "work-list" ? { ...state, openItems: keys } : state,
     ),
 });
 
-export interface PanelStore extends ReturnType<typeof actsOn<boolean>> {
+export interface PanelStateStore extends ReturnType<typeof actsOn<boolean>> {
   readonly atom: Atom.Atom<PanelUiState>;
   /** The state, without following it. */
   peek(): PanelUiState;
@@ -327,7 +330,7 @@ export interface PanelStore extends ReturnType<typeof actsOn<boolean>> {
 
 // The reading of where the open thread is drawn, as the panel takes it
 // (records/thread/destination.js): where it is drawn, the move away from the primary
-// the page has taken on (`handedOn`), and whether the panel is the primary reader.
+// the page has taken on (`handedOn`), and whether the panel is the primary thread view.
 export type PanelReading = Readonly<{
   drawn: ThreadDrawn | null;
   handedOn: ThreadDrawn | null;
@@ -367,7 +370,7 @@ const standing = (acted: PanelUiState, reading: PanelReading): PanelUiState =>
     : closed({ ...acted, under: null, openingId: acted.openingId + 1 });
 
 /** What the panel shows: what its own acts left (`acted`), and over its lists the
- *  thread the reading puts in its view while the panel is the primary reader: the one
+ *  thread the reading puts in its view while the panel is the primary thread view: the one
  *  the reading puts in the primary, or the one that arrived in the view (`under`) that
  *  the reading has moved to the page, until the page has taken the move on, so the view
  *  the user is in goes only once they have left it; never the reading the panel's own
@@ -408,12 +411,12 @@ const sameRoute = (a: PanelRoute, b: PanelRoute) =>
 const sameTrail = (a: readonly PanelRoute[], b: readonly PanelRoute[]) =>
   a.length === b.length && a.every((route, at) => sameRoute(route, b[at]!));
 
-/** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
- *  `AtomRegistry`. Its state is what the panel's acts left, composed with the reading
- *  of where the open thread is drawn (`composed`). An act that takes the thread's view
- *  away lets go of it (`letGo`) and stands the lists it leaves, in one change. */
+/** Creates the floating panel's document-scoped Effect Atom store in `registry`.
+ *  Its state is what the panel's acts left, composed with the reading of where the open
+ *  thread is drawn (`composed`). An act that takes the thread's view away lets go of it
+ *  (`letGo`) and stands the lists it leaves, in one change. */
 export function createPanelStore(
-  doc: Document,
+  registry: AtomRegistry.AtomRegistry,
   {
     reading,
     letGo,
@@ -421,8 +424,7 @@ export function createPanelStore(
     reading: (get: AtomRead) => PanelReading;
     letGo: (key: string) => void;
   },
-): PanelStore {
-  const { registry } = documentRuntimeFor(doc);
+): PanelStateStore {
   // What the acts leave, which nothing outside the store writes. The composition reads it
   // directly: a write in an `Atom.batch` marks only an atom's own readers changed, so a
   // copy between them would leave an act later in the batch reading the state before it.
@@ -505,165 +507,12 @@ export type SearchMode = "" | "menu" | "threads" | "page";
  *  needed it (`restHere`), else as they keep it. */
 export const keptRest = (get: AtomRead = readAtom): ChromeRest =>
   get(panelAnchoredAtom) ? "mark" : get(chromeRest);
-// The words that stand the row over a fold: the page's unsent ones, else those a finger
-// has selected.
-const wordsHeld = Atom.make((get) =>
-  holdsDraft(get, PAGE_DRAFT) ? PAGE_DRAFT : offersToFinger(get) && get(offeredWords),
-);
-// Whether the user folded the row over those words, until they give way to others or
-// go.
-const foldedOver = stateUntil(wordsHeld, false);
-/** Folds the row to the icon or stands it: as the user keeps it, by their own fold or
- *  unfold while the panel floats, else on this page alone (`here`). */
-export const restPanel = (rest: ChromeRest, here: boolean) => {
-  foldedOver.set(rest === "mark");
-  if (!here && !readAtom(panelAnchoredAtom))
-    documentRuntime.registry.set(chromeRest, rest);
-  restRoutes(rest, rest === keptRest() ? null : rest);
-};
-/** Puts away the row standing over the fold the user keeps, with the words it holds. */
-export const putRowAway = () => {
-  foldedOver.set(true);
-  doneWriting();
-};
-/** Takes the page's unsent words up again, as the user goes back to write in them. */
-export const takeUpWords = () => foldedOver.set(false);
 
-// The panel's view of a thread is the thread the reading of where the open thread is
-// drawn puts in the primary, while the panel is the primary, or one the reading has
-// moved to the page until the user has landed there (records/thread/destination.js,
-// `drawnAtom`, `handedOn`). Its trail holds the lists the
-// view opened over. The panel's own way back, Close and doors taking the view away
-// from a thread let go of it: the editing session of its reply ends, keeping the
-// draft, since the field no longer draws that reply, and the thread closes unless the
-// reading has moved it to the page, where it stays (`leave`).
-const store = createPanelStore(document, {
-  reading: (get) => {
-    const owner = primaryOwner(get);
-    return {
-      drawn: drawn(get),
-      handedOn: handedOn(get),
-      primary: owner !== null && owner === panelNodes(get)?.host,
-    };
-  },
-  letGo: (key) => {
-    dismissReply(key);
-    leave(key);
-  },
-});
-/** The panel's state, as its views, keys and parts read it. */
-export const panelAtom = store.atom;
-export const panelNow = store.peek;
-// The panel's state changes only by these acts (`actsOn`).
-export const {
-  pushRoute,
-  popRoute,
-  closeRoutes,
-  standRow,
-  doneWriting,
-  dropErrors,
-  setQuery,
-  openThreadsSearch,
-  closeThreadsSearch,
-  selectWorkListTab,
-  toggleExpand,
-  clearFieldExpanded,
-  toggleUnfolded,
-  offerUnread,
-  toggleOpenItem,
-  setOpenItem,
-} = store;
-const { restRoutes } = store;
-/** A thread the reading of where the open thread is drawn puts in the panel's view. */
-export const threadArrived = store.arrive;
-export const panelTrail = (get: AtomRead = readAtom) => get(panelAtom).trail;
-export const panelTop = (get: AtomRead = readAtom) => panelTrail(get).at(-1);
-// Whether `view` stands over the row.
-export const panelShows = (view: PanelRoute["view"], get: AtomRead = readAtom) =>
-  panelTop(get)?.view === view;
-// The thread the view stands for.
-export const panelThread = (get: AtomRead = readAtom) =>
-  threadOf(panelTop(get), get(threadStateAtom));
-// While the menu stands the field is its search, so the user narrows the menu by
-// typing; Threads' search opens on `/` or its press; and the page's is
-// page search's, which takes the field from either. The user chose the menu's search,
-// with the menu as the tabbed view's first tab.
-export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
-  pageSearchOpen(get)
-    ? "page"
-    : panelShows("menu", get)
-      ? "menu"
-      : get(panelAtom).searching && panelShows("threads", get)
-        ? "threads"
-        : "";
 // Room under or over the words for the handles a finger drags, and with it the row and
 // its gap where it opens above or below a seated icon rather than on the icon's line.
 const HANDLE_REACH = 32;
 const SEATED_REACH = HANDLE_REACH + 62;
-// Whether a folded panel has room to unfold and offer the words a finger selects: not
-// where the row would cover them. A press on the icon offers those, in the field under
-// Threads. Read as words are offered rather than as they scroll, so the row doesn't
-// come and go under a scroll.
-const roomToOffer = Atom.make((get) => {
-  get(offeredWords);
-  const icon = drawnPanelIcon()?.getBoundingClientRect();
-  const words = selectedBox();
-  if (!icon || !words) return true;
-  const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
-  return words.bottom <= icon.top - reach || words.top >= icon.bottom + reach;
-});
-export const panelRow = (get: AtomRead = readAtom) => {
-  const anchored = get(panelAnchoredAtom);
-  const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
-  const inMode = modeSays(get) !== null;
-  const bare = !panelTop(get) && !panelSearch(get) && !response;
-  // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,
-  // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
-  // disturbs nothing, leaves a fold as it stands. A page opened at an older version holds
-  // it up too, so it says so and offers the latest.
-  const { shown, ready } = get(versionsAtom).latest;
-  const older = shown !== null && ready === null;
-  const held = pageModesStand(get) || older;
-  const canClose = !panelSearch(get) && !inMode && !response && !older;
-  const words = !get(foldedOver.atom) && get(wordsHeld);
-  const stands = words === PAGE_DRAFT || (Boolean(words) && get(roomToOffer));
-  const { restHere } = get(panelAtom);
-  const keepsFolded = keptRest(get) === "mark";
-  const restsFolded = (restHere === "mark" || keepsFolded) && !held && !stands;
-  const folded = restsFolded && bare && restHere !== "row";
-  return {
-    anchored,
-    response,
-    held,
-    canClose,
-    // Whether the panel returns to the icon once the view over it is put away.
-    restsFolded,
-    folded,
-    // Whether the row stands over the fold the user keeps, until they put it away.
-    overFold: keepsFolded && bare && !held && (restHere === "row" || stands),
-  };
-};
-// Where the words in the field go: the page's draft, or the open thread's reply, none
-// where its thread is gone.
-const standingDraft = (get: AtomRead = readAtom) => {
-  const key = panelTop(get)?.thread;
-  return !key ? PAGE_DRAFT : panelThread(get) ? replyContext(key) : null;
-};
-export const hasFieldDraft = (get: AtomRead = readAtom) => {
-  const draft = standingDraft(get);
-  return draft !== null && holdsDraft(get, draft);
-};
-// Whether the panel stands widened: a thread view widens on its head's Expand press
-// (and stays wide across replies and thread switches until the panel closes), and a
-// long draft widens on the box's More room mark while it holds words.
-export const panelExpanded = (get: AtomRead = readAtom) => {
-  const { threadExpanded, fieldExpanded } = get(panelAtom);
-  const view = panelTop(get)?.view;
-  return (
-    !panelSearch(get) &&
-    (view ? view === "thread" && threadExpanded : fieldExpanded && hasFieldDraft(get))
-  );
-};
+
 // Whether what the list `view` shows has arrived with the page's state. Until then it fits
 // what it shows without holding that height (box-motion.js, `holdRoom`), so the rows
 // that arrive, after a wait or a failed read and its retry, set the height it holds.
@@ -672,7 +521,168 @@ export const listArrived = (view: PanelRoute["view"], get: AtomRead = readAtom) 
     ? get(threadStateAtom).collection.phase === "ready"
     : view !== "work-list" || get(workListsAtom).phase === "ready";
 
-/** Whether the view of the panel's opening stands, which the view's own mount says
- *  (panel-nodes.js, `standView`). */
-export const viewStands = (get: AtomRead) =>
-  viewStanding(get)?.opening === get(panelAtom).opening;
+const makePanelStoreService = Effect.gen(function* () {
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const read: AtomRead = (atom) => registry.get(atom);
+  // What stands the row over a fold: the page's unsent words, else what a finger holds or
+  // the words it has selected.
+  const wordsHeld = Atom.make((get) =>
+    holdsDraft(get, PAGE_DRAFT)
+      ? PAGE_DRAFT
+      : (get(longPressTarget) ?? (offersToFinger(get) && get(offeredWords))),
+  );
+  // Whether the user folded the row over those words, until they give way to others or
+  // go.
+  const foldedOver = stateUntil(wordsHeld, false);
+
+  // The panel's view of a thread is the thread the reading of where the open thread is
+  // drawn puts in the primary, while the panel is the primary, or one the reading has
+  // moved to the page until the user has landed there (records/thread/destination.js,
+  // `drawnAtom`, `handedOn`). Its trail holds the lists the view opened over. The panel's
+  // own way back, Close and doors taking the view away from a thread let go of it: the
+  // editing session of its reply ends, keeping the draft, since the field no longer draws
+  // that reply, and the thread closes unless the reading has moved it to the page, where
+  // it stays (`leave`).
+  const store = createPanelStore(registry, {
+    reading: (get) => {
+      const owner = primaryOwner(get);
+      return {
+        drawn: drawn(get),
+        handedOn: handedOn(get),
+        primary: owner !== null && owner === panelNodes(get)?.host,
+      };
+    },
+    letGo: (key) => {
+      dismissReply(key);
+      leave(key);
+    },
+  });
+
+  /** Folds the row to the icon or stands it: as the user keeps it, by their own fold or
+   *  unfold while the panel floats, else on this page alone (`here`). */
+  const setRestingState = (rest: ChromeRest, here = false) => {
+    foldedOver.set(rest === "mark");
+    if (!here && !read(panelAnchoredAtom)) registry.set(chromeRest, rest);
+    store.restRoutes(rest, rest === keptRest(read) ? null : rest);
+  };
+  /** Puts away the row standing over the fold the user keeps, with the words it holds. */
+  const collapseRow = () => {
+    foldedOver.set(true);
+    store.doneWriting();
+  };
+  /** Clears the user's fold over the page's held words, so the row stands again as they go back to write. */
+  const expandRow = () => foldedOver.set(false);
+
+  const trail = (get: AtomRead = read) => get(store.atom).trail;
+  const top = (get: AtomRead = read) => trail(get).at(-1);
+  // Whether `view` stands over the row.
+  const shows = (view: PanelRoute["view"], get: AtomRead = read) =>
+    top(get)?.view === view;
+  // The thread the view stands for.
+  const thread = (get: AtomRead = read) => threadOf(top(get), get(threadStateAtom));
+  // While the menu stands the field is its search, so the user narrows the menu by
+  // typing; Threads' search opens on `/` or its press; and the page's is
+  // page search's, which takes the field from either. The user chose the menu's search,
+  // with the menu as the tabbed view's first tab.
+  const search = (get: AtomRead = read): SearchMode =>
+    pageSearchOpen(get)
+      ? "page"
+      : shows("menu", get)
+        ? "menu"
+        : get(store.atom).searching && shows("threads", get)
+          ? "threads"
+          : "";
+  // Whether a folded panel has room to unfold and offer the words a finger selects: not
+  // where the row would cover them, though it may cover part of what a finger holds. A
+  // press on the icon offers those, in the field under Threads. Read as words are offered
+  // rather than as they scroll, so the row doesn't come and go under a scroll.
+  const roomToOffer = Atom.make((get) => {
+    get(offeredWords);
+    const icon = drawnPanelIcon()?.getBoundingClientRect();
+    const words = selectedBox();
+    if (!icon || !words || get(longPressTarget)) return true;
+    const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
+    return words.bottom <= icon.top - reach || words.top >= icon.bottom + reach;
+  });
+  const row = (get: AtomRead = read) => {
+    const anchored = get(panelAnchoredAtom);
+    const response = get(commentBox.atom).on !== null && get(commentOutlet) === "panel";
+    const inMode = modeSays(get) !== null;
+    const bare = !top(get) && !search(get) && !response;
+    // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,
+    // "The row"), and the fold the user chose returns as the mode ends. Go-to, which
+    // disturbs nothing, leaves a fold as it stands. A page opened at an older version holds
+    // it up too, so it says so and offers the latest.
+    const { shown, ready } = get(versionsAtom).latest;
+    const older = shown !== null && ready === null;
+    const held = hasActivePageModes(get) || older;
+    const canClose = !search(get) && !inMode && !response && !older;
+    const words = !get(foldedOver.atom) && get(wordsHeld);
+    const stands = words === PAGE_DRAFT || (Boolean(words) && get(roomToOffer));
+    const { restHere } = get(store.atom);
+    const keepsFolded = keptRest(get) === "mark";
+    const restsFolded = (restHere === "mark" || keepsFolded) && !held && !stands;
+    const folded = restsFolded && bare && restHere !== "row";
+    return {
+      anchored,
+      response,
+      held,
+      canClose,
+      // Whether the panel returns to the icon once the view over it is put away.
+      restsFolded,
+      folded,
+      // Whether the row stands over the fold the user keeps, until they put it away.
+      overFold: keepsFolded && bare && !held && (restHere === "row" || stands),
+    };
+  };
+  // Where the words in the field go: the page's draft, or the open thread's reply, none
+  // where its thread is gone.
+  const standingDraft = (get: AtomRead = read) => {
+    const key = top(get)?.thread;
+    return !key ? PAGE_DRAFT : thread(get) ? replyContext(key) : null;
+  };
+  const hasFieldDraft = (get: AtomRead = read) => {
+    const draft = standingDraft(get);
+    return draft !== null && holdsDraft(get, draft);
+  };
+  // Whether the panel stands widened: a thread view widens on its head's Expand press
+  // (and stays wide across replies and thread switches until the panel closes), and a
+  // long draft widens on the box's Widen panel mark while it holds words.
+  const expanded = (get: AtomRead = read) => {
+    const { threadExpanded, fieldExpanded } = get(store.atom);
+    const view = top(get)?.view;
+    return (
+      !search(get) &&
+      (view ? view === "thread" && threadExpanded : fieldExpanded && hasFieldDraft(get))
+    );
+  };
+  /** Whether the view of the panel's opening stands, which the view's own mount says
+   *  (panel-nodes.js, `standView`). */
+  const isViewOpen = (get: AtomRead = read) =>
+    activeView(get)?.opening === get(store.atom).opening;
+
+  return {
+    ...store,
+    setRestingState,
+    collapseRow,
+    expandRow,
+    trail,
+    top,
+    shows,
+    thread,
+    search,
+    row,
+    hasFieldDraft,
+    expanded,
+    isViewOpen,
+  };
+});
+
+export type PanelStoreService = Effect.Success<typeof makePanelStoreService>;
+
+/** The document's scoped floating-panel state store and derived readings. */
+export class PanelStore extends Context.Service<PanelStore, PanelStoreService>()(
+  "leaf/PanelStore",
+) {
+  static readonly layer = Layer.effect(PanelStore, makePanelStoreService);
+}

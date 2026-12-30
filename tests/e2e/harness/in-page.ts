@@ -8,12 +8,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Frame, JSHandle, Locator, Page, Route } from "playwright/test";
+import { stripTypeScript } from "../../../server/platform/render-host.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 const IN_PAGE_PATH = "/__lf_in_page/";
 const IN_PAGE_ROUTE = `**${IN_PAGE_PATH}**`;
 const MODULE_PATTERN = /^(?:[\w-]+\/)*in_page\/[\w-]+\.js$/;
 const ARM_PROBE_PATTERN = /\/favicon\.ico\?lf-interception-armed=\d+$/;
+
+/** Read a `.ts` module from disk and strip its types on demand (1:1 line numbers). */
+export function readStrippedTs(tsPath: string): string {
+  return stripTypeScript(fs.readFileSync(tsPath, "utf8"));
+}
 
 const routedPages = new WeakSet<Page>();
 const armingPages = new WeakMap<Page, Promise<void>>();
@@ -68,11 +74,15 @@ async function fulfillInPage(route: Route): Promise<void> {
     ? pathname.slice(IN_PAGE_PATH.length)
     : "";
   const filePath = path.join(REPO_ROOT, relative);
-  if (!MODULE_PATTERN.test(relative) || !fs.existsSync(filePath)) {
+  const tsPath = `${filePath.slice(0, -3)}.ts`;
+  if (!MODULE_PATTERN.test(relative) || !fs.existsSync(tsPath)) {
     await route.fulfill({ status: 404, body: `no in-page module ${relative}` });
     return;
   }
-  await route.fulfill({ path: filePath, contentType: "text/javascript" });
+  await route.fulfill({
+    body: readStrippedTs(tsPath),
+    contentType: "text/javascript",
+  });
 }
 
 // Ensure `/__lf_in_page/` sits at the top of `page`'s LIFO route stack, surviving
@@ -214,7 +224,7 @@ async function resolveInPage(
   return request.args === undefined ? fn : fn(...inputs, ...request.args);
 }
 
-/** Bind a compiled `tests/in_page/*.js` module to its TypeScript namespace type. */
+/** Bind a `tests/in_page/*.ts` module (requested as `.js`) to its TypeScript namespace type. */
 export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
   if (!MODULE_PATTERN.test(jsRelativePath)) {
     throw new Error(`invalid in-page module path: ${jsRelativePath}`);

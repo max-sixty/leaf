@@ -1,10 +1,11 @@
-/* Draw mode, and the strokes the user draws in it.
+/* Draw mode, and the strokes the user draws in it or by a drag with ⌥ held.
  *
- * While the mode stands, a drag anywhere on the page draws, over a widget's controls too;
- * the pointer claim takes the press from the page and hands its events here
- * (pointer-claim.js). A stroke belongs to the comment draft of the target under its first
- * point, or of the target nearest a point in empty space. Until the user leaves the mode,
- * later strokes join the same draft wherever they start, while it still holds a drawing.
+ * While the mode stands, a drag anywhere on the page draws, over a widget's controls too,
+ * and so does one with ⌥ held outside it; the pointer claim takes the press from the page
+ * and hands its events here (pointer-claim.js). A stroke belongs to the comment draft of
+ * the target under its first point, or of the target nearest a point in empty space. Until
+ * the user leaves the mode, later strokes join the same draft wherever they start, while it
+ * still holds a drawing.
  * Lifting a stroke opens the draft's box. After a finger's stroke the box waits for a tap
  * to take the user, since the on-screen keyboard would come up over the page and take the
  * next stroke as typing.
@@ -15,7 +16,7 @@
  * takes back its draft's. Taking back the last one removes the drawing.
  *
  * As a stroke lifts or is taken back, the drawing's record gains the page's words it
- * stands over (`says`), for whoever reads the comment without the page, and where its
+ * stands over (`excerpt`), for whoever reads the comment without the page, and where its
  * element stood in its section (`at`), for the ink of a draft whose element a version
  * takes away. */
 import { exactTarget } from "../../readings/resolved-target.js";
@@ -24,7 +25,7 @@ import { elementFrame } from "../../dom/element-frame.js";
 import { clippedContents, type ClipCache } from "../../dom/geometry.js";
 import { clamp, overlaps } from "../../lib/rect.js";
 import { COLLAPSE } from "../../state/kernel-facts.js";
-import { excerptWords } from "../../lib/words.js";
+import { excerptWords } from "../../lib/text-format.js";
 import {
   elementFromPointAcross,
   elementOver,
@@ -45,9 +46,9 @@ import {
 import { coarsePointer } from "../../base/pointer.js";
 import { TEXT_FIELD, WORD_FIELD } from "../../dom/control-selectors.js";
 import { takesWords } from "../../dom/focus-targets.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
-import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
+import { PageModes, isPageModeActive, type PageMode } from "../../dom/page-modes.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
@@ -55,7 +56,7 @@ import {
   DRAWING_COORDINATE_LIMIT,
   MAX_DRAWING_POINTS,
   MAX_DRAWING_STROKES,
-  MAX_DRAWING_SAYS_LENGTH,
+  MAX_DRAWING_EXCERPT_LENGTH,
 } from "./drawing-record.js";
 import { Errors } from "../../transport/errors.js";
 import {
@@ -186,8 +187,12 @@ type Stroke = Readonly<{
 const live = createStateAtom<Stroke | null>(null);
 /** The stroke being drawn. */
 export const liveStroke: StateReading<Stroke | null> = live;
+/** Whether Draw mode stands, or the press under way is drawing without it. */
+export const pressDraws = (get: AtomRead) =>
+  isPageModeActive(get, "draw") || get(live.atom) !== null;
 // The draft the last stroke drawn went to, which Draw mode's undo takes it back from, and
-// whether the user has left Draw mode since, after which a stroke goes by where it starts.
+// whether the user has been outside Draw mode since, after which a stroke goes by where it
+// starts.
 const latest = createStateAtom<Readonly<{ anchor: Anchor; left: boolean }> | null>(
   null,
 );
@@ -296,8 +301,8 @@ function captured(
     }),
   );
   if (!said) return drawing;
-  const says = excerptWords(said, MAX_DRAWING_SAYS_LENGTH);
-  return { ...drawing, says };
+  const excerpt = excerptWords(said, MAX_DRAWING_EXCERPT_LENGTH);
+  return { ...drawing, excerpt };
 }
 
 // The draft Draw mode's undo takes a stroke from: the one the last stroke went to while it
@@ -317,7 +322,7 @@ const DRAW_SAID = ["draw.mode.undo", "draw.mode.exit"].map((command) => ({
   command,
 }));
 const drawScopes = Atom.make((get): readonly KeyScope[] => {
-  const on = pageModeStands(get, "draw");
+  const on = isPageModeActive(get, "draw");
   const door: KeyScope = {
     scope: "page",
     stands: "page",
@@ -327,7 +332,7 @@ const drawScopes = Atom.make((get): readonly KeyScope[] => {
         command: "draw.mode.enter",
         title: "draw mode",
         keys: ["w"],
-        touch: { words: "Draw mode", group: "annotate" },
+        touch: { words: "Draw mode" },
         does: runsIf(anchoringIsReady(get) && !on),
       },
     ],
@@ -374,8 +379,8 @@ export const DrawKeys = reportedKeys("DrawKeys", drawScopes, ({ command }) =>
 );
 
 type DrawService = Readonly<{
-  /** Draws with an event of the press the pointer claim holds for Draw mode, or hands
-   *  `write` the field that a click, which draws nothing, goes to write in. */
+  /** Draws with an event of the press the pointer claim holds for a stroke, or hands
+   *  `write` the field that a click in Draw mode, which draws nothing, goes to write in. */
   hear: (event: PointerEvent, write: (field: Element) => void) => void;
   /** Drops the stroke being drawn, where its press won't end one. */
   cancel: () => void;
@@ -456,7 +461,7 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
             // A draft settled mid-stroke leaves this stroke to start a drawing of its own.
             const held = draftDrawing(get, anchor);
             const strokes = [...(held?.strokes ?? []), points];
-            latest.set({ anchor, left: false });
+            latest.set({ anchor, left: !isPageModeActive(get, "draw") });
             comment.open(anchor, {
               drawing: captured(strokes, frame, anchor, reference),
               focus: !coarsePointer.matches,
@@ -476,7 +481,7 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               else live.set(stroke);
             },
             cancel: () => {
-              if (live.peek()) drop("Stroke canceled. Draw mode is still on.");
+              if (live.peek()) drop("Stroke canceled.");
             },
             undo: (anchor) => {
               const held = draftDrawing(get, anchor);
@@ -485,7 +490,7 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               const strokes = held.strokes.slice(0, -1);
               // Where the element has gone, the words go too, since they spoke for strokes
               // that are no longer all there.
-              const { says, ...unread } = held;
+              const { excerpt: _excerpt, ...unread } = held;
               comment.setDrawing(
                 anchor,
                 !strokes.length

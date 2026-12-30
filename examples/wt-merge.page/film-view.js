@@ -18,7 +18,7 @@ const C = {
   rule: "var(--lf-rule)",
   ink: "var(--lf-ink)",
   muted: "var(--lf-muted)",
-  faint: "var(--lf-border)",
+  faint: "var(--lf-rule)",
   main: "var(--lf-accent)",
   feat: "var(--lf-warn)",
   squash: "var(--lf-series-4)",
@@ -27,10 +27,10 @@ const C = {
   warn: "var(--lf-warn-ink)",
 };
 const T = {
-  bg: "var(--lf-pre-bg)",
-  rule: "var(--lf-code-border)",
-  ink: "var(--lf-code-ink)",
-  muted: "var(--lf-code-muted)",
+  bg: "var(--lf-card)",
+  rule: "var(--lf-rule)",
+  ink: "var(--lf-ink)",
+  muted: "var(--lf-muted)",
   ok: C.ok,
   bad: C.bad,
 };

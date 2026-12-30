@@ -93,11 +93,23 @@ const { readAtom } = await import("/runtime/base/state-atom.js");
 const {
   captureDraftEditing,
   closeDraft,
+  registerDraftEditor,
   registerDraftHost,
   rememberWriting,
   standsAtDraft,
-  watchDraft,
 } = await import("/runtime/records/draft-editors.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const subscribeDraft = (
+  /** @type {string} */ ctx,
+  /** @type {(value: string | null, payload: unknown, ahead: string | undefined) => void} */ onChange,
+) =>
+  documentRuntime.registry.subscribe(draftAtom(ctx), (next) =>
+    onChange(
+      next && !next.sending ? next.text : null,
+      next && !next.sending ? next.payload : undefined,
+      next && !next.sending ? next.ahead : undefined,
+    ),
+  );
 const { giveBackWords, keepRefusedWords, sendDraft, sendMessage, settleSent } =
   await import("/runtime/records/draft-delivery.js");
 const { answering } = await import("./acts.mjs");
@@ -158,7 +170,7 @@ const leave = () =>
 const told = async (ctx) => {
   /** @type {{value: string | null, payload: unknown} | null} */
   let last = null;
-  const off = watchDraft(ctx, (value, payload) => (last = { value, payload }));
+  const off = subscribeDraft(ctx, (value, payload) => (last = { value, payload }));
   await writesSettled();
   off();
   return last;
@@ -436,11 +448,59 @@ test("a refused save comes back beside words that never held it, not over ones t
     const release = held ?? [];
     held = null;
     for (const answer of release) answer();
-    getService(Drafts).hearDrafts({ store: "store", version });
+    getService(Drafts).syncDrafts({ store: "store", version });
     await writesSettled();
     await refuse();
     assert.equal(loadDraft(ctx)?.text, left);
   }
+});
+
+test("refusing a sending message carries its queued or unsent rewrite into its own box", async () => {
+  await writesSettled();
+  const payload = { anchor: { element: "p1" } };
+
+  // 1. Queued rewrite behind a refused message replaces the stale original in its box.
+  saveDraft("comment:p1", "Original words.", payload);
+  const first = sendMessage(
+    "comment:p1",
+    () => true,
+    () => Promise.resolve(null),
+  );
+  assert.ok(first);
+  const rewriteCtx = `rewrite:${first.attempt}`;
+  saveDraft(rewriteCtx, "Revised words.", { over: first.id });
+  let queuedAttempt = "";
+  sendDraft(
+    rewriteCtx,
+    () => true,
+    (att) => {
+      queuedAttempt = att;
+      return Promise.resolve(null);
+    },
+    { apart: false },
+  );
+  assert.equal(loadDraft(rewriteCtx), null);
+  keepRefusedWords([first.attempt, queuedAttempt]);
+  assert.equal(loadDraft("comment:p1")?.text, "Revised words.");
+  assert.deepEqual(loadDraft("comment:p1")?.payload, payload);
+  assert.equal(loadDraft(rewriteCtx), null);
+  clearDraft("comment:p1");
+
+  // 2. Unsent open rewrite behind a refused reply where newer words were typed since.
+  saveDraft("reply:t1", "Original reply.");
+  const second = sendMessage(
+    "reply:t1",
+    () => true,
+    () => Promise.resolve(null),
+  );
+  assert.ok(second);
+  saveDraft("reply:t1", "Later reply.");
+  saveDraft(`rewrite:${second.attempt}`, "Edited reply.", { over: second.id });
+  keepRefusedWords([second.attempt]);
+  assert.equal(loadDraft("reply:t1")?.text, "Edited reply.\n\nLater reply.");
+  assert.equal(loadDraft(`rewrite:${second.attempt}`), null);
+  clearDraft("reply:t1");
+  await writesSettled();
 });
 
 /** What the browser keeps of this page's drafts, each entry's record by its draft.
@@ -605,7 +665,7 @@ test("words given back with none of their own bring only the reply under them", 
  * finds their version moved does, until the draft at `ctx` reads `text`.
  * @param {string} ctx @param {string} text */
 const lookedFor = async (ctx, text) => {
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   for (let turn = 0; readAtom(draftAtom(ctx))?.text !== text && turn < 100; turn += 1)
     await new Promise((resolve) => setTimeout(resolve));
 };
@@ -616,7 +676,7 @@ test("a draft's reading follows another tab's writes, with a view open on it or 
   const ctx = "reply:followed";
   /** @type {(string | null)[]} */
   const heard = [];
-  const off = watchDraft(ctx, (value) => heard.push(value));
+  const off = subscribeDraft(ctx, (value) => heard.push(value));
   writtenElsewhere(ctx, "Fit the bracket.");
   await lookedFor(ctx, "Fit the bracket.");
   assert.deepEqual(heard, ["Fit the bracket."]);
@@ -639,7 +699,9 @@ test("a refused send's words reach their box once, ahead of the words typed sinc
   saveDraft(ctx, "Second thought");
   /** @type {{value: string | null, ahead: string | undefined}[]} */
   const heard = [];
-  const off = watchDraft(ctx, (value, _payload, ahead) => heard.push({ value, ahead }));
+  const off = subscribeDraft(ctx, (value, _payload, ahead) =>
+    heard.push({ value, ahead }),
+  );
   await refuse();
   off();
   assert.deepEqual(heard, [
@@ -661,7 +723,7 @@ test("a refused send's words already joined to the draft by another window stand
   const text = "Run the cable.\n\nFit the bracket.";
   writtenElsewhere(ctx, text);
   Object.assign(server.get(ctx) ?? {}, { parts: [{ attempt, start: 16, end: 32 }] });
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await writesSettled();
   await refuse();
   assert.equal(loadDraft(ctx)?.text, text);
@@ -673,7 +735,7 @@ test("an accepted send never shows its words in their box again", async () => {
   await writesSettled();
   /** @type {(string | null)[]} */
   const heard = [];
-  const off = watchDraft(ctx, (value) => heard.push(value));
+  const off = subscribeDraft(ctx, (value) => heard.push(value));
   await sends(ctx).accept();
   await writesSettled();
   off();
@@ -681,7 +743,7 @@ test("an accepted send never shows its words in their box again", async () => {
   assert.equal(loadDraft(ctx), null);
 });
 
-test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
+test("DraftHost unifies prefix hosts and registerDraftEditor resume hosts", async () => {
   const staticField = document.createElement("textarea");
   staticField.value = "static words";
   document.body.append(staticField);
@@ -694,11 +756,11 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
   let closed = false;
   let revealed = null;
 
-  const offStatic = watchDraft("host:static", () => {}, {
+  const offStatic = registerDraftEditor("host:static", {
     input: staticField,
     resume: () => ({ where: staticField, input: () => staticField }),
   });
-  const offDynamic = watchDraft("host:dynamic", () => {}, {
+  const offDynamic = registerDraftEditor("host:dynamic", {
     input: dynamicField,
   });
   const offPrefixOld = registerDraftHost("prefix:", {
@@ -750,7 +812,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
 
     // Prefix host takes precedence over an exact host for the same context.
     arrivedVia = null;
-    const offOverlap = watchDraft("prefix:item", () => {}, {
+    const offOverlap = registerDraftEditor("prefix:item", {
       input: staticField,
       resume: () => ({ where: staticField, input: () => staticField }),
     });
@@ -762,7 +824,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
       offOverlap();
     }
 
-    // Exact host from watchDraft({ resume }) resolves through arriveEditor,
+    // Exact host from registerDraftEditor({ resume }) resolves through arriveEditor,
     // while showDraft declines hosts whose destination declares no frame.
     assert.equal(await resume.showDraft("host:static"), false);
     await resume.resumeDraft("host:static");
@@ -770,7 +832,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
 
     // Double-unsubscribing an earlier editor must not wipe a newly subscribed editor.
     offStatic();
-    const offStatic2 = watchDraft("host:static", () => {}, {
+    const offStatic2 = registerDraftEditor("host:static", {
       input: staticField,
       resume: () => ({ where: dynamicField, input: () => staticField }),
     });
@@ -861,7 +923,7 @@ test("an edit to one draft wakes its own view, however many drafts the page hold
       heard.push(`${who}: ${said}`);
     };
     const offs = Array.from({ length: drafts }, (_, index) =>
-      watchDraft(`reply:wakes-${drafts}-${index}`, hear(`view ${index}`)),
+      subscribeDraft(`reply:wakes-${drafts}-${index}`, hear(`view ${index}`)),
     );
     try {
       woken = 0;
@@ -882,7 +944,7 @@ test("typing in a draft's box records its place by the box, however many boxes t
       document.body.appendChild(document.createElement("textarea")),
     );
     const offs = fields.map((input, index) =>
-      watchDraft(`reply:typed-${boxes}-${index}`, () => {}, { input }),
+      registerDraftEditor(`reply:typed-${boxes}-${index}`, { input }),
     );
     // A word typed in a part of the box, as a rich box's editor holds one.
     const part = fields.at(-1).appendChild(document.createElement("span"));
@@ -937,17 +999,18 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
   const field = document.body.appendChild(document.createElement("textarea"));
   let current = "First general thought";
   field.value = current;
-  const off = watchDraft(
-    PAGE_DRAFT,
-    (value) => {
-      current = value ?? "";
-      field.value = current;
-    },
-    {
-      input: field,
-      resume: () => ({ where: field, input: () => field }),
-    },
-  );
+  const stopSub = subscribeDraft(PAGE_DRAFT, (value) => {
+    current = value ?? "";
+    field.value = current;
+  });
+  const stopReg = registerDraftEditor(PAGE_DRAFT, {
+    input: field,
+    resume: () => ({ where: field, input: () => field }),
+  });
+  const off = () => {
+    stopSub();
+    stopReg();
+  };
   const resume = answering(makeWritingResume, {
     arriveEditor: async (resolve) => resolve()?.input() ?? null,
   });
@@ -1014,7 +1077,7 @@ test("a drafts reading during a queued edit does not bring back a parked general
 
   // A reading arriving while the server still holds the earlier generation leaves
   // PAGE_DRAFT settled locally and lets the settle write finish cleanly.
-  getService(Drafts).hearDrafts({ store: "store", version: version + 5 });
+  getService(Drafts).syncDrafts({ store: "store", version: version + 5 });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftHasContent(PAGE_DRAFT), false);
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
@@ -1104,7 +1167,7 @@ test("stalled draft read and write response bodies abort on supersession or clos
     closeServices = provideDocumentLayer(document, coreServicesLayer);
   });
 
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await readStarted.promise;
   assert.equal(readSignals.length, 1);
   assert.equal(readSignals[0].aborted, false);
@@ -1142,8 +1205,8 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   const fieldA = makeField("hello world", 5);
   const fieldB = makeField("second draft", 6);
   const offs = [
-    watchDraft(ctxA, () => {}, { input: fieldA }),
-    watchDraft(ctxB, () => {}, { input: fieldB }),
+    registerDraftEditor(ctxA, { input: fieldA }),
+    registerDraftEditor(ctxB, { input: fieldB }),
   ];
   t.after(async () => {
     for (const off of offs) off();
@@ -1178,20 +1241,20 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
 
   // Mounting a fresh editor for ctxA restores its saved caret; a remote draft attempt drops it.
   const fresh = makeField("hello!", 6);
-  offs.push(watchDraft(ctxA, () => {}, { input: fresh }));
+  offs.push(registerDraftEditor(ctxA, { input: fresh }));
   assert.deepEqual([fresh.selectionStart, fresh.selectionEnd], [2, 2]);
   fresh.remove();
 
   await writesSettled();
   writtenElsewhere(ctxA, "written elsewhere");
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxA), null);
   // Re-saving over another tab's attempt (as openedRewrite does) does not re-bind the old caret.
   saveDraft(ctxA, "written elsewhere", { over: "v2" });
   assert.equal(savedWritingSelection(ctxA), null);
   const afterRemote = makeField("written elsewhere", 17);
-  offs.push(watchDraft(ctxA, () => {}, { input: afterRemote }));
+  offs.push(registerDraftEditor(ctxA, { input: afterRemote }));
   assert.deepEqual([afterRemote.selectionStart, afterRemote.selectionEnd], [17, 17]);
   afterRemote.remove();
 
@@ -1232,7 +1295,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   // Another tab writing into that reply after send lands at its end rather than [0, 0].
   await writesSettled();
   writtenElsewhere(ctxB, "from elsewhere");
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxB), null);
   /** @type {unknown} */
@@ -1261,7 +1324,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   await writesSettled();
   version += 1;
   server.delete(ctxDraw);
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.notEqual(currentWritingPlace()?.context, ctxDraw);
   assert.equal(savedWritingSelection(ctxDraw), null);
@@ -1312,7 +1375,7 @@ test("writing places follow cross-tab storage events without clobbering newer ta
   const fieldB = document.body.appendChild(document.createElement("textarea"));
   fieldB.value = "tab b words";
   fieldB.setSelectionRange(5, 5);
-  const offB = watchDraft(ctxB, () => {}, { input: fieldB });
+  const offB = registerDraftEditor(ctxB, { input: fieldB });
   t.after(async () => {
     offB();
     fieldB.remove();

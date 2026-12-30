@@ -40,7 +40,8 @@ takes an effort too, and a fork at low in a session at xhigh read the whole
 conversation from the cache where per-message effort reaches the model
 (2026-11-04), but rewrote it elsewhere, as on Vertex (#5891, #5904). Every light
 fork now runs at the session's effort, and the turn-end check and the line fork ask
-for a quick answer in their prompts (`instructions.light_fork`). On the turn-end and
+for a quick answer in their prompts (`light-fork` in `server/agents/instructions.ts`).
+On the turn-end and
 line-fork eval cases, a fork at xhigh asked for one did as well as a fork at low, and a
 fork at low wrote lines as good as xhigh's while skipping the occasional line xhigh spent
 seconds thinking over.

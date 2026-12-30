@@ -2420,7 +2420,7 @@ test("a reopened draft undoes the typing its saved words came from", async ({
   await tellOfEdits(served);
   await served.publish(
     3,
-    source("Revised notes", " restated", "Words the agent wrote."),
+    source("Revised notes", " invalidated", "Words the agent wrote."),
     "Restate the note",
   );
   await told(page);
@@ -2459,7 +2459,7 @@ test("saved words survive a later revision that still marks the draft", async ({
   await save("Rent rises by five.");
   await served.publish(
     2,
-    source("Notice", " restated", "Rent rises by ten."),
+    source("Notice", " invalidated", "Rent rises by ten."),
     "Revise the notice",
   );
   await waitForRevision(page, 2);
@@ -2467,7 +2467,7 @@ test("saved words survive a later revision that still marks the draft", async ({
   await save("Rent stays as it is.");
   await served.publish(
     3,
-    source("Notice to tenants", " restated", "Rent rises by ten."),
+    source("Notice to tenants", " invalidated", "Rent rises by ten."),
     "Revise the notice",
   );
   await waitForRevision(page, 3);
@@ -2494,7 +2494,7 @@ test("saved words stand over a rewrite by an agent that hasn't read them, until 
 
   await served.publish(
     2,
-    source(" restated", "Rent rises by ten."),
+    source(" invalidated", "Rent rises by ten."),
     "Revise the notice",
   );
   await waitForRevision(page, 2);
@@ -3278,7 +3278,7 @@ for (const devices of ["one device", "two devices"] as const)
     await undo(page);
     await expect(letter).toHaveText("Open Monday.");
     await expectPanelSays(page, "Undone: Edited the draft");
-    await expect(fieldPress(page)).toHaveCount(0);
+    await expect(fieldPress(page).filter({ hasText: "Resume writing" })).toHaveCount(0);
 
     await pressKeys(page, "g", "i");
     await expectVal(editor, "Open Friday.");
@@ -3369,7 +3369,7 @@ test("a save the agent's rewrite overtakes keeps the user's words", async ({
   await holdRoutes(page, "**/api/event", async (held) => {
     await pressDraftControl(page, "save", "note");
     await held;
-    await served.publish(2, source(" restated", "Rent rises by ten."), "Rewrite");
+    await served.publish(2, source(" invalidated", "Rent rises by ten."), "Rewrite");
   });
   expect(((await (await refusedPromise).json()) as { error?: string }).error).toBe(
     "The agent has rewritten this; try again on the latest version",

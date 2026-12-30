@@ -7,13 +7,13 @@
    `SourceElement` / string trees marked with `Equal.byReferenceUnsafe`, so unchanged
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
    authored `attrs`, its computed declared registry `marks` (`readings/declared-marks.ts`),
-   its `scope` (`page` vs `message`), whether it sits inside an `exhibit`, and whether the
+   its `scope` (`page` vs `message`), whether it sits inside a readonly `demo`, and whether the
    browser matches its parent's declared `views.members` selector on it (`view`), which
    draws it as a view member (`data-lf-view`).
 
    Element dispatch:
-   - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
-     `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
+   - Declared tag with a widget module (`upgrades(tag)`): delegated to `WidgetHost` via
+     `WidgetHostFeature` (`Feature.Service`), provided by the document's `widgetHostLayer`.
    - Declared tag with no module: ordinary element with declared marks.
    - Any non-opaque named group (`reading-role: group`), plain or upgraded, carries the
      key scope of the question it stands for, read from the questions' state
@@ -48,7 +48,7 @@ import {
   UiAtom,
 } from "/vendor/effect-ui.js";
 import { opensElsewhere } from "../base/links.js";
-import type { DrawnOccurrence } from "../base/ui-marks.js";
+import type { RenderedOccurrence } from "../base/ui-marks.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   RUNTIME_PROJECTED_ATTRIBUTE,
@@ -56,7 +56,9 @@ import {
 } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
-import { builtIn, isShadowRoot, treesUnder } from "../lib/shadow-tree.js";
+import { isShadowRoot } from "../shared/shadow-host.js";
+import { builtIn, treesUnder } from "../shared/shadow-tree.js";
+import { isExecutableScript } from "../shared/script-kind.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
@@ -74,10 +76,14 @@ import {
 } from "../state/page-source.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
-import { dressEach } from "./code-dressing.js";
+import { dressEach } from "./code-highlighting.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
-import { IconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
+import {
+  IconFeature,
+  WidgetHostFeature,
+  type RenderOverrides,
+} from "./widget-host-feature.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -92,36 +98,6 @@ export const SourceNodes = strictRef<readonly SourceNode[]>(
 
 const NO_CHILDREN: readonly SourceNode[] = Object.freeze([]);
 const EMPTY_MARKS: Readonly<Record<string, string>> = Object.freeze({});
-
-// HTML standard JavaScript MIME types (as `JAVASCRIPT_TYPES` in server/source/html.ts).
-const JAVASCRIPT_TYPES = new Set([
-  "",
-  "application/ecmascript",
-  "application/javascript",
-  "application/x-ecmascript",
-  "application/x-javascript",
-  "text/ecmascript",
-  "text/javascript",
-  "text/javascript1.0",
-  "text/javascript1.1",
-  "text/javascript1.2",
-  "text/javascript1.3",
-  "text/javascript1.4",
-  "text/javascript1.5",
-  "text/jscript",
-  "text/livescript",
-  "text/x-ecmascript",
-  "text/x-javascript",
-]);
-
-/** Whether `<script>` with `attrs` is an executable authored script (module or classic,
- *  excluding `nomodule`, `data-lf-runtime`, and data/importmap/speculationrules blocks). */
-const isExecutableScriptAttrs = (attrs: Readonly<Record<string, string>>): boolean => {
-  if (Object.hasOwn(attrs, "data-lf-runtime") || Object.hasOwn(attrs, "nomodule"))
-    return false;
-  const kind = (attrs.type ?? "").trim().toLowerCase();
-  return kind === "module" || JAVASCRIPT_TYPES.has(kind);
-};
 
 const elementAttrs = (element: Element): Record<string, string> => {
   // `loading` comes first: WebKit fetches a lazy picture at once where a script writes
@@ -149,7 +125,7 @@ export function extractExecutableScripts(root: ParentNode): readonly ExtractedSc
       if (el.localName === "template") continue;
       if (el.localName === "script") {
         const attrs = elementAttrs(el);
-        if (isExecutableScriptAttrs(attrs))
+        if (isExecutableScript(attrs))
           scripts.push(
             Object.freeze({
               attrs: Object.freeze(attrs),
@@ -261,7 +237,7 @@ const scrolls = (node: MutableSource, marks: Readonly<Record<string, string>>) =
   (sidewaysBlock(node.tag, (name) => node.attrs[name]) ||
     (marks[kernelMarks.content.attribute] === "data" &&
       !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
-    Object.hasOwn(marks, kernelMarks.bound.attribute));
+    Object.hasOwn(marks, kernelMarks.scrollable.attribute));
 
 const isOpaqueTag = (
   element: Element,
@@ -287,7 +263,7 @@ export function walkSource(
 
   const walkElement = (element: Element): MutableSource | null => {
     const attrs = Object.freeze(elementAttrs(element));
-    if (element.localName === "script" && isExecutableScriptAttrs(attrs)) return null;
+    if (element.localName === "script" && isExecutableScript(attrs)) return null;
     const ns =
       element.namespaceURI && element.namespaceURI !== HTML_NS
         ? element.namespaceURI
@@ -370,14 +346,14 @@ export function walkSource(
   );
 
   // Stamp pane scroll marks and external links (`opensElsewhere`) onto
-  // `declaredMarks` in the same pass, then freeze bottom-up with `inExhibit` top-down.
+  // `declaredMarks` in the same pass, then freeze bottom-up with `inReadonly` top-down.
   // A link that leaves the page opens in a new tab where its author set no `target`,
   // as a Markdown link does (records/page-markdown.js, `pageLinks`), so the page and
   // the thread the reader followed it from stay open; the author's `target` outranks the
   // mark (`mergeSourceAttrs`).
   const freezeNode = (
     node: MutableSource,
-    inExhibit: boolean,
+    inReadonly: boolean,
     paneBody: boolean,
   ): SourceElement => {
     const marks: Record<string, string> = {
@@ -398,8 +374,8 @@ export function walkSource(
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
     if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
     else if (scrolls(node, marks)) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
-    const childExhibit =
-      inExhibit || Object.hasOwn(marks, kernelMarks.exhibit.attribute);
+    const childReadonly =
+      inReadonly || Object.hasOwn(marks, kernelMarks.demo.attribute);
     let foundPaneBody = false;
     const frozenChildren: SourceNode[] = node.children.map((child) => {
       if (typeof child === "string") return child;
@@ -413,7 +389,7 @@ export function walkSource(
         foundPaneBody = true;
         markBody = true;
       }
-      return freezeNode(child, childExhibit, markBody);
+      return freezeNode(child, childReadonly, markBody);
     });
     const frozenMarks = Object.keys(marks).length ? Object.freeze(marks) : undefined;
     return sealed({
@@ -429,7 +405,7 @@ export function walkSource(
       ...(node.code && { code: true }),
       ...(node.view && { view: true }),
       scope,
-      inExhibit,
+      inReadonly,
     });
   };
 
@@ -614,7 +590,7 @@ const OpaqueMount = Mount.make(
 
 export const mergeSourceAttrs = (
   node: SourceElement,
-  overrideAttrs?: DrawOverrides["attrs"],
+  overrideAttrs?: RenderOverrides["attrs"],
 ): Record<string, string> => {
   const merged: Record<string, string> = {
     ...(node.marks ?? EMPTY_MARKS),
@@ -643,11 +619,11 @@ type MountRequirements<D> =
   D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
 
 /** What the authored nodes a view draws ask of the tree they draw in: the seats of their
- *  widgets and Leaf's icon (`SeatFeature`, `IconFeature`), whose implementations the
+ *  widgets and Leaf's icon (`WidgetHostFeature`, `IconFeature`), whose implementations the
  *  document's root provides, and what the groups, regions and Mounts they draw need. The
  *  drawers below recurse through untyped Source, so this names their pieces. */
 export type AuthoredRequirements =
-  | SeatFeature
+  | WidgetHostFeature
   | IconFeature
   | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions>
   | MountRequirements<
@@ -662,24 +638,24 @@ export type AuthoredRequirements =
  *  get `<span data-lf-authored="text" style="display: contents">` so direct authored text
  *  placed beside widget-drawn text inside `<tag>` stays structurally authored and never
  *  coalesces with adjacent generated strings. */
-export function drawSource<Msg>(
+export function renderSource<Msg>(
   h: Html.H<Msg>,
   target: readonly SourceNode[],
 ): View.Children<Msg, AuthoredRequirements>;
-export function drawSource<Msg, const C = never>(
+export function renderSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceElement,
-  overrides?: DrawOverrides & { readonly children?: C },
+  overrides?: RenderOverrides & { readonly children?: C },
 ): View.Content<Msg, AuthoredRequirements | View.Requirements<C>>;
-export function drawSource<Msg, const C = never>(
+export function renderSource<Msg, const C = never>(
   h: Html.H<Msg>,
   target: SourceNode,
-  overrides?: DrawOverrides & { readonly children?: C },
+  overrides?: RenderOverrides & { readonly children?: C },
 ): View.Content<Msg, AuthoredRequirements | View.Requirements<C>> | string;
-export function drawSource<Msg>(
+export function renderSource<Msg>(
   h: Html.H<Msg>,
   target: SourceNode | readonly SourceNode[],
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ): unknown {
   const at = h as Html.H<never>;
   if (typeof target === "string") return drawText(at, target);
@@ -701,7 +677,7 @@ export const drawNodes = <Msg>(
 
 /** The element a view draws for `node`, associated with it in the commit that draws it:
  *  the one association of each drawn occurrence with its Source, which `drawnFrom`,
- *  `isWidgetHost` and `standInsFor` read (base/ui-marks.js). Each element
+ *  `isWidgetTag` and `standInsFor` read (base/ui-marks.js). Each element
  *  `drawPlainElement` draws takes it, and a widget's `<tag>` takes it from its seat,
  *  with the data the widget draws from and its module's `standIn` (`widget`). The
  *  renderer writes it with the element and again on every patch, so the element a
@@ -709,16 +685,16 @@ export const drawNodes = <Msg>(
 export const withSource = <E extends View.ElementBuilder<any, any, any, any, any>>(
   element: E,
   source: SourceElement,
-  widget?: DrawnOccurrence["widget"],
-): E => element.prop("lfDrawn", { source, widget } satisfies DrawnOccurrence);
+  widget?: RenderedOccurrence["widget"],
+): E => element.prop("lfDrawn", { source, widget } satisfies RenderedOccurrence);
 
 const drawResolved = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ): unknown => {
   if (!node.opaque && upgrades(node.tag))
-    return SeatFeature.render(h, {
+    return WidgetHostFeature.render(h, {
       key: node.key,
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,
@@ -735,7 +711,7 @@ const drawResolved = (
 const drawElement = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ): unknown => {
   const attrs = mergeSourceAttrs(node, overrides?.attrs);
   const group =
@@ -793,7 +769,7 @@ const AskingGroup = Html.component({
 const drawPlainElement = (
   h: Html.H<never>,
   node: SourceElement,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ) =>
   drawAttributed(
     h,
@@ -829,7 +805,7 @@ const drawAttributed = (
   h: Html.H<never>,
   node: SourceElement,
   attrs: Readonly<Record<string, string>>,
-  overrides?: DrawOverrides,
+  overrides?: RenderOverrides,
 ) => {
   // An element holding markup and one whose children the tree draws are different
   // elements, so a node that changes between the two, as a formula edited into plain

@@ -197,14 +197,20 @@ export function serveDrift(serve: ServeFixture, stage: "" | "deep" | "deep bare"
               offset: { type: "string" },
               deep: flag,
               bare: flag,
-              restated: flag,
+              invalidated: flag,
             },
             required: ["id", "offset"],
           },
           content: "markup",
           ...(stage ? { shadow: true } : { verbatim: true }),
+          // A task press leaves its receipt in the margin, which follows the note as
+          // the note moves: the render check reads what follows a move too.
           verbs: {
-            settle: { unit: "widget", record: { kind: "value", attr: "offset" } },
+            settle: {
+              unit: "widget",
+              task: true,
+              record: { kind: "value", attr: "offset" },
+            },
           },
         },
       }),

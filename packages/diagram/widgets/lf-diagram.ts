@@ -26,16 +26,15 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  Busy,
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { nextPass, observeSize } from "/runtime/lib/effect-helpers.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native classic
 // track consume this same padding, retaining 1px around the marks (`defaults.css`).
@@ -165,24 +164,11 @@ export function widthToDraw(
 // drawing lays out in the frame after a change, never in the size delivery the drawing
 // would resize.
 const rooms = (node: HTMLElement) =>
-  listenEvents<number>((send) => {
-    let room: number | undefined;
-    let frame = 0;
-    const sizes = sizeObserver((entries) => {
-      const next = Math.floor(entries.at(-1)?.contentRect.width ?? 0);
-      if (room === next) return;
-      room = next;
-      frame ||= nextRender(() => {
-        frame = 0;
-        if (room !== undefined) send(room);
-      });
-    });
-    sizes.observe(node);
-    return () => {
-      sizes.disconnect();
-      cancelRender(frame);
-    };
-  });
+  observeSize(node).pipe(
+    Stream.map(({ contentRect }) => Math.floor(contentRect.width)),
+    Stream.changes,
+    Stream.tap(() => nextPass),
+  );
 
 function installDrawing(
   node: HTMLElement,
@@ -340,7 +326,7 @@ export const Diagram = Html.component({
   // (`data-lf-focus-face`), so the ring stands on the host's perimeter with the section's
   // marks and outranks them there.
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .ref(DiagramRoot)
         .attr("data-lf-focus-face", "")
@@ -349,13 +335,14 @@ export const Diagram = Html.component({
             model.natural === null ? undefined : `${model.natural}px`,
         })
         .children(
-          model.natural === null && Busy(h, {}),
+          model.natural === null && Tell(h, { key: "busy", props: { busy: true } }),
           h.div
             .key("drawing")
             .pipe(asReadingRegion({ name: "" }))
             .class("lf-diagram-drawing")
             .attr("data-lf-gen", "1")
             .attr("data-lf-focus-face", "control")
+            .attr("data-lf-scroll-fade", "soft")
             .onMount(
               Paint({ source: bodyText(h.props.value), idPrefix: h.id("drawing") }),
             ),

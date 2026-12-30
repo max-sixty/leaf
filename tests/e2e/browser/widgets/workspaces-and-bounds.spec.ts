@@ -198,11 +198,11 @@ const NESTED_PANES_PAGE = leafPage(
 
 const FEED_PAGE = leafPage(
   "A feed that follows its newest entry",
-  '<h1>Feed</h1>\n<div id="feed" data-bound="end"></div>',
+  '<h1>Feed</h1>\n<div id="feed" data-scrollable="end"></div>',
 );
 
 const STREAMED_LOG =
-  '<h1 id="t">Deploy</h1><div id="log" data-bound="end" tabindex="0">' +
+  '<h1 id="t">Deploy</h1><div id="log" data-scrollable="end" tabindex="0">' +
   rep(30, (n) => `<p>Entry ${n}: <a href="#t">shard ${n}</a> copied.</p>`) +
   `<p style="white-space: nowrap">Copied: ${"shard-0 ".repeat(60)}</p></div>`;
 
@@ -245,7 +245,7 @@ function revisedLog(first: number, last: number): string {
   );
   return leafPage(
     "a revised log",
-    `<h1 id="t">Deploy</h1>${filler}<div id="log" data-bound="end">${entries}</div>${filler}`,
+    `<h1 id="t">Deploy</h1>${filler}<div id="log" data-scrollable="end">${entries}</div>${filler}`,
   );
 }
 
@@ -331,8 +331,8 @@ for (const { id, captured } of [
     serve,
   }) => {
     const content = captured
-      ? '<lf-text-document id="reader" source="capture" label="Run log" data-bound="start"></lf-text-document>'
-      : `<div id="reader" data-bound="start">${"<p>Run log line</p>".repeat(100)}</div>`;
+      ? '<lf-text-document id="reader" source="capture" label="Run log" data-scrollable="start"></lf-text-document>'
+      : `<div id="reader" data-scrollable="start">${"<p>Run log line</p>".repeat(100)}</div>`;
     const served = await serve(
       leafPage(
         "Bounded reader in a document",
@@ -876,7 +876,7 @@ for (const container of [
           '<lf-group id="release-ask" label="What should the review record?"><h2 id="release-ask-h">What should the review record?</h2>' +
             "<p>Comment on the code before making your final call. A selection records your review decision; it does not deploy code or mark tests as passed.</p>" +
             "<p>Ship with changes keeps the retry budget within the deadline. Update the acceptance checks before beginning rollout.</p>" +
-            '<lf-options id="release-options" closed>' +
+            '<lf-options id="release-options" no-other>' +
             '<lf-option id="ship-written" label="Ship as written"><strong>Ship as written</strong> <p>Keep the supplied retry policy and require passing tests.</p></lf-option>' +
             '<lf-option id="ship-changes" label="Ship with changes"><strong>Ship with changes</strong> <p>Reduce the retry budget and update acceptance checks before rollout.</p></lf-option>' +
             '<lf-option id="hold-release" label="Hold"><strong>Hold</strong> <p>Keep the proposal unapproved and do not begin rollout. Resolve deadline or exception-contract concerns and gather test evidence before revisiting.</p></lf-option>' +
@@ -1309,10 +1309,10 @@ test("a log follows text it gains and opens at its end once drawn", async ({
     leafPage(
       "Logs that follow their ends",
       "<h1>Logs</h1>" +
-        `<pre id="text-log" data-bound="end" style="max-block-size: 200px; overflow: auto">${lines}</pre>` +
-        `<div id="undrawn" style="display: none"><div id="late-log" data-bound="end">${entries}</div></div>` +
-        `<div id="keyed-log" data-bound="end" tabindex="0">${entries}</div>` +
-        `<div id="wheeled-log" data-bound="end">${entries}</div>`,
+        `<pre id="text-log" data-scrollable="end" style="max-block-size: 200px; overflow: auto">${lines}</pre>` +
+        `<div id="undrawn" style="display: none"><div id="late-log" data-scrollable="end">${entries}</div></div>` +
+        `<div id="keyed-log" data-scrollable="end" tabindex="0">${entries}</div>` +
+        `<div id="wheeled-log" data-scrollable="end">${entries}</div>`,
     ),
   );
   await openPage(page, served.baseUrl);
@@ -1368,7 +1368,7 @@ test(
     const served = await serve(
       leafPage(
         "Run log",
-        '<h1>Run log</h1><lf-text-document id="log" source="log" data-bound="end" style="--lf-bound: 200px"></lf-text-document>',
+        '<h1>Run log</h1><lf-text-document id="log" source="log" data-scrollable="end" style="--lf-scroll-height: 200px"></lf-text-document>',
       ),
     );
     let oldest = 1;
@@ -1442,16 +1442,16 @@ test("a declared inner scroller can be rebuilt without taking a nested bound", a
   const served = await serve(
     leafPage(
       "Nested bounded listings",
-      '<h1>Logs</h1><div id="outer" data-bound="end">' +
-        `<div id="inner" data-bound="start"><div id="nested-listing">${"<p>Nested entry</p>".repeat(30)}</div></div>` +
+      '<h1>Logs</h1><div id="outer" data-scrollable="end">' +
+        `<div id="inner" data-scrollable="start"><div id="nested-listing">${"<p>Nested entry</p>".repeat(30)}</div></div>` +
         '<div id="listing"></div></div>',
-      { head: "<style>#outer, #inner { --lf-bound: 120px; }</style>" },
+      { head: "<style>#outer, #inner { --lf-scroll-height: 120px; }</style>" },
     ),
   );
   await openPage(page, served.url);
   await page.evaluate(() => {
-    document.getElementById("nested-listing")!.setAttribute("data-lf-bound-box", "");
-    document.getElementById("listing")!.setAttribute("data-lf-bound-box", "");
+    document.getElementById("nested-listing")!.setAttribute("data-lf-scroll-box", "");
+    document.getElementById("listing")!.setAttribute("data-lf-scroll-box", "");
   });
   const hosts = ["outer", "inner"];
   expect(await readingRegions.call("regionBodies", page, hosts)).toEqual({
@@ -1463,7 +1463,7 @@ test("a declared inner scroller can be rebuilt without taking a nested bound", a
       const el = document.getElementById(id)!;
       const cs = getComputedStyle(el);
       return {
-        inner: el.hasAttribute("data-lf-bound-inner"),
+        inner: el.hasAttribute("data-lf-scroll-inner"),
         overflowY: cs.overflowY,
         maxBlockSize: cs.maxBlockSize,
         holds: cs.getPropertyValue("--lf-holds-height").trim(),
@@ -1489,7 +1489,7 @@ test("a declared inner scroller can be rebuilt without taking a nested bound", a
   await page.evaluate(() => {
     const box = document.createElement("div");
     box.id = "replacement";
-    box.setAttribute("data-lf-bound-box", "");
+    box.setAttribute("data-lf-scroll-box", "");
     box.innerHTML = "<p>Arrived entry</p>".repeat(60);
     document.getElementById("listing")!.replaceWith(box);
   });
@@ -1507,8 +1507,8 @@ test("logs in a hidden tab open on their newest entries", async ({ page, serve }
       "Logs in a hidden tab",
       '<h1>Deploy</h1><section><lf-tabs id="views">' +
         '<lf-tab id="summary" label="Summary"><p>Running.</p></lf-tab>' +
-        `<lf-tab id="history" label="History"><div id="log" data-bound="end">${entry.repeat(30)}</div>` +
-        `${later ? `<div id="later" data-bound="end">${entry.repeat(30)}</div>` : ""}</lf-tab></lf-tabs></section>`,
+        `<lf-tab id="history" label="History"><div id="log" data-scrollable="end">${entry.repeat(30)}</div>` +
+        `${later ? `<div id="later" data-scrollable="end">${entry.repeat(30)}</div>` : ""}</lf-tab></lf-tabs></section>`,
     );
 
   const served = await serve(source(false));
@@ -1524,7 +1524,9 @@ test("logs in a hidden tab open on their newest entries", async ({ page, serve }
     const inLog = (el: unknown): el is Element =>
       el instanceof Element &&
       Boolean(
-        document.getElementById("history")?.contains(el.closest("[data-lf-bound]")),
+        document
+          .getElementById("history")
+          ?.contains(el.closest("[data-lf-scrollable]")),
       );
     const style = window.getComputedStyle;
     window.getComputedStyle = function (el, ...rest) {
@@ -1579,7 +1581,7 @@ test("closed details region is not sampled until open", async ({ page, serve }) 
     leafPage(
       "Log in a disclosure",
       '<details id="history"><summary>History</summary>' +
-        '<div id="log" data-bound="end"><p>Entry</p></div></details>',
+        '<div id="log" data-scrollable="end"><p>Entry</p></div></details>',
     ),
   );
   await openPage(page, served.baseUrl);
@@ -1645,13 +1647,13 @@ test("a revision that rebounds a log changes how it follows", async ({
   serve,
 }) => {
   const source = (bound: string | null) => {
-    const attr = bound ? ` data-bound="${bound}"` : "";
+    const attr = bound ? ` data-scrollable="${bound}"` : "";
     const entries = rep(60, (n) => `<p>Entry ${n}</p>`);
     return leafPage(
       "A rebounded log",
       `<h1>Deploy</h1><div id="log"${attr}>${entries}</div>`,
       {
-        head: "<style>#log { --lf-bound: 160px; }</style>",
+        head: "<style>#log { --lf-scroll-height: 160px; }</style>",
       },
     );
   };
@@ -1680,7 +1682,7 @@ test("a revision that rebounds a log changes how it follows", async ({
 
   await served.publish(2, source("end"), "bound the log at its end");
   await waitForRevision(page, 2);
-  await expect(log).toHaveAttribute("data-lf-bound", "end");
+  await expect(log).toHaveAttribute("data-lf-scrollable", "end");
   await scrollToEnd(log);
   await scrollSettled(page, "#log");
   await appendEntries(10);
@@ -1688,12 +1690,12 @@ test("a revision that rebounds a log changes how it follows", async ({
 
   await served.publish(3, source(null), "unbound the log");
   await waitForRevision(page, 3);
-  await expect(log).not.toHaveAttribute("data-lf-bound", /.*/);
+  await expect(log).not.toHaveAttribute("data-lf-scrollable", /.*/);
   expect(await region()).toBeNull();
 
   await served.publish(4, source("end"), "bound the log again");
   await waitForRevision(page, 4);
-  await expect(log).toHaveAttribute("data-lf-bound", "end");
+  await expect(log).toHaveAttribute("data-lf-scrollable", "end");
   expect(await region()).toBe("log");
 });
 
@@ -1741,18 +1743,18 @@ test("a bound a revision gives a log's part takes its box from the log", async (
   serve,
 }) => {
   const source = (boundPart: boolean) => {
-    const part = boundPart ? ' data-bound="start"' : "";
+    const part = boundPart ? ' data-scrollable="start"' : "";
     return leafPage(
       "A log whose part takes a bound",
-      `<h1>Logs</h1><div id="outer" data-bound="end">${"<p>Outer entry</p>".repeat(30)}` +
+      `<h1>Logs</h1><div id="outer" data-scrollable="end">${"<p>Outer entry</p>".repeat(30)}` +
         `<div id="part"${part}><div id="listing">${"<p>Part entry</p>".repeat(30)}</div></div></div>`,
-      { head: "<style>#outer, #part { --lf-bound: 160px; }</style>" },
+      { head: "<style>#outer, #part { --lf-scroll-height: 160px; }</style>" },
     );
   };
   const served = await serve(source(false));
   await openPage(page, served.baseUrl);
   await page.evaluate(() =>
-    document.getElementById("listing")!.setAttribute("data-lf-bound-box", ""),
+    document.getElementById("listing")!.setAttribute("data-lf-scroll-box", ""),
   );
   await readingRegions.waitFor("regionBodiesAre", page, [{ outer: "listing" }]);
   await served.publish(2, source(true), "bound the part");

@@ -9,6 +9,8 @@
 import { Effect, FileSystem, Path, type PlatformError, Result } from "effect";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { RefusedError, type SourceFinding } from "../platform/refusals";
+import { readShipped, readStrippedTs, type StripFault } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import {
   canonicalPath,
   isAbsentError,
@@ -300,6 +302,33 @@ export const collectImportedSheets = Effect.fnUntraced(function* (
   }
 });
 
+/** Read a module or asset file, refusing non-UTF-8 or unstrippable TypeScript. */
+export const readModuleJs = (
+  target: string,
+): Effect.Effect<
+  Uint8Array,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+> =>
+  Effect.mapError(
+    target.endsWith(".ts") && !target.endsWith(".d.ts")
+      ? readStrippedTs(target)
+      : readShipped(target),
+    (error) => {
+      const { reason } = error;
+      if (reason._tag !== "Unknown") return error;
+      const file = String(reason.pathOrDescriptor);
+      if (reason.method === "decodeUtf8") {
+        return refuseFinding(captureFinding("script-not-utf8", { file }));
+      }
+      if (reason.method !== "stripTypeScript") return error;
+      const at = reason.cause as StripFault;
+      return refuseFinding(
+        jsSyntaxFinding(file, at.startLine ?? 1, (at.startColumn ?? 0) + 1, at.message),
+      );
+    },
+  );
+
 /**
  * Read one package's contract files once, including every in-package sheet its
  * sheets `@import`.
@@ -311,7 +340,6 @@ export const readPackageBytes = Effect.fn("layerSheets.readPackageBytes")(functi
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const snapshot = yield* readPackage(root);
   const assetFiles = yield* readPackageFiles(
@@ -322,7 +350,8 @@ export const readPackageBytes = Effect.fn("layerSheets.readPackageBytes")(functi
   const allFiles = [...new Set([...snapshot.files, ...assetFiles])];
   const bytes = new Map<string, Uint8Array>();
   for (const rel of allFiles) {
-    bytes.set(rel, yield* fs.readFile(pathService.join(root, rel)));
+    const diskRel = snapshot.sources?.get(rel) ?? rel;
+    bytes.set(rel, yield* readModuleJs(pathService.join(root, diskRel)));
   }
   yield* collectImportedSheets(root, bytes);
   return { ...snapshot, files: [...bytes.keys()], bytes };
@@ -409,7 +438,6 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const files = new Map<string, LayerFileResource>();
   const sheetInputs: Array<PackageSheets> = [];
@@ -424,8 +452,10 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
       const asset = servedLayerAsset(rel, isKernel);
       const isSheet = rel.endsWith(".css");
       if (asset === undefined && !isSheet) continue;
+      const diskRel = pkg.sources?.get(rel) ?? rel;
       const data =
-        pkg.bytes?.get(rel) ?? (yield* fs.readFile(pathService.join(pkg.root, rel)));
+        pkg.bytes?.get(rel) ??
+        (yield* readModuleJs(pathService.join(pkg.root, diskRel)));
       if (isSheet) sheets.set(rel, data);
       if (asset !== undefined) files.set(asset.logical, { data, mime: asset.mime });
     }
@@ -480,7 +510,8 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
   for (const [rel, data] of pkg.bytes) {
     const logical = `/${rel}`;
     if (!own.has(logical) || !JAVASCRIPT_SUFFIXES.has(posixExtname(rel))) continue;
-    const modulePath = pathService.join(pkg.root, rel);
+    const sourceRel = pkg.sources?.get(rel) ?? rel;
+    const modulePath = pathService.join(pkg.root, sourceRel);
     const decoded = decodeUtf8Strict(data);
     if (Result.isFailure(decoded)) {
       return yield* refuseFinding(
@@ -490,21 +521,19 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     if (!isVendorPath(rel)) {
       const parsed = parseProgramResult(decoded.success);
       if (parsed.error !== undefined) {
-        const finding = jsSyntaxFinding(
-          modulePath,
-          parsed.error.line,
-          parsed.error.column,
-          parsed.error.message,
+        return yield* refuseFinding(
+          jsSyntaxFinding(
+            modulePath,
+            parsed.error.line,
+            parsed.error.column,
+            parsed.error.message,
+          ),
         );
-        return yield* new RefusedError({
-          reason: finding.text,
-          findings: [finding],
-        });
       }
     }
     for (const specifier of extractJsImports(decoded.success)) {
       const target = yield* Effect.fromResult(
-        dependencyReference(specifier, logical, { module: true }),
+        dependencyReference(specifier, `/${sourceRel}`, { module: true }),
       ).pipe(Effect.mapError(refuseFinding));
       if (target === null) continue;
       imported.add(target);
@@ -519,7 +548,7 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     return yield* new RefusedError({
       reason:
         "nothing loads these modules: no declared tag has the name and no module " +
-        "imports them. A widget's module is `widgets/<tag>.js`:\n" +
+        "imports them. A widget's module is `widgets/<tag>.js` or `widgets/<tag>.ts`:\n" +
         unloaded.map((rel) => `  - ${rel}`).join("\n"),
     });
   }
@@ -595,9 +624,12 @@ export const readPublicModules = Effect.fn("layerSheets.readPublicModules")(
       const entries = yield* fs
         .readDirectoryEntries(dir)
         .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-      for (const entry of entries) {
-        if (entry.type === "File" && entry.name.endsWith(".js")) {
-          result.add(`${prefix}${entry.name}`);
+      const fileNames = entries
+        .filter((entry) => entry.type === "File")
+        .map((entry) => entry.name);
+      for (const name of servedNames(fileNames)) {
+        if (name.endsWith(".js")) {
+          result.add(`${prefix}${name}`);
         }
       }
     }

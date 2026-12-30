@@ -11,20 +11,19 @@ lf-file-editor {
   box-sizing: border-box;
   min-inline-size: 0;
   min-block-size: 0;
-  margin-block: var(--lf-sp-4);
-  border: 1px solid var(--lf-border);
+  margin: var(--lf-block-gap) 0;
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  --lf-ground: var(--lf-card);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-card);
+  background: var(--lf-surface);
   overflow: clip;
   --lf-file-editor-default-height: clamp(24rem, 60vh, 42rem);
   /* Claims the height a question's group has left (layouts.css). */
   --lf-full-height: inherit;
 }
 /* As a pane's body, the editor wears the pane's frame rather than a second one inside
- * it, with no inset or margin of its own. */
+ * it, with no inset of its own. */
 [data-lf-reading-role="pane"] > lf-file-editor {
-  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -61,16 +60,21 @@ lf-file-editor {
     align-items: center;
     gap: 0.5rem 1rem;
     padding: var(--lf-file-editor-head-pad) 1rem;
-    border-bottom: 1px solid var(--lf-border);
+    border-bottom: 1px solid var(--lf-rule);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
   }
   :scope .lf-file-editor-name {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
-    font: var(--lf-font-title);
+    font: var(--lf-font-small);
+    font-weight: 600;
+    font-family: var(--lf-mono);
   }
   :scope .lf-file-editor-folders {
     color: var(--lf-muted);
+    font-weight: 400;
   }
   :scope .lf-file-editor-status {
     flex: 0 0 10rem;
@@ -82,10 +86,10 @@ lf-file-editor {
     font: var(--lf-font-small);
     /* The slot is as tall as a finger's floor leaves after the header's padding, so the
      * press of a status control, which spans the padding too, meets that floor. */
-    min-block-size: max(1lh, var(--lf-aim-floor) - 2 * var(--lf-file-editor-head-pad));
+    min-block-size: max(1lh, var(--lf-target-min) - 2 * var(--lf-file-editor-head-pad));
     white-space: nowrap;
   }
-  /* A status control stands in the slot's line, so it takes no block aim floor of its
+  /* A status control stands in the slot's line, so it takes no block target minimum of its
    * own, which would grow the header as a failure or a conflict arrived: Retry is a
    * symbol a line of the status tall, and the conflict an inline press in the
    * warning's tone (controls.css). Its press spans the header's whole height instead,
@@ -98,6 +102,9 @@ lf-file-editor {
   :scope .lf-file-editor-conflict {
     /* On its edge (tokens.css, "Where it stands"): it fills the header's line. */
     --lf-ring-at: 0px;
+  }
+  :scope .lf-file-editor-retry {
+    font: inherit;
   }
   :scope .lf-file-editor-conflict {
     align-self: stretch;
@@ -153,9 +160,9 @@ lf-file-editor {
     flex-direction: column;
     min-block-size: 0;
     padding: 0.75rem 1rem 1rem;
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
-    border-top: 1px solid var(--lf-border);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
+    border-top: 1px solid var(--lf-rule);
   }
   :scope .lf-file-editor-compared[hidden] {
     display: none;
@@ -187,7 +194,7 @@ lf-file-editor {
   /* The editing region keeps the height the host states while typing grows the file. */
   :scope .cm-scroller {
     overflow: auto;
-    font-size: max(var(--lf-entry-floor), 1em);
+    font-size: max(var(--lf-input-text-min), 1em);
     --lf-holds-height: 1;
   }
   @container (width <= 36rem) {
@@ -201,7 +208,7 @@ lf-file-editor {
     :scope .lf-file-editor-name {
       grid-area: 1 / 1;
       padding-block-start: calc(
-        (max(1lh, var(--lf-aim-floor) - 2 * var(--lf-file-editor-head-pad)) - 1lh) / 2
+        (max(1lh, var(--lf-target-min) - 2 * var(--lf-file-editor-head-pad)) - 1lh) / 2
       );
     }
     :scope .lf-file-editor-name::before {

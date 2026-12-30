@@ -19,7 +19,7 @@
 import { type AtomRead, readAtom, stateOf } from "../base/state-atom.js";
 import { DESIGN_MODE_KEY } from "../base/design-readings.js";
 import {
-  pageModeStands,
+  isPageModeActive,
   type PageMode,
   type PageModesService,
 } from "../dom/page-modes.js";
@@ -34,7 +34,8 @@ import { Schema } from "/vendor/effect-ui.js";
 import type { MarginService } from "./overlay.js";
 
 /** Whether the user is in Design mode, read through `get` or once. */
-export const designStands = (get: AtomRead = readAtom) => pageModeStands(get, "design");
+export const isDesignModeActive = (get: AtomRead = readAtom) =>
+  isPageModeActive(get, "design");
 // Whether this tab was in Design mode, kept for the page until the tab closes, so a reload
 // returns to it.
 const kept = stateOf(
@@ -56,7 +57,7 @@ export const designModeKept = () => kept.peek();
 export const designTarget = (node: Node | null, { marginTargetAt }: MarginService) =>
   aimTargetAt(node, { design: true, marginTargetAt });
 /** Every target of the page as the mode the user is in names them. */
-export const pageTargets = () => aimTargets({ design: designStands() });
+export const pageTargets = () => aimTargets({ design: isDesignModeActive() });
 /** Which presses the mode takes at the press, ahead of the page: everything on the page
  *  but prose, and whatever in the chrome the agent made. A widget, a control, a picture:
  *  none has words to select and each has something a press would otherwise do, and the
@@ -66,6 +67,6 @@ export const pageTargets = () => aimTargets({ design: designStands() });
  *  plain press on it is the page's (comment-marks.js). */
 export function takesDesignPress(target: Node | null, margin: MarginService) {
   const at = target instanceof Element ? target : target?.parentElement;
-  if (!designStands() || !at) return false;
+  if (!isDesignModeActive() || !at) return false;
   return Boolean(leafSurface(at) ? designTarget(at, margin) : designPressAt(at));
 }

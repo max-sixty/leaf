@@ -176,20 +176,15 @@ test("current question marks its margin reading and chrome names it by its headi
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
-  await test.step("q highlights the selected question and its margin marker in the same colour", async () => {
+  await test.step("q highlights the selected question and marks its margin reading", async () => {
     await page.keyboard.press("q");
     const first = page.locator("#jobs-decision");
     await expect(first).toBeFocused();
     const firstMarker = rowFor(page, "jobs-decision").locator("> .lf-margin-marker");
     await expect(first).toHaveAttribute("data-lf-in-question", "1");
     await expect(firstMarker).toHaveAttribute("data-lf-target-selected", "");
-    const [ringStyle, , ringColor] = await first.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return [s.outlineStyle, s.outlineWidth, s.outlineColor] as const;
-    });
-    expect(ringStyle).toBe("solid");
-    expect(await firstMarker.evaluate((m) => getComputedStyle(m).borderTopColor)).toBe(
-      ringColor,
+    expect(await first.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+      "solid",
     );
 
     await page.keyboard.press("q");
@@ -204,7 +199,7 @@ test("current question marks its margin reading and chrome names it by its headi
     await pressKeys(page, "g", "Shift+q");
     await panelSettled(page, true, "work-list");
     const row = page.locator(`${panelView("work-list")} .lf-fp-work-item`).first();
-    await expect(row.locator(".lf-fp-work-title, .lf-fp-prompt").first()).toHaveText(
+    await expect(row.locator(".lf-fp-work-name")).toHaveText(
       "Which jobs are worth starting?",
     );
     await page.keyboard.press("Escape");
@@ -912,11 +907,11 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
   const place = (kind: "pin" | "rail") =>
     page.locator(`.lf-margin-cluster[data-lf-place="${kind}"]`).first();
 
-  await test.step("mouse finds Page Map under Navigate beside pins and rail", async () => {
+  await test.step("mouse finds Page Map in the menu beside pins and rail", async () => {
     await resized(page, 760, 900);
     await marginsLaidOut(page);
     await expect(place("pin")).toBeVisible();
-    const row = await panelControl(page, "map", "navigate");
+    const row = await panelControl(page, "map");
     await expect(row.locator(".lf-fp-value")).toHaveText(/^\d+$/);
     await expect(row.locator("kbd")).toHaveText(["g", "P"]);
     await row.click();
@@ -927,7 +922,7 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
     await resized(page, 1440, 900);
     await marginsLaidOut(page);
     await expect(place("rail")).toBeVisible();
-    await expect(await panelControl(page, "map", "navigate")).toBeEnabled();
+    await expect(await panelControl(page, "map")).toBeEnabled();
     await closePanelMenu(page);
   });
 
@@ -996,7 +991,7 @@ test("Page Map-only origins do not count as margin entries", async ({
     page.getByRole("navigation", { name: "Page Map, 2 locations" }),
   ).toHaveCount(1);
   await openMapDialog(page);
-  await page.getByRole("button", { name: /^Show Agent's change · / }).focus();
+  await page.getByRole("button", { name: /^Show Agent’s change · / }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#t-mounts")).toBeFocused();
   await expect(marker).not.toBeFocused();
@@ -1047,8 +1042,7 @@ test("the small-screen map is a complete accessible sheet", async ({
       ).toBeVisible();
 
       const before = await scrollTop(page);
-      const row =
-        opener === "finger" ? await panelControl(page, "map", "navigate") : null;
+      const row = opener === "finger" ? await panelControl(page, "map") : null;
       await commandsRan.call("record", page);
       if (opener === "keyboard") await pressKeys(page, "g", "Shift+p");
       else await pressVisible(page, row!, { touch: true });

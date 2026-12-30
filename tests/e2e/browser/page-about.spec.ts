@@ -1,4 +1,4 @@
-/** About this page says what a user pastes to report a fault, and nothing private. */
+/** About this page says what a user pastes to tell of a fault, and nothing private. */
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
@@ -26,9 +26,10 @@ const PRICES = '<h1>Prices</h1><p id="rye">A rye loaf is £4.</p>';
 const WIDE = `${PRICES}<div style="width:1508px">The week’s bakes</div>`;
 
 const OPENING = [
-  /^Leaf( [0-9a-f]{12})?(, \d{1,2} \w+ \d{4})?, protocol \d+$/,
-  /^(Chrome|Firefox|Safari) \d+ on (Linux|macOS|Windows), 1200 × 900 window, light, mouse$/,
-  /^Page r1, packages: reading, diff$/,
+  /^Leaf: ([0-9a-f]{12}, )?(\d{1,2} \w+ \d{4}, )?protocol \d+$/,
+  /^Browser: (Chrome|Firefox|Safari) \d+ on (Linux|macOS|Windows), 1200 × 900 window, light, mouse$/,
+  /^Page: r1$/,
+  /^Packages: reading, diff$/,
 ];
 
 const dialogOf = (page: Page) =>
@@ -59,13 +60,28 @@ async function expectCopied(control: Locator, text: string): Promise<void> {
   await paper.close();
 }
 
-// The report as each of its three places says it, which is one text.
-async function reportIn(about: Locator): Promise<string[]> {
-  const report = await about.locator("pre").innerText();
+const detailsOf = (about: Locator) => about.locator("details dl");
+const foldOf = (about: Locator) => about.locator("summary", { hasText: "Details" });
+
+async function unfoldDetails(about: Locator): Promise<Locator> {
+  if (!(await detailsOf(about).isVisible())) await foldOf(about).click();
+  await expect(detailsOf(about)).toBeVisible();
+  return detailsOf(about);
+}
+
+// The details' lines, which the dialog shows as facts, copies, and fills an issue with.
+async function detailsIn(about: Locator): Promise<string[]> {
+  const facts = (await unfoldDetails(about)).locator(":scope > div");
+  const lines = await facts.evaluateAll((all) =>
+    all.map((fact) =>
+      [...fact.children].map((part) => (part as HTMLElement).innerText).join(": "),
+    ),
+  );
+  const copied = lines.join("\n");
   await allowClipboard(about.page().context());
   await expectCopied(
-    about.getByRole("button", { name: "Copy report", exact: true }),
-    report,
+    about.getByRole("button", { name: "Copy details", exact: true }),
+    copied,
   );
   const link = about.getByRole("link", { name: "Open an issue", exact: true });
   await expect(link).toHaveAttribute("target", "_blank");
@@ -75,9 +91,9 @@ async function reportIn(about: Locator): Promise<string[]> {
     "https://github.com/max-sixty/leaf/issues/new",
   );
   expect(issue.searchParams.get("body")).toBe(
-    `What were you doing when this happened?\n\n\n\`\`\`\n${report}\n\`\`\``,
+    `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${copied}\n\`\`\``,
   );
-  return report.split("\n");
+  return lines;
 }
 
 async function refuseAnImage(page: Page): Promise<void> {
@@ -111,44 +127,20 @@ test(
     });
     expect(past).toBeGreaterThan(0);
 
+    // An error is what brings the user here, so it shows without a press.
     const about = await openAbout(page);
-    const lines = await reportIn(about);
-    expect(lines).toHaveLength(5);
+    await expect(detailsOf(about)).toBeVisible();
+    await expect(detailsOf(about)).toContainText("Image not added");
+    const lines = await detailsIn(about);
+    expect(lines).toHaveLength(6);
     for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);
-    expect(lines[3]).toMatch(/^Error at \d\d:\d\d: Image not added — \S.*$/);
-    expect(lines[4]).toBe(`Too wide: ${past} px past the window`);
+    expect(lines[4]).toMatch(/^Error at \d\d:\d\d: Image not added — \S.*$/);
+    expect(lines[5]).toBe(`Too wide: ${past} px past the window`);
   },
 );
 
-test("a page with nothing wrong says three lines, by keyboard", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(leafPage("Bakery prices", PRICES), {
-    packages: ["diff"],
-  });
-  await openPage(page, served.url);
-  await (await panelControl(page, "about")).press("Enter");
-  const about = dialogOf(page);
-  await expect(
-    about.getByRole("button", { name: "Close About this page", exact: true }),
-  ).toBeFocused();
-  const lines = await reportIn(about);
-  expect(lines).toHaveLength(3);
-  for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);
-
-  if (page.context().browser()!.browserType().name() !== "webkit") {
-    await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
-    await tabOnto(about.getByRole("button", { name: "Copy Link", exact: true }));
-    await putPreviewAway(page);
-  }
-  await page.keyboard.press("Escape");
-  await expect(about).toHaveCount(0);
-  await expect(page.locator(".lf-fp-icon")).toBeFocused();
-});
-
 test(
-  "a small dark window's report is true and can be read to its end",
+  "a small dark window's details are true and can be read to their end",
   { tag: "@webkit" },
   async ({ page, serve }) => {
     await page.emulateMedia({ colorScheme: "dark" });
@@ -161,21 +153,21 @@ test(
     await page.setViewportSize({ width: 700, height: 340 });
 
     const about = await openAbout(page);
-    const report = about.locator("pre");
-    const lines = (await report.innerText()).split("\n");
-    expect(lines[1]).toMatch(/, 700 × 340 window, dark, mouse$/);
-    expect(lines.at(-1)).toBe("2 earlier errors not listed");
+    const details = await unfoldDetails(about);
+    await expect(details).toContainText(", 700 × 340 window, dark, mouse");
+    await details.getByText("2 not listed", { exact: true }).scrollIntoViewIfNeeded();
+    await expect(details.getByText("2 not listed", { exact: true })).toBeInViewport();
     expect(
-      await report.evaluate((el) => [
+      await details.evaluate((el) => [
         el.scrollHeight - el.clientHeight,
         el.scrollWidth - el.clientWidth,
       ]),
     ).toEqual([0, 0]);
-    await about.getByRole("button", { name: "Copy Link", exact: true }).click();
+    await about.getByRole("button", { name: "Copy link", exact: true }).click();
   },
 );
 
-test("the report leaves out what is private", async ({
+test("the details leave out what is private", async ({
   page,
   serve,
   isolatedSession: { env },
@@ -202,11 +194,13 @@ test("the report leaves out what is private", async ({
   await raise(page, "“Bakery prices” wasn’t sent to Claude’s Croissant costs");
 
   const about = await openAbout(page);
-  const rows = about.locator("dl");
-  await expect(rows).toContainText(served.url.split("?")[1]!);
+  const rows = about.locator("dl").first();
+  const link = rows.getByRole("link");
+  await expect(link).toHaveAttribute("href", await link.innerText());
+  await expect(link).toContainText(served.url.split("?")[1]!);
   await expect(rows).toContainText("“Croissant costs”");
-  const lines = await reportIn(about);
-  expect(lines.slice(3).map((line) => line.replace(/\d\d:\d\d/, "TIME"))).toEqual([
+  const lines = await detailsIn(about);
+  expect(lines.slice(4).map((line) => line.replace(/\d\d:\d\d/, "TIME"))).toEqual([
     "Error at TIME: “(removed)” wasn’t sent to (removed)’s (removed)",
     "Error at TIME: Could not read (removed): denied",
     "Error at TIME: Copy of (removed) failed",
@@ -217,11 +211,11 @@ test("the report leaves out what is private", async ({
   const listed = page.locator(panelView("errors")).locator(".lf-fp-error").last();
   await expectCopied(
     listed.getByRole("button", { name: /^Copy with page details/ }),
-    [...lines.slice(0, 3), lines[5]].join("\n"),
+    [...lines.slice(0, 4), lines[6]].join("\n"),
   );
 });
 
-test("a report copies over plain HTTP on a machine's name", async ({
+test("the details copy over plain HTTP on a machine's name", async ({
   browser,
   serve,
 }) => {
@@ -231,19 +225,41 @@ test("a report copies over plain HTTP on a machine's name", async ({
   const page = await openPage(await context.newPage(), url);
   expect(await page.evaluate(() => navigator.clipboard === undefined)).toBe(true);
   const about = await openAbout(page);
-  const report = await about.locator("pre").innerText();
-  await about.getByRole("button", { name: "Copy report", exact: true }).click();
+  await about.getByRole("button", { name: "Copy details", exact: true }).click();
   await page.keyboard.press("Escape");
   await page.goto(served.url);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(report);
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
+    /^Leaf: .*\nBrowser: .*\nPage: r1\nPackages: reading, diff$/,
+  );
 });
 
-test("a script's close, a backdrop click, and going back end About this page", async ({
+test("a script's close, keyboard route, backdrop click, and going back end About this page", async ({
   page,
   serve,
 }) => {
   const served = await serve(leafPage("Bakery prices", PRICES), { packages: [] });
   await openPage(page, served.url);
+
+  await test.step("keyboard opens About, tabs through its controls, toggles Details, and Escape returns focus", async () => {
+    await (await panelControl(page, "about")).press("Enter");
+    const about = dialogOf(page);
+    await expect(
+      about.getByRole("button", { name: "Close About this page", exact: true }),
+    ).toBeFocused();
+    if (page.context().browser()!.browserType().name() !== "webkit") {
+      await tabOnto(about.getByRole("button", { name: "Copy link", exact: true }));
+      await putPreviewAway(page);
+      await tabOnto(foldOf(about));
+      await page.keyboard.press("Enter");
+      await expect(detailsOf(about)).toBeVisible();
+      await page.keyboard.press("Enter");
+      await expect(detailsOf(about)).toBeHidden();
+      await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
+    }
+    await page.keyboard.press("Escape");
+    await expect(about).toHaveCount(0);
+    await expect(page.locator(".lf-fp-icon")).toBeFocused();
+  });
 
   await test.step("a script's close ends the dialog, which opens again", async () => {
     const about = await openAbout(page);
@@ -307,14 +323,16 @@ test("about in a sample keeps the words a refused copy leaves", async ({
   await expect(aboutRow).toBeVisible();
   await aboutRow.click();
   const dialog = child.getByRole("dialog", { name: "About this page", exact: true });
-  const copy = dialog.getByRole("button", { name: "Copy report", exact: true });
-  await copy.click();
-  await expect(copy).toHaveAttribute("data-lf-copy-status", "error");
+  await dialog.getByRole("button", { name: "Copy details", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Details not copied", exact: true }),
+  ).toBeVisible();
   await consumeBrowserErrors(
     page,
     "Permissions policy violation: The Clipboard API has been blocked",
   );
-  await dialog.locator("pre").click({ clickCount: 3, position: { x: 5, y: 5 } });
+  const details = await unfoldDetails(dialog);
+  await details.getByText(/, protocol \d+$/).click({ clickCount: 3 });
   expect(await child.evaluate(() => getSelection()?.toString() ?? "")).toContain(
     "protocol",
   );

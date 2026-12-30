@@ -16,7 +16,7 @@
    message like any other, and what a reply or resolution addresses as its `parent`. A
    thread this tab opened goes by its pending message's id until the log answers. */
 import { PENDING } from "./identity.js";
-import { isReactionChip, outletOf } from "../../lib/thread-readings.js";
+import { isReactionChip, outletOf } from "../../shared/thread-readings.js";
 import type { Question, Task } from "../work/source.js";
 import type {
   Leading,
@@ -29,16 +29,14 @@ import type {
 } from "../../../types/domain.js";
 import type { Event } from "../../../types/contract.js";
 import type { Immutable } from "../../base/snapshot.js";
-import type { SemanticDocument, WidgetDescriptor } from "../semantic-application.js";
+import type {
+  CapturedBody,
+  SemanticDocument,
+  WidgetDescriptor,
+} from "../semantic-application.js";
 import type { foldWidgetStates } from "../projection/model.js";
 
-export type CapturedBody =
-  NonNullable<SemanticDocument["messageBodies"]> extends ReadonlyMap<
-    string,
-    ReadonlyMap<string, infer B>
-  >
-    ? B
-    : never;
+export type { CapturedBody };
 
 export const isReaction = (message: { emoji?: string }) => Boolean(message.emoji);
 
@@ -79,7 +77,6 @@ export const turns = <
     kind?: string;
     emoji?: string;
     author?: string;
-    [field: string]: unknown;
   },
 >(thread: {
   msgs: readonly T[];
@@ -98,12 +95,11 @@ export const threadKey = (thread: {
 export const messageKey = (message: { id: string; attempt?: string | null }) =>
   message.attempt ?? message.id;
 
-// Every name that reaches a thread: its key (`threadKey`), its own id, the id of each
-// message in it, which a reply or resolution names as its `parent`, and the pending id
-// a message this tab sent went by before the log named it. A key that is an attempt
-// can't be another thread's name: an attempt is 32 hex digits or more (state/storage.js,
-// `newAttempt`) or one of the server's prefixed ones, and the log's ids are 8
-// (server/records/events.ts, `newEventId`).
+// Every name that reaches a thread: its key (`threadKey`), its own id, the id and stable
+// key of each message in it, and the pending id a message this tab sent went by before
+// the log named it. A key that is an attempt can't be another thread's name: an attempt
+// is 32 hex digits or more (state/storage.js, `newAttempt`) or one of the server's
+// prefixed ones, and the log's ids are 8 (server/records/events.ts, `newEventId`).
 export function threadNames<
   T extends {
     id: string;
@@ -116,24 +112,25 @@ export function threadNames<
     byName.set(thread.id, thread);
     for (const message of thread.msgs) {
       byName.set(message.id, thread);
-      if (message.attempt) byName.set(PENDING + message.attempt, thread);
+      if (message.attempt) {
+        byName.set(message.attempt, thread);
+        byName.set(PENDING + message.attempt, thread);
+      }
     }
   }
   return byName;
 }
 
-// A message whose words the user may rewrite: one of their own that the log holds and
-// they aren't taking back, with words to revise. A reaction or a bare drawing has none
-// (server/records/admission.ts, `editError`).
+// A message whose words the user may rewrite: one of their own, sent or still sending,
+// that they aren't taking back, with words to revise. A reaction or a bare drawing has
+// none (server/records/admission.ts, `editError`).
 export const editable = (message: {
   author?: string;
-  pending?: boolean;
   withdrawing?: boolean;
   emoji?: string;
   text?: string | undefined;
 }) =>
   message.author === "user" &&
-  !message.pending &&
   !message.withdrawing &&
   !message.emoji &&
   Boolean(message.text);
@@ -195,7 +192,7 @@ export const newestFirst = <T>(items: readonly T[], at: (item: T) => number) =>
 //
 // A gesture taken back before the log had it leaves in the press. What taking back a logged
 // message leaves depends on what else the log holds, such as whether an answer stands on it
-// (`standingWithdrawn`, server/records/threads.ts), so it stands in its place, marked
+// (`retainedWithdrawn`, server/records/threads.ts), so it stands in its place, marked
 // `withdrawing`, and the server's reading decides what it becomes.
 //
 // The fold draws only what a gesture settles by itself. Whose turn a served thread is
@@ -466,6 +463,72 @@ function unitsByThread(
   return units;
 }
 
+type ThreadMessageBody =
+  | ({ kind: "authored"; units: readonly Unit[] } & Omit<CapturedBody, "version">)
+  | { kind: "reaction" | "suggestion" | "prose"; text: string };
+
+type BasePublishedMessage = Omit<
+  Message,
+  | "html"
+  | "plainText"
+  | "attention"
+  | "session"
+  | "activation"
+  | "responds"
+  | "start"
+  | "title"
+  | "thread"
+  | "text"
+  | "edited"
+  | "completed_by"
+>;
+
+// Public readings carry presentation state, including a prior reading's absent fields
+// explicitly restored while news is held. They preserve the values an admitted message
+// can carry without claiming its admission-only correlations.
+interface PublishedMessage extends BasePublishedMessage {
+  thread: string;
+  unread: boolean;
+  key: string;
+  body: ThreadMessageBody;
+  workflows: readonly Workflow[];
+  text?: Message["text"];
+  edited?: Message["edited"];
+  completed_by?: Message["completed_by"];
+}
+
+interface ThreadMessageReactions {
+  thread: string;
+  message: string;
+  latest: boolean;
+  agent: Message["agent"];
+  choices: { emoji: string; inForce: PublishedMessage | null }[];
+}
+
+interface ThreadMessage extends PublishedMessage {
+  reactions: ThreadMessageReactions | null;
+}
+
+export interface ThreadRecord {
+  id: string;
+  key: string;
+  title: Thread["title"];
+  msgs: ThreadMessage[];
+  root: ThreadMessage;
+  turns: readonly ThreadMessage[];
+  unread: readonly ContentVersion[];
+  anchor: Thread["anchor"];
+  gone_element: Thread["gone_element"];
+  drawn_on: Thread["drawn_on"];
+  resolved: Thread["resolved"];
+  leading: Question | Task | null;
+  questions: readonly Question[];
+  tasks: readonly Task[];
+  workflows: readonly Workflow[];
+  outlet: Thread["outlet"];
+  summaries: Thread["summaries"];
+}
+
 // A message's own reading: its fields less those its turn's admission alone carries,
 // its captured words with the state of the widgets in them, and the workflows serving
 // it, the message's own inputs and the actions on widgets in it, in the published order
@@ -477,7 +540,7 @@ function messageReading(
   workflows: readonly Workflow[],
   units: readonly Unit[],
   authored: CapturedBody | undefined,
-) {
+): PublishedMessage {
   const {
     html,
     plainText,
@@ -498,9 +561,7 @@ function messageReading(
       : undefined;
   if (html && !captured)
     throw new Error(`Authored message ${message.id} has no captured body`);
-  const body:
-    | ({ kind: "authored"; units: readonly Unit[] } & Omit<CapturedBody, "version">)
-    | { kind: "reaction" | "suggestion" | "prose"; text: string } =
+  const body: ThreadMessageBody =
     html && captured
       ? (() => {
           const { version: _version, ...bodyFields } = captured;
@@ -516,17 +577,6 @@ function messageReading(
         };
   return { ...record, thread, unread, key: messageKey(message), body, workflows };
 }
-// Public readings carry presentation state, including a prior reading's absent fields
-// explicitly restored while news is held. They preserve the values an admitted message
-// can carry without claiming its admission-only correlations.
-type PublishedMessage = Omit<
-  ReturnType<typeof messageReading>,
-  "text" | "edited" | "completed_by"
-> & {
-  text?: Message["text"];
-  edited?: Message["edited"];
-  completed_by?: Message["completed_by"];
-};
 // A message's reading with the reactions the user may choose on it, where it is one of
 // the agent's they may answer, each with the user's reaction in force on it that a
 // press takes back. The publisher supplies the vocabulary; controls and commands read
@@ -539,7 +589,7 @@ const withReactions = (
   latest: boolean,
   emoji: Reactions,
   inForce: readonly PublishedMessage[],
-) => ({
+): ThreadMessage => ({
   ...message,
   reactions: choosing ? reactionChoices(thread, message, latest, emoji, inForce) : null,
 });
@@ -557,7 +607,7 @@ const threadRecord =
     tasks: readonly Task[],
     units: readonly Unit[],
     bodies: ThreadBodies | undefined,
-  ) => {
+  ): ThreadRecord => {
     const key = threadKey(thread);
     const unitsIn = grouped(units, (unit) => unit.message);
     const workflowsOf = grouped(workflows, (workflow) => workflow.message);
@@ -587,7 +637,7 @@ const threadRecord =
         messageWorkflows(message),
         unitsIn.get(message.id) ?? NONE,
         bodies?.get(message.id),
-      ) as PublishedMessage;
+      );
     });
     // A user's reaction in force on each message, and the agent's newest message the
     // user may address, read once for the thread rather than once per message.
@@ -654,7 +704,7 @@ export function readThreadRecords(
   tasks: readonly Task[] = NONE,
   markingRead: readonly ContentVersion[] = NONE,
   ready: boolean = true,
-) {
+): ThreadRecord[] {
   const emoji = document.registry.$reactions?.emoji ?? NO_REACTIONS;
   const workflowsOf = grouped(workflows, (workflow) => workflow.thread);
   const questionsOf = grouped(questions, (question) => question.thread);

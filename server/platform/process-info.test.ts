@@ -5,8 +5,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+  listProcesses,
   parseDarwinProcArgs2,
   parseLinuxCmdline,
+  parseEnviron,
   parseLinuxProcStat,
   parseLinuxRealUid,
   ProcessInfo,
@@ -31,6 +33,24 @@ describe("ProcessInfo", () => {
       assert.isDefined(selfArgv);
       assert.isTrue(selfArgv!.length >= 1);
 
+      const selfCwd = yield* proc.processCwd(process.pid);
+      assert.isDefined(selfCwd);
+      assert.strictEqual(fs.realpathSync(selfCwd!), fs.realpathSync(process.cwd()));
+
+      const selfEnv = yield* proc.processEnv(process.pid);
+      assert.isDefined(selfEnv);
+      assert.isTrue(Object.keys(selfEnv!).length > 0);
+
+      const pids = yield* proc.listPids;
+      assert.include(pids, process.pid);
+      assert.include(pids, process.ppid);
+
+      const allProcs = yield* listProcesses;
+      const selfEntry = allProcs.find((entry) => entry.pid === process.pid);
+      assert.isDefined(selfEntry);
+      assert.strictEqual(selfEntry!.ppid, process.ppid);
+      assert.isTrue(selfEntry!.argv.length >= 1);
+
       const chain = yield* proc.ancestry();
       assert.isTrue(chain.length >= 2);
       assert.strictEqual(chain[0]!.pid, process.pid);
@@ -46,6 +66,10 @@ describe("ProcessInfo", () => {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
         const customFlags = ["--print", "--input-format=stream-json", "app-server", ""];
+        const efs = yield* FileSystem.FileSystem;
+        const childDir = yield* efs.realPath(
+          yield* efs.makeTempDirectoryScoped({ prefix: "leaf-proc-cwd-" }),
+        );
         const handle = yield* spawner.spawn(
           ChildProcess.make(
             process.execPath,
@@ -55,7 +79,16 @@ describe("ProcessInfo", () => {
               "--",
               ...customFlags,
             ],
-            { stdin: "ignore", stderr: "ignore" },
+            {
+              cwd: childDir,
+              env: {
+                LEAF_PROC_MARKER: "hello=world",
+                LEAF_PROC_EMPTY: "",
+              },
+              extendEnv: true,
+              stdin: "ignore",
+              stderr: "ignore",
+            },
           ),
         );
 
@@ -80,6 +113,23 @@ describe("ProcessInfo", () => {
         assert.include(argv!, "--input-format=stream-json");
         assert.include(argv!, "app-server");
         assert.strictEqual(argv![argv!.length - 1], "");
+
+        const env = yield* proc.processEnv(childPid);
+        assert.isDefined(env);
+        assert.strictEqual(env!["LEAF_PROC_MARKER"], "hello=world");
+        assert.strictEqual(env!["LEAF_PROC_EMPTY"], "");
+        assert.isUndefined(env!["ptr_munge"]);
+        assert.isUndefined(env!["executable_file"]);
+
+        const cwd = yield* proc.processCwd(childPid);
+        assert.isDefined(cwd);
+        assert.strictEqual(fs.realpathSync(cwd!), childDir);
+
+        const listed = yield* listProcesses;
+        const found = listed.find((entry) => entry.pid === childPid);
+        assert.isDefined(found);
+        assert.strictEqual(found!.ppid, process.pid);
+        assert.include(found!.argv, "--print");
       }).pipe(Effect.scoped, Effect.provide(LiveLayer)),
   );
 
@@ -106,12 +156,16 @@ describe("ProcessInfo", () => {
       assert.isFalse(yield* proc.pidAlive(deadPid));
       assert.isUndefined(yield* proc.processInfo(deadPid));
       assert.isUndefined(yield* proc.processArgv(deadPid));
+      assert.isUndefined(yield* proc.processEnv(deadPid));
+      assert.isUndefined(yield* proc.processCwd(deadPid));
 
       // Invalid PIDs must never call kill(0, 0) or kill(-1, 0).
       assert.isFalse(yield* proc.pidAlive(0));
       assert.isFalse(yield* proc.pidAlive(-1));
       assert.isUndefined(yield* proc.processInfo(0));
       assert.isUndefined(yield* proc.processArgv(-5));
+      assert.isUndefined(yield* proc.processEnv(0));
+      assert.isUndefined(yield* proc.processCwd(-1));
 
       // Root PID 1 is not owned by an unprivileged user (EPERM must NOT read as alive).
       if (process.getuid && process.getuid() !== 0) {
@@ -165,13 +219,15 @@ describe("ProcessInfo", () => {
 
   it.effect("parses Darwin KERN_PROCARGS2 and Linux /proc formats accurately", () =>
     Effect.sync(() => {
-      // Build synthetic KERN_PROCARGS2 buffer: argc=4, exec_path, 3 padding NULs, 4 args incl. empty "".
+      // Build synthetic KERN_PROCARGS2 buffer: argc=4, exec_path, 3 padding NULs, 4 args incl. empty "", envp, NUL, apple[].
       const enc = new TextEncoder();
       const parts = [
         new Uint8Array([4, 0, 0, 0]),
         enc.encode("/usr/local/bin/codex"),
         new Uint8Array([0, 0, 0, 0]),
-        enc.encode("codex\0app-server\0\0--flag\0EXTRA_ENV=1\0"),
+        enc.encode(
+          "codex\0app-server\0\0--flag\0EXTRA_ENV=a=b\0EMPTY=\0\0ptr_munge=ignored\0",
+        ),
       ];
       const total = parts.reduce((acc, p) => acc + p.byteLength, 0);
       const buf = new Uint8Array(total);
@@ -180,12 +236,10 @@ describe("ProcessInfo", () => {
         buf.set(p, pos);
         pos += p.byteLength;
       }
-      assert.deepStrictEqual(parseDarwinProcArgs2(buf), [
-        "codex",
-        "app-server",
-        "",
-        "--flag",
-      ]);
+      assert.deepStrictEqual(parseDarwinProcArgs2(buf), {
+        argv: ["codex", "app-server", "", "--flag"],
+        env: { EXTRA_ENV: "a=b", EMPTY: "" },
+      });
 
       // Truncated KERN_PROCARGS2 buffer (argc=4 but only 2 strings) returns undefined.
       const truncated = new Uint8Array([4, 0, 0, 0, ...enc.encode("/bin/x\0\0a\0b\0")]);
@@ -209,6 +263,11 @@ describe("ProcessInfo", () => {
       // Single NUL represents one empty argument [""].
       assert.deepStrictEqual(parseLinuxCmdline(new Uint8Array([0])), [""]);
       assert.deepStrictEqual(parseLinuxCmdline(new Uint8Array([])), []);
+      assert.deepStrictEqual(
+        parseEnviron(enc.encode("HOME=/tmp/a\0EQ=x=y\0EMPTY=\0")),
+        { HOME: "/tmp/a", EQ: "x=y", EMPTY: "" },
+      );
+      assert.deepStrictEqual(parseEnviron(new Uint8Array([])), {});
     }),
   );
 
@@ -220,13 +279,17 @@ describe("ProcessInfo", () => {
         "/proc/100/status": "Name:\tvery-long-execu\nUid:\t1000\t1000\t1000\t1000\n",
         "/proc/100/cmdline":
           "very-long-executable\0--print\0--input-format=stream-json\0",
+        "/proc/100/environ": "HOME=/tmp/home-100\0XDG_STATE_HOME=/tmp/state-100\0",
         "/proc/50/stat": "50 (codex) S 1 50 50 0 -1",
         "/proc/50/status": "Name:\tcodex\nUid:\t1000\t1000\t1000\t1000\n",
         "/proc/50/cmdline": "codex\0app-server\0",
+        "/proc/50/environ": "HOME=/home/user\0",
       };
       const links: Record<string, string> = {
         "/proc/100/exe": "/opt/bin/very-long-executable (deleted)",
+        "/proc/100/cwd": "/var/lib/leaf/state",
         "/proc/50/exe": "/opt/bin/codex-x86_64-unknown-linux-musl",
+        "/proc/50/cwd": "/home/user",
       };
       const notFound = (p: string) =>
         PlatformError.systemError({
@@ -237,6 +300,10 @@ describe("ProcessInfo", () => {
         });
 
       const mockFs = FileSystem.layerNoop({
+        readDirectory: (p) =>
+          p === "/proc"
+            ? Effect.succeed(["100", "50", "self", "cpuinfo"])
+            : Effect.fail(notFound(p)),
         readFileString: (p) =>
           p in files ? Effect.succeed(files[p]!) : Effect.fail(notFound(p)),
         readFile: (p) =>
@@ -253,6 +320,7 @@ describe("ProcessInfo", () => {
 
       return Effect.gen(function* () {
         const proc = yield* ProcessInfo;
+        assert.deepStrictEqual(yield* proc.listPids, [100, 50]);
         assert.deepStrictEqual(yield* proc.processInfo(100), {
           ppid: 50,
           name: "very-long-executable",
@@ -265,6 +333,25 @@ describe("ProcessInfo", () => {
           "very-long-executable",
           "--print",
           "--input-format=stream-json",
+        ]);
+        assert.deepStrictEqual(yield* proc.processEnv(100), {
+          HOME: "/tmp/home-100",
+          XDG_STATE_HOME: "/tmp/state-100",
+        });
+        assert.strictEqual(yield* proc.processCwd(100), "/var/lib/leaf/state");
+        assert.deepStrictEqual(yield* listProcesses, [
+          {
+            pid: 100,
+            ppid: 50,
+            name: "very-long-executable",
+            argv: ["very-long-executable", "--print", "--input-format=stream-json"],
+          },
+          {
+            pid: 50,
+            ppid: 1,
+            name: "codex",
+            argv: ["codex", "app-server"],
+          },
         ]);
       }).pipe(Effect.provide(linuxLayer));
     },

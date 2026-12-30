@@ -6,33 +6,25 @@ import test from "node:test";
 import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime, documentRuntimeFor } from "/runtime/base/effect-runtime.js";
-import { heldHeight, letGoHeight } from "/runtime/panel/box-motion.js";
-import {
-  closePanel,
-  goBack,
-  openPanel,
-  viewArrival,
-} from "/runtime/panel/panel-nav.js";
 import { standView } from "/runtime/panel/panel-nodes.js";
 import {
   INITIAL_PANEL_STATE,
   composed,
   createPanelStore,
-  pushRoute,
-  setQuery,
-  panelAtom,
-  panelNow,
-  panelShows,
-  panelTop,
-  panelTrail,
   actsOn,
 } from "/runtime/panel/panel-state.js";
-import { standingBox, standingPanel } from "./panel-fixtures.mjs";
+import {
+  panelBox,
+  panelNav,
+  panelStore,
+  standingBox,
+  standingPanel,
+} from "./panel-fixtures.mjs";
 import { drawnNow, record } from "/runtime/records/thread/destination.js";
 
 // No thread is drawn.
 const NO_READING = { drawn: null, handedOn: null, primary: true };
-// The reading of the thread `key` drawn at `at`, and the panel as the primary reader.
+// The reading of the thread `key` drawn at `at`, and the panel as the primary thread view.
 const drawnAt = (key, at = "primary") => ({ key, id: key, at, placed: false });
 const primaryReading = (key) => ({
   drawn: drawnAt(key),
@@ -201,19 +193,9 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
   assert.equal(cleared.trail.length, 0);
   assert.equal(cleared.unfolded.has("done:you"), true);
 
-  // Opening a non-threads view clears searching; group routes distinguish groups in openingId.
+  // Opening a non-threads view clears searching.
   const leavingThreads = after(s, (acts) => acts.pushRoute({ view: "menu" }));
   assert.equal(leavingThreads.searching, false);
-  const gNav = after(leavingThreads, (acts) =>
-    acts.pushRoute({ view: "group", group: { name: "navigate", label: "Navigate" } }),
-  );
-  const gAnn = after(gNav, (acts) =>
-    acts.pushRoute(
-      { view: "group", group: { name: "annotate", label: "Annotations" } },
-      { replace: true },
-    ),
-  );
-  assert.equal(gAnn.openingId, gNav.openingId + 1);
 
   // SetRest empties a non-empty trail, clears searching/threadExpanded, keeps unfolded,
   // clears fieldExpanded only for "mark", and preserves empty-trail identity.
@@ -301,7 +283,7 @@ test("queryEdit advances on each change to the query, including a change back to
   assert.equal(after(menuQuery, (acts) => acts.openThreadsSearch()).queryEdit, 2);
 });
 
-test("opening-scoped unreadSeat and openItem stay guarded and reset on opening or Work-list tab transitions", () => {
+test("opening-scoped unreadSeat and openItems stay guarded and reset on opening or Work-list tab transitions", () => {
   // Next unread holds once offered, and resets as the view's
   // opening changes, a thread the reading puts there included.
   const t1 = composed(INITIAL_PANEL_STATE, primaryReading("t-1"));
@@ -316,34 +298,29 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
   const tNext = composed(t2, primaryReading("t-2"));
   assert.equal(tNext.unreadSeat, false);
 
-  // openItem only writes while the Work-list view is on top, toggles/sets idempotently,
-  // clears on Work-list tab switch, and resets when openingId advances.
+  // openItems is null until the user opens or folds a line, is written only while the
+  // Work-list view is on top, and resets as the user turns tabs or openingId advances.
   assert.equal(
-    after(t1, (acts) => acts.toggleOpenItem("item-1")),
-    t1,
-  );
-  assert.equal(
-    after(t1, (acts) => acts.setOpenItem("item-1")),
+    after(t1, (acts) => acts.setOpenItems(["item-1"])),
     t1,
   );
   const q1 = after(INITIAL_PANEL_STATE, (acts) =>
     acts.pushRoute({ view: "work-list" }),
   );
-  const q2 = after(q1, (acts) => acts.toggleOpenItem("item-1"));
-  assert.equal(q2.openItem, "item-1");
-  assert.equal(
-    after(q2, (acts) => acts.setOpenItem("item-1")),
-    q2,
-  );
-  assert.equal(after(q2, (acts) => acts.toggleOpenItem("item-1")).openItem, null);
-  assert.equal(after(q2, (acts) => acts.selectWorkListTab("agent")).openItem, null);
-  assert.equal(after(q2, (acts) => acts.closeRoutes()).openItem, null);
+  assert.equal(q1.openItems, null);
+  const q2 = after(q1, (acts) => acts.setOpenItems(["item-1", "item-2"]));
+  assert.deepEqual(q2.openItems, ["item-1", "item-2"]);
+  assert.equal(after(q2, (acts) => acts.selectWorkListTab("agent")).openItems, null);
+  assert.equal(after(q2, (acts) => acts.closeRoutes()).openItems, null);
 });
 
 test("createPanelStore backs state in documentRuntime.registry and keeps its trail through what leaves the views standing", () => {
   const doc = document.implementation.createHTMLDocument("panel-store");
   const runtime = documentRuntimeFor(doc);
-  const store = createPanelStore(doc, { reading: () => NO_READING, letGo: () => {} });
+  const store = createPanelStore(runtime.registry, {
+    reading: () => NO_READING,
+    letGo: () => {},
+  });
   let atomRuns = 0;
   const stopAtom = runtime.registry.subscribe(store.atom, () => {
     atomRuns += 1;
@@ -398,7 +375,7 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
   const runtime = documentRuntimeFor(doc);
   const reading = Atom.make(NO_READING).pipe(Atom.keepAlive);
   const let_go = [];
-  const store = createPanelStore(doc, {
+  const store = createPanelStore(runtime.registry, {
     reading: (get) => get(reading),
     // Letting go closes a thread the reading puts in the primary, and hands on one it
     // has moved to the page (destination.js, `leave`).
@@ -562,28 +539,30 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
 // write at once, so an act inside a batch reads what the acts before it left
 // (`createPanelStore`).
 test("an act inside a batch, however deep, reads the view the last one left", async () => {
+  const panel = panelStore();
+  const nav = panelNav();
   await standingPanel();
   const heard = [];
-  const stop = documentRuntime.registry.subscribe(panelAtom, () =>
-    heard.push(panelTop()?.view ?? null),
+  const stop = documentRuntime.registry.subscribe(panel.atom, () =>
+    heard.push(panel.top()?.view ?? null),
   );
   try {
     Atom.batch(() => {
-      openPanel({ view: "menu" }, { focus: false });
-      assert.equal(panelTop()?.view, "menu");
+      nav.openPanel({ view: "menu" }, { focus: false });
+      assert.equal(panel.top()?.view, "menu");
       Atom.batch(() => {
-        openPanel({ view: "versions" }, { focus: false });
-        assert.equal(panelShows("versions"), true);
-        assert.equal(panelTrail().length, 2);
-        goBack();
-        assert.equal(panelShows("menu"), true);
+        nav.openPanel({ view: "versions" }, { focus: false });
+        assert.equal(panel.shows("versions"), true);
+        assert.equal(panel.trail().length, 2);
+        nav.goBack();
+        assert.equal(panel.shows("menu"), true);
       });
-      setQuery("words");
-      assert.equal(panelNow().query, "words");
-      closePanel();
-      assert.equal(panelTop(), undefined);
-      openPanel({ view: "threads" }, { focus: false });
-      assert.equal(panelShows("threads"), true);
+      panel.setQuery("words");
+      assert.equal(panel.peek().query, "words");
+      nav.closePanel();
+      assert.equal(panel.top(), undefined);
+      nav.openPanel({ view: "threads" }, { focus: false });
+      assert.equal(panel.shows("threads"), true);
     });
     // One change, to where the last act left it.
     assert.deepEqual(heard, ["threads"]);
@@ -594,28 +573,30 @@ test("an act inside a batch, however deep, reads the view the last one left", as
 });
 
 test("a door that takes the view from a thread, inside a batch, lets go of it once and reads its own view", async (t) => {
+  const panel = panelStore();
+  const nav = panelNav();
   await standingPanel({ thread: "t" });
   await standingBox(t);
   t.after(() => standingPanel());
-  const stop = documentRuntime.registry.subscribe(panelAtom, () => {});
+  const stop = documentRuntime.registry.subscribe(panel.atom, () => {});
   t.after(stop);
-  assert.equal(panelTop()?.thread, "t");
+  assert.equal(panel.top()?.thread, "t");
   Atom.batch(() => {
-    setQuery("");
+    panel.setQuery("");
     Atom.batch(() => {
-      openPanel({ view: "threads" }, { focus: false });
-      assert.deepEqual(panelTop(), { view: "threads" });
+      nav.openPanel({ view: "threads" }, { focus: false });
+      assert.deepEqual(panel.top(), { view: "threads" });
     });
-    assert.equal(panelTop()?.thread, undefined);
-    closePanel();
-    assert.equal(panelTop(), undefined);
+    assert.equal(panel.top()?.thread, undefined);
+    nav.closePanel();
+    assert.equal(panel.top(), undefined);
   });
   // The view let go of the thread, which closed (destination.js, `leave`).
   assert.equal(drawnNow(), null);
-  assert.equal(panelTop(), undefined);
+  assert.equal(panel.top(), undefined);
   // The thread opened anew is a thread the view shows again.
   record("t", "primary");
-  assert.equal(panelTop()?.thread, "t");
+  assert.equal(panel.top()?.thread, "t");
 });
 
 // What waits on a view the panel shows waits on the view's own mount
@@ -623,17 +604,19 @@ test("a door that takes the view from a thread, inside a batch, lets go of it on
 // stands, at once where it stands already, and as false once a newer opening replaces
 // it first (panel-nav.js, `viewArrival`).
 test("a view's arrival completes as its view stands, and as false once another opening replaces it", async (t) => {
+  const panel = panelStore();
+  const nav = panelNav();
   await standingPanel();
   t.after(() => standingPanel());
-  pushRoute({ view: "menu" });
-  const menu = viewArrival();
-  const unstand = standView(panelNow().opening, "menu");
+  panel.pushRoute({ view: "menu" });
+  const menu = nav.viewArrival();
+  const unstand = standView(panel.peek().opening, "menu");
   t.after(unstand);
   assert.equal(await menu, true);
-  assert.equal(await viewArrival(), true);
-  pushRoute({ view: "versions" });
-  const versions = viewArrival();
-  closePanel();
+  assert.equal(await nav.viewArrival(), true);
+  panel.pushRoute({ view: "versions" });
+  const versions = nav.viewArrival();
+  nav.closePanel();
   assert.equal(await versions, false);
 });
 
@@ -641,33 +624,38 @@ test("a view's arrival completes as its view stands, and as false once another o
 // lets go of it as the user narrows what it shows, holding what it fits next a frame on
 // (box-motion.js, `held`, `refit`).
 test("a list holds the height it fits as it is drawn, and the height it fits next once its search narrows it", async (t) => {
+  const panel = panelStore();
+  const boxService = panelBox();
   await standingPanel();
   t.after(() => standingPanel());
   const view = document.createElement("div");
   let fits = 240;
-  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? fits);
-  pushRoute({ view: "menu" });
-  t.after(standView(panelNow().opening, "menu"));
+  view.getBoundingClientRect = () =>
+    new DOMRect(0, 0, 320, boxService.heldHeight() ?? fits);
+  panel.pushRoute({ view: "menu" });
+  t.after(standView(panel.peek().opening, "menu"));
   const { box } = await standingBox(t, view);
 
   box.before();
   box.after(true);
-  assert.equal(heldHeight(), 240);
+  assert.equal(boxService.heldHeight(), 240);
 
   fits = 140;
-  setQuery("words");
-  assert.equal(heldHeight(), null);
+  panel.setQuery("words");
+  assert.equal(boxService.heldHeight(), null);
   box.before();
   box.after(true);
-  assert.equal(heldHeight(), null);
+  assert.equal(boxService.heldHeight(), null);
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  assert.equal(heldHeight(), 140);
+  assert.equal(boxService.heldHeight(), 140);
 });
 
 // An overflowing list holds its uncapped content height so CSS max-height lets it expand
 // when the viewport grows (such as leaving split-screen or closing the keyboard), without
 // releasing the hold on height-only resizes; a resize that changes its width refits it.
 test("a clamped list holds its content height across height-only resizes and refits when its width changes", async (t) => {
+  const panel = panelStore();
+  const boxService = panelBox();
   await standingPanel();
   t.after(() => standingPanel());
   const view = document.createElement("div");
@@ -675,37 +663,37 @@ test("a clamped list holds its content height across height-only resizes and ref
   let cap = 131;
   let content = 480;
   view.getBoundingClientRect = () =>
-    new DOMRect(0, 0, width, Math.min(heldHeight() ?? content, cap));
+    new DOMRect(0, 0, width, Math.min(boxService.heldHeight() ?? content, cap));
   Object.defineProperties(view, {
-    clientHeight: { get: () => Math.min(heldHeight() ?? content, cap) },
-    offsetHeight: { get: () => Math.min(heldHeight() ?? content, cap) },
+    clientHeight: { get: () => Math.min(boxService.heldHeight() ?? content, cap) },
+    offsetHeight: { get: () => Math.min(boxService.heldHeight() ?? content, cap) },
     scrollHeight: { get: () => content },
   });
-  pushRoute({ view: "menu" });
-  t.after(standView(panelNow().opening, "menu"));
+  panel.pushRoute({ view: "menu" });
+  t.after(standView(panel.peek().opening, "menu"));
   const { box } = await standingBox(t, view);
 
   box.before();
   box.after(true);
-  assert.equal(heldHeight(), 480);
+  assert.equal(boxService.heldHeight(), 480);
 
   // Height-only resize (keyboard rise/dismiss, split-screen exit): keep the hold.
   cap = 468;
   window.dispatchEvent(new Event("resize"));
-  assert.equal(heldHeight(), 480);
+  assert.equal(boxService.heldHeight(), 480);
 
   // Resize while hidden (zero width): keep the hold rather than locking 0px.
   width = 0;
   window.dispatchEvent(new Event("resize"));
-  assert.equal(heldHeight(), 480);
+  assert.equal(boxService.heldHeight(), 480);
 
   // Width-changing resize (phone rotation, window narrow/widen): release and refit.
   width = 540;
   content = 320;
   window.dispatchEvent(new Event("resize"));
-  assert.equal(heldHeight(), null);
+  assert.equal(boxService.heldHeight(), null);
   await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
-  assert.equal(heldHeight(), 320);
+  assert.equal(boxService.heldHeight(), 320);
 });
 
 // A press in a thread's view is judged as the draw it causes commits, which the box
@@ -713,6 +701,7 @@ test("a clamped list holds its content height across height-only resizes and ref
 // stands below the press, the view holds the height it stood at. A press whose task
 // ends having drawn nothing is judged by no later draw, as news arriving.
 test("a press in a thread's view is judged by the draw it causes, and one that drew nothing by no later draw", async (t) => {
+  const boxService = panelBox();
   await standingPanel({ thread: "t" });
   t.after(() => standingPanel());
   const view = document.createElement("div");
@@ -721,7 +710,8 @@ test("a press in a thread's view is judged by the draw it causes, and one that d
   const below = document.createElement("div");
   view.append(pressed, below);
   let grown = 0;
-  view.getBoundingClientRect = () => new DOMRect(0, 0, 320, heldHeight() ?? 200);
+  view.getBoundingClientRect = () =>
+    new DOMRect(0, 0, 320, boxService.heldHeight() ?? 200);
   pressed.getBoundingClientRect = () => new DOMRect(0, 10, 320, 20);
   below.getBoundingClientRect = () => new DOMRect(0, 40, 320, 100 + grown);
   const { box } = await standingBox(t, view);
@@ -729,12 +719,12 @@ test("a press in a thread's view is judged by the draw it causes, and one that d
   pressed.click();
   grown = 50;
   box.after(false);
-  assert.equal(heldHeight(), 200);
+  assert.equal(boxService.heldHeight(), 200);
 
-  letGoHeight();
+  boxService.letGoHeight();
   pressed.click();
   await new Promise((resolve) => setTimeout(resolve));
   grown = 120;
   box.after(false);
-  assert.equal(heldHeight(), null);
+  assert.equal(boxService.heldHeight(), null);
 });

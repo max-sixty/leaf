@@ -1106,7 +1106,7 @@ test("commentAttachment resolves a bounded block's enclosing scroller and commen
 
   const blockEl = document.createElement("div");
   blockEl.id = "bounded-unit-test";
-  blockEl.setAttribute("data-lf-bound", "start");
+  blockEl.setAttribute("data-lf-scrollable", "start");
   blockEl.style.overflowY = "auto";
   const childEl = document.createElement("p");
   const textNode = document.createTextNode("Quoted text inside block");

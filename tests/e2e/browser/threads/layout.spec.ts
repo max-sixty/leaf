@@ -777,13 +777,13 @@ test(
     await openPage(page, served.baseUrl);
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+q");
-    await expect(page.locator(".lf-fp-chooser > select")).toBeAttached();
+    await panelSettled(page, true, "work-list");
 
     const faces = await page.evaluate(() => {
       const adopted = new CSSStyleSheet();
       adopted.replaceSync(
         "p { border-top-color: rgb(0, 0, 255); }" +
-          ".lf-fp-chooser > select { appearance: base-select; }",
+          ".lf-chrome select { appearance: base-select; }",
       );
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, adopted];
       const face = (el: Element) => {
@@ -804,9 +804,9 @@ test(
       const own = document.createElement("button");
       own.className = "mine lf-ui";
       document.querySelector("main")!.append(own);
-      const selectStyle = getComputedStyle(
-        document.querySelector(".lf-fp-chooser > select")!,
-      );
+      const select = document.createElement("select");
+      document.querySelector(".lf-chrome")!.append(select);
+      const selectStyle = getComputedStyle(select);
       const drawingStyle = getComputedStyle(document.querySelector("#own-drawing")!);
       return {
         controls: drawn.map(face),
@@ -1167,7 +1167,7 @@ test(
       };
     });
     const doc = fs.readFileSync(
-      path.join(REPO_ROOT, "skills", "leaf", "references", "extending-leaf.md"),
+      path.join(REPO_ROOT, "skills", "leaf", "references", "extending-styling.md"),
       "utf8",
     );
     const section = doc.split("### Leaf's chrome")[1]!.split("\n## ")[0]!;
@@ -1244,10 +1244,10 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
         return {
           userStrip: rgb(getComputedStyle(userStrip).backgroundColor),
           agentStrip: rgb(getComputedStyle(agentStrip).backgroundColor),
-          panelOkWash: tokenOn(panel, "--lf-ok-wash"),
+          panelOkTint: tokenOn(panel, "--lf-ok-tint"),
           panelAccentTint: tokenOn(panel, "--lf-accent-tint"),
-          inlineCodeBg: getComputedStyle(panel)
-            .getPropertyValue("--lf-code-inline-bg")
+          inlineCodeSize: getComputedStyle(panel)
+            .getPropertyValue("--lf-code-inline-size")
             .trim(),
         };
       });
@@ -1255,7 +1255,7 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
       expect(colours.userStrip[2]!).toBeGreaterThan(colours.userStrip[0]!);
       expect(colours.userStrip[0]!).toBeGreaterThan(colours.userStrip[1]!);
 
-      const [okR, okG, okB] = colours.panelOkWash;
+      const [okR, okG, okB] = colours.panelOkTint;
       expect(okG!).toBeGreaterThan(okR!);
       expect(okG!).toBeGreaterThan(okB!);
 
@@ -1263,7 +1263,7 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
       expect(accB!).toBeGreaterThan(accR!);
       expect(accR!).toBeGreaterThan(accG!);
 
-      expect(colours.inlineCodeBg).toBe("none");
+      expect(colours.inlineCodeSize).toBe("86%");
     });
   }
 
@@ -1861,7 +1861,10 @@ test("a carried card travels with the pointer when turned", async ({
       await rendered(page);
       const start = await card.locator(":scope > .lf-surface-grip").evaluate((grip) => {
         const mark = document.createElement("i");
-        mark.style.cssText = "position:absolute;left:50%;top:3px";
+        // A point 3px into the band. The inset is whole, since the grip stretches each
+        // child over itself, and a stretched mark's corner is the band's outer edge,
+        // which Firefox hit-tests as outside once the page is turned.
+        mark.style.cssText = "position:absolute;inset:3px auto auto 50%";
         grip.append(mark);
         const at = mark.getBoundingClientRect();
         mark.remove();

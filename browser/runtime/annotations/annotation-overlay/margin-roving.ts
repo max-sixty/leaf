@@ -29,12 +29,12 @@ import {
 import {
   focusDestination,
   focused,
-  onCurrentLocation,
+  onLocationChange,
   pressLed,
 } from "../../dom/focus.js";
 import { onLanding } from "../../dom/focus-layers.js";
 import { focusElement } from "../../dom/focus-targets.js";
-import { rove } from "../../lib/roving.js";
+import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
 import { keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
@@ -42,6 +42,7 @@ import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -51,7 +52,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { walkStepRows } from "../../lib/keys.js";
-import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
+import { closestAcross, renderedOrder } from "../../shared/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
   type ClipCache,
@@ -67,6 +69,14 @@ import type { CurrentLocationCause } from "../../dom/focus.js";
 // The key scopes the margin's elements carry, which the rail draws (margin-rail.js).
 const MARGIN_SCOPE = "margin";
 const MARKER_SCOPE = "margin.marker";
+
+class PressMargin extends Command.Service<PressMargin>()("Margin.press", {
+  args: {
+    scope: Schema.String,
+    of: Schema.optional(Schema.String),
+    key: Schema.String,
+  },
+}) {}
 
 export function clusterMarginEntries(host: Element | null | undefined) {
   if (!host) return [];
@@ -146,16 +156,6 @@ export function createMarginRoving({
       layout,
     );
 
-  // Left and Right step through the entries the cluster named `of` shows, as the user
-  // stands on one of them.
-  function stepClusterMarginEntries(row: MarginRow | undefined, binding: string) {
-    const active = focused(readAtom);
-    const buttons = clusterMarginEntries(row?.element);
-    // The cluster's entries stand side by side, so the step says no position.
-    if (buttons.length > 1 && buttons.some((button) => button === active))
-      stepFocus(buttons, binding);
-  }
-
   // The rail holds one tab stop: the way in from the page, not the reading position,
   // which the walk, generated go-to hints, and the pointer all reach without it. A
   // status reports a move already made, so the stop passes to the nearest marker that
@@ -184,10 +184,9 @@ export function createMarginRoving({
       };
       stop = rows.reduce(nearestActive, null)?.row ?? null;
     }
-    rove(
-      [tabStop, stop].filter((row) => row !== null),
-      stop,
-    );
+    for (const row of [tabStop, stop]) {
+      if (row !== null) setAttrIfChanged(row, "tabindex", row === stop ? 0 : -1);
+    }
     tabStop = stop;
   }
 
@@ -297,7 +296,7 @@ export function createMarginRoving({
       )
         revealHost(null);
     };
-    const stops = [onCurrentLocation(at), onLanding(at)];
+    const stops = [onLocationChange(at), onLanding(at)];
     return () => stops.forEach((stop) => stop());
   };
 
@@ -345,7 +344,7 @@ export function createMarginRoving({
     });
   }
   const enterCluster = () =>
-    onCurrentLocation((node, cause, left) => {
+    onLocationChange((node, cause, left) => {
       if (!node) return;
       const row = rowOf(node);
       if (row) arriveAtCluster(row, node, cause, left);
@@ -355,7 +354,7 @@ export function createMarginRoving({
   // edge since, where a Shift+Tab straight back would land on it. Focus coming to
   // another marker than the one the stop holds moves the stop to it.
   const followStop = () =>
-    onCurrentLocation((node, _cause, left) => {
+    onLocationChange((node, _cause, left) => {
       const layout = marginLayoutNow();
       const rail = layout?.nav ?? null;
       if (left && under(left, rail) && !(node && under(node, rail))) {
@@ -368,7 +367,7 @@ export function createMarginRoving({
   // render that removed it hands them on to its replacement, often a frame later, so it
   // folds nothing. A window losing focus moves no one.
   const leaveCluster = () =>
-    onCurrentLocation((node, _cause, left) => {
+    onLocationChange((node, _cause, left) => {
       if (!left) return;
       const row = rowOf(left);
       if (!row || (node && under(node, row.element))) return;
@@ -436,28 +435,26 @@ export function createMarginRoving({
     readAtom(scopes)
       .flatMap(({ rows }) => rows)
       .find((row) => row.command === command)?.keys[0] ?? "";
-  const PressMargin = Command.make(
-    "Margin.press",
-    {
-      args: {
-        scope: Schema.String,
-        of: Schema.optional(Schema.String),
-        key: Schema.String,
-      },
-    },
-    ({ scope, of, key }) =>
-      Effect.sync(() => {
-        if (scope === MARKER_SCOPE) walk(key);
-        else if (of !== undefined)
-          stepClusterMarginEntries(marginLayoutNow()?.row(of), key);
-        return Component.noop;
-      }),
-  );
-  const MarginKeys = reportedKeys(
-    "MarginKeys",
-    scopes,
-    ({ scope, of, command, binding }) =>
+  const MarginKeys = Component.provide(
+    reportedKeys("MarginKeys", scopes, ({ scope, of, command, binding }) =>
       PressMargin.make({ scope, of, key: binding ?? firstKey(command) }),
+    ),
+    PressMargin.toLayer(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        return ({ scope, of, key }) =>
+          Effect.sync(() => {
+            if (scope === MARKER_SCOPE) walk(key);
+            else if (of !== undefined) {
+              const row = marginLayoutNow()?.row(of);
+              const active = focused((atom) => registry.get(atom));
+              const buttons = clusterMarginEntries(row?.element);
+              if (buttons.length > 1 && buttons.some((button) => button === active))
+                stepFocus(buttons, key);
+            }
+          });
+      }),
+    ),
   );
 
   // Where the user is, followed for as long as the document's root stands.

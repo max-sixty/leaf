@@ -12,7 +12,7 @@
    placement names for as long as the reading stands, and says which of those quotes a
    change can have moved, so only they are searched for again. */
 
-import { under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import {
   EDGE,

@@ -154,7 +154,7 @@ test("code copy visibility, Tab return, gloss beside code, and mark sizing", asy
       const root = getComputedStyle(document.documentElement);
       return [
         Number.parseFloat(root.getPropertyValue("--lf-mark-size")),
-        Number.parseFloat(root.getPropertyValue("--lf-aim-floor")),
+        Number.parseFloat(root.getPropertyValue("--lf-target-min")),
       ] as const;
     });
     for (const block of ["#compact", "#tall"]) {
@@ -701,26 +701,26 @@ test.describe("shift-free code colouring", () => {
     await expect(page.locator("#walk-code .lf-quiet")).toHaveCount(1);
 
     const appearance = await page.evaluate(() => {
-      const channels = (value: string) =>
-        value
-          .match(/[0-9.]+/g)!
-          .slice(0, 3)
-          .map(Number);
       const root = document.querySelector("#walk-code")!;
       const block = root.querySelector(".lf-code-source")!;
       const line = root.querySelector(".lf-code-line")!;
       const note = root.querySelector(".lf-code-note")!;
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, "::before");
+      const cardProbe = document.createElement("div");
+      cardProbe.style.background = "var(--lf-card)";
+      document.querySelector("main")!.append(cardProbe);
+      const cardColor = getComputedStyle(cardProbe).backgroundColor;
+      cardProbe.remove();
       const blockRect = root.getBoundingClientRect();
       const noteRect = note.getBoundingClientRect();
       return {
-        page: channels(getComputedStyle(document.body).backgroundColor),
-        block: channels(getComputedStyle(block).backgroundColor),
+        pageColor: getComputedStyle(document.body).backgroundColor,
+        cardColor,
+        blockColor: getComputedStyle(block).backgroundColor,
         blockImage: getComputedStyle(block).backgroundImage,
         gutterColor: getComputedStyle(line, "::before").backgroundColor,
-        gutter: channels(getComputedStyle(line, "::before").backgroundColor),
-        card: channels(card.backgroundColor),
+        noteCardColor: card.backgroundColor,
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
         noteFont: noteStyle.fontFamily.replaceAll('"', ""),
@@ -740,11 +740,11 @@ test.describe("shift-free code colouring", () => {
         },
       };
     });
-    expect(appearance.block).toEqual([255, 255, 255]);
-    expect(appearance.block.every((c, i) => c > appearance.page[i]!)).toBe(true);
-    expect(appearance.gutter).not.toEqual(appearance.block);
+    expect(appearance.blockColor).toBe(appearance.cardColor);
+    expect(appearance.blockColor).not.toBe(appearance.pageColor);
+    expect(appearance.gutterColor).not.toBe(appearance.blockColor);
     expect(appearance.blockImage).toContain(appearance.gutterColor);
-    expect(appearance.card).toEqual(appearance.gutter);
+    expect(appearance.noteCardColor).toBe(appearance.gutterColor);
     expect(appearance.cardBorder).toBe("1px");
     expect(appearance.cardRadius).not.toBe("0px");
     expect(appearance.noteFont).toBe(appearance.sansFont);
@@ -1008,10 +1008,11 @@ diff --git a/notes.md b/notes.md
       const leafFontSize = getComputedStyle(reference).fontSize;
       const leafLineHeight = getComputedStyle(reference).lineHeight;
       const leafBackground = getComputedStyle(reference).backgroundColor;
-      const bgChannels = leafBackground
-        .match(/[0-9.]+/g)!
-        .slice(0, 3)
-        .map(Number);
+      const cardProbe = document.createElement("div");
+      cardProbe.style.background = "var(--lf-card)";
+      document.querySelector("main")!.append(cardProbe);
+      const cardBackground = getComputedStyle(cardProbe).backgroundColor;
+      cardProbe.remove();
       const pageBackground = getComputedStyle(document.body).backgroundColor;
       reference.remove();
       return {
@@ -1026,7 +1027,7 @@ diff --git a/notes.md b/notes.md
         leafFontSize,
         leafLineHeight,
         leafBackground,
-        backgroundIsWhite: bgChannels.every((c) => c === 255),
+        backgroundIsTheCard: leafBackground === cardBackground,
         backgroundIsSeparateFromPage: leafBackground !== pageBackground,
       };
     });
@@ -1046,7 +1047,7 @@ diff --git a/notes.md b/notes.md
     expect(reading.lineHeight).toBe("20px");
     expect(reading.leafLineHeight).toBe("20px");
     expect(reading.background).toBe(reading.leafBackground);
-    expect(reading.backgroundIsWhite).toBe(true);
+    expect(reading.backgroundIsTheCard).toBe(true);
     expect(reading.backgroundIsSeparateFromPage).toBe(true);
 
     const py = byPath["gateway/limits.py"]!;
@@ -1231,14 +1232,7 @@ diff --git a/notes.md b/notes.md
     }
 
     const darkCode: Record<string, string> = {
-      "--lf-pre-bg": "#1b1b1a",
-      "--lf-code-ink": "#e8e7e3",
-      "--lf-syn-comment": "#cac2b3",
-      "--lf-syn-keyword": "#efafa0",
-      "--lf-syn-string": "#9dc4dd",
-      "--lf-syn-number": "#a8c4e2",
-      "--lf-syn-name": "#cdb2e8",
-      "--lf-syn-type": "#e6bc88",
+      "--lf-code-scheme": "dark",
     };
     const restyle = (tokens: Record<string, string>) =>
       page.evaluate((entries) => {

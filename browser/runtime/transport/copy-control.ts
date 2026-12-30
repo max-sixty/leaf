@@ -7,14 +7,22 @@
  * A failed copy loses nothing and the press can be made again, so its words pass as a
  * notice rather than standing as an error. */
 import { actionSymbol, setSymbol } from "../lib/symbols.js";
-import { keeps } from "../lib/keeps.js";
-import { Notifications } from "./notifications.js";
-import { getService } from "../base/document-context.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
+import { capitalized } from "../lib/text-format.js";
+import { Notifications, type NotificationsService } from "./notifications.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { nativeLayerHolding } from "../lib/shadow-tree.js";
+import { nativeLayerHolding } from "../shared/shadow-tree.js";
 import { callbackRef } from "../lib/effect-helpers.js";
-import { Component, Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
+import {
+  Component,
+  Effect,
+  Mount,
+  Option,
+  Queue,
+  Schema,
+  Stream,
+} from "/vendor/effect-ui.js";
 
 // What a copy control says from its button once a copy settles: that it copied, with
 // the words, or that it could not.
@@ -84,8 +92,7 @@ type CopyOutcome = "copied" | "error";
 
 type WireCopyOptions = {
   value?: string | undefined;
-  success: string;
-  error: string;
+  noun: string;
   action?: string | undefined;
   beforeCopy?: ((button: HTMLButtonElement) => string) | undefined;
 };
@@ -96,11 +103,13 @@ type WireCopyOptions = {
 function wireCopy(
   button: HTMLButtonElement,
   current: () => WireCopyOptions,
+  notifications: NotificationsService,
   onOutcome?: (outcome: CopyOutcome) => void,
 ) {
   let active = true;
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
-  let restLabel: string | null = null;
+  // The name a listener hears at rest, null where the button's words are its name.
+  let restLabel: string | null | undefined;
   const clearReset = () => {
     if (resetTimer !== null) {
       clearTimeout(resetTimer);
@@ -109,28 +118,25 @@ function wireCopy(
   };
   const showFeedback = (copied: boolean, action: string, words: string) => {
     clearReset();
-    keeps(button, "data-lf-copy-status", copied ? "success" : "error");
-    if (restLabel === null && button.hasAttribute("aria-label"))
-      restLabel = button.getAttribute("aria-label");
-    if (restLabel !== null) keeps(button, "aria-label", words);
+    setAttrIfChanged(button, "data-lf-copy-status", copied ? "success" : "error");
+    if (restLabel === undefined) restLabel = button.getAttribute("aria-label");
+    setAttrIfChanged(button, "aria-label", words);
     const symbol = button.querySelector(":scope > svg[data-lf-symbol]");
     const nextSymbol = copied ? "check" : "cross";
     if (symbol && symbol.getAttribute("data-lf-symbol") !== nextSymbol)
       setSymbol(symbol, nextSymbol);
     resetTimer = setTimeout(() => {
       resetTimer = null;
-      keeps(button, "data-lf-copy-status", null);
-      if (restLabel !== null) {
-        keeps(button, "aria-label", restLabel);
-        restLabel = null;
-      }
+      setAttrIfChanged(button, "data-lf-copy-status", null);
+      setAttrIfChanged(button, "aria-label", restLabel ?? null);
+      restLabel = undefined;
       const restSymbol = actionSymbol(action);
       if (symbol && symbol.getAttribute("data-lf-symbol") !== restSymbol)
         setSymbol(symbol, restSymbol);
     }, FEEDBACK_MS);
   };
   const copy = async () => {
-    const { value: explicit, success, error, action = "copy", beforeCopy } = current();
+    const { value: explicit, noun, action = "copy", beforeCopy } = current();
     const value = beforeCopy
       ? beforeCopy(button)
       : explicit !== undefined
@@ -138,8 +144,9 @@ function wireCopy(
         : button.value;
     const copied = await writeClipboard(value, button);
     if (!active) return;
-    showFeedback(copied, action, copied ? success : error);
-    getService(Notifications).notice(copied ? success : error);
+    const words = `${capitalized(noun)} ${copied ? "copied" : "not copied"}`;
+    showFeedback(copied, action, words);
+    notifications.notice(words);
     onOutcome?.(copied ? "copied" : "error");
     button.dispatchEvent(
       copied
@@ -161,45 +168,53 @@ function wireCopy(
 
 const CopyMountArgs = {
   value: Schema.optional(Schema.String),
-  success: Schema.String,
-  error: Schema.String,
+  noun: Schema.String,
   action: Schema.optional(Schema.String),
   beforeCopy: Schema.optional(callbackRef<(button: HTMLButtonElement) => string>()),
 };
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
- *  `pressAttributes`): its value (or `beforeCopy`, which reads it from the
- *  pressed button), outcome messages, and optional `action` symbol to restore
- *  after feedback. A key that copies presses the button (lib/effect-helpers.ts,
- *  `Press`). Wire it before commit because a command chosen from the reference can
- *  press a newly drawn button as the view commits. */
+ *  `buttonAttributes`): its value (or `beforeCopy`, which reads it from the
+ *  pressed button), the `noun` its outcome names (“Link copied”, “Link not copied”),
+ *  and optional `action` symbol to restore after feedback. A key that copies presses
+ *  the button (lib/effect-helpers.ts, `Press`). Wire it before commit because a command
+ *  chosen from the reference can press a newly drawn button as the view commits. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
   { args: CopyMountArgs, beforeCommit: true },
-  (button: HTMLButtonElement, args, changes) => {
-    let latest: WireCopyOptions = args;
-    const stop = wireCopy(button, () => latest);
-    return Stream.runForEach(changes, (next) =>
-      Effect.sync(() => {
-        latest = next;
-      }),
-    ).pipe(Effect.ensuring(Effect.sync(stop)), Effect.as(Component.noop));
-  },
+  (button: HTMLButtonElement, args, changes) =>
+    Effect.flatMap(Effect.serviceOption(Notifications), (maybeNotifications) => {
+      // `beforeCommit: true` enforces `R = never` so the listener attaches before commit
+      // without waiting for async Layers; require `Notifications` from root context.
+      const notifications = Option.getOrThrowWith(
+        maybeNotifications,
+        () => new Error("PresentCopy requires Notifications in context"),
+      );
+      let latest: WireCopyOptions = args;
+      const stop = wireCopy(button, () => latest, notifications);
+      return Stream.runForEach(changes, (next) =>
+        Effect.sync(() => {
+          latest = next;
+        }),
+      ).pipe(Effect.ensuring(Effect.sync(stop)), Effect.as(Component.noop));
+    }),
 );
 
 /** Stream Mount wiring Leaf's copy behavior on a `<button>` and emitting `"copied"` or
- *  `"error"` on each press, for views that update their own state after a copy (such as
- *  closing the floating panel's menu). */
+ *  `"error"` on each press, for a view that acts on the outcome (such as the floating
+ *  panel, which opens About this page where the browser refuses). */
 export const WatchCopy = Mount.makeStream(
   "WatchCopy",
   { args: CopyMountArgs },
   (button: HTMLButtonElement, args, changes) =>
-    Stream.callback<CopyOutcome>((queue) =>
+    Stream.callback<CopyOutcome, never, Notifications>((queue) =>
       Effect.gen(function* () {
+        const notifications = yield* Notifications;
         let latest: WireCopyOptions = args;
         const stop = wireCopy(
           button,
           () => latest,
+          notifications,
           (outcome) => Queue.offerUnsafe(queue, outcome),
         );
         yield* Effect.addFinalizer(() => Effect.sync(stop));

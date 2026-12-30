@@ -4,7 +4,6 @@
    (records/thread/transcript.js); its box is the comment field the view draws for it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
 import "./boot.mjs";
 import * as editing from "/runtime/records/thread/message-edit.js";
 import { SESSION } from "/runtime/records/editor-sessions.js";
@@ -19,7 +18,7 @@ import {
   saveDraft,
 } from "/runtime/records/drafts.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { noticeReadingAtom } from "/runtime/transport/notifications.js";
+import { Notifications, noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { UndoKeys, makeUndo, undoLayer } from "/runtime/records/undo.js";
 import { acts, answering } from "./acts.mjs";
 import { servedState } from "../served.mjs";
@@ -29,6 +28,7 @@ import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { handKey } from "/runtime/base/field-keys.js";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 import "./first-answer.mjs";
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
@@ -101,10 +101,15 @@ const ending = (id, said) => ({
 });
 
 // The user rewrites the message `id` to `text` and presses Discard.
-async function discard(id, text, said = "Original words") {
+function discard(id, text, said = "Original words") {
   editing.openRewrite(id, "surface", "thread-1");
   editing.saveRewrite(id, text, said, "revision-1");
-  editing.discardRewrite(ending(id, said));
+  editing.discardRewrite(ending(id, said), {
+    notice() {},
+    announce() {},
+    answerStep() {},
+    gesture() {},
+  });
   assert.equal(loadDraft(rewriteContext(id)), null);
 }
 
@@ -134,156 +139,179 @@ const UndoAndBoxes = Html.component({
 });
 /** The box of the rewrite of the message `id`, which says "Original words", as its
  *  message's view draws it (transcript.js), beside the keyboard, until it goes. */
-const rewriteBox = async (id) => {
-  const said = "Original words";
-  const given = createStateAtom(
-    editing.rewriteField(id, said, "revision-1", said, true),
-  );
-  const Root = fieldRoot(given, (event) => {
-    if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
+const rewriteBox = (id) =>
+  Effect.gen(function* () {
+    const said = "Original words";
+    const given = createStateAtom(
+      editing.rewriteField(id, said, "revision-1", said, true),
+    );
+    const Root = fieldRoot(given, (event) => {
+      if (event._tag === "Edited") saveDraft(given.peek().draft, event.value);
+    });
+    standingBoxes.set([...standingBoxes.peek(), { id, Root }]);
+    yield* Effect.yieldNow;
+    return {
+      input: document.querySelector(`[data-rewrite="${id}"] leaf-text`),
+      remove: () => {
+        standingBoxes.set(standingBoxes.peek().filter((box) => box.id !== id));
+        given.dispose();
+      },
+    };
   });
-  standingBoxes.set([...standingBoxes.peek(), { id, Root }]);
-  await setImmediate();
-  return {
-    input: document.querySelector(`[data-rewrite="${id}"] leaf-text`),
-    remove: () => {
-      standingBoxes.set(standingBoxes.peek().filter((box) => box.id !== id));
-      given.dispose();
-    },
-  };
-};
 
-test("⌘Z takes a discard back while it is the newest gesture", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  applicationState.adopt(reading(["older"]));
-  await discard("unchanged", "Original words");
-  assert.notEqual(takes().message, "Edit discarded");
-
-  await discard("last", "  The last discarded rewrite\nwith its spacing.  ");
-  const ctx = rewriteContext("last");
-  assert.equal(takes().message, "Edit discarded");
-  assert.equal(takes().press?.command(readAtom), "history.undo");
-
-  // An older gesture taken back by another route leaves the discard the newest.
-  applicationState.adopt(reading([]));
-  assert.equal(takes().press?.command(readAtom), "history.undo");
-
-  // A newer gesture, here another tab's, takes ⌘Z from it, and the notice keeps its
-  // words without a press. Once that gesture is taken back, the discard is the newest
-  // again.
-  applicationState.adopt(reading(["newer"]));
-  assert.equal(takes().message, "Edit discarded");
-  assert.equal(takes().press?.command(readAtom), null);
-  applicationState.adopt(reading([]));
-  assert.equal(takes().press?.command(readAtom), "history.undo");
-
-  // Words written since stay, after the ones coming back.
-  saveDraft(ctx, "A newer draft");
-  await Effect.runPromise(undo.undoLast);
-  assert.equal(
-    loadDraft(ctx)?.text,
-    "  The last discarded rewrite\nwith its spacing.  \n\nA newer draft",
+const editTest = (name, body) =>
+  effectTest(name, (t) =>
+    Effect.gen(function* () {
+      yield* provideDocumentTestLayer(Notifications.layer(() => false));
+      yield* body(t);
+    }),
   );
-  assert.deepEqual(visits, [ctx]);
-  assert.match(String(takes().message), /^Undone: discarded an edit of a message /);
-  clearDraft(ctx);
 
-  await discard("again", "Taken back with its revision");
-  await Effect.runPromise(undo.undoLast);
-  assert.equal(
-    loadDraft(rewriteContext("again"))?.text,
-    "Taken back with its revision",
-  );
-  assert.deepEqual(loadDraft(rewriteContext("again"))?.payload, { over: "revision-1" });
-  assert.deepEqual(visits, [ctx, rewriteContext("again")]);
-  clearDraft(rewriteContext("again"));
-});
+editTest("⌘Z takes a discard back while it is the newest gesture", () =>
+  Effect.gen(function* () {
+    applicationState.adopt(reading(["older"]));
+    discard("unchanged", "Original words");
+    assert.notEqual(takes().message, "Edit discarded");
 
-test("a discard made while no undo list is held is ordered once the list arrives", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  applicationState.identify(1);
-  applicationState.adopt(reading(["older"]));
-  // The page shows a revision its reading holds no view of, so it holds no list.
-  applicationState.identify(2);
-  await discard("between", "Discarded between versions");
-  applicationState.identify(1);
-  assert.equal(takes().press?.command(readAtom), "history.undo");
-  applicationState.adopt(reading(["later", "older"]));
-  assert.equal(takes().press?.command(readAtom), null);
-  applicationState.adopt(reading(["older"]));
-  await Effect.runPromise(undo.undoLast);
-  clearDraft(rewriteContext("between"));
-});
+    discard("last", "  The last discarded rewrite\nwith its spacing.  ");
+    const ctx = rewriteContext("last");
+    assert.equal(takes().message, "Edit discarded");
+    assert.equal(takes().press?.command(readAtom), "history.undo");
+
+    // An older gesture taken back by another route leaves the discard the newest.
+    applicationState.adopt(reading([]));
+    assert.equal(takes().press?.command(readAtom), "history.undo");
+
+    // A newer gesture, here another tab's, takes ⌘Z from it, and the notice keeps its
+    // words without a press. Once that gesture is taken back, the discard is the newest
+    // again.
+    applicationState.adopt(reading(["newer"]));
+    assert.equal(takes().message, "Edit discarded");
+    assert.equal(takes().press?.command(readAtom), null);
+    applicationState.adopt(reading([]));
+    assert.equal(takes().press?.command(readAtom), "history.undo");
+
+    // Words written since stay, after the ones coming back.
+    saveDraft(ctx, "A newer draft");
+    yield* undo.undoLast;
+    assert.equal(
+      loadDraft(ctx)?.text,
+      "  The last discarded rewrite\nwith its spacing.  \n\nA newer draft",
+    );
+    assert.deepEqual(visits, [ctx]);
+    assert.match(String(takes().message), /^Undone: discarded an edit of a message /);
+    clearDraft(ctx);
+
+    discard("again", "Taken back with its revision");
+    yield* undo.undoLast;
+    assert.equal(
+      loadDraft(rewriteContext("again"))?.text,
+      "Taken back with its revision",
+    );
+    assert.deepEqual(loadDraft(rewriteContext("again"))?.payload, {
+      over: "revision-1",
+    });
+    assert.deepEqual(visits, [ctx, rewriteContext("again")]);
+    clearDraft(rewriteContext("again"));
+  }),
+);
+
+editTest(
+  "a discard made while no undo list is held is ordered once the list arrives",
+  () =>
+    Effect.gen(function* () {
+      applicationState.identify(1);
+      applicationState.adopt(reading(["older"]));
+      // The page shows a revision its reading holds no view of, so it holds no list.
+      applicationState.identify(2);
+      discard("between", "Discarded between versions");
+      applicationState.identify(1);
+      assert.equal(takes().press?.command(readAtom), "history.undo");
+      applicationState.adopt(reading(["later", "older"]));
+      assert.equal(takes().press?.command(readAtom), null);
+      applicationState.adopt(reading(["older"]));
+      yield* undo.undoLast;
+      clearDraft(rewriteContext("between"));
+    }),
+);
 
 // ⌘Z pressed where the user stands, as the keyboard hears it, and what it runs done.
-const pressUndo = async () => {
+const pressUndo = Effect.gen(function* () {
   handKey(
     new window.KeyboardEvent("keydown", { key: "z", ctrlKey: true, cancelable: true }),
   );
-  await setImmediate();
-};
-
-test("discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's", async (t) => {
-  await hostKeyboard(t, UndoAndBoxes, undoLayer.pipe(Layer.provide(acts(answers))));
-  t.after(() => standingBoxes.set([]));
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  applicationState.identify(1);
-  applicationState.adopt(reading(["base"]));
-  await discard("first", "First discarded rewrite");
-  await discard("second", "Second discarded rewrite");
-
-  // In an untouched editor reopened for the newest discard, ⌘Z runs undo; typing makes
-  // it the box's own again, and in a different editor it is never undo's. Each is read
-  // as the keyboard reads a key pressed in the box, from the scopes reported to it.
-  const undoes = async (input) => {
-    // What the root draws as the box's report changes, which no mocked timer holds.
-    await setImmediate();
-    const location = {
-      on: input.getAttribute(KEY_SCOPE).split(" "),
-      control,
-      around: [],
-    };
-    const scopes = scopesNamed(readAtom, location.on);
-    return readKeys({ location, scopes }, true).bindings.some(
-      ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
-    );
-  };
-  const reopenedSecond = await rewriteBox("second");
-  const reopenedFirst = await rewriteBox("first");
-  try {
-    assert.equal(await undoes(reopenedSecond.input), true);
-    assert.equal(await undoes(reopenedFirst.input), false);
-    type(reopenedSecond.input, "Fresh typing");
-    assert.equal(await undoes(reopenedSecond.input), false);
-  } finally {
-    reopenedSecond.remove();
-    reopenedFirst.remove();
-    clearDraft(rewriteContext("second"));
-  }
-
-  // LIFO recovery across interleaved newer logged gestures.
-  applicationState.adopt(reading(["between", "base"]));
-  await discard("third", "Third discarded rewrite");
-  await pressUndo();
-  assert.equal(loadDraft(rewriteContext("third"))?.text, "Third discarded rewrite");
-  clearDraft(rewriteContext("third"));
-
-  // "between" stands ahead of "second" and "first" until taken back.
-  const blocked = await rewriteBox("second");
-  try {
-    assert.equal(await undoes(blocked.input), false);
-    applicationState.adopt(reading(["base"]));
-    assert.equal(await undoes(blocked.input), true);
-  } finally {
-    blocked.remove();
-  }
-  await pressUndo();
-  assert.equal(loadDraft(rewriteContext("second"))?.text, "Second discarded rewrite");
-  clearDraft(rewriteContext("second"));
-  await pressUndo();
-  assert.equal(loadDraft(rewriteContext("first"))?.text, "First discarded rewrite");
-  clearDraft(rewriteContext("first"));
+  yield* Effect.yieldNow;
 });
+
+editTest(
+  "discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's",
+  (t) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() =>
+        hostKeyboard(t, UndoAndBoxes, undoLayer.pipe(Layer.provide(acts(answers)))),
+      );
+      t.after(() => standingBoxes.set([]));
+      applicationState.identify(1);
+      applicationState.adopt(reading(["base"]));
+      discard("first", "First discarded rewrite");
+      discard("second", "Second discarded rewrite");
+
+      // In an untouched editor reopened for the newest discard, ⌘Z runs undo; typing makes
+      // it the box's own again, and in a different editor it is never undo's. Each is read
+      // as the keyboard reads a key pressed in the box, from the scopes reported to it.
+      const undoes = (input) =>
+        Effect.gen(function* () {
+          yield* Effect.yieldNow;
+          const location = {
+            on: input.getAttribute(KEY_SCOPE).split(" "),
+            control,
+            around: [],
+          };
+          const scopes = scopesNamed(readAtom, location.on);
+          return readKeys({ location, scopes }, true).bindings.some(
+            ({ binding, to }) => binding === "Mod+z" && to.command === "history.undo",
+          );
+        });
+      const reopenedSecond = yield* rewriteBox("second");
+      const reopenedFirst = yield* rewriteBox("first");
+      try {
+        assert.equal(yield* undoes(reopenedSecond.input), true);
+        assert.equal(yield* undoes(reopenedFirst.input), false);
+        type(reopenedSecond.input, "Fresh typing");
+        assert.equal(yield* undoes(reopenedSecond.input), false);
+      } finally {
+        reopenedSecond.remove();
+        reopenedFirst.remove();
+        clearDraft(rewriteContext("second"));
+      }
+
+      // LIFO recovery across interleaved newer logged gestures.
+      applicationState.adopt(reading(["between", "base"]));
+      discard("third", "Third discarded rewrite");
+      yield* pressUndo;
+      assert.equal(loadDraft(rewriteContext("third"))?.text, "Third discarded rewrite");
+      clearDraft(rewriteContext("third"));
+
+      // "between" stands ahead of "second" and "first" until taken back.
+      const blocked = yield* rewriteBox("second");
+      try {
+        assert.equal(yield* undoes(blocked.input), false);
+        applicationState.adopt(reading(["base"]));
+        assert.equal(yield* undoes(blocked.input), true);
+      } finally {
+        blocked.remove();
+      }
+      yield* pressUndo;
+      assert.equal(
+        loadDraft(rewriteContext("second"))?.text,
+        "Second discarded rewrite",
+      );
+      clearDraft(rewriteContext("second"));
+      yield* pressUndo;
+      assert.equal(loadDraft(rewriteContext("first"))?.text, "First discarded rewrite");
+      clearDraft(rewriteContext("first"));
+    }),
+);
 
 test("an unchanged rewrite survives surface release while focused and closes when unfocused", () => {
   const id = "held-unchanged";
@@ -309,24 +337,27 @@ test("an unchanged rewrite survives surface release while focused and closes whe
   }
 });
 
-test("a rewrite edited back to its message's words gives way when another rewrite opens", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const said = "Fit the north bracket.";
-  const ownerOf = (id) => readAtom(editing.RewriteOwner.family(id));
-  try {
-    editing.openRewrite("first", "surface", "thread-1");
-    editing.saveRewrite("first", `${said}!`, said, "rev-1");
-    editing.openRewrite("second", "surface", "thread-1");
-    assert.equal(ownerOf("first")?.owner, "surface", "changed rewrite stays open");
-    editing.closeRewrite("second", { discard: true });
+editTest(
+  "a rewrite edited back to its message's words gives way when another rewrite opens",
+  () =>
+    Effect.sync(() => {
+      const said = "Fit the north bracket.";
+      const ownerOf = (id) => readAtom(editing.RewriteOwner.family(id));
+      try {
+        editing.openRewrite("first", "surface", "thread-1");
+        editing.saveRewrite("first", `${said}!`, said, "rev-1");
+        editing.openRewrite("second", "surface", "thread-1");
+        assert.equal(ownerOf("first")?.owner, "surface", "changed rewrite stays open");
+        editing.closeRewrite("second", { discard: true });
 
-    editing.saveRewrite("first", said, said, "rev-1");
-    assert.equal(loadDraft(rewriteContext("first")), null);
-    editing.openRewrite("second", "surface", "thread-1");
-    assert.equal(ownerOf("first"), null, "reverted rewrite gives way");
-    assert.equal(ownerOf("second")?.owner, "surface");
-  } finally {
-    editing.closeRewrite("first", { discard: true });
-    editing.closeRewrite("second", { discard: true });
-  }
-});
+        editing.saveRewrite("first", said, said, "rev-1");
+        assert.equal(loadDraft(rewriteContext("first")), null);
+        editing.openRewrite("second", "surface", "thread-1");
+        assert.equal(ownerOf("first"), null, "reverted rewrite gives way");
+        assert.equal(ownerOf("second")?.owner, "surface");
+      } finally {
+        editing.closeRewrite("first", { discard: true });
+        editing.closeRewrite("second", { discard: true });
+      }
+    }),
+);

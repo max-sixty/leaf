@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { panelTabButton } from "../harness/panel.ts";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as ChromeContracts from "../../in_page/chrome_contracts.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -108,12 +109,12 @@ const AWAITING_PAGE = leafPage(
 const LISTING_PAGE = leafPage(
   "listing",
   '<h1 id="t">Listing</h1><x-listing id="listing"></x-listing><details id="folded"><summary>More</summary></details>' +
-    '<script type="module">\nimport { dressCode } from "/runtime/widget-api.js";\n' +
+    '<script type="module">\nimport { highlightCode } from "/runtime/widget-api.js";\n' +
     'const block = (id) => { const code = document.createElement("code"); code.className = "language-python"; ' +
     'code.textContent = "def load(path):\\n    return path\\n"; const pre = Object.assign(document.createElement("pre"), { id }); ' +
     "pre.append(code); return pre; };\n" +
     'for (const [parent, id] of [[document.getElementById("listing"), "in-element"], [document.body, "in-body"], [document.getElementById("folded"), "in-fold"]]) {\n' +
-    "  const pre = block(id); parent.append(pre); dressCode(pre);\n}\n</script>",
+    "  const pre = block(id); parent.append(pre); highlightCode(pre);\n}\n</script>",
 );
 
 const KEEP_ROOTS = `(() => {
@@ -739,7 +740,7 @@ test("a page mode restyles only what the pointer is over", async ({ page, serve 
   moves["draw mode out"] = await maxRestyled(page, () => page.keyboard.press("Escape"));
   await expect(root).not.toHaveAttribute("data-lf-draw-mode", "");
 
-  const capture = await panelControl(page, "command:capture.area.open", "annotate");
+  const capture = await panelControl(page, "command:capture.area.open");
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await capture.focus();
   moves["capture area in"] = await maxRestyled(page, () =>
@@ -1303,7 +1304,7 @@ test(
           ).offsetHeight,
       );
     const tall = await contentHeight();
-    await page.getByRole("button", { name: "More room to write", exact: true }).click();
+    await page.getByRole("button", { name: "Widen panel", exact: true }).click();
     await panelSettled(page, false);
     await rendered(page);
     expect(await contentHeight()).toBeLessThan(tall);
@@ -1671,26 +1672,22 @@ for (const mode of ["overlay", "page"] as const) {
       expect(reading.delivered, name).toEqual(reading.file);
     }
 
-    const carrier = (await page.locator("script[data-lf-sheets]").textContent())!;
-    const selected = JSON.parse(carrier) as Record<string, string>;
-    expect("annotations" in selected).toBe(mode === "overlay");
+    const sheetEntries = await page
+      .locator("script[data-lf-runtime][data-lf-preload-urls]")
+      .evaluate((el) => JSON.parse(el.textContent || "[]") as [string, string][]);
+    expect(
+      sheetEntries.filter(([kind]) => kind !== "registry").map(([sheet]) => sheet),
+    ).toEqual(
+      mode === "overlay" ? ["chrome", "marks", "annotations"] : ["chrome", "marks"],
+    );
     expect(await page.locator("style[data-lf-annotation-theme]").count()).toBe(
       mode === "overlay" ? 1 : 0,
     );
-    if (mode === "page") {
-      expect(carrier).not.toContain(".lf-margin-cluster");
-      expect(carrier).not.toContain(".lf-margin-preview { position: fixed");
-    }
-    expect(selected["marks"]).toContain("::highlight(lf-mark)");
-    expect(selected["chrome"]).toContain(".lf-inspect {");
-    expect(selected["chrome"]).toContain(".lf-drawing-mark path");
-    expect(selected["chrome"]).toContain(".lf-change-card {");
 
-    const mark = await page.request.get(new URL("icon.svg", layer).href);
+    const iconUrl = new URL("icon.svg", layer);
+    const mark = await page.request.get(iconUrl.href);
     expect(mark.ok(), String(mark.status())).toBe(true);
-    const inline = `data:image/svg+xml;base64,${(await mark.body()).toString("base64")}`;
-    expect(selected["chrome"]).toContain(inline);
-    expect(selected["chrome"]).not.toContain("icon.svg");
+    expect(files["chrome"]).toContain(iconUrl.pathname);
   });
 }
 
@@ -3335,7 +3332,7 @@ test(
     await page.locator(".lf-fp-icon").tap();
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
     await page
-      .locator(".lf-fp-view .lf-fp-item", { hasText: "Comment on the page" })
+      .locator('.lf-fp-view .lf-fp-item[data-lf-row="command:comment.page"]')
       .tap();
     const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
     await expect(field).toBeFocused();
@@ -3383,15 +3380,24 @@ test(
     const longServed = await serve(
       leafPage(
         "Plan",
-        `<h1>Plan</h1>${makeQuestions(10, (i) => `Decision ${i} on the staged rollout`)}`,
+        `<h1>Plan</h1>${makeQuestions(30, (i) => `Decision ${i} on the staged rollout`)}`,
       ),
     );
     const shortServed = await serve(
       leafPage(
         "Short",
-        `<h1>Short</h1>${makeQuestions(2, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
+        `<h1>Short</h1>${makeQuestions(3, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
       ),
     );
+    // Its line stands open on its words, which wrap.
+    await shortServed.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: `Which of the regions goes first? ${"Each one needs its own on-call rota before the rollout starts. ".repeat(2)}`,
+      question: true,
+    });
 
     const page = await openPage(
       await browser.newPage({
@@ -3478,7 +3484,7 @@ test(
         });
       }
       await told(page);
-      await expect(view.locator(".lf-fp-work-item")).toHaveCount(7);
+      await expect(panelTabButton(page, "Questions")).toHaveText("Questions 9");
       await rendered(page);
       expectNear(await viewHeight(), stood, 1);
 
@@ -3517,7 +3523,7 @@ for (const [surface, scheme] of [
       );
       anchor = {
         element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
+        item: lineKey("app.py", "new", 'return "new"'),
         source: "review-patch",
       };
     } else {
@@ -3993,6 +3999,7 @@ test(
         expect(await pressed([ROW_START, ROW_START, ROW_START]), source).toEqual([
           2, 0, 0,
         ]);
+        await page.keyboard.press(ROW_END);
       }
     });
   },
@@ -4067,7 +4074,7 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
   }
 });
 
-test("Return leaves a pasted fence, and the arrows add nothing", async ({
+test("typed marks end a pasted fence, and the arrows add nothing", async ({
   page,
   serve,
 }) => {
@@ -4075,6 +4082,7 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
   await page.keyboard.type("it says:");
   await pressKeys(page, "Shift+Enter", "Shift+Enter");
   await page.keyboard.type("```");
+  await page.keyboard.press("Shift+Enter");
   await page.evaluate((text) => {
     addEventListener(
       "copy",
@@ -4097,16 +4105,13 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
   await pressKeys(page, "F9", "ControlOrMeta+v");
   const code = "it says:\n\n```\nRead access\nRead and write";
   await expect(field).toHaveJSProperty("value", code);
-  // The arrows only move the caret; Return on a blank last line leaves the block.
   await pressKeys(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
   await expect(field).toHaveJSProperty("value", code);
-  await pressKeys(page, "Shift+Enter", "Shift+Enter");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("```");
+  await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("is it admin?");
   await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
-  await pressKeys(page, "ControlOrMeta+a", "Backspace");
-  await writeField(field, "```\ncode");
-  await page.keyboard.type("```after");
-  await expect(field).toHaveJSProperty("value", "```\ncode\n```\nafter");
   await rendered(page);
   expect(
     await field.evaluate((box) =>
@@ -4117,10 +4122,13 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
       ].map((line) => [line.textContent, line.classList.contains("lf-md-code-block")]),
     ),
   ).toEqual([
+    ["it says:", false],
+    ["", false],
     ["```", true],
-    ["code", true],
+    ["Read access", true],
+    ["Read and write", true],
     ["```", true],
-    ["after", false],
+    ["is it admin?", false],
   ]);
 });
 

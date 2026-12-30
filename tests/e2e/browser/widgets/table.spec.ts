@@ -1,15 +1,11 @@
-/** A table whose rows each take an answer: Done sends answered and left rows and
- *  closes the question until another answer arrives; Undo takes each back; a row says
- *  whether the agent has its answer; revisions
- *  preserve answers on their rows while `restated` rows ask again; filtered rows count
- *  as they stand; and every answer stays in the window at any width. */
+/** Real-browser `<lf-table>` checks (layout, focus, `ResizeObserver`, engine quirks).
+ *  Pure state-machine tests live in `tests/runtime/lf-table-story.test.mjs`. */
 import type { Page } from "playwright/test";
-import { appendComment, boxOf, saveSource, undo } from "../../harness/actions.ts";
+import { appendComment, boxOf, saveSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   openPage,
-  pastADoublePress,
   resized,
   sending,
   tabOnto,
@@ -18,7 +14,6 @@ import {
   wordPoint,
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
-import { claimPage, takeIn } from "../margin/helpers.ts";
 import { cardAtRest, marginCard } from "../threads/support.ts";
 import { nextControl } from "./helpers.ts";
 
@@ -66,134 +61,6 @@ const answer = (page: Page, row: string, value: string) =>
 
 const expectQuestions = (page: Page, count: number) =>
   expect(page.locator(".lf-fp-badge")).toHaveText(count ? String(count) : "");
-
-test("Done sends the rows answered and closes the question", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(branches(...FOUR), { packages: ["table"] });
-  await openPage(page, served.baseUrl);
-  await stands(page, {
-    csv: ["left", "Delete"],
-    nav: ["left", "Delete"],
-    tax: ["left", ""],
-    pdf: ["left", "Keep"],
-  });
-
-  // Enter agrees with a row and moves on; a digit gives another answer.
-  await tabOnto(page.locator("#csv"));
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#nav")).toBeFocused();
-  await page.keyboard.press("2");
-  await expect(page.locator("#nav")).toBeFocused();
-  await stands(page, { csv: ["answered", "Delete"], nav: ["answered", "Keep"] });
-
-  // Enter stays on a row with no recommendation.
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#tax")).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.locator("#tax")).toBeFocused();
-  await stands(page, { tax: ["left", ""] });
-
-  const foot = page.locator("#branches tfoot");
-  await expect(foot).toContainText("2 answered: 1 Delete, 1 Keep");
-  await expect(foot.getByRole("link", { name: "2 left" })).toHaveAttribute(
-    "href",
-    "#tax",
-  );
-  await expect(foot.getByRole("link", { name: "1 changed" })).toHaveAttribute(
-    "href",
-    "#nav",
-  );
-
-  const done = page.getByRole("button", { name: "Done" });
-  const readLastDone = async () => {
-    const event = (await served.readEvents()).at(-1);
-    expect([event?.["verb"], event?.["attention"]]).toEqual(["done", true]);
-    return event?.["detail"] as Record<string, unknown>;
-  };
-
-  await sending(page, "a Done partway", () => done.click());
-  await pastADoublePress(page);
-  await done.click();
-  await expect(done).toHaveAttribute("aria-pressed", "true");
-  await expect(foot).toContainText("Done: 1 Delete, 1 Keep");
-  expect(await readLastDone()).toEqual({
-    answered: { csv: "Delete", nav: "Keep" },
-    changed: ["nav"],
-    left: { tax: null, pdf: "Keep" },
-  });
-  await expectQuestions(page, 0);
-  await expect(foot.getByRole("link", { name: "2 left" })).toBeVisible();
-
-  // A row answered after Done takes the answers back, and Done sends them all again.
-  const readLast = async (count: number) =>
-    (await served.readEvents()).slice(-count).map((event) => event["detail"]);
-  await sending(page, "a later answer", () => answer(page, "tax", "Keep").click());
-  await stands(page, { tax: ["answered", "Keep"] });
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expectQuestions(page, 1);
-  expect(await readLast(2)).toEqual([{ value: null }, { row: "tax", answer: "Keep" }]);
-  await sending(page, "the last answer", () => answer(page, "pdf", "Keep").click());
-  expect(await readLast(1)).toEqual([{ row: "pdf", answer: "Keep" }]);
-  await sending(page, "Done again", () => done.click());
-  expect((await readLastDone())["left"]).toEqual({});
-
-  // Each undo leaves the table and the answers the agent has agreeing.
-  await undo(page);
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await undo(page);
-  await undo(page);
-  await stands(page, { tax: ["left", ""], pdf: ["left", "Keep"] });
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await undo(page);
-  await expect(done).toHaveAttribute("aria-pressed", "true");
-  await expectQuestions(page, 0);
-});
-
-test("a row's second tick says the agent has its answer", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serve(branches(...FOUR), { packages: ["table"] });
-  await claimPage(served, isolatedSession.env);
-  await openPage(page, served.baseUrl);
-  const ONE = { drawn: "check", title: null, row: "answered" };
-  const TWO = { drawn: "pickup", title: "Delivered", row: "answered, delivered" };
-  const ticks = (row: string) =>
-    page.locator(`#${row}`).evaluate((el) => {
-      const mark = el.querySelector("[aria-checked=true]")!;
-      return {
-        drawn: mark.querySelector(".lf-picked")!.getAttribute("data-lf-symbol"),
-        title: mark.getAttribute("title"),
-        row: el.getAttribute("aria-description")!.replace(/ (Delete|Keep)/, ""),
-      };
-    });
-  const give = (row: string, value: string) =>
-    sending(page, `${row}'s answer`, () => answer(page, row, value).click());
-  const done = () =>
-    sending(page, "Done", () => page.getByRole("button", { name: "Done" }).click());
-
-  await give("csv", "Delete");
-  await give("nav", "Keep");
-  await takeIn(page, served);
-  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
-  await done();
-  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
-  await takeIn(page, served);
-  expect([await ticks("csv"), await ticks("nav")]).toEqual([TWO, TWO]);
-
-  // A row changed after Done takes every answer back, which the agent hears.
-  await give("nav", "Delete");
-  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
-  await takeIn(page, served);
-  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
-  await done();
-  expect([await ticks("csv"), await ticks("nav")]).toEqual([ONE, ONE]);
-  await takeIn(page, served);
-  expect([await ticks("csv"), await ticks("nav")]).toEqual([TWO, TWO]);
-});
 
 test(
   "Escape from a row's thread goes back to the row",
@@ -282,65 +149,10 @@ test(
   },
 );
 
-test("a second press clears a row's answer", async ({ page, serve }) => {
-  const served = await serve(branches(...FOUR), { packages: ["table"] });
-  await openPage(page, served.baseUrl);
-  const done = page.getByRole("button", { name: "Done" });
-  const keep = answer(page, "csv", "Keep");
-
-  await sending(page, "an answer", () => keep.click());
-  await sending(page, "another", () => answer(page, "nav", "Keep").click());
-  await sending(page, "Done", () => done.click());
-  await expect(done).toHaveAttribute("aria-pressed", "true");
-
-  await sending(page, "the answer cleared", () => keep.click());
-  await stands(page, { csv: ["left", "Delete"], nav: ["answered", "Keep"] });
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expect(page.locator("#branches tfoot")).toContainText("1 answered: 1 Keep");
-
-  await page.locator("#csv").focus();
-  await sending(page, "the answer by its number", () => page.keyboard.press("2"));
-  await stands(page, { csv: ["answered", "Keep"] });
-  await sending(page, "cleared by its number", () => page.keyboard.press("2"));
-  await stands(page, { csv: ["left", "Delete"] });
-  await sending(page, "Done with what is left", () => done.click());
-  const last = (await served.readEvents()).at(-1);
-  expect((last?.["detail"] as Record<string, unknown>)["answered"]).toEqual({
-    nav: "Keep",
-  });
-
-  // With the last answer cleared, the agent holds none.
-  await sending(page, "the last answer cleared", () =>
-    answer(page, "nav", "Keep").click(),
-  );
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expectQuestions(page, 1);
-  expect(
-    (await served.readEvents()).filter(({ verb }) => verb === "done").at(-1)?.[
-      "detail"
-    ],
-  ).toEqual({ value: null });
-});
-
-test("a row says what its answer rests on", async ({ page, serve }) => {
-  const folded = branches(...FOUR).replace(
-    "<td>1 commits</td>",
-    "<td>1 commits<details><summary>Which</summary>Move the bar</details></td>",
-  );
-  const served = await serve(folded, { packages: ["table"] });
-  await openPage(page, served.url);
-
-  const row = page.locator("#nav");
-  await expect(row).toHaveAccessibleName("nav, Unmerged: 1 commits");
-  await expect(row).toHaveAccessibleDescription("recommended Delete");
-  await expect(page.locator("#tax")).toHaveAccessibleDescription("");
-  await sending(page, "an answer", () => answer(page, "nav", "Keep").click());
-  await expect(row).toHaveAccessibleDescription("answered Keep");
-  await expect(page.locator(".lf-live")).toHaveText("Keep: nav");
-  await expect(page.locator("#branches").getByRole("status")).toHaveCount(0);
-});
-
-test("a key stands clear of the name under it", async ({ page, serve }) => {
+test("a key stands clear of the name under it, and Enter sits on the focused recommendation", async ({
+  page,
+  serve,
+}) => {
   const padded = branches(...FOUR).replace(
     '<lf-table id="branches"',
     '<style>th, td { padding: 4px 10px }</style><lf-table id="branches"',
@@ -348,10 +160,13 @@ test("a key stands clear of the name under it", async ({ page, serve }) => {
   const served = await serve(padded, { packages: ["table"] });
   await openPage(page, served.url);
 
+  const footKey = page.locator("#branches tfoot .lf-table-key");
+  await expect(footKey).toBeVisible();
+
   await page.locator("#csv").focus();
   await page.keyboard.press("ArrowDown");
   for (const name of await page.locator("th.lf-table-answer").all()) {
-    const key = await boxOf(name.locator(".lf-key-badge").last());
+    const key = await boxOf(name.locator(".lf-key-badge"));
     const wordsY = await name.evaluate((cell) => {
       const range = document.createRange();
       const text = [...cell.childNodes].find((node) => node.nodeType === 3);
@@ -361,28 +176,38 @@ test("a key stands clear of the name under it", async ({ page, serve }) => {
     });
     expect(key.y + key.height).toBeLessThanOrEqual(wordsY + 1);
   }
-});
 
-test("a ruling stays on its row through a revision", async ({ page, serve }) => {
-  const served = await serve(branches(...FOUR), { packages: ["table"] });
-  await openPage(page, served.baseUrl);
-  await sending(page, "the change", () => answer(page, "nav", "Keep").click());
-  await sending(page, "the confirmation", () => answer(page, "pdf", "Keep").click());
+  // Enter's badge stands on the focused row's unanswered recommendation alone.
+  const navAgree = answer(page, "nav", "Delete").locator(
+    ".lf-key-badge[data-lf-key-face]",
+  );
+  await expect(navAgree).toBeVisible();
+  await expect(
+    page.locator("#branches tbody .lf-key-badge[data-lf-key-face]"),
+  ).toHaveCount(1);
 
-  const pageTwo = branches(
-    ["csv", "Keep"],
-    ["nav", "Delete"],
-    ["new", "Delete"],
-    ["pdf", "Delete"],
-  ).replace("<td>2 commits</td>", "");
-  await served.publish(2, pageTwo, "look again");
-  await waitForRevision(page, 2);
-  await stands(page, {
-    csv: ["left", "Keep"],
-    nav: ["answered", "Keep"],
-    new: ["left", "Delete"],
-    pdf: ["answered", "Keep"],
-  });
+  // Moving to a row without a recommendation, or answering the row, clears Enter's badge.
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#tax")).toBeFocused();
+  await expect(
+    page.locator("#branches tbody .lf-key-badge[data-lf-key-face]"),
+  ).toHaveCount(0);
+
+  await page.keyboard.press("ArrowUp");
+  await expect(navAgree).toBeVisible();
+  await sending(page, "an answer on nav", () => page.keyboard.press("2"));
+  await expect(
+    page.locator("#branches tbody .lf-key-badge[data-lf-key-face]"),
+  ).toHaveCount(0);
+
+  // Stacked rows label recommendations inline, hide the foot key, and keep Enter clear of the word.
+  await resized(page, 400, 900);
+  await expect(footKey).toBeHidden();
+  await sending(page, "cleared nav", () => page.keyboard.press("2"));
+  await expect(navAgree).toBeVisible();
+  const keyBox = await boxOf(navAgree);
+  const wordBox = await boxOf(answer(page, "nav", "Delete").locator(".lf-table-word"));
+  expect(keyBox.x + keyBox.width).toBeLessThanOrEqual(wordBox.x + 1);
 });
 
 test("a version keeps the answer cell under a resting pointer", async ({
@@ -407,7 +232,7 @@ test("a version keeps the answer cell under a resting pointer", async ({
   await stands(page, { csv: ["left", "Delete"], nav: ["answered", "Keep"] });
 });
 
-test("rows marked restated ask again with the rest kept, and re-answering as before still waits for Done", async ({
+test("rows marked invalidated ask again with the rest kept, and re-answering as before still waits for Done", async ({
   page,
   serve,
 }) => {
@@ -420,10 +245,10 @@ test("rows marked restated ask again with the rest kept, and re-answering as bef
   await sending(page, "Done with every row answered", () => done.click());
   await expectQuestions(page, 0);
 
-  // Restating one row and answering it with the same value still leaves Done unsent.
+  // Invalidating one row and answering it with the same value still leaves Done unsent.
   await served.publish(
     2,
-    branches(...FOUR).replace('<tr id="csv"', '<tr id="csv" restated'),
+    branches(...FOUR).replace('<tr id="csv"', '<tr id="csv" invalidated'),
     "one to look at again",
   );
   await openPage(page, served.versionUrl(2));
@@ -437,11 +262,11 @@ test("rows marked restated ask again with the rest kept, and re-answering as bef
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestions(page, 0);
 
-  // Rewriting one row and replacing another, both restated, keeps the rest and lands
-  // `q` + `Tab` on the first restated row.
+  // Rewriting one row and replacing another, both invalidated, keeps the rest and lands
+  // `q` + `Tab` on the first invalidated row.
   let revised = branches(...FOUR.slice(0, 3), ["late", "Delete"]);
   for (const row of ["nav", "late"]) {
-    revised = revised.replace(`<tr id="${row}"`, `<tr id="${row}" restated`);
+    revised = revised.replace(`<tr id="${row}"`, `<tr id="${row}" invalidated`);
   }
   await served.publish(3, revised, "two to look at");
   await openPage(page, served.baseUrl);
@@ -483,48 +308,13 @@ test("a filter that swaps rows of one height moves the count", async ({
   await page.locator("#a").check();
   await expect(table.locator("tfoot")).toContainText("2 hidden");
   await expect(page.locator("#nav")).toHaveAttribute("tabindex", "0");
+  await tabOnto(page.locator("#nav"));
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#pdf")).toBeFocused();
   await page.locator("#b").check();
   await expect(page.locator("#csv")).toHaveAttribute("tabindex", "0");
   await table.getByRole("link", { name: "2 left" }).click();
   await expect(page.locator("#csv")).toBeFocused();
-});
-
-test("a hidden row counts as it stands", async ({ page, serve }) => {
-  const served = await serve(
-    branches(...FOUR).replace(
-      '<lf-table id="branches"',
-      "<style>body:has(#mine:checked) :is(#csv, #tax) { display: none }</style>" +
-        '<label><input id="mine" type="checkbox"> Only mine</label><lf-table id="branches"',
-    ),
-    { packages: ["table"] },
-  );
-  await openPage(page, served.baseUrl);
-  await sending(page, "an answer on a row about to hide", () =>
-    answer(page, "csv", "Keep").click(),
-  );
-  await page.locator("#mine").check();
-  await expect(page.locator("#csv")).toBeHidden();
-
-  await tabOnto(page.locator("#nav"));
-  await page.keyboard.press("ArrowDown");
-  await expect(page.locator("#pdf")).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Done" })).toBeFocused();
-
-  const foot = page.locator("#branches tfoot");
-  await expect(foot).toContainText("2 answered: 2 Keep");
-  await expect(foot).toContainText("1 hidden");
-  await expect(foot.getByRole("link", { name: "1 left" })).toHaveAttribute(
-    "href",
-    "#nav",
-  );
-  await expect(foot.getByRole("link", { name: "1 hidden" })).toHaveCount(0);
-  await sending(page, "Done with rows hidden", () => page.keyboard.press("Enter"));
-  expect((await served.readEvents()).at(-1)?.["detail"]).toEqual({
-    answered: { csv: "Keep", pdf: "Keep" },
-    changed: ["csv"],
-    left: { nav: "Delete", tax: null },
-  });
 });
 
 test(

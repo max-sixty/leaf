@@ -209,7 +209,7 @@ test("no-rounded-side-edge refuses thick one-sided border or inset shadow beside
 test("theme-lifts refuses spelled elevation blur shadows while allowing raise tokens and sharp rings", () => {
   const good = `
     .lifted { box-shadow: var(--lf-raise-1); }
-    .ring { box-shadow: 0 0 0 2px var(--lf-ground); }
+    .ring { box-shadow: 0 0 0 2px var(--lf-surface); }
     .inset { box-shadow: inset 0 1px 4px var(--lf-shade); }
   `;
   assert.deepEqual(reports("theme-lifts", good), []);
@@ -223,6 +223,9 @@ test("theme-lifts refuses spelled elevation blur shadows while allowing raise to
 test("interface-font holds lf- interface rules to declared theme fonts", () => {
   const good = `
     .lf-row { font: var(--lf-font-ui); }
+    .lf-title { font: var(--lf-font-ui); font-weight: 600; }
+    .lf-file { font: var(--lf-font-small); font-weight: 600; font-family: var(--lf-mono); }
+    .lf-chip { font: var(--lf-font-small); line-height: var(--lf-chip-lh); }
     .lf-code { font-family: var(--lf-mono); font-size: var(--lf-code-size); line-height: var(--lf-code-line); }
     .lf-tag { font-size: 0.9em; }
   `;
@@ -230,37 +233,39 @@ test("interface-font holds lf- interface rules to declared theme fonts", () => {
 
   const bad = `
     .lf-own { font-size: 13px; }
-    .lf-both { font: var(--lf-font-ui); font-weight: 600; }
+    .lf-bad-weight { font: var(--lf-font-ui); font-weight: 700; }
+    .lf-bad-family { font: var(--lf-font-small); font-family: var(--lf-serif); }
+    .lf-bad-lh { font: var(--lf-font-small); line-height: 1.3; }
   `;
-  assert.equal(reports("interface-font", bad).length, 2);
+  assert.equal(reports("interface-font", bad).length, 4);
 });
 
 test("font-size-token finds every size of its own however it is written", () => {
   const follows = `
-    .rung { font-size: var(--lf-t-5); }
-    .shorthand { font: 600 var(--lf-t-5) / 20px var(--lf-sans); }
+    .rung { font-size: var(--lf-text-sm); }
+    .shorthand { font: 600 var(--lf-text-sm) / 20px var(--lf-sans); }
     .font { font: var(--lf-font-ui); }
     .inherited { font-size: inherit; }
     .ratio code { font-size: 0.9em; }
     .percent { font-size: 82%; }
-    .floored { font-size: max(var(--lf-entry-floor), 1em); }
-    .factor { font-size: calc(var(--lf-t-5) * 1.2); }
+    .floored { font-size: max(var(--lf-input-text-min), 1em); }
+    .factor { font-size: calc(var(--lf-text-sm) * 1.2); }
     .empty { font-size: 0; }
-    .widget { --lf-w-font: var(--lf-t-5)/1.5 var(--lf-sans); font: var(--lf-w-font); }
-    .dense { --lf-t-5: 0.78125rem; }
+    .widget { --lf-w-font: var(--lf-text-sm)/1.5 var(--lf-sans); font: var(--lf-w-font); }
+    .dense { --lf-text-sm: 0.78125rem; }
   `;
   assert.deepEqual(reports("font-size-token", follows), []);
 
   const own = `
     .pixels { font-size: 11px; }
     .shorthand { font: 600 13px / 1.3 var(--lf-sans); }
-    @media screen { .fluid { font-size: clamp(var(--lf-t-5), 3.2cqi, var(--lf-t-5)); } }
+    @media screen { .fluid { font-size: clamp(var(--lf-text-sm), 3.2cqi, var(--lf-text-sm)); } }
     .widget { --lf-widget-size: 0.82rem; }
     .widget .text { font-size: var(--lf-widget-size); }
     .bridge { --trees-font-size-override: 13px; }
     .picked { font-size: smaller; }
     .undeclared { font-size: var(--lf-nowhere); }
-    .fallback { font-size: var(--lf-t-5, 12px); }
+    .fallback { font-size: var(--lf-text-sm, 12px); }
     .system { font: menu; }
   `;
   assert.equal(reports("font-size-token", own).length, 9);
@@ -534,7 +539,7 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
       ...shippedSheets,
       {
         filename: pkgSheet,
-        code: "@media (prefers-reduced-motion: no-preference) { .probe::marker { transition: color var(--lf-motion-mark); } }",
+        code: "@media (prefers-reduced-motion: no-preference) { .probe::marker { transition: color var(--lf-motion-disclosure); } }",
       },
     ],
     shippedGates,

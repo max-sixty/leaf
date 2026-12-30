@@ -5,7 +5,7 @@
    from it without a separate manual index write. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { createStateAtom, type AtomRead } from "../base/state-atom.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 
 export type OutputScope =
   | Readonly<{ kind: "page" }>
@@ -44,7 +44,7 @@ export type SourceElement = Readonly<{
   // selector on the element the Source was walked from.
   view?: true | undefined;
   scope?: OutputScope | undefined;
-  inExhibit?: boolean | undefined;
+  inReadonly?: boolean | undefined;
 }>;
 export type SourceNode = SourceElement | string;
 
@@ -92,7 +92,7 @@ export function sourceElements(
 export const EMPTY_SOURCE: readonly SourceNode[] = sealed([]);
 
 /** What `indexSource` finds in a source tree: each element with an `id`, by it; every
- *  element, by its stable Seat key (`node.key`); each element's parent; and for each id a
+ *  element, by its stable WidgetHost key (`node.key`); each element's parent; and for each id a
  *  `<label for>` names, the first such label. */
 export type SourceIndex = Readonly<{
   byId: ReadonlyMap<string, SourceElement>;

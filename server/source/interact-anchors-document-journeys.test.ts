@@ -1,5 +1,5 @@
 /**
- * Anchor, thread-projection, bound-file quote, executable-digest, board-order,
+ * Anchor, thread-projection, bound-file quote, reload-digest, board-order,
  * report settlement, data-source reuse, aim advice, revision-bundle read cost,
  * and plain-text script body journey tests.
  */
@@ -20,7 +20,7 @@ import { type EventRecord, toEventRecord } from "../records/events";
 import { cmdDataClear, cmdDataSet } from "../records/page-data";
 import { cmdReport } from "../records/reports";
 import { buildThreads, sampleEvents } from "../records/threads";
-import { DATA_SOURCE_RECORD, readData, sourceFilePath } from "../source/data";
+import { readData, sourceFilePath } from "../source/data";
 import { bindFile } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import { enclosingIds, messageMarkup } from "../source/passages";
@@ -499,7 +499,7 @@ describe("Anchor & thread-projection journeys", () => {
           .revision;
         const baseA = {
           element: "essay-doc",
-          datum: "preview",
+          item: "preview",
           source: "essay",
           source_revision: drawn,
           identity: "preview:essay",
@@ -577,7 +577,7 @@ describe("Anchor & thread-projection journeys", () => {
 });
 
 describe("Static document, version, and page-state journeys", () => {
-  it("accepts authored module scripts and separates code from content in the captured executable digest", () =>
+  it("accepts authored module scripts and separates code from content in the captured reload digest", () =>
     J.withJourneyPage("leaf-exec-digest-", (c) =>
       Effect.gen(function* () {
         const mod =
@@ -603,22 +603,22 @@ describe("Static document, version, and page-state journeys", () => {
         const base = yield* act();
         doc = doc.replace("<body>", '<body data-annotations="overlay">');
         const exp = yield* act();
-        expect(exp.executable).toBe(base.executable);
+        expect(exp.reloadDigest).toBe(base.reloadDigest);
         doc = doc.replace('data-annotations="overlay"', 'data-annotations="page"');
-        expect((yield* act()).executable).not.toBe(exp.executable);
+        expect((yield* act()).reloadDigest).not.toBe(exp.reloadDigest);
         doc = doc.replace(' data-annotations="page"', "");
-        expect((yield* act()).executable).toBe(base.executable);
+        expect((yield* act()).reloadDigest).toBe(base.reloadDigest);
 
         doc = doc.replace("<h2>Plan</h2>", "<h2>The plan, restated</h2>");
         const reword = yield* act();
         expect(reword.artifact.digest).not.toBe(base.artifact.digest);
-        expect(reword.executable).toBe(base.executable);
+        expect(reword.reloadDigest).toBe(base.reloadDigest);
         yield* J.writeFiles(c.pageDir, {
           "page/style.css": "main { color: seagreen; }",
         });
         const restyle = yield* act();
         expect(restyle.artifact.digest).not.toBe(reword.artifact.digest);
-        expect(restyle.executable).toBe(base.executable);
+        expect(restyle.reloadDigest).toBe(base.reloadDigest);
 
         let prev = restyle;
         const patches = [
@@ -630,7 +630,7 @@ describe("Static document, version, and page-state journeys", () => {
         for (const patch of patches) {
           yield* J.writeFiles(c.pageDir, patch);
           const next = yield* act();
-          expect(next.executable).not.toBe(prev.executable);
+          expect(next.reloadDigest).not.toBe(prev.reloadDigest);
           prev = next;
         }
         const s5 = '<script defer src="https://esm.sh/chart.js@5"></script>';
@@ -646,13 +646,13 @@ describe("Static document, version, and page-state journeys", () => {
         for (const [a, b] of reps) {
           doc = doc.replace(a, b);
           const next = yield* act();
-          expect(next.executable).not.toBe(prev.executable);
+          expect(next.reloadDigest).not.toBe(prev.reloadDigest);
           prev = next;
         }
         doc = doc
           .replace(s5, "")
           .replace('<script type="text/plain">', `${s5}<script type="text/plain">`);
-        expect((yield* act()).executable).not.toBe(prev.executable);
+        expect((yield* act()).reloadDigest).not.toBe(prev.reloadDigest);
 
         yield* c.patchReg((r) => {
           r["lf-options"].description = "Options this page declares.";
@@ -669,7 +669,7 @@ describe("Static document, version, and page-state journeys", () => {
           yield* c.events(),
         );
         expect(reissued.artifact.digest).not.toBe(redecl.artifact.digest);
-        expect(reissued.executable).not.toBe(redecl.executable);
+        expect(reissued.reloadDigest).not.toBe(redecl.reloadDigest);
       }),
     ));
 
@@ -705,7 +705,7 @@ describe("Static document, version, and page-state journeys", () => {
         for (const next of ["naxcb", "nacxb"]) yield* okCheck(c, boardHtml(next));
         const rest = boardHtml("nacxb").replace(
           '<lf-card id="x"',
-          '<lf-card id="x" restated',
+          '<lf-card id="x" invalidated',
         );
         yield* okCheck(c, rest);
       }),
@@ -840,7 +840,7 @@ describe("Static document, version, and page-state journeys", () => {
         const v2 = (yield* c.events()).filter((e) => e.kind === "version").at(-1);
         expect(v2?.settles).toEqual([rep.id]);
         yield* c.ok(["task", "status", c.pageDir, task.id, "done"]);
-        for (const ex of ["", " overruled"]) {
+        for (const ex of ["", " superseded"]) {
           yield* writeSt("done", ex);
           yield* okCheck(c);
         }
@@ -926,10 +926,7 @@ describe("Static document, version, and page-state journeys", () => {
           const badSet = yield* cmdDataSet(p, feed, []).pipe(Effect.flip);
           expect(badSet.message).toContain("value is invalid");
           expect(yield* J.readContracts(p)).toEqual(clear ? {} : { [feed]: "rows" });
-          const stored = DATA_SOURCE_RECORD.file(
-            sourceFilePath(p, feed, c.path),
-            c.path,
-          );
+          const stored = sourceFilePath(p, feed, c.path);
           if (clear) expect(yield* c.fs.exists(stored)).toBe(false);
           else expect(JSON.parse(yield* c.fs.readFileString(stored)).value).toEqual([]);
           yield* cmdDataSet(p, feed, { ready: true });

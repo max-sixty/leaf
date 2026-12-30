@@ -26,6 +26,7 @@ import {
   rendered,
   resized,
   sending,
+  tabOnto,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
@@ -549,6 +550,26 @@ test("a revision that replaces the reader carries its draft, caret and widgets",
   ).toEqual(["opening"]);
 });
 
+test("a revision that takes the reader away leaves the user writing in the panel", async ({
+  page,
+  serve,
+}) => {
+  const served = await packageWorkspace(serve);
+  await openPage(page, served.baseUrl);
+  const { openAnswered, reply } = workspaceOf(page);
+  const words = "Keep this unfinished answer.";
+  await openAnswered();
+  await writeField(reply, words);
+  await served.publish(2, workspacePage("<p>No reader</p>"), "Drop the reader");
+  await told(page);
+  await versionPicker.call("openLatest", page);
+  await waitForRevision(page, 2);
+  await expect(page.locator(PANEL_THREAD)).toContainText("One paragraph.");
+  const panelReply = page.locator(".lf-floating-panel leaf-text");
+  await expect(panelReply).toBeFocused();
+  await expect(panelReply).toHaveJSProperty("value", words);
+});
+
 test("a replaced reader hands on the open thread while the user stands outside it", async ({
   page,
   serve,
@@ -626,6 +647,8 @@ test("a comment on the reader's widget stands in the reader alone", async ({
   await openPage(page, served.url);
   const { workspace, press } = workspaceOf(page);
   await press("Feed");
+  // `c` follows focus that shows, which a click leaves unringed.
+  await tabOnto(workspace.getByRole("button", { name: "Feed", exact: true }));
   await page.keyboard.press("c");
   await page.keyboard.insertText("Which of these is newest?");
   await sending(page, "the comment", () => page.keyboard.press("Enter"));
@@ -651,7 +674,7 @@ test("a step of the agent's work is a line in a reader, as in a card", async ({
     revision: 1,
     parent: "opening",
     text: "Counting the words.",
-    ephemeral: true,
+    progress: true,
   });
   await openPage(page, served.url);
   const { workspace, press } = workspaceOf(page);

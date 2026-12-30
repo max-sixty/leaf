@@ -12,7 +12,7 @@ import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   goToVersions,
   openPage,
-  panelMenuAt,
+  panelVersions,
   panelSettled,
   refuse,
   told,
@@ -59,7 +59,7 @@ async function rejectState(
   await page.route(reads, async (route: Route) => {
     if (broken) return refuse(route);
     broken = true;
-    const { "leaf-held-basis": _held, ...headers } = route.request().headers();
+    const { "leaf-state-key": _held, ...headers } = route.request().headers();
     const response = await route.fetch({ headers });
     const state = (await response.json()) as WireState;
     spoil?.(state);
@@ -308,9 +308,7 @@ test("a reply notice survives a failed state and keeps its agent", async ({
   );
   await closePanel();
 
-  await expect(await panelMenuAt(page, "versions")).not.toContainText(
-    "Rejected version",
-  );
+  await expect(await panelVersions(page)).not.toContainText("Rejected version");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await panelSettled(page, false);

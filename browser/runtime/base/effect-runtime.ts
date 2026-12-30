@@ -24,7 +24,7 @@
    throws, as a seat whose subscription calls something that isn't there, draws it
    blank, and says so only in an Error-level log with the failure's Cause, which the
    logger offers in the same way. It does so a task later: a widget that shows and
-   reports its own failure (host/widget-seat.ts, `TellTried`; lib/failure.js,
+   reports its own failure (host/widget-host.ts, `TellTried`; lib/failure.js,
    `reportFailure`) does so in a microtask, so by then the logger finds it reported. */
 import {
   AtomRegistry,
@@ -51,6 +51,9 @@ export class Faults extends Context.Service<Faults, Queue.Queue<Fault>>()(
 export type DocumentRuntime = {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly reactivity: Reactivity.Reactivity;
+  readonly context: Context.Context<
+    AtomRegistry.AtomRegistry | Reactivity.Reactivity | Faults
+  >;
   readonly layer: Layer.Layer<
     AtomRegistry.AtomRegistry | Reactivity.Reactivity | Faults
   >;
@@ -61,6 +64,8 @@ export type DocumentRuntime = {
 // op-budget yields into microtasks) onto document-scoped services, and the fault queue
 // wakes ServerClient's take on it.
 const scheduler = Context.get(Context.empty(), Scheduler.Scheduler);
+const asyncDispatcher = scheduler.makeDispatcher();
+const defaultLoggers = Context.get(Context.empty(), Logger.CurrentLoggers);
 
 const runtimes = new WeakMap<Document, DocumentRuntime>();
 
@@ -81,21 +86,26 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
         .map(String)
         .join(" ");
       const reason = cause.reasons.length ? Cause.squash(cause) : label;
-      setTimeout(() => {
+      asyncDispatcher.scheduleTask(() => {
         if (!reportedFailure(reason))
-          Queue.offerUnsafe(faults, { label: label || "runtime fiber failed", reason });
-      });
+          Queue.offerUnsafe(faults, {
+            label: label || "runtime fiber failed",
+            reason,
+          });
+      }, 0);
     });
+    const context = Context.empty().pipe(
+      Context.add(AtomRegistry.AtomRegistry, registry),
+      Context.add(Reactivity.Reactivity, reactivity),
+      Context.add(Faults, faults),
+      Context.add(Logger.CurrentLoggers, new Set([...defaultLoggers, failures])),
+      Context.add(Scheduler.Scheduler, scheduler),
+    );
     runtime = {
       registry,
       reactivity,
-      layer: Layer.mergeAll(
-        Layer.succeed(AtomRegistry.AtomRegistry, registry),
-        Layer.succeed(Reactivity.Reactivity, reactivity),
-        Layer.succeed(Faults, faults),
-        Logger.layer([failures], { mergeWithExisting: true }),
-        Layer.succeed(Scheduler.Scheduler, scheduler),
-      ),
+      context,
+      layer: Layer.succeedContext(context),
     };
     runtimes.set(doc, runtime);
   }

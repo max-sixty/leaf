@@ -29,7 +29,7 @@
  */
 import { kindWord } from "../readings/addressable-names.js";
 import { objectIds } from "../base/ids.js";
-import { Effect, Schema } from "/vendor/effect-ui.js";
+import { Effect, HttpClientResponse, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
@@ -39,12 +39,12 @@ import {
   type SourceNode,
 } from "../state/page-source.js";
 import { renderMarkdown } from "../lib/markdown.js";
-import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
+import { builtIn, byRenderedOrder } from "../shared/shadow-tree.js";
 import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 import type { TextRun } from "../lib/text-alignment.js";
-import { bodyIsData } from "../lib/declared-fact.js";
+import { bodyIsData } from "../shared/declared-fact.js";
 import { DRAWING } from "../lib/shown-box.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { ADDRESSABLE, resolveAnchor } from "../readings/anchor-resolution.js";
 import {
   elementById,
@@ -67,9 +67,8 @@ import {
   tagsDeclaring,
   upgrades,
 } from "../state/registry.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
-import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
 import type { ServedRevision, ServedViewResponse } from "../../types/contract.js";
 import type { Anchor, ProjectionEntry } from "../../types/domain.js";
@@ -90,7 +89,7 @@ export const revisionBase = ({ version, ...base }: BaseRevision) =>
 export type ComparisonBase = ReturnType<typeof revisionBase>;
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
- * word for the reader (lib/element-word.js), the id it had, and the nearest id it stood
+ * word for the reader (lib/element-label.js), the id it had, and the nearest id it stood
  * at or in (`within`), which a comment on it names (`removedAnchor`). */
 // A block a change took out, with where it stood among the base version's blocks
 // (`stood`), so its card reads it in its place (`buildChangeRedline`).
@@ -297,21 +296,23 @@ function baseReading(
       cause,
     });
   const at = through == null ? "" : `&through_seq=${through}`;
-  return Effect.gen(function* () {
-    const res = yield* Effect.tryPromise({
-      try: (signal) =>
-        pageFetch(pageUrl(`api/view?revision=${revision}${at}`), { signal }),
-      catch: failed,
-    });
-    // The reading is another revision's, so only its server is held to this document's.
-    if (!(yield* ServerClient).admitReading(res))
-      return yield* new LayerRefused({ message: "Leaf changed while comparing" });
-    if (!res.ok) return yield* failed();
-    return yield* Effect.tryPromise({
-      try: () => res.json() as Promise<ServedViewResponse>,
-      catch: failed,
-    });
-  });
+  return Effect.flatMap(ServerClient, (client) =>
+    Effect.scoped(
+      client.pageHttp.get(pageUrl(`api/view?revision=${revision}${at}`)).pipe(
+        Effect.flatMap((res) =>
+          Effect.gen(function* () {
+            // The reading is another revision's, so only its server is held to this document's.
+            if (!client.admitReading(res))
+              return yield* new LayerRefused({
+                message: "Leaf changed while comparing",
+              });
+            yield* HttpClientResponse.filterStatusOk(res);
+            return (yield* res.json) as ServedViewResponse;
+          }),
+        ),
+      ),
+    ).pipe(Effect.catchTag("HttpClientError", (err) => Effect.fail(failed(err)))),
+  );
 }
 
 // The longest run of `after` that keeps the order `before` gave the same units:
@@ -914,7 +915,9 @@ export function diffWith(
 // in-flight fetches.
 export function loadBase(
   base: ComparisonBase,
-  fetchDocument: (url: string) => Effect.Effect<Document, VersionLoadError>,
+  fetchDocument: (
+    url: string,
+  ) => Effect.Effect<Document, VersionLoadError, ServerClient>,
 ) {
   return Effect.gen(function* () {
     const [doc, { document }] = yield* Effect.all(

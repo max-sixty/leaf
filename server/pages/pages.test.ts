@@ -41,22 +41,27 @@ import { AdviceCollector } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { writeFiles } from "../platform/fs-test-helpers";
 import * as fsOps from "../platform/fs-ops";
-import { Leases } from "../platform/leases";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
 import { type EventRecord } from "../records/events";
+import { readRenderReading, writeRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
+import { bindConnection } from "../serving/connections";
 import { judgePage, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { NoopWakeLayer } from "../serving/serving-test-helpers";
+import {
+  NoopWakeLayer,
+  SharedServingRuntimeLayer,
+} from "../serving/serving-test-helpers";
+import { bindFile, hostBindingsPath } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import {
   LAYER_FILE,
   cmdReference,
   isRunningLeaf,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   readLayerPackagesRaw,
   readLayerRecord,
@@ -66,7 +71,13 @@ import {
 } from "../source/layer";
 import { composeLayerFiles, composeLayerRegistry } from "../source/layer-sheets";
 import { KERNEL_PROTOCOL, MODULES, type RegistryObject } from "../source/registry";
-import { EVENTS_FILE, PACKAGES_DIR, canonicalPath, pluginRoot } from "../storage/files";
+import {
+  EVENTS_FILE,
+  PACKAGES_DIR,
+  canonicalPath,
+  pluginRoot,
+  startLog,
+} from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { decodeExportBundle } from "./export-test-helpers";
 import { addressedHtml, cmdExport, pageLog } from "./exporting";
@@ -79,7 +90,7 @@ import {
   withRestartingServer,
 } from "./hosting";
 import { cmdPackageCheck } from "./packages";
-import { cmdPageCheck } from "./page-check";
+import { checkPageStatic, cmdPageCheck } from "./page-check";
 import { capturePageSnapshot } from "./snapshot";
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
@@ -92,7 +103,7 @@ const makePagesLayer = (env?: Readonly<Record<string, string>>) => {
       : agents.pipe(
           Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
         );
-  return Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+  return Layer.mergeAll(SharedServingRuntimeLayer, NoopWakeLayer).pipe(
     Layer.provideMerge(base),
   );
 };
@@ -182,8 +193,8 @@ describe("server/pages/vendoring", () => {
           if (unreadable._tag === "Failure") {
             expect(unreadable.failure.message).toContain("Leaf can't read the page:");
             expect(unreadable.failure.message).toContain(`leaf page events ${pageDir}`);
-            expect(unreadable.failure.message).toContain("drafts@*.json");
-            expect(unreadable.failure.message).toContain("service@*.json");
+            expect(unreadable.failure.message).toContain("drafts.json");
+            expect(unreadable.failure.message).toContain("service.json");
             expect(unreadable.failure.message).toContain(
               `leaf server start ${pageDir} --port PORT`,
             );
@@ -198,16 +209,67 @@ describe("server/pages/vendoring", () => {
           expect(missingRev._tag).toBe("Failure");
           if (missingRev._tag === "Failure") {
             expect(missingRev.failure.message).toContain("no files for r9");
-            expect(missingRev.failure.message).toContain("drafts@*.json");
-            expect(missingRev.failure.message).toContain("service@*.json");
+            expect(missingRev.failure.message).toContain("drafts.json");
+            expect(missingRev.failure.message).toContain("service.json");
           }
 
+          // refuseUnreadable also rejects an unreadable drafts.json and checkPageStatic reports it.
+          yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Drafts</title></head><body><p>Hi</p></body></html>",
+          );
+          const draftsPath = pathService.join(pageDir, "drafts.json");
+          yield* fs.writeFileString(
+            draftsPath,
+            JSON.stringify({ store: "s", version: "bad" }),
+          );
+          const badDrafts = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(badDrafts._tag).toBe("Failure");
+          if (badDrafts._tag === "Failure") {
+            expect(badDrafts.failure.message).toContain(draftsPath);
+            expect(badDrafts.failure.message).toContain(
+              "leaving the old `drafts.json` in the moved directory rather than copying it in",
+            );
+            expect(badDrafts.failure.message).not.toContain(
+              "with the old `drafts.json` copied in",
+            );
+          }
+          // Even when an earlier check (unknown event kind) fires first, pageUnreadable
+          // still sees that drafts.json is unreadable and never tells the agent to copy it in.
+          yield* fs.writeFileString(
+            pathService.join(pageDir, EVENTS_FILE),
+            `${JSON.stringify({ id: "e1", kind: "future_event", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
+          );
+          const bothUnreadable = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(bothUnreadable._tag).toBe("Failure");
+          if (bothUnreadable._tag === "Failure") {
+            expect(bothUnreadable.failure.message).toContain("future_event");
+            expect(bothUnreadable.failure.message).toContain(
+              "leaving the old `drafts.json` in the moved directory rather than copying it in",
+            );
+            expect(bothUnreadable.failure.message).not.toContain(
+              "with the old `drafts.json` copied in",
+            );
+          }
+          yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+          const staticChecked = yield* checkPageStatic(pageDir);
+          expect(staticChecked.status).toBe(1);
+          expect(
+            staticChecked.findings.some(
+              (f) => f.code === "unreadable-drafts" && f.text.includes(draftsPath),
+            ),
+          ).toBe(true);
+          yield* fs.remove(draftsPath);
+
           // pageUnreadable({ damaged: true }) emits the damaged-package guidance instead
-          const damaged = pageUnreadable("package broke", pageDir, { damaged: true });
+          const damaged = yield* pageUnreadable("package broke", pageDir, {
+            damaged: true,
+          }).pipe(Effect.flip);
           expect(damaged.reason).toContain(
             "The next hook after the repair hands over what the user said there.",
           );
-          expect(damaged.reason).not.toContain("drafts@*.json");
+          expect(damaged.reason).not.toContain("drafts.json");
         }),
       ).pipe(Effect.provide(layer)),
     );
@@ -348,8 +410,8 @@ describe("server/pages/hosting", () => {
           yield* hideFromGit(pageDir);
           const canonDir = yield* canonicalPath(pageDir);
 
-          // Lifecycle parity #2 + #3: payloadProvenance reads git checkout & isRunningLeaf matches it
-          const prov = yield* payloadProvenance({ includePath: true });
+          // Lifecycle parity #2 + #3: installProvenance reads git checkout & isRunningLeaf matches it
+          const prov = yield* installProvenance({ includePath: true });
           expect(typeof prov.path).toBe("string");
           expect(typeof prov.commit).toBe("string");
           expect(yield* isRunningLeaf(prov)).toBe(true);
@@ -369,7 +431,7 @@ describe("server/pages/hosting", () => {
             pathService.join(fakeCopy, "server", "source", "layer.ts"),
             "// copied install\n",
           );
-          const copyProv = yield* payloadProvenance({ root: fakeCopy });
+          const copyProv = yield* installProvenance({ root: fakeCopy });
           expect(copyProv.dirty).toBe(false);
           expect(copyProv.commit).toBe("0123456789ab");
           expect(copyProv.installed).toMatch(
@@ -430,14 +492,9 @@ describe("server/pages/hosting", () => {
               }
 
               // A hook with no time left to replace the server leaves it serving.
-              const late = yield* Effect.scoped(
-                Effect.gen(function* () {
-                  const lock = yield* (yield* Leases).acquireServing(canonDir);
-                  return yield* withRestartingServer(canonDir, lock, Effect.void, {
-                    deadline: Duration.zero,
-                  }).pipe(Effect.flip);
-                }),
-              ).pipe(Effect.timeoutOption("20 seconds"));
+              const late = yield* withRestartingServer(canonDir, Effect.void, {
+                deadline: Duration.zero,
+              }).pipe(Effect.flip, Effect.timeoutOption("20 seconds"));
               expect(Option.getOrThrow(late).message).toContain("no time left");
               expect(yield* pageServices.runningServer(canonDir)).toBeDefined();
 
@@ -455,18 +512,11 @@ describe("server/pages/hosting", () => {
           expect(yield* cmdStop(canonDir)).toBe(false);
 
           // withRestartingServer runs cleanly over a stopped server via noteFindings
-          const leases = yield* Leases;
-          yield* Effect.scoped(
+          yield* withRestartingServer(
+            canonDir,
             Effect.gen(function* () {
-              const lock = yield* leases.acquireServing(canonDir);
-              yield* withRestartingServer(
-                canonDir,
-                lock,
-                Effect.gen(function* () {
-                  const rec = yield* pageServices.readService(canonDir);
-                  expect(rec?.enabled).toBe(false);
-                }),
-              );
+              const rec = yield* pageServices.readService(canonDir);
+              expect(rec?.enabled).toBe(false);
             }),
           );
 
@@ -566,26 +616,31 @@ describe("server/pages/hosting", () => {
     inOwnHome((temp) =>
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const leases = yield* Leases;
+        const fileLock = yield* FileLock;
         const pageDir = `${temp}/page`;
         yield* cmdInit(pageDir, { selected: [] });
         const canonDir = yield* canonicalPath(pageDir);
+        const eventsPath = `${canonDir}/${EVENTS_FILE}`;
+        let claimed = false;
 
         const refused = yield* cmdInit(pageDir, { selected: ["reading"] }).pipe(
-          Effect.provideService(Leases, {
-            ...leases,
-            acquireServing: (page, options) =>
-              claims
-                .prepare(
-                  { name: "claude-code", session: "sess-b", agent: "Claude" },
-                  canonDir,
-                  temp,
-                )
-                .pipe(
-                  Effect.flatMap((claim) => claims.publish(canonDir, claim)),
-                  Effect.orDie,
-                  Effect.andThen(leases.acquireServing(page, options)),
-                ),
+          Effect.provideService(FileLock, {
+            ...fileLock,
+            withLock: (filePath, use, opts) =>
+              !claimed && filePath === eventsPath
+                ? claims
+                    .prepare(
+                      { name: "claude-code", session: "sess-b", agent: "Claude" },
+                      canonDir,
+                      temp,
+                    )
+                    .pipe(
+                      Effect.flatMap((claim) => claims.publish(canonDir, claim)),
+                      Effect.tap(() => Effect.sync(() => (claimed = true))),
+                      Effect.orDie,
+                      Effect.andThen(fileLock.withLock(filePath, use, opts)),
+                    )
+                : fileLock.withLock(filePath, use, opts),
           }),
           Effect.flip,
         );
@@ -688,7 +743,7 @@ describe("server/pages/hosting", () => {
         const original = yield* readLayerRecord(page);
         expect(original).toEqual({ packages: ["reading", "diff"] });
 
-        // Older shape with extra fields -> writeRefusal says foreign-layer(36), `page init` renews keeping packages.
+        // Older shape with extra fields -> writeRefusal says older-protocol(36), `page init` renews keeping packages.
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
@@ -700,7 +755,7 @@ describe("server/pages/hosting", () => {
           }),
         );
         const foreign = yield* writeRefusal(page);
-        expect(foreign?.code).toBe("foreign-layer");
+        expect(foreign?.code).toBe("older-protocol");
         expect(foreign?.values["recorded"]).toBe(36);
 
         yield* cmdInit(page);
@@ -717,7 +772,7 @@ describe("server/pages/hosting", () => {
         );
         const recordedBytes = yield* fs.readFile(layerPath);
         const newer = yield* writeRefusal(page);
-        expect(newer?.code).toBe("newer-layer");
+        expect(newer?.code).toBe("newer-protocol");
         for (const cmd of ["check", "init", "state", "reference"] as const) {
           const res = yield* runMainCli(["page", cmd, page], { env });
           expect(res.exitCode, cmd).not.toBe(0);
@@ -1399,72 +1454,101 @@ describe("server/pages/hosting", () => {
         const pathService = yield* Path.Path;
         const fileLock = yield* FileLock;
 
-        // 1. Concurrent fresh `cmdInit` serializes creation on the directory lock.
+        // 1. Concurrent fresh `cmdInit` serializes on the page directory lock and `startLog`
+        //    creates `events.jsonl` exclusively (`wx`) without truncating an existing log.
         const racePage = pathService.join(temp, "race-page");
         yield* fs.makeDirectory(racePage);
         const canonRace = yield* canonicalPath(racePage);
+        const raceEvents = pathService.join(canonRace, EVENTS_FILE);
+        const raceLayer = pathService.join(canonRace, "layer.json");
         const firstInLock = yield* Deferred.make<void>();
         const secondWaiting = yield* Deferred.make<void>();
         const releaseFirst = yield* Deferred.make<void>();
         let lockCalls = 0;
-        let freshWrites = 0;
 
-        const tracedLock = Layer.succeed(FileLock, {
+        const tracedLocks = Layer.succeed(FileLock, {
           ...fileLock,
-          withLock: (filePath, use, options) => {
-            if (filePath !== canonRace || !options?.directory) {
-              return fileLock.withLock(filePath, use, options);
+          withLock: (filePath, use, opts) => {
+            if (filePath !== canonRace || opts?.directory !== true) {
+              return fileLock.withLock(filePath, use, opts);
             }
             const callNum = ++lockCalls;
-            const checkFresh = () =>
-              fs.exists(pathService.join(canonRace, EVENTS_FILE)).pipe(
-                Effect.orDie,
-                Effect.map((exists) => {
-                  if (!exists) freshWrites += 1;
-                }),
-              );
             if (callNum === 1) {
               return fileLock.withLock(
                 filePath,
                 (lock) =>
-                  Effect.gen(function* () {
-                    yield* Deferred.succeed(firstInLock, undefined);
-                    yield* Deferred.await(releaseFirst);
-                    yield* checkFresh();
-                    return yield* use(lock);
-                  }),
-                options,
+                  Deferred.succeed(firstInLock, undefined).pipe(
+                    Effect.andThen(Deferred.await(releaseFirst)),
+                    Effect.andThen(use(lock)),
+                  ),
+                opts,
               );
             }
-            return Effect.gen(function* () {
-              yield* Deferred.succeed(secondWaiting, undefined);
-              return yield* fileLock.withLock(
-                filePath,
-                (lock) =>
-                  Effect.gen(function* () {
-                    yield* checkFresh();
-                    return yield* use(lock);
-                  }),
-                options,
-              );
-            });
+            return Deferred.succeed(secondWaiting, undefined).pipe(
+              Effect.andThen(fileLock.withLock(filePath, use, opts)),
+            );
           },
         });
 
         const f1 = yield* Effect.forkChild(
-          cmdInit(racePage).pipe(Effect.provide(tracedLock)),
+          cmdInit(racePage).pipe(Effect.provide(tracedLocks)),
         );
         yield* Deferred.await(firstInLock);
         const f2 = yield* Effect.forkChild(
-          cmdInit(racePage).pipe(Effect.provide(tracedLock)),
+          cmdInit(racePage).pipe(Effect.provide(tracedLocks)),
         );
         yield* Deferred.await(secondWaiting);
-        expect(yield* fs.exists(pathService.join(canonRace, EVENTS_FILE))).toBe(false);
+        expect(yield* fs.exists(raceLayer)).toBe(false);
+        expect(yield* fs.exists(raceEvents)).toBe(false);
         yield* Deferred.succeed(releaseFirst, undefined);
         yield* Fiber.join(f1);
         yield* Fiber.join(f2);
-        expect(freshWrites).toBe(1);
-        expect(yield* fs.exists(pathService.join(canonRace, EVENTS_FILE))).toBe(true);
+        expect(lockCalls).toBe(2);
+        expect(yield* fs.exists(raceEvents)).toBe(true);
+        expect(yield* fs.exists(raceLayer)).toBe(true);
+        // Exclusive creation never truncates a live log.
+        const existingLog = '{"id":"keep"}\n';
+        yield* fs.writeFileString(raceEvents, existingLog);
+        const dup = yield* startLog(canonRace).pipe(Effect.flip);
+        expect(dup.reason._tag).toBe("AlreadyExists");
+        expect(yield* fs.readFileString(raceEvents)).toBe(existingLog);
+
+        // 1b. Fresh `cmdInit` over an existing `layer.json` with no `events.jsonl`
+        //     still clears stale claims, connections, file bindings, and render readings.
+        const partialPage = pathService.join(temp, "partial-layer");
+        yield* cmdInit(partialPage);
+        const canonPartial = yield* canonicalPath(partialPage);
+        const home = yield* StateHome;
+        const claimsForPartial = yield* Claims;
+        const boundNote = pathService.join(temp, "note.txt");
+        yield* fs.writeFileString(boundNote, "hello");
+        yield* claimsForPartial.publish(
+          canonPartial,
+          yield* claimsForPartial.prepare(
+            { name: "claude-code", session: "stale-partial", agent: "Claude" },
+            canonPartial,
+            temp,
+          ),
+        );
+        yield* bindFile(canonPartial, "doc", boundNote);
+        yield* bindConnection(canonPartial, "api", "https://example.test", {
+          credentialEnv: "CLAUDE_PID",
+        });
+        yield* writeRenderReading(canonPartial, "digest-1", null, [], {});
+        // Remove only events.jsonl, leaving layer.json intact.
+        yield* fs.remove(pathService.join(canonPartial, EVENTS_FILE));
+        expect(yield* fs.exists(pathService.join(canonPartial, LAYER_FILE))).toBe(true);
+
+        yield* cmdInit(partialPage);
+        expect(yield* fs.exists(pathService.join(canonPartial, EVENTS_FILE))).toBe(
+          true,
+        );
+        expect(yield* claimsForPartial.read(canonPartial)).toBeNull();
+        expect(yield* fs.exists(yield* hostBindingsPath(canonPartial))).toBe(false);
+        expect(
+          yield* fs.readDirectory(pathService.join(home.root, "http-connections")),
+        ).toEqual([]);
+        expect(yield* readRenderReading(canonPartial)).toBeNull();
 
         // 2. Stop hook does not mint events.jsonl in a deleted claimed page's recreated folder.
         const deletedPage = pathService.join(temp, "deleted");
@@ -1518,14 +1602,15 @@ describe("server/pages/hosting", () => {
         ]);
         expect(dropped((yield* initWithNotes(["diagram"])).notes)).toEqual([]);
 
-        // While re-init waits on the page lock, another writer replaces `layer.json` with `["diagram", "diff"]`.
+        // While re-init waits on the log lock, another writer replaces `layer.json` with `["diagram", "diff"]`.
         yield* cmdInit(dropPage, { selected: ["reading", "diagram"] });
         const canonDrop = yield* canonicalPath(dropPage);
+        const dropEvents = pathService.join(canonDrop, EVENTS_FILE);
         const contended = yield* Deferred.make<void>();
         const contendedLayer = Layer.succeed(FileLock, {
           ...fileLock,
           withLock: (filePath, use, options) =>
-            filePath === canonDrop && options?.directory
+            filePath === dropEvents
               ? Deferred.succeed(contended, undefined).pipe(
                   Effect.andThen(fileLock.withLock(filePath, use, options)),
                 )
@@ -1533,7 +1618,7 @@ describe("server/pages/hosting", () => {
         });
         const holdScope = yield* Scope.make();
         yield* fileLock
-          .acquire(canonDrop, { directory: true })
+          .acquire(dropEvents, { openExisting: true })
           .pipe(Scope.provide(holdScope));
         const racing = yield* Effect.forkChild(
           collectNotes(cmdInit(dropPage, { selected: ["diagram"] })).pipe(

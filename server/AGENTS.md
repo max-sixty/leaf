@@ -8,7 +8,7 @@ built with Effect v4 (pinned in `package.json`) on Bun.
   stdout/stderr separation, JSONL line formatting, plugin root discovery
   (`plugin-root.ts`), refusals, and `effect/cli` refusal presentation.
 - `storage/`: canonical page resolution, Leaf-owned symlink checks, machine
-  `StateHome`, `@<since>` record readers, and the shipped files a server holds in
+  `StateHome`, persisted JSON record codecs, and the shipped files a server holds in
   memory (`loaded-copy.ts`).
 - `records/`: event-log and observation-log parsing, `FileSystem.File`-backed
   incremental tail reading, pure domain folds (standing, threads, state projection,
@@ -27,8 +27,8 @@ built with Effect v4 (pinned in `package.json`) on Bun.
   inference adapters, and the HTTP/NDJSON sandbox bridge.
 - `render/`: the Playwright browser render check, page-code gate,
   screenshots, widget quality, drawing-comment pictures, and on-demand visual reads
-  (wired into `page check`, `page try`, `package check --render`, `page picture`,
-  `page export`, and isolated `page _read` child processes for handover render passes).
+  (wired into `page check`, `page try`, `package check --render`, `page render-drawing`,
+  `page export`, and isolated `page _read` child processes for handoff render passes).
 - `commands/`: CLI subcommands wired in `server/main.ts`. Each parses its arguments,
   calls the module that owns the work and prints the result.
 
@@ -51,8 +51,8 @@ import it directly.
 - A check reports each finding as a `SourceFinding`, and a command prints each note as a
   `StructuredFinding` (`platform/refusals.ts`).
 - Every JSON record Leaf keeps outside a page's log and revisions is declared with
-  `defineRecord` (`storage/records.ts`), except `layer.json` and a page's listing, which
-  a Leaf reads whichever one wrote it (`readPageListing`).
+  `defineRecord` (`storage/records.ts`), except `layer.json` (which carries the page
+  protocol) and a page's listing (`readPageListing`).
 - Ask `isSessionLive`, `isTurnOpen` and `isTurnClosed` (`agents/sessions.ts`) whether a
   session's lifecycle record has ended and whether its turn is open or closed. Ask
   `Harnesses.ownerLives` whether its lifetime owner still lives, or `Claims.isActive`

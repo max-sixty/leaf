@@ -165,7 +165,7 @@ test("an icon seat holds the icon, toggles cleanly, and isolates chrome rest", a
   await expect(panel).toHaveAttribute("data-lf-rest", "row");
   const live =
     (await page.locator(".lf-chrome [aria-live]").first().textContent()) ?? "";
-  expect(live).not.toContain("Folded");
+  expect(live).not.toContain("Collapsed");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
   expect(await preferredRest(page)).toBe("row");
@@ -523,8 +523,8 @@ test("the icon inherits styles, tab order, stacking, and hands off", async ({
   const iconA = seatA.locator(".lf-fp-icon");
 
   await expect(panel).toHaveAttribute("data-lf-anchored", "");
-  await expect(seatA).toHaveAttribute("data-lf-panel-seat", "");
-  await expect(seatB).not.toHaveAttribute("data-lf-panel-seat", "");
+  await expect(seatA).toHaveAttribute("data-lf-panel-anchor", "");
+  await expect(seatB).not.toHaveAttribute("data-lf-panel-anchor", "");
   await expect(iconA).toHaveCount(1);
   await expect(seatB.locator(".lf-fp-icon")).toHaveCount(0);
   await expect(panel.locator(".lf-fp-icon")).toHaveCount(0);
@@ -581,8 +581,8 @@ test("the icon inherits styles, tab order, stacking, and hands off", async ({
   await page.setViewportSize({ width: 640, height: 720 });
   await rendered(page);
   await expect(panel).toHaveAttribute("data-lf-anchored", "");
-  await expect(seatA).not.toHaveAttribute("data-lf-panel-seat", "");
-  await expect(seatB).toHaveAttribute("data-lf-panel-seat", "");
+  await expect(seatA).not.toHaveAttribute("data-lf-panel-anchor", "");
+  await expect(seatB).toHaveAttribute("data-lf-panel-anchor", "");
   await expect(seatA.locator(".lf-fp-icon")).toHaveCount(0);
   await expect(seatB.locator(".lf-fp-icon")).toHaveCount(1);
   await expect(seatB.locator(".lf-fp-icon")).toBeFocused();
@@ -808,7 +808,8 @@ test("the icon menu Comment on the page opens field", async ({ page, serve }) =>
     "data-lf-row",
     "command:comment.page",
   );
-  await expect(commentRow.locator(".lf-fp-label")).toHaveText("Comment on the page");
+  await expect(commentRow).toHaveText("Comment");
+  await expect(commentRow).toHaveAccessibleName("Comment on the page");
   await expect(commentRow.locator("kbd.lf-key-badge")).toHaveCount(0);
   await page.keyboard.press("Shift+Tab");
   await expect(commentRow.locator("kbd.lf-key-badge")).toHaveText(["c"]);
@@ -884,8 +885,10 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
 
   const done = page.getByRole("button", { name: "Done" });
   await sending(page, "the answer", () => done.click());
-  await sending(page, "taking the answer back", () => done.click());
-  await expect(live).toHaveText(/^Undone: /);
+  await sending(page, "taking the answer back", () =>
+    page.getByRole("checkbox", { name: "Wax" }).click(),
+  );
+  await expect(live).toHaveText(/^Chose “Wax”/);
   expect(await peek.isVisible()).toBe(false);
 
   await page.keyboard.press("t");

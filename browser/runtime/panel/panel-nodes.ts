@@ -6,8 +6,8 @@
    that reading (state-atom.js, `until`). */
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
-import { currentLocationIn, pressedAt } from "../dom/focus.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { isLocationWithin, pressedAt } from "../dom/focus.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 
 export type PanelNodes = Readonly<{
   host: HTMLElement;
@@ -19,6 +19,7 @@ export type PanelNodes = Readonly<{
   editorSeat: HTMLElement;
   restBox: HTMLElement;
   searchInput: HTMLInputElement;
+  openThreadId: () => string | null;
 }>;
 
 const standing = createStateAtom<PanelNodes | null>(null);
@@ -49,8 +50,8 @@ export const drawnPanelIcon = (get: AtomRead = readAtom) => get(icon.atom);
 // which view it is (panel-routes.js, `PanelRoute`), as the view's own mount says
 // (panel-view.js, `PresentView`). Each mount stands apart, so a view drawn afresh for the
 // same opening, as a work list turned to the other is, stands as the one it replaces goes.
-type StandingView = Readonly<{ opening: string; view: string }>;
-const shown = createStateAtom<StandingView | null>(null);
+type ActiveView = Readonly<{ opening: string; view: string }>;
+const shown = createStateAtom<ActiveView | null>(null);
 /** The view `view` of `opening` stands until what this returns takes it away. */
 export function standView(opening: string, view: string) {
   const at = { opening, view };
@@ -60,7 +61,7 @@ export function standView(opening: string, view: string) {
   };
 }
 /** The view standing in the box, or null: followed through `get`, or as it stands now. */
-export const viewStanding = (get?: AtomRead): StandingView | null =>
+export const activeView = (get?: AtomRead): ActiveView | null =>
   get ? get(shown.atom) : shown.peek();
 
 /** The view standing open. */
@@ -85,4 +86,4 @@ export const underPanel = (node: Node | null) =>
 /** Whether the user stands in the panel, by focus or by a press the browser gave no
  *  focus, as Safari gives a button's none (dom/focus.ts, `pressedAt`). */
 export const inPanel = (get: AtomRead = readAtom) =>
-  parts(get).some((part) => currentLocationIn(get, part)) || underPanel(get(pressedAt));
+  parts(get).some((part) => isLocationWithin(get, part)) || underPanel(get(pressedAt));

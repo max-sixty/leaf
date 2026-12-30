@@ -1,4 +1,4 @@
-/* Compiled from lf-finalists.ts by build/typescript.mjs; edit that file. */ // lf-finalists: the picked candidates of a shortlist another widget holds.
+// lf-finalists: the picked candidates of a shortlist another widget holds.
 //
 // The widget keeps no picks. `Seat` supplies `value` from the output of the widget its
 // `for` names, again whenever that widget reports a new shortlist or a revision replaces
@@ -6,24 +6,24 @@
 // `command="--toggle"` with the candidate's key as the button's value.
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 
-// The shortlist's `shortlist` output (shortlist/widgets/lf-shortlist.ts).
-
-
-
+// The shortlist's `shortlist` output (shortlist/widgets/lf-shortlist.js).
+/** @typedef {{ readonly candidates?: readonly { key: string; name: string; picked: boolean }[] }} Shortlist */
 
 const Finalists = Html.component({
   name: "Finalists",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(InputReading           ()),
+    value: Schema.optional(
+      /** @type {ReturnType<typeof InputReading<Shortlist>>} */ (InputReading()),
+    ),
   }),
   model: Schema.Struct({}),
   message: Schema.Never,
@@ -48,7 +48,7 @@ const Finalists = Html.component({
                 // The row names the shortlist it shows, so a comment on it follows
                 // its candidate across new values.
                 .attrs(
-                  datumMarks(candidate.key, origin, {
+                  itemMarks(candidate.key, origin, {
                     identity: candidate.key,
                     label: candidate.name,
                   }),
@@ -57,7 +57,7 @@ const Finalists = Html.component({
                   h.span.class("lf-finalists-name").children(candidate.name),
                   h.button
                     .attrs({
-                      ...pressAttributes("word", "lf-finalists-drop"),
+                      ...buttonAttributes("word", "lf-finalists-drop"),
                       ...(target ? { commandfor: target } : {}),
                       command: "--toggle",
                       value: candidate.key,
@@ -67,7 +67,7 @@ const Finalists = Html.component({
                 ),
             ),
           );
-    return drawRoot(h, (root) => root.children(content));
+    return renderHost(h, (root) => root.children(content));
   },
 });
 

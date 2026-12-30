@@ -25,6 +25,7 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noEmit": true,
+    "incremental": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noUncheckedSideEffectImports": true,
@@ -42,6 +43,7 @@
           "experimentalApiUsage": "off",
           "schemaNumber": "off",
           "globalDateInEffect": "error",
+          "globalTimersInEffect": "error",
           "runEffectInsideEffect": "error",
           "unsafeEffectTypeAssertion": "error",
           "promiseRaceInEffect": "error",
@@ -56,16 +58,16 @@
   "include": [
     "*.ts",
     "domain.test.js",
-    "../runtime/lib/syntax-languages.js",
+    "../runtime/shared/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
-    "../../server/render/render-probes/*.js",
+    "../../server/render/render-probes/*.ts",
     "../../server/pages/static-export.js",
     "../../build/entries/**/*.mjs",
     "../../tests/in_page/*.ts",
     "../../tests/fixtures/widgets/*.ts",
-    "../../tests/fixtures/packages/*/widgets/*.ts",
+    "../../tests/fixtures/packages/*/widgets/*.js",
     "../../dev/in_page/*.ts"
   ],
-  "exclude": ["../../packages/*/scripts"]
+  "exclude": ["public", "../../packages/*/scripts"]
 }

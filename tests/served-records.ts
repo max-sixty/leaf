@@ -5,7 +5,11 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Result } from "effect";
-import type { ServedReading, ServedState, ServedTail } from "../browser/types/contract";
+import type {
+  ServedReading,
+  ServedState,
+  ServedDelta,
+} from "../browser/types/contract";
 import { type PagePresence, presenceFingerprint } from "../server/agents/presence";
 import type { RefusedError } from "../server/platform/refusals";
 import { FOLD_NOW, foldPage } from "../server/records/fold-test-helpers";
@@ -14,8 +18,8 @@ import {
   leafPage,
   loadComposedRegistry,
 } from "../server/records/test-helpers";
-import { joinReading } from "../server/serving/page-inputs";
-import { makeTailStore } from "../server/serving/tail";
+import { joinFingerprint } from "../server/serving/page-inputs";
+import { makeDeltaStore } from "../server/serving/delta";
 import {
   type DataSourceEntry,
   type StoredData,
@@ -33,7 +37,7 @@ const QUIET = "2026-09-19T11:30:00+00:00";
 // grace a start's line stays current for (`WORKING_GRACE`).
 const HELD: PagePresence = {
   ...UNCLAIMED,
-  handover: { ts: NOW },
+  handoff: { ts: NOW },
   listening: true,
   session_alive: true,
   claim_session: "served-records",
@@ -136,7 +140,7 @@ const BOTH_SIDES: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     detail: { value: ["ship-now"] },
   },
   {
-    kind: "pickup",
+    kind: "delivery",
     author: "page",
     events: ["e8"],
     phase: "failed",
@@ -243,7 +247,7 @@ const TAIL_LOG: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     attempt: "tail-attempt-0005",
   },
   {
-    kind: "pickup",
+    kind: "delivery",
     author: "page",
     events: ["e1", "e3", "e4"],
     phase: "opened",
@@ -272,21 +276,21 @@ const stateDefinitionCases = () =>
 
 const build = Effect.gen(function* () {
   const defaultLayer = yield* Effect.promise(() => loadComposedRegistry([]));
-  const tailStore = makeTailStore();
+  const tailStore = makeDeltaStore();
 
   const servedReading = (
     documents: string | Readonly<Record<number, string>>,
     events: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
     options: FoldOptions = {},
-  ): Effect.Effect<ServedReading | ServedTail, RefusedError> =>
+  ): Effect.Effect<ServedReading | ServedDelta, RefusedError> =>
     Effect.gen(function* () {
       const { reading } = yield* Effect.fromResult(
         fold(defaultLayer, documents, events, options),
       );
       return tailStore.formatDelivery(
         reading as unknown as Readonly<Record<string, unknown>>,
-        { heldBasis: options.held },
-      ) as unknown as ServedReading | ServedTail;
+        { stateKey: options.held },
+      ) as unknown as ServedReading | ServedDelta;
     });
 
   const gestureCases = Effect.gen(function* () {
@@ -323,7 +327,7 @@ const build = Effect.gen(function* () {
           producer: {},
         },
         ...reading,
-        reading: joinReading(`fold-${eventCount}`, presenceFingerprint(presence)),
+        reading: joinFingerprint(`fold-${eventCount}`, presenceFingerprint(presence)),
       };
       return tailStore.formatDelivery(
         state as unknown as Readonly<Record<string, unknown>>,
@@ -353,7 +357,7 @@ const build = Effect.gen(function* () {
         Number(rev),
         leafPage(
           "Gesture sequence",
-          `<lf-draft id="draft-ops"${Number(rev) === 2 ? " restated" : ""}><pre>${value}</pre></lf-draft>`,
+          `<lf-draft id="draft-ops"${Number(rev) === 2 ? " invalidated" : ""}><pre>${value}</pre></lf-draft>`,
         ),
       ]),
     ) as Record<number, string>;
@@ -377,7 +381,7 @@ const build = Effect.gen(function* () {
         version: revision - 1,
         revision,
         text: revision === 2 ? "Rewrote the draft" : "Unrelated edit",
-        ...(revision === 2 ? { restated: ["draft-ops"] } : {}),
+        ...(revision === 2 ? { invalidated: ["draft-ops"] } : {}),
       })),
     ];
 
@@ -386,7 +390,7 @@ const build = Effect.gen(function* () {
         Object.entries(documents).filter(([rev]) => Number(rev) <= maxRev),
       );
 
-    const states: Array<ServedReading | ServedTail> = [];
+    const states: Array<ServedReading | ServedDelta> = [];
     for (const [through, revision] of [
       [0, 1],
       [1, 1],
@@ -586,6 +590,10 @@ const build = Effect.gen(function* () {
     state: yield* servedAnswer(),
     activity: ((yield* servedReading(PAGE, [], { presence: HELD })) as ServedReading)
       .activity,
+    registry: {
+      ...(yield* Effect.promise(() => loadComposedRegistry(["table", "playground"]))),
+      $layer: { packages: ["table", "playground"], identity: "0".repeat(16) },
+    },
     gestures: yield* gestureSequence,
     gesture_cases: yield* gestureCases,
     tails: yield* tailCases,

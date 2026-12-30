@@ -1,5 +1,5 @@
 /* Atom-backed view owner (`Views`, base/views.js): which member a widget (`views`)
-   shows, its name in the URL fragment (`data-lf-page-views`), and the user's reading
+   shows, its name in the URL fragment (`data-lf-top-level-views`), and the user's reading
    place per member.
 
    A views widget opens on the member it last showed on this page, else the one the URL
@@ -37,7 +37,7 @@ import { Views } from "../base/views.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
-import { under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
 import { viewChildren } from "../lib/source-nodes.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -55,16 +55,16 @@ import { marks } from "../state/kernel-facts.js";
 import { registry } from "../state/registry.js";
 import { tabValue } from "../state/storage.js";
 import { authoredHolder } from "../base/widget-roots.js";
-import { isWidgetHost } from "../base/ui-marks.js";
+import { isWidgetTag } from "../base/ui-marks.js";
 import {
   indexSource,
   type SourceElement,
   type SourceNode,
 } from "../state/page-source.js";
 import { readNavigationKind } from "./document-arrival.js";
-import { pushEntry, replaceEntry } from "./history.js";
+import { History, type HistoryService } from "./history.js";
 
-const PAGE_VIEWS = "data-lf-page-views";
+const PAGE_VIEWS = "data-lf-top-level-views";
 
 // What the tab keeps of each holder by its `id`: the member it showed, and where in each
 // member the reader was. This module writes both and reads them with `peek`, as the
@@ -182,6 +182,7 @@ export const viewsLayer = Layer.effect(
   Views,
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const history = yield* History;
     // The document's scope, which owns each wait for a widget to draw a member.
     const owner = yield* Scope.Scope;
     // Each reveal travel asks for, with the end of its wait for the holder's draw.
@@ -243,7 +244,7 @@ export const viewsLayer = Layer.effect(
 
     const keep = (holder: Element, member: Element | null) => {
       // A widget draws its members' `hidden` itself.
-      if (!isWidgetHost(holder)) showDomMembers(holder, member);
+      if (!isWidgetTag(holder)) showDomMembers(holder, member);
       if (!member || !holder.id) return;
       const memberId = memberIdOf(member);
       registry.set(lastShownAtom(holder.id), memberId);
@@ -279,7 +280,8 @@ export const viewsLayer = Layer.effect(
       revealed: boolean,
       restored?: Promise<void>,
     ) => {
-      if (member && isPageViews(holder)) name(member, switched && !revealed, revealed);
+      if (member && isPageViews(holder))
+        name(history, member, switched && !revealed, revealed);
       if (!left) return keep(holder, member);
       void preserveReadingRegions(holder, () => {
         leave(holder, left);
@@ -312,7 +314,7 @@ export const viewsLayer = Layer.effect(
             )
               open(holder, member, top);
           };
-          if (!isWidgetHost(holder) || !member.hasAttribute("hidden")) {
+          if (!isWidgetTag(holder) || !member.hasAttribute("hidden")) {
             begin(holder, member, switching, false);
             return restore();
           }
@@ -371,14 +373,19 @@ const isPageViews = (holder: Element): boolean =>
   holder.hasAttribute(PAGE_VIEWS) ||
   holder.querySelector(`:scope > [${PAGE_VIEWS}]`) !== null;
 
-function name(member: Element, stepped: boolean, revealed: boolean) {
+function name(
+  history: HistoryService,
+  member: Element,
+  stepped: boolean,
+  revealed: boolean,
+) {
   if (!member.id) return;
   const url = new URL(location.href);
   url.hash = member.id;
   if (stepped) {
-    if (location.hash !== `#${member.id}`) pushEntry(url);
+    if (location.hash !== `#${member.id}`) history.pushEntry(url);
   } else if (!location.hash || (revealed && !holds(member, location.hash)))
-    replaceEntry(url);
+    history.replaceEntry(url);
 }
 
 const holds = (member: Element, fragment: string) => {

@@ -27,7 +27,7 @@ import {
   Schedule,
   Schema,
 } from "/vendor/effect-ui.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { runtimeAtoms } from "../state/context.js";
 import { applicationState, sendingAtom } from "../state/semantic-state.js";
 import { PENDING } from "../state/thread/identity.js";
@@ -50,6 +50,7 @@ import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
 import type { Answer, Sent } from "../records/pending/dispatch.js";
 import { notSent } from "../records/undo.js";
+import { closeRewrite } from "../records/thread/message-edit.js";
 import { messageText } from "../records/thread/messages.js";
 import type { Command, Event, PendingCommand } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
@@ -153,11 +154,14 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const { promise: answer, resolve } = Promise.withResolvers<Answer>();
           // Capture local Send before publication or a prior transport can delay it.
           // Retrying the same attempt does not begin another response-time interval.
-          if (!submitted.has(attempt)) {
+          const firstSubmit = !submitted.has(attempt);
+          const event = { ...command, attempt };
+          if (firstSubmit) {
             submitted.add(attempt);
             interactionLog.record("event_submit", { kind: command.kind, attempt });
+            const kind = eventKindWord(event);
+            if (kind === "comment" || kind === "reply") notifications.gesture("send");
           }
-          const event = { ...command, attempt };
           const taken = applicationState.enqueue(event, serverClock.saidNow(), {
             plainText:
               isThreadEvent(event) || event.kind === "edit"
@@ -209,7 +213,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
                   // can't be reached, the status and the gesture itself say when it goes.
                   retrying(
                     serverClient.keyRefused()
-                      ? "Lost access — open the agent's link in a new tab"
+                      ? "Lost access — open the agent’s link in a new tab"
                       : unreachable()
                         ? null
                         : waits,
@@ -315,7 +319,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             yield* Effect.callback<void>((resume) =>
               afterScript(() => resume(Effect.void)),
             );
-            const { said, draft, away, press } = keepRefusedWords(attempts);
+            for (const refusedAttempt of attempts)
+              closeRewrite(refusedAttempt, { discard: false });
+            const { said, draft, away, press } = keepRefusedWords(attempts, {
+              reloading: serverClient.deliveryReloading(),
+            });
             // Quick presses on one thing refused together are told once, by the last. A
             // gesture that was never sent was not refused, so it has no error.
             const more = read(runtimeAtoms.unresolved).some(

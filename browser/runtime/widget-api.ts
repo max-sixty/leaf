@@ -11,8 +11,8 @@
    or its owner's, says what it does. Kernel widgets import private capabilities from
    their owners rather than lending them through this surface.
 
-   Shared web code that reaches none of Leaf's is no part of this surface: it is the
-   library's (lib/; browser/runtime/AGENTS.md, "The library of shared web code").
+   Stateless web code that reaches none of Leaf's is no part of this surface: it is the
+   public library's (lib/; browser/runtime/AGENTS.md, "The public library").
 
    Each export is a name every package author learns, so one joins this file only
    after the questions in packages/AGENTS.md, "A widget's need of Leaf".
@@ -27,6 +27,7 @@ import { Cause, Effect, Exit, Fiber, type Scope } from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { Margin } from "./annotations/overlay.js";
+import { History } from "./records/history.js";
 import {
   captureDocumentEntry,
   getService,
@@ -39,21 +40,22 @@ import type {
 } from "./base/sample-protocol.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
+import { highlightCode as highlightCodeWith } from "./readings/code-highlighting.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
+import { ServerClient } from "./transport/server-client.js";
 export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
-export { shadowStage } from "./shadow-stage.js";
-export { focusDestination } from "./dom/focus.js";
+export { mountShadowRoot } from "./shadow-root.js";
 export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
-export { scrollIntoView } from "./readings/landing-scroll.js";
 export { langForPath } from "./state/registry.js";
 // `replaceEntry(url)`: renames the entry the user is on to `url`, keeping where they were
 // on it, as a widget that names what it shows in the address does (Fleet's `?page=`).
 // It waits for a navigation under way, and writes nothing where nothing would change.
-export { replaceEntry } from "./records/history.js";
+export const replaceEntry = (url?: string | URL | null | undefined, state?: unknown) =>
+  getService(History).replaceEntry(url, state);
 
 // `elementById(get, address, from)`: the element an address names on the page as it
 // stands, including one only the page draws, which has no Source. A widget that follows
@@ -81,22 +83,18 @@ export function holdPlace(
   return holdReadingPlace(column, standIn, getService(Margin).flushLayout);
 }
 // Hearing each move of the user's current location with its cause
-// (`onCurrentLocation`), following the primary pointer's press (`onPress`), and hearing
+// (`onLocationChange`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
-export { onCurrentLocation } from "./dom/focus.js";
-// `shownFocus(get)`: the element that shows the user's keyboard focus, or none, which a
-// widget can't ask of a frame it draws, since a frame matches no focus pseudo-class
-// once its document holds focus.
-export { shownFocus } from "./dom/focus.js";
+export { onLocationChange } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
 // `readWork(get, region?)`: the page's questions and tasks, or those a region of it
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
 export { readWork } from "./records/work/place.js";
 export { authoredPage, comparisonChanges } from "./features/version.js";
-// The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
-// tells the widget the words as they change and asks it to send them, and Leaf keeps
-// the editing, the errors over the box and the keys that send it.
+// The comment box's field, on the draft Leaf keeps for a widget's verb (`Draft`): it
+// saves typed words to the verb's draft automatically, emits `attempt` on send, and Leaf
+// keeps the editing, the errors over the box and the keys that send it.
 export { WidgetField } from "./records/comment-field.js";
 export { rowWalk } from "./records/walk-position.js";
 export { pageLinks } from "./records/page-markdown.js";
@@ -107,7 +105,6 @@ export { named, phrasing, saysWith as says } from "./readings/passages.js";
 // `drawnFrom(element)`: the authored Source element Leaf drew `element` from, or null.
 export { drawnFrom } from "./base/ui-marks.js";
 export { boundFile } from "./host/file-api.js";
-export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot
 // defer without the page knowing: `afterPresentation` waits for presentation and
@@ -115,26 +112,25 @@ export { backgroundFlash, motion } from "./dom/motion.js";
 // `afterPresentation`'s callback may return work the widget has already started, which
 // it counts from its call.
 export { afterPresentation, whenNear } from "./readings/presentation.js";
-// Attach clipboard feedback to the button a widget drew for its current value. A function
-// reads the value from the pressed button, for words a page's script writes.
+// Attach clipboard feedback to the button a widget drew for its current value, named by
+// `noun` in what Leaf says once pressed ("Code copied"). A function reads the value from
+// the pressed button, for words a page's script writes.
 export function PresentCopy({
   value,
-  success,
-  error,
+  noun,
 }: {
   value: string | ((button: HTMLButtonElement) => string);
-  success: string;
-  error: string;
+  noun: string;
 }) {
   return presentCopy({
     ...(typeof value === "string" ? { value } : { beforeCopy: value }),
-    success,
-    error,
+    noun,
   });
 }
-export { dressCode } from "./readings/code-dressing.js";
-export { readHistory } from "./state/semantic-state.js";
-export { readLivePages } from "./host/live-pages.js";
+export const highlightCode = (root: Document | DocumentFragment | Element) =>
+  highlightCodeWith(root, (err, context) =>
+    getService(ServerClient).reportPageError(err, context),
+  );
 export { aimedAt } from "./dom/widget-elements.js";
 
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module
@@ -204,8 +200,6 @@ export const mountSampleEffect = (
     const signal = yield* Effect.abortSignal;
     return yield* acquireSample(frame, { ...options, signal }, entry);
   });
-// What the page calls its agent, for `lf-tally`'s words.
-export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a
 // thread card, as `lf-deck` asks whether the user is on its open card.
 export { placeOf } from "./records/current-target.js";

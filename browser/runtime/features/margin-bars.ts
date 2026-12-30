@@ -68,7 +68,7 @@
    stand-in (control-faces.js, `proxy`) on a details shelf of this view's own, named by
    what the change did, whose press opens the change's card as its entry's does. The
    walk lands on it (`removalProxy`), and the user's place while on it is the element the
-   gap stands by (details-shelf.js). Its focus opens what folds the gap away, brings the
+   gap stands by (aria-details-host.js). Its focus opens what folds the gap away, brings the
    gap into view and rings it, as a block's focus rings the block, rather than that
    element, which didn't change and may be a `details` the gap stands outside. A comment
    from it is on the blocks taken out, not on that element (`removedTarget`). Each
@@ -100,7 +100,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
+import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { sameFields } from "../base/snapshot.js";
 import {
   CHANGE_CARD,
@@ -120,13 +120,13 @@ import {
   removedAnchor,
 } from "./version-comparison.js";
 import { annotationInventory } from "./annotation-inventory.js";
-import { relatedNote } from "./details-shelf.js";
+import { relatedNote } from "./aria-details-host.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { reveal } from "../dom/widget-elements.js";
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 import { stepping } from "../records/walks.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { followLayout, leafSurface } from "../readings/passages.js";
+import { leafSurface } from "../readings/passages.js";
 import {
   inkedBox,
   landingBand,
@@ -150,7 +150,7 @@ import type {
   StandRect,
 } from "../readings/target-paint-geometry.js";
 import type { Box } from "../base/box.js";
-import { builtIn } from "../lib/shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for every kind, so no ring or bracket touches a bar.
@@ -197,7 +197,7 @@ function wordedLine(target: Element) {
   return wordsBeside(target, line) ? line : null;
 }
 // The lane a target's bars stand in, which a pin's seat keeps clear of
-// (margin-placement.js, `seatsBy`): `CLEAR` outside the marks round what the
+// (margin-placement.js, `candidatesBy`): `CLEAR` outside the marks round what the
 // target draws and round each box about it whose marks reach the lane
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
 // right-to-left text, and outside its table's marks for a cell or its line's for a
@@ -537,6 +537,10 @@ const bars = paintHomes("MarginBars");
 export const removalProxy = (change: Change) =>
   document.getElementById(standInId(changeKey(change)));
 
+/** Whether the comparison Change card currently stands open for `place`. */
+export const changeCardOpenAt = (get: AtomRead, place: Element) =>
+  get(comparingAtom).opened?.at === place;
+
 /** What a comment is on from a gap's stand-in, or from the margin beside a gap whose card
  *  stands open: the blocks the change took out, as the base version holds them. */
 export const removedTarget = (get: AtomRead, node: Element, place: Element) => {
@@ -558,13 +562,10 @@ export const removedTarget = (get: AtomRead, node: Element, place: Element) => {
 // stands.
 const NameStandIn = relatedNote("MarginBars.gap", gapElements, { presents: false });
 
-const resized = eventInvalidation(window, "resize");
 // Where the boxes stand that the view draws (`paintAtom`, for the gap `ringed` names),
 // each watching the boxes it reads, whose size a revision rewording a block changes.
 const barsPaint = Atom.family((ringed: string | null) =>
   Atom.make((get): SetPaint => {
-    followLayout(get, document);
-    get(resized);
     const { items } = get(paintAtom(ringed));
     return {
       items: () =>
@@ -804,12 +805,12 @@ export const MarginBars = Html.component({
         },
       }),
       h.reads.gaps.length
-        ? h.div.attrs({ class: "lf-details-shelf" }).children(
+        ? h.div.attrs({ class: "lf-aria-details-host" }).children(
             h.reads.gaps.map(({ key, label, open }) =>
               h.button
                 .key(key)
                 .attrs({
-                  ...pressAttributes("proxy", "lf-change-gap"),
+                  ...buttonAttributes("proxy", "lf-change-gap"),
                   id: standInId(key),
                   tabindex: "-1",
                   "aria-controls": CHANGE_CARD,

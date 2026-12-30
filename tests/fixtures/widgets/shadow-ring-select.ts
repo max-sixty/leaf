@@ -3,9 +3,9 @@
  * ships, whose combobox draws its ring around the field and whose options are slotted
  * beside it in a listbox it opens. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 class RingSelect extends HTMLElement {
   value: string | null = "first";
@@ -16,7 +16,7 @@ class RingSelect extends HTMLElement {
     const root = this.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = `
-      [part~="combobox"] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--lf-border); }
+      [part~="combobox"] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--lf-rule); }
       [part~="combobox"] :is(input, button) { outline: none; }
       [part~="combobox"]:has(:focus-visible) {
         outline: var(--lf-focus-ring);
@@ -109,7 +109,7 @@ const StageShadow = Mount.make("StageShadow", {}, (node: HTMLElement) =>
     // A widget's own control in its shadow tree, built by role as a widget builds one.
     const button = offerActionElement(document.createElement("button"), "word");
     button.textContent = "Shadow button";
-    shadowStage(node, [style, button, select]);
+    mountShadowRoot(node, [style, button, select]);
     return Component.noop;
   }),
 );
@@ -122,7 +122,7 @@ const ShadowFocus = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageShadow()))),
+  view: (h) => renderHost(h, (root) => root.children(h.div.onMount(StageShadow()))),
 });
 
 export default defineWidget("lf-shadow-focus", ShadowFocus);

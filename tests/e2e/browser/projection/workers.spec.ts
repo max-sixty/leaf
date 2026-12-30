@@ -86,7 +86,7 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+P");
   await expect(
-    page.getByRole("button", { name: /^Show Agent's change · / }),
+    page.getByRole("button", { name: /^Show Agent’s change · / }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
 
@@ -113,7 +113,7 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   await served.publish(2, v2, "added prose");
   const v3 = v2.replace(
     '<lf-test-task id="t-parser" status="active">',
-    '<lf-test-task id="t-parser" status="active" overruled>',
+    '<lf-test-task id="t-parser" status="active" superseded>',
   );
   await served.publish(3, v3, "not done yet");
   const lastEvent = (await served.readEvents()).at(-1);
@@ -284,10 +284,10 @@ test("worktree identity does not follow the missing evidence placeholder", async
   const seen = await served.setData("atlas-worktrees", { proof: record });
   await openPage(page, served.url);
 
-  const datum = page.locator('#proof [data-lf-datum="proof"]');
+  const datum = page.locator('#proof [data-lf-item="proof"]');
   const anchor = {
     element: "proof",
-    datum: "proof",
+    item: "proof",
     source: "atlas-worktrees",
     source_revision: seen,
     identity: "proof",
@@ -376,7 +376,7 @@ test("command hub shows pre-open reports, pauses after ordinary threads, and log
     expect(value).not.toContain("a@example.test");
     expect(value.split("[redacted]").length - 1).toBe(2);
 
-    await page.locator("#atlas-record .lf-activity-news").click();
+    await page.locator("#atlas-record .lf-activity-toggle").click();
     const saved = page.locator("#atlas-record .lf-activity-row").first();
     await expect(saved).toContainText("Me edited");
     await expect(saved.locator('a[href="#ledger-cargo"]')).toHaveCount(1);

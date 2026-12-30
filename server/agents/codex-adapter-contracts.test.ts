@@ -11,6 +11,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
+  Clock,
   DateTime,
   Deferred,
   Duration,
@@ -20,11 +21,8 @@ import {
   FileSystem,
   Layer,
   Path,
-  Redacted,
   Schedule,
   Scope,
-  Sink,
-  Stream,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
@@ -33,15 +31,15 @@ import { startMockUnixAppServer } from "../../worker/server/test-fixtures";
 import { cmdClaim } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
 import { isDarwin } from "../platform/fs-ops";
-import { Leases } from "../platform/leases";
+import { Leases, readAdapterLeaf } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
+import { readEnv } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
+import { writeRefusal } from "../records/admission";
 import { acknowledged, type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
-import { PREVIEW } from "../serving/service-record";
-import { payloadProvenance } from "../source/layer";
 import { type RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -49,9 +47,9 @@ import { tellAgent } from "./agent-queue";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken } from "./codex";
 import {
+  ensureAdapter,
   makeOffers,
   type OffersHandle,
-  preparingAdapter,
   runAdapter,
 } from "./codex-adapter";
 import {
@@ -71,14 +69,20 @@ import { CODEX_SPEC } from "./harnesses/codex";
 import { fitsHookContext, type HarnessInstance } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { makeAgentTestLayer } from "./test-helpers";
-import { Presence } from "./presence";
 import {
-  DELIVERY,
+  checkoutProvenance,
+  makeAgentTestLayer,
+  makeMockSpawner,
+  type MockCommandResult,
+} from "./test-helpers";
+import { Presence } from "./presence";
+import { Reconnect } from "./reconnect";
+import {
   LIFECYCLE_SUFFIX,
   SESSION_LIFECYCLE,
   SESSION_STATE,
   STATE_SUFFIX,
+  type SessionOwner,
 } from "./schemas";
 import { isTurnClosed, isTurnOpen, Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -114,46 +118,8 @@ const DRAFT_PAGE = PAGE.replace(
   '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
 );
 
-interface SpawnResponse {
-  readonly exitCode: number;
-  readonly stdout?: string;
-  readonly stderr?: string;
-}
-
-const makeFakeSpawner = (
-  onSpawn: (
-    command: string,
-    args: ReadonlyArray<string>,
-  ) => Effect.Effect<SpawnResponse>,
-) =>
-  ChildProcessSpawner.make((cmd) => {
-    if (cmd._tag !== "StandardCommand")
-      return Effect.die(new Error(`unexpected command tag ${cmd._tag}`));
-    return Effect.gen(function* () {
-      const strArgs = cmd.args.map((a) =>
-        typeof a === "string" ? a : Redacted.value(a),
-      );
-      const res = yield* onSpawn(cmd.command, strArgs);
-      const code = ChildProcessSpawner.ExitCode(res.exitCode);
-      return ChildProcessSpawner.makeHandle({
-        pid: ChildProcessSpawner.ProcessId(process.pid),
-        exitCode: Effect.succeed(code),
-        exitStatus: Effect.succeed({ _tag: "Exited", code }),
-        isRunning: Effect.succeed(false),
-        kill: () => Effect.void,
-        unref: Effect.succeed(Effect.void),
-        stdin: Sink.drain,
-        stdout: Stream.fromIterable(res.stdout ? [utf8Encoder.encode(res.stdout)] : []),
-        stderr: Stream.fromIterable(res.stderr ? [utf8Encoder.encode(res.stderr)] : []),
-        all: Stream.empty,
-        getInputFd: () => Sink.drain,
-        getOutputFd: () => Stream.empty,
-      });
-    });
-  });
-
 const captureQueueSpawner = (ids: Array<string>, onCall?: () => void) =>
-  makeFakeSpawner((_cmd, args) =>
+  makeMockSpawner((_cmd, args) =>
     Effect.sync(() => {
       if (args[0] === "queue" && args[1] === "--thread") {
         onCall?.();
@@ -170,30 +136,29 @@ const makeCodexLayer = (
     readonly onSpawn?: (
       command: string,
       args: ReadonlyArray<string>,
-    ) => Effect.Effect<SpawnResponse>;
+    ) => Effect.Effect<MockCommandResult>;
     readonly codexAncestry?: boolean;
   },
 ) =>
   makeAgentTestLayer(env, {
     ...(options?.codexAncestry
       ? {
-          proc: Layer.succeed(
-            ProcessInfo,
-            ProcessInfo.of({
-              pidAlive: (pid) => Effect.succeed(pid === process.pid),
-              processInfo: () => Effect.undefined,
-              ancestry: () => Effect.succeed([{ pid: process.pid, name: "codex" }]),
-              processArgv: () => Effect.succeed(["codex"]),
-            }),
-          ),
+          proc: Layer.mock(ProcessInfo)({
+            pidAlive: (pid) => Effect.succeed(pid === process.pid),
+            processInfo: () => Effect.undefined,
+            ancestry: () => Effect.succeed([{ pid: process.pid, name: "codex" }]),
+            processArgv: () => Effect.succeed(["codex"]),
+          }),
         }
       : {}),
     ...(options?.onSpawn !== undefined
       ? {
-          spawner: Layer.succeed(
+          spawner: Layer.effect(
             ChildProcessSpawner.ChildProcessSpawner,
-            makeFakeSpawner(options.onSpawn),
-          ),
+            Effect.map(ChildProcessSpawner.ChildProcessSpawner, (real) =>
+              makeMockSpawner(options.onSpawn!, real),
+            ),
+          ).pipe(Layer.provide(BunServices.layer)),
         }
       : {}),
   });
@@ -278,7 +243,7 @@ const pickupsOf = (pageDir: string) =>
   readEvents(pageDir).pipe(
     Effect.map((events) =>
       events
-        .filter((e) => e.kind === "pickup")
+        .filter((e) => e.kind === "delivery")
         .map(
           (e) =>
             [
@@ -373,10 +338,11 @@ const withCodexTask = <A, E, R>(
     readonly html?: string;
     readonly env?: Record<string, string | undefined>;
     readonly claim?: boolean;
+    readonly owner?: SessionOwner;
     readonly onSpawn?: (
       command: string,
       args: ReadonlyArray<string>,
-    ) => Effect.Effect<SpawnResponse>;
+    ) => Effect.Effect<MockCommandResult>;
     readonly codexAncestry?: boolean;
   },
   use: (t: TaskEnv) => Effect.Effect<A, E, R>,
@@ -443,17 +409,21 @@ const withCodexTask = <A, E, R>(
 
       const adapterScope = yield* Scope.fork(yield* Scope.Scope);
       if (options.claim !== false) {
-        yield* sessions.ensure(SESSION_ID, { kind: "pid", pid: process.pid });
+        if (options.owner?.kind === "codex-chat") {
+          yield* sessions.syncTranscriptTurn(SESSION_ID, rollout.path);
+        }
+        yield* sessions.ensure(
+          SESSION_ID,
+          options.owner ?? { kind: "pid", pid: process.pid },
+        );
         yield* claimPage(pageDir, "acq-codex");
         yield* sessions.closeTurn(SESSION_ID);
         yield* sessions.syncTranscriptTurn(SESSION_ID, rollout.path);
-        const provenance = yield* payloadProvenance({ includePath: true });
+        const provenance = yield* checkoutProvenance;
         yield* leases
-          .takeLease(home.sessionLeasePath(SESSION_ID, "wait"), { supersede: true })
-          .pipe(Scope.provide(adapterScope));
-        yield* leases
-          .takeLease(home.sessionLeasePath(SESSION_ID, "adapter"), {
-            content: { ...provenance },
+          .supersede(home.sessionLeasePath(SESSION_ID, "wait"), {
+            ...provenance,
+            protocol: KERNEL_PROTOCOL,
           })
           .pipe(Scope.provide(adapterScope));
       }
@@ -873,7 +843,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
           for (const id of [asked.id, second.id]) {
             const wf = work2.workflows.find((w) => w.input === id)!;
             assert.deepStrictEqual(
-              [wf.state, wf.reason, wf.taken_in],
+              [wf.state, wf.reason, wf.delivered],
               ["waiting", null, true],
             );
           }
@@ -903,7 +873,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
           );
           assert.isTrue(
             yield* (yield* FileSystem.FileSystem).exists(
-              DELIVERY.file((yield* StateHome).deliveryPath(d1.id), yield* Path.Path),
+              (yield* StateHome).deliveryPath(d1.id),
             ),
           );
 
@@ -970,57 +940,24 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
               .makeDirectory(pathService.dirname(p), { recursive: true })
               .pipe(Effect.andThen(fs.writeFileString(p, JSON.stringify(v))));
 
-          const keptPath = DELIVERY.file(
-            home.deliveryPath("000000000000000a"),
-            pathService,
-          );
-          const retiredPath = DELIVERY.file(
-            home.deliveryPath("000000000000000b"),
-            pathService,
-          );
-          const foreignLive = pathService.join(
-            home.deliveriesDir,
-            "000000000000000c@999.json",
-          );
-          const foreignGone = pathService.join(
-            home.deliveriesDir,
-            "0000000000000015@999.json",
-          );
-          const pagelessMissing = DELIVERY.file(
-            home.deliveryPath("0000000000000013"),
-            pathService,
-          );
+          const keptPath = home.deliveryPath("000000000000000a");
+          const retiredPath = home.deliveryPath("000000000000000b");
+          const pagelessMissing = home.deliveryPath("0000000000000013");
 
           yield* writeJson(keptPath, {
-            format: DELIVERY.format,
             id: "000000000000000a",
             batches: [{ page: t.pageDir, events: [] }],
           });
           yield* writeJson(retiredPath, {
-            format: DELIVERY.format,
             id: "000000000000000b",
             batches: [{ page: gone, events: [] }],
           });
-          const fLiveBody = JSON.stringify({
-            format: "leaf-delivery/999",
-            id: "000000000000000c",
-            batches: [{ page: t.pageDir, events: [] }],
-          });
-          const fGoneBody = JSON.stringify({
-            format: "leaf-delivery/999",
-            id: "0000000000000015",
-            batches: [{ page: gone, events: [] }],
-          });
-          yield* fs.writeFileString(foreignLive, fLiveBody);
-          yield* fs.writeFileString(foreignGone, fGoneBody);
-          yield* writeJson(pagelessMissing, { format: DELIVERY.format });
+          yield* writeJson(pagelessMissing, { unexpected: true });
 
           assert.strictEqual(yield* (yield* Delivery).retireGoneDeliveries, 1);
           assert.isTrue(yield* fs.exists(keptPath));
           assert.isFalse(yield* fs.exists(retiredPath));
           assert.isTrue(yield* fs.exists(pagelessMissing));
-          assert.strictEqual(yield* fs.readFileString(foreignLive), fLiveBody);
-          assert.strictEqual(yield* fs.readFileString(foreignGone), fGoneBody);
         }),
       ),
   );
@@ -1109,7 +1046,7 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             ["queued", null, [lastAsked.id]],
           ]);
 
-          // 2. Adapter retiring with no held pages removes codex.log and leaves unheld files.
+          // 2. Adapter retiring with no held pages removes codex.log and leaves unclaimed files.
           yield* claims.remove(replaced);
           yield* claims.remove(kept);
           const logPath = home.sessionCodexLogPath(SESSION_ID);
@@ -1120,14 +1057,15 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
           const entries = yield* fs.readDirectory(home.sessionsDir);
           assert.include(
             entries,
-            pathService.basename(home.sessionLeasePath(SESSION_ID, "adapter")),
+            pathService.basename(home.sessionLeasePath(SESSION_ID, "wait")),
           );
           for (const entry of entries)
             assert.isFalse(
               yield* fileLock.probeHeld(pathService.join(home.sessionsDir, entry)),
             );
 
-          // 3. Unreachable queue releases both leases & failed `cmdClaim` preserves prior claim.
+          // 3. Unreachable queue refuses before taking .wait lease & failed `cmdClaim` preserves prior claim.
+          yield* sessions.syncTranscriptTurn(SESSION_ID, t.rollout.path);
           yield* fs.makeDirectory(`${t.dir}/bin`, { recursive: true });
           yield* fs.writeFileString(
             `${t.dir}/bin/codex`,
@@ -1147,20 +1085,16 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             },
           );
           assert.include(
-            (yield* runAdapter(CODEX_HARNESS, "codex").pipe(
+            (yield* ensureAdapter(CODEX_HARNESS, { publishClaim: Effect.void }).pipe(
               Effect.flip,
               Effect.provide(failLayer),
             )).message,
             "queue unsupported",
           );
           assert.isFalse(
-            yield* fileLock.probeHeld(home.sessionLeasePath(SESSION_ID, "adapter")),
-          );
-          assert.isFalse(
             yield* fileLock.probeHeld(home.sessionLeasePath(SESSION_ID, "wait")),
           );
 
-          yield* sessions.syncTranscriptTurn(SESSION_ID, t.rollout.path);
           const claimFailLayer = makeCodexLayer(
             {
               XDG_STATE_HOME: t.stateHome,
@@ -1344,7 +1278,7 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
             yield* tellAgent("page state", {}, [
               {
                 code: "invalid-source",
-                severity: "advice",
+                severity: "warning",
                 values: {},
                 text: "saved index.html failed activation",
               },
@@ -1732,10 +1666,7 @@ describe("codex adapter contracts — resume, mid-turn claims, quiet path & race
 
           for (const ending of ["Stop", "Interrupt"] as const) {
             const pPrev = yield* createPage(`${t.dir}/prev-${ending}`);
-            yield* fs.writeFileString(
-              PREVIEW.file(`${pPrev}/preview.json`, yield* Path.Path),
-              "{}",
-            );
+            yield* fs.writeFileString(`${pPrev}/preview.json`, "{}");
             yield* sessions.endSession(SESSION_ID);
             yield* t.hook("UserPromptSubmit", "prev-turn");
             yield* t.claimPage(pPrev, `acq-${ending}`);
@@ -1866,19 +1797,29 @@ describe("codex adapter contracts — resume, mid-turn claims, quiet path & race
 // ============================================================================
 
 describe("codex adapter contracts — desktop wake, partial ack, pointer windows & retries", () => {
-  it.live.each(["ok", "failed", "terminal"] as const)(
-    "desktop wake runs after queue pickup without resending (%s)",
+  it.live.each(["desktop", "chatgpt", "failed", "ide", "terminal"] as const)(
+    "desktop wake runs after queue pickup only for Codex Desktop codex-chat owners without resending (%s)",
     (mode) => {
       const opened: Array<ReadonlyArray<string>> = [];
       let pickupsAtOpen: ReadonlyArray<
         readonly [unknown, unknown, ReadonlyArray<string>]
       > = [];
       let pageRef = "";
+      const shouldWake = mode === "desktop" || mode === "chatgpt" || mode === "failed";
+      const originator =
+        mode === "chatgpt" || mode === "failed"
+          ? "Codex"
+          : mode === "ide"
+            ? "codex_vscode"
+            : "Codex Desktop";
       return withCodexTask(
         {
+          owner:
+            mode === "terminal"
+              ? { kind: "pid", pid: process.pid }
+              : { kind: "codex-chat" },
           env: {
-            CODEX_INTERNAL_ORIGINATOR_OVERRIDE:
-              mode === "terminal" ? "codex_exec" : "Codex Desktop",
+            CODEX_INTERNAL_ORIGINATOR_OVERRIDE: originator,
           },
           onSpawn: (command, args) =>
             Effect.gen(function* () {
@@ -1902,15 +1843,11 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
             assert.deepStrictEqual(yield* pickupsOf(t.pageDir), [
               ["queued", null, [asked.id]],
             ]);
-            if (isDarwin) {
-              assert.deepStrictEqual(
-                opened,
-                mode === "terminal"
-                  ? []
-                  : [["open", "-g", `codex://threads/wake/${SESSION_ID}`]],
-              );
-              if (mode !== "terminal")
-                assert.deepStrictEqual(pickupsAtOpen, [["queued", null, [asked.id]]]);
+            if (isDarwin && shouldWake) {
+              assert.deepStrictEqual(opened, [
+                ["open", "-g", `codex://threads/wake/${SESSION_ID}`],
+              ]);
+              assert.deepStrictEqual(pickupsAtOpen, [["queued", null, [asked.id]]]);
             } else {
               assert.deepStrictEqual(opened, []);
             }
@@ -2004,7 +1941,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
               (yield* (yield* Presence).readWork(
                 t.pageDir,
                 yield* readEvents(t.pageDir),
-              )).work.answers.map((a) => [a.state, a.taken_in]),
+              )).work.answers.map((a) => [a.state, a.delivered]),
               [["waiting", false]],
             );
 
@@ -2175,9 +2112,10 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
 
           // 1. Failed queue leaves pickups empty and retries cleanly; unread queued pointer lands inline at Stop.
           const asked = yield* t.comment("Retry me");
-          const timeoutSpawner = makeFakeSpawner(() =>
-            Effect.succeed({ exitCode: 1, stderr: "Codex queue command timed out" }),
-          );
+          const timeoutSpawner = makeMockSpawner(() => ({
+            exitCode: 1,
+            stderr: "Codex queue command timed out",
+          }));
           assert.include(
             String(
               yield* t
@@ -2417,21 +2355,21 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
             );
             yield* Deferred.await(ready);
 
-            yield* waitForStanding(["terminal", "waiting", "terminal"]);
+            yield* waitForStanding(["awaiting_user", "waiting", "awaiting_user"]);
 
-            // A tool hook renewing the turn preserves the terminal approval wait.
+            // A tool hook renewing the turn preserves the prompt approval wait.
             yield* t.hook("PostToolUse", "user-turn");
             assert.deepStrictEqual(yield* standing(), [
-              "terminal",
+              "awaiting_user",
               "waiting",
-              "terminal",
+              "awaiting_user",
             ]);
 
             activeFlags.length = 0;
             yield* waitForStanding([null, "waiting", null]);
 
             activeFlags.push("waitingOnUserInput");
-            yield* waitForStanding(["terminal", "waiting", "terminal"]);
+            yield* waitForStanding(["awaiting_user", "waiting", "awaiting_user"]);
 
             yield* Fiber.interrupt(adapterFiber);
             assert.deepStrictEqual(yield* standing(), [null, "waiting", null]);
@@ -2594,9 +2532,203 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
       ),
   );
 
-  it.live("keeps a same-copy adapter in preparingAdapter", () =>
+  it.live("keeps a same-copy adapter in ensureAdapter", () =>
     withCodexTask({}, () =>
-      Effect.scoped(preparingAdapter(CODEX_HARNESS, Duration.seconds(5))),
+      ensureAdapter(CODEX_HARNESS, { deadline: Duration.seconds(5) }),
     ),
+  );
+
+  it.live(
+    "runAdapter retires immediately when claims empty, and re-acquires .wait if a claim lands right as it releases",
+    () => {
+      const queuedIds: Array<string> = [];
+      let signalQueued: (() => void) | undefined;
+      return withCodexTask(
+        {
+          claim: false,
+          onSpawn: (_cmd, args) => {
+            if (args[0] === "queue" && args[1] === "--thread") {
+              queuedIds.push(args[2] ?? "");
+              signalQueued?.();
+            }
+            return Effect.succeed({ exitCode: 0 });
+          },
+        },
+        (t) =>
+          Effect.gen(function* () {
+            const home = yield* StateHome;
+            const fileLock = yield* FileLock;
+            const claims = yield* Claims;
+            const waitPath = home.sessionLeasePath(SESSION_ID, "wait");
+            const queued = yield* Deferred.make<void>();
+            signalQueued = () => {
+              Deferred.doneUnsafe(queued, Exit.void);
+            };
+
+            // Simulate a claim landing in the window between the first empty `claims.held`
+            // check and the post-release Dekker recheck.
+            let heldChecks = 0;
+            const racedClaims = Claims.of({
+              ...claims,
+              held: (session) =>
+                Effect.gen(function* () {
+                  heldChecks += 1;
+                  if (heldChecks === 2) {
+                    const claim = yield* claims
+                      .prepare(CODEX_HARNESS, t.pageDir, t.dir)
+                      .pipe(Effect.orDie);
+                    yield* claims.publish(t.pageDir, claim).pipe(Effect.orDie);
+                    yield* t.comment("arrived during retirement").pipe(Effect.orDie);
+                  }
+                  return yield* claims.held(session);
+                }),
+            });
+
+            const adapterFiber = yield* runAdapter(CODEX_HARNESS, "codex").pipe(
+              Effect.provideService(Claims, racedClaims),
+              Effect.forkChild,
+            );
+
+            yield* Deferred.await(queued);
+            assert.deepStrictEqual(queuedIds, [SESSION_ID]);
+            assert.isTrue(yield* fileLock.probeHeld(waitPath));
+
+            // Removing the claim retires the adapter immediately and releases `.wait`.
+            yield* claims.remove(t.pageDir);
+            assert.strictEqual(yield* Fiber.join(adapterFiber), 0);
+            assert.isFalse(yield* fileLock.probeHeld(waitPath));
+          }),
+      );
+    },
+  );
+
+  it.live(
+    "renews an older-protocol page before replacing the Codex adapter in Reconnect.serveAgain, and keeps the older adapter when renewal fails",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const fakeBin = yield* fs.makeTempDirectoryScoped({ prefix: "lf-cx-bin-" });
+        const fakeCodex = pathService.join(fakeBin, "codex");
+        yield* fs.writeFileString(fakeCodex, "#!/bin/sh\nexit 0\n");
+        yield* fs.chmod(fakeCodex, 0o755);
+        const envPath = `${fakeBin}:${(yield* readEnv("PATH")) ?? ""}`;
+
+        // 1. Unrenewable page (unknown event kind at older protocol) keeps the older adapter intact.
+        const unrenewableSpawns: Array<string> = [];
+        yield* withCodexTask(
+          {
+            claim: false,
+            env: { PATH: envPath },
+            onSpawn: (cmd, args) =>
+              Effect.sync(() => {
+                unrenewableSpawns.push(`${cmd} ${args.join(" ")}`);
+                return { exitCode: 0 };
+              }),
+          },
+          (t) =>
+            Effect.gen(function* () {
+              const leases = yield* Leases;
+              const home = yield* StateHome;
+              const sessions = yield* Sessions;
+              const reconnect = yield* Reconnect;
+
+              yield* sessions.ensure(SESSION_ID, { kind: "pid", pid: process.pid });
+              yield* sessions.syncTranscriptTurn(SESSION_ID, t.rollout.path);
+              yield* t.claimPage(t.pageDir, "acq-old");
+              yield* fs.writeFileString(
+                pathService.join(t.pageDir, EVENTS_FILE),
+                `${JSON.stringify({ id: "bad1", seq: 99, ts: "2026-01-01T00:00:00Z", kind: "unknown_future_kind", author: "agent" })}\n`,
+                { flag: "a" },
+              );
+              yield* fs.writeFileString(
+                pathService.join(t.pageDir, "layer.json"),
+                JSON.stringify({
+                  format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                  packages: ["default"],
+                }),
+              );
+              const waitPath = home.sessionLeasePath(SESSION_ID, "wait");
+              yield* leases.supersede(waitPath, {
+                commit: "000000000000",
+                path: "/old-leaf",
+                protocol: KERNEL_PROTOCOL - 1,
+              });
+
+              yield* reconnect.serveAgain(
+                CODEX_HARNESS,
+                yield* Clock.currentTimeMillis,
+                t.dir,
+              );
+              assert.deepStrictEqual(unrenewableSpawns, []);
+              assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+                commit: "000000000000",
+                path: "/old-leaf",
+                protocol: KERNEL_PROTOCOL - 1,
+              });
+              assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
+            }),
+        );
+
+        // 2. Renewable older-protocol page is renewed BEFORE starting the replacement adapter.
+        const layerFormatsAtAdapterSpawn: Array<string> = [];
+        let renewablePage = "";
+        yield* withCodexTask(
+          {
+            claim: false,
+            env: { PATH: envPath },
+            onSpawn: (cmd, args) =>
+              Effect.gen(function* () {
+                if (args[0] === "queue" && args[1] === "--help") {
+                  return { exitCode: 0 };
+                }
+                if (args.includes("codex") && args.includes("run")) {
+                  const text = yield* fs
+                    .readFileString(pathService.join(renewablePage, "layer.json"))
+                    .pipe(Effect.orDie);
+                  layerFormatsAtAdapterSpawn.push(
+                    String((JSON.parse(text) as { format?: string }).format ?? ""),
+                  );
+                }
+                return { exitCode: 1, stderr: `stubbed ${cmd}` };
+              }),
+          },
+          (t) =>
+            Effect.gen(function* () {
+              renewablePage = t.pageDir;
+              const leases = yield* Leases;
+              const home = yield* StateHome;
+              const sessions = yield* Sessions;
+              const reconnect = yield* Reconnect;
+
+              yield* sessions.ensure(SESSION_ID, { kind: "pid", pid: process.pid });
+              yield* sessions.syncTranscriptTurn(SESSION_ID, t.rollout.path);
+              yield* t.claimPage(t.pageDir, "acq-renew");
+              yield* fs.writeFileString(
+                pathService.join(t.pageDir, "layer.json"),
+                JSON.stringify({
+                  format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+                  packages: ["default"],
+                }),
+              );
+              const waitPath = home.sessionLeasePath(SESSION_ID, "wait");
+              yield* leases.supersede(waitPath, {
+                commit: "000000000000",
+                path: "/old-leaf",
+                protocol: KERNEL_PROTOCOL - 1,
+              });
+
+              yield* reconnect.serveAgain(
+                CODEX_HARNESS,
+                yield* Clock.currentTimeMillis,
+                t.dir,
+              );
+              assert.isNull(yield* writeRefusal(t.pageDir));
+              assert.deepStrictEqual(layerFormatsAtAdapterSpawn, [
+                `leaf-layer/${KERNEL_PROTOCOL}`,
+              ]);
+            }),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

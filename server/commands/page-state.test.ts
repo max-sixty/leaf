@@ -1,24 +1,22 @@
 /**
  * Behavioral and CLI contract tests for `leaf page state`.
  */
-import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "@effect/vitest";
+import { Effect, FileSystem, Path } from "effect";
 import { Delivery } from "../agents/delivery";
-import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
+import { agentWorkspaceLayer, Workspace } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { activateSource } from "../records/activation";
 import { readEvents, toEventRecord } from "../records/events";
 import { writeVisuals } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
 import { cmdStamp } from "../records/stamping";
-import { makeTestPage } from "../records/contract-test-helpers";
 import { TEST_PAGE } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { buildServedReading, neededRevisions } from "../serving/served-page";
 import { dataVersion, readData } from "../source/data";
-import { excerptWords } from "../../browser/runtime/lib/words";
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import { readPageCandidate } from "../source/layer";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import {
@@ -28,7 +26,7 @@ import {
   revisionEvents,
 } from "../source/revisions";
 import { REVISIONS_DIR } from "../storage/files";
-import { runMainCli } from "./cli-test-helpers";
+import { relPkg, runMainCli } from "./cli-test-helpers";
 import {
   type ThreadPageState,
   type WholePageState,
@@ -36,15 +34,7 @@ import {
   cmdPageState,
 } from "./page-state";
 
-const makeCmdLayer = (stateHome: string) => {
-  const envLayer = ConfigProvider.layer(
-    ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
-  );
-  return LiveAgentsLayer.pipe(
-    Layer.provideMerge(envLayer),
-    Layer.provideMerge(BunServices.layer),
-  );
-};
+let pageSeq = 0;
 
 const makeScopedPage = (
   html: string | null,
@@ -55,21 +45,20 @@ const makeScopedPage = (
   },
 ) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const root = yield* fs.realPath(
-      yield* fs.makeTempDirectoryScoped({ prefix: "leaf-page-state-" }),
-    );
-    const pageDir = pathService.join(root, "page");
-    const stateHome = pathService.join(root, "state");
+    const { at, stateHome, fs, path: pathService } = yield* Workspace;
+    const pageDir = at(`page-${++pageSeq}`);
     yield* fs.makeDirectory(pageDir, { recursive: true });
-    yield* fs.makeDirectory(stateHome, { recursive: true });
     if (options?.packages !== undefined || options?.protocol !== undefined) {
+      const packages = (options.packages ?? ["default"]).map((pkg) =>
+        pkg.startsWith(".")
+          ? relPkg(pathService, pathService.resolve(pkg), pageDir)
+          : pkg,
+      );
       yield* fs.writeFileString(
         pathService.join(pageDir, "layer.json"),
         JSON.stringify({
           format: `leaf-layer/${options.protocol ?? KERNEL_PROTOCOL}`,
-          packages: options.packages ?? ["default"],
+          packages,
         }),
       );
     }
@@ -79,640 +68,598 @@ const makeScopedPage = (
     if (html !== null) {
       yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
     }
-    return { root, pageDir, stateHome };
+    return {
+      pageDir,
+      stateHome,
+      writeHtml: (nextHtml: string) =>
+        fs.writeFileString(pathService.join(pageDir, "index.html"), nextHtml),
+    };
   });
 
-describe("commands/page-state — behavioral contract & CLI", () => {
-  it("prints RESULT / TYPES Effect Schema in `leaf page state --help`", async () => {
-    const res = await Effect.runPromise(
-      Effect.scoped(runMainCli(["page", "state", "--help"])).pipe(
-        Effect.provide(BunServices.layer),
-      ),
-    );
-    expect(res.exitCode).toBe(0);
-    expect(res.stdout).toContain("RESULT");
-    expect(res.stdout).toContain("WholePageState | WidgetPageState | ThreadPageState");
-    expect(res.stdout).toContain("TYPES");
-    expect(res.stdout).toContain("WholePageState: object");
-    expect(res.stdout).toContain("WidgetPageState: object");
-    expect(res.stdout).toContain("ThreadPageState: object");
-    expect(res.stdout).toContain("WidgetAction: object");
-    expect(res.stdout).toContain("WidgetReport: object");
-    expect(res.stdout).toContain("WorkRecord: object");
-    expect(res.stdout).toContain("Workflow: object");
-    expect(res.stdout).toContain("ThreadMessage: object");
-    expect(res.stdout).toContain("omitted?: OmittedCounts");
-  });
+const withPageState = it.layer(agentWorkspaceLayer({ prefix: "leaf-page-state-" }), {
+  excludeTestServices: true,
+  buildPerTest: true,
+});
 
-  it("reads a question asked in a message by the message's words, and counts it ended once its thread closes", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { pageDir, stateHome } = yield* makeScopedPage(
-            "<!doctype html><html><head><title>Figs</title></head><body><p>Figs.</p></body></html>",
-            { packages: ["default"] },
+withPageState("commands/page-state — behavioral contract & CLI", (it) => {
+  it.effect("prints RESULT / TYPES Effect Schema in `leaf page state --help`", () =>
+    Effect.gen(function* () {
+      const res = yield* runMainCli(["page", "state", "--help"]);
+      expect(res.exitCode).toBe(0);
+      expect(res.stdout).toContain("RESULT");
+      expect(res.stdout).toContain(
+        "WholePageState | WidgetPageState | ThreadPageState",
+      );
+      expect(res.stdout).toContain("TYPES");
+      expect(res.stdout).toContain("WholePageState: object");
+      expect(res.stdout).toContain("WidgetPageState: object");
+      expect(res.stdout).toContain("ThreadPageState: object");
+      expect(res.stdout).toContain("WidgetAction: object");
+      expect(res.stdout).toContain("WidgetReport: object");
+      expect(res.stdout).toContain("WorkRecord: object");
+      expect(res.stdout).toContain("Workflow: object");
+      expect(res.stdout).toContain("ThreadMessage: object");
+      expect(res.stdout).toContain("omitted?: OmittedCounts");
+    }),
+  );
+
+  it.effect(
+    "reads a question asked in a message by the message's words, and counts it ended once its thread closes",
+    () =>
+      Effect.gen(function* () {
+        const { pageDir } = yield* makeScopedPage(
+          "<!doctype html><html><head><title>Figs</title></head><body><p>Figs.</p></body></html>",
+          { packages: ["default"] },
+        );
+        const state = (options?: Parameters<typeof cmdPageState>[2]) =>
+          cmdPageState(pageDir, undefined, options).pipe(
+            Effect.map((read) => read as WholePageState),
           );
-          const layer = makeCmdLayer(stateHome);
-          const state = (options?: Parameters<typeof cmdPageState>[2]) =>
-            cmdPageState(pageDir, undefined, options).pipe(
-              Effect.map((read) => read as WholePageState),
-              Effect.provide(layer),
-            );
-          const post = (event: Record<string, unknown>) =>
-            withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)).pipe(
-              Effect.map(({ record }) => record.id),
-              Effect.provide(layer),
-            );
-          yield* state();
-
-          const text =
-            'Which fig do you mean?\n\n<lf-options id="fig">' +
-            '<lf-option id="left" label="Left">Left</lf-option>' +
-            '<lf-option id="right" label="Right">Right</lf-option></lf-options>' +
-            '<lf-options id="old" settled><lf-option id="was" label="Was">Was</lf-option>' +
-            "</lf-options>";
-          const thread = yield* post({
-            kind: "comment",
-            author: "agent",
-            agent: "Claude",
-            revision: 1,
-            text,
-          });
-          const asked = (yield* state()).questions;
-          expect(asked.map(({ prompt }) => prompt)).toEqual([
-            { text: "Which fig do you mean?", target: "fig" },
-          ]);
-
-          // It waits on nobody, so an agent reads it only among the ended ones.
-          yield* post({ kind: "resolve", author: "user", thread });
-          const closed = yield* state();
-          expect(closed.questions).toEqual([]);
-          expect(closed.omitted).toEqual({ ended_questions: 1, resolved_threads: 1 });
-          const all = (yield* state({ includeFinished: true })).questions;
-          expect(all).toMatchObject([
-            { id: "widget:fig", state: "waiting", answer: null, next_actor: null },
-          ]);
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
-
-  it("renders full refusal text in source.error for missing CSS, broken page/registry.json, and missing media", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-
-          // Missing CSS
-          const cssCase = yield* makeScopedPage(
-            '<!doctype html><html><head><title>CSS</title><link rel="stylesheet" href="page/missing.css"></head><body><section id="s1"><p>hi</p></section></body></html>',
-            { packages: ["default"] },
+        const post = (event: Record<string, unknown>) =>
+          withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)).pipe(
+            Effect.map(({ record }) => record.id),
           );
-          const cssState = (yield* cmdPageState(cssCase.pageDir).pipe(
-            Effect.provide(makeCmdLayer(cssCase.stateHome)),
-          )) as WholePageState;
-          expect(cssState.source.live).toBe(false);
-          expect(cssState.source.error).toContain("/page/missing.css");
-          expect(cssState.source.error).toContain("cannot capture dependency");
+        yield* state();
 
-          // Missing media
-          const mediaCase = yield* makeScopedPage(
-            '<!doctype html><html><head><title>Media</title></head><body><section id="s1"><img src="/media/0123456789abcdef.png" alt="x"></section></body></html>',
-            { packages: ["default"] },
-          );
-          const mediaState = (yield* cmdPageState(mediaCase.pageDir).pipe(
-            Effect.provide(makeCmdLayer(mediaCase.stateHome)),
-          )) as WholePageState;
-          expect(mediaState.source.live).toBe(false);
-          expect(mediaState.source.error).toBe(
-            "/media/0123456789abcdef.png isn't in the page directory; `leaf page media` puts it there (refused so that the user sees what the agent wrote)",
-          );
+        const text =
+          'Which fig do you mean?\n\n<lf-options id="fig">' +
+          '<lf-option id="left" label="Left">Left</lf-option>' +
+          '<lf-option id="right" label="Right">Right</lf-option></lf-options>' +
+          '<lf-options id="old" settled><lf-option id="was" label="Was">Was</lf-option>' +
+          "</lf-options>";
+        const thread = yield* post({
+          kind: "comment",
+          author: "agent",
+          agent: "Claude",
+          revision: 1,
+          text,
+        });
+        const asked = (yield* state()).questions;
+        expect(asked.map(({ prompt }) => prompt)).toEqual([
+          { text: "Which fig do you mean?", target: "fig" },
+        ]);
 
-          // Broken page/registry.json
-          const regCase = yield* makeScopedPage(
-            '<!doctype html><html><head><title>Reg</title></head><body><section id="s1"><p>hi</p></section></body></html>',
-            { packages: ["default"] },
-          );
-          yield* fs.makeDirectory(pathService.join(regCase.pageDir, "page"), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(
-            pathService.join(regCase.pageDir, "page", "registry.json"),
-            '{"lf-bad": 42}',
-          );
-          const regState = (yield* cmdPageState(regCase.pageDir).pipe(
-            Effect.provide(makeCmdLayer(regCase.stateHome)),
-          )) as WholePageState;
-          expect(regState.source.live).toBe(false);
-          expect(regState.source.error).toContain("must be objects");
-          expect(regState.source.error).not.toBe("declaration-not-object");
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
+        // It waits on nobody, so an agent reads it only among the ended ones.
+        yield* post({ kind: "resolve", author: "user", thread });
+        const closed = yield* state();
+        expect(closed.questions).toEqual([]);
+        expect(closed.omitted).toEqual({ ended_questions: 1, resolved_threads: 1 });
+        const all = (yield* state({ includeFinished: true })).questions;
+        expect(all).toMatchObject([
+          { id: "widget:fig", state: "waiting", answer: null, next_actor: null },
+        ]);
+      }),
+  );
 
-  it("refuses invalid flag combinations, unknown targets with loggedId hints, and protocol mismatches", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { pageDir, stateHome } = yield* makeScopedPage(
-            [
-              "<!doctype html>",
-              "<html><head><title>Refusals</title></head><body>",
-              '  <lf-group id="s1"><h2>Choose</h2><lf-options id="c1"><lf-option id="a" label="A">A</lf-option></lf-options></lf-group>',
-              "</body></html>",
-            ].join("\n"),
-            { packages: ["default"] },
-          );
-          const layer = makeCmdLayer(stateHome);
+  it.effect(
+    "renders full refusal text in source.error for missing CSS, broken page/registry.json, and missing media",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
 
-          const noTargetErr = yield* cmdPageState(pageDir, undefined, {
-            after: 0,
-          }).pipe(Effect.flip, Effect.provide(layer));
-          expect(noTargetErr._tag).toBe("RefusedError");
-          expect(noTargetErr.message).toBe(
-            "--after and --limit choose among one thread's messages, so also give the id of a message in it",
-          );
+        // Missing CSS
+        const cssCase = yield* makeScopedPage(
+          '<!doctype html><html><head><title>CSS</title><link rel="stylesheet" href="page/missing.css"></head><body><section id="s1"><p>hi</p></section></body></html>',
+          { packages: ["default"] },
+        );
+        const cssState = (yield* cmdPageState(cssCase.pageDir)) as WholePageState;
+        expect(cssState.source.live).toBe(false);
+        expect(cssState.source.error).toContain("/page/missing.css");
+        expect(cssState.source.error).toContain("cannot capture dependency");
 
-          const allWithTargetErr = yield* cmdPageState(pageDir, "c1", {
-            includeFinished: true,
-          }).pipe(Effect.flip, Effect.provide(layer));
-          expect(allWithTargetErr._tag).toBe("RefusedError");
-          expect(allWithTargetErr.message).toBe(
-            "--all applies only to whole-page state; omit it when naming a thread or widget",
-          );
+        // Missing media
+        const mediaCase = yield* makeScopedPage(
+          '<!doctype html><html><head><title>Media</title></head><body><section id="s1"><img src="/media/0123456789abcdef.png" alt="x"></section></body></html>',
+          { packages: ["default"] },
+        );
+        const mediaState = (yield* cmdPageState(mediaCase.pageDir)) as WholePageState;
+        expect(mediaState.source.live).toBe(false);
+        expect(mediaState.source.error).toBe(
+          "/media/0123456789abcdef.png isn't in the page directory; `leaf page media` puts it there (refused so that the user sees what the agent wrote)",
+        );
 
-          const pageWidgetErr = yield* cmdPageState(pageDir, "c1", {
-            limit: 5,
-          }).pipe(Effect.flip, Effect.provide(layer));
-          expect(pageWidgetErr._tag).toBe("RefusedError");
-          expect(pageWidgetErr.message).toBe(
-            "'c1' is a widget; --after and --limit choose among a thread's messages",
-          );
+        // Broken page/registry.json
+        const regCase = yield* makeScopedPage(
+          '<!doctype html><html><head><title>Reg</title></head><body><section id="s1"><p>hi</p></section></body></html>',
+          { packages: ["default"] },
+        );
+        yield* fs.makeDirectory(pathService.join(regCase.pageDir, "page"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(regCase.pageDir, "page", "registry.json"),
+          '{"lf-bad": 42}',
+        );
+        const regState = (yield* cmdPageState(regCase.pageDir)) as WholePageState;
+        expect(regState.source.live).toBe(false);
+        expect(regState.source.error).toContain("must be objects");
+        expect(regState.source.error).not.toBe("declaration-not-object");
+      }),
+  );
 
-          const activationEventId = yield* withPageTransaction(pageDir, {}, (tx) =>
-            Effect.succeed(tx.events[0]!.id),
-          ).pipe(Effect.provide(layer));
-          const unknownTargetErr = yield* cmdPageState(pageDir, activationEventId).pipe(
-            Effect.flip,
-            Effect.provide(layer),
-          );
-          expect(unknownTargetErr._tag).toBe("RefusedError");
-          expect(unknownTargetErr.message).toContain(
-            "is an activation in this page's log",
-          );
+  it.effect(
+    "refuses invalid flag combinations, unknown targets with loggedId hints, and protocol mismatches",
+    () =>
+      Effect.gen(function* () {
+        const { pageDir } = yield* makeScopedPage(
+          [
+            "<!doctype html>",
+            "<html><head><title>Refusals</title></head><body>",
+            '  <lf-group id="s1"><h2>Choose</h2><lf-options id="c1"><lf-option id="a" label="A">A</lf-option></lf-options></lf-group>',
+            "</body></html>",
+          ].join("\n"),
+          { packages: ["default"] },
+        );
 
-          const older = yield* makeScopedPage(
-            "<!doctype html><html><head><title>Old</title></head><body><section id='s'><h2>Plan</h2><p>hi</p></section></body></html>",
-            { packages: ["default"], protocol: KERNEL_PROTOCOL },
-          );
-          const olderLayer = makeCmdLayer(older.stateHome);
-          yield* cmdPageState(older.pageDir).pipe(Effect.provide(olderLayer));
-          const revsBefore = listRevisions(yield* readEvents(older.pageDir));
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          yield* fs.writeFileString(
-            pathService.join(older.pageDir, "layer.json"),
-            JSON.stringify({
-              format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
-              packages: ["default"],
-            }),
-          );
-          yield* fs.writeFileString(
-            pathService.join(older.pageDir, "index.html"),
-            "<!doctype html><html><head><title>Old</title></head><body><section id='s'><h2>Plans</h2><p>hi</p></section></body></html>",
-          );
-          const olderErr = yield* cmdPageState(older.pageDir).pipe(
-            Effect.flip,
-            Effect.provide(olderLayer),
-          );
-          expect(olderErr._tag).toBe("RefusedError");
-          expect(olderErr.message).toContain("page protocol");
-          expect(olderErr.message).toContain(`leaf page init ${older.pageDir}`);
-          expect(listRevisions(yield* readEvents(older.pageDir))).toEqual(revsBefore);
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
+        const noTargetErr = yield* cmdPageState(pageDir, undefined, {
+          after: 0,
+        }).pipe(Effect.flip);
+        expect(noTargetErr._tag).toBe("RefusedError");
+        expect(noTargetErr.message).toBe(
+          "--after and --limit choose among one thread's messages, so also give the id of a message in it",
+        );
 
-  it("handles --all/omitted, thread paging with --after/--limit, summaries, and source-not-activated", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const { pageDir, stateHome } = yield* makeScopedPage(
-            [
-              "<!doctype html>",
-              "<html><head><title>Rich</title></head><body>",
-              '  <lf-group id="sec"><h2>Decision</h2><p>Pick an option below.</p><lf-options id="pick"><lf-option id="o1" label="One">One</lf-option><lf-option id="o2" label="Two">Two</lf-option></lf-options></lf-group>',
-              "</body></html>",
-            ].join("\n"),
-            { packages: ["default"] },
-          );
-          const layer = makeCmdLayer(stateHome);
+        const allWithTargetErr = yield* cmdPageState(pageDir, "c1", {
+          includeFinished: true,
+        }).pipe(Effect.flip);
+        expect(allWithTargetErr._tag).toBe("RefusedError");
+        expect(allWithTargetErr.message).toBe(
+          "--all applies only to whole-page state; omit it when naming a thread or widget",
+        );
 
-          yield* cmdPageState(pageDir).pipe(Effect.provide(layer));
+        const pageWidgetErr = yield* cmdPageState(pageDir, "c1", {
+          limit: 5,
+        }).pipe(Effect.flip);
+        expect(pageWidgetErr._tag).toBe("RefusedError");
+        expect(pageWidgetErr.message).toBe(
+          "'c1' is a widget; --after and --limit choose among a thread's messages",
+        );
 
-          const ids = yield* withPageTransaction(pageDir, {}, (tx) =>
-            Effect.gen(function* () {
-              yield* tx.appendAdmitted({
-                kind: "action",
-                author: "user",
-                widget: "pick",
-                verb: "choose",
-                revision: 1,
-                detail: { value: ["o1"] },
-              });
-              const { record: tResolved } = yield* tx.appendAdmitted({
-                kind: "comment",
-                author: "user",
-                revision: 1,
-                text: "Old resolved note",
-                anchor: { element: "sec" },
-              });
-              yield* tx.appendAdmitted({
-                kind: "reply",
-                author: "agent",
-                agent: "Claude",
-                parent: tResolved.id,
-                responds: tResolved.id,
-                revision: 1,
-                text: "Addressed.",
-              });
-              yield* tx.appendAdmitted({
-                kind: "resolve",
-                author: "user",
-                thread: tResolved.id,
-              });
-              const { record: tOpen } = yield* tx.appendAdmitted({
-                kind: "comment",
-                author: "user",
-                revision: 1,
-                text: "First msg",
-                anchor: { element: "sec" },
-              });
-              const { record: r1 } = yield* tx.appendAdmitted({
-                kind: "reply",
-                author: "agent",
-                agent: "Claude",
-                parent: tOpen.id,
-                responds: tOpen.id,
-                revision: 1,
-                text: 'Checking now.\n\n<lf-options id="t-pick"><lf-option id="ta" label="Yes">Yes</lf-option></lf-options>',
-              });
-              const { record: r2 } = yield* tx.appendAdmitted({
-                kind: "reply",
-                author: "user",
-                parent: tOpen.id,
-                revision: 1,
-                text: "Follow up",
-              });
-              yield* tx.appendAdmitted({
-                kind: "summary",
-                author: "agent",
-                agent: "Claude",
-                session: "sess-1",
-                thread: tOpen.id,
-                from: tOpen.id,
-                through: r1.id,
-                text: "Summary of opening exchange",
-              });
-              const { record: task } = yield* tx.appendAdmitted({
-                kind: "task",
-                author: "agent",
-                subject: { kind: "page" },
-                title: "Finished check",
-              });
-              yield* tx.appendAdmitted({
-                kind: "task_status",
-                author: "agent",
-                item: task.id,
-                state: "done",
-                detail: "Completed",
-              });
-              return {
-                tResolved: tResolved.id,
-                tOpen: tOpen.id,
-                r1: r1.id,
-                r2: r2.id,
-              };
-            }),
-          ).pipe(Effect.provide(layer));
+        const activationEventId = yield* withPageTransaction(pageDir, {}, (tx) =>
+          Effect.succeed(tx.events[0]!.id),
+        );
+        const unknownTargetErr = yield* cmdPageState(pageDir, activationEventId).pipe(
+          Effect.flip,
+        );
+        expect(unknownTargetErr._tag).toBe("RefusedError");
+        expect(unknownTargetErr.message).toContain(
+          "is an activation in this page's log",
+        );
 
-          const compact = (yield* cmdPageState(pageDir).pipe(
-            Effect.provide(layer),
-          )) as WholePageState;
-          expect(compact.omitted).toEqual({
-            ended_questions: 1,
-            ended_tasks: 3,
-            resolved_threads: 1,
-          });
-          expect(compact.threads.map((t) => t.id)).toEqual([ids.tOpen]);
-
-          const full = (yield* cmdPageState(pageDir, undefined, {
-            includeFinished: true,
-          }).pipe(Effect.provide(layer))) as WholePageState;
-          expect(full.omitted).toBeUndefined();
-          expect(full.threads).toHaveLength(2);
-          expect(full.questions.some((q) => q["id"] === "widget:pick")).toBe(true);
-          expect(full.tasks.some((t) => t["state"] === "ended")).toBe(true);
-
-          const page1 = (yield* cmdPageState(pageDir, ids.tOpen, {
-            limit: 2,
-          }).pipe(Effect.provide(layer))) as ThreadPageState;
-          expect(page1.thread.summaries).toHaveLength(1);
-          expect(page1.thread.about?.["name"]).toBe("Decision");
-          expect(page1.content).toHaveLength(2);
-          expect(page1.history.next_after).not.toBeNull();
-
-          const page2 = (yield* cmdPageState(pageDir, ids.tOpen, {
-            after: page1.history.next_after!,
-            limit: 2,
-          }).pipe(Effect.provide(layer))) as ThreadPageState;
-          expect(page2.content).toHaveLength(1);
-          expect(page2.content[0]?.["message"]).toBe(ids.r2);
-          expect(page2.history.next_after).toBeNull();
-
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            "<!doctype html><html><head><title>Bad</title></head><body><lf-nope id='bad'></lf-nope></body></html>",
-          );
-          const broken = (yield* cmdPageState(pageDir).pipe(
-            Effect.provide(layer),
-          )) as WholePageState;
-          expect(broken.active?.revision).toBe(1);
-          expect(broken.source.live).toBe(false);
-          expect(broken.source.error).toContain("unknown widget");
-          // The command's note, which a session's hooks give its agent apart from the
-          // output it may filter
-          expect(broken.findings).toBeUndefined();
-          const printed = yield* runMainCli(["page", "state", pageDir], {
-            env: { XDG_STATE_HOME: stateHome },
-          });
-          expect(JSON.parse(printed.stdout).findings).toMatchObject([
-            {
-              code: "source-not-activated",
-              severity: "advice",
-              text: expect.stringContaining("unknown widget"),
-            },
-          ]);
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
-
-  it("lists cached drawn-visuals@75 parts and items and calls the drawVisuals seam when uncached", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { pageDir, stateHome } = yield* makeScopedPage(
-            [
-              "<!doctype html>",
-              "<html><head><title>Chart</title></head><body>",
-              '  <section id="s1"><lf-chart id="ch1"><pre>{ariaLabel: "Bar", marks: []}</pre></lf-chart></section>',
-              "</body></html>",
-            ].join("\n"),
-            { packages: ["default"] },
-          );
-          const layer = makeCmdLayer(stateHome);
-
-          yield* cmdPageState(pageDir).pipe(Effect.provide(layer));
-
-          let seamCalls = 0;
-          const viaSeam = (yield* cmdPageState(pageDir, "ch1", {
-            drawVisuals: (_dir, rev) => {
-              seamCalls += 1;
-              expect(rev).toBe(1);
-              return Effect.succeed({
-                ch1: {
-                  parts: [{ id: "bar:A", label: "Bar A" }],
-                  whole: false,
-                  items: Array.from({ length: 204 }, (_, line) => ({
-                    id: `a.py:+${line}`,
-                    label: `line ${line}`,
-                    anchor: { element: "ch1", datum: `a.py:+${line}` },
-                  })),
-                },
-              });
-            },
-          }).pipe(Effect.provide(layer))) as WidgetPageState;
-          expect(seamCalls).toBe(1);
-          expect(viaSeam.widget.parts).toHaveLength(200);
-          expect(viaSeam.widget.parts?.slice(0, 2)).toEqual([
-            { id: "bar:A", label: "Bar A" },
-            { id: "a.py:+0", label: "line 0" },
-          ]);
-          expect(viaSeam.omitted).toEqual({ parts: 5 });
-
-          yield* Effect.gen(function* () {
-            const events = yield* withPageTransaction(pageDir, {}, (tx) =>
-              Effect.succeed(tx.events),
-            );
-            const loaded = yield* loadRevision(pageDir, 1, events);
-            yield* writeVisuals(pageDir, loaded.artifact.digest, dataVersion({}), {
-              ch1: {
-                parts: [{ id: "bar:cached", label: "Cached A" }],
-                whole: false,
-              },
-            });
-          }).pipe(Effect.provide(layer));
-
-          const viaCache = (yield* cmdPageState(pageDir, "ch1", {
-            drawVisuals: () => {
-              seamCalls += 1;
-              return Effect.succeed({});
-            },
-          }).pipe(Effect.provide(layer))) as WidgetPageState;
-          expect(seamCalls).toBe(1);
-          expect(viaCache.widget.parts).toEqual([
-            { id: "bar:cached", label: "Cached A" },
-          ]);
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
-
-  it("populates pre-revision-1 page-scoped tasks coherently across tasks, work_lists.tasks, and activity.state", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { pageDir, stateHome } = yield* makeScopedPage(null, {
+        const older = yield* makeScopedPage(
+          "<!doctype html><html><head><title>Old</title></head><body><section id='s'><h2>Plan</h2><p>hi</p></section></body></html>",
+          { packages: ["default"], protocol: KERNEL_PROTOCOL },
+        );
+        yield* cmdPageState(older.pageDir);
+        const revsBefore = listRevisions(yield* readEvents(older.pageDir));
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        yield* fs.writeFileString(
+          pathService.join(older.pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
             packages: ["default"],
-          });
-          const layer = makeCmdLayer(stateHome);
+          }),
+        );
+        yield* fs.writeFileString(
+          pathService.join(older.pageDir, "index.html"),
+          "<!doctype html><html><head><title>Old</title></head><body><section id='s'><h2>Plans</h2><p>hi</p></section></body></html>",
+        );
+        const olderErr = yield* cmdPageState(older.pageDir).pipe(Effect.flip);
+        expect(olderErr._tag).toBe("RefusedError");
+        expect(olderErr.message).toContain("page protocol");
+        expect(olderErr.message).toContain(`leaf page init ${older.pageDir}`);
+        expect(listRevisions(yield* readEvents(older.pageDir))).toEqual(revsBefore);
+      }),
+  );
 
-          yield* withPageTransaction(pageDir, {}, (tx) =>
-            tx.appendAdmitted({
+  it.effect(
+    "handles --all/omitted, thread paging with --after/--limit, summaries, and source-not-activated",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { pageDir, stateHome } = yield* makeScopedPage(
+          [
+            "<!doctype html>",
+            "<html><head><title>Rich</title></head><body>",
+            '  <lf-group id="sec"><h2>Decision</h2><p>Pick an option below.</p><lf-options id="pick"><lf-option id="o1" label="One">One</lf-option><lf-option id="o2" label="Two">Two</lf-option></lf-options></lf-group>',
+            "</body></html>",
+          ].join("\n"),
+          { packages: ["default"] },
+        );
+
+        yield* cmdPageState(pageDir);
+
+        const ids = yield* withPageTransaction(pageDir, {}, (tx) =>
+          Effect.gen(function* () {
+            yield* tx.appendAdmitted({
+              kind: "action",
+              author: "user",
+              widget: "pick",
+              verb: "choose",
+              revision: 1,
+              detail: { value: ["o1"] },
+            });
+            const { record: tResolved } = yield* tx.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Old resolved note",
+              anchor: { element: "sec" },
+            });
+            yield* tx.appendAdmitted({
+              kind: "reply",
+              author: "agent",
+              agent: "Claude",
+              parent: tResolved.id,
+              responds: tResolved.id,
+              revision: 1,
+              text: "Addressed.",
+            });
+            yield* tx.appendAdmitted({
+              kind: "resolve",
+              author: "user",
+              thread: tResolved.id,
+            });
+            const { record: tOpen } = yield* tx.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "First msg",
+              anchor: { element: "sec" },
+            });
+            const { record: r1 } = yield* tx.appendAdmitted({
+              kind: "reply",
+              author: "agent",
+              agent: "Claude",
+              parent: tOpen.id,
+              responds: tOpen.id,
+              revision: 1,
+              text: 'Checking now.\n\n<lf-options id="t-pick"><lf-option id="ta" label="Yes">Yes</lf-option></lf-options>',
+            });
+            const { record: r2 } = yield* tx.appendAdmitted({
+              kind: "reply",
+              author: "user",
+              parent: tOpen.id,
+              revision: 1,
+              text: "Follow up",
+            });
+            yield* tx.appendAdmitted({
+              kind: "summary",
+              author: "agent",
+              agent: "Claude",
+              session: "sess-1",
+              thread: tOpen.id,
+              from: tOpen.id,
+              through: r1.id,
+              text: "Summary of opening exchange",
+            });
+            const { record: task } = yield* tx.appendAdmitted({
               kind: "task",
               author: "agent",
               subject: { kind: "page" },
-              title: "Prepare initial draft",
-            }),
-          ).pipe(Effect.provide(layer));
-
-          const state = (yield* cmdPageState(pageDir).pipe(
-            Effect.provide(layer),
-          )) as WholePageState;
-          expect(state.active).toBeNull();
-          expect(state.activity.state).toBe("waiting");
-          expect(state.tasks).toHaveLength(1);
-          expect(state.work_lists.tasks).toHaveLength(1);
-          expect(state.work_lists.tasks[0]?.id).toBe(state.tasks[0]?.["id"]);
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
-
-  it("auto-activates r1 and post-edit r2 end-to-end via the `page state` CLI", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const { pageDir, stateHome } = yield* makeScopedPage(
-            [
-              "<!doctype html>",
-              "<html><head><title>Draft v1</title></head><body>",
-              '  <section id="intro"><p>Initial content.</p></section>',
-              "</body></html>",
-            ].join("\n"),
-            { packages: ["default"] },
-          );
-
-          const r1Cli = yield* runMainCli(["page", "state", pageDir], {
-            env: { XDG_STATE_HOME: stateHome },
-          });
-          expect(r1Cli.exitCode).toBe(0);
-          const r1 = JSON.parse(r1Cli.stdout) as WholePageState;
-          expect(r1.active?.revision).toBe(1);
-          expect(r1.title).toBe("Draft v1");
-          expect(r1.source.live).toBe(true);
-
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            [
-              "<!doctype html>",
-              "<html><head><title>Draft v2</title></head><body>",
-              '  <section id="intro"><p>Revised content.</p></section>',
-              '  <section id="added"><p>New section.</p></section>',
-              "</body></html>",
-            ].join("\n"),
-          );
-
-          const r2Cli = yield* runMainCli(["page", "state", pageDir], {
-            env: { XDG_STATE_HOME: stateHome },
-          });
-          expect(r2Cli.exitCode).toBe(0);
-          const r2 = JSON.parse(r2Cli.stdout) as WholePageState;
-          expect(r2.active?.revision).toBe(2);
-          expect(r2.title).toBe("Draft v2");
-          expect(r2.source.live).toBe(true);
-          expect(r2.source.digest).not.toBe(r1.source.digest);
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
-
-  it("reports a terminal failure workflow's exact reply source and handed_back state", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const { pageDir, stateHome } = yield* makeScopedPage(
-            '<!doctype html><html><head><title>Failure</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
-            { packages: ["default"] },
-          );
-          const layer = makeCmdLayer(stateHome);
-
-          yield* Effect.gen(function* () {
-            const thread = yield* Thread;
-            yield* cmdStamp(pageDir, "v1");
-            const [source] = yield* withPageTransaction(pageDir, {}, (tx) =>
-              tx.appendRecords([
-                toEventRecord({
-                  kind: "comment",
-                  id: "user-input",
-                  seq: 0,
-                  author: "user",
-                  revision: 1,
-                  text: "A",
-                  ts: "2026-06-01T12:00:00+00:00",
-                  attention: true,
-                }),
-              ]),
-            );
-            const failure = yield* thread.failAnswer(
-              pageDir,
-              source!.id,
-              "turn_failed",
-              "The agent turn ended.",
-              { attempt: "response-attempt" },
-            );
-            expect(failure).not.toBeNull();
-
-            const state = (yield* cmdPageState(pageDir)) as WholePageState;
-            expect(state.workflows).toHaveLength(1);
-            const [workflow] = state.workflows;
-            expect([workflow!.state, workflow!.reason]).toEqual([
-              "waiting",
-              "handed_back",
-            ]);
-            expect(workflow!.failure).toEqual({
-              id: failure!.id,
-              attempt: "response-attempt",
+              title: "Finished check",
             });
-          }).pipe(Effect.provide(layer));
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
+            yield* tx.appendAdmitted({
+              kind: "task_status",
+              author: "agent",
+              item: task.id,
+              state: "done",
+              detail: "Completed",
+            });
+            return {
+              tResolved: tResolved.id,
+              tOpen: tOpen.id,
+              r1: r1.id,
+              r2: r2.id,
+            };
+          }),
+        );
 
-  it("points fresh page state only to readable authorities and offers page init for a missing directory", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const root = yield* fs.realPath(
-            yield* fs.makeTempDirectoryScoped({ prefix: "leaf-fresh-state-" }),
-          );
-          const env = {
-            XDG_STATE_HOME: pathService.join(root, "state"),
-            LEAF_STDERR_APART: "0",
-          };
+        const compact = (yield* cmdPageState(pageDir)) as WholePageState;
+        expect(compact.omitted).toEqual({
+          ended_questions: 1,
+          ended_tasks: 3,
+          resolved_threads: 1,
+        });
+        expect(compact.threads.map((t) => t.id)).toEqual([ids.tOpen]);
 
-          // Missing page directory offers `leaf page list` and `leaf page init <directory>`.
-          const missing = pathService.join(root, "missing");
-          const missingRes = yield* runMainCli(["page", "state", missing], { env });
-          expect(missingRes.exitCode).toBe(1);
-          expect(JSON.parse(missingRes.stdout)).toEqual({
-            error: `no page at ${missing}; name the page's whole directory, which \`leaf page list\` prints, or make one with \`leaf page init <directory>\``,
-            findings: [],
-          });
+        const full = (yield* cmdPageState(pageDir, undefined, {
+          includeFinished: true,
+        })) as WholePageState;
+        expect(full.omitted).toBeUndefined();
+        expect(full.threads).toHaveLength(2);
+        expect(full.questions.some((q) => q["id"] === "widget:pick")).toBe(true);
+        expect(full.tasks.some((t) => t["state"] === "ended")).toBe(true);
 
-          // Fresh `page init` (no index.html) points only to readable authorities.
-          const page = pathService.join(root, "fresh");
-          const initRes = yield* runMainCli(["page", "init", page], { env });
-          expect(initRes.exitCode).toBe(0);
-          const stateRes = yield* runMainCli(["page", "state", page], { env });
-          expect(stateRes.exitCode).toBe(0);
-          const state = JSON.parse(stateRes.stdout) as WholePageState;
-          expect(state.active).toBeNull();
-          expect(state.source.file).toBe("index.html");
-          expect(state.source.live).toBe(false);
-          expect(state.source.error).toContain("write index.html first");
-          expect(state.event_seq).toBe(0);
-          expect(state.data).toEqual({ dir: "data", errors: [] });
+        const page1 = (yield* cmdPageState(pageDir, ids.tOpen, {
+          limit: 2,
+        })) as ThreadPageState;
+        expect(page1.thread.summaries).toHaveLength(1);
+        expect(page1.thread.about?.["name"]).toBe("Decision");
+        expect(page1.content).toHaveLength(2);
+        expect(page1.history.next_after).not.toBeNull();
 
-          const candidate = yield* readPageCandidate(page);
-          expect(candidate).not.toBeNull();
-          const data = yield* readData(page, candidate!.registry);
-          expect(data.sources).toEqual({});
-        }),
-      ).pipe(Effect.provide(BunServices.layer)),
-    );
-  });
+        const page2 = (yield* cmdPageState(pageDir, ids.tOpen, {
+          after: page1.history.next_after!,
+          limit: 2,
+        })) as ThreadPageState;
+        expect(page2.content).toHaveLength(1);
+        expect(page2.content[0]?.["message"]).toBe(ids.r2);
+        expect(page2.history.next_after).toBeNull();
+
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Bad</title></head><body><lf-nope id='bad'></lf-nope></body></html>",
+        );
+        const broken = (yield* cmdPageState(pageDir)) as WholePageState;
+        expect(broken.active?.revision).toBe(1);
+        expect(broken.source.live).toBe(false);
+        expect(broken.source.error).toContain("unknown widget");
+        // The command's note, which a session's hooks give its agent apart from the
+        // output it may filter
+        expect(broken.findings).toBeUndefined();
+        const printed = yield* runMainCli(["page", "state", pageDir], {
+          env: { XDG_STATE_HOME: stateHome },
+        });
+        expect(JSON.parse(printed.stdout).findings).toMatchObject([
+          {
+            code: "source-not-activated",
+            severity: "warning",
+            text: expect.stringContaining("unknown widget"),
+          },
+        ]);
+      }),
+  );
+
+  it.effect(
+    "lists cached drawn-visuals parts and items and calls the drawVisuals seam when uncached",
+    () =>
+      Effect.gen(function* () {
+        const { pageDir } = yield* makeScopedPage(
+          [
+            "<!doctype html>",
+            "<html><head><title>Chart</title></head><body>",
+            '  <section id="s1"><lf-chart id="ch1"><pre>{ariaLabel: "Bar", marks: []}</pre></lf-chart></section>',
+            "</body></html>",
+          ].join("\n"),
+          { packages: ["default"] },
+        );
+
+        yield* cmdPageState(pageDir);
+
+        let seamCalls = 0;
+        const viaSeam = (yield* cmdPageState(pageDir, "ch1", {
+          drawVisuals: (_dir, rev) => {
+            seamCalls += 1;
+            expect(rev).toBe(1);
+            return Effect.succeed({
+              ch1: {
+                parts: [{ id: "bar:A", label: "Bar A" }],
+                whole: false,
+                items: Array.from({ length: 204 }, (_, line) => ({
+                  id: `a.py:+${line}`,
+                  label: `line ${line}`,
+                  anchor: { element: "ch1", item: `a.py:+${line}` },
+                })),
+              },
+            });
+          },
+        })) as WidgetPageState;
+        expect(seamCalls).toBe(1);
+        expect(viaSeam.widget.parts).toHaveLength(200);
+        expect(viaSeam.widget.parts?.slice(0, 2)).toEqual([
+          { id: "bar:A", label: "Bar A" },
+          { id: "a.py:+0", label: "line 0" },
+        ]);
+        expect(viaSeam.omitted).toEqual({ parts: 5 });
+
+        const events = yield* withPageTransaction(pageDir, {}, (tx) =>
+          Effect.succeed(tx.events),
+        );
+        const loaded = yield* loadRevision(pageDir, 1, events);
+        yield* writeVisuals(pageDir, loaded.artifact.digest, dataVersion({}), {
+          ch1: {
+            parts: [{ id: "bar:cached", label: "Cached A" }],
+            whole: false,
+          },
+        });
+
+        const viaCache = (yield* cmdPageState(pageDir, "ch1", {
+          drawVisuals: () => {
+            seamCalls += 1;
+            return Effect.succeed({});
+          },
+        })) as WidgetPageState;
+        expect(seamCalls).toBe(1);
+        expect(viaCache.widget.parts).toEqual([
+          { id: "bar:cached", label: "Cached A" },
+        ]);
+      }),
+  );
+
+  it.effect(
+    "populates pre-revision-1 page-scoped tasks coherently across tasks, work_lists.tasks, and activity.state",
+    () =>
+      Effect.gen(function* () {
+        const { pageDir } = yield* makeScopedPage(null, {
+          packages: ["default"],
+        });
+
+        yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendAdmitted({
+            kind: "task",
+            author: "agent",
+            subject: { kind: "page" },
+            title: "Prepare initial draft",
+          }),
+        );
+
+        const state = (yield* cmdPageState(pageDir)) as WholePageState;
+        expect(state.active).toBeNull();
+        expect(state.activity.state).toBe("waiting");
+        expect(state.tasks).toHaveLength(1);
+        expect(state.work_lists.tasks).toHaveLength(1);
+        expect(state.work_lists.tasks[0]?.id).toBe(state.tasks[0]?.["id"]);
+      }),
+  );
+
+  it.effect(
+    "auto-activates r1 and post-edit r2 end-to-end via the `page state` CLI",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { pageDir, stateHome } = yield* makeScopedPage(
+          [
+            "<!doctype html>",
+            "<html><head><title>Draft v1</title></head><body>",
+            '  <section id="intro"><p>Initial content.</p></section>',
+            "</body></html>",
+          ].join("\n"),
+          { packages: ["default"] },
+        );
+
+        const r1Cli = yield* runMainCli(["page", "state", pageDir], {
+          env: { XDG_STATE_HOME: stateHome },
+        });
+        expect(r1Cli.exitCode).toBe(0);
+        const r1 = JSON.parse(r1Cli.stdout) as WholePageState;
+        expect(r1.active?.revision).toBe(1);
+        expect(r1.title).toBe("Draft v1");
+        expect(r1.source.live).toBe(true);
+
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          [
+            "<!doctype html>",
+            "<html><head><title>Draft v2</title></head><body>",
+            '  <section id="intro"><p>Revised content.</p></section>',
+            '  <section id="added"><p>New section.</p></section>',
+            "</body></html>",
+          ].join("\n"),
+        );
+
+        const r2Cli = yield* runMainCli(["page", "state", pageDir], {
+          env: { XDG_STATE_HOME: stateHome },
+        });
+        expect(r2Cli.exitCode).toBe(0);
+        const r2 = JSON.parse(r2Cli.stdout) as WholePageState;
+        expect(r2.active?.revision).toBe(2);
+        expect(r2.title).toBe("Draft v2");
+        expect(r2.source.live).toBe(true);
+        expect(r2.source.digest).not.toBe(r1.source.digest);
+      }),
+  );
+
+  it.effect(
+    "reports a terminal failure workflow's exact reply source and delivery_failed state",
+    () =>
+      Effect.gen(function* () {
+        const { pageDir } = yield* makeScopedPage(
+          '<!doctype html><html><head><title>Failure</title></head><body><main><section id="plan"><h2>Plan</h2><p>Body.</p></section></main></body></html>',
+          { packages: ["default"] },
+        );
+        const thread = yield* Thread;
+        yield* cmdStamp(pageDir, "v1");
+        const [source] = yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendRecords([
+            toEventRecord({
+              kind: "comment",
+              id: "user-input",
+              seq: 0,
+              author: "user",
+              revision: 1,
+              text: "A",
+              ts: "2026-06-01T12:00:00+00:00",
+              attention: true,
+            }),
+          ]),
+        );
+        const failure = yield* thread.failAnswer(
+          pageDir,
+          source!.id,
+          "turn_failed",
+          "The agent turn ended.",
+          { attempt: "response-attempt" },
+        );
+        expect(failure).not.toBeNull();
+
+        const state = (yield* cmdPageState(pageDir)) as WholePageState;
+        expect(state.workflows).toHaveLength(1);
+        const [workflow] = state.workflows;
+        expect([workflow!.state, workflow!.reason]).toEqual([
+          "waiting",
+          "delivery_failed",
+        ]);
+        expect(workflow!.failure).toEqual({
+          id: failure!.id,
+          attempt: "response-attempt",
+        });
+      }),
+  );
+
+  it.effect(
+    "points fresh page state only to readable authorities and offers page init for a missing directory",
+    () =>
+      Effect.gen(function* () {
+        const { at, stateHome } = yield* Workspace;
+        const env = {
+          XDG_STATE_HOME: stateHome,
+          LEAF_STDERR_APART: "0",
+        };
+
+        // Missing page directory offers `leaf page list` and `leaf page init <directory>`.
+        const missing = at("missing");
+        const missingRes = yield* runMainCli(["page", "state", missing], { env });
+        expect(missingRes.exitCode).toBe(1);
+        expect(JSON.parse(missingRes.stdout)).toEqual({
+          error: `no page at ${missing}; name the page's whole directory, which \`leaf page list\` prints, or make one with \`leaf page init <directory>\``,
+          findings: [],
+        });
+
+        // Fresh `page init` (no index.html) points only to readable authorities.
+        const page = at("fresh");
+        const initRes = yield* runMainCli(["page", "init", page], { env });
+        expect(initRes.exitCode).toBe(0);
+        const stateRes = yield* runMainCli(["page", "state", page], { env });
+        expect(stateRes.exitCode).toBe(0);
+        const state = JSON.parse(stateRes.stdout) as WholePageState;
+        expect(state.active).toBeNull();
+        expect(state.source.file).toBe("index.html");
+        expect(state.source.live).toBe(false);
+        expect(state.source.error).toContain("write index.html first");
+        expect(state.event_seq).toBe(0);
+        expect(state.data).toEqual({ dir: "data", errors: [] });
+
+        const candidate = yield* readPageCandidate(page);
+        expect(candidate).not.toBeNull();
+        const data = yield* readData(page, candidate!.registry);
+        expect(data.sources).toEqual({});
+      }),
+  );
 
   // --- Shared helpers for page-state behavioral contracts ---
   const optionsHtml = (
@@ -761,12 +708,9 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     },
   ) =>
     Effect.gen(function* () {
-      const { pageDir, stateHome, writeHtml } = yield* makeTestPage({
-        html,
+      const { pageDir, stateHome, writeHtml } = yield* makeScopedPage(html, {
         packages: options?.packages ?? ["default"],
-        prefix: "leaf-page-state-",
       });
-      const layer = makeCmdLayer(stateHome);
       const env = {
         XDG_STATE_HOME: stateHome,
         ...(options?.sessionId !== undefined
@@ -776,16 +720,14 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             }
           : {}),
       };
-      const provide = <A, E>(eff: Effect.Effect<A, E, Layer.Success<typeof layer>>) =>
-        eff.pipe(Effect.provide(layer));
       const state = <T = WholePageState>(
         target?: string,
         opts?: Parameters<typeof cmdPageState>[2],
-      ) => provide(cmdPageState(pageDir, target, opts)) as Effect.Effect<T, unknown>;
+      ) => cmdPageState(pageDir, target, opts).pipe(Effect.map((r) => r as T));
       const post = (event: Readonly<Record<string, unknown>>) =>
-        provide(
-          withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)),
-        ).pipe(Effect.map(({ record }) => record));
+        withPageTransaction(pageDir, {}, (tx) => tx.appendAdmitted(event)).pipe(
+          Effect.map(({ record }) => record),
+        );
       const act = (
         widget: string,
         verb: string,
@@ -800,14 +742,12 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           verb,
           detail,
         });
-      const stamp = (text = "v1") => provide(cmdStamp(pageDir, text));
+      const stamp = (text = "v1") => cmdStamp(pageDir, text);
       const cli = (...args: ReadonlyArray<string>) => runMainCli(args, { env });
       return {
         pageDir,
         stateHome,
-        layer,
         env,
-        provide,
         state,
         post,
         act,
@@ -817,16 +757,9 @@ describe("commands/page-state — behavioral contract & CLI", () => {
       };
     });
 
-  const runScoped = <A, E>(
-    eff: Effect.Effect<
-      A,
-      E,
-      Layer.Success<typeof BunServices.layer> | import("effect").Scope.Scope
-    >,
-  ) => Effect.runPromise(Effect.scoped(eff).pipe(Effect.provide(BunServices.layer)));
-
-  it("lists user moves over active HTML, preserves moves across edits, and keeps active revision/registry on rejection", async () => {
-    await runScoped(
+  it.effect(
+    "lists user moves over active HTML, preserves moves across edits, and keeps active revision/registry on rejection",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -920,9 +853,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const rev = accepted.active!.revision;
         const loadDesc = (r: number) =>
           readEvents(regCase.pageDir).pipe(
-            Effect.flatMap((evs) =>
-              regCase.provide(loadRevision(regCase.pageDir, r, evs)),
-            ),
+            Effect.flatMap((evs) => loadRevision(regCase.pageDir, r, evs)),
             Effect.map(
               (l) =>
                 (l.reading.registry["lf-run-plan"] as Record<string, unknown>)[
@@ -953,185 +884,176 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         expect(recovered.active!.revision).toBeGreaterThan(rev);
         expect(yield* loadDesc(recovered.active!.revision)).toBe("Revised plan");
       }),
-    );
-  });
-
-  it(
-    "reads a thread's picks and drawings, and resolves every widget/event/task id consistently",
-    { tags: ["integration"] },
-    async () => {
-      await runScoped(
-        Effect.gen(function* () {
-          const p = yield* openPage(
-            TEST_PAGE.replace(
-              "<h2>Plan</h2>",
-              "<h2>Plan</h2>" + optionsHtml("", "", "Keep the old API.", "Two."),
-            ),
-            { sessionId: "state-subject-1" },
-          );
-          yield* p.stamp("v1");
-          const root = yield* p.post({
-            kind: "comment",
-            author: "agent",
-            revision: 1,
-            text: 'Choose a route.\n\n<lf-options id="route"><lf-option id="first">First</lf-option><lf-option id="second">Second</lf-option></lf-options>',
-          });
-          yield* p.act("route", "choose", { value: ["second"] });
-          const drawing = {
-            strokes: [
-              [
-                [-20, 74],
-                [50, 10],
-                [120, 74],
-              ],
-            ],
-            box: [640.5, 96],
-            viewport: [1200, 900],
-            scheme: "light",
-          };
-          const drawn = yield* p.post({
-            kind: "comment",
-            author: "user",
-            revision: 1,
-            anchor: { element: "plan-choice-decision" },
-            drawing,
-          });
-          const pick = yield* p.act("g1", "choose", { value: ["o-shim"] });
-
-          const readRoute = yield* p.state<ThreadPageState>(root.id);
-          expect(readRoute.thread.id).toBe(root.id);
-          const msg0 = readRoute.content[0]!;
-          expect(
-            String(msg0["text"]).startsWith("Choose a route.\n\n<lf-options"),
-          ).toBe(true);
-          expect(readRoute.state.map((r) => [r.widget, r.verb, r.detail])).toEqual([
-            ["route", "choose", { value: ["second"] }],
-          ]);
-          expect((msg0["source"] as Record<string, unknown>)["event"]).toBe(root.id);
-
-          const readDrawn = yield* p.state<ThreadPageState>(drawn.id);
-          expect("text" in readDrawn.content[0]!).toBe(false);
-          expect(readDrawn.content[0]!["drawing"]).toEqual(drawing);
-
-          const missing = yield* p.cli("page", "state", p.pageDir, "missing");
-          expect(missing.exitCode).not.toBe(0);
-          expect(missing.stdout).toContain("names no thread or widget");
-
-          for (const name of ["g1", pick.id]) {
-            const narrowed = yield* p.state<WidgetPageState>(name);
-            expect([
-              narrowed.widget.id,
-              narrowed.state.map((r) => [r.widget, r.verb]),
-            ]).toEqual(["g1", [["g1", "choose"]]]);
-          }
-
-          const cliJson = <T>(...args: ReadonlyArray<string>) =>
-            p.cli(...args).pipe(
-              Effect.map((res) => {
-                expect(res.exitCode, res.stderr || res.stdout).toBe(0);
-                return JSON.parse(res.stdout) as T;
-              }),
-            );
-          const create = (text: string, title: string) =>
-            cliJson<{ id: string }>(
-              "thread",
-              "create",
-              p.pageDir,
-              "--text",
-              text,
-              "--title",
-              title,
-            );
-          const reply = (
-            target: string,
-            text: string,
-            ...extra: ReadonlyArray<string>
-          ) =>
-            cliJson<{ id: string }>(
-              "thread",
-              "reply",
-              p.pageDir,
-              target,
-              "--text",
-              text,
-              ...extra,
-            );
-
-          const opened = yield* create(
-            'Which store?\n\n<lf-group id="t-ask" label="Store?">\n<h3 id="t-ask-h">Store?</h3>\n' +
-              '<lf-options id="t-store"><lf-option id="t-sqlite" label="sqlite"><strong>sqlite</strong></lf-option></lf-options></lf-group>',
-            "Agent thread",
-          );
-          const renamed = (yield* cliJson<{ records: ReadonlyArray<{ id: string }> }>(
-            "thread",
-            "edit",
-            p.pageDir,
-            "t-store",
-            "--title",
-            "Store",
-          )).records[0]!;
-          const picked = yield* p.act("t-store", "choose", { value: ["t-sqlite"] });
-          const undone = yield* p.post({
-            kind: "undo",
-            author: "user",
-            undoes: picked.id,
-          });
-          for (const name of ["t-store", opened.id, renamed.id, picked.id, undone.id]) {
-            expect((yield* p.state<ThreadPageState>(name)).thread.id).toBe(opened.id);
-          }
-
-          const taskedId = (yield* reply("t-store", "Weighing it.", "--task", "Weigh"))
-            .id;
-          const ownTasks = (yield* p.state()).tasks.filter(
-            (t) =>
-              t["state"] !== "ended" &&
-              (t["source"] as Record<string, unknown>)["kind"] === "task",
-          );
-          expect(ownTasks).toHaveLength(1);
-          expect([
-            ownTasks[0]!["id"],
-            (ownTasks[0]!["source"] as Record<string, unknown>)["subject"],
-          ]).toEqual([taskedId, { kind: "thread", id: opened.id }]);
-
-          for (const subject of ["g1", opened.id]) {
-            const madeId = (yield* cliJson<{ id: string }>(
-              "task",
-              "create",
-              p.pageDir,
-              subject,
-              "--title",
-              "Compare them",
-            )).id;
-            const read = yield* p.state<Record<string, { id: string }>>(madeId);
-            expect(read["widget" in read ? "widget" : "thread"]!.id).toBe(subject);
-          }
-
-          const notThread = yield* p.cli("thread", "resolve", p.pageDir, "g1");
-          expect(notThread.exitCode).not.toBe(0);
-          expect(JSON.parse(notThread.stdout).findings[0]?.code).toBe(
-            "unknown-comment",
-          );
-          const closed = yield* cliJson<{ kind: string; thread: string }>(
-            "thread",
-            "resolve",
-            p.pageDir,
-            "t-store",
-          );
-          expect([closed.kind, closed.thread]).toEqual(["resolve", opened.id]);
-
-          yield* p.write(TEST_PAGE.replace('id="flag-first"', `id="${opened.id}"`));
-          const dupCheck = yield* p.cli("page", "check", p.pageDir);
-          expect(dupCheck.exitCode).not.toBe(0);
-          expect(dupCheck.stdout).toContain(
-            "ids the page's log already gives its events",
-          );
-        }),
-      );
-    },
   );
 
-  it("folds log onto published page, handles pre-stamp draft, wrappers/settled, flat threads, suggestions, multiple/until, and interactive samples", async () => {
-    await runScoped(
+  it.effect(
+    "reads a thread's picks and drawings, and resolves every widget/event/task id consistently",
+    () =>
+      Effect.gen(function* () {
+        const p = yield* openPage(
+          TEST_PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>" + optionsHtml("", "", "Keep the old API.", "Two."),
+          ),
+          { sessionId: "state-subject-1" },
+        );
+        yield* p.stamp("v1");
+        const root = yield* p.post({
+          kind: "comment",
+          author: "agent",
+          revision: 1,
+          text: 'Choose a route.\n\n<lf-options id="route"><lf-option id="first">First</lf-option><lf-option id="second">Second</lf-option></lf-options>',
+        });
+        yield* p.act("route", "choose", { value: ["second"] });
+        const drawing = {
+          strokes: [
+            [
+              [-20, 74],
+              [50, 10],
+              [120, 74],
+            ],
+          ],
+          box: [640.5, 96],
+          viewport: [1200, 900],
+          scheme: "light",
+        };
+        const drawn = yield* p.post({
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          anchor: { element: "plan-choice-decision" },
+          drawing,
+        });
+        const pick = yield* p.act("g1", "choose", { value: ["o-shim"] });
+
+        const readRoute = yield* p.state<ThreadPageState>(root.id);
+        expect(readRoute.thread.id).toBe(root.id);
+        const msg0 = readRoute.content[0]!;
+        expect(String(msg0["text"]).startsWith("Choose a route.\n\n<lf-options")).toBe(
+          true,
+        );
+        expect(readRoute.state.map((r) => [r.widget, r.verb, r.detail])).toEqual([
+          ["route", "choose", { value: ["second"] }],
+        ]);
+        expect((msg0["source"] as Record<string, unknown>)["event"]).toBe(root.id);
+
+        const readDrawn = yield* p.state<ThreadPageState>(drawn.id);
+        expect("text" in readDrawn.content[0]!).toBe(false);
+        expect(readDrawn.content[0]!["drawing"]).toEqual(drawing);
+
+        const missing = yield* p.cli("page", "state", p.pageDir, "missing");
+        expect(missing.exitCode).not.toBe(0);
+        expect(missing.stdout).toContain("names no thread or widget");
+
+        for (const name of ["g1", pick.id]) {
+          const narrowed = yield* p.state<WidgetPageState>(name);
+          expect([
+            narrowed.widget.id,
+            narrowed.state.map((r) => [r.widget, r.verb]),
+          ]).toEqual(["g1", [["g1", "choose"]]]);
+        }
+
+        const cliJson = <T>(...args: ReadonlyArray<string>) =>
+          p.cli(...args).pipe(
+            Effect.map((res) => {
+              expect(res.exitCode, res.stderr || res.stdout).toBe(0);
+              return JSON.parse(res.stdout) as T;
+            }),
+          );
+        const create = (text: string, title: string) =>
+          cliJson<{ id: string }>(
+            "thread",
+            "create",
+            p.pageDir,
+            "--text",
+            text,
+            "--title",
+            title,
+          );
+        const reply = (target: string, text: string, ...extra: ReadonlyArray<string>) =>
+          cliJson<{ id: string }>(
+            "thread",
+            "reply",
+            p.pageDir,
+            target,
+            "--text",
+            text,
+            ...extra,
+          );
+
+        const opened = yield* create(
+          'Which store?\n\n<lf-group id="t-ask" label="Store?">\n<h3 id="t-ask-h">Store?</h3>\n' +
+            '<lf-options id="t-store"><lf-option id="t-sqlite" label="sqlite"><strong>sqlite</strong></lf-option></lf-options></lf-group>',
+          "Agent thread",
+        );
+        const renamed = (yield* cliJson<{ records: ReadonlyArray<{ id: string }> }>(
+          "thread",
+          "edit",
+          p.pageDir,
+          "t-store",
+          "--title",
+          "Store",
+        )).records[0]!;
+        const picked = yield* p.act("t-store", "choose", { value: ["t-sqlite"] });
+        const undone = yield* p.post({
+          kind: "undo",
+          author: "user",
+          undoes: picked.id,
+        });
+        for (const name of ["t-store", opened.id, renamed.id, picked.id, undone.id]) {
+          expect((yield* p.state<ThreadPageState>(name)).thread.id).toBe(opened.id);
+        }
+
+        const taskedId = (yield* reply("t-store", "Weighing it.", "--task", "Weigh"))
+          .id;
+        const ownTasks = (yield* p.state()).tasks.filter(
+          (t) =>
+            t["state"] !== "ended" &&
+            (t["source"] as Record<string, unknown>)["kind"] === "task",
+        );
+        expect(ownTasks).toHaveLength(1);
+        expect([
+          ownTasks[0]!["id"],
+          (ownTasks[0]!["source"] as Record<string, unknown>)["subject"],
+        ]).toEqual([taskedId, { kind: "thread", id: opened.id }]);
+
+        for (const subject of ["g1", opened.id]) {
+          const madeId = (yield* cliJson<{ id: string }>(
+            "task",
+            "create",
+            p.pageDir,
+            subject,
+            "--title",
+            "Compare them",
+          )).id;
+          const read = yield* p.state<Record<string, { id: string }>>(madeId);
+          expect(read["widget" in read ? "widget" : "thread"]!.id).toBe(subject);
+        }
+
+        const notThread = yield* p.cli("thread", "resolve", p.pageDir, "g1");
+        expect(notThread.exitCode).not.toBe(0);
+        expect(JSON.parse(notThread.stdout).findings[0]?.code).toBe("unknown-comment");
+        const closed = yield* cliJson<{ kind: string; thread: string }>(
+          "thread",
+          "resolve",
+          p.pageDir,
+          "t-store",
+        );
+        expect([closed.kind, closed.thread]).toEqual(["resolve", opened.id]);
+
+        yield* p.write(TEST_PAGE.replace('id="flag-first"', `id="${opened.id}"`));
+        const dupCheck = yield* p.cli("page", "check", p.pageDir);
+        expect(dupCheck.exitCode).not.toBe(0);
+        expect(dupCheck.stdout).toContain(
+          "ids the page's log already gives its events",
+        );
+      }),
+    { tags: ["integration"] },
+  );
+
+  it.effect(
+    "folds log onto published page, handles pre-stamp draft, wrappers/settled, flat threads, suggestions, multiple/until, and interactive samples",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -1157,7 +1079,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           [],
           1,
           null,
-          "Draft",
+          "Unpublished",
           "t",
           [],
         ]);
@@ -1169,16 +1091,16 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         );
         yield* f.stamp("v1");
         const s1 = yield* f.state();
+        const stampEv = (yield* readEvents(f.pageDir)).find(
+          (e) => e.kind === "version",
+        )!;
         expect(s1.versions).toEqual([
-          { version: 1, revision: 1, url: "versions/v1.html" },
+          { version: 1, revision: 1, url: "versions/v1.html", ts: stampEv.ts },
         ]);
         expect([s1.active!.revision, s1.active!.version]).toEqual([1, 1]);
         expect(
           yield* fs.readFile(pathService.join(f.pageDir, s1.active!.file)),
-        ).toEqual(
-          (yield* loadRevision(f.pageDir, 1).pipe(Effect.provide(RevisionCache.layer)))
-            .artifact.html,
-        );
+        ).toEqual((yield* loadRevision(f.pageDir, 1)).artifact.html);
         expect(s1.source).toMatchObject({
           file: "index.html",
           live: true,
@@ -1206,7 +1128,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             thread: null,
             subject: { kind: "widget", id: "g1" },
             threads: [],
-            says: { "o-shim": "Shim it Fastest to ship." },
+            excerpts: { "o-shim": "Shim it Fastest to ship." },
             names: { "o-shim": "Shim it" },
           },
         ]);
@@ -1344,11 +1266,11 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         expect(samplePick.attention).toBe(false);
         expect((yield* sample.state()).questions).toEqual([]);
       }),
-    );
-  });
+  );
 
-  it("handles work-fixture task rollups, report settlement & clock-tie ordering, and quoted samples", async () => {
-    await runScoped(
+  it.effect(
+    "handles work-fixture task rollups, report settlement & clock-tie ordering, and quoted samples",
+    () =>
       Effect.gen(function* () {
         const workPkgs = ["default", "./tests/fixtures/packages/work"];
 
@@ -1446,15 +1368,15 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         yield* quoted.stamp("v1");
         expect(userQuestions(yield* quoted.state())).toEqual([qEntry("real")]);
       }),
-    );
-  });
+  );
 
-  it("keeps admitted action readings identical after r1 deletion, preserves Markdown whitespace, and handles retraction/anchor transitions", async () => {
-    await runScoped(
+  it.effect(
+    "keeps admitted action readings identical after r1 deletion, preserves Markdown whitespace, and handles retraction/anchor transitions",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const readServed = (pageDir: string, stateHome: string, rev: number) =>
+        const readServed = (pageDir: string, rev: number) =>
           Effect.gen(function* () {
             const presence = yield* Presence;
             const revCache = yield* RevisionCache;
@@ -1480,7 +1402,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
               presence: yield* presence.presence(pageDir, events),
               viewRevision: rev,
             });
-          }).pipe(Effect.provide(makeCmdLayer(stateHome)));
+          });
 
         // 1. Act reads the same once its revision file is deleted
         const longText = Array.from({ length: 200 }, (_, n) => `reason${n}`).join(" ");
@@ -1491,7 +1413,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const wrapHtml = (title: string, body: string) =>
           `<!doctype html><html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
         const gone = yield* openPage(wrapHtml("First", asked));
-        const act1 = yield* gone.provide(activateSource(gone.pageDir));
+        const act1 = yield* activateSource(gone.pageDir);
         expect([act1.error, act1.revision]).toEqual([null, 1]);
         const own = `My *own* step, ${longText}`;
         const steps = { value: ["flag", "long"], words: [own] };
@@ -1513,23 +1435,21 @@ describe("commands/page-state — behavioral contract & CLI", () => {
               .replace(longText, "Cut."),
           ),
         );
-        const act2 = yield* gone.provide(activateSource(gone.pageDir));
+        const act2 = yield* activateSource(gone.pageDir);
         expect([act2.error, act2.revision]).toEqual([null, 2]);
 
         const readAll = () =>
           Effect.gen(function* () {
-            const served = yield* readServed(gone.pageDir, gone.stateHome, 2);
+            const served = yield* readServed(gone.pageDir, 2);
             expect(JSON.stringify(served)).not.toContain('"facts"');
-            const batch = yield* Effect.gen(function* () {
-              const delivery = yield* Delivery;
-              return yield* withPageTransaction(gone.pageDir, {}, (tx) =>
-                delivery.batchData(
-                  gone.pageDir,
-                  tx,
-                  tx.events.filter((e) => e.author === "user"),
-                ),
-              );
-            }).pipe(Effect.provide(makeCmdLayer(gone.stateHome)));
+            const delivery = yield* Delivery;
+            const batch = yield* withPageTransaction(gone.pageDir, {}, (tx) =>
+              delivery.batchData(
+                gone.pageDir,
+                tx,
+                tx.events.filter((e) => e.author === "user"),
+              ),
+            );
             return {
               history: served.browser!.history,
               delivered: batch,
@@ -1545,15 +1465,18 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           (e) => e["id"] === doneEv.id,
         )!;
         expect([
-          deliveredDone["says"],
+          deliveredDone["excerpts"],
           deliveredDone["names"],
           deliveredDone["detail"],
         ]).toEqual([words, { ...words, flag: "Flag first" }, steps]);
-        const expectedAnswer = { form: "choice", chosen: ["Flag first", excerpt, own] };
+        const expectedAnswer = {
+          form: "choice",
+          chosen: ["Flag first", excerpt, own],
+        };
         expect(before.history[0]!.action).toEqual(expectedAnswer);
         expect(
           Object.fromEntries(
-            before.state.map((e) => [e.verb, [e.says, e.words ?? null, e.detail]]),
+            before.state.map((e) => [e.verb, [e.excerpts, e.words ?? null, e.detail]]),
           ),
         ).toEqual({
           choose: [words, null, steps],
@@ -1587,8 +1510,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           yield* ws.act("exact", "edit", { value: wsSource });
           yield* writePre(wsSource);
           expect(
-            (yield* ws.provide(checkSource(ws.pageDir, yield* readEvents(ws.pageDir))))
-              .errors,
+            (yield* checkSource(ws.pageDir, yield* readEvents(ws.pageDir))).errors,
           ).toEqual([]);
           yield* ws.stamp("take in exact Markdown source");
           expect(
@@ -1627,10 +1549,10 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const afterRetire = yield* readEvents(rev.pageDir);
         expect([
           afterRetire.some((e) => e.id === picked.id),
-          afterRetire.some((e) => Boolean(e["restated"])),
+          afterRetire.some((e) => Boolean(e["invalidated"])),
         ]).toEqual([true, false]);
 
-        // 4. Draft edits survive revisions until `restated`; stale `restated` takes back user words once
+        // 4. Draft edits survive revisions until `invalidated`; stale `invalidated` takes back user words once
         const d = yield* openPage(TEST_PAGE);
         const writeDraft = (words: string, attrs = "") =>
           d.write(
@@ -1649,7 +1571,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             );
         const tell = (id: string) =>
           d.post({
-            kind: "pickup",
+            kind: "delivery",
             author: "page",
             events: [id],
             phase: "opened",
@@ -1666,14 +1588,14 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         yield* writeDraft("A new authored draft.");
         yield* d.stamp("revise draft");
         expect(yield* draftEdits()).toEqual(["Cut the flag; backfill first."]);
-        yield* writeDraft("Ship it to everyone.", " restated");
+        yield* writeDraft("Ship it to everyone.", " invalidated");
         expect(yield* draftEdits()).toEqual([]);
         const monday = yield* d.act("d1", "edit", { value: "Ship it on Monday." }, 3);
         yield* tell(monday.id);
         for (const [words, attrs, standing] of [
-          ["Ship it to a tenth.", " restated", ["Ship it on Monday."]],
+          ["Ship it to a tenth.", " invalidated", ["Ship it on Monday."]],
           ["Ship it to a tenth.", "", ["Ship it on Monday."]],
-          ["Ship it to a tenth.", " restated", []],
+          ["Ship it to a tenth.", " invalidated", []],
         ] as const) {
           yield* writeDraft(words, attrs);
           expect(yield* draftEdits()).toEqual([...standing]);
@@ -1682,7 +1604,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         // An edit saved while the agent writes stands over its rewrite, marked or not,
         // until it has been told; its next version then takes effect.
         for (const [mark, words] of [
-          [" restated", "Ship it in June."],
+          [" invalidated", "Ship it in June."],
           ["", "Ship it in July."],
         ] as const) {
           yield* writeDraft(`${words} Then rest.`);
@@ -1691,12 +1613,12 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           const saved = yield* d.act("d1", "edit", { value }, revision);
           expect(yield* waiting()).toBe(0);
           yield* writeDraft(`${words} Rest then.`, mark);
-          yield* writeDraft(`${words} Rest, then.`, " restated");
+          yield* writeDraft(`${words} Rest, then.`, " invalidated");
           expect(yield* draftEdits()).toEqual([value]);
           expect(yield* waiting()).toBe(1);
           yield* tell(saved.id);
           expect(yield* waiting()).toBe(0);
-          yield* writeDraft(`${words} Rest. My own.`, " restated");
+          yield* writeDraft(`${words} Rest. My own.`, " invalidated");
           expect(yield* draftEdits()).toEqual([]);
         }
 
@@ -1705,7 +1627,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         yield* writeDraft("Ship it in August.");
         const august = (yield* d.state()).active!.revision;
         yield* d.act("d1", "edit", { value: "Ship it in August, late." }, august);
-        yield* writeDraft("Ship it by the end of August.", " restated");
+        yield* writeDraft("Ship it by the end of August.", " invalidated");
         const again = yield* d.act(
           "d1",
           "edit",
@@ -1730,7 +1652,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const edit = (value: string) => d.act("d1", "edit", { value }, revision);
         yield* tell((yield* edit("Ship it in May.")).id);
         const late = yield* edit("Ship it in May, early.");
-        yield* writeDraft("Ship it by the end of May.", " restated");
+        yield* writeDraft("Ship it by the end of May.", " invalidated");
         expect(yield* draftEdits()).toEqual(["Ship it in May, early."]);
         yield* d.post({
           kind: "undo",
@@ -1771,6 +1693,5 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           (yield* readEvents(flow.pageDir)).some((e) => e.id === flowRoot.id),
         ).toBe(true);
       }),
-    );
-  });
+  );
 });

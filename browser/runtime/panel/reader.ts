@@ -2,18 +2,24 @@
    scheme, and user agent. The server stamps `viewed` and replaces `reader.json`
    atomically so `page check --render` matches the reader's window, engine and
    scheme and `page state` reads `viewed`. Only a page a person sees reports
-   (transport/person-reading.js), so an agent's check never overwrites the reader's
+   (transport/user-attention.js), so an agent's check never overwrites the reader's
    snapshot, and a visitor to leaf.page starts no container merely by looking. Nothing
    here changes page state, layout, or the event log. */
-import { Effect, FiberHandle, FiberSet, Layer } from "/vendor/effect-ui.js";
+import {
+  Effect,
+  FiberHandle,
+  FiberSet,
+  HttpClientRequest,
+  Layer,
+} from "/vendor/effect-ui.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { onFrameVisibility } from "../base/frame-visibility.js";
 import { layoutWindow } from "../dom/geometry.js";
 import { DocumentConfig } from "../state/context.js";
-import { executeHttp } from "../transport/http.js";
-import { personSeesPage } from "../transport/person-reading.js";
+import { isUserViewing } from "../transport/user-attention.js";
 import { ServerClient } from "../transport/server-client.js";
+import type { ApiReaderRequest } from "../../types/contract.js";
 
 const QUIET_MS = 300;
 const SEND_TIMEOUT_MS = 10_000;
@@ -28,24 +34,21 @@ export const readerLayer = Layer.effectDiscard(
     const runHttpFork = yield* FiberSet.makeRuntime().pipe(Effect.map(unhandledRunner));
 
     function report() {
-      if (!personSeesPage()) return;
+      if (!isUserViewing(serverClient)) return;
       const { right: width, bottom: height } = layoutWindow();
       if (width <= 0 || height <= 0) return;
+      const body: ApiReaderRequest = {
+        viewport: { width, height },
+        color_scheme: shownScheme(),
+        user_agent: navigator.userAgent,
+      };
       runHttpFork(
-        executeHttp(
-          config.pageUrl("api/reader"),
-          {
-            method: "POST",
-            headers: serverClient.documentHeaders({
-              "Content-Type": "application/json",
-            }),
-            body: JSON.stringify({
-              viewport: { width, height },
-              color_scheme: shownScheme(),
-              user_agent: navigator.userAgent,
-            }),
-          },
-          () => Effect.void,
+        Effect.scoped(
+          serverClient.pageHttp.execute(
+            HttpClientRequest.post(config.pageUrl("api/reader")).pipe(
+              HttpClientRequest.bodyJsonUnsafe(body),
+            ),
+          ),
         ).pipe(Effect.timeout(SEND_TIMEOUT_MS), Effect.ignore),
       );
     }
@@ -55,7 +58,7 @@ export const readerLayer = Layer.effectDiscard(
     }
 
     const onVisibility = () => {
-      if (personSeesPage()) schedule();
+      if (isUserViewing(serverClient)) schedule();
       else runPending(Effect.void);
     };
 

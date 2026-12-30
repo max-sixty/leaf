@@ -30,7 +30,7 @@ import {
   holdRoutes,
   openPage,
   panelMenu,
-  panelMenuAt,
+  panelVersions,
   panelSettled,
   panelTab,
   panelView,
@@ -65,7 +65,7 @@ const PAPER = {
 const PHONE = { width: 390, height: 844 } as const;
 
 const FIRST_ANSWER_RE =
-  /(<script[^>]*data-lf-first-answer[^>]*>)([\s\S]*?)(<\/script>)/;
+  /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/;
 
 const COUNT_PROBES = `
 window.__lfProbes = {asked: 0, handled: 0};
@@ -203,7 +203,7 @@ async function saidNews(
   headers: Readonly<Record<string, string>>,
 ): Promise<void> {
   const parsed = new URL(route.request().url());
-  const draftsUrl = new URL(parsed.pathname.replace(/news$/, "drafts"), parsed.origin)
+  const draftsUrl = new URL(parsed.pathname.replace(/stream$/, "drafts"), parsed.origin)
     .href;
   const answer = await route.fetch({ url: draftsUrl });
   const drafts = (await answer.json()) as {
@@ -223,7 +223,7 @@ async function saidNews(
   await route.fulfill({
     headers: { ...baseHeaders, ...headers },
     contentType: "text/event-stream",
-    body: `event: news\ndata: ${data}\n\n`,
+    body: `event: freshness\ndata: ${data}\n\n`,
   });
 }
 
@@ -646,13 +646,20 @@ test("a website example keeps its version identity, comparison, history and draf
   servedExample,
 }) => {
   const { pageDir, url } = servedExample("live-progress");
-  const mappings = versionRevisionsMap(readPageEvents(pageDir));
+  const events = readPageEvents(pageDir);
+  const mappings = versionRevisionsMap(events);
+  const stampTs = new Map(
+    events
+      .filter((e) => e.kind === "version")
+      .map((e) => [e["version"] as number, e["ts"] as string]),
+  );
   const versions = [...mappings.entries()]
     .sort(([a], [b]) => a - b)
     .map(([version, revision]) => ({
       version,
       revision,
       url: `/versions/v${version}.html`,
+      ts: stampTs.get(version),
     }));
 
   const page = await openPage(await browser.newPage(), url);
@@ -664,9 +671,7 @@ test("a website example keeps its version identity, comparison, history and draf
   expect(current.active?.label).toBe("v2");
   expect(current.versions).toEqual(versions);
 
-  await expect(
-    (await panelMenuAt(page, "versions")).locator(".lf-fp-version"),
-  ).toHaveCount(2);
+  await expect((await panelVersions(page)).locator(".lf-fp-version")).toHaveCount(2);
   await closePanelMenu(page);
   await Promise.all([
     page.waitForRequest(`${url}versions/v1.html`),
@@ -675,7 +680,7 @@ test("a website example keeps its version identity, comparison, history and draf
   await expect(changeBars(page)).not.toHaveCount(0);
 
   await (
-    await panelMenuAt(page, "versions")
+    await panelVersions(page)
   )
     .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
     .click();
@@ -1003,11 +1008,11 @@ test("a replaced private server keeps the active tab", async ({
     });
   };
 
-  await page.route("**/api/news", replacement);
+  await page.route("**/api/stream", replacement);
   await setVisibility(page, "hidden", "visible");
   // The page asks again once it has handled the replacement's answer.
   await askedAgain.promise;
-  await page.unroute("**/api/news", replacement);
+  await page.unroute("**/api/stream", replacement);
   await waitUntilReady(page);
   expect(
     await page.evaluate(() => (window as ProbeWindow).__originalDocument === true),
@@ -1043,7 +1048,7 @@ test("a document on a dead release asks for one replacement", async ({
   await page.route(`${url}?*`, answer);
   await page.goto(url, { waitUntil: "load" });
 
-  const banner = page.getByText("Leaf couldn't start. Reload to try again.");
+  const banner = page.getByText("Leaf couldn’t start. Reload to try again.");
   await expect(banner).toBeVisible();
   for (let i = 0; i < 3; i += 1) {
     await page.clock.runFor(1000);
@@ -1075,7 +1080,7 @@ test("a page that starts after a fault takes its notice back and stops probing",
   await page.addInitScript(COUNT_PROBES);
 
   await page.goto(url, { waitUntil: "load" });
-  const notice = page.getByText("Leaf couldn't start. This page reloads when it can.");
+  const notice = page.getByText("Leaf couldn’t start. This page reloads when it can.");
   await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
   await expect(page.locator("html")).toHaveAttribute(
     "data-lf-startup-error",
@@ -1140,7 +1145,7 @@ test("a probe in flight leaves a page that started alone", async ({
   );
   expect(documents).toHaveLength(1);
   await expect(
-    page.getByText("Leaf couldn't start. This page reloads when it can."),
+    page.getByText("Leaf couldn’t start. This page reloads when it can."),
   ).toHaveCount(0);
   takeBrowserErrors(page);
 });
@@ -1271,7 +1276,7 @@ test("news preserves session activation without rebroadcasting", async ({
   await page.route(url, (route) => edgeDocument(route));
   await page.route("**/api/state*", passive);
   await page.route("**/registry.json", passive);
-  await page.route("**/api/news", active);
+  await page.route("**/api/stream", active);
   await navigateReady(page, url);
 
   await sitePage.call("countActivations", page);
@@ -1279,8 +1284,8 @@ test("news preserves session activation without rebroadcasting", async ({
   await page.waitForFunction(
     () => ((window as ProbeWindow).__sessionBroadcasts?.length ?? 0) === 1,
   );
-  await page.waitForResponse("**/api/news");
-  await page.waitForResponse("**/api/news");
+  await page.waitForResponse("**/api/stream");
+  await page.waitForResponse("**/api/stream");
   expect(newsCount).toBeGreaterThanOrEqual(2);
   expect(await sitePage.call("sessionActivations", page)).toBe(1);
   expect(

@@ -5,8 +5,10 @@
    A user who takes it ends only the first wait. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as TestClock from "effect/testing/TestClock";
 import { servedState } from "../served.mjs";
 import { byUser } from "./user-event.mjs";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -42,11 +44,17 @@ prefocused.focus();
 const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
-await import("./page-inputs.mjs");
-const { onCurrentLocation, midUse } = await import("/runtime/dom/focus.js");
+const { Atom, Effect, Layer } = await import("/vendor/effect-ui.js");
+const { currentLocationLayer, onLocationChange, midUse } =
+  await import("/runtime/dom/focus.js");
+const { fieldCaretsLayer } = await import("/runtime/dom/focus-targets.js");
+const { pressLayer } = await import("/runtime/dom/press.js");
+const { userInputsLayer } = await import("/runtime/dom/user-inputs.js");
+provideDocumentLayer(
+  document,
+  Layer.mergeAll(coreServicesLayer, pressLayer, currentLocationLayer, fieldCaretsLayer),
+);
 const { hold } = await import("/runtime/lib/widget-events.js");
-const { Atom, Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
@@ -63,11 +71,11 @@ function within(promise, what) {
   return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
 }
 
-// The next move of the user's that Leaf hears (`onCurrentLocation`), and the task after
+// The next move of the user's that Leaf hears (`onLocationChange`), and the task after
 // it. Ask for it before the move: Leaf hears focus land on a node as it lands.
 function nextLocation() {
   const { promise, resolve } = Promise.withResolvers();
-  const stop = onCurrentLocation(() => {
+  const stop = onLocationChange(() => {
     stop();
     setTimeout(resolve);
   });
@@ -187,51 +195,50 @@ test("a user holding something in a widget by keys is in the middle of something
   }
 });
 
-test("a user between one press and the next is still in the middle of something", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const now = Atom.make(midUse);
-  const stop = documentRuntime.registry.mount(now);
-  const busy = () => documentRuntime.registry.get(now);
-  const move = (type) =>
-    document.body.dispatchEvent(
-      byUser(
-        new window.PointerEvent(type, {
-          bubbles: true,
-          composed: true,
-          isPrimary: true,
-          pointerId: 1,
-          pointerType: "mouse",
-        }),
-      ),
-    );
+effectTest(
+  "a user between one press and the next is still in the middle of something",
+  (t) =>
+    Effect.gen(function* () {
+      yield* provideDocumentTestLayer(userInputsLayer);
+      const now = Atom.make(midUse);
+      t.after(documentRuntime.registry.mount(now));
+      const busy = () => documentRuntime.registry.get(now);
+      const move = (type) =>
+        document.body.dispatchEvent(
+          byUser(
+            new window.PointerEvent(type, {
+              bubbles: true,
+              composed: true,
+              isPrimary: true,
+              pointerId: 1,
+              pointerType: "mouse",
+            }),
+          ),
+        );
 
-  try {
-    assert.equal(busy(), false);
-    move("pointerdown");
-    move("pointerup");
-    t.mock.timers.tick(2000);
-    assert.equal(busy(), true);
-    // On the way to the next control.
-    move("pointermove");
-    t.mock.timers.tick(2000);
-    assert.equal(busy(), true);
-    t.mock.timers.tick(500);
-    assert.equal(busy(), false);
-  } finally {
-    stop();
-  }
-});
+      assert.equal(busy(), false);
+      move("pointerdown");
+      move("pointerup");
+      yield* TestClock.adjust(2000);
+      assert.equal(busy(), true);
+      // On the way to the next control.
+      move("pointermove");
+      yield* TestClock.adjust(2000);
+      assert.equal(busy(), true);
+      yield* TestClock.adjust(500);
+      assert.equal(busy(), false);
+    }),
+);
 
 test("a reload owed as the server goes leaves the page standing, and owes it again once another Leaf answers", async (t) => {
   const reload = t.mock.method(location, "reload", () => {});
   const field = document.createElement("textarea");
   document.body.append(field);
   const answerFromAnotherLeaf = () =>
-    serverClient().admitResponse(
-      new Response("{}", {
-        headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
-      }),
-    );
+    serverClient().admitResponse({
+      status: 200,
+      headers: { "leaf-release": "release-2", "leaf-layer": "layer-2" },
+    });
   const owed = () => documentRuntime.registry.get(reloadOwedAtom);
   // Each ask for the document waits for the test, which answers it or loses it.
   const asks = [];
@@ -302,9 +309,10 @@ test("a reload onto an updated Leaf waits for the user's typing and for what the
 
   try {
     field.focus();
-    const answer = new Response("{}", {
-      headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
-    });
+    const answer = {
+      status: 200,
+      headers: { "leaf-release": "release-2", "leaf-layer": "layer-2" },
+    };
     assert.equal(serverClient().deliveryReloading(), false);
     assert.equal(documentRuntime.registry.get(reloadOwedAtom), false);
     assert.equal(serverClient().admitResponse(answer), false);

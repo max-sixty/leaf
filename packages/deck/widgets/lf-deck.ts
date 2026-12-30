@@ -17,8 +17,8 @@
  * answer target, even when the card itself has no id.
  *
  * Single-tree Effect UI:
- * - The view draws `<lf-deck>` itself (`drawRoot`), with the authored cards as its
- *   children via `drawSource`, toggling `hidden` and `inert` synchronously on `open`
+ * - The view draws `<lf-deck>` itself (`renderHost`), with the authored cards as its
+ *   children via `renderSource`, toggling `hidden` and `inert` synchronously on `open`
  *   alongside `tabindex` and `data-lf-deck-settling`.
  * - Card and recap transitions run in CSS (`defaults.css`) via
  *   `transition-behavior: allow-discrete` and `@starting-style`, driven by
@@ -54,11 +54,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  AgentName,
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
+  Focus,
   Navigate,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   viewsOf,
@@ -68,27 +71,24 @@ import {
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import {
-  drawInline,
+  renderInline,
   inlineText,
   joinInline,
   type Inline,
 } from "/runtime/lib/inline.js";
 import {
-  agentName,
-  focusDestination,
   nameOf,
   onUserInput,
   placeOf,
   type readAtom,
   readWork,
   retainUserIntent,
-  scrollIntoView,
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
-import { under } from "/runtime/lib/shadow-tree.js";
-import { atLayoutPrecision } from "/runtime/lib/keeps.js";
+import { under } from "/runtime/lib/composed-tree.js";
+import { atLayoutPrecision } from "/runtime/lib/dom-diff.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { userScrollsAcross } from "/runtime/lib/scroll-range.js";
@@ -98,7 +98,7 @@ import {
   walkSourceElements,
 } from "/runtime/lib/source-nodes.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 
 const SWIPE = 80;
 const FLICK = 0.11;
@@ -191,7 +191,7 @@ function recapWords(held: Held, waiting: boolean, agent: string) {
   if (held.some((item) => item.state !== "ended"))
     return { words: `Waiting on ${agent}`, voice: "leaf" } as const;
   const words = joinInline(
-    held.map((item) => item.answer?.says ?? ""),
+    held.map((item) => item.answer?.summary ?? ""),
     "; ",
   );
   return words ? { words } : ({ words: "Answered", voice: "leaf" } as const);
@@ -214,7 +214,7 @@ export const DeckReading = UiAtom.family(
     Atom.make((get): DeckReadingValue => {
       const questions = readWork(get);
       if (questions.phase !== "ready") return null;
-      const agent = agentName(get);
+      const agent = get(AgentName.atom);
       const cards = viewChildren(key.children);
       const selfSource = key.id
         ? (sourceById(get, key.id, key.scope || undefined) as SourceElement | undefined)
@@ -358,7 +358,7 @@ const FocusCard = Command.make(
     Effect.gen(function* () {
       const deck = yield* findDeck;
       const card = deck && cardAt(deck.cards, index);
-      if (card) focusDestination(card, "move");
+      if (card) Focus.to(card, "move");
       return Component.noop;
     }),
 );
@@ -380,7 +380,7 @@ const WatchDeck = Mount.makeStream(
   "WatchDeck",
   {
     args: {
-      exhibit: Schema.Boolean,
+      readonly: Schema.Boolean,
       open: Index,
       waiting: Schema.Boolean,
       move: Schema.NullOr(MoveAt),
@@ -436,7 +436,7 @@ const WatchDeck = Mount.makeStream(
                     ) ??
                     false),
               );
-            const needsDisplayHold = !initial.exhibit && !animatesDisplay();
+            const needsDisplayHold = !initial.readonly && !animatesDisplay();
             const reduced = matchMedia("(prefers-reduced-motion: reduce)");
             const measureOpenDisplay = (openIndex: number | null): string | null => {
               if (!needsDisplayHold || reduced.matches) return null;
@@ -466,7 +466,7 @@ const WatchDeck = Mount.makeStream(
               Effect.sync(() => {
                 const controller = new AbortController();
                 const { signal } = controller;
-                if (initial.exhibit) return controller;
+                if (initial.readonly) return controller;
                 let width: number | undefined;
                 const sizes = sizeObserver(([entry]) => {
                   const inline = entry?.borderBoxSize[0]?.inlineSize;
@@ -756,12 +756,12 @@ const WatchDeck = Mount.makeStream(
                   if (floor !== next.floor) send(Msg.HeldFloor({ floor }));
                   const pips = [...host.querySelectorAll(PIP)];
                   if (here && pips.includes(here))
-                    focusDestination(pips[move.next ?? pips.length - 1]!, "move");
+                    Focus.to(pips[move.next ?? pips.length - 1]!, "move");
                   if (inside && under(here, host) && canMove())
                     send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
                   if (above && canMove())
-                    scrollIntoView(host, {
+                    ScrollIntoView.to(host, {
                       block: "start",
                     });
                   yield* FiberHandle.run(
@@ -1029,8 +1029,8 @@ export const Deck = Html.component({
     const cards = cardNodes.length;
     const reading = h.reads.reading;
     const arrows = ListNavigation.arrowKeys("horizontal", model.rtl);
-    const exhibit = Boolean(h.props.exhibit);
-    if (!cards) return drawRoot(h, (root) => root);
+    const readonly = Boolean(h.props.readonly);
+    if (!cards) return renderHost(h, (root) => root);
     const { floor } = model;
     // The cards the deck holds by their keys, at their places in what it draws.
     const open = indexOfKey(cardNodes, model.open);
@@ -1056,13 +1056,13 @@ export const Deck = Html.component({
             .length ?? 0);
     const pips = h.div
       .class("lf-deck-pips")
-      .attr("role", exhibit ? undefined : "group")
-      .attr("aria-label", exhibit ? undefined : "Cards")
-      .attr("aria-hidden", exhibit ? "true" : undefined);
-    const canBack = !exhibit && (open ?? cards) > 0;
-    const canForward = !exhibit && open !== null;
+      .attr("role", readonly ? undefined : "group")
+      .attr("aria-label", readonly ? undefined : "Cards")
+      .attr("aria-hidden", readonly ? "true" : undefined);
+    const canBack = !readonly && (open ?? cards) > 0;
+    const canForward = !readonly && open !== null;
     // Back and Next each stand in a key's box while their key works (defaults.css).
-    const deckKeys: DrawnKeys<typeof Msg.Type> = {
+    const deckKeys: RenderedKeys<typeof Msg.Type> = {
       title: "In a deck",
       at: "host",
       rows: [
@@ -1093,7 +1093,7 @@ export const Deck = Html.component({
           const keyed = keys
             .control(press, "deck.back")
             .children(keys.badge(h.span, "deck.back"));
-          return exhibit
+          return readonly
             ? keyed
             : canBack
               ? keyed.on("click", Msg.Back())
@@ -1111,7 +1111,7 @@ export const Deck = Html.component({
           const named = keys
             .control(press.ref(Forward), "deck.forward")
             .children(keys.badge(h.span, "deck.forward"));
-          return exhibit
+          return readonly
             ? named
             : canForward
               ? named.on("click", Msg.Forward())
@@ -1139,7 +1139,7 @@ export const Deck = Html.component({
       (press) =>
         press
           .attr("aria-pressed", open === null ? "true" : "false")
-          .on("click", () => (exhibit ? undefined : Msg.Jump({ card: null })))
+          .on("click", () => (readonly ? undefined : Msg.Jump({ card: null })))
           .children("Summary"),
     );
     const bar = (keys: WidgetKeys) =>
@@ -1153,7 +1153,7 @@ export const Deck = Html.component({
               const pipMark = h.span
                 .class("lf-deck-pip-mark")
                 .attr("aria-hidden", "true");
-              if (exhibit)
+              if (readonly)
                 return h.span
                   .class("lf-deck-pip")
                   .attr("aria-current", current)
@@ -1190,15 +1190,15 @@ export const Deck = Html.component({
     const leavingDisplay = moving ? (move?.leavingDisplay ?? null) : null;
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
-      if (!isViewElement(child)) return drawSource(h, child);
+      if (!isViewElement(child)) return renderSource(h, child);
       const idx = cardIndex++;
       const isOpen = idx === open;
       const isSettling = idx === settling;
       const tabindex =
-        !exhibit && !Object.hasOwn(child.attrs, "tabindex")
+        !readonly && !Object.hasOwn(child.attrs, "tabindex")
           ? "-1"
           : child.attrs.tabindex;
-      return drawSource(h, child, {
+      return renderSource(h, child, {
         attrs: {
           ...(leaving === idx &&
             leavingDisplay && {
@@ -1224,10 +1224,10 @@ export const Deck = Html.component({
                 .children(
                   h.a
                     .attr("href", entry.href ?? undefined)
-                    .children(drawInline(h, entry.name)),
+                    .children(renderInline(h, entry.name)),
                   h.span
                     .attr("data-lf-voice", entry.voice)
-                    .children(drawInline(h, entry.words)),
+                    .children(renderInline(h, entry.words)),
                 ),
             ];
           })
@@ -1264,7 +1264,7 @@ export const Deck = Html.component({
         rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
       );
 
-    return drawRoot(h, (root) => {
+    return renderHost(h, (root) => {
       // The deck holds the tallest height it has stood at (`measuredFloor`) via inline
       // `min-block-size` so a shorter card does not shrink the deck or pull the page
       // down behind Back.
@@ -1281,7 +1281,7 @@ export const Deck = Html.component({
         .style(floor === null ? {} : { minBlockSize: `${floor}px` })
         .onMount(
           WatchDeck({
-            exhibit,
+            readonly,
             open,
             waiting: waitingIdsAt(reading, open).length > 0,
             move,

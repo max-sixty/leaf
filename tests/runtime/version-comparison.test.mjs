@@ -31,14 +31,8 @@ const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Errors, errorsAtom } = await import("/runtime/transport/errors.js");
-const {
-  Versions,
-  captureInitialDocument,
-  changesSince,
-  endComparison,
-  selectedBaseAtom,
-  showComparison,
-} = await import("/runtime/features/version.js");
+const { Versions, captureInitialDocument, changesSince, selectedBaseAtom } =
+  await import("/runtime/features/version.js");
 
 // A page delivered and drawn with no content, under a chrome that holds no revision out.
 document.body.innerHTML = '<template id="lf-source"></template>';
@@ -50,6 +44,7 @@ const closeVersions = provideDocumentLayer(
     refreshLayout: () => {},
   }),
 );
+const { showComparison, endComparison } = getService(Versions);
 
 const clearErrors = () => {
   const { dismissError } = getService(Errors);
@@ -248,6 +243,69 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
     );
   } finally {
     restore();
+  }
+});
+
+test("changesSince unwraps the body source template past commented and scripted decoys, nested templates, and trailing markup", async () => {
+  const { walkSource } = await import("/runtime/readings/authored-tree.js");
+  const { pageSourceAtom } = await import("/runtime/state/page-source.js");
+  const { adoptRegistry } = await import("/runtime/state/registry.js");
+  const { drawSettled, mountTree } = await import("./mount-tree.mjs");
+  adoptRegistry({ $layer: { identity: "test" } });
+  const current = document.createElement("template");
+  current.innerHTML =
+    '<main><p id="p1">base body</p>' +
+    '<div id="host"><template shadowrootmode="closed"><p>Shadow</p></template></div></main>';
+  const walked = walkSource(current.content);
+  const priorSource = readAtom(pageSourceAtom);
+  const priorBody = document.body.innerHTML;
+  document.body.innerHTML = "";
+  const tree = mountTree(document.body, walked);
+  await drawSettled();
+  documentRuntime.registry.set(pageSourceAtom, walked);
+  let bodyWord = "base body";
+  const restore = mockComparisonFetch((url) => {
+    if (url.includes("api/view"))
+      return Promise.resolve(
+        new Response(JSON.stringify({ document: servedState({ taken: 1 }) }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    const html =
+      "<!doctype html><html><head>" +
+      '<!-- <template id="lf-source"><p>comment decoy</p></template> -->' +
+      "<script>const open = '<template id=\"lf-source\">';</script>" +
+      '</head><body><template id="lf-source">' +
+      `<main><p id="p1">${bodyWord}</p>` +
+      '<div id="host"><template shadowrootmode="closed"><p>Shadow</p></template></div>' +
+      "</main></body></html></template>" +
+      "<noscript data-lf-runtime><p>Fallback</p></noscript>" +
+      '<template id="after"><p>Trailing</p></template>';
+    return Promise.resolve(
+      new Response(html, { status: 200, headers: { "Content-Type": "text/html" } }),
+    );
+  });
+  const countChanges = () =>
+    Effect.runPromise(
+      changesSince({
+        revision: 1,
+        url: "https://leaf.test/page/v1.html",
+        name: "v1",
+      }).pipe(
+        Effect.provideService(ServerClient, getService(ServerClient)),
+        Effect.provide(documentRuntime.layer),
+      ),
+    );
+  try {
+    assert.equal(await countChanges(), 0);
+    bodyWord = "changed body";
+    assert.equal(await countChanges(), 1);
+  } finally {
+    restore();
+    tree.close();
+    document.body.innerHTML = priorBody;
+    documentRuntime.registry.set(pageSourceAtom, priorSource);
   }
 });
 

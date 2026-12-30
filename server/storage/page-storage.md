@@ -18,11 +18,12 @@ In the page directory:
   is wrong with it.
 
 - `page/` — the page's own modules, styles, assets, `page/registry.json` and
-  `page/widgets/`. Each revision captures every file here but hidden ones, and delivery
-  reads the captured copies. A script's request for `/page/…` answers from the revision
-  its document's address names, or from the active one for the document at the page
-  root. A request for any other address that isn't one of Leaf's own
-  (`PAGE_RESOURCE_RE`) finds the file of that path here.
+  `page/widgets/`. Each revision captures the non-hidden files under `page/`, except
+  `.d.ts` files under `page/widgets/`. Leaf captures TypeScript modules there as `.js`,
+  and delivery reads the captured copies. A script's request for `/page/…`
+  answers from the revision its document's address names, or from the active one for the
+  document at the page root. A request for any other address that isn't one of Leaf's
+  own (`PAGE_RESOURCE_RE`) finds the file of that path here.
 
 - `revisions/` — what the author of each revision wrote (`source/revisions.ts`): one
   file per distinct content, named by the SHA-256 of its bytes, and one manifest per
@@ -93,10 +94,6 @@ In the page directory:
   running only while something holds the kernel lock on this file, `service.json` is
   enabled, and the bytes match the server it names. The file stays after release.
 
-- `serving.lock` — taken by whatever changes which server runs the page or which session
-  holds the page ([session-lifetime.md](../agents/session-lifetime.md), "Starting a
-  server").
-
 - `waiter.lock` — the lease of a `leaf wait` run from a bare shell. A harness session's
   is in the state home.
 
@@ -104,8 +101,6 @@ In the page directory:
   nor renew it to a newer page protocol. What waits on the user there is left out of the
   band above Claude Code's prompt, and a list of the machine's other live pages, such as
   Fleet's, leaves the page out.
-
-The page lock writes nothing: it is a lock on the directory itself.
 
 `/versions/vN.html` is an address and not a file. Each `version` event gives one
 revision a version number, and the address for that number keeps showing that revision
@@ -132,8 +127,8 @@ In the state home:
   each runs.
 
 - `<state-home>/render-readings/<page-key>.json` — the latest render check's reading.
-  The check that follows a handover compares the next one with it
-  (`serving/handover.ts`), and `leaf page state` and `--part` take from it the parts
+  The check that follows a handoff compares the next one with it
+  (`serving/handoff.ts`), and `leaf page state` and `--part` take from it the parts
   and data items that each widget drew.
 
 - `<state-home>/drawn-visuals/<page-key>.json` — which parts and data items a widget drew
@@ -151,15 +146,12 @@ or widget state rests on them. `<state-home>/sessions/` holds each session's own
 
 `page init` on a new page removes any claim, connection grant, file grant, render
 reading and drawn visual that an earlier page at the same path left behind. A claim or
-delivery whose pages are all gone is removed by the next Leaf of its shape that lists
-it.
+delivery whose pages are all gone is removed by the next Leaf that lists it.
 
-Each JSON record but a revision's manifest, the page listing and `layer.json` is
+Each JSON record except a revision's manifest, the page listing and `layer.json` is
 declared with `defineRecord` in the module that owns it, and only that module's
-functions write it. The names above leave out the number of the record's shape. Every
-such record has it before the suffix, as in `drafts@<since>.json` or
-`data/<source>@<since>.json`, so two versions of Leaf with different shapes never read
-or overwrite each other's files ([layer-registry.md](../source/layer-registry.md), "Page
+functions write it. Each record lives at the one path named above, and its reader
+ignores fields it doesn't know ([layer-registry.md](../source/layer-registry.md), "Page
 protocol").
 
 ## Revision delivery

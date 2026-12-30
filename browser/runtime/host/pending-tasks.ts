@@ -3,7 +3,7 @@
    `pending-task` that its drawing is under way (lib/pending-task.ts). Such an element has
    no component to hold a claim for it (presentation-claims.ts), so this module hears the
    event at the document and reads what it needs off the element's place in the page. A
-   widget's own work doesn't need it: its view holds the page with a `Busy`.
+   widget's own work doesn't need it: its view holds the page with a busy `Tell`.
 
    Each task holds a region of the page's presentation and the page's rendering until it
    settles or its element leaves the document, whichever comes first. The region is named
@@ -23,7 +23,7 @@ import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { failureBox, reportFailure } from "../lib/failure.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
-import { isElement } from "../lib/shadow-tree.js";
+import { isElement } from "../shared/shadow-tree.js";
 import { marks as kernelMarks } from "../state/kernel-facts.js";
 import { declarationFor } from "../state/registry.js";
 import {
@@ -53,7 +53,7 @@ const hearTasks = () => {
 
     const widget = path.find((around) => declarationFor(around));
     const place =
-      widget?.id && !widget.matches(`[${kernelMarks.exhibit.attribute}] *`)
+      widget?.id && !widget.matches(`[${kernelMarks.demo.attribute}] *`)
         ? widgetRegion(widget.id)
         : `element:${element.localName}`;
     const release = attachApplicationPresentation(`${place}:task`);

@@ -5,6 +5,9 @@ lf-timeline {
   display: block;
   min-width: 0;
 }
+lf-timeline {
+  margin: var(--lf-block-gap) 0;
+}
 /* The authored lanes and events are the drawing's data; once Leaf draws, the drawing
    shows them. Without the runtime they read as a plain list. */
 lf-lane {
@@ -17,11 +20,11 @@ lf-run::before {
   font-weight: 600;
 }
 lf-run > lf-lane {
-  margin-inline-start: var(--lf-list-inset);
+  margin-inline-start: 24px;
 }
 lf-event {
   display: list-item;
-  margin-inline-start: var(--lf-list-inset);
+  margin-inline-start: 24px;
 }
 lf-event::before {
   content: attr(at) " ms: " attr(label);
@@ -32,7 +35,7 @@ lf-event::before {
   align-items: center;
   gap: var(--lf-sp-2);
   margin-block-end: var(--lf-sp-2);
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
 }
 /* The position follows both buttons, so its changing width never moves them. */
 .lf-timeline-position {
@@ -45,14 +48,15 @@ lf-event::before {
   --lf-timeline-row: 22px;
   --lf-timeline-bar: 22px;
   --lf-timeline-ruler: 22px;
-  --lf-timeline-ground: var(--lf-ground);
+  --lf-timeline-ground: var(--lf-surface);
   display: grid;
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
   grid-template-rows: var(--lf-timeline-ruler) repeat(var(--lf-timeline-bands, 1), auto);
-  /* The labels are the drawing's references (tokens.css, `--lf-font-status`). An event's
-     stands in a row of a stated height, so its line is as tall as its words, as a mark's
-     count is. */
-  font: var(--lf-font-status);
+  /* The labels are the drawing's references, in the small font at a medium weight. An
+     event's stands in a row of a stated height, so its line is as tall as its words, as a
+     mark's count is. */
+  font: var(--lf-font-small);
+  font-weight: 500;
   line-height: 1;
   color: var(--lf-ink);
   overflow-wrap: anywhere;
@@ -80,8 +84,8 @@ lf-event::before {
   padding-inline-end: var(--lf-sp-2);
   padding-block-end: 2px;
   border-block-start: 1px solid var(--lf-rule);
+  font: var(--lf-font-small);
   font-weight: 600;
-  line-height: var(--lf-ui-lh);
 }
 .lf-timeline-controls,
 .lf-timeline-ruler,
@@ -117,8 +121,12 @@ lf-event::before {
   border-block-start: 1px solid var(--lf-rule);
 }
 /* One event's label and mark. The group spans its line so that each part stands at
-   the event's time on the axis in the line's coordinates (controls.css,
-   `.lf-on-axis`); only the label and mark take presses. */
+   the event's time on the axis in the line's coordinates (`.lf-timeline-on-axis`);
+   only the label and mark take presses. */
+.lf-timeline-on-axis {
+  position: absolute;
+  left: var(--lf-timeline-x);
+}
 .lf-timeline-event {
   position: absolute;
   inset: 0;
@@ -149,20 +157,21 @@ lf-event::before {
   border-inline-start: 2px solid var(--lf-timeline-tone);
   background: var(--lf-timeline-ground);
   color: var(--lf-timeline-tone);
-  max-inline-size: calc(100% - var(--lf-axis-x));
+  max-inline-size: calc(100% - var(--lf-timeline-x));
   overflow: hidden;
   white-space: pre;
+  font: var(--lf-font-small);
+  font-weight: 500;
   pointer-events: auto;
   cursor: pointer;
 }
 .lf-timeline-words {
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: var(--lf-ui-lh);
 }
 .lf-timeline-label[data-lf-place="flip"] {
   translate: -100% 0;
-  max-inline-size: var(--lf-axis-x);
+  max-inline-size: var(--lf-timeline-x);
   border-inline-start: 0;
   border-inline-end: 2px solid var(--lf-timeline-tone);
 }
@@ -177,8 +186,8 @@ lf-event::before {
 .lf-timeline-mark[data-lf-kind="span"] {
   inset-block-end: 6px;
   block-size: 10px;
-  inline-size: max(4px, var(--lf-timeline-span) * (100% - 2 * var(--lf-axis-edge)));
-  border-radius: var(--lf-r-s);
+  inline-size: max(4px, var(--lf-timeline-span) * (100% - 2 * var(--lf-timeline-edge)));
+  border-radius: calc(var(--lf-r) / 2);
   border: 1px solid var(--lf-timeline-tone);
   box-sizing: border-box;
   /* Done up to the playhead, open after it. */
@@ -234,12 +243,11 @@ lf-event::before {
   list-style: none;
   margin: var(--lf-sp-3) 0 0;
   padding: 0;
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
 }
 @media screen {
   .lf-timeline-steps {
     --lf-timeline-run-least: 7em;
-    --lf-more-fade-start: 0px;
     overflow-x: auto;
   }
   .lf-timeline-steps[data-lf-more-before] .lf-timeline-step-time {
@@ -254,7 +262,7 @@ lf-event::before {
   .lf-timeline-steps[data-lf-more-before]
     .lf-timeline-step:not([aria-current])
     > .lf-timeline-step-time {
-    background-color: var(--lf-ground);
+    background-color: var(--lf-surface);
   }
   /* What a step by key brings into view: the start of its first cell, with room before it
      for the times that stand over the list's edge. */
@@ -313,7 +321,7 @@ lf-event::before {
   flex-wrap: wrap;
   gap: var(--lf-sp-1) var(--lf-sp-3);
   margin: var(--lf-sp-2) 0 0;
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
   color: var(--lf-muted);
 }
 .lf-timeline-forms > div {
@@ -322,7 +330,7 @@ lf-event::before {
 }
 .lf-timeline-forms dt {
   font-weight: 600;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 .lf-timeline-forms dd {
   margin: 0;

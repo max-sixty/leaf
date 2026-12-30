@@ -8,7 +8,7 @@
  *
  * A press moves the map, except on the edge of someone's reach, where it takes hold of
  * that limit: the limit becomes the minutes from wherever the pointer is. */
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import city from "./city.js";
 import { fieldTo, GRID, journey, minutesFrom, placeAt } from "./reach.js";
 import { contours } from "./vendor/d3-contour.js";
@@ -960,7 +960,7 @@ export function drawCity(host, send) {
     if (!drag) {
       if (event.pointerType !== "mouse") return;
       const edge = event.target.closest(".mark, .zoom") ? null : edgeAt(...p);
-      keeps(host, "data-edge", edge ?? "");
+      setAttrIfChanged(host, "data-edge", edge ?? "");
       say(edge, ...p, edge === null ? 0 : scene.people[edge].limit);
       return;
     }

@@ -1,7 +1,8 @@
-/* lf-group's Thread button (`ThreadMark`, a margin entry's face, `--lf-margin-entry`
+/* lf-group's Thread button (`ThreadMark`, a margin entry's face, 32px or `--lf-target-min`
  * square), anchored to the top-right corner of a heading-led group's opening heading,
  * which is padded clear of it on screen. */
 lf-group {
+  --lf-group-entry: max(32px, var(--lf-target-min));
   position: relative;
   anchor-scope: --lf-group-head;
 }
@@ -15,10 +16,10 @@ lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
   display: flex;
   inset-block-start: clamp(
     anchor(start, 0px),
-    anchor(center, 0px) - var(--lf-margin-entry) / 2,
-    anchor(start, 0px) + var(--lf-block-control-inset)
+    anchor(center, 0px) - var(--lf-group-entry) / 2,
+    anchor(start, 0px) + 5px
   );
-  inset-inline-end: calc(anchor(end, 0px) + var(--lf-block-control-inset));
+  inset-inline-end: calc(anchor(end, 0px) + 5px);
 }
 /* Where every block fills its region, as in a workspace, a group is wider than a line of
  * prose. Its opening heading fills it there, so the button stands in the group's corner. */
@@ -43,17 +44,15 @@ lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
       hgroup:has(> :is(h1, h2, h3, h4, h5, h6))
     ):first-child {
     box-sizing: border-box;
-    min-block-size: calc(var(--lf-block-control-inset) + var(--lf-margin-entry));
-    padding-inline-end: calc(
-      var(--lf-block-control-inset) + var(--lf-margin-entry) + var(--lf-clear)
-    );
+    min-block-size: calc(5px + var(--lf-group-entry));
+    padding-inline-end: calc(9px + var(--lf-group-entry));
   }
   /* Keep `hgroup` at `align-content: normal` so its child margins still collapse. */
   lf-group[id]:not(:has(> .lf-group-controls:empty))
     > :is(h1, h2, h3, h4, h5, h6):first-child {
     align-content: center;
   }
-  [data-lf-exhibit] lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
+  [data-lf-readonly] lf-group[id] > :is(h1, h2, h3, h4, h5, h6, hgroup):first-child {
     min-block-size: auto;
     padding-inline-end: 0;
     align-content: normal;

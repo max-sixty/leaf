@@ -24,14 +24,12 @@ import {
   holdMatching,
   panelControl,
   panelMenu,
-  panelMenuAt,
   panelSettled,
   PREVIEW,
   rendered,
   resized,
   scrollSettled,
   sending,
-  tabOnto,
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
@@ -334,9 +332,7 @@ for (const [destination, opening] of [
         await viewOf(page, "thread").focus();
         await pressKeys(page, "/");
       } else {
-        await (
-          await panelControl(page, "command:page.search.open", "navigate")
-        ).click();
+        await (await panelControl(page, "command:page.search.open")).click();
       }
       const search = page.getByRole("searchbox", { name: "Search page text" });
       await expect(search).toBeFocused();
@@ -491,27 +487,24 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
   page,
   serve,
 }) => {
-  await test.step("Draw mode entered from Annotations owns the row and exits cleanly", async () => {
+  await test.step("Draw mode entered from Menu owns the row and exits cleanly", async () => {
     await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
     await settled(page);
     const [html, fieldSlot] = [page.locator("html"), page.locator(".lf-fp-field")];
     const [leaf, atRest] = [await boxOf(leafBtn(page)), await boxOf(fieldSlot)];
     const gutter = leaf.x - (atRest.x + atRest.width);
 
-    const annotations = await panelMenuAt(page, "annotate");
-    await expect(
-      annotations.locator(".lf-fp-item", { hasText: "Capture area" }),
-    ).toBeVisible();
-    const pick = annotations.locator(
-      '.lf-fp-item[data-lf-row="command:select.mode.open"]',
-    );
-    await expect(pick).toContainText("Select mode");
+    const menu = await panelMenu(page);
+    const pick = menu.locator('.lf-fp-item[data-lf-row="command:select.mode.open"]');
+    await expect(pick).toHaveAccessibleName("Select mode");
     await expect(pick.locator("kbd")).toHaveText("s");
-    await tabOnto(pick);
+    await page.getByRole("combobox", { name: "Search menu" }).click();
+    await pressKeys(page, "ArrowDown", "ArrowDown");
+    await expect(pick).toHaveAttribute("aria-selected", "true");
     await rendered(page);
     expect(await page.locator(PREVIEW).isVisible()).toBe(false);
 
-    await annotations.locator(".lf-fp-item", { hasText: "Draw mode" }).click();
+    await menu.locator('.lf-fp-item[data-lf-row="command:draw.mode.enter"]').click();
     await expect(html).toHaveAttribute("data-lf-draw-mode", "");
     await expectSays(page, "status");
     await expect(field(page)).not.toHaveAttribute("placeholder", /Draw|Next/);
@@ -799,7 +792,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     await panelMenu(page);
-    await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
+    await page.locator(".lf-fp-item", { hasText: "Collapse panel" }).click();
     await expectRest(page, "mark");
     await settled(page);
 
@@ -876,7 +869,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await raisedErrors.call(
       "raiseAbout",
       field(page),
-      "Draft kept; can't be edited here",
+      "Draft kept; can’t be edited here",
     );
     await expect(inField(page, ".lf-compose-error")).toBeVisible();
     await rendered(page);
@@ -981,7 +974,7 @@ test("a long draft shares the window and leaves an open view its head", async ({
       )
       .toEqual([above, below]);
   }
-  await page.getByRole("button", { name: "More room to write", exact: true }).click();
+  await page.getByRole("button", { name: "Widen panel", exact: true }).click();
   await pressKeys(page, "Escape", "g", "Shift+T");
   const view = viewOf(page, "threads");
   await expect(view).toBeVisible();
@@ -1314,8 +1307,9 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
     field(page).evaluate((host) => {
       const root = (window as EditorRootsWindow).editorRoots!.get(host)!;
       const box = root.querySelector(".cm-content")!.getBoundingClientRect();
-      return [...root.querySelectorAll(".cm-line:has(.lf-md-marker)")].map((line) => {
-        const mark = line.querySelector(".lf-md-marker")!;
+      const marks = ":is(.lf-md-marker, .lf-md-mark)";
+      return [...root.querySelectorAll(`.cm-line:has(${marks})`)].map((line) => {
+        const mark = line.querySelector(marks)!;
         const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
         const texts: Text[] = [];
         while (walk.nextNode()) {
@@ -1376,7 +1370,7 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
   await pressKeys(page, "ControlOrMeta+Home", "ArrowDown", "Home");
   const near = await readDrafted();
   expect([near[0]!.marker, near[0]!.source]).toEqual([null, true]);
-  expect(near[0]!.words).toBe(away[0]!.words);
+  expect(near[0]!.words).toBeLessThan(away[0]!.words);
 
   await pressKeys(page, "ControlOrMeta+Enter");
   const sent = viewOf(page, "thread").locator(".lf-msg-text");

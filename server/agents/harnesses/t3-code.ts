@@ -7,7 +7,9 @@
  */
 import {
   Cache,
+  Duration,
   Effect,
+  Exit,
   type FileSystem,
   Option,
   type Path,
@@ -18,14 +20,14 @@ import { ChildProcessSpawner } from "effect/process";
 import { spawnDetachedQuiet } from "../../platform/detached";
 import { homeDir, isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
+import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { readEnv } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
 import { expandHome } from "../../storage/files";
 import {
   type LiveTurn,
   type PageClaim,
-  parseAwareInstant,
   type SessionLifecycle,
   type SessionOwner,
 } from "../schemas";
@@ -120,7 +122,7 @@ const nonEmptyTrimmed = (value: unknown): string | null =>
 const normalizeInstant = (value: unknown): string | null => {
   if (typeof value !== "string" || value.length === 0) return null;
   const candidate = value.trim().replace(" ", "T");
-  return Option.isSome(parseAwareInstant(candidate)) ? candidate : null;
+  return isRfc3339(candidate) ? candidate : null;
 };
 
 interface T3CodeDeps {
@@ -359,28 +361,24 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         }),
     });
 
-    const snapshotCache = yield* Cache.make({
-      capacity: 128,
-      timeToLive: HARNESS_CACHE_TTL,
-      lookup: (key: string) => {
-        const sep = key.indexOf("\0");
-        return readThreadSnapshotUncached(key.slice(0, sep), key.slice(sep + 1));
+    const snapshotCache = yield* Cache.makeWith(
+      (key: readonly [threadId: string, stateDir: string]) =>
+        readThreadSnapshotUncached(key[0], key[1]),
+      {
+        capacity: 128,
+        // Never cache transient SQLite lock/IO errors across polls.
+        timeToLive: (exit) =>
+          Exit.isFailure(exit) || exit.value.kind === "unavailable"
+            ? Duration.zero
+            : HARNESS_CACHE_TTL,
       },
-    });
+    );
 
     const readSnapshot = (
       threadId: string,
       stateDir: string,
     ): Effect.Effect<T3ThreadSnapshot> =>
-      Effect.gen(function* () {
-        const key = `${threadId}\0${stateDir}`;
-        const snap = yield* Cache.get(snapshotCache, key);
-        // Never cache transient SQLite lock/IO errors across polls.
-        if (snap.kind === "unavailable") {
-          yield* Cache.invalidate(snapshotCache, key);
-        }
-        return snap;
-      });
+      Cache.get(snapshotCache, [threadId, stateDir]);
 
     const stateDirFor = (sessionId: string): Effect.Effect<string | undefined> =>
       sessions.readLifecycle(sessionId).pipe(
@@ -537,10 +535,7 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
 
     const liveTurn = (
       harness: HarnessInstance,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const stateDir = yield* stateDirFor(harness.session);
         if (stateDir === undefined) return null;
@@ -550,7 +545,7 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         if (snapshot.hasPendingRequest) {
           const since =
             snapshot.pendingRequestSince ?? snapshot.latestRun?.requestedAt ?? null;
-          return since !== null ? { state: "terminal", since } : null;
+          return since !== null ? { state: "awaiting_user", since } : null;
         }
         const run = snapshot.latestRun;
         if (run === null) return null;
@@ -613,7 +608,7 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         const rawObserved = run.requestedAt ?? run.completedAt;
         const observedAt =
           rawObserved !== null
-            ? Option.getOrUndefined(parseAwareInstant(rawObserved))
+            ? Option.getOrUndefined(parseRfc3339Utc(rawObserved))
             : undefined;
         // Keep the turn open under T3's latest run id so liveTurn governs
         // busy / terminal / idle without hooks closing turns.

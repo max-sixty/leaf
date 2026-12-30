@@ -35,6 +35,10 @@ covers the gaps found so far, so a feature that isn't here may still differ.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
+- **Safari on a Mac, and every browser on an iPhone or iPad.** While you scroll a pane,
+  or a page under a header that sticks, the pins and bars beside the words trail them by
+  a frame or two. An open comment box or thread card trails on any page. Each catches up
+  as the scroll ends.
 - **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
   page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
@@ -187,6 +191,27 @@ both 163, delete `drawsHiddenTopLayer`, the observer it starts and the `data-lf-
 rule in `gloss.css`, and check that
 `test_an_open_card_leaves_the_window_with_its_phrase` still passes.
 
+### A fixed box anchored to what scrolls, in WebKit
+
+WebKit scrolls off its main thread, and moves a fixed box to follow its anchor only when
+the main thread next draws ([WebKit bug
+311589](https://bugs.webkit.org/show_bug.cgi?id=311589)). So the box trails its anchor
+through every scroll, by the distance scrolled since that draw. Chromium and Firefox
+move the two together.
+
+Where nothing but the page's own scroll moves a target, Leaf stands what goes beside it
+in the document, which every engine scrolls with the page: margin rows in the root lane
+(`margin-carriers.ts`), and margin bars and sent drawings (`onPage`,
+`browser/runtime/readings/target-paint-geometry.ts`). Leaf accepts the trail elsewhere: in
+a pane or another box that scrolls, under a sticky header, and for a comment box, thread
+card, key chip, Design mode's boxes and Copy, which can reach past the page's edge and
+would lengthen the page if they stood in the document.
+
+Recheck: tag `a pin in a pane paints in the frame its target scrolls`
+(`tests/e2e/browser/margin/scrollers.spec.ts`) `@webkit` and run it with
+`--project=webkit-main`, where it fails. Once it passes, `onPage` can go, and paint can be
+anchored everywhere.
+
 ### An anchor inside an SVG foreignObject in Chromium
 
 A box anchored to HTML inside an SVG `<foreignObject>` takes its `anchor()` fallback,
@@ -242,7 +267,7 @@ once the two agree.
 When `anchor-name` moves from one element to another, or goes, as on `:hover`, the box
 anchored to it stays where it was until something else on the page restyles. An exported
 page's one tip moves this way with no script to restyle anything, so each control it
-names also starts a transition that draws nothing (`lib/copied-controls.ts`). Before
+names also starts a transition that draws nothing (`shared/copied-controls.ts`). Before
 Safari 26 no box can be anchored in CSS, so there the tip never shows. Recheck by
 removing the transition and pointing at two options of an exported page in turn.
 
@@ -402,7 +427,7 @@ Recheck by reading the height of a horizontal stroked `<path>`'s
 differently, native form controls look different, a sample's empty editor loses its
 placeholder, and other sites' frames stay blank. Missing images are reported on the
 attachment; missing CSS backgrounds and fonts may not be. When updating SnapDOM, compare
-a crop with a native screenshot in each engine (`build/vendor.mjs` holds Leaf's
+a crop with a native screenshot in each engine (`build/vendor.ts` holds Leaf's
 adaptations).
 
 ## Folding and motion
@@ -536,7 +561,7 @@ rule reads.
 ### Shared constructed stylesheets in shadow roots in Chromium
 
 Blink merges a constructed stylesheet again for each shadow root that adopts it, but
-merges identical `<style>` elements once in total. `shadow-stage.ts` therefore gives
+merges identical `<style>` elements once in total. `shadow-root.ts` therefore gives
 each shadow stage the theme as a `<style>`, which cut the CPU a 256-section page took to
 load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and running
 `dev/leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
@@ -566,7 +591,7 @@ padding from buttons.
   block's anchor name is written into its style (`records/block-controls.ts`).
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
-  positioned (`options-drawn.css`).
+  positioned (`packages/default/styles/options.css`).
 - **`@container style()` is lost for the children of an element** that restyles inside a
   `display: contents` parent. The contents map's rows are boxes instead (`toc.css`).
 
@@ -662,6 +687,33 @@ it is: `visibleFocus` (`dom/focus.ts`) takes the browser's answer. Recheck on
 `examples/review-a-plan.html`: click the first margin marker, press Shift, and read
 whether the card's `.lf-page-thread` matches `:focus-visible`.
 
+### A tap's click held or dropped on an iPhone
+
+WebKit on an iPhone holds a tap's click while it looks for anything the tap may have
+brought up, such as a menu that opens under a pointer. It waits 32 ms, and then for each
+timer of 400 ms or less that the page started as it heard the finger land, or the mouse
+move that follows its lift (`ContentChangeObserver`, in WebKit's source). A form control
+and an element with a control's role take their click at once. On a simulated iPhone (iOS
+27.3, December 30, 2026) a 250 ms timer held the click on a picture, a link, an option and
+a fold's summary for some 200 ms after the lift, against 40 ms without it. So no code that
+hears those events starts such a timer: the activity log, which hears them all, waits
+longer (`browser/runtime/transport/interaction-log.ts`, `FLUSH_MS`). Desktop WebKit
+doesn't wait, so `tests/e2e/browser/taps.spec.ts` looks for the timers themselves.
+
+If a control came into view while it looked, WebKit takes the tap for a hover and sends
+no click, so the user has to tap again. So nothing brings up a control between a finger's
+landing and its click, unless the tap is for that control: a surface that a tap puts away
+goes as the click arrives (`browser/runtime/dom/press.ts`, `onPressAway`), a heading's
+link stays unshown for a tap on a link or commented words in it
+(`browser/runtime/records/block-controls.ts`), and Copy shows for a tap on a message's
+code rather than anywhere in the message (`browser/styles/components/integration.css`).
+
+Recheck: on an iPhone, tap a `div` with a `click` listener, on a page whose `pointerdown`
+listener calls `setTimeout(() => {}, 250)`, and read the time from `pointerup` to `click`.
+The gap closes once that is the same without the timer. For the dropped click, have the
+`:hover` rule of a box holding the `div` show a hidden button, and see whether the first
+tap clicks.
+
 ### Selecting words inside a button by mouse in WebKit
 
 WebKit starts no text selection inside a form control under a mouse. So a control whose label is the
@@ -720,8 +772,8 @@ the offset after `popstate`.
 ### Firefox drops focus as it applies a same-document traversal
 
 Firefox 160 blurred the focused element in the task that fires `popstate`, so after
-Forward the next key started from the top of the page. `records/history.ts` puts focus
-back once the traversal has applied. Recheck: log `focusout` during Forward in a stock
+Forward the next key started from the top of the page. `records/history.ts` puts the user
+back only once the traversal has applied. Recheck: log `focusout` during Forward in a stock
 Firefox. A `focusout` just before `popstate` with no script on its stack is this gap.
 Playwright's Firefox 162 kept focus through Back on a plain page, so the drop may be
 gone.
@@ -731,8 +783,8 @@ gone.
 WebKit 27.2 focuses the element the destination's fragment names as it applies an
 intercepted traversal, where that element takes focus, as a tab's panel does. It scrolls
 there before `popstate`, and again in the second rendering update after it, ahead of that
-update's frame callbacks. `records/history.ts` puts focus back in the first update and the
-user's place in both.
+update's frame callbacks. `records/history.ts` moves focus in the first update and puts the
+user's place back in both.
 `test_back_returns_past_a_place_that_takes_focus` covers it. Recheck: open a page at
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
@@ -837,8 +889,8 @@ the row to the top in the same task.
 ### Clearing a shadow host unloads its frames in WebKit
 
 `replaceChildren()` on an element with a shadow root unloads every frame in that shadow
-tree, as `textContent = ""` does where the element has children, so `shadowStage`
-(`browser/runtime/shadow-stage.ts`) removes a host's children one by one. Recheck with
+tree, as `textContent = ""` does where the element has children, so `mountShadowRoot`
+(`browser/runtime/shadow-root.ts`) removes a host's children one by one. Recheck with
 `test_a_diff_revision_leaves_a_line_thread_where_it_stands`.
 
 ### A non-inheriting property taken with `inherit` in WebKit

@@ -1,6 +1,6 @@
 /**
- * Browser-backed `page check [--render]`, the handover render pass (`page _read`), and
- * `package check --render` wired onto `server/render/` and Wave 3's ephemeral
+ * Browser-backed `page check [--render]`, the handoff render pass (`page _read`), and
+ * `package check --render` wired onto `server/render/` and Wave 3's progress
  * loopback `PageServer`.
  */
 import {
@@ -13,8 +13,7 @@ import {
   Result,
   Schema,
 } from "effect";
-import { revisionAdvice, stoppedActions } from "../agents/advice";
-import { FileLock } from "../platform/file-lock";
+import { revisionWarnings, stoppedActions } from "../agents/warnings";
 import { launchBrowser } from "../platform/playwright";
 import {
   RefusedError,
@@ -40,8 +39,8 @@ import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import { formatScreensJson, type SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
-import { DRAFTS_RECORD } from "../serving/drafts";
-import { type RenderPass, readAndTell } from "../serving/handover";
+import { DRAFTS_RECORD } from "../records/drafts-record";
+import { type RenderPass, readAndTell } from "../serving/handoff";
 import { startPageServer } from "../serving/page-server";
 import {
   type ComposedRegistry,
@@ -63,7 +62,7 @@ import {
 } from "../source/layer-sheets";
 import { captureCandidateArtifact, latestRevision } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
-import { canonicalPath, expandHome, statIfExists } from "../storage/files";
+import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
   cmdLintPagePackages,
   cmdPackageCheck,
@@ -149,7 +148,7 @@ export const readBrowserEnvironment = Effect.fn("pageCheck.readBrowserEnvironmen
   },
 );
 
-const otherVersionDrafts = Effect.fn("pageCheck.otherVersionDrafts")(function* (
+const unreadableDrafts = Effect.fn("pageCheck.unreadableDrafts")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   ReadonlyArray<SourceFinding>,
@@ -157,16 +156,22 @@ const otherVersionDrafts = Effect.fn("pageCheck.otherVersionDrafts")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const others = yield* DRAFTS_RECORD.others(pathService.join(pageDir, "drafts.json"));
-  return others.map((file) => ({
-    code: "other-version-drafts",
-    severity: "advice" as const,
-    values: { page: pageDir, file },
-    text:
-      `${pageDir} keeps unsent drafts another Leaf version wrote, in ${file},` +
-      " which this Leaf doesn't read: tell the user where they are rather than" +
-      " reading them, and remove the file when they say",
-  }));
+  const file = pathService.join(pageDir, DRAFTS_FILE);
+  return yield* DRAFTS_RECORD.readStrict(file).pipe(
+    Effect.as([] as ReadonlyArray<SourceFinding>),
+    Effect.catchTag("RecordCorruptError", () =>
+      Effect.succeed([
+        {
+          code: "unreadable-drafts",
+          severity: "error" as const,
+          values: { page: pageDir, file },
+          text:
+            `${pageDir} keeps unsent drafts in ${file} that this Leaf can't read:` +
+            " tell the user where they are rather than reading them, and remove the file when they say",
+        },
+      ]),
+    ),
+  );
 });
 
 export const PageCheckCommandResultSchema = Schema.Struct({
@@ -174,11 +179,11 @@ export const PageCheckCommandResultSchema = Schema.Struct({
     description: "0 when valid, 1 when refused or failed by an error finding.",
   }),
   findings: Schema.Array(SourceFindingSchema).annotateKey({
-    description: "Error and advice findings from static and browser checks.",
+    description: "Error and warning findings from static and browser checks.",
   }),
   browser: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
     description:
-      "Browser check summary (`asked`, `ran`, `browser`, `desktop`, and optional `screens`), or null when source checks prevented drawing.",
+      "Browser check summary (`asked`, `ran`, `browser`, `desktop`, and optional `screenshots`), or null when source checks prevented drawing.",
   }),
 });
 type PageCheckCommandResult = typeof PageCheckCommandResultSchema.Type;
@@ -231,9 +236,9 @@ export const summarizeBrowserCheck = (
   };
   if (run.screens !== null) {
     const next = run.gates.includes("render check")
-      ? 'before handover, follow page-checkpoints.md, "Pre-handover review"'
+      ? 'before handoff, follow page-checkpoints.md, "Pre-handoff review"'
       : "look at them as the page's reader would before you serve the page";
-    json["screens"] = formatScreensJson(run.screens, pathService, next);
+    json["screenshots"] = formatScreensJson(run.screens, pathService, next);
   }
   return {
     status: formatted.some((f) => f.refuses) ? 1 : 0,
@@ -372,13 +377,20 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
 
   const events = yield* readEvents(canonicalDir);
   const result = yield* checkSource(canonicalDir, events);
+  const errorFiles = new Set(
+    result.errors.map((e) => `${e.code}\0${String(e.values["file"] ?? "")}`),
+  );
   const linted =
-    result.registry !== null ? (yield* cmdLintPagePackages(canonicalDir)).findings : [];
-  const otherDrafts = yield* otherVersionDrafts(canonicalDir);
+    result.registry !== null
+      ? (yield* cmdLintPagePackages(canonicalDir)).findings.filter(
+          (f) => !errorFiles.has(`${f.code}\0${String(f.values["file"] ?? "")}`),
+        )
+      : [];
+  const badDrafts = yield* unreadableDrafts(canonicalDir);
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
-  const advice = yield* revisionAdvice(canonicalDir, result, {
+  const advice = yield* revisionWarnings(canonicalDir, result, {
     events,
     activation,
     after: (latestRevision(events) ?? 0) - 1,
@@ -394,13 +406,14 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
       ),
     ).map(toSourceFinding),
     ...linted,
-    ...otherDrafts,
+    ...badDrafts,
   ];
   return {
     shortCircuit: null,
     events,
     result,
     activation,
+    badDrafts: badDrafts.length > 0,
     staticFindings,
   } as const;
 });
@@ -409,21 +422,15 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
 export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* (
   pageDir: string,
 ) {
-  const fileLock = yield* FileLock;
   const canonicalDir = yield* canonicalPath(pageDir);
-  return yield* fileLock.withLock(
-    canonicalDir,
-    () =>
-      Effect.map(prepareStaticCheck(canonicalDir), (checked) =>
-        checked.shortCircuit !== null
-          ? checked.shortCircuit
-          : ({
-              status: checked.result.errors.length > 0 ? 1 : 0,
-              findings: checked.staticFindings,
-              browser: null,
-            } satisfies PageCheckCommandResult),
-      ),
-    { directory: true },
+  return yield* Effect.map(prepareStaticCheck(canonicalDir), (checked) =>
+    checked.shortCircuit !== null
+      ? checked.shortCircuit
+      : ({
+          status: checked.result.errors.length > 0 || checked.badDrafts ? 1 : 0,
+          findings: checked.staticFindings,
+          browser: null,
+        } satisfies PageCheckCommandResult),
   );
 });
 
@@ -435,59 +442,54 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   options: { readonly render: boolean; readonly screens: boolean },
 ) {
   const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
   const canonicalDir = yield* canonicalPath(pageDir);
 
-  const prepared = yield* fileLock.withLock(
-    canonicalDir,
-    () =>
-      Effect.gen(function* () {
-        const checked = yield* prepareStaticCheck(canonicalDir);
-        if (checked.shortCircuit !== null) {
-          return { shortCircuit: checked.shortCircuit } as const;
-        }
-        const { events, result, activation, staticFindings } = checked;
+  const prepared = yield* Effect.gen(function* () {
+    const checked = yield* prepareStaticCheck(canonicalDir);
+    if (checked.shortCircuit !== null) {
+      return { shortCircuit: checked.shortCircuit } as const;
+    }
+    const { events, result, activation, badDrafts, staticFindings } = checked;
 
-        const { body } = result.reading.document.authoring.wrapperTags;
-        const undrawable = result.errors.some(
-          ({ code }) =>
-            code === "head-count" || (code === "body-count" && body === undefined),
-        );
-        if (
-          result.artifact === null ||
-          undrawable ||
-          (result.errors.length > 0 && !options.screens)
-        ) {
-          return {
-            shortCircuit: {
-              status: 1,
-              findings: staticFindings,
-              browser: null,
-            } satisfies PageCheckCommandResult,
-          } as const;
-        }
+    const { body } = result.reading.document.authoring.wrapperTags;
+    const undrawable = result.errors.some(
+      ({ code }) =>
+        code === "head-count" || (code === "body-count" && body === undefined),
+    );
+    if (
+      result.artifact === null ||
+      undrawable ||
+      badDrafts ||
+      (result.errors.length > 0 && !options.screens)
+    ) {
+      return {
+        shortCircuit: {
+          status: 1,
+          findings: staticFindings,
+          browser: null,
+        } satisfies PageCheckCommandResult,
+      } as const;
+    }
 
-        const log = activation !== null ? [...events, activation] : events;
-        const snapshot = yield* capturePageSnapshot(
-          canonicalDir,
-          result.reading.document,
-          result.revision.candidate,
-          {
-            url: "/",
-            artifact: result.artifact,
-            log,
-          },
-        );
-        return {
-          shortCircuit: null,
-          events,
-          result,
-          staticFindings,
-          snapshot,
-        } as const;
-      }),
-    { directory: true },
-  );
+    const log = activation !== null ? [...events, activation] : events;
+    const snapshot = yield* capturePageSnapshot(
+      canonicalDir,
+      result.reading.document,
+      result.revision.candidate,
+      {
+        url: "/",
+        artifact: result.artifact,
+        log,
+      },
+    );
+    return {
+      shortCircuit: null,
+      events,
+      result,
+      staticFindings,
+      snapshot,
+    } as const;
+  });
 
   if (prepared.shortCircuit !== null) {
     return { report: prepared.shortCircuit, read: null } satisfies PageCheckOutcome;
@@ -550,7 +552,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
 
 /**
  * `leaf page check PAGE [--render]`: runs static + browser checks and remembers
- * completed `--render` readings for `page state` and the server's handover pass.
+ * completed `--render` readings for `page state` and the server's handoff pass.
  */
 export const cmdPageCheck = Effect.fn("pageCheck.cmdPageCheck")(function* (
   pageDir: string,
@@ -597,7 +599,7 @@ export const overranPass = (deadline: Duration.Input): RenderPass => {
   };
 };
 
-/** Draw the page once for its handover, giving up at `deadline`. */
+/** Draw the page once for its handoff, giving up at `deadline`. */
 const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
   checkPage(pageDir, { render: true, screens: false }).pipe(
     Effect.map(({ report, read }): RenderPass => {
@@ -619,7 +621,7 @@ const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
     Effect.orElseSucceed(() => unreadPass("failed")),
   );
 
-/** `leaf page _read`: the page's handover render pass, in this process. */
+/** `leaf page _read`: the page's handoff render pass, in this process. */
 export const cmdRead = Effect.fn("pageCheck.cmdRead")(function* (
   pageDir: string,
   deadline: Duration.Input = READ_DEADLINE,
@@ -863,7 +865,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           browser: name,
         };
         if (quality.screens !== undefined) {
-          browserJson["screens"] = formatScreensJson(quality.screens, pathService);
+          browserJson["screenshots"] = formatScreensJson(quality.screens, pathService);
         }
 
         return {

@@ -47,14 +47,14 @@ import { ringBox } from "../dom/focus-box.js";
 import {
   focused,
   documentHoldsKeysAtom,
-  onCurrentLocation,
+  onLocationChange,
   shownFocusAtom,
   visibleFocus,
 } from "../dom/focus.js";
 import { onPress } from "../dom/press.js";
 import { markedParts, overCharacter, readMarkRoom } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { keepsOnEach, keepsOnOne } from "../lib/keeps.js";
+import { syncAttrMap, trackSingleAttr } from "../lib/dom-diff.js";
 import {
   readingOrder,
   readingPlace,
@@ -80,7 +80,8 @@ import {
   threadStateAtom,
 } from "../records/thread/state.js";
 import { pointedWords } from "./previews.js";
-import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
+import { closestAcross, holdingElement } from "../shared/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
 import { pageSourceDrawn } from "../state/page-source.js";
 import { afterScript } from "../base/rendering.js";
@@ -101,7 +102,7 @@ import { inkStands } from "./composing/drawing-ink.js";
 import { standingReactions } from "./margin-reactions.js";
 import { Margin } from "./overlay.js";
 import { clicksPage } from "./composing/page-selection.js";
-import { designStands, designTarget } from "./design-mode.js";
+import { isDesignModeActive, designTarget } from "./design-mode.js";
 import { registered } from "../lib/effect-helpers.js";
 import type { Segment } from "../readings/passages.js";
 
@@ -413,7 +414,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     // of a shadow tree holding them directly (`holdingElement`). Its ground is read again as
     // each revision is drawn, since one that keeps the element may recolour what it
     // stands on.
-    const paintHolders = keepsOnEach(MARKED_WORDS);
+    const paintHolders = syncAttrMap(MARKED_WORDS);
     let grounds: ReadonlyMap<Element, string> = new Map();
     // The page's marks: its commented words, the draft's, and what holds them.
     const paintMarks = () => {
@@ -444,8 +445,8 @@ export const commentMarksLayer = Layer.effectDiscard(
     // Each element's moments draw its contour. A declared visual substitutes its
     // registered surface so compound pictures keep their contour. The element wears
     // PROJECTED_MARK, so the focus floor leaves the mark to say where focus is.
-    const paintContours = keepsOnEach(ELEMENT_MARK);
-    const paintProjected = keepsOnEach(PROJECTED_MARK);
+    const paintContours = syncAttrMap(ELEMENT_MARK);
+    const paintProjected = syncAttrMap(PROJECTED_MARK);
     // The hand over a mark is a paint on the document's element under the pointer (a
     // shadow tree's host, whose cursor its tree inherits), which the margin's page
     // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
@@ -453,7 +454,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     // body. It stands only where a press opens the thread: a control or editing region
     // keeps its own press there (composing/box.js, the page's click), and so its
     // own cursor.
-    const paintHand = keepsOnOne(OVER_MARK);
+    const paintHand = trackSingleAttr(OVER_MARK);
     // The other half of the link: the row of the thread pointed at (`pointedAt`), on
     // its words, its margin entry or the row itself, is marked in Threads while
     // Threads is open. A thread with nothing lit on the page marks no row.
@@ -660,7 +661,7 @@ export const commentMarksLayer = Layer.effectDiscard(
         signal,
       });
       const stops = [
-        onCurrentLocation(ask),
+        onLocationChange(ask),
         registry.subscribe(shownFocusAtom, ask),
         registry.subscribe(documentHoldsKeysAtom, ask),
         registry.subscribe(markReadingAtom, ask),
@@ -696,7 +697,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     const comment = yield* CommentBox;
     const click = (event: MouseEvent) => {
       if (!clicksPage(event)) return;
-      if (designStands()) {
+      if (isDesignModeActive()) {
         const target = designTarget(eventSource(event), margin);
         if (target) comment.commentOn(target);
         return;

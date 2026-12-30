@@ -2,15 +2,15 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const Stage = Mount.make("test/GateStaged", { args: {} }, (host: HTMLElement) =>
   Effect.sync(() => {
-    shadowStage(host, [...host.childNodes]);
+    mountShadowRoot(host, [...host.childNodes]);
     return Component.noop;
   }),
 );
@@ -24,8 +24,8 @@ const Staged = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
-      root.onMount(Stage({})).children(drawSource(h, h.props.children ?? [])),
+    renderHost(h, (root) =>
+      root.onMount(Stage({})).children(renderSource(h, h.props.children ?? [])),
     ),
 });
 

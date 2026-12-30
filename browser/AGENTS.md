@@ -15,7 +15,7 @@ and startup are in `runtime/AGENTS.md`, the keyboard's in
 Look at a visible change on a desktop viewport and on a phone-sized touch viewport
 before you hand it over (`/developing-leaf`, "Review a UI change"). Desktop comes first,
 and a phone should still look good. Check the phone even for a style with no media
-query, since narrow width, missing hover and the larger `--lf-aim-floor` can wrap, clip
+query, since narrow width, missing hover and the larger `--lf-target-min` can wrap, clip
 or overlap there alone. Where you leave a UI choice to the maintainer, including in a
 pull request's description, show a picture of each result.
 
@@ -44,7 +44,7 @@ they are in and the secondary controls named below.
   While an on-screen keyboard is up, the room it leaves belongs to the words being
   written, and a notice that stands until it is answered shows once the keyboard has gone.
 - **Shared containers determine control dimensions.** Where several modes of a surface
-  share a row or a field, a token sets the height of that row or field (`--lf-line` for
+  share a row or a field, a token sets the height of that row or field (`--lf-control-height` for
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
   There a message draws at once. What they read stays, and the reply box moves down by
@@ -55,7 +55,7 @@ they are in and the secondary controls named below.
   to it, and shows a notice of fixed size that news is waiting. As a thread grows,
   secondary controls such as Resolve may move out from
   under a resting pointer, but the words being written and their Send may not
-  (`runtime/records/thread/held-news.js`).
+  (`runtime/records/thread/deferred-updates.js`).
 - **What the reader reads stays put through re-renders and revisions.** A field they
   type in or a control they are on stays put instead, and the words above it move. In a
   comment box or a thread's card, what the comment or thread is about (words, a widget
@@ -63,7 +63,7 @@ they are in and the secondary controls named below.
   re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
   `runtime/readings/user-place.js` does through a re-render and
   `runtime/readings/reading-place.js` through a revision or a change of layout. Add no
-  such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `standAgain`
+  such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `restoreScrollTop`
   (`runtime/records/thread/answers.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
@@ -81,19 +81,21 @@ they are in and the secondary controls named below.
 
 - **The record is what was typed.** A Markdown field draws formatting over the user's
   words, and the log holds what a plain text box would, the spaces and lines at either
-  end included. Only Return and a fence's closing marks write more, and only whitespace
-  and markers (`runtime/annotations/composing/text-field.js` lists what). The maintainer
-  chose this over keys that act on a marker as the field draws it, such as a Backspace
-  that takes a bullet whole or a Tab that nests an item. Check: the "Record" rule in
-  `tests/runtime/field-editor.test.mjs`.
+  end included. One typing key does more, as it does in other editors: Return in a list or
+  quote keeps the new line in it, with its marker or indent, and on a line that holds only
+  its marker ends it (`runtime/annotations/composing/text-field.js`). The maintainer chose
+  this over more keys that act on a marker as the field draws it, such as a Backspace that
+  takes a bullet whole or a Tab that nests an item. Cmd+] and Cmd+[ indent a line and take
+  the indent off, as in a code editor, so Tab leaves the field from a list too. Check: the
+  "Record" rule in `tests/runtime/field-editor.test.mjs`.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.
 - Words typed in a field the page's author wrote outlast whatever draws over them:
-  `runtime/records/typed-words.js` puts them back, so a view redraws without checking
+  `runtime/records/typed-inputs.js` puts them back, so a view redraws without checking
   whether the user is typing there. A field that a widget or Leaf's chrome draws gets no
   such help. Its owner keeps the words and hands them, with the caret, to whatever
-  replaces the field: a widget through `draft(id, verb)` or `Kept`, Leaf's own boxes
+  replaces the field: a widget through `Draft` or `Kept`, Leaf's own boxes
   through the draft's editing session (`runtime/records/editor-sessions.js`).
 - **Editing something keeps it where it stood and as it read.** An editor shows the
   words where the display showed them, in the same type and with the same line breaks,
@@ -121,9 +123,7 @@ they are in and the secondary controls named below.
 - **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
   second use would make unnecessary, and put no explanation ahead of what it explains,
   even where first-time readers do better with them.
-- **A control takes only its own room.** It joins a line already there or a corner the
-  surface's content leaves free, and never gets a strip, a row or padding of its own.
-  What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
+- What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
   in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
@@ -150,8 +150,12 @@ page and never in a tooltip alone.
 ### Visual treatment carries meaning
 
 - Every border, tint, line and colour marks hierarchy or state. Leave out cards,
-  gradients and shadows that mark neither, and keep a dashed line for a distinct state,
-  such as a drag placeholder.
+  gradients and shadows that mark neither.
+- **A dashed or dotted line never draws the eye** (the maintainer's choice). It suits a
+  place that holds nothing, such as a missing picture's. Something to look at wears a
+  solid line, a wash or a coloured ink, or the rest fades, as what a playground's preset
+  leaves out does while the user points at it. Forced colours draw every line in one
+  colour, so there a dash can tell two states apart.
 - **No block wears a coloured rule down its left side.** The stripe reads as decoration
   and leaves the reader to guess what it marks. A block that has to stand apart uses its
   frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
@@ -166,6 +170,11 @@ page and never in a tooltip alone.
   others. One that stands clear does so by `--lf-clear` or more.
 - **A word about shown material stands outside it**, just above the frame of a capture
   or sample, where it can't read as part of what is shown.
+- **Copies of one part look the same.** Where they differ, all take the look the
+  maintainer picked for any of them. Where they picked none, draw each look where it
+  stands and give every copy the better one, without asking them; being commoner doesn't
+  make a look better. A place keeps a look of its own only for a reason that would hold
+  in a new place too, as a button in a framed bar has no frame.
 - A mark's colour says whose it is, the same on every surface: green is the user's, and
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
   stands for several things and one of them waits on the user (Questions), such as a
@@ -183,8 +192,9 @@ page and never in a tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only a mark of work in progress runs on: the sheen, or
-  the turning ring in Fleet. Script plays
+- An animation ends by itself. Only a mark of work in progress runs on: the sheen, the
+  icon's midrib sap pulse (both pause when the document is hidden), or the turning ring
+  in Fleet. Script plays
   motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
   setting.
 
@@ -205,7 +215,7 @@ Each message says what to write. The rest is yours to weigh:
 - A rule that several packages need belongs in the kernel's sheets, never in one
   package's sheet that the others borrow from.
 - **A control wears its role's face.** Code builds a control by its role
-  (`runtime/lib/control-faces.js`). The look of a role, pressed or at rest, changes in
+  (`runtime/shared/control-faces.js`). The look of a role, pressed or at rest, changes in
   that role's rules in `controls.css`, for every surface at once or as a variant the
   role declares. A surface's own sheet sets only type and density, and doesn't change
   the pressed look by setting a variable on a container.
@@ -254,14 +264,14 @@ The author's CSS, anchors and printed page all rely on the structure they wrote.
 
 - The author's elements stay direct children of the widget's tag, unwrapped and in
   order, and their text nodes stay whole. Arrange them with CSS, add attributes through
-  `drawSource(h, node, overrides)`, and highlight words with `CSS.highlights`. Change
+  `renderSource(h, node, overrides)`, and highlight words with `CSS.highlights`. Change
   the structure only where the element's job is to change it, as when a card moves
   between a board's columns or Markdown is drawn.
 - Words shown away from where the author wrote them keep their markup, such as code and
-  emphasis: read them as `Inline` and draw them with `drawInline`
+  emphasis: read them as `Inline` and draw them with `renderInline`
   (`runtime/lib/inline.js`).
 - Widgets draw in the same document as the author's elements, so code that collects the
-  page's blocks, headings or words asks `authorWrote` (`runtime/base/ui-marks.js`) of
+  page's blocks, headings or words asks `isAuthoredNode` (`runtime/base/ui-marks.js`) of
   each.
 
 ## The widget vocabulary stays open
@@ -330,7 +340,7 @@ effect as a value, so a Story or Scene sees it.
 - A view's handler, or a key row the view reports (`withKeys`, `KeyScopeRows`), only
   sends a message, and `update` decides the rest.
 
-`extending-leaf.md` says how a widget draws its own tag (`drawRoot`), keeps folds for
+`extending-leaf.md` says how a widget draws its own tag (`renderHost`), keeps folds for
 the tab, publishes a value to other widgets and reports its keys.
 
 **Moving a surface.** Move a whole surface in one change, and delete the owner, the
@@ -344,7 +354,7 @@ moved in its existing owner, or move the surface. `dev/leaf-dev effect-census
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first
 change Leaf so that it no longer needs it, or ask the maintainer whether to drop the
-behavior. Patch Effect (`build/vendor.mjs`) only when users need the result and no
+behavior. Patch Effect (`build/vendor.ts`) only when users need the result and no
 simpler design gives it. Where a workaround has to stay, open its comment with `Works
 around Effect:` and a one-line title, then say what Leaf needs, what Effect does instead
 and what would remove the workaround. `git grep 'Works around Effect:'` lists them. Code

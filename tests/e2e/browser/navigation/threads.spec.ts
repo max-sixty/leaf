@@ -5,6 +5,7 @@ import type * as ThreadsInPanel from "../../../../dev/in_page/threads_in_panel.t
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as NavigationThreads from "../../../in_page/navigation_threads.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
+import { panelTabButton } from "../../harness/panel.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -565,7 +566,7 @@ for (const surface of ["panel", "margin"] as const) {
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "error");
     await expect(panelField(page)).toHaveAttribute(
       "placeholder",
-      "§ removed-section isn't in the version shown",
+      "§ removed-section isn’t in the version shown",
     );
     expect(page.url().endsWith("#removed-section")).toBe(false);
   });
@@ -2179,7 +2180,7 @@ for (const [label, named] of [
   ["reaction", { author: "user" as const, emoji: "👍" }],
   [
     "progress",
-    { author: "agent" as const, agent: "Claude", text: "Reading.", ephemeral: true },
+    { author: "agent" as const, agent: "Claude", text: "Reading.", progress: true },
   ],
 ] as const) {
   test(`a link naming a message drawn without a row opens its thread (${label})`, async ({
@@ -2260,7 +2261,7 @@ test("a thread URL says when the threads could not be loaded", async ({
   const failingDocument = await page.route("**/versions/v1.html*", async (route) => {
     const response = await route.fetch();
     const html = (await response.text()).replace(
-      /(<script[^>]*data-lf-first-answer[^>]*>)([\s\S]*?)(<\/script>)/,
+      /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/,
       (_, open: string, raw: string, close: string) => {
         const answer = JSON.parse(raw) as { headers: Record<string, string> };
         return `${open}${JSON.stringify({ status: 500, headers: answer.headers, body: brokenState })}${close}`;
@@ -2273,7 +2274,7 @@ test("a thread URL says when the threads could not be loaded", async ({
   );
   try {
     await page.goto(url, { waitUntil: "load" });
-    await expect(page.locator(".lf-live")).toContainText("Threads couldn't be loaded");
+    await expect(page.locator(".lf-live")).toContainText("Threads couldn’t be loaded");
     await consumeBrowserErrors(page, httpErrorConsole(500));
   } finally {
     await failingState.dispose();
@@ -2561,13 +2562,27 @@ test("a space parts New from a thread's title, and a folded group's title from i
     title: "The band",
   });
   await served.appendEvent({ kind: "resolve", author: "user", thread: closed });
+  const agent = { author: "agent", agent: "Claude" } as const;
+  await served.appendEvent({
+    ...agent,
+    kind: "task",
+    id: "hall",
+    subject: { kind: "page" },
+    title: "Call the hall",
+  });
+  await served.appendEvent({
+    ...agent,
+    kind: "task_status",
+    item: "hall",
+    state: "done",
+  });
   await openPage(page, served.url);
   await openThreads(page);
   const threads = page.locator(panelView("threads"));
   await expect(threads.locator(".lf-fp-thread")).toHaveText("New Booking");
   await expect(threads.locator(".lf-fp-settled")).toHaveText("Resolved 1");
 
-  await page.locator("#storage-stop").click();
-  const questions = await openQuestions(page);
-  await expect(questions.locator(".lf-fp-settled")).toHaveText("Done 1");
+  const lists = await openQuestions(page);
+  await panelTabButton(page, "Tasks").click();
+  await expect(lists.locator(".lf-fp-settled")).toHaveText("Done 1");
 });

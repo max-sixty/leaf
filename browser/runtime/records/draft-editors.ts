@@ -1,10 +1,11 @@
 /* Live draft editors, `DraftHost` registration, writing-place input tracking, and
    mechanical editing continuity across revisions.
 
-   One context has one shared generation. `watchDraft` mirrors every change into every
-   live view. Ordinary disconnected inputs retire their subscription. Retained reply
-   editors keep mirroring through candidate detachment; their presentation owner
-   disposes the subscription when removal commits.
+   One context has one shared generation. Views follow it through `draftAtom` (or `Draft`
+   for packages) and register their live field or Resume-writing target through
+   `registerDraftEditor` (or `Draft.register`). Ordinary disconnected inputs retire their
+   registration. Retained reply editors keep mirroring through candidate detachment; their
+   presentation owner disposes the registration when removal commits.
 
    An editor belongs to its existing draft subscription. A root editor has the context's
    one current connected destination; reply mirrors use the current Thread route
@@ -17,9 +18,8 @@
    mechanical handoff, and a newer edit is never overwritten by it. */
 
 import { Atom } from "/vendor/effect-ui.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 import { randomId } from "../base/ids.js";
-import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
+import { isLocationWithin, focusDestination, focused } from "../dom/focus.js";
 import {
   followKeys,
   invalidate,
@@ -29,23 +29,21 @@ import {
   type AtomRead,
 } from "../base/state-atom.js";
 import { drawn, holdsCaret, readCaret } from "../dom/focus-targets.js";
-import { nameIn } from "./carry.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { nameIn } from "./form-preservation.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";
 import {
   activeDraftRecord,
-  draftAtom,
   draftsAtom,
   keepWritingPlace,
   savedWritingSelection,
   updateWritingSelection,
 } from "./drafts.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import type { retainUserIntent } from "../dom/user-intent.js";
-import type { FocusKey } from "./carry.js";
-import type { DraftPayload } from "./drafts.js";
+import type { FocusKey } from "./form-preservation.js";
 import { sameFields } from "../base/snapshot.js";
 
 /** A draft's text field: a `leaf-text` (annotations/composing/text-field.js) or a textarea. */
@@ -69,7 +67,7 @@ type DraftHost = {
   /** Whether this host currently holds a box for `ctx` on the shown document.
    * Defaults to true when omitted. */
   holds?: (ctx: string) => boolean;
-  /** Destination for `arriveEditor` (used by the anchored comment box and `watchDraft({ resume })`). */
+  /** Destination for `arriveEditor` (used by the anchored comment box and `Draft.register({ resume })`). */
   destination?: (ctx: string) => EditorDestination | null;
   /** Custom reveal route for hosts that own their own travel/opening (such as threads). */
   reveal?: (
@@ -87,22 +85,12 @@ export type DraftEditor = {
   box: () => Element | null;
 };
 
-// Existing draft subscriptions own current editor identity and lifetime. A subscription
-// follows the draft's reading (`draftAtom`): it hears active words, an optional
-// submission payload and any words put ahead of the box's own, or null and no payload
-// where the draft is settled or this document is sending it, at each change of the
-// reading, its own box's saves included. Editor membership is mechanical: connected
-// root editors recover by context, and reply mirrors land through their
-// current thread owner. Unsubscribing retires that membership alongside the listener. A subscription also
-// says whether its box takes words now (`closed`) and which box its words are written
-// in (`box`), which a comment box answers as it registers (`registerDraftEditor`), so
-// Resume writing and history ask the editor they reach.
-//
-// It does not run on subscribe, which is where this parts company with controller state. The
-// draft a box opens with and the news that another tab changed one are different facts,
-// and the boxes answer them differently: a draft editor opens on recovery at load and
-// stays shut for a keystroke made elsewhere, because news arriving has no gesture behind
-// it and so may move nothing.
+// Existing draft editor registrations own current editor identity and lifetime. Editor
+// membership is mechanical: connected root editors recover by context, and reply mirrors
+// land through their current thread owner. Unregistering retires that membership. A
+// registration also says whether its box takes words now (`closed`) and which box its
+// words are written in (`box`), which a comment box answers as it registers
+// (`registerDraftEditor`), so Resume writing and history ask the editor they reach.
 const draftEditors = new Set<DraftEditor>();
 const editorsByContext = new Map<string, Set<DraftEditor>>();
 // The editors each field is the box of, the first to name it first, so a keystroke finds
@@ -164,7 +152,10 @@ function removeEditor(editor: DraftEditor) {
 }
 
 export function firstEditorForContext(ctx: string): DraftEditor | null {
-  return editorsByContext.get(ctx)?.values().next().value ?? null;
+  const views = editorsByContext.get(ctx);
+  if (!views) return null;
+  for (const view of views) if (view.input) return view;
+  return views.values().next().value ?? null;
 }
 
 export function editorsForContext(ctx: string): Iterable<DraftEditor> {
@@ -232,8 +223,8 @@ export const putAwayDraftsAtom = Atom.make((get) => {
 }).pipe(Atom.withEquality(sameFields));
 
 // Reveal capabilities belong to each draft owner's registered `DraftHost`
-// (`registerDraftHost`, or `watchDraft({ resume })`). Where no owner says more, a box
-// watching the draft is where it resumes, so a widget's own field needs no `resume`.
+// (`registerDraftHost`, or `Draft.register(..., { resume })`). Where no owner says more,
+// a box watching the draft is where it resumes, so a widget's own field needs no `resume`.
 // No editor node is stored as identity.
 const prefixHosts = new Map<string, DraftHost>();
 const LISTED_HOST = "";
@@ -317,7 +308,7 @@ export function draftDestination(ctx: string): EditorDestination | null {
 // page. The walk puts it away once it has taken the user on to another stop
 // (`closeDraft`), keeping its words, as `c` into a thread does.
 export function standsAtDraft(ctx: string, get: AtomRead = readAtom) {
-  return currentLocationIn(get, draftDestination(ctx)?.frame?.() ?? null);
+  return isLocationWithin(get, draftDestination(ctx)?.frame?.() ?? null);
 }
 export const closeDraft = (ctx: string) => draftDestination(ctx)?.close?.();
 
@@ -345,7 +336,7 @@ export function captureDraftEditing(at: Element | null = focused(readAtom)) {
 // (history.js): its context, and the caret where focus is in its editor, or `box` where
 // the user stands on the box it is written in, as a walk leaves them
 // (`standsAtDraft`), or on a control inside it, as a drawing's Undo, which `control`
-// names within the box (carry.js, `nameIn`). A reply's mirror is its thread's, which
+// names within the box (form-preservation.js, `nameIn`). A reply's mirror is its thread's, which
 // history names by the thread. The words stay in the drafts store, which brings them
 // back with the box.
 export function draftFocus(
@@ -453,29 +444,6 @@ export function registerDraftEditor(
   const editor = { ctx, input, mirrored, resume, closed, box };
   addEditor(editor);
   return () => removeEditor(editor);
-}
-
-export function watchDraft(
-  ctx: string,
-  callback: (value: string | null, payload?: DraftPayload, ahead?: string) => void,
-  options: EditorOptions = {},
-) {
-  // An editor is a box the draft is written in, or a place Resume writing can open one.
-  const unregister =
-    options.input || options.resume ? registerDraftEditor(ctx, options) : null;
-  // A view that throws is reported, and the code that changed the draft goes on.
-  const stop = documentRuntime.registry.subscribe(draftAtom(ctx), (reading) => {
-    const shown = reading?.sending ? null : reading;
-    try {
-      callback(shown?.text ?? null, shown?.payload, shown?.ahead);
-    } catch (error) {
-      reportError(error);
-    }
-  });
-  return () => {
-    stop();
-    unregister?.();
-  };
 }
 // Reply drafts are never pruned. A thread resolving is not a discard, so another
 // tab's Resolve, or this tab accepting a suggestion whose action `resolves`,

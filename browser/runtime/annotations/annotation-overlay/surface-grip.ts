@@ -1,8 +1,8 @@
 /* The grip a floating comment surface is carried by, a band along its edge: the comment
    box (composing/floating-response.js) and the thread card (margin-card.js). Each
-   surface's view draws its grip as a child of the surface (`.lf-surface-grip`, saying
-   `DRAG_TITLE`, base/voice.js), which this hears; annotation-chrome.css draws the band
-   and bounds where it takes a press.
+   surface's view draws its grip as a child of the surface (composing/grip-view.js),
+   which this hears; annotation-chrome.css lays the band out of the grip's four edges,
+   which alone take a press.
 
    While the pointer is down the surface stays under it by a CSS `translate`, held
    inside the boundary its placement would stand it in now (`bounds`), down to the room
@@ -24,7 +24,7 @@
 import { translateAxes } from "../../dom/element-axes.js";
 import { clamp } from "../../lib/rect.js";
 import { cancelAnimation, nextAnimation } from "../../lib/frame-pass.js";
-import { layoutPx } from "../../lib/keeps.js";
+import { layoutPx } from "../../lib/dom-diff.js";
 import type { Box } from "../../base/box.js";
 
 // Below this travel a press is not a move, and the surface goes back to where its

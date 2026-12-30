@@ -1,16 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   AboutPage,
   KeepPlace,
-  aboutReport,
   browserName,
+  detailsText,
+  pageDetails,
   redacted,
 } from "/runtime/panel/page-about.js";
-import { shareUrl } from "/runtime/state/context.js";
+import { runtimeAtoms, shareUrl } from "/runtime/state/context.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
+import { sceneTest } from "./effect-test.mjs";
 
 const get = /** @type {any} */ (() => null);
 /** @param {number} count @param {string} message */
@@ -23,7 +26,7 @@ const raised = (count, message) =>
   }));
 /** @param {any[]} errors */
 const errorLines = (errors) =>
-  aboutReport(get, errors)
+  detailsText(pageDetails(get, errors))
     .split("\n")
     .filter((line) => /error/i.test(line));
 
@@ -76,7 +79,13 @@ test("a shared link carries the page's access with the view and passage the user
 });
 
 test("an error's words lose links, paths and the page's names, and keep the rest", () => {
-  const names = ["bakery.local", "Spring prices", "Spring prices / rye", ""];
+  const names = [
+    "bakery.local",
+    "Spring prices",
+    "Spring prices / rye",
+    "Rye  costs",
+    "",
+  ];
   for (const [message, left] of [
     ["Image not added — Failed to fetch", null],
     ["Only image/png and image/jpeg pictures", null],
@@ -100,6 +109,7 @@ test("an error's words lose links, paths and the page's names, and keep the rest
     ["Save / discard", null],
     ["“Spring prices” left bakery.local:8000", "“(removed)” left (removed):8000"],
     ["“Spring prices / rye” wasn’t sent", "“(removed)” wasn’t sent"],
+    ["Nothing reached Rye  costs", "Nothing reached (removed)"],
     ["Two\n  lines", "Two lines"],
   ])
     assert.equal(redacted(/** @type {string} */ (message), names), left ?? message);
@@ -109,20 +119,20 @@ test("a long list of errors says its newest few, cut, and how many more there we
   const lines = errorLines(raised(8, "x".repeat(400)));
   assert.deepEqual(lines, [
     ...Array(5).fill(`Error at 22:41: ${"x".repeat(150)}…`),
-    "3 earlier errors not listed",
+    "Earlier errors: 3 not listed",
   ]);
-  assert.equal(errorLines(raised(6, "x")).at(-1), "1 earlier error not listed");
+  assert.equal(errorLines(raised(6, "x")).at(-1), "Earlier errors: 1 not listed");
   assert.equal(errorLines(raised(5, "x")).length, 5);
 });
 
-test("the longest report still fits the address GitHub opens", () =>
+test("the longest details still fit the address GitHub opens", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AboutPage, {
       opening: {
         key: 1,
-        report: aboutReport(get, raised(8, "價".repeat(400))),
+        details: pageDetails(get, raised(8, "價".repeat(400))),
         rows: [],
-        returnTo: null,
+        failed: true,
         place: null,
       },
     });
@@ -136,3 +146,85 @@ test("the longest report still fits the address GitHub opens", () =>
     // page adds to these, its Leaf, browser and packages, takes a few hundred.
     assert.ok(String(link.attrs.href).length < 7_600, String(link.attrs.href).length);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("a clean page folds four details lines, wires Copy and issue link, and dismisses", () => {
+  const cleanGet = /** @type {any} */ (
+    (atom) => {
+      if (atom === runtimeAtoms.state)
+        return {
+          layer: {
+            producer: { commit: "abcdef1234567890", committed: "2026-12-23T12:00:00Z" },
+            packages: ["reading", "diff"],
+          },
+        };
+      if (atom === runtimeAtoms.revision) return 1;
+      return null;
+    }
+  );
+  const details = pageDetails(cleanGet, []);
+  assert.deepEqual(
+    details.map(({ label }) => label),
+    ["Leaf", "Browser", "Page", "Packages"],
+  );
+  assert.equal(details[2].value, "r1");
+  assert.equal(details[3].value, "reading, diff");
+
+  const copied = detailsText(details);
+  sceneTest(
+    AboutPage,
+    { opening: { key: 1, details, failed: false, rows: [], place: null } },
+    (s) => {
+      // Opens with Close focused and Details collapsed.
+      s.expectExact(HtmlCommand.Focus);
+      assert.match(JSON.stringify(s.pending[0].command), /About\.close/);
+      s.resolve(HtmlCommand.Focus, { found: true });
+      s.expectMount(KeepPlace({ key: 1 }));
+      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+
+      // The four facts stand folded; opening the fold is the browser's.
+      assert.equal(s.get(Locator.tag("details")).attrs.open, undefined);
+      assert.equal(s.all(Locator.tag("dt")).length, 4);
+
+      // Open an issue link carries target, rel, and the exact fenced details body.
+      const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
+      assert.equal(link.attrs.target, "_blank");
+      assert.equal(link.attrs.rel, "noreferrer");
+      const issue = new URL(String(link.attrs.href));
+      assert.equal(
+        issue.origin + issue.pathname,
+        "https://github.com/max-sixty/leaf/issues/new",
+      );
+      assert.equal(
+        issue.searchParams.get("body"),
+        `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${copied}\n\`\`\``,
+      );
+
+      // Clicking Close triggers Dismissed -> About.dismiss, then dialog close emits RequestedClose.
+      s.click(HtmlLocator.role("button", { name: "Close About this page" }));
+      assert.equal(s.pending.length, 1);
+      assert.equal(s.pending[0].command.name, "About.dismiss");
+      s.resolve(s.pending[0].command, Component.noop);
+      s.expectMount(KeepPlace({ key: 1 }));
+      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
+    },
+  );
+
+  // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss.
+  sceneTest(
+    AboutPage,
+    { opening: { key: 2, details, failed: false, rows: [], place: null } },
+    (s) => {
+      s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+      s.expectMount(KeepPlace({ key: 2 }));
+      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.fire(Locator.tag("dialog"), "cancel");
+      assert.equal(s.pending.length, 1);
+      assert.equal(s.pending[0].command.name, "About.dismiss");
+      s.resolve(s.pending[0].command, Component.noop);
+      s.expectMount(KeepPlace({ key: 2 }));
+      s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+      s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
+    },
+  );
+});

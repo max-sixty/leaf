@@ -29,6 +29,7 @@ import {
   WebsiteCodexHarness,
 } from "../../../worker/server/agent.ts";
 import { startWebsiteServer } from "../../../worker/server/http.ts";
+import { readStrippedTs } from "../../../tests/e2e/harness/in-page.ts";
 import { SITE_MANIFEST } from "../../../worker/server/constants.ts";
 import { armLeafRunner } from "../lib/arms.ts";
 import { userError } from "../lib/cli.ts";
@@ -50,10 +51,12 @@ import {
   websiteSession,
 } from "./_journey/website.ts";
 import { checkLinks, publishPages } from "./_site/build.ts";
+import { zipSync } from "fflate";
 import {
   carryRelease,
   fileCount,
   savedTree,
+  unpackArtifactZip,
   type WorkflowArtifact,
   type WorkflowRun,
 } from "./_site/carry.ts";
@@ -82,7 +85,7 @@ vi.mock("node:os", async (importOriginal) => {
 });
 
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
-const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
+const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.ts");
 
 const TestLayer = Layer.mergeAll(
   BunServices.layer,
@@ -100,7 +103,6 @@ afterEach(() => {
 
 const EMPTY_MANIFEST = {
   scope: "1.1",
-  drafts_format: "drafts",
   routes: { layer: [], session: [], files: [] },
   pages: {},
 };
@@ -183,9 +185,13 @@ describe("site carry", () => {
     head_repository: { id: 42 },
     repository: { id: 42 },
   };
-  const matchingArtifacts = (runId: number): ReadonlyArray<WorkflowArtifact> => [
-    { id: runId * 10, name: "site-assets-live-release" },
-  ];
+  const artifact = (runId: number, extra: Partial<WorkflowArtifact> = {}) => ({
+    id: runId * 10,
+    name: "site-assets-live-release",
+    expired: false,
+    workflow_run: { id: runId },
+    ...extra,
+  });
 
   const badVariants: ReadonlyArray<readonly [string, Partial<WorkflowRun>]> = [
     ["head_repository", { head_repository: { id: 99 } }],
@@ -196,14 +202,68 @@ describe("site carry", () => {
 
   for (const [label, override] of badVariants) {
     it(`rejects artifacts from runs differing in ${label}`, () => {
-      const untrusted: WorkflowRun = { ...baseRun, ...override };
-      const trusted: WorkflowRun = { ...baseRun, id: 2, event: "workflow_dispatch" };
-      expect(savedTree("live-release", [untrusted], matchingArtifacts)).toBeNull();
-      expect(savedTree("live-release", [untrusted, trusted], matchingArtifacts)).toBe(
-        20,
-      );
+      const runs = new Map<number, WorkflowRun>([
+        [1, { ...baseRun, ...override }],
+        [2, { ...baseRun, id: 2, event: "workflow_dispatch" }],
+      ]);
+      const run = (id: number) => runs.get(id)!;
+      expect(savedTree("live-release", [artifact(1)], run)).toBeNull();
+      expect(savedTree("live-release", [artifact(1), artifact(2)], run)).toBe(20);
     });
   }
+
+  it("skips expired artifacts and artifacts of another name", () => {
+    const run = (id: number): WorkflowRun => ({ ...baseRun, id });
+    expect(
+      savedTree(
+        "live-release",
+        [artifact(1, { expired: true }), artifact(2, { name: "site-assets-other" })],
+        run,
+      ),
+    ).toBeNull();
+  });
+
+  it("unpacks a single zstd-compressed tar (preserving hard links) and refuses multiple members", async () => {
+    const dir = makeTempDir();
+    const src = path.join(dir, "src");
+    fs.mkdirSync(path.join(src, "_leaf"), { recursive: true });
+    fs.writeFileSync(
+      path.join(src, "_leaf", "site.json"),
+      JSON.stringify({ release: "r1" }),
+    );
+    fs.writeFileSync(path.join(src, "a.js"), "export const v = 1;\n");
+    fs.linkSync(path.join(src, "a.js"), path.join(src, "b.js"));
+    const tarRun = Bun.spawnSync(["tar", "-cf", "-", "-C", src, "."]);
+    expect(tarRun.exitCode, tarRun.stderr.toString()).toBe(0);
+    const zipBytes = zipSync({
+      "site-assets.tar.zst": Bun.zstdCompressSync(tarRun.stdout),
+    });
+    const tree = path.join(dir, "tree");
+    await Effect.runPromise(
+      unpackArtifactZip(zipBytes, tree).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(fs.readFileSync(path.join(tree, "a.js"), "utf8")).toBe(
+      "export const v = 1;\n",
+    );
+    expect(fs.readFileSync(path.join(tree, "b.js"), "utf8")).toBe(
+      "export const v = 1;\n",
+    );
+    expect(
+      JSON.parse(fs.readFileSync(path.join(tree, "_leaf", "site.json"), "utf8")),
+    ).toEqual({ release: "r1" });
+
+    const twoMembers = zipSync({
+      "a.tar.zst": new Uint8Array([1]),
+      "b.tar.zst": new Uint8Array([2]),
+    });
+    await expect(
+      Effect.runPromise(
+        unpackArtifactZip(twoMembers, path.join(dir, "bad")).pipe(
+          Effect.provide(BunServices.layer),
+        ),
+      ),
+    ).rejects.toThrow("expected 1 archive member in artifact.zip, got 2");
+  });
 });
 
 /** The milliseconds each frame of `gif` shows, read by walking its blocks. */
@@ -984,7 +1044,7 @@ console.log(JSON.stringify(response));
 </html>`,
           "utf8",
         );
-        yield* runLeaf(["page", "stamp", pageDir, "--text", "Initial"]);
+        yield* runLeaf(["page", "publish", pageDir, "--text", "Initial"]);
       }).pipe(Effect.provide(TestLayer)),
     );
 
@@ -995,7 +1055,6 @@ console.log(JSON.stringify(response));
       JSON.stringify({
         release,
         scope: "1.1",
-        drafts_format: "drafts",
         routes: { layer: [], session: [], files: [] },
         pages: {
           "/examples/heat-loss": {
@@ -1120,7 +1179,7 @@ describe("website verifier browser probes", () => {
 
   const observeStartup = async (page: Page): Promise<Array<RenderFinding>> => {
     await page.addInitScript({ path: STARTUP_SCRIPT });
-    await page.addInitScript({ path: WEBSITE_SCRIPT });
+    await page.addInitScript({ content: readStrippedTs(WEBSITE_SCRIPT) });
     const failures: Array<RenderFinding> = [];
     collectPageErrors(page, failures);
     return failures;
@@ -1423,7 +1482,7 @@ describe("website verifier browser probes", () => {
             "<main>Previous release</main></body>",
         }),
       );
-      await page.addInitScript({ path: WEBSITE_SCRIPT });
+      await page.addInitScript({ content: readStrippedTs(WEBSITE_SCRIPT) });
       await page.goto("http://release-verifier.test/");
       const setReadiness = (presented: boolean) =>
         page.evaluate(

@@ -4,7 +4,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -21,7 +21,7 @@ export default defineWidget(
     init: () => 0,
     update: { Next: ($) => $.set($.model + 1) },
     view: (h, shown) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.section.children(
             h.button.on("click", Message.Next()).children("Switch"),

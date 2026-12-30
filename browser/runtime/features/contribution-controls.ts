@@ -40,12 +40,12 @@
    the contribution's reading names the question (features/contributions.js,
    `question`), each surface draws its name among the control's key scopes, and the
    question's digits answer it there as on the widget. */
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 import { symbolSvg } from "../lib/symbols.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
-import { keeps, inlineStyle } from "../lib/keeps.js";
-import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
+import { setAttrIfChanged, inlineStyle } from "../lib/dom-diff.js";
+import { isLocationWithin, focusDestination, focused } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -78,8 +78,8 @@ import {
   type Html,
   type Renderer,
 } from "/vendor/effect-ui.js";
-import { offerAttributes, pressAttributes } from "../lib/controls.js";
-import { actionClass } from "../lib/control-faces.js";
+import { offerAttributes, buttonAttributes } from "../lib/controls.js";
+import { actionClass } from "../shared/control-faces.js";
 import { objectSchema } from "../lib/effect-helpers.js";
 
 type Entry = ContributionEntry;
@@ -162,7 +162,7 @@ export function syncAgentArrival(
   controlArrivals.set(control, claim);
   if (elapsed >= motionTime("--lf-motion-agent-arrival") || !motionPlays()) return;
   inlineStyle(control).setProperty("--lf-agent-arrival-delay", `${-elapsed}ms`);
-  keeps(control, "data-lf-agent-arrival", "1");
+  setAttrIfChanged(control, "data-lf-agent-arrival", "1");
   control.addEventListener(
     "animationend",
     () => control.removeAttribute("data-lf-agent-arrival"),
@@ -313,9 +313,9 @@ export const entryFace = <Msg>(
   record: Entry,
   {
     unread = false,
-    unreadOnUser = false,
+    unreadUserTurn = false,
     draft = false,
-  }: { unread?: boolean; unreadOnUser?: boolean; draft?: boolean } = {},
+  }: { unread?: boolean; unreadUserTurn?: boolean; draft?: boolean } = {},
 ) => {
   const { symbol, glyph, command, count } = record;
   const counted = count > 1;
@@ -342,7 +342,7 @@ export const entryFace = <Msg>(
             dotted
               ? h.span
                   .class("lf-unread-dot")
-                  .attr("data-lf-turn", unread && unreadOnUser ? "user" : undefined)
+                  .attr("data-lf-turn", unread && unreadUserTurn ? "user" : undefined)
                   .attr("data-lf-drafts", !unread && draft ? "" : undefined)
               : null,
             counted ? h.span.class("lf-badge-count").children(String(count)) : null,
@@ -670,7 +670,7 @@ export function contributedControl<Msg>(
   const button = h.button
     .key(id)
     .ref(ref)
-    .attrs(pressAttributes("entry", "lf-margin-entry"))
+    .attrs(buttonAttributes("entry", "lf-margin-entry"))
     .attrs(marks);
   return (focusin === undefined ? button : button.on("focusin", focusin))
     .on("click", pressed)
@@ -708,7 +708,7 @@ const presentedControls = (offered: ContributionSource) =>
 
 /** The registration spans each of its controls, whichever surface presents them. */
 export const contributionHasCurrentLocation = (offered: ContributionSource) =>
-  presentedControls(offered).some((control) => currentLocationIn(readAtom, control));
+  presentedControls(offered).some((control) => isLocationWithin(readAtom, control));
 
 /** Lets go of every control a contribution that leaves stood for, and of a focus asked
  *  for one. */

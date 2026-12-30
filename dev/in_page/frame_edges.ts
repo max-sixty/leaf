@@ -34,8 +34,7 @@
 // Each finding names its kind, the box, its frame, the side and the clearance in CSS
 // pixels, negative where it crosses. Chrome, a widget's control and the band a clip
 // shows are the page's own check API's readings, as its runtime has them.
-import { inChrome, shownBand, uiInside } from "/runtime/check-api.js";
-import { renderedParent } from "/runtime/lib/shadow-tree.js";
+import { inChrome, shownBand, uiInside, renderedParent } from "/runtime/check-api.js";
 
 type Box = { top: number; right: number; bottom: number; left: number };
 type Side = keyof Box;

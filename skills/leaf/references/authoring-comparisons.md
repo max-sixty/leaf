@@ -6,26 +6,28 @@ For a question whose options are approaches, designs, wordings or behavior.
 ## Pictures and wording
 
 Show each option as the user would meet it: an operable interaction, a drawing of the
-arrangement or mechanism in the same frame as the others, a capture of today beside the
-change with the fault marked, or the wording in place. Vary only what the choice changes,
-and show a visual downside rather than describe it.
+arrangement or mechanism in the same frame as the others, a capture of the current
+interface beside the change with the fault marked, or the wording in place. Vary only
+what the choice changes, and show a visual downside rather than describe it. Keep labels
+and notes describing a shown example outside the example's own frame, such as in a
+`<figcaption>` above it, so they do not read as part of what is shown.
 
 For the comparison above the options of a question whether to take a change, use a
-before-and-after capture pair when both states are captured, or today's capture beside a
-concrete sketch when the change is not built yet. Keep alternative variants, diagnostic
-captures and deeper tradeoffs out of that primary view (`authoring-evidence.md`,
-"Interactive and visual evidence").
+before-and-after capture pair when both are captured, or a capture of the current
+interface beside a concrete sketch when the change is not built yet. Keep alternative
+variants, diagnostic captures and deeper tradeoffs out of that primary view
+(`authoring-evidence.md`, "Interactive and visual evidence").
 
 For distinct designs or alternatives, put each option's own examples inside that option,
-where the user picks it, showing today in the option that keeps it (or above the options
-when none does). Give options that hold tables of captures the same columns in the same
-order (`authoring-evidence.md`, "Source files and media").
+where the user picks it, showing the current design in the option that keeps it (or
+above the options when none does). Give options that hold tables of captures the same
+columns in the same order (`authoring-evidence.md`, "Source files and media").
 
 When pictures or `across` cards need more than the column, put `data-width` on that block
 (the `lf-options`, figure or playground with `controls`), so prose keeps the column's edge
 (`page-layout.md`, "Bounds and widths"). Crop option pictures to the region that differs
-and scale them so options fit the window together; the reader can open each `/media/…`
-image full size.
+and scale them so options fit the window together; the reader can open each image full
+size.
 
 ## Options the user tries
 
@@ -43,11 +45,11 @@ the same id.
 Where a choice turns only on which version looks or reads better, you can ask it blind, so
 the user picks by eye rather than by what is new or what you would choose. Draw the same
 example each way, title the options “The first” and “The second”, and say that one is
-today's without saying which. Flip a coin for which comes first, since a user who knows
-that today's usually does would see through it. Recommend nothing, give the new version's
-cost above the options, and offer “No real difference”, which keeps today's. Nothing the
-user can read, such as a caption or a picture's `alt`, should tell them apart. Once they
-pick, say which was which.
+current without saying which. Flip a coin for which comes first, since a user who knows
+that the current one usually does would see through it. Recommend nothing, give the new
+one's cost above the options, and offer “No real difference”, which keeps the current
+one. Nothing the user can read, such as a caption or a picture's `alt`, should tell them
+apart. Once they pick, say which was which.
 
 ## A page that compares approaches
 

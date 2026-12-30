@@ -1,4 +1,4 @@
-/* The view holder's update as a story (`Story`, effect/ui/testing): which panel each
+/* The view switcher's update as a story (`Story`, effect/ui/testing): which panel each
    act opens, what each tab says of its panel, and which panel a search match counts in,
    with no Leaf page behind them. What each Command does is the browser suite's. */
 import assert from "node:assert/strict";
@@ -110,8 +110,8 @@ test("a tab a revision takes away and brings back is no new step", () =>
   }));
 
 const asked = (counts) => ({
-  onUser: 0,
-  onAgent: 0,
+  awaitingUser: 0,
+  awaitingAgent: 0,
   open: 0,
   total: 1,
   words: "",
@@ -132,11 +132,11 @@ test("a tab says whose turn its panel is, and what it shows only as a mark", () 
   };
   const cases = [
     [{}, null, "", ""],
-    [{ asked: asked({ onUser: 1, open: 1 }) }, "user", "", "Waiting on me"],
-    [{ asked: asked({ onAgent: 1, open: 1 }) }, "agent", "", "Waiting on Claude"],
+    [{ asked: asked({ awaitingUser: 1, open: 1 }) }, "user", "", "Waiting on me"],
+    [{ asked: asked({ awaitingAgent: 1, open: 1 }) }, "agent", "", "Waiting on Claude"],
     [{ asked: asked({ words: "Alpha" }) }, "done", "Alpha", "Answered"],
     [
-      { asked: asked({ total: 3, open: 2, onUser: 2 }) },
+      { asked: asked({ total: 3, open: 2, awaitingUser: 2 }) },
       "user",
       "",
       "Waiting on me. 1 of 3 answered",
@@ -150,7 +150,7 @@ test("a tab says whose turn its panel is, and what it shows only as a mark", () 
       "Waiting on me",
     ],
     [
-      { asked: asked({ total: 2, open: 1, onAgent: 1 }), questions: true },
+      { asked: asked({ total: 2, open: 1, awaitingAgent: 1 }), questions: true },
       "user",
       "",
       "Waiting on me. Waiting on Claude. 1 of 2 answered",

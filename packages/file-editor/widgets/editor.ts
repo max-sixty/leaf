@@ -79,8 +79,8 @@ const theme = EditorView.theme({
   ".cm-line.lf-written-gap": { boxShadow: "inset 0 2px var(--lf-accent)" },
   ".cm-line.lf-written-gap-below": { boxShadow: "inset 0 -2px var(--lf-accent)" },
   ".cm-gutters": {
-    "--lf-ground": "var(--lf-paper)",
-    backgroundColor: "var(--lf-ground)",
+    "--lf-surface": "var(--lf-paper)",
+    backgroundColor: "var(--lf-surface)",
     color: "var(--lf-muted)",
     borderRight: "1px solid var(--lf-rule)",
   },
@@ -93,7 +93,7 @@ const theme = EditorView.theme({
     backgroundColor: "color-mix(in srgb, var(--lf-accent) 6%, transparent)",
   },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--lf-accent)" },
-  ".cm-placeholder": { color: "var(--lf-quiet)" },
+  ".cm-placeholder": { color: "var(--lf-muted)" },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection":
     { backgroundColor: "color-mix(in srgb, var(--lf-accent) 24%, transparent)" },
   ".cm-matchingBracket": {
@@ -200,12 +200,11 @@ const loadLanguage = (name: string) => {
   }
   return pending;
 };
-// Each line in view is a line of code whose wrapped rows hang from its indent, as a
-// code block's are (marks.css, `[data-lf-pre-line]`), so a row a long line
-// wraps onto reads as the rest of that line: started at the editor's edge, it read as a
-// line of its own, and in YAML as a new top-level key. The line states its hang
-// (`--lf-code-hang`), which CSS can't count, from its leading spaces and tabs at the
-// editor's tab stops.
+// Each line in view wraps with its continuation rows hanging from its indent, so a row
+// a long line wraps onto reads as the rest of that line: started at the editor's edge,
+// it read as a line of its own, and in YAML as a new top-level key. The line states its
+// hang inline from its leading spaces and tabs at the editor's tab stops, capped at 100%
+// so Firefox does not inflate intrinsic sizing.
 const lineHangs = (view: EditorView) => {
   const marks = [];
   for (const { from, to } of view.visibleRanges)
@@ -214,8 +213,7 @@ const lineHangs = (view: EditorView) => {
       marks.push(
         Decoration.line({
           attributes: {
-            "data-lf-pre-line": "",
-            style: `--lf-code-hang: ${hangColumns(text, view.state.tabSize)}`,
+            style: `text-indent: min(${hangColumns(text, view.state.tabSize)}ch, 100%) hanging`,
           },
         }).range(start),
       );

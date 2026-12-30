@@ -20,19 +20,19 @@ import {
 import {
   Announce,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
+  Leaf,
+  Focus,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { ComposeThread, readThreads } from "/runtime/threads.js";
-import { focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";
@@ -94,7 +94,7 @@ export const Msg = UiSchema.TaggedEnum({
   Took: { trade: Schema.Number },
   Eyed: { trade: Schema.NullOr(Schema.Number) },
   EyedMove: { id: Schema.NullOr(Str) },
-  Commented: { datum: Str },
+  Commented: { item: Str },
   Dragged: { table: Str, x: Schema.Number, y: Schema.Number },
   Stood: {},
   Nudged: { table: Str, x: Schema.Number, y: Schema.Number },
@@ -126,7 +126,6 @@ export const Msg = UiSchema.TaggedEnum({
 
 const Model = Schema.Struct({
   narrow: Schema.Boolean,
-  view: Str,
   picked: Schema.NullOr(Picked),
   near: Str,
   carry: Schema.NullOr(Carry),
@@ -135,11 +134,9 @@ const Model = Schema.Struct({
   eyed: Schema.NullOr(Schema.Number),
   eyedMove: Schema.NullOr(Str),
   finding: Str,
-  saying: Schema.Record(Str, Str),
   meant: Schema.Record(Str, Str),
   open: Schema.NullOr(Str),
   naming: Schema.Record(Str, Str),
-  letters: Schema.Record(Str, Str),
   copied: Schema.NullOr(Str),
   // Where a link or a thread last asked to go, and whether it is there.
   shown: Schema.NullOr(Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Str) })),
@@ -743,7 +740,7 @@ const Leave = Mount.makeStream("lf-seating/Leave", {}, (input) =>
       "keydown",
       (event) => {
         if (event.key === "Escape" && !event.isComposing)
-          focusDestination(input.closest("aside"), "press");
+          Focus.to(input.closest("aside"), "press");
       },
       { signal },
     );
@@ -792,10 +789,27 @@ const Print = Command.make("lf-seating/Print", {}, () =>
 
 // ---- The widget ------------------------------------------------------------------------
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const SEATING_KEPT = {
+  view: Kept.atom({
+    key: "view",
+    schema: Schema.String,
+    defaultValue: () => "room",
+  }),
+  sayings: Kept.atom({
+    key: "sayings",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+  letters: Kept.atom({
+    key: "letters",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+};
+
+const keep = ($, name, value) => SEATING_KEPT[name].set($.props, value);
 const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, says: detail.did }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: detail.did });
 const say = (words) => Announce.make({ words });
 const focus = (id) => HtmlCommand.focus(Spot.at(id), noop, { preventScroll: true });
 
@@ -818,8 +832,8 @@ const picking = (guest, table, near) => ({
   near,
   cursor: guest ?? table,
   eyed: null,
-  view: "room",
 });
+const showRoom = ($) => ($.reads.view === "room" ? $ : $.run(keep($, "view", "room")));
 
 /** Records the arrangement with `after` for who sits where, and `tables` where they changed. */
 function arranged($, reading, after, did, tables = null) {
@@ -891,16 +905,16 @@ const Talked = UiAtom.share(
   Atom.make((get) => {
     const all = readThreads(get).threads;
     const items = all
-      .filter(({ anchor }) => anchor?.datum)
+      .filter(({ anchor }) => anchor?.item)
       .map((thread) => {
-        const msgs = (thread.msgs ?? []).filter((m) => !m.ephemeral && !m.emoji);
+        const msgs = (thread.msgs ?? []).filter((m) => !m.progress && !m.emoji);
         const userMsgs = msgs.filter((m) => m.author === "user");
         const agentMsgs = msgs.filter((m) => m.author === "agent");
         const latestUser = userMsgs.at(-1);
         const latestAgent = agentMsgs.at(-1);
         return {
           id: thread.id,
-          datum: thread.anchor.datum,
+          item: thread.anchor.item,
           title: thread.title ?? "",
           resolved: Boolean(thread.resolved),
           waiting: thread.leading?.next_actor === "user",
@@ -918,29 +932,35 @@ const Talked = UiAtom.share(
 // Words half typed belong to where they were typed: a guest's card, or the whole list.
 const sayingOf = ({ picked }) => picked?.guest ?? "";
 const said = ($, value) => {
-  const saying = { ...$.model.saying, [sayingOf($.model)]: value };
-  return $.evolve({ saying }).run(keep($, "sayings", saying));
+  const saying = { ...$.reads.sayings, [sayingOf($.model)]: value };
+  return $.run(keep($, "sayings", saying));
 };
 
 const Seating = Html.component({
   name: "lf-seating",
-  props: Schema.Struct({ ...widgetProps, plan: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    plan: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    view: { provider: SEATING_KEPT.view, select: (_model, props) => props },
+    sayings: { provider: SEATING_KEPT.sayings, select: (_model, props) => props },
+    letters: { provider: SEATING_KEPT.letters, select: (_model, props) => props },
     talked: { provider: Talked },
     // A narrow window draws a guest or a table only once it is picked.
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
-  init: ({ props }) => ({
+  init: () => ({
     narrow: matchMedia(NARROW).matches,
-    view: props.kept?.view ?? "room",
     picked: null,
     near: "",
     carry: null,
@@ -949,11 +969,9 @@ const Seating = Html.component({
     eyed: null,
     eyedMove: null,
     finding: "",
-    saying: props.kept?.sayings ?? {},
     meant: {},
     open: null,
     naming: {},
-    letters: props.kept?.letters ?? {},
     copied: null,
     shown: null,
     last: null,
@@ -961,7 +979,7 @@ const Seating = Html.component({
   update: {
     Sized: ($, { narrow }) => $.evolve({ narrow, carry: null }),
     Viewed: ($, { view }) =>
-      $.evolve({ view, carry: null, copied: null }).run(keep($, "view", view)),
+      $.evolve({ carry: null, copied: null }).run(keep($, "view", view)),
     Picked: ($, { guest, table }) => {
       const reading = readFor($.props);
       const near = table ?? seated(reading, guest) ?? "";
@@ -973,7 +991,7 @@ const Seating = Html.component({
             over: chairMeant(reading, $.model.carry.who, `@${table}`),
           },
         });
-      return $.evolve({ ...picking(guest, table, near), finding: "" }).run(
+      return showRoom($.evolve({ ...picking(guest, table, near), finding: "" })).run(
         look(reading, $.model.narrow, guest ?? table),
       );
     },
@@ -988,23 +1006,24 @@ const Seating = Html.component({
             : [];
       if (!guest && !table) return $.evolve({ shown: () => ({ id, at: null }) });
       const near = table ?? seated(reading, guest) ?? "";
-      return $.evolve({
-        ...picking(guest, table, near),
-        shown: () => ({ id, at: key }),
-      });
+      return showRoom(
+        $.evolve({
+          ...picking(guest, table, near),
+          shown: () => ({ id, at: key }),
+        }),
+      );
     },
     Seen: ($, { guest, rule }) => {
       const reading = readFor($.props);
       const near = seated(reading, guest) ?? "";
-      return $.evolve({
-        view: "room",
-        picked: { guest },
-        cursor: guest,
-        near,
-        open: rule,
-      })
-        .run(keep($, "view", "room"))
-        .run(look(reading, $.model.narrow, guest));
+      return showRoom(
+        $.evolve({
+          picked: { guest },
+          cursor: guest,
+          near,
+          open: rule,
+        }),
+      ).run(look(reading, $.model.narrow, guest));
     },
     Closed: ($) => $.evolve({ picked: null, eyed: null, open: null }),
     Lifted: ($, { guest, alone, hand }) => {
@@ -1064,8 +1083,7 @@ const Seating = Html.component({
     },
     Eyed: ($, { trade }) => ($.model.eyed === trade ? $ : $.evolve({ eyed: trade })),
     EyedMove: ($, { id }) => ($.model.eyedMove === id ? $ : $.evolve({ eyedMove: id })),
-    Commented: ($, { datum }) =>
-      $.run(ComposeThread.make({ datum }).pipe(Command.asNoop)),
+    Commented: ($, { item }) => $.run(ComposeThread.make({ item })),
     Dragged: ($, { table, x, y }) =>
       $.evolve({
         standing: { table, ...snapped({ x, y }) },
@@ -1237,14 +1255,15 @@ const Seating = Html.component({
     Found: ($, { guest }) => {
       const reading = readFor($.props);
       const near = seated(reading, guest) ?? "";
-      const next = $.evolve({
-        finding: "",
-        picked: { guest },
-        cursor: guest,
-        near,
-        view: "room",
-        carry: null,
-      });
+      const next = showRoom(
+        $.evolve({
+          finding: "",
+          picked: { guest },
+          cursor: guest,
+          near,
+          carry: null,
+        }),
+      );
       return $.model.narrow
         ? next
             .run(
@@ -1263,7 +1282,7 @@ const Seating = Html.component({
       $.evolve({ meant: { ...$.model.meant, [word]: guest } }),
     Ruled: ($) => {
       const about = sayingOf($.model);
-      const typed = ($.model.saying[about] ?? "").trim();
+      const typed = ($.reads.sayings[about] ?? "").trim();
       if (!typed) return $;
       const text = about ? afterNotWith(typed) : typed;
       const reading = readFor($.props);
@@ -1335,12 +1354,10 @@ const Seating = Html.component({
       );
     },
     TookBack: ($, { verb, unit }) =>
-      $.evolve({ last: null }).run(
-        TakeBack.make({ verb, ...(unit && { unit }) }).pipe(Command.asNoop),
-      ),
+      $.evolve({ last: null }).run(UndoAction.make({ verb, ...(unit && { unit }) })),
     Lettered: ($, { letter, text }) => {
-      const letters = { ...$.model.letters, [letter]: text };
-      return $.evolve({ letters }).run(keep($, "letters", letters));
+      const letters = { ...$.reads.letters, [letter]: text };
+      return $.run(keep($, "letters", letters));
     },
     Sent: ($, { paper: id, text, did }) => {
       const on = readFor($.props).value.read;
@@ -1354,15 +1371,17 @@ const Seating = Html.component({
   view: (h, model) => {
     const reading = readFor(h.props);
     if (!reading)
-      return drawRoot(h, (root) =>
-        root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
+    const { view, sayings: saying, letters } = h.reads;
+    const viewModel = { ...model, view, saying, letters };
     const threads = h.reads.talked ? JSON.parse(h.reads.talked) : [];
-    const talked = new Set(threads.map(({ datum }) => datum));
+    const talked = new Set(threads.map(({ item }) => item));
     const scene = sceneOf(reading, model, talked, threads);
     const live = scene.reading;
     const refs = Spot;
-    const inRoom = model.view === "room";
+    const inRoom = view === "room";
     const { carry } = scene;
     // The table up close: the one last pressed, or where whoever is looked at sits, and at
     // first one that isn't right. A guest without a chair has none.
@@ -1413,14 +1432,14 @@ const Seating = Html.component({
         message: Msg.Escaped(),
       },
     ];
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(Width())
         .class(
-          `view-${model.view}${model.narrow ? " narrow" : ""}${scene.picked || carry ? " looking" : ""}`,
+          `view-${view}${model.narrow ? " narrow" : ""}${scene.picked || carry ? " looking" : ""}`,
         )
         .children(
-          bar(h, Msg, { model, scene, enter: Enter }),
+          bar(h, Msg, { model: viewModel, scene, enter: Enter }),
           inRoom
             ? h.div
                 .key("floorplan")
@@ -1472,7 +1491,7 @@ const Seating = Html.component({
                   ]),
                   handBar(h, Msg, { model, scene, whys: why }),
                 )
-            : paper(h, Msg, { model, scene }),
+            : paper(h, Msg, { model: viewModel, scene }),
           inRoom
             ? withKeys(
                 h,
@@ -1485,7 +1504,7 @@ const Seating = Html.component({
                 (keys) =>
                   keys.scope(
                     side(h, Msg, {
-                      model,
+                      model: viewModel,
                       scene,
                       whys: why,
                       understood,
@@ -1503,6 +1522,4 @@ const Seating = Html.component({
   },
 });
 
-export default defineWidget("lf-seating", Seating, {
-  kept: ["view", "sayings", "letters"],
-});
+export default defineWidget("lf-seating", Seating);

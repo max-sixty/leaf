@@ -1,13 +1,18 @@
 /**
- * Reader snapshots replace `reader@1.json` atomically and validate at ingress
+ * Reader snapshots replace `reader.json` atomically and validate at ingress
  * (`server/records/reader.ts`).
  */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, FileSystem } from "effect";
+import { Duration, Effect, FileSystem, Result, Schema } from "effect";
 import { TestClock } from "effect/testing";
-import { RefusedError } from "../platform/refusals";
-import { observeReader, readReader, viewedAt } from "./reader";
+import {
+  type ReaderPayload,
+  ReaderPayloadSchema,
+  observeReader,
+  readReader,
+  viewedAt,
+} from "./reader";
 
 // A Chrome user agent, as `navigator.userAgent` reports it.
 const CHROME =
@@ -18,16 +23,16 @@ const snapshot = (
   overrides: {
     readonly width?: number;
     readonly height?: number;
-    readonly color_scheme?: string;
-    readonly user_agent?: unknown;
+    readonly color_scheme?: "light" | "dark";
+    readonly user_agent?: string;
   } = {},
-): Record<string, unknown> => ({
+): ReaderPayload => ({
   viewport: {
     width: overrides.width ?? 900,
     height: overrides.height ?? 700,
   },
   color_scheme: overrides.color_scheme ?? "light",
-  user_agent: "user_agent" in overrides ? overrides.user_agent : CHROME,
+  user_agent: overrides.user_agent ?? CHROME,
 });
 
 describe("records/reader", () => {
@@ -87,12 +92,11 @@ describe("records/reader", () => {
         { webdriver: false },
       ];
 
+      const decodeReader = Schema.decodeUnknownResult(ReaderPayloadSchema, {
+        onExcessProperty: "error",
+      });
       for (const alteration of alterations) {
-        const err = yield* Effect.flip(
-          observeReader(dir, { ...snapshot(), ...alteration }),
-        );
-        assert.instanceOf(err, RefusedError);
-        assert.include(err.reason, "invalid reader snapshot");
+        assert.isTrue(Result.isFailure(decodeReader({ ...snapshot(), ...alteration })));
       }
 
       assert.isNull(yield* readReader(dir));

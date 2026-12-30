@@ -1,10 +1,12 @@
 @import "styles/work-plan.css";
 @import "styles/my-work.css";
 @import "styles/agent-work.css";
+@import "styles/open-items.css";
 
 lf-work-plan,
 lf-my-work,
-lf-agent-work {
+lf-agent-work,
+lf-open-items {
   display: block;
   min-inline-size: 0;
   overflow-wrap: anywhere;
@@ -19,7 +21,7 @@ lf-agent-work {
   }
 }
 .lf-work-summary {
-  cursor: pointer;
   padding: var(--lf-sp-2) 0;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
 }

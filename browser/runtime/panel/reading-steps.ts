@@ -13,30 +13,16 @@
    a fresh load. A step up does so only where the window holds all of `main`; elsewhere
    there is nothing above to read, and moving a log would stop it following its newest
    entry. The page stays ahead of a region chosen this way until the user acts there. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
-import { sendToHost } from "../base/sample-port.js";
 import { readAtom } from "../base/state-atom.js";
 import { pageSelection } from "../annotations/composing/capture.js";
-import { finishGlides } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
-import {
-  landingBand,
-  layoutWindow,
-  shownRect,
-  type ClipCache,
-} from "../dom/geometry.js";
+import { layoutWindow } from "../dom/geometry.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { pageRange, userCaret } from "../dom/native-selection.js";
-import {
-  SCROLL_SLACK,
-  afterBrowserScroll,
-  atScrollEnd,
-  pageScroller,
-  stepTo,
-} from "../dom/scrolling.js";
-import { intersect } from "../lib/rect.js";
+import { SCROLL_SLACK, pageScroller } from "../dom/scrolling.js";
 import { scrollLimit } from "../lib/scroll-range.js";
-import { closestAcross, renderedOrder, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { closestAcross, renderedOrder } from "../shared/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { blockAt, focusInPage, inPage, layoutBox } from "../readings/passages.js";
 import { readingBlock } from "../readings/reading-place.js";
@@ -53,6 +39,12 @@ import {
   type ReadingRegion,
 } from "../readings/reading-regions.js";
 import { scrollChainOf } from "../readings/scroll-containers.js";
+import {
+  chainStep,
+  readingStep,
+  stepAlong,
+  takesStep,
+} from "../readings/step-chain.js";
 import { heldQuestion, placeOf } from "../records/current-target.js";
 import { THREAD } from "../records/thread/selectors.js";
 import { heldPagePlace } from "../records/walks.js";
@@ -61,13 +53,6 @@ export function placeThreadEdge(thread: Element | null, edge: ScrollLogicalPosit
   scrollIntoView(thread, { block: edge });
 }
 
-const readingStep = (box: Element, clips: ClipCache) => {
-  const shown = shownRect(box, clips);
-  const band = shown && landingBand(box);
-  if (!shown || !band) return null;
-  const { top, bottom } = intersect(shown, band, { y: true });
-  return bottom > top ? { box, shown, height: bottom - top } : null;
-};
 const stepStart = (region: ReadingRegion) => {
   const at = readingNode();
   if (under(at, region.host)) {
@@ -77,8 +62,6 @@ const stepStart = (region: ReadingRegion) => {
   }
   return effectiveScroller(region);
 };
-const takesStep = (box: Element, amount: number) =>
-  amount > 0 ? !atScrollEnd(box) : box.scrollTop > 0;
 // Of regions showing as much, in whole pixels so that equal panes tie, the one with the
 // most to scroll, since the shorter is soon spent, then the first in page order.
 const regionForStep = (amount: number) => {
@@ -130,55 +113,6 @@ export const stepReading = (amount: number, unit: "page" | "pixel") => {
 /** The step a press of `amount` would take now, or null where it would move nothing. */
 export const readingStepAt = (amount: number) =>
   chainStep(stepOrigin(amount).from, amount) || null;
-// The first box of the chain from `from` that shows and can take the step. False where
-// one keeps its overscroll, stands outside an open modal, or `waits`; null where the
-// chain is spent.
-function chainStep(
-  from: Element,
-  amount: number,
-  waits: (box: Element) => boolean = () => false,
-) {
-  const clips = new Map();
-  for (const box of scrollChainOf(from)) {
-    if (!nativeModalAdmits(box) || waits(box)) return false;
-    const step = readingStep(box, clips);
-    if (step && takesStep(box, amount)) return step;
-    if (getComputedStyle(box).overscrollBehaviorY !== "auto") return false;
-  }
-  return null;
-}
-// A step pressed during a glide goes on from where that lands, and one pressed during
-// the browser's own scroll waits for it, so fast keys add up as slow ones do.
-function stepAlong(from: Element, amount: number, unit: "page" | "pixel") {
-  finishGlides();
-  const step = chainStep(from, amount, (box) =>
-    afterBrowserScroll(box, () => stepAlong(from, amount, unit)),
-  );
-  if (step)
-    stepTo(
-      step.box,
-      step.box.scrollTop + (unit === "page" ? amount * step.height : amount),
-      { glides: Number.isFinite(amount) },
-    );
-  else if (step === null) sendToHost({ type: "step", detail: { amount, unit } });
-}
-
-/** A live sample's spent step, which its frame hands on (host/sample.ts) while the user
- *  is still in that frame. */
-export const sampleStepsLayer = Layer.effectDiscard(
-  Effect.map(Effect.abortSignal, (signal) =>
-    document.addEventListener(
-      "lf-sample-step",
-      (event) => {
-        const frame = event.composedPath()[0];
-        if (frame instanceof Element && focused(readAtom) === frame)
-          stepAlong(frame, event.detail.amount, event.detail.unit);
-      },
-      { signal },
-    ),
-  ),
-);
-
 const currentItem = () => {
   // From the panel, the item is where they stepped in from.
   const at = heldPagePlace(readAtom) ?? focused(readAtom);

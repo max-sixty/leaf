@@ -3,14 +3,28 @@
  * parsers, and JSON request/response helpers shared by `server/serving/` and
  * `worker/server/`.
  */
-import { Context, type Deferred, Effect, Predicate, Result, Schema } from "effect";
+import {
+  Context,
+  type Deferred,
+  Effect,
+  Predicate,
+  Result,
+  Schema,
+  type SchemaAST,
+  Stream,
+} from "effect";
 import { type Headers, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { homeDir } from "../platform/fs-ops";
 import { RefusedError, errorMessage } from "../platform/refusals";
+import type { ScriptRun } from "../source/registry";
 import type { PageSource, PageSourceError } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
-import { READ_ONLY_MESSAGE, parsePostedJson, readBoundedBody } from "./security";
+import { BODY_TOO_LARGE, READ_ONLY_MESSAGE, requireJsonContentType } from "./security";
+import { ServedRefusal } from "./served-state";
+
+/** Start the script of the package declaring `run.tag` for the logged event `id`. */
+export type RunScript = (run: ScriptRun, id: string) => Effect.Effect<void>;
 
 export interface PageRequestContext {
   readonly source: PageSource;
@@ -27,6 +41,11 @@ export interface PageRequestContext {
   readonly serverId: string;
   readonly token: string;
   readonly shutdownSignal: Deferred.Deferred<void>;
+  /** Runs the scripts of the page's packages, on the server of a page the user keeps. A
+   *  preview, a sample, a copy and a hosted page have none, so a press there runs none. */
+  readonly runScript?: RunScript | undefined;
+  /** Says that a browser is still there, for a response that outlasts its request. */
+  readonly noteRequest?: Effect.Effect<void> | undefined;
   readonly noteEventFindings: ((codes: ReadonlyArray<string>) => void) | undefined;
   readonly extraHead?: string | undefined;
   readonly assetRoot?:
@@ -51,13 +70,29 @@ export const jsonOk = (
   headers?: Readonly<Record<string, string>>,
 ) => HttpServerResponse.jsonUnsafe(body, { status, ...(headers ? { headers } : {}) });
 
+/**
+ * Compile-time-checked JSON response builder for `schema` with zero runtime
+ * encoding overhead. Response shape drift fails TypeScript compilation.
+ */
+export const jsonFor = <S extends Schema.Top>(
+  _schema: S,
+  body: S["Type"],
+  status = 200,
+  headers?: Readonly<Record<string, string>>,
+): HttpServerResponse.HttpServerResponse => jsonOk(body, status, headers);
+
 export const jsonError = (
   error: string,
   status: number,
   close = false,
 ): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
   Effect.succeed(
-    jsonOk({ error }, status, close ? { Connection: "close" } : undefined),
+    jsonFor(
+      ServedRefusal,
+      { error },
+      status,
+      close ? { Connection: "close" } : undefined,
+    ),
   );
 
 /** Fail a route handler early with a `{ error }` JSON `HttpServerResponse`. */
@@ -65,7 +100,7 @@ export const httpError = (
   message: string,
   status: number,
 ): Effect.Effect<never, HttpServerResponse.HttpServerResponse> =>
-  Effect.fail(jsonOk({ error: message }, status));
+  Effect.fail(jsonFor(ServedRefusal, { error: message }, status));
 
 export const fromValidation = <A>(
   result: Result.Result<A, string>,
@@ -173,31 +208,86 @@ export const requireLivePage = (message: string) =>
       : httpError(message, 403),
   );
 
-export const readJsonBody = Effect.fnUntraced(function* (
-  request: HttpServerRequest.HttpServerRequest,
-): Effect.fn.Return<Result.Result<Record<string, unknown>, string>> {
-  const raw = yield* readBoundedBody(request);
-  return parsePostedJson(raw, request.headers["content-type"] ?? "");
-});
+const JsonObjectSchema = Schema.Record(Schema.String, Schema.Unknown);
 
-/** Decode a bounded JSON object POST body, failing with a 400 response on error. */
-export const decodeJsonObject = Effect.gen(function* () {
-  const request = yield* HttpServerRequest.HttpServerRequest;
-  return yield* fromValidation(yield* readJsonBody(request));
-});
+export interface JsonBodyFailure {
+  readonly status: 400 | 413 | 415;
+  readonly message: string;
+}
 
-/** Decode and Schema-validate a bounded JSON object POST body, failing with a 400 response. */
-export const decodeJsonSchema = <A, I>(
-  schema: Schema.Codec<A, I>,
-  invalidMessage: string,
+const readJsonSchema = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  schema: S,
+  invalidMessage: string | ((error: Schema.SchemaError) => string),
+  options?: SchemaAST.ParseOptions,
+): Effect.Effect<S["Type"], JsonBodyFailure, HttpServerRequest.HttpServerRequest> =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const ct = requireJsonContentType(request.headers["content-type"]);
+    if (Result.isFailure(ct)) {
+      return yield* Effect.fail<JsonBodyFailure>({ status: 415, message: ct.failure });
+    }
+    return yield* HttpServerRequest.schemaBodyJson(schema, options).pipe(
+      Effect.catch((error): Effect.Effect<never, JsonBodyFailure> => {
+        if (error._tag === "SchemaError") {
+          return Effect.fail({
+            status: 400,
+            message:
+              typeof invalidMessage === "function"
+                ? invalidMessage(error)
+                : invalidMessage,
+          });
+        }
+        if (
+          error.reason._tag === "RequestParseError" &&
+          error.reason.reason === "BodyTooLarge"
+        ) {
+          // Effect refuses `Content-Length` > `MaxBodySize` without reading the body,
+          // which can stall browsers (observed in WebKit) waiting to finish sending.
+          return Stream.runDrain(request.stream).pipe(
+            Effect.ignore,
+            Effect.andThen(
+              Effect.fail<JsonBodyFailure>({ status: 413, message: BODY_TOO_LARGE }),
+            ),
+          );
+        }
+        return Effect.fail({ status: 400, message: "invalid JSON" });
+      }),
+    );
+  });
+
+/**
+ * Decode a JSON object POST body under `requireJsonContentType` and
+ * `HttpServerRequest.MaxBodySize`, returning structured `{ status, message }`
+ * failures so `/api/event` can emit final refusals.
+ */
+export const readJsonObject: Effect.Effect<
+  Record<string, unknown>,
+  JsonBodyFailure,
+  HttpServerRequest.HttpServerRequest
+> = readJsonSchema(JsonObjectSchema, "request body must be a JSON object");
+
+/**
+ * Enforce `application/json`, bound body size via `HttpServerRequest.MaxBodySize`,
+ * and Schema-validate a JSON POST body, failing with `415`/`413`/`400` JSON.
+ */
+export const decodeJsonSchema = <
+  S extends Schema.Top & { readonly DecodingServices: never },
+>(
+  schema: S,
+  invalidMessage: string | ((error: Schema.SchemaError) => string),
+  options?: SchemaAST.ParseOptions,
 ): Effect.Effect<
-  A,
+  S["Type"],
   HttpServerResponse.HttpServerResponse,
   HttpServerRequest.HttpServerRequest
 > =>
-  Effect.flatMap(decodeJsonObject, (parsed) => {
-    const decoded = Schema.decodeUnknownResult(schema)(parsed);
-    return Result.isSuccess(decoded)
-      ? Effect.succeed(decoded.success)
-      : httpError(invalidMessage, 400);
-  });
+  readJsonSchema(schema, invalidMessage, options).pipe(
+    Effect.mapError(({ status, message }) =>
+      jsonFor(
+        ServedRefusal,
+        { error: message },
+        status,
+        status === 413 ? { Connection: "close" } : undefined,
+      ),
+    ),
+  );

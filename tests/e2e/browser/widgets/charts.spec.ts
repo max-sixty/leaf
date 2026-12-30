@@ -395,10 +395,10 @@ test("a covered words finding names the item a widget drew", async ({
     ),
   );
   await openPage(page, served.url);
-  // The mark a widget's `datumMarks` draws on each item.
+  // The mark a widget's `itemMarks` draws on each item.
   await page.locator(".note").evaluateAll((notes) => {
     for (const each of notes)
-      each.setAttribute("data-lf-datum", each.getAttribute("data-key")!);
+      each.setAttribute("data-lf-item", each.getAttribute("data-key")!);
   });
   const covered = await evaluateProbe<{ at: string; under: string }[]>(
     page,
@@ -1543,7 +1543,7 @@ test(
     const page = await mobilePage(browser, served.baseUrl);
     const chart = page.locator("#p-line");
     await expect(chart.locator("svg[role=img]")).toBeVisible();
-    await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
+    await (await panelControl(page, "command:select.mode.open")).tap();
     const drawing = await boxOf(chart.locator("svg[role=img]"));
     const {
       at: [x, y],
@@ -1952,6 +1952,7 @@ test("Alt takes a chart's axis, legend entry, or text", async ({ page, serve }) 
 test("c after a click on a point takes that point", async ({ page, serve }) => {
   await openPage(page, (await serve(POINTS_PAGE)).url);
   const quote = page.locator("#lf-anchored-comment-box-quote");
+  const press = page.locator(".lf-fp-field .lf-compose-press");
 
   for (const chart of ["p-dots", "p-bins"] as const) {
     await test.step(chart, async () => {
@@ -1963,12 +1964,67 @@ test("c after a click on a point takes that point", async ({ page, serve }) => {
       const words = (await said(page))!.join(", ");
       await page.mouse.click(x, y);
       await expect(page.locator(PREVIEW)).toBeVisible();
+      // Clicking a point updates the panel target hint immediately, without an intervening key.
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on chart…",
+      );
       await page.keyboard.press("c");
       await expect(quote).toHaveText(`\u00a7 chart \u00b7 ${words}`);
       await page.keyboard.press("Escape");
       await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
+
+      // Clicking the panel's `Comment on chart… c` hint directly also comments on the clicked point.
+      await page.mouse.click(x, y);
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on chart…",
+      );
+      await press.click();
+      await expect(quote).toHaveText(`\u00a7 chart \u00b7 ${words}`);
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
+
+      // A fresh click on a point also enables `e` on the very first press.
+      await page.mouse.click(x, y);
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on chart…",
+      );
+      await page.keyboard.press("e");
+      await expect(
+        page.locator('[data-lf-margin-entry-owner="responses"]:visible'),
+      ).toHaveCount(6);
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await expect(
+        page.locator('[data-lf-margin-entry-owner="responses"]:visible'),
+      ).toHaveCount(0);
     });
   }
+
+  await test.step("moving across another point and leaving the chart clears the hint", async () => {
+    const [x1, y1] = await shapeMiddle(page, "p-dots", 1);
+    const [x0, y0] = await shapeMiddle(page, "p-dots", 0);
+    await page.mouse.click(x1, y1);
+    await expect(press.locator(".lf-compose-press-word")).toHaveText(
+      "Comment on chart…",
+    );
+    await page.mouse.move(x0, y0);
+    await page.mouse.move(2, 2);
+    await expect(press).toHaveCount(0);
+    await page.keyboard.press("c");
+    await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+    await page.keyboard.press("Escape");
+  });
+
+  await test.step("clicking an unmarked chart axis label leaves c on the page", async () => {
+    const axis = await boxOf(
+      page.locator("#p-dots [data-lf-plot='x-axis tick label'] text").first(),
+    );
+    await page.mouse.click(axis.x + axis.width / 2, axis.y + axis.height / 2);
+    await expect(press).toHaveCount(0);
+    await page.keyboard.press("c");
+    await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+    await page.keyboard.press("Escape");
+  });
 });
 
 test("c after Escape takes the whole chart", async ({ page, serve }) => {
@@ -2004,9 +2060,18 @@ test("c after Escape takes the whole chart", async ({ page, serve }) => {
     await expect(chart.locator(".lf-chart-at")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(chart.locator(".lf-chart-at")).toBeHidden();
+    const ringed = await chart.evaluate((n) => n.matches(":focus-visible"));
     await page.keyboard.press("c");
-    await expect(draft).toBeVisible();
-    await expect(quote).not.toContainText("ms");
+    if (ringed) {
+      await expect(draft).toBeVisible();
+      await expect(quote).not.toContainText("ms");
+    } else {
+      // Firefox leaves a clicked chart unringed across ArrowRight; with the point
+      // dismissed, nothing is marked on screen so `c` goes to the page.
+      await expect(
+        page.locator('.lf-fp-field leaf-text[name="comment"]'),
+      ).toBeFocused();
+    }
   });
 });
 

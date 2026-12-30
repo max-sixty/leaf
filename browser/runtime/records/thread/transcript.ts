@@ -66,7 +66,7 @@
      `beforematch`, and covered rewrites, so a move between surfaces keeps them. An
      explicit summary that arrives over a message
      the user is on or reads stays open until the user closes it (`keptOpen`,
-     held-news.js).
+     deferred-updates.js).
    - A message that leaves the thread, as a refused or withdrawn reply does, goes in the
      same frame. */
 import {
@@ -84,15 +84,15 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import { focusDestination } from "../../dom/focus.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
-import { layoutPx } from "../../lib/keeps.js";
+import { layoutPx } from "../../lib/dom-diff.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { worksInside } from "../../dom/widget-elements.js";
 import { drawNodes } from "../../readings/authored-tree.js";
 import { MessageCopies, codeBlocks } from "../block-controls.js";
-import { dressEach } from "../../readings/code-dressing.js";
+import { dressEach } from "../../readings/code-highlighting.js";
 import { asReadingRegion } from "../../readings/reading-regions.js";
 import { DrawingScope } from "../../readings/widget-primitives.js";
 import { actionPress } from "../../lib/controls.js";
@@ -100,19 +100,14 @@ import { symbolSvg } from "../../lib/symbols.js";
 import { escapeMarkup, renderMarkdown } from "../../lib/markdown.js";
 import { pageLinks } from "../page-markdown.js";
 import { facePlaces, foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
-import { scrollThreadIntoView } from "./reply-landing.js";
+import { revealEditor, scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
-import { clockWords } from "../../state/clock-words.js";
-import { Said, namesMoment } from "../../state/clock.js";
+import { SaidTime } from "../../state/clock-tooltip.js";
+import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
-import {
-  callbackRef,
-  contents,
-  keepsFocus,
-  objectRef,
-  objectSchema,
-  Press,
-} from "../../lib/effect-helpers.js";
+import { Errors } from "../../transport/errors.js";
+import { Notifications } from "../../transport/notifications.js";
+import { contents, keepsFocus, objectSchema, Press } from "../../lib/effect-helpers.js";
 import {
   KeptRewrite,
   RewriteOwner,
@@ -120,8 +115,10 @@ import {
   closeRewrite,
   discardRewrite,
   enterRewrite,
+  hasUserWords,
   holdShown,
   keepRewrite,
+  landRewrite,
   openedRewrite,
   openRewrite,
   releaseRewrite,
@@ -132,11 +129,18 @@ import {
 import { CommentField, SeatedSend } from "../comment-field.js";
 import { draftAtom, rewriteContext } from "../drafts.js";
 import { SESSION } from "../editor-sessions.js";
+import { ThreadActions } from "./actions.js";
 import { messageLink } from "./address.js";
+import { landSent } from "./landing.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { newsNoticeView, ShowHeld } from "./held-news.js";
+import {
+  heldNoticeView,
+  HeldNoticeSchema,
+  showHeld,
+  ShowHeld,
+} from "./deferred-updates.js";
 import { Exposure } from "./read.js";
 import {
   DELETED,
@@ -150,6 +154,7 @@ import {
 import {
   RevealReactions,
   StepReaction,
+  reactionDeparts,
   reactionKeys,
   reactionStrip,
   reactionTrigger,
@@ -166,7 +171,7 @@ import {
 } from "./thread-keys.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import type { ThreadReading, WorkingMessage } from "./thread-card.js";
-import type { MessageCommands, MessageReading } from "./messages.js";
+import type { MessageReading } from "./messages.js";
 import {
   MissingLinks,
   missingReference,
@@ -174,7 +179,6 @@ import {
   withMissingLinks,
 } from "./message-links.js";
 import { fragmentTarget } from "../../readings/anchor-resolution.js";
-import { Errors } from "../../transport/errors.js";
 
 // A summary's words as HTML, led by the name its agent gave the range as their first
 // paragraph's run-in head, closed by a stop where the name has none. Words that open
@@ -242,7 +246,12 @@ export type TranscriptRow =
 
 const MessageReadingSchema = objectSchema<MessageReading>();
 const PlaceSchema = objectSchema<Place>();
-export const MessageCommandsSchema = objectRef<MessageCommands>();
+/** The user's previous editable message in the same thread reader and its message scope,
+ *  which ↑ from an unchanged open rewrite opens. */
+export const PreviousEditSchema = Schema.Struct({
+  key: Schema.String,
+  drawing: Schema.String,
+});
 const SummaryListSchema = Schema.declare(
   (value): value is readonly ThreadReading["summaries"][number][] =>
     Array.isArray(value),
@@ -352,30 +361,6 @@ export const transcriptRowKey = (row: TranscriptRow) =>
 // Shared view helpers and Mounts
 // ---------------------------------------------------------------------------
 
-// When a message or a step's face was said, at `ts` (state/clock.js, `Said`): its
-// day, then its time, whose tooltip is its clock time (state/clock-words.js). Each reads the words
-// of its own moment, so a tick redraws the time of each message whose words it changes,
-// and nothing else of its thread.
-const SaidTime = Html.component({
-  name: "SaidTime",
-  props: Schema.Struct({ ts: Schema.String }),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    said: { provider: Said, select: (_model: null, props: { ts: string }) => props.ts },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const { day, time } = h.reads.said;
-    return clockWords(h, {
-      datetime: h.props.ts,
-      words: [...(day ? [h.span.children(day), " "] : []), h.span.children(time)],
-    });
-  },
-});
-
 const saidTime = <Msg>(h: Html.H<Msg>, ts: string | null | undefined, key: string) =>
   namesMoment(ts) ? SaidTime(h, { key: `said:${key}`, props: { ts } }) : null;
 
@@ -450,7 +435,7 @@ const ThreadMessagePropsSchema = Schema.Struct({
   arrived: Schema.Boolean,
   // The notice of what a standalone part's reader holds of its thread, which the first
   // message part draws in its head (primary-reader.ts).
-  news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
+  news: Schema.NullOr(HeldNoticeSchema),
   // The message's copy keys: the scope the drawing's messages report under, the thread
   // they act in, the drawing whose place the user may stand at, and whether it is the
   // drawing's latest message (thread-keys.ts, `MessageKeys`).
@@ -472,12 +457,14 @@ const ThreadMessagePropsSchema = Schema.Struct({
       replies: Schema.Boolean,
     }),
   ),
-  commands: MessageCommandsSchema,
+  // The user's editable message before this one in the same thread reader, for ↑ from an
+  // unchanged rewrite.
+  previousEdit: Schema.optional(Schema.NullOr(PreviousEditSchema)),
   delegatedFocus: Schema.optional(Schema.Boolean),
   // Whether the surface is giving the thread up, so a rewrite goes on in another view.
   leaving: Schema.optional(Schema.Boolean),
 });
-export type ThreadMessageProps = (typeof ThreadMessagePropsSchema)["Type"];
+type ThreadMessageProps = (typeof ThreadMessagePropsSchema)["Type"];
 
 const RewriteAct = Schema.Literals([
   "edit",
@@ -541,7 +528,7 @@ export const OpenRewrite = Command.make(
 );
 
 /** Closes message `id`'s rewrite editor and returns focus to its Edit button once the
- *  closing flush commits (or falls back to `land` on Discard or unchanged Escape). */
+ *  closing flush commits (or falls back to `landRewrite` on Discard or unchanged Escape). */
 export const CloseAndLandRewrite = Command.make(
   "ThreadMessage.CloseAndLandRewrite",
   {
@@ -549,10 +536,9 @@ export const CloseAndLandRewrite = Command.make(
       id: Schema.String,
       discard: Schema.Boolean,
       fallbackLand: Schema.Boolean,
-      land: callbackRef<(message: Element) => unknown>(),
     },
   },
-  ({ id, discard, fallbackLand, land }) =>
+  ({ id, discard, fallbackLand }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       closeRewrite(id, { discard });
@@ -563,61 +549,67 @@ export const CloseAndLandRewrite = Command.make(
       }
       if (fallbackLand) {
         const node = Option.getOrNull(yield* refs.lookup(MessageRef));
-        if (node) land(node);
+        if (node) landRewrite(node);
       }
       return Component.noop;
     }),
 );
 
-const ShowTask = Command.make(
-  "ThreadMessage.ShowTask",
-  {
-    args: {
-      task: Schema.String,
-      showTask: callbackRef<MessageCommands["showTask"]>(),
-    },
+// Silent acts of `ThreadMessage` that reach Leaf's services: opening a task row in Tasks,
+// putting a reaction on or taking it back (and showing what the thread holds back), and
+// reporting a link to a place the shown revision lacks.
+const MessageActArgs = UiSchema.TaggedEnum({
+  ShowTask: { task: Schema.String },
+  PickReaction: {
+    thread: Schema.String,
+    message: Schema.String,
+    emoji: Schema.String,
+    active: Schema.Boolean,
   },
-  ({ task, showTask }) =>
-    Effect.sync(() => {
-      void showTask(task);
-      return Component.noop;
-    }),
-);
-
-// Puts a reaction on or takes it back, then shows what the thread holds back
-// (thread-card.ts), as acting in the thread does.
-const PickReaction = Command.make(
-  "ThreadMessage.PickReaction",
-  {
-    args: {
-      thread: Schema.String,
-      message: Schema.String,
-      emoji: Schema.String,
-      active: Schema.Boolean,
-      setReaction: callbackRef<MessageCommands["reaction"]["actions"]["setReaction"]>(),
-      pressed: Schema.NullOr(callbackRef<(thread: string) => void>()),
-    },
-  },
-  ({ thread, message, emoji, active, setReaction, pressed }) =>
-    Effect.sync(() => {
-      void setReaction(thread, message, emoji, active);
-      pressed?.(thread);
-      return Component.noop;
-    }),
+  RefuseLink: { href: Schema.String },
+});
+export class MessageAct extends Command.Service<MessageAct>()("ThreadMessage.act", {
+  args: { act: MessageActArgs },
+}) {}
+const messageActLayer = MessageAct.toLayer(
+  Effect.gen(function* () {
+    const { commands } = yield* ThreadActions;
+    const errors = yield* Errors;
+    return ({ act }) =>
+      Effect.sync(() => {
+        switch (act._tag) {
+          case "ShowTask":
+            void commands.showTask(act.task);
+            return;
+          case "PickReaction":
+            void commands.reaction.actions.setReaction(
+              act.thread,
+              act.message,
+              act.emoji,
+              act.active,
+            );
+            showHeld(act.thread);
+            return;
+          case "RefuseLink":
+            void errors.raiseError(missingReference(act.href));
+            return;
+        }
+      });
+  }),
 );
 
 // The press of `emoji` on the reply: the reaction put on, or taken back where the user's
 // stands, or null where the reply offers no such reaction.
-const reactionPick = ({ message, commands }: ThreadMessageProps, emoji: string) => {
+const reactionPick = (message: MessageReading, emoji: string) => {
   const choice = message.reactions?.choices.find((each) => each.emoji === emoji);
   return message.reactions && choice
-    ? PickReaction.make({
-        thread: message.reactions.thread,
-        message: message.reactions.message,
-        emoji,
-        active: !choice.inForce,
-        setReaction: commands.reaction.actions.setReaction,
-        pressed: commands.reaction.pressed ?? null,
+    ? MessageAct.make({
+        act: MessageActArgs.PickReaction({
+          thread: message.reactions.thread,
+          message: message.reactions.message,
+          emoji,
+          active: !choice.inForce,
+        }),
       })
     : null;
 };
@@ -649,10 +641,11 @@ const MessageNode = Mount.makeStream(
   (node: HTMLElement, args, changes) =>
     Stream.callback<MessageMsg>((queue) =>
       Effect.gen(function* () {
-        let { id, scope, editable, summary } = args;
+        const { id } = args;
+        let { scope, editable, summary } = args;
         let tint: ReturnType<typeof arrivalTint> = null;
         // The message the user is in, for its keys (thread-keys.ts, `nameMessage`).
-        let unnamed = nameMessage(node, id, scope);
+        const unnamed = nameMessage(node, id, scope);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             if (args.tint) tint = arrivalTint(node);
@@ -712,12 +705,7 @@ const MessageNode = Mount.makeStream(
         );
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            if (next.id !== id) {
-              releaseRewrite(id, scope);
-              unnamed();
-              unnamed = nameMessage(node, next.id, next.scope);
-            }
-            ({ id, scope, editable, summary } = next);
+            ({ scope, editable, summary } = next);
             if (!editable) releaseRewrite(id, scope);
             else if (next.released) claimReleasedRewrite(id, scope);
             if (next.entering && !editable) closeRewrite(id, { discard: false });
@@ -743,21 +731,21 @@ const RewriteEditorMount = Mount.make(
       said: Schema.String,
       base: Schema.String,
       entering: Schema.Boolean,
-      commands: MessageCommandsSchema,
     },
   },
   (node: HTMLElement, args, changes) =>
     Effect.gen(function* () {
+      const errors = yield* Errors;
       let settling = () => {};
       yield* Effect.addFinalizer(() => Effect.sync(() => settling()));
-      openedRewrite(args.id, args.said, args.base);
+      openedRewrite(args.id, args.said, args.base, errors);
       // The message the editor stands in, which entering it brings into view.
       const message = node.closest(".lf-msg");
-      const enter = ({ entering, commands }: typeof args) => {
+      const enter = ({ entering }: typeof args) => {
         if (!entering || !message) return;
         settling();
         settling = enterRewrite(args.id, node, (caretLine) =>
-          commands.edit.reveal(message, caretLine),
+          revealEditor(message, caretLine),
         );
       };
       enter(args);
@@ -785,14 +773,16 @@ class Rewriting extends Command.Service<Rewriting>()("ThreadMessage.rewriting", 
     base: Schema.String,
     walked: Schema.Boolean,
     drawing: Schema.String,
-    commands: MessageCommandsSchema,
+    previous: Schema.NullOr(PreviousEditSchema),
   },
   success: Schema.NullOr(Closing),
 }) {}
 const rewritingLayer = Rewriting.toLayer(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    return ({ act, value, id, thread, said, base, walked, drawing, commands }) =>
+    const { commands } = yield* ThreadActions;
+    const notifications = yield* Notifications;
+    return ({ act, value, id, thread, said, base, walked, drawing, previous }) =>
       Effect.gen(function* () {
         const refs = yield* Renderer.Refs;
         const node = Option.getOrNull(yield* refs.lookup(MessageRef));
@@ -802,10 +792,13 @@ const rewritingLayer = Rewriting.toLayer(
           id,
           // Words the message says already are no rewrite, though the view may still
           // draw it as it was, another device's save held back as news.
-          said: now?.msgs.find((message) => message.id === id)?.text ?? said,
+          said: now?.msgs.find((message) => message.key === id)?.text ?? said,
           walked,
-          land: () => node && commands.edit.land(node),
-          saved: () => node && act !== "send-away" && commands.edit.saved(node),
+          land: () => node && landRewrite(node),
+          saved: () => {
+            const home = act !== "send-away" ? node?.closest(THREAD) : null;
+            if (home) landSent(home);
+          },
           back: () => node?.isConnected && openRewrite(id, drawing, thread, { walked }),
           closed: (options: typeof Closing.Type) => {
             closing = options;
@@ -814,12 +807,16 @@ const rewritingLayer = Rewriting.toLayer(
         if (act === "edit") saveRewrite(id, value, said, base);
         else holdShown(id, said, base, node);
         if (act === "send" || act === "send-away")
-          void sendRewrite(ending, base, (text, options) =>
-            commands.reply.actions.edit(thread, id, text, options),
+          void sendRewrite(
+            ending,
+            base,
+            (text, options) => commands.reply.actions.edit(thread, id, text, options),
+            notifications,
           );
-        else if (act === "keep") keepRewrite(ending);
-        else if (act === "discard") discardRewrite(ending);
-        else if (act === "previous") commands.edit.previous(id);
+        else if (act === "keep") keepRewrite(ending, notifications);
+        else if (act === "discard") discardRewrite(ending, notifications);
+        else if (act === "previous" && previous)
+          openRewrite(previous.key, previous.drawing, thread, { walked: true });
         return closing as typeof Closing.Type | null;
       });
   }),
@@ -856,7 +853,13 @@ function rewriteControls(
   words: string,
   editScope: string,
 ) {
-  const field = rewriteField(message.id, message.body.text, message.base, words, false);
+  const field = rewriteField(
+    message.key,
+    message.body.text,
+    message.base,
+    words,
+    false,
+  );
   return [
     KeyScopeRows(h, {
       key: "keys:edit",
@@ -912,7 +915,7 @@ function controlsView(
         h.span
           .ref(EditActionsRef)
           .class("lf-msg-edit-actions")
-          .attr(SESSION, rewriteContext(message.id))
+          .attr(SESSION, rewriteContext(message.key))
           .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", "")
           .children(rewriteControls(h, message, words, editScope)),
@@ -939,30 +942,28 @@ function controlsView(
           )
         : null,
       message.reactions ? reactionTrigger(h, palette, reacting) : null,
-      message.linkable
-        ? actionPress(
-            h,
-            "symbol",
-            "lf-msg-control lf-msg-link",
-            "Copy link to message",
-            {
-              action: "copy-link",
-              key: "link",
-            },
-            (press) =>
-              press
-                .ref(LinkRef)
-                .attr("tabindex", "-1")
-                .onMount(
-                  PresentCopy({
-                    action: "copy-link",
-                    success: "Link copied",
-                    error: "Unable to copy link",
-                    beforeCopy: () => messageLink(message.id),
-                  }),
-                ),
-          )
-        : null,
+      actionPress(
+        h,
+        "symbol",
+        "lf-msg-control lf-msg-link",
+        "Copy link to message",
+        {
+          action: "copy-link",
+          key: "link",
+        },
+        (press) =>
+          press
+            .ref(LinkRef)
+            .attr("tabindex", "-1")
+            .attr("disabled", message.linkable ? undefined : "")
+            .onMount(
+              PresentCopy({
+                action: "copy-link",
+                noun: "link",
+                beforeCopy: () => messageLink(message.id),
+              }),
+            ),
+      ),
       markdown
         ? actionPress(
             h,
@@ -980,8 +981,7 @@ function controlsView(
                 .onMount(
                   PresentCopy({
                     value: markdown,
-                    success: "Message copied as Markdown",
-                    error: "Message not copied · select its words to copy",
+                    noun: "message",
                   }),
                 ),
           )
@@ -994,8 +994,9 @@ function controlsView(
 const editScope = (surface: string) => `${surface}.edit`;
 
 /** A message as its keys read it (thread-keys.ts). */
-const keyed = ({ id, markdown, linkable }: MessageReading): KeyedMessage => ({
+const keyed = ({ id, key, markdown, linkable }: MessageReading): KeyedMessage => ({
   id,
+  key,
   copies: Boolean(markdown),
   links: linkable,
 });
@@ -1139,20 +1140,7 @@ const drawingView = (h: MessageH, link: MessageReading["drawing"]) =>
 
 const RewriteDrafts = UiAtom.family(draftAtom, { name: "ThreadMessage.rewrite" });
 const editSelectKey = (_model: unknown, props: ThreadMessageProps) =>
-  props.message.editable ? props.message.id : "";
-
-// A press on a link to a place the shown revision lacks says why, as an error, which
-// its title says only to a resting pointer (message-links.js).
-class RefuseLink extends Command.Service<RefuseLink>()("ThreadMessage.refuseLink", {
-  args: { href: Schema.String },
-}) {}
-const refuseLinkLayer = RefuseLink.toLayer(
-  Effect.gen(function* () {
-    const errors = yield* Errors;
-    return ({ href }) =>
-      Effect.sync(() => void errors.raiseError(missingReference(href)));
-  }),
-);
+  props.message.editable ? props.message.key : "";
 
 const ThreadMessageNoDeps = Html.component({
   name: "ThreadMessage",
@@ -1170,10 +1158,10 @@ const ThreadMessageNoDeps = Html.component({
     rewriteDraft: {
       provider: RewriteDrafts,
       select: (_model, { message }) =>
-        message.editable ? rewriteContext(message.id) : "",
+        message.editable ? rewriteContext(message.key) : "",
     },
     // Whether the user is in this message, where its copy keys act on it.
-    here: { provider: MessageIn, select: (_model, { message }) => message.id },
+    here: { provider: MessageIn, select: (_model, { message }) => message.key },
     // Which of its links name places the shown revision lacks (message-links.js).
     missing: {
       provider: MissingLinks,
@@ -1206,7 +1194,7 @@ const ThreadMessageNoDeps = Html.component({
       return copying && message.editable
         ? $.run(
             OpenRewrite.make({
-              id: message.id,
+              id: message.key,
               drawing: copying.scope,
               thread: message.thread,
             }),
@@ -1216,25 +1204,24 @@ const ThreadMessageNoDeps = Html.component({
     ClosedEdit: ($, { discard, fallbackLand }) =>
       $.run(
         CloseAndLandRewrite.make({
-          id: $.props.message.id,
+          id: $.props.message.key,
           discard,
           fallbackLand,
-          land: $.props.commands.edit.land,
         }),
       ),
     Rewrote: ($, { act, value }) => {
-      const { message, commands } = $.props;
+      const { message } = $.props;
       return $.run(
         Rewriting.make({
           act,
           value,
-          id: message.id,
+          id: message.key,
           thread: message.thread,
           said: message.body.text,
           base: message.base,
           walked: $.reads.rewrite?.walked ?? false,
           drawing: $.props.copying?.scope ?? "",
-          commands,
+          previous: $.props.previousEdit ?? null,
         }).pipe(
           Command.map((closed) =>
             closed ? ThreadMessageMessage.ClosedEdit(closed) : Component.noop,
@@ -1243,11 +1230,12 @@ const ThreadMessageNoDeps = Html.component({
       );
     },
     ClickedTask: ($, { task }) =>
-      $.run(ShowTask.make({ task, showTask: $.props.commands.showTask })),
-    PressedMissingLink: ($, { href }) => $.run(RefuseLink.make({ href })),
+      $.run(MessageAct.make({ act: MessageActArgs.ShowTask({ task }) })),
+    PressedMissingLink: ($, { href }) =>
+      $.run(MessageAct.make({ act: MessageActArgs.RefuseLink({ href }) })),
     // A press closes the list it stood in.
     ClickedReaction: ($, { emoji }) => {
-      const pick = reactionPick($.props, emoji);
+      const pick = reactionPick($.props.message, emoji);
       return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
     },
     AskedReactions: ($, { open }) =>
@@ -1267,13 +1255,22 @@ const ThreadMessageNoDeps = Html.component({
           StepReaction.make({ palette: paletteOf($.model.surface), binding }),
         );
       const chosen = command === "reaction.choose" && choices[Number(binding) - 1];
-      const pick = chosen && reactionPick($.props, chosen.emoji);
+      const pick = chosen && reactionPick($.props.message, chosen.emoji);
       return pick ? $.evolve({ reacting: false }).run(pick) : $.model;
     },
     MatchedFold: ($, { id }) => $.emit(ThreadMessageEvent.MatchedFold({ id })),
   },
+  subscriptions: ({ model, props }) => [
+    props.message.reactions &&
+      model.reacting &&
+      reactionDeparts(
+        paletteOf(model.surface),
+        ThreadMessageMessage.AskedReactions({ open: false }),
+      ),
+  ],
   view: (h, model) => {
-    const { message, place, folded, arrived, news, commands, keys, copying } = h.props;
+    const { message, place, folded, arrived, news, keys, copying, previousEdit } =
+      h.props;
     const { owner, left, entering = false } = h.reads.rewrite ?? {};
     const drawing = copying?.scope ?? "";
     const editing = message.editable && drawing === (owner ?? left);
@@ -1332,7 +1329,7 @@ const ThreadMessageNoDeps = Html.component({
         meta,
         " ",
         news
-          ? newsNoticeView(h, {
+          ? heldNoticeView(h, {
               news,
               pressed: ThreadMessageMessage.ClickedNews(),
               primary: true,
@@ -1379,22 +1376,21 @@ const ThreadMessageNoDeps = Html.component({
                 .attr("data-lf-offer", "")
                 .onMount(
                   RewriteEditorMount({
-                    id: message.id,
+                    id: message.key,
                     said: message.body.text,
                     base: message.base,
                     entering,
-                    commands,
                   }),
                 )
                 .children(
                   CommentField(h, {
-                    key: rewriteContext(message.id),
+                    key: rewriteContext(message.key),
                     props: rewriteField(
-                      message.id,
+                      message.key,
                       message.body.text,
                       message.base,
                       rewriteWords,
-                      commands.edit.hasPrevious(message.id),
+                      Boolean(previousEdit),
                     ),
                     onEmit: {
                       Edited: ({ value }) =>
@@ -1467,7 +1463,7 @@ const ThreadMessageNoDeps = Html.component({
       .attr("hidden", folded ? "until-found" : undefined)
       .onMount(
         MessageNode({
-          id: message.id,
+          id: message.key,
           scope: drawing,
           editable: message.editable && !h.props.leaving,
           released,
@@ -1494,7 +1490,7 @@ const ThreadMessageNoDeps = Html.component({
 });
 /** One message rendered across cards, transcripts, and standalone package parts. */
 export const ThreadMessage = Component.provide(ThreadMessageNoDeps, [
-  refuseLinkLayer,
+  messageActLayer,
   rewritingLayer,
 ]);
 
@@ -1519,7 +1515,6 @@ const ThreadMessagesPropsSchema = Schema.Struct({
   keys: Schema.NullOr(
     Schema.Struct({ scope: Schema.String, of: Schema.String, at: Schema.String }),
   ),
-  commands: MessageCommandsSchema,
   // As a message's.
   leaving: Schema.optional(Schema.Boolean),
 });
@@ -1693,18 +1688,10 @@ export const ThreadMessages = Html.component({
     MatchedFold: ($, { id }) => $.run(fold($.props.thread, $.reads.folds, id, true)),
   },
   view: (h, model) => {
-    const {
-      messages,
-      summaries,
-      keptOpen,
-      working,
-      surface,
-      arrived,
-      awaited,
-      commands,
-      keys,
-    } = h.props;
+    const { messages, summaries, keptOpen, working, surface, arrived, awaited, keys } =
+      h.props;
     const rows = transcriptRows(messages, summaries, working);
+    let lastUserWithWords: MessageReading | null = null;
     // The messages each copy key acts on while the user is in none: the latest for Copy,
     // the opening one for Copy link (thread-keys.ts, `MessageKeys`).
     const latest = rows.findLast((row) => row.kind === "message");
@@ -1745,6 +1732,11 @@ export const ThreadMessages = Html.component({
             }
           : ALONE;
         const folded = row.summary !== null && !expanded.has(row.summary);
+        const previous =
+          row.message.editable && lastUserWithWords?.editable
+            ? lastUserWithWords.key
+            : null;
+        if (hasUserWords(row.message)) lastUserWithWords = row.message;
         return ThreadMessage(h, {
           key: `message:${row.message.key}`,
           props: {
@@ -1758,7 +1750,8 @@ export const ThreadMessages = Html.component({
               latest: row === latest,
             },
             keys: null,
-            commands,
+            previousEdit:
+              previous && keys ? { key: previous, drawing: keys.scope } : null,
             delegatedFocus: surface === "margin",
             leaving: h.props.leaving,
           },

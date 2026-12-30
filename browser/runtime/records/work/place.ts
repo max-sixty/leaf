@@ -63,7 +63,7 @@
    those widgets. Which question holds a node the user is in is the converse question,
    current location rather than membership (`questionHolding`, records/current-target.js).
    It reads every placed question, and also falls back to a question's unique context. */
-import { questionFor, workGroups, workResult, workStatus } from "../work-list-work.js";
+import { questionFor, workResult, workStatus } from "../work-list-work.js";
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { registry } from "../../state/registry.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
@@ -76,9 +76,10 @@ import {
   planAtom,
   workListsAtom,
   type CurrentWorkListItem,
+  type PlanStep,
 } from "../../state/work-list-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
-import { seatedThreadsAtom } from "../thread/outlets.js";
+import { outletThreadsAtom } from "../thread/outlets.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { readPageSourceIndex, readSourceIndex } from "../../state/widget-output.js";
@@ -106,9 +107,25 @@ type RegionWork = Omit<PageWork, "byId" | "placeNames" | "contexts" | "liveWidge
   asks: boolean;
 };
 
+// What the agent has in hand leads, in the server's order among tasks in one state.
+const inHand = ({ record }: CurrentWorkListItem) =>
+  ["running", "stalled", "waiting", "later", "on_hold"].indexOf(record.state);
+interface TaskListEntry {
+  readonly record: Task;
+  readonly question: Question | null;
+  readonly status: ReturnType<typeof workStatus>;
+  readonly detail: ReturnType<typeof workResult> | string | null;
+}
+interface WorkListsReading {
+  readonly plan: readonly PlanStep[];
+  readonly questions: (Question | Task)[][];
+  readonly tasks: TaskListEntry[];
+  readonly answered: Question[];
+  readonly finished: TaskListEntry[];
+}
 // Lists group related prompts at the same destination and place current work
 // first. Readers of counts and locations need neither the plan nor reply text.
-const listsAtom = Atom.make((get) => {
+const listsAtom = Atom.make((get): WorkListsReading => {
   const { questions, tasks, done } = get(workListsAtom);
   const { byId } = get(workAtom);
   const agent = get(agentAtom);
@@ -130,7 +147,9 @@ const listsAtom = Atom.make((get) => {
       record,
       ...also.map((id) => byId.get(id)!),
     ]),
-    tasks: workGroups(taskRows(tasks)).flatMap((group) => group.items.map(describe)),
+    tasks: taskRows(tasks)
+      .toSorted((one, other) => inHand(one) - inHand(other))
+      .map(describe),
     answered: done.flatMap((row) => (row.kind === "question" ? [row.record] : [])),
     finished: taskRows(done).map(describe),
   };
@@ -330,7 +349,7 @@ const onPagePlace = (item: Question | Task) =>
 // element it stands for or an id, or null for a node no Source drew, such as the
 // page's body or what a widget draws, which is read where the page stands now. A live
 // node's `drawnFrom` stays on the prior revision's Source until Effect UI's draw writes
-// `lfDrawn`, so resolve it through its own scope's reactive index by Seat key first and
+// `lfDrawn`, so resolve it through its own scope's reactive index by WidgetHost key first and
 // then id, without crossing from a message scope into the page scope.
 const regionKey = (
   get: AtomRead,
@@ -365,7 +384,7 @@ function heldUnder<T>(
 // inside `region`. A region of the message's own markup holds the widgets under it in
 // that markup (`readSourceIndex`). A region of the page holds those of the threads an
 // outlet of a widget under it seats, which draws their messages (records/thread/outlets.js,
-// `seatedThreadsAtom`): which threads stand there is state, and where the page draws
+// `outletThreadsAtom`): which threads stand there is state, and where the page draws
 // their widgets is read when asked (`messageElementIn`). A region read where it stands
 // holds the widgets the page draws under it now.
 function drawnInMessages(
@@ -385,7 +404,7 @@ function drawnInMessages(
         item.message === scope.message && sourceHolds(index, key, item.source.id),
     );
   }
-  const seated = get(seatedThreadsAtom);
+  const seated = get(outletThreadsAtom);
   const threads = get(threadStateAtom);
   const page = readPageSourceIndex(get);
   return items.filter((item) => {

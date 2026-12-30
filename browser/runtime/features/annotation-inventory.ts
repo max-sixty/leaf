@@ -19,7 +19,7 @@
    writes into a target rename its entry, though they move none of its threads.
 
    An item says what a press on it does as data (`ItemAct`), beside what it is: the
-   thread it opens, the draft it resumes and the package reading it runs are its own,
+   thread it opens, the draft it resumes and the contributed reading it runs are its own,
    and the act adds the question it walks to or what to say as it reveals its target.
    `makeItemActs` runs an act through the owners that do it, so the margin and the Page
    Map run every press the same way.
@@ -28,17 +28,17 @@
    threads quote a passage of (`passageRows`). An entry stays the same object from one
    collection to the next for as long as what it is made from holds still
    (`keptEntry`), so a reader learns whether an entry changed by comparing the two. */
-import { Atom, Equal, Option, Effect } from "/vendor/effect-ui.js";
+import { Atom, Context, Equal, Option, Effect } from "/vendor/effect-ui.js";
 import { standingRepliesAtom } from "../records/thread/focus.js";
 import { standsOnPage } from "../records/thread/replies.js";
 import { KINDS } from "../base/contribution-model.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { inlineText, joinInline, quotedInline, type Inline } from "../lib/inline.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
-import { livePoint } from "../readings/pointed-place.js";
+import { livePoint } from "../readings/anchor-line.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
   DATUM,
@@ -67,11 +67,10 @@ import { currentProjectionAtom } from "../records/projection/state.js";
 import { answers } from "../state/projection/model.js";
 import { declarationFor } from "../state/registry.js";
 import { Notifications } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
 import {
   markedDraftsAtom,
   markedThreadsAtom,
-  seatedThreadsAtom,
+  outletThreadsAtom,
 } from "../records/thread/outlets.js";
 import { threadName } from "../records/thread/messages.js";
 import { outlineContexts } from "../records/thread/placement.js";
@@ -83,15 +82,15 @@ import {
   ownTaskWord,
   workflowWord,
 } from "../records/thread/workflow.js";
-import { agentSays, inlineWords, leafSays } from "../base/voice.js";
+import { agentText, inlineWords, leafText } from "../base/voice.js";
+import { under } from "../lib/composed-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
   composedParentNode,
   isElement,
   renderedOrdering,
-  shadowHost,
-  under,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { placeOf, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
 import { hasSource } from "../state/work/source.js";
@@ -137,7 +136,7 @@ export type { AnnotationItem };
 // The words of every question's row, one reading for all of them, so a collection
 // finds each row's words unchanged by identity rather than by reading them
 // (`captureItem`).
-const WAITING_ON_ME = leafSays("Waiting on me");
+const WAITING_ON_ME = leafText("Waiting on me");
 // Where each published workflow still in progress stands in the published order, by
 // its id.
 const inProgressAtom = selectPart(
@@ -197,14 +196,22 @@ type Collecting = {
 export type SpilledOption =
   | { readonly kind: "contribution"; readonly key: string; readonly owner: string }
   | { readonly kind: "reading"; readonly items: readonly string[] };
-/** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
-export type PageMapCommands = {
-  openPageMap: (
-    entry?: InventoryRow | null,
-    options?: { invoker?: Element | null; spilled?: SpilledOption | null },
-  ) => unknown;
-  pageMapDialogContains: (candidate: Element | null, node: Node | null) => boolean;
-};
+/** The page map's door (panel/page-map-dialog.js), as the margin and Go-to reach it. */
+export class PageMapDoor extends Context.Service<
+  PageMapDoor,
+  Readonly<{
+    /** Opens the map, on `entry` and the option of it a cluster spilled if any, handing
+     *  the user back to `invoker`, else to where they stand. One that names no entry
+     *  starts on the words a move took from the last one's search, which could hide the
+     *  group another names. */
+    open: (
+      entry?: InventoryRow | null,
+      options?: { invoker?: Element | null; spilled?: SpilledOption | null },
+    ) => unknown;
+    /** Whether `node` stands in the map, opened on the entry about `candidate`. */
+    contains: (candidate: Element | null, node: Node | null) => boolean;
+  }>
+>()("leaf/PageMapDoor") {}
 
 /** What a collection draws on of Leaf's state, read through `get`: the threads, the
  * replies a resolved one keeps its row for (`standingRepliesAtom`), and those a
@@ -220,7 +227,7 @@ export const inventoryReading = (get: AtomRead) => {
   return {
     threads,
     replies: get(standingRepliesAtom),
-    seated: get(seatedThreadsAtom),
+    seated: get(outletThreadsAtom),
     marked: get(markedThreadsAtom),
     markedDrafts: get(markedDraftsAtom),
     drafts: get(draftsAtom),
@@ -303,7 +310,7 @@ export function createAnnotationInventory({
       // renderer replacing it (records/projection/data.js).
       const projection = node.matches(DATUM) ? drawingWidget(node)?.id : undefined;
       if (projection) {
-        from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
+        from = `item:${projection}/${node.getAttribute("data-lf-item")}:`;
         break;
       }
       const id = builtIn(node, "id");
@@ -370,7 +377,7 @@ export function createAnnotationInventory({
       items,
     );
   // One group per target, one more for each row inside it that pointing gestures stood
-  // threads at (readings/pointed-place.js), one more for each passage threads quote, and one more
+  // threads at (readings/anchor-line.js), one more for each passage threads quote, and one more
   // for each part of a picture threads are about (state/visual-parts.js): those threads stand
   // there together, by what they are about, and everything else about the target (its
   // other threads, a question's marker, a widget's actions) keeps the target's own
@@ -473,14 +480,14 @@ export function createAnnotationInventory({
     { agent }: InventoryReading,
     receipt: Workflow | null | undefined,
   ): {
-    kind: "waiting" | "activity" | "pickup" | "sent";
+    kind: "waiting" | "activity" | "delivery" | "sent";
     word: Said;
     context: Words | null;
   } | null {
     if (!receipt) return null;
     const word = workflowWord(receipt, agent);
     if (!word) return null;
-    const said = receipt.detail ? [agentSays(receipt.detail)] : [];
+    const said = receipt.detail ? [agentText(receipt.detail)] : [];
     return {
       kind:
         // A stalled receipt, a terminal dialog, or a handed-back failure waits.
@@ -488,8 +495,8 @@ export function createAnnotationInventory({
           ? "waiting"
           : receipt.state === "running"
             ? "activity"
-            : receipt.taken_in
-              ? "pickup"
+            : receipt.delivered
+              ? "delivery"
               : "sent",
       word,
       context: said.length ? said : null,
@@ -596,7 +603,7 @@ export function createAnnotationInventory({
     let best = null;
     for (const { thread, placement } of filed) {
       const onItsRow =
-        placement.element?.getAttribute("data-lf-datum") === thread.anchor?.datum;
+        placement.element?.getAttribute("data-lf-item") === thread.anchor?.item;
       if (!chrome && !onItsRow && standsIn(thread.anchor, placement)) continue;
       const part =
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
@@ -651,7 +658,7 @@ export function createAnnotationInventory({
       // What the draft is, not its words, which a view reads where it draws them: the
       // drafts list publishes no keystroke, so words copied here would go stale.
       text: `${draftSends(draft)} draft`,
-      context: leafSays(draftSends(draft)),
+      context: leafText(draftSends(draft)),
       act: { kind: "draft" },
     });
     const drafted = draftedThreads(reading.drafts, reading.threads);
@@ -825,8 +832,8 @@ export function createAnnotationInventory({
       // The margin leaves an answer's Queued and Delivered to the widget that asked
       // (`delivered`).
       const drawn =
-        ["sent", "pickup"].includes(face.kind) &&
-        !receipt.unheld &&
+        ["sent", "delivery"].includes(face.kind) &&
+        !receipt.unclaimed &&
         declarationFor(byId(entry.e.widget))?.question === entry.e.verb &&
         answers(entry);
       add(collecting, target, {
@@ -901,7 +908,7 @@ export function createAnnotationInventory({
         id: `change:${targetPath(target)}:${index}`,
         text: labelWords([mapAccount, labelOf(target)].filter(Boolean).join(" · ")),
         words: [
-          leafSays(mapAccount),
+          leafText(mapAccount),
           ...(labelOf(target) ? [" · ", inlineWords(labelInlineOf(target))] : []),
         ],
         // A disclosure has to say what it holds, or its one word reports a fact and
@@ -958,14 +965,14 @@ export function createAnnotationInventory({
         subject: labelWords(account),
         words: [
           ...(task.agent ? [`${task.agent} · `] : []),
-          agentSays(labelWords(lineText ?? title)),
+          agentText(labelWords(lineText ?? title)),
         ],
         workflowFace: Object.freeze({
           ...KINDS.activity,
           label: word.text,
           voice: word.voice,
         }),
-        context: lineText ? agentSays(title) : null,
+        context: lineText ? agentText(title) : null,
         act: { kind: "reveal", account },
       });
     }
@@ -990,7 +997,7 @@ export function createAnnotationInventory({
       for (const item of offered.reading.readings) {
         const kind = item.kind ?? "action";
         if (!KINDS[kind]) throw new TypeError(`Unknown margin reading kind: ${kind}`);
-        // A package's reading is never a marker, so never a thread, whatever else it
+        // A contributed reading is never a marker, so never a thread, whatever else it
         // carries.
         group.items.push({
           ...item,
@@ -1138,7 +1145,7 @@ export const actGoes = ({ kind }: ItemAct) =>
   kind === "thread" || kind === "draft" || kind === "question";
 
 /** Runs a press on an item as its act says (`ItemAct`), through the owners that do each:
- *  open its thread, resume its draft, walk to its question, run its package's reading,
+ *  open its thread, resume its draft, walk to its question, run its contributed reading,
  *  or bring the entry's target into view with what to say there, a change's toggling
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */
@@ -1147,6 +1154,7 @@ export const makeItemActs = Effect.gen(function* () {
   const { openPageThread } = yield* AnchorTravel;
   const { goTo } = yield* PageNavigation;
   const { resumeDraft } = yield* WritingResume;
+  const notifications = yield* Notifications;
   function reveal(entry: InventoryRow, account: string) {
     const target = annotationInventory.targetFor(entry);
     if (!target?.isConnected) return;
@@ -1155,7 +1163,7 @@ export const makeItemActs = Effect.gen(function* () {
     // a Change margin entry's target is usually already on screen, so the scroll moves
     // nothing and a press that only announced was, to a sighted user, a press that did
     // nothing.
-    getService(Notifications).notice(account);
+    notifications.notice(account);
   }
   return (
     item: AnnotationItem,
@@ -1191,4 +1199,3 @@ export const makeItemActs = Effect.gen(function* () {
     }
   };
 });
-export type RunItemAct = Effect.Success<typeof makeItemActs>;

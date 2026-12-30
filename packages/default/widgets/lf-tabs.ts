@@ -30,23 +30,23 @@ import {
 } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import {
-  agentName,
   backgroundFlash,
   comparisonChanges,
-  focusDestination,
   nameOf,
   readWork,
   readPageSource,
-  scrollIntoView,
   sourceById,
 } from "/runtime/widget-api.js";
 import {
+  AgentName,
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
+  Focus,
   ReadingRegions,
   type ScopeKeysParts,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   SourceNodes,
@@ -60,20 +60,19 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { standingSvg, type StandingMark } from "/runtime/lib/standing-mark.js";
+import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
+import { statusSvg, type StatusMark } from "/runtime/lib/status-mark.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
+import { renderInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
 import { PRESS } from "/runtime/lib/keys.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/composed-tree.js";
 import {
   elementChildren,
   isViewElement,
   viewChildren,
 } from "/runtime/lib/source-nodes.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { tally } from "/runtime/lib/tally.js";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import {
@@ -91,8 +90,8 @@ const TabsPanel = Schema.Struct({
   changes: Schema.optional(Schema.Number),
   asked: Schema.optional(
     Schema.Struct({
-      onUser: Schema.Number,
-      onAgent: Schema.Number,
+      awaitingUser: Schema.Number,
+      awaitingAgent: Schema.Number,
       open: Schema.Number,
       total: Schema.Number,
       words: InlineSchema,
@@ -166,7 +165,7 @@ export const TabFacts = UiAtom.family(
               changes: comparisonChanges(get, node).length,
               asked: items && {
                 ...tally(items),
-                words: items.length === 1 ? (items[0]!.answer?.says ?? "") : "",
+                words: items.length === 1 ? (items[0]!.answer?.summary ?? "") : "",
               },
               questions: held.user.length > 0,
             };
@@ -178,7 +177,7 @@ export const TabFacts = UiAtom.family(
           label:
             (set && inlineText(nameOf(get, set))) ||
             (root ? inlineText(nameOf(get, document)) : ""),
-          agent: agentName(get),
+          agent: get(AgentName.atom),
         };
       }),
   ),
@@ -189,11 +188,17 @@ export function rowFacts(
   { asked, questions, face, summary, group, changes }: TabsPanel,
   { side, agent, matches = 0 }: { side: boolean; agent: string; matches?: number },
 ) {
-  const { onUser = 0, onAgent = 0, open = 0, total = 0, words = "" } = asked ?? {};
-  const mine = questions || onUser > 0;
+  const {
+    awaitingUser = 0,
+    awaitingAgent = 0,
+    open = 0,
+    total = 0,
+    words = "",
+  } = asked ?? {};
+  const mine = questions || awaitingUser > 0;
   const answer = total === 1 && !open ? words : "";
   const shown = side && !answer && face === undefined;
-  const standing: StandingMark | null = mine
+  const standing: StatusMark | null = mine
     ? "user"
     : open
       ? "agent"
@@ -202,7 +207,7 @@ export function rowFacts(
         : null;
   const status = mine
     ? "Waiting on me"
-    : onAgent
+    : awaitingAgent
       ? `Waiting on ${agent}`
       : open
         ? "Open"
@@ -219,7 +224,7 @@ export function rowFacts(
       changes && counted(changes, "change"),
       matches && counted(matches, "match", "matches"),
       total > 1 && !mine && !open ? `All ${total} answered` : status,
-      mine && !onUser && onAgent && `Waiting on ${agent}`,
+      mine && !awaitingUser && awaitingAgent && `Waiting on ${agent}`,
       total > 1 && (mine || open) && `${total - open} of ${total} answered`,
       face !== undefined && inlineText(answer),
     ]
@@ -258,7 +263,7 @@ function showTab(tab: HTMLElement, within: Element | null) {
   const including = heading ? document.createRange() : null;
   including?.setStartBefore(heading!);
   including?.setEndAfter(tab);
-  scrollIntoView(tab, { including, block: "nearest", within });
+  ScrollIntoView.to(tab, { including, block: "nearest", within });
 }
 
 const flashes = new WeakMap<Element, Animation>();
@@ -296,7 +301,7 @@ export const OpenPanel = Command.make(
       const tab = yield* drawn(TabRef.at(id));
       if (switched) flashes.get(host)?.cancel();
       if (tab) {
-        if (how === "step") focusDestination(tab, "move");
+        if (how === "step") Focus.to(tab, "move");
         const inDrawer = strip.matches(":popover-open");
         showTab(tab, how === "step" && !inDrawer ? null : strip);
         const flash =
@@ -307,7 +312,7 @@ export const OpenPanel = Command.make(
         if (flash) flashes.set(host, flash);
       }
       if (how !== "step" && strip.matches(":popover-open")) strip.hidePopover();
-      if (pinned) scrollIntoView(host, { block: "start" });
+      if (pinned) ScrollIntoView.to(host, { block: "start" });
       if (switched) layoutChanged(host);
       return Component.noop;
     }),
@@ -322,7 +327,7 @@ export const ShowTab = Command.make(
       const tab = yield* drawn(TabRef.at(id));
       if (!strip || !tab) return Component.noop;
       if (focus && strip.parentElement?.contains(document.activeElement))
-        focusDestination(tab, "move");
+        Focus.to(tab, "move");
       showTab(tab, strip);
       return Component.noop;
     }),
@@ -342,32 +347,31 @@ export const FollowStrip = Mount.makeStream(
   (strip: HTMLElement, { side }) => {
     const host = strip.parentElement;
     if (!host) return Stream.empty;
+    const top = (tab: Element | null) => tab?.getBoundingClientRect().top;
+    let height = strip.clientHeight;
+    const sizes = observeSize(strip).pipe(
+      Stream.map((): Msg | null => {
+        if (!side) {
+          const wrapped = top(strip.firstElementChild) !== top(strip.lastElementChild);
+          return Msg.Wrapped({ wrapped });
+        }
+        const was = height;
+        height = strip.matches(":popover-open") ? 0 : strip.clientHeight;
+        if (strip.previousElementSibling?.checkVisibility()) return null;
+        const open = strip.querySelector('[aria-selected="true"]');
+        const at = top(open)! - top(strip)!;
+        return !was || (at >= 0 && at < was) ? Msg.Resized() : null;
+      }),
+      Stream.filter((message): message is Msg => message !== null),
+    );
     return Stream.merge(
       viewsOf(host).reveals.pipe(
         Stream.map(({ id }) => Msg.Opened({ id, how: "reveal" })),
       ),
-      listenEvents<Msg>((send) => {
-        send(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") }));
-        const top = (tab: Element | null) => tab?.getBoundingClientRect().top;
-        let height = strip.clientHeight;
-        const measure = () => {
-          if (!side) {
-            const wrapped =
-              top(strip.firstElementChild) !== top(strip.lastElementChild);
-            send(Msg.Wrapped({ wrapped }));
-            return;
-          }
-          const was = height;
-          height = strip.matches(":popover-open") ? 0 : strip.clientHeight;
-          if (strip.previousElementSibling?.checkVisibility()) return;
-          const open = strip.querySelector('[aria-selected="true"]');
-          const at = top(open)! - top(strip)!;
-          if (!was || (at >= 0 && at < was)) send(Msg.Resized());
-        };
-        const sizes = sizeObserver(measure);
-        sizes.observe(strip);
-        return () => sizes.disconnect();
-      }),
+      Stream.concat(
+        Stream.succeed(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") })),
+        sizes,
+      ),
     );
   },
 );
@@ -395,7 +399,7 @@ function tabKeys(
   { facts: { panels }, side }: TabViewsProps,
   { focused, rtl, drawerOpen }: TabsModel,
   open: string,
-): DrawnKeys<Msg> {
+): RenderedKeys<Msg> {
   const from = focused || open;
   const { previous, next } = ListNavigation.arrowKeys("horizontal", rtl);
   const step = (name: string, keys: string[], id: string | undefined) => ({
@@ -496,13 +500,13 @@ const Tab = (
         h.span
           .class("lf-tab-answer")
           .onMount(TitleWhereCut({}))
-          .children(drawInline(h, row.answer)),
+          .children(renderInline(h, row.answer)),
       row.standing &&
         h.span
           .class("lf-tab-status")
           .attr("aria-hidden", "true")
           .attr("title", row.status)
-          .children(standingSvg(h, row.standing)),
+          .children(statusSvg(h, row.standing)),
     );
 };
 
@@ -549,7 +553,7 @@ const Bar = (
                 h.span
                   .class("lf-tab-status lf-tabbar-question")
                   .attr("aria-hidden", "true")
-                  .children(standingSvg(h, row.standing)),
+                  .children(statusSvg(h, row.standing)),
               panel &&
                 h.span.class("lf-tabbar-count").children(`${at + 1}/${panels.length}`),
               symbolSvg(h, "down", "lf-tabbar-chevron"),
@@ -698,7 +702,7 @@ export const TabViews = Html.component({
               id: side ? stripId : undefined,
               role: "tablist",
               "aria-label": label || undefined,
-              "data-lf-page-views": root ? "" : undefined,
+              "data-lf-top-level-views": root ? "" : undefined,
             })
             .onMount(FollowStrip({ side }));
           return side
@@ -727,10 +731,10 @@ export const TabViews = Html.component({
       side && Bar(h, h.props, open, stripId),
       strip,
       ...(children?.map((child) => {
-        if (!isViewElement(child)) return drawSource(h, child);
+        if (!isViewElement(child)) return renderSource(h, child);
         const { id = "", label = "", ...attrs } = child.attrs;
         const panel = tabPanelAttrs(id, label);
-        return drawSource(h, child, {
+        return renderSource(h, child, {
           attrs: {
             ...panel,
             "aria-labelledby": attrs["aria-labelledby"] ?? panel["aria-labelledby"],
@@ -824,7 +828,7 @@ export const Tabs = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (host) =>
+    renderHost(h, (host) =>
       host.attr("data-lf-focus-face", "over").children(
         TabViews(h, {
           key: "views",

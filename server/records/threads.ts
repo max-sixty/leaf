@@ -13,11 +13,11 @@ import {
   type SourceDocument,
   parseSourceDocument,
 } from "../source/html";
-import { fieldValues } from "../../browser/runtime/lib/question";
-import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
-import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
+import { fieldValues } from "../../browser/runtime/shared/question";
+import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
+import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
 import { drawnMarkup, enclosingIds } from "../source/passages";
-import { kindsDeclaring } from "../source/registry";
+import { type ComposedRegistry, kindsDeclaring, scriptRun } from "../source/registry";
 import {
   type EventMap,
   type EventRecord,
@@ -75,7 +75,7 @@ export const spokenMessages = (thread: FoldedThread): Array<FoldedMessage> =>
   thread.msgs.filter((m) => m.withdrawn === undefined);
 
 const conversationTurns = (thread: FoldedThread): Array<FoldedMessage> =>
-  spokenMessages(thread).filter((m) => !m.ephemeral);
+  spokenMessages(thread).filter((m) => !m.progress);
 
 export const exchange = (thread: FoldedThread): Array<FoldedMessage | FoldedEdit> =>
   [...conversationTurns(thread), ...thread.edits].sort((a, b) => a.seq - b.seq);
@@ -89,8 +89,14 @@ export const contentVersion = (message: FoldedMessage): string =>
 export class UndoReading {
   readonly eventsById: ReadonlyMap<string, EventRecord>;
   readonly withdrawn: ReadonlySet<string>;
+  readonly registry: ComposedRegistry;
 
-  constructor(events: ReadonlyArray<EventRecord>, withdrawn?: ReadonlySet<string>) {
+  constructor(
+    events: ReadonlyArray<EventRecord>,
+    registry: ComposedRegistry,
+    withdrawn?: ReadonlySet<string>,
+  ) {
+    this.registry = registry;
     const byId = new Map<string, EventRecord>();
     for (const event of events) {
       if (Predicate.isString(event.id)) byId.set(event.id, event);
@@ -116,6 +122,10 @@ export class UndoReading {
     if (!undoable.has(target.kind)) {
       return makeFinding("unundoable", { ...named, undoable: [...undoable].sort() });
     }
+    // An undo doesn't take back what a press's script did.
+    if (scriptRun(this.registry, target) !== null) {
+      return makeFinding("ran-script", named);
+    }
     return null;
   }
 }
@@ -123,11 +133,12 @@ export class UndoReading {
 export const undoError = (
   event: Readonly<Record<string, unknown>>,
   events: ReadonlyArray<EventRecord>,
-): AdmissionFinding | null => new UndoReading(events).error(event);
+  registry: ComposedRegistry,
+): AdmissionFinding | null => new UndoReading(events, registry).error(event);
 
 // --- Standing withdrawn messages & thread structure ---
 
-const standingWithdrawn = (
+const retainedWithdrawn = (
   events: ReadonlyArray<EventRecord>,
   withdrawn: ReadonlySet<string>,
 ): Set<string> => {
@@ -139,7 +150,7 @@ const standingWithdrawn = (
     } else if (
       event.kind === "reply" &&
       !event.no_reply &&
-      (standing.has(event.id) || (!withdrawn.has(event.id) && !event.ephemeral))
+      (standing.has(event.id) || (!withdrawn.has(event.id) && !event.progress))
     ) {
       standing.add(event.parent);
     }
@@ -155,7 +166,7 @@ export const unshown = (
   events: ReadonlyArray<EventRecord>,
   withdrawn: ReadonlySet<string>,
 ): Set<string> => {
-  const kept = standingWithdrawn(events, withdrawn);
+  const kept = retainedWithdrawn(events, withdrawn);
   const out = new Set<string>();
   for (const id of withdrawn) {
     if (!kept.has(id)) out.add(id);
@@ -265,11 +276,11 @@ export const retractions = (
   const at = new Map<string, number>();
   for (const event of events) {
     if (
-      event.restated !== undefined &&
+      event.invalidated !== undefined &&
       event.revision !== undefined &&
       (upto === undefined || upto === null || event.revision <= upto)
     ) {
-      for (const named of event.restated) {
+      for (const named of event.invalidated) {
         at.set(named, Math.max(at.get(named) ?? 0, event.revision));
       }
     }
@@ -336,7 +347,7 @@ const actionRestsOn = (
   return [...new Set([event.widget, ...named])];
 };
 
-export const restatedUnder = (
+export const invalidatedUnder = (
   event: EventMap["action"],
   floors: ReadonlyMap<string, number>,
   inside: ReadonlyMap<string, ReadonlySet<string>>,
@@ -345,12 +356,12 @@ export const restatedUnder = (
 
 const filterStringMap = (
   raw: Readonly<Record<string, string>> | undefined,
-  restated: ReadonlySet<string>,
+  invalidated: ReadonlySet<string>,
 ): Record<string, string> => {
   if (raw === undefined) return {};
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
-    if (!restated.has(k)) out[k] = v;
+    if (!invalidated.has(k)) out[k] = v;
   }
   return out;
 };
@@ -375,20 +386,20 @@ const withoutMembers = (
     },
     facts: {
       ...action.facts,
-      says: filterStringMap(action.facts?.says, gone),
+      excerpts: filterStringMap(action.facts?.excerpts, gone),
       names: filterStringMap(action.facts?.names, gone),
     },
   };
 };
 
-export const restatedReading = (
+export const invalidatedReading = (
   action: EventMap["action"],
-  restated: ReadonlySet<string>,
+  invalidated: ReadonlySet<string>,
 ): EventMap["action"] | null => {
   if (action.meaning.state?.record?.["kind"] !== "attribute") {
     return null;
   }
-  const reading = withoutMembers(action, (member) => restated.has(member));
+  const reading = withoutMembers(action, (member) => invalidated.has(member));
   if (reading === action) return action;
   const value = reading.detail["value"] as ReadonlyArray<string>;
   const words = reading.detail["words"] as ReadonlyArray<string> | undefined;
@@ -466,7 +477,7 @@ export class InForce {
   private readonly within: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly inside: ReadonlyMap<string, ReadonlySet<string>>;
   readonly floors = new Map<string, number>();
-  /** The latest revision that restated a widget or anything in it. */
+  /** The latest revision that invalidated a widget or anything in it. */
   private readonly askedAgain = new Map<string, number>();
   private readonly at = new Map<string, LastMap<EventMap["action"]>>();
   private readonly coordByKey = new Map<string, Coordinate>();
@@ -516,8 +527,8 @@ export class InForce {
   step(event: EventRecord): Array<Change> {
     if (event.kind === "action") return this.admit(event);
     if (event.kind === "undo") return this.withdraw(event.undoes);
-    if (event.restated !== undefined && event.revision !== undefined) {
-      return this.restate(event.revision, event.restated, event.kept);
+    if (event.invalidated !== undefined && event.revision !== undefined) {
+      return this.restate(event.revision, event.invalidated, event.kept);
     }
     return [];
   }
@@ -531,9 +542,11 @@ export class InForce {
     if (sends(action)) {
       getOrInsert(this.sent, action.widget, () => new LastMap()).set(action.id, action);
     }
-    const restatedList = restatedUnder(action, this.floors, this.inside);
+    const invalidatedList = invalidatedUnder(action, this.floors, this.inside);
     const kept =
-      restatedList.length > 0 ? this.reading(action, new Set(restatedList)) : action;
+      invalidatedList.length > 0
+        ? this.reading(action, new Set(invalidatedList))
+        : action;
     if (kept === null) return [];
     const asked = this.askedAgain.get(action.widget) ?? 0;
     const reading = asked > action.revision ? unanswered(kept) : kept;
@@ -564,17 +577,17 @@ export class InForce {
 
   private reading(
     action: EventMap["action"],
-    restated: ReadonlySet<string>,
+    invalidated: ReadonlySet<string>,
   ): EventMap["action"] | null {
     if (
-      restated.size === 1 &&
-      restated.has(action.widget) &&
+      invalidated.size === 1 &&
+      invalidated.has(action.widget) &&
       keepsSettings(action) &&
       this.waits(action)
     ) {
       return unsentReading(action, this.lastSent(action.widget));
     }
-    return restatedReading(action, restated);
+    return invalidatedReading(action, invalidated);
   }
 
   private withdraw(identity: string): Array<Change> {
@@ -590,12 +603,12 @@ export class InForce {
 
   private restate(
     revision: number,
-    restated: ReadonlyArray<string>,
+    invalidated: ReadonlyArray<string>,
     kept: EventRecord["kept"] = {},
   ): Array<Change> {
     const changes: Array<Change> = [];
     // The widgets round what was rewritten ask again, whatever their answers rest on.
-    for (const widget of restated.flatMap((id) => this.within.get(id) ?? [id])) {
+    for (const widget of invalidated.flatMap((id) => this.within.get(id) ?? [id])) {
       this.askedAgain.set(widget, revision);
       for (const actionId of this.resting.get(widget) ?? []) {
         const key = this.coordOfId.get(actionId)!;
@@ -615,7 +628,7 @@ export class InForce {
       }
     }
     const hit = new Map<string, Map<string, Set<string>>>();
-    for (const identity of restated) {
+    for (const identity of invalidated) {
       this.floors.set(identity, Math.max(this.floors.get(identity) ?? 0, revision));
       const restingIds = this.resting.get(identity);
       if (restingIds === undefined) continue;
@@ -677,7 +690,7 @@ export class InForce {
 const resumes = (reply: EventMap["reply"]): boolean =>
   !(
     reply.failure !== undefined ||
-    Boolean(reply.ephemeral) ||
+    Boolean(reply.progress) ||
     Boolean(reply.no_reply) ||
     isReactionChip(reply)
   );
@@ -763,7 +776,7 @@ class ClosureHistory {
 }
 
 const inHistory = (event: EventRecord, messages: ReadonlySet<string>): boolean => {
-  if (messages.has(event.kind)) return !event.ephemeral;
+  if (messages.has(event.kind)) return !event.progress;
   return event.kind === "undo" || (event.kind === "edit" && event.author !== "agent");
 };
 
@@ -809,7 +822,7 @@ const messageReading = (
   return { ...kept, text: "", withdrawn };
 };
 
-/** The threads of `events` on `page`, whose nesting says which actions `restated` takes back. */
+/** The threads of `events` on `page`, whose nesting says which actions `invalidated` takes back. */
 export const buildThreads = (
   events: ReadonlyArray<EventRecord>,
   page: { readonly within: ReadonlyMap<string, ReadonlyArray<string>> },
@@ -818,7 +831,7 @@ export const buildThreads = (
   const struct = structure ?? threadStructure(events);
   const withdrawn = struct.withdrawn;
   const messageKinds = kindsDeclaring("message");
-  const standing = standingWithdrawn(events, withdrawn);
+  const standing = retainedWithdrawn(events, withdrawn);
   const undos = new Map<string, EventMap["undo"]>();
   for (const e of events) {
     if (e.kind === "undo" && standing.has(e.undoes)) {
@@ -1078,7 +1091,7 @@ export const progressCompletions = (thread: FoldedThread): Map<string, EventReco
       continue;
     }
     if (pending !== null) completed.set(pending, message);
-    if (message.ephemeral) {
+    if (message.progress) {
       pending = message.id;
       continue;
     }
@@ -1393,7 +1406,7 @@ export const sampleEvents = (
     }
   }
 
-  const OMIT = new Set(["seq", "activation", "replaced", "restated"]);
+  const OMIT = new Set(["seq", "activation", "replaced", "invalidated"]);
   const out: Array<Readonly<Record<string, unknown>>> = [];
   for (const event of copied.values()) {
     const clean: Record<string, unknown> = {};

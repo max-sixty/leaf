@@ -1,35 +1,41 @@
-/* Compiled from lf-test-tree.ts by build/typescript.mjs; edit that file. */ /* A page-owned worktree adapter preserves the source record's stable identity
- * and provenance. Native details owns disclosure; Leaf owns datum comments. */
+/* A page-owned worktree adapter preserves the source record's stable identity
+ * and provenance. Native details owns disclosure; Leaf owns item comments. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
 // A worktree's snapshot; the source's value maps each element's id to one.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/**
+ * @typedef {{
+ *   readonly branch: string;
+ *   readonly base: string;
+ *   readonly head: string;
+ *   readonly ahead: number;
+ *   readonly behind: number;
+ *   readonly additions: number;
+ *   readonly deletions: number;
+ *   readonly commits: number;
+ *   readonly tests: string;
+ *   readonly observedAt: string;
+ *   readonly files?: string;
+ *   readonly diff?: string;
+ * }} Worktree
+ */
 
 const TestTree = Html.component({
   name: "TestTree",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(InputReading                                    ()),
+    value: Schema.optional(
+      /** @type {ReturnType<typeof InputReading<Readonly<Record<string, Worktree>>>>} */ (
+        InputReading()
+      ),
+    ),
   }),
   model: Schema.Null,
   message: Schema.Never,
@@ -41,12 +47,12 @@ const TestTree = Html.component({
     const view = h.props.value?.value ?? null;
     const record = view && id && Object.hasOwn(view, id) ? view[id] : undefined;
     const present = record !== undefined;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.details
           .class("atlas-tree")
           .attrs(
-            datumMarks(id, h.props.value?.origin ?? null, {
+            itemMarks(id, h.props.value?.origin ?? null, {
               identity: present ? id : undefined,
             }),
           )

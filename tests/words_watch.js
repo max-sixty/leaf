@@ -318,7 +318,10 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
     let place = 0;
     if (kind === "write")
       try {
-        const written = JSON.parse(init.body);
+        const raw = ArrayBuffer.isView(init?.body)
+          ? new TextDecoder().decode(init.body)
+          : init.body;
+        const written = JSON.parse(raw);
         ({ context } = written);
         place = (writesOf.get(context) ?? 0) + 1;
         writesOf.set(context, place);
@@ -502,9 +505,10 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
   };
   // `replaced` is whether another tab's edit had replaced the words when the loss was
   // observed, read then: a foreign write arriving after the loss cannot redeem it.
-  const judge = (field, held, source, replaced) => {
+  const judge = (field, held, { source, replaced, stepping }) => {
     const { words, typedOrder } = held;
-    if (replaced || putAway(field, typedOrder, source, words)) return;
+    if (replaced || (stepping && stored(words))) return;
+    if (putAway(field, typedOrder, source, words)) return;
     const place = window.lfPlace?.(field) ?? [field.localName];
     window.__leafWatchFinding({ code: "words-left-screen", words, place });
   };
@@ -615,15 +619,18 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
           held,
           source: effectSource,
           replaced: replacedElsewhere(held.words),
+          // The page puts the user back in the entry after waits that carry no input, so
+          // a step Back or Forward owns what leaves until the browser finishes it.
+          stepping: window.navigation?.transition?.navigationType === "traverse",
         });
     }
   };
   const judgePending = () => {
     restore();
-    for (const [field, { held, source, replaced }] of pending) {
-      if (held.close?.pending) continue;
+    for (const [field, loss] of pending) {
+      if (loss.held.close?.pending) continue;
       pending.delete(field);
-      judge(field, held, source, replaced);
+      judge(field, loss.held, loss);
     }
   };
   // One frame at a time while there is anything to watch, and none on a page nobody has

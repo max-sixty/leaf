@@ -153,7 +153,7 @@ export const foldPage = (
       name,
       activatedAt: FOLD_NOW,
       htmlRelPath: `revisions/${name}.html`,
-      executable: "0".repeat(64),
+      reloadDigest: "0".repeat(64),
       artifact: {
         html: utf8Encoder.encode(documents[rev]!),
         resources: new Map(),

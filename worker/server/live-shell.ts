@@ -69,9 +69,8 @@ const stripNoscriptUnsafe = (
  * Derive a script-free `<noscript>` fallback from `composeDocument`'s rebased
  * `<template id="lf-source">` body so published pages remain readable without JS.
  * Unwraps author `<noscript>` elements to preserve their fallback HTML while
- * stripping `<script>`, `<template>`, and comments, and neutralizes closing tags
- * so the fallback neither ends `<noscript>` early in scripting-enabled parsers
- * nor moves `rawSourceTemplate`'s final `</template>`.
+ * stripping `<script>`, `<template>`, and comments, and neutralizes `</noscript`
+ * so the fallback doesn't end `<noscript>` early in scripting-enabled parsers.
  */
 export const noscriptFallback = (composedHtml: string): string => {
   const start = composedHtml.indexOf(SOURCE_TEMPLATE_OPEN);
@@ -82,7 +81,7 @@ export const noscriptFallback = (composedHtml: string): string => {
   fragment.childNodes = stripNoscriptUnsafe(fragment.childNodes);
   const serialized = parse5
     .serialize(fragment)
-    .replace(/<\/(noscript|template)/gi, "&lt;/$1")
+    .replace(/<\/(noscript)/gi, "&lt;/$1")
     .trim();
   return serialized.length > 0
     ? `<noscript data-lf-runtime>${serialized}</noscript>`
@@ -209,7 +208,7 @@ export const writeLiveShell = Effect.fn("liveShell.writeLiveShell")(
         document: exec.document,
         revision,
         version,
-        executable: exec.executable,
+        reloadDigest: exec.reloadDigest,
         resources: exec.resources,
         registry: exec.registry,
         delivery: {

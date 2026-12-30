@@ -1,8 +1,8 @@
-/* A joined draft once the log holds one of its parts (`lib/draft-parts.ts`). */
+/* A joined draft once the log holds one of its parts (`shared/draft-parts.ts`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { withoutParts } = await import("/runtime/lib/draft-parts.js");
+const { withoutParts } = await import("/runtime/shared/draft-parts.js");
 
 /** A draft whose parts are the stretches in brackets, named by their first letter.
  * @param {string} marked */

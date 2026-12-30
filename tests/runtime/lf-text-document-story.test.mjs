@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
-import { Navigate, ShowFailure } from "/runtime/effect-widget.js";
+import { Navigate, Tell } from "/runtime/effect-widget.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { TabViews } from "../../packages/default/widgets/lf-tabs.js";
@@ -36,7 +36,7 @@ const props = {
     for: "editor",
     preview: "markdown",
     class: "language-markdown",
-    "data-lf-bound": "start",
+    "data-lf-scrollable": "start",
   },
 };
 const rest = {
@@ -88,7 +88,7 @@ test("a double-click in an editor's preview puts the editor's caret on its line"
         Navigate.make({
           to: {
             reference: "for",
-            datum: "readme:3",
+            item: "readme:3",
             success: "",
             missing: "README.md is no longer available.",
             focus: true,
@@ -132,7 +132,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     for (const tab of ["Preview", "Source"])
       s.expectMount(
         Locator.attr("aria-label", tab),
-        ReadingRegion({ name: "", bound: "start" }),
+        ReadingRegion({ name: "", scrollable: "start" }),
       );
     s.expect(Locator.tag("pre")).toHaveAttribute("data-lf-scroll", "");
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>
@@ -141,7 +141,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         .toHaveText(/** @type {any} */ (file).name)
         .expect(Locator.tag("pre"))
         .toHaveAttribute("data-lf-identity", `source:${/** @type {any} */ (file).key}`)
-        .expect(Locator.attr("data-lf-datum", "preview"))
+        .expect(Locator.attr("data-lf-item", "preview"))
         .toHaveAttribute("data-lf-identity", `preview:${/** @type {any} */ (file).key}`)
         .expect(Locator.className("lf-text-document-more"))
         .toHaveText(`Show all ${count} lines`)
@@ -173,7 +173,9 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     // A grammar that doesn't load leaves the file on screen, and says nothing where only
     // the language is new. It shows why once there is a text it keeps from drawing.
     const failures = () =>
-      Scene.children(s.view, ShowFailure).map(({ props }) => props);
+      Scene.children(s.view, Tell)
+        .map(({ props }) => props.failure)
+        .filter(Boolean);
     const python = { ...toml, attrs: { ...props.attrs, class: "language-python" } };
     s.props(python);
     const reason = new Error("no grammar");
@@ -184,3 +186,36 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     assert.deepEqual(failures(), [{ reason, source: readme.text }]);
     named(config, "4");
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("a Markdown preview rewrites relative srcset URLs while preserving comma CDN URLs, data URLs, and parenthesized descriptors", () => {
+  const doc = Object.freeze({
+    value: {
+      key: "gallery",
+      name: "gallery.md",
+      text: [
+        '<img src="hero.png" srcset="/img/w_400,q_80/a.webp 400w, local/w_800,q_80/a.webp 800w, thumb.png (note, x) 1x, data:image/png;base64,iVBORw0KGgo= 2x">',
+        '<img src="second.png" srcset="first.png, data:image/png;base64,iVBORw0KGgo=, relative.png 2x">',
+      ].join("\n\n"),
+    },
+    origin: null,
+  });
+  const s = Scene.start(TextDocument, { ...props, value: doc });
+  s.shared(BoundFileBase, "/files/gallery/");
+  s.shared(ScopeBindings, {});
+  s.shared(AdvertisesKeys, true);
+  s.loaded("grammar", true);
+  s.mounted(ReadingsMount, TextDocumentMessage.Revised({ turn: "now" }));
+  s.expect(Locator.attr("src", "/files/gallery/hero.png")).toHaveAttribute(
+    "srcset",
+    [
+      "/img/w_400,q_80/a.webp 400w",
+      "/files/gallery/local%2Fw_800%2Cq_80%2Fa.webp 800w",
+      "/files/gallery/thumb.png (note, x) 1x",
+      "data:image/png;base64,iVBORw0KGgo= 2x",
+    ].join(", "),
+  );
+  s.expect(Locator.attr("src", "/files/gallery/second.png")).toHaveAttribute(
+    "srcset",
+    "/files/gallery/first.png, data:image/png;base64,iVBORw0KGgo=, /files/gallery/relative.png 2x",
+  );
+});

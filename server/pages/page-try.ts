@@ -15,7 +15,6 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { pathToFileURL } from "node:url";
 import type * as Playwright from "playwright-core";
 import { leafServerSpawnSpec } from "../platform/detached";
-import { FileLock } from "../platform/file-lock";
 import { writeRawFd } from "../platform/fs-ops";
 import { launchBrowser } from "../platform/playwright";
 import {
@@ -32,7 +31,7 @@ import { dedupeFindings, type RenderFinding } from "../render/findings";
 import { formatRenderFinding } from "../render/format-finding";
 import { rendered } from "../render/probes";
 import { renderPage } from "../render/version";
-import { DRAFTS_RECORD } from "../serving/drafts";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import { DRAFTS_FILE, pluginRoot } from "../storage/files";
 import { startTemporaryPageServer, watchCallerExit } from "./hosting";
 import { readBrowserEnvironment } from "./page-check";
@@ -78,7 +77,6 @@ export const cmdPageTry = Effect.fn("pageTry.cmdPageTry")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
   return yield* Effect.scoped(
@@ -87,11 +85,9 @@ export const cmdPageTry = Effect.fn("pageTry.cmdPageTry")(function* (
         yield* fs.makeTempDirectoryScoped({ prefix: "leaf-try-" }),
         pathService.basename(pageDir),
       );
-      yield* fileLock.withLock(pageDir, () => fs.copy(pageDir, copy), {
-        directory: true,
-      });
+      yield* fs.copy(pageDir, copy);
       // The script would picture the user's unsent words, which no agent sees.
-      yield* DRAFTS_RECORD.removeAll(pathService.join(copy, DRAFTS_FILE));
+      yield* DRAFTS_RECORD.remove(pathService.join(copy, DRAFTS_FILE));
       const { error } = yield* activateSource(copy);
       if (error !== null) return yield* new RefusedError({ reason: error });
       const served = yield* startTemporaryPageServer(copy);

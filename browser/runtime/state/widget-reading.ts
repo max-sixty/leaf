@@ -7,7 +7,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { applicationState, selectPart } from "./semantic-state.js";
 import { settlementIn, type Settlement } from "./registry.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import type { SourceElement } from "./page-source.js";
 import type { WidgetDescriptor } from "./semantic-application.js";
 import type { WidgetState } from "../../types/domain.js";
@@ -32,7 +32,7 @@ export const undoCandidates = (
 };
 
 // A widget's reading as the immutable `state` prop Leaf hands a widget through its
-// seat (host/widget-seat.js): each declared verb's folded state,
+// seat (host/widget-host.js): each declared verb's folded state,
 // whether the user may act on it now (`available`), and whether the action in force can be
 // withdrawn (`undoable`), which a verb holding a state for each unit says on each unit; and
 // on the verb that answers the widget's question, whether the agent has the answer
@@ -43,25 +43,40 @@ const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
     Object.fromEntries(
       Object.entries(state).map(([verb, held]) => {
         const undoable = undoCandidates(actions[verb]);
+        const standing = new Map(
+          actions[verb]?.inForce.map(({ unit, event }) => [unit, event.id]),
+        );
         const offered = {
           available: actions[verb]?.available ?? false,
         };
+        const only =
+          actions[verb]?.inForce.length === 1
+            ? actions[verb].inForce[0]!.event.id
+            : null;
         return [
           verb,
           "units" in held
             ? {
                 ...held,
                 units: Object.fromEntries(
-                  Object.entries(held.units).map(([unit, at]) => [
-                    unit,
-                    { ...at, undoable: undoable.has(unit) },
-                  ]),
+                  Object.entries(held.units).map(([unit, at]) => {
+                    const event = standing.get(unit);
+                    return [
+                      unit,
+                      {
+                        ...at,
+                        undoable: undoable.has(unit),
+                        ...(event !== undefined ? { event } : {}),
+                      },
+                    ];
+                  }),
                 ),
                 ...offered,
               }
             : {
                 ...held,
                 undoable: undoable.size > 0,
+                ...(only !== null ? { event: only } : {}),
                 delivered: actions[verb]?.delivered ?? false,
                 ...offered,
               },

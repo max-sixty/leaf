@@ -15,6 +15,7 @@ import { NUDGE_OPENING } from "../../../server/agents/harnesses/types.ts";
 import { ATTENTION_OPENING } from "../../../server/agents/hook-transport.ts";
 import { titleEvent } from "../../../server/agents/thread-titles.ts";
 import { FileLock } from "../../../server/platform/file-lock.ts";
+import { KERNEL_PROTOCOL } from "../../../server/platform/leases.ts";
 import { BROWSER_EXECUTABLE_VAR } from "../../../server/platform/playwright.ts";
 import { type EventRecord, readEvents } from "../../../server/records/events.ts";
 import { readObservations } from "../../../server/records/observations.ts";
@@ -68,7 +69,6 @@ import {
   clockS,
   deploymentAnswer,
   inputRows,
-  leftRunningPidsFromPs,
   makeCommands,
   makeHttpEnd,
   makeLeafState,
@@ -276,7 +276,7 @@ describe("release activation & board matching", () => {
       document: doc,
       revision: 1,
       version: null,
-      executable: "leaf",
+      reloadDigest: "leaf",
       resources: new Map(),
       registry: kernelRegistry(),
       delivery: {
@@ -296,8 +296,19 @@ describe("release activation & board matching", () => {
     const held = '<body><span title="Release Nectar Harbor passed">ok</span></body>';
     expect(boardNamesRelease(held, marker)).toBe(false);
     const found = releaseWordsIn(held, marker);
-    expect(found.startsWith("its source holds the words 2 times: ")).toBe(true);
+    expect(
+      found.startsWith("its source holds the words 2 times, 2 in its markup"),
+    ).toBe(true);
     expect(found).toContain('title="Release Nectar Harbor passed"');
+    const logged =
+      '<head><script type="application/json">' +
+      '{"excerpt":"Nectar harbor recorded","a":"nectar","b":"harbor"}</script></head>' +
+      '<body><template id="lf-source"><p data-note="nectar-harbor">Board</p></template></body>';
+    const quoted = releaseWordsIn(logged, marker);
+    expect(quoted).toContain(
+      "6 times, 2 in its markup and 4 in head, scripts or styles",
+    );
+    expect(quoted.split(" | ")[0]).toContain('data-note="nectar-harbor"');
     expect(releaseWordsIn("<body>Board</body>", marker)).toBe(
       "its source holds no ‘nectar’ or ‘harbor’",
     );
@@ -798,7 +809,7 @@ describe("steps, comments, forks, and chart", () => {
       const events = [
         { kind: "comment", id: "c1", author: "user", attention: true, ts: at(0) },
         {
-          kind: "pickup",
+          kind: "delivery",
           author: "page",
           id: "p1",
           phase: "opened",
@@ -966,7 +977,7 @@ describe("steps, comments, forks, and chart", () => {
     const events = [
       { kind: "comment", id: "c1", author: "user", attention: true, ts: at(0) },
       {
-        kind: "pickup",
+        kind: "delivery",
         author: "page",
         id: "p1",
         phase: "opened",
@@ -985,7 +996,7 @@ describe("steps, comments, forks, and chart", () => {
       },
       { kind: "comment", id: "c2", author: "user", attention: true, ts: at(10) },
       {
-        kind: "pickup",
+        kind: "delivery",
         author: "page",
         id: "p2",
         phase: "opened",
@@ -1408,7 +1419,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     write("busy", 2);
     expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("busy");
     write("waiting", 3);
-    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("terminal");
+    expect(await runEffect(readClaudeCodeState(configDir, "s"))).toBe("awaiting_user");
   });
 
   it("detects Stop hook deliveries (inline and pointer) and turn-end after delivery", () => {
@@ -1596,7 +1607,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     ].join("\n");
     const dbgRecs: ReadonlyArray<PhaseRecord> = [
       { type: "turn_start", received_at: at(0.5) },
-      use(4, "a", "leaf thread reply c1 --ephemeral"),
+      use(4, "a", "leaf thread reply c1 --progress"),
       responded(4, 200),
       result(4.5, "a"),
       use(7, "b", "Edit"),
@@ -1687,40 +1698,40 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
 });
 
 describe("isolation cleanup and environment hygiene", () => {
-  it("ignores `-e HOME=<root>` tmux argv flags while matching real env vars", () => {
-    const root = makeTempDir("leaf-ps-parse-");
-    const home = path.join(root, "home");
-    const state = path.join(root, "state");
-    const other = makeTempDir("leaf-ps-other-");
-    const psOut = [
-      ` 1001 tmux new-session -d -s leaf-journey -e HOME=${home} -e XDG_STATE_HOME=${state} bash ${root}/claude.sh PATH=/usr/bin HOME=${other}`,
-      ` 1002 /usr/local/bin/bun -e console.log(1) PATH=/usr/bin HOME=${home}`,
-      ` 1003 /usr/local/bin/leaf server run PATH=/usr/bin XDG_STATE_HOME=${state} HOME=${other}`,
-      ` 1004 /usr/local/bin/bun -e console.log(2) PATH=/usr/bin HOME=${other}`,
-    ].join("\n");
-    expect(leftRunningPidsFromPs(psOut, root)).toEqual([
-      { pid: 1002, name: "bun" },
-      { pid: 1003, name: "leaf" },
-    ]);
-  });
-
-  it("finds and stops only processes whose HOME lies under the isolated root", async () => {
+  it("finds and stops only processes whose HOME or XDG_STATE_HOME env lies under the isolated root, ignoring argv flags", async () => {
     const root = makeTempDir("leaf-stop-root-");
     const insideHome = path.join(root, "home");
+    const insideState = path.join(root, "state");
     const outsideHome = makeTempDir("leaf-stop-other-");
     fs.mkdirSync(insideHome, { recursive: true });
-    // Spawn Bun (non-SIP on macOS, matching claude/codex/pi/leaf) so `ps axeww` exposes HOME.
-    // Each child says it has started, so `ps` reads its own HOME rather than the
-    // parent's from before its exec.
-    const sleeper = (home: string) =>
-      spawn(process.execPath, ["-e", "console.log('up'); await Bun.sleep(30_000)"], {
-        env: { ...process.env, HOME: home },
-        stdio: ["ignore", "pipe", "ignore"],
-      });
+    fs.mkdirSync(insideState, { recursive: true });
+    // Spawn Bun (non-SIP on macOS, matching claude/codex/pi/leaf) so kernel envp exposes HOME/XDG_STATE_HOME.
+    // Each child says it has started, so ProcessInfo reads its own env rather than the parent's before exec.
+    const sleeper = (
+      envOverrides: Record<string, string>,
+      extraArgs: ReadonlyArray<string> = [],
+    ) =>
+      spawn(
+        process.execPath,
+        [
+          "-e",
+          "console.log('up'); await Bun.sleep(30_000)",
+          ...(extraArgs.length > 0 ? ["--", ...extraArgs] : []),
+        ],
+        {
+          env: { ...process.env, ...envOverrides },
+          stdio: ["ignore", "pipe", "ignore"],
+        },
+      );
     const started = (child: ReturnType<typeof sleeper>) =>
       new Promise((resolve) => child.stdout.once("data", resolve));
-    const inside = sleeper(insideHome);
-    const outside = sleeper(outsideHome);
+    const inside = sleeper({ HOME: insideHome });
+    const insideXdg = sleeper({ HOME: outsideHome, XDG_STATE_HOME: insideState });
+    // Matches how tmux passes `-e HOME=<root>` in argv while running with an outside env.
+    const outsideWithArgv = sleeper(
+      { HOME: outsideHome, XDG_STATE_HOME: outsideHome },
+      ["-e", `HOME=${insideHome}`, "-e", `XDG_STATE_HOME=${insideState}`],
+    );
     const isAlive = (pid: number): boolean => {
       try {
         process.kill(pid, 0);
@@ -1730,17 +1741,29 @@ describe("isolation cleanup and environment hygiene", () => {
       }
     };
     try {
-      await Promise.all([started(inside), started(outside)]);
+      await Promise.all([
+        started(inside),
+        started(insideXdg),
+        started(outsideWithArgv),
+      ]);
       expect(isAlive(inside.pid!)).toBe(true);
-      expect(isAlive(outside.pid!)).toBe(true);
+      expect(isAlive(insideXdg.pid!)).toBe(true);
+      expect(isAlive(outsideWithArgv.pid!)).toBe(true);
       const stopped = await runEffect(stopLeftRunning(root));
       expect(stopped.some((entry) => entry.includes(`pid ${inside.pid}`))).toBe(true);
-      expect(stopped.some((entry) => entry.includes(`pid ${outside.pid}`))).toBe(false);
+      expect(stopped.some((entry) => entry.includes(`pid ${insideXdg.pid}`))).toBe(
+        true,
+      );
+      expect(
+        stopped.some((entry) => entry.includes(`pid ${outsideWithArgv.pid}`)),
+      ).toBe(false);
       expect(isAlive(inside.pid!)).toBe(false);
-      expect(isAlive(outside.pid!)).toBe(true);
+      expect(isAlive(insideXdg.pid!)).toBe(false);
+      expect(isAlive(outsideWithArgv.pid!)).toBe(true);
     } finally {
       inside.kill("SIGKILL");
-      outside.kill("SIGKILL");
+      insideXdg.kill("SIGKILL");
+      outsideWithArgv.kill("SIGKILL");
     }
   });
 
@@ -1793,14 +1816,14 @@ exec "${process.execPath}" -e '
     expect(childEnv["CLAUDE_CODE_MESSAGING_TOKEN"]).toBeUndefined();
   });
 
-  it("reports a JSON-formatted held adapter lease as live", async () => {
+  it("reports a JSON-formatted held adapter lease as live and ignores plain wait leases", async () => {
     const state = makeTempDir("leaf-adapter-lease-");
     const sessionId = "codex-json-lease-test";
     const leasePath = path.join(
       state,
       "leaf",
       "sessions",
-      `${sessionKey(sessionId)}.adapter`,
+      `${sessionKey(sessionId)}.wait`,
     );
     fs.mkdirSync(path.dirname(leasePath), { recursive: true });
     await runEffect(
@@ -1808,13 +1831,27 @@ exec "${process.execPath}" -e '
         Effect.gen(function* () {
           const leaf = yield* makeLeafState({ XDG_STATE_HOME: state }, state);
           expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
+          // Plain numeric wait lease (standalone watch) is not an adapter.
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const locks = yield* FileLock;
+              yield* locks.supersede(leasePath, String(KERNEL_PROTOCOL));
+              expect(yield* leaf.waitIsLive(sessionId)).toBe(true);
+              expect(yield* leaf.adapterIsLive(sessionId)).toBe(false);
+            }).pipe(Effect.provide(FileLock.layer)),
+          );
           yield* Effect.scoped(
             Effect.gen(function* () {
               const locks = yield* FileLock;
               yield* locks.supersede(
                 leasePath,
-                JSON.stringify({ pid: process.pid, host: "127.0.0.1" }),
+                JSON.stringify({
+                  pid: process.pid,
+                  host: "127.0.0.1",
+                  protocol: KERNEL_PROTOCOL,
+                }),
               );
+              expect(yield* leaf.waitIsLive(sessionId)).toBe(true);
               expect(yield* leaf.adapterIsLive(sessionId)).toBe(true);
             }).pipe(Effect.provide(FileLock.layer)),
           );
@@ -1837,13 +1874,12 @@ exec "${process.execPath}" -e '
       state,
       "leaf",
       "sessions",
-      `${sessionKey(sessionId)}@71.lifecycle`,
+      `${sessionKey(sessionId)}.lifecycle`,
     );
     fs.mkdirSync(path.dirname(lifecycleFile), { recursive: true });
     fs.writeFileSync(
       lifecycleFile,
       JSON.stringify({
-        format: "leaf-session/71",
         id: sessionId,
         generation: "gen-journey-test",
         revision: 1,
@@ -1857,9 +1893,8 @@ exec "${process.execPath}" -e '
     const antigravityDir = path.join(state, "leaf", "antigravity");
     fs.mkdirSync(antigravityDir, { recursive: true });
     fs.writeFileSync(
-      path.join(antigravityDir, `${process.pid}@1.json`),
+      path.join(antigravityDir, `${process.pid}.json`),
       JSON.stringify({
-        format: "leaf-antigravity-endpoint/1",
         address: "127.0.0.1:1",
         token: "",
         pid: process.pid,
@@ -2107,7 +2142,7 @@ describe("live HTTP release journey against local server", () => {
               );
               yield* runArmLeaf(REPO_ROOT, state, [
                 "page",
-                "stamp",
+                "publish",
                 pageDir,
                 "--text",
                 "Recorded.",

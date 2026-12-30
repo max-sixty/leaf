@@ -6,7 +6,7 @@
    (`Roots`), so untouched images never reload. The page's own revisions
    (records/leaf-root.js) and a reading of Markdown that replaces another
    (records/page-markdown.js, `markdownSource`) match this way. */
-import { elementKind, matchSiblings, type Sibling } from "../lib/sibling-match.js";
+import { elementKind, matchSiblings, type Sibling } from "../shared/sibling-match.js";
 import { elementChildren } from "../lib/source-nodes.js";
 import { sealed, type SourceElement, type SourceNode } from "../state/page-source.js";
 import { upgrades } from "../state/registry.js";
@@ -114,7 +114,7 @@ const sameShadowConfig = (
 };
 
 /** Whether two `SourceElement` trees represent identical authored markup, reading past
- *  revision delivery roots and checking inherited render context (`inExhibit`). */
+ *  revision delivery roots and checking inherited render context (`inReadonly`). */
 function sameSource(
   before: SourceElement,
   after: SourceElement,
@@ -125,7 +125,7 @@ function sameSource(
     before.tag !== after.tag ||
     (before.ns ?? "") !== (after.ns ?? "") ||
     Boolean(before.opaque) !== Boolean(after.opaque) ||
-    Boolean(before.inExhibit) !== Boolean(after.inExhibit) ||
+    Boolean(before.inReadonly) !== Boolean(after.inReadonly) ||
     Boolean(before.view) !== Boolean(after.view) ||
     (before.markup === undefined) !== (after.markup === undefined) ||
     !sameShadowConfig(before.shadow, after.shadow)
@@ -196,10 +196,10 @@ const idsInside = (node: SourceElement): string[] =>
   );
 
 /** Each incoming sibling element (`after`) with the held one (`before`) it stands for
- *  (lib/sibling-match.ts, `matchSiblings`): by `id`, by an `id` inside it, by identical
+ *  (shared/sibling-match.ts, `matchSiblings`): by `id`, by an `id` inside it, by identical
  *  markup read past the delivery roots, and then by its place among siblings of its kind.
  *  A changed link, button or field with no `id` has no kind, so it is drawn anew, and a
- *  page revision moves the words typed into it to the page's draft (records/carry.js). */
+ *  page revision moves the words typed into it to the page's draft (records/form-preservation.js). */
 function matchSourceElements(
   before: readonly SourceNode[],
   after: readonly SourceNode[],

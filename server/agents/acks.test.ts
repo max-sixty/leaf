@@ -1,15 +1,7 @@
 /** Acknowledging a delivery: the cursor, the page's owner, and the wait after it. */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  Deferred,
-  Duration,
-  Effect,
-  Fiber,
-  FileSystem,
-  Path,
-  PlatformError,
-} from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Path, PlatformError } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
@@ -24,12 +16,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
-import {
-  EVENTS_FILE,
-  KERNEL_PROTOCOL,
-  canonicalPath,
-  startLog,
-} from "../storage/files";
+import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment, appendRawRecord } from "../records/test-helpers";
@@ -39,6 +26,7 @@ import {
   claimSession,
   envFor,
   fakeServing,
+  forkWatchUntilParked,
   holdLease,
   holdLock,
   initPage,
@@ -89,7 +77,7 @@ describe("agents/acks", () => {
   it.live(
     "immutable delivery cursor, interrupted pickup, replaced log, and multi-page independence",
     () =>
-      withAgentEnv({ prefix: "leaf-ack-mono-", sid: "s1" }, ({ dir, path }) =>
+      withAgentEnv({ prefix: "leaf-ack-mono-", sid: "s1" }, ({ dir, fs, path }) =>
         Effect.gen(function* () {
           const delivery = yield* Delivery;
           const presence = yield* Presence;
@@ -118,7 +106,7 @@ describe("agents/acks", () => {
             assert.strictEqual(yield* ackCursor(p1), second.seq);
           }
           const evs1 = yield* readEvents(p1);
-          const pickups1 = evs1.filter((e) => e.kind === "pickup");
+          const pickups1 = evs1.filter((e) => e.kind === "delivery");
           assert.strictEqual(pickups1.length, 1);
           assert.deepStrictEqual(pickups1[0]!["events"], [first.id, second.id]);
           assert.deepStrictEqual(
@@ -136,7 +124,7 @@ describe("agents/acks", () => {
             const failingTxn: PageTransactionHandle = {
               ...txn,
               appendAdmitted: (ev, opts) =>
-                ev["kind"] === "pickup"
+                ev["kind"] === "delivery"
                   ? Effect.fail(
                       PlatformError.systemError({
                         _tag: "Unknown",
@@ -164,14 +152,14 @@ describe("agents/acks", () => {
             [[c2.id]],
           );
           const w2 = (yield* presence.readWork(p2, evs2)).work.answers[0]!;
-          assert.deepStrictEqual([w2.state, w2.taken_in], ["waiting", true]);
+          assert.deepStrictEqual([w2.state, w2.delivered], ["waiting", true]);
 
           // 3. Replaced log with matching seq refuses ack without modifying log.
           const p3 = yield* initPage(path.join(dir, "p3"));
           yield* claimSession(p3, { id: "s1" });
           const orig = yield* appendComment(p3, "Original");
           const origPayload = yield* freezeEvents(p3, [orig]);
-          yield* startLog(p3);
+          yield* fs.writeFileString(path.join(p3, EVENTS_FILE), "");
           const repl = yield* appendRawRecord(p3, {
             kind: "comment",
             author: "user",
@@ -220,7 +208,7 @@ describe("agents/acks", () => {
             assert.strictEqual(yield* ackCursor(page), asked.get(page)!.seq);
             const a = (yield* presence.readWork(page, yield* readEvents(page))).work
               .answers[0]!;
-            assert.deepStrictEqual([a.state, a.taken_in], ["waiting", true]);
+            assert.deepStrictEqual([a.state, a.delivered], ["waiting", true]);
           }
           const evsB = yield* readEvents(pB);
           assert.strictEqual(
@@ -272,7 +260,9 @@ describe("agents/acks", () => {
             assert.include(outcome.failure.reason, "only a session that holds");
           }
           assert.strictEqual(yield* ackCursor(pageDir), 0);
-          assert.isFalse((yield* readEvents(pageDir)).some((e) => e.kind === "pickup"));
+          assert.isFalse(
+            (yield* readEvents(pageDir)).some((e) => e.kind === "delivery"),
+          );
 
           const directErr = yield* delivery.cmdDeliveryAck(frozen.id).pipe(Effect.flip);
           assert.instanceOf(directErr, DeliveryRefusedError);
@@ -300,7 +290,7 @@ describe("agents/acks", () => {
           assert.deepStrictEqual(waited.findings, [
             {
               code: "wait-active",
-              severity: "advice",
+              severity: "warning",
               refuses: false,
               values: { target: "this session" },
               said: "another `leaf wait` is already active for this session",
@@ -318,7 +308,7 @@ describe("agents/acks", () => {
   );
 
   it.live(
-    "post-ack wait delivers only later input, preserves handover, and reports sole-page transfer",
+    "post-ack wait delivers only later input, preserves handoff, and reports sole-page transfer",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -328,7 +318,7 @@ describe("agents/acks", () => {
         const p2Events = path.join(p2Path, EVENTS_FILE);
         const spy = yield* makeSpyFileLock;
 
-        // 1. Wait after ack in a Codex session delivers only later input and preserves handover.
+        // 1. Wait after ack in a Codex session delivers only later input and preserves handoff.
         yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
           const leases = yield* Leases;
@@ -346,17 +336,12 @@ describe("agents/acks", () => {
           const first = yield* appendComment(p1, "one", "c1");
           yield* delivery.cmdDeliveryAck((yield* freezeEvents(p1, [first])).id);
 
-          const w1 = yield* Effect.forkChild(cmdWait(undefined));
-          while (
-            !(yield* leases.leaseSpeaksHere(waitLease)) ||
-            !(yield* readEvents(p1)).some((e) => e.kind === "handover")
-          ) {
-            assert.isUndefined(w1.pollUnsafe(), "wait exited prematurely");
-            yield* Effect.sleep(Duration.millis(20));
-          }
+          const w1 = yield* forkWatchUntilParked(cmdWait(undefined));
+          assert.isTrue(yield* leases.leaseSpeaksHere(waitLease));
+          assert.isTrue((yield* readEvents(p1)).some((e) => e.kind === "handoff"));
           assert.strictEqual(yield* ackCursor(p1), first.seq);
           const handoverBefore = (yield* presence.presence(p1, yield* readEvents(p1)))
-            .handover;
+            .handoff;
           assert.isDefined(handoverBefore.ts);
 
           const second = yield* appendComment(p1, "two", "c2");
@@ -377,7 +362,7 @@ describe("agents/acks", () => {
           );
           assert.strictEqual(yield* ackCursor(p1), first.seq);
           assert.deepStrictEqual(
-            (yield* presence.presence(p1, yield* readEvents(p1))).handover,
+            (yield* presence.presence(p1, yield* readEvents(p1))).handoff,
             handoverBefore,
           );
         }).pipe(
@@ -417,7 +402,7 @@ describe("agents/acks", () => {
           assert.deepStrictEqual(out2.findings, [
             {
               code: "not-owned",
-              severity: "advice",
+              severity: "warning",
               refuses: false,
               values: { pages: [p2] },
               said: `not watching ${p2}: this session doesn't hold it; \`leaf page claim ${p2}\` takes it`,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { threadCounts } from "../../browser/runtime/lib/thread-readings.js";
+import { threadCounts } from "../../browser/runtime/shared/thread-readings.js";
 
 const resolved = { author: "user" };
 

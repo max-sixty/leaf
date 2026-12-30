@@ -325,7 +325,7 @@ test(
     const served = await serve(
       leafPage(
         "The log",
-        `<h1>The log</h1>${"<p>Before the log.</p>".repeat(4)}<div id="log" data-bound="start" style="--lf-bound: 18rem">${entries.join("")}</div>${"<p>After the log.</p>".repeat(30)}`,
+        `<h1>The log</h1>${"<p>Before the log.</p>".repeat(4)}<div id="log" data-scrollable="start" style="--lf-scroll-height: 18rem">${entries.join("")}</div>${"<p>After the log.</p>".repeat(30)}`,
       ),
     );
     const root = await appendComment(served, "About the entry", {
@@ -482,7 +482,7 @@ test(
     const served = await serve(CHART_PAGE);
     const page = await openPhone(browser, served.url);
     const dot = page.locator("#climb [data-lf-plot=dot] circle").nth(1);
-    await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
+    await (await panelControl(page, "command:select.mode.open")).tap();
     await panelSettled(page, false);
     await dot.evaluate((node) =>
       scrollBy(0, node.getBoundingClientRect().top - innerHeight + 260),

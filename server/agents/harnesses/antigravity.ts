@@ -1,10 +1,16 @@
 /**
  * Antigravity (`agy` CLI and Antigravity Desktop App) harness:
- * per-PID `ANTIGRAVITY_ENDPOINT` persistence (`antigravity/<pid>@1.json`,
+ * per-PID `ANTIGRAVITY_ENDPOINT` persistence (`antigravity/<pid>.json`,
  * mode `0o600`, shared with the Desktop sidecar), 1s-TTL
  * `ConversationService/GetConversation` RPC (with 1.5s header+body timeout),
  * 1s-TTL `conversation_summaries.db` SQLite fallback, `sidecar: true` URL
  * check, and `agentapi send-message` wake launcher.
+ *
+ * The Desktop App keeps its conversations when it quits, and runs them again in a new
+ * process when it opens. So a session it holds outlives the process its owner names,
+ * until the conversation is archived or deleted, and Leaf finds the new process by the
+ * record the app writes as it starts (`daemon/hub_*.json`). A conversation of the `agy`
+ * CLI ends with its process, since nothing but the user runs it again.
  */
 import {
   Cache,
@@ -20,9 +26,10 @@ import {
 } from "effect";
 import { type HttpClient, HttpClientRequest } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
-import { isExecutable } from "../../platform/fs-ops";
+import { homeDir, isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
+import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { sandboxRemedy } from "../../platform/sandbox";
 import { readEnv } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
@@ -31,7 +38,6 @@ import {
   ANTIGRAVITY_ENDPOINT,
   type AntigravityEndpoint,
   type LiveTurn,
-  parseAwareInstant,
   type SessionOwner,
 } from "../schemas";
 import { readClaims, type SessionsService } from "../sessions";
@@ -41,6 +47,7 @@ import {
   type HarnessRuntime,
   type HarnessSpec,
   type HookPayload,
+  isRegularFile,
   makeObservedSpawner,
   type NudgeOptions,
   withReadonlySqlite,
@@ -105,6 +112,21 @@ type ConversationLookup =
   | { readonly _tag: "not_found" }
   | { readonly _tag: "unavailable" };
 
+/** What the Desktop App writes in `daemon/` as it starts, and leaves there as it quits. */
+const decodeAppRecord = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      pid: Schema.Int,
+      httpPort: Schema.Int,
+      csrfToken: Schema.String,
+    }),
+  ),
+);
+
+/** Whether a conversation's annotations, in protobuf's text format, archive it. */
+const archives = (annotations: string): boolean =>
+  /\barchived:\s*true\b/.test(annotations.replaceAll(/"(?:\\.|[^"\\])*"/g, '""'));
+
 interface SummaryRow {
   readonly status: string;
   readonly notFullyIdle: boolean;
@@ -117,7 +139,7 @@ const normalizeSummaryInstant = (value: unknown): string | null => {
   if (typeof value !== "string" || value.length === 0) return null;
   const normalized =
     value.includes(" ") && !value.includes("T") ? value.replace(" ", "T") : value;
-  const parsed = parseAwareInstant(normalized);
+  const parsed = parseRfc3339Utc(normalized);
   if (Option.isNone(parsed)) return null;
   // Drop Go's zero time.Time (`0001-01-01`).
   if (DateTime.getPartUtc(parsed.value, "year") <= 1) return null;
@@ -191,6 +213,13 @@ export const readSummaryRow = Effect.fn("antigravity.readSummaryRow")(function* 
   return result.ok ? result.value : null;
 });
 
+type LiveAntigravityAddress = AntigravityEndpoint & {
+  readonly address: string;
+};
+const hasAddress = (
+  endpoint: AntigravityEndpoint | undefined,
+): endpoint is LiveAntigravityAddress => endpoint?.address !== undefined;
+
 export interface AntigravityDeps {
   readonly fs: FileSystem.FileSystem;
   readonly pathService: Path.Path;
@@ -206,21 +235,81 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const { fs, pathService, proc, client, sessions, spawner, home } = deps;
     const { spawnObserved } = yield* makeObservedSpawner(spawner);
 
+    /** The Desktop App's data directory, which its conversations stay in. */
+    const appDataDir = () => pathService.join(homeDir(), ".gemini", "antigravity");
+
+    /** Whether the Desktop App has the conversation, running or not, and unarchived. */
+    const appKeeps = (sessionId: string): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const appData = appDataDir();
+        const conversation = pathService.join(
+          appData,
+          "conversations",
+          `${sessionId}.db`,
+        );
+        if (!(yield* isRegularFile(fs, conversation))) return false;
+        return yield* fs
+          .readFileString(
+            pathService.join(appData, "annotations", `${sessionId}.pbtxt`),
+          )
+          .pipe(
+            Effect.map((annotations) => !archives(annotations)),
+            Effect.orElseSucceed(() => true),
+          );
+      });
+
+    /** The Desktop App's endpoint, by its own record, where it is running. */
+    const appEndpoint: Effect.Effect<LiveAntigravityAddress | undefined> = Effect.gen(
+      function* () {
+        const appData = appDataDir();
+        const daemon = pathService.join(appData, "daemon");
+        const names = yield* fs.readDirectory(daemon);
+        for (const name of names) {
+          if (!/^hub_.*\.json$/.test(name)) continue;
+          const text = yield* fs
+            .readFileString(pathService.join(daemon, name))
+            .pipe(Effect.orElseSucceed(() => ""));
+          const record = Option.getOrUndefined(decodeAppRecord(text));
+          if (record === undefined) continue;
+          // Another program can have the pid of an app that has quit.
+          if ((yield* proc.processInfo(record.pid))?.name !== "language_server") {
+            continue;
+          }
+          // The app's `agentapi` is a command of the program that serves it.
+          const exe = (yield* proc.processArgv(record.pid))?.[0];
+          return {
+            pid: record.pid,
+            address: `127.0.0.1:${record.httpPort}`,
+            token: record.csrfToken,
+            appData,
+            ...(exe !== undefined ? { exe } : {}),
+          };
+        }
+        return undefined;
+      },
+    ).pipe(Effect.orElseSucceed(() => undefined));
+
+    /** What Leaf knows of how to reach the process `pid`, or undefined once it has gone. */
     const readEndpointByPid = (
       pid: number,
+      findApp = appEndpoint,
     ): Effect.Effect<AntigravityEndpoint | undefined> =>
       Effect.gen(function* () {
         if (!(yield* proc.pidAlive(pid))) return undefined;
-        const record = yield* ANTIGRAVITY_ENDPOINT.read(
+        const read = yield* ANTIGRAVITY_ENDPOINT.read(
           home.antigravityEndpointPath(pid),
         ).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, pathService),
+          Effect.orElseSucceed(() => undefined),
         );
-        return record !== undefined && record.pid === pid ? record : undefined;
-      }).pipe(Effect.orElseSucceed(() => undefined));
+        const record = read?.pid === pid ? read : { pid };
+        if (hasAddress(record)) return record;
+        const app = yield* findApp;
+        return app?.pid === pid ? { ...app, ...record } : record;
+      });
 
-    const sessionPid = (sessionId: string): Effect.Effect<number | undefined> =>
+    const ownerPid = (sessionId: string): Effect.Effect<number | undefined> =>
       sessions.readLifecycle(sessionId).pipe(
         Effect.map((lifecycle) =>
           lifecycle?.owner.kind === "antigravity" ? lifecycle.owner.pid : undefined,
@@ -228,21 +317,19 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         Effect.orElseSucceed(() => undefined),
       );
 
+    /** How to reach the process that has the session open now, or undefined where none
+     *  has: the Desktop App, for a conversation it keeps, or else the owner's process. */
     const readEndpoint = (
       sessionId: string,
     ): Effect.Effect<AntigravityEndpoint | undefined> =>
-      sessionPid(sessionId).pipe(
-        Effect.flatMap((pid) =>
-          pid !== undefined ? readEndpointByPid(pid) : Effect.undefined,
-        ),
-      );
-
-    type LiveAntigravityAddress = AntigravityEndpoint & {
-      readonly address: string;
-    };
-    const hasAddress = (
-      endpoint: AntigravityEndpoint | undefined,
-    ): endpoint is LiveAntigravityAddress => endpoint?.address !== undefined;
+      Effect.gen(function* () {
+        const pid = yield* ownerPid(sessionId);
+        if (pid === undefined) return undefined;
+        const app = (yield* appKeeps(sessionId)) ? yield* appEndpoint : undefined;
+        return app === undefined
+          ? yield* readEndpointByPid(pid)
+          : yield* readEndpointByPid(app.pid, Effect.succeed(app));
+      });
 
     const fetchConversation = (
       sessionId: string,
@@ -314,15 +401,15 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       capacity: 128,
       timeToLive: HARNESS_CACHE_TTL,
       lookup: (sessionId: string) =>
-        readEndpoint(sessionId).pipe(
-          Effect.flatMap((endpoint) =>
-            endpoint?.appData
-              ? readSummaryRow(sessionId, endpoint.appData).pipe(
-                  Effect.provideService(FileSystem.FileSystem, fs),
-                  Effect.provideService(Path.Path, pathService),
-                )
-              : Effect.succeed(null),
-          ),
+        Effect.gen(function* () {
+          const appData =
+            (yield* readEndpoint(sessionId))?.appData ??
+            ((yield* appKeeps(sessionId)) ? appDataDir() : undefined);
+          if (appData === undefined) return null;
+          return yield* readSummaryRow(sessionId, appData);
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
         ),
     });
 
@@ -410,12 +497,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return yield* new RefusedError({ reason: remedy });
       }
       let pid = yield* processPid();
-      if (pid === undefined) {
-        const lastPid = yield* sessionPid(sessionId);
-        if (lastPid !== undefined && (yield* proc.pidAlive(lastPid))) {
-          pid = lastPid;
-        }
-      }
+      pid ??= (yield* readEndpoint(sessionId))?.pid;
       if (pid === undefined) {
         const chain = (yield* proc.ancestry()).map((a) => a.name).join(" → ");
         return yield* new RefusedError({
@@ -431,7 +513,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
 
     const ownerLives = (sessionId: string, pid: number): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        if (!(yield* proc.pidAlive(pid))) return false;
+        if (!(yield* proc.pidAlive(pid)) && !(yield* appKeeps(sessionId))) return false;
         const lookup = yield* Cache.get(conversationCache, sessionId);
         if (lookup._tag === "not_found") return false;
         if (
@@ -446,10 +528,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const busyTurn = (
       sessionId: string,
       fallbackUpdated: string | null | undefined,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
         const opened =
@@ -461,7 +540,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
             ? DateTime.formatIso(opened)
             : fallbackUpdated !== null &&
                 fallbackUpdated !== undefined &&
-                Option.isSome(parseAwareInstant(fallbackUpdated))
+                isRfc3339(fallbackUpdated)
               ? fallbackUpdated
               : null;
         if (since === null) return null;
@@ -469,25 +548,45 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       });
 
     const idleTurn = (updated: string | null | undefined): LiveTurn | null => {
-      if (
-        updated === null ||
-        updated === undefined ||
-        Option.isNone(parseAwareInstant(updated))
-      ) {
+      if (updated === null || updated === undefined || !isRfc3339(updated)) {
         return null;
       }
       return { state: "idle", since: updated };
     };
 
+    /** The turn of a session whose owner's process has gone, before a turn of the process
+     *  that has it now makes that its owner. The turn it quit in is over, whatever was
+     *  last written of it. */
+    const turnSinceQuit = (
+      sessionId: string,
+      lookup: ConversationLookup,
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
+      Effect.gen(function* () {
+        const state = lookup._tag === "found" ? lookup.conversation.state : undefined;
+        const updated =
+          state?.updateTime ?? (yield* Cache.get(summaryCache, sessionId))?.updated;
+        if (state?.runState === "RUN_STATE_RUNNING") {
+          return yield* busyTurn(sessionId, updated);
+        }
+        const turn = (yield* sessions.readLifecycle(sessionId))?.turn;
+        const opened = turn?.kind === "open" ? turn.openedAt : undefined;
+        const at = Option.getOrUndefined(parseRfc3339Utc(updated ?? ""));
+        return opened !== undefined &&
+          (at === undefined || DateTime.isGreaterThan(opened, at))
+          ? { state: "idle", since: DateTime.formatIso(opened) }
+          : idleTurn(updated);
+      });
+
     const liveTurn = (
       harness: HarnessInstance,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);
+        const pid = yield* ownerPid(sessionId);
+        if ((yield* readEndpoint(sessionId))?.pid !== pid) {
+          return yield* turnSinceQuit(sessionId, lookup);
+        }
         if (lookup._tag === "found" && lookup.nonEmpty) {
           const state = lookup.conversation.state;
           const runState = state?.runState;
@@ -544,9 +643,16 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return agy !== undefined ? ([agy, "agentapi"] as const) : undefined;
       });
 
+    const sessionOpen = (harness: HarnessInstance): Effect.Effect<boolean> =>
+      readEndpoint(harness.session).pipe(
+        Effect.map((endpoint) => endpoint !== undefined),
+      );
+
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const endpoint = yield* readEndpoint(harness.session);
+        // Input for a conversation the app isn't running wakes it once the app opens.
+        if (endpoint === undefined) return yield* appKeeps(harness.session);
         if (!hasAddress(endpoint)) return false;
         return (yield* agentapiCommand(endpoint)) !== undefined;
       });
@@ -663,7 +769,8 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         Effect.provideService(Path.Path, pathService),
       );
       for (const filePath of files) {
-        if (yield* proc.pidAlive(Number(pathService.parse(filePath).name))) continue;
+        const pid = Number(pathService.parse(filePath).name);
+        if (yield* proc.pidAlive(pid)) continue;
         yield* ANTIGRAVITY_ENDPOINT.remove(filePath).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, pathService),
@@ -678,6 +785,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       owner,
       liveTurn,
       sessionName,
+      sessionOpen,
       inputWakes,
       nudge,
       sidecarUrl,

@@ -17,7 +17,7 @@ import {
   Schema,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import type { Claims } from "../agents/claims";
+import { Claims } from "../agents/claims";
 import type { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { agentFindings, loggedHere, readPageWork } from "../agents/page-ops";
@@ -74,7 +74,7 @@ import {
   type DrawnVisualPart,
   drawnVisuals,
 } from "../records/render-reading";
-import { type WorkRecord, answered, isOpen } from "../records/standing";
+import { type WorkRecord, answered, isOpen } from "../records/work-status";
 import { seenRevision, unreadContent } from "../records/read-state";
 import {
   activeSummaries,
@@ -122,7 +122,7 @@ const ActiveRevisionSchema = Schema.Struct({
   version: Schema.NullOr(Schema.Int),
   url: Schema.String,
   label: Schema.String,
-  executable: Schema.String,
+  reload_digest: Schema.String,
   activated_at: Schema.String,
   file: Schema.String.annotateKey({
     description: "captured HTML path below the page directory",
@@ -133,12 +133,13 @@ const VersionEntrySchema = Schema.Struct({
   version: Schema.Int,
   revision: Schema.Int,
   url: Schema.String,
+  ts: Schema.String,
 }).annotate({ identifier: "VersionEntry" });
 
 const PageSourceSchema = Schema.Struct({
   file: Schema.String,
   digest: Schema.String.annotateKey({
-    description: "digest of index.html and page/ for `page stamp --replace`",
+    description: "digest of index.html and page/ for `page publish --replace`",
   }),
   live: Schema.Boolean.annotateKey({
     description: "whether the saved source is active",
@@ -148,11 +149,11 @@ const PageSourceSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "PageSource" });
 
-const HandoverSchema = Schema.Struct({
+const HandoffSchema = Schema.Struct({
   ts: Schema.optionalKey(Schema.String),
 }).annotate({
-  identifier: "Handover",
-  description: "last handover timestamp, or empty before handover",
+  identifier: "Handoff",
+  description: "last handoff timestamp, or empty before handoff",
 });
 
 const ServerSchema = Schema.Struct({
@@ -218,7 +219,7 @@ const WidgetReportSchema = Schema.Struct({
   seq: Schema.Int,
   agent: Schema.NullOr(Schema.String),
   session: Schema.NullOr(Schema.String),
-  disposition: Schema.Literals(["effective", "outranked", "settled"]),
+  disposition: Schema.Literals(["effective", "replaced", "settled"]),
 }).annotate({ identifier: "WidgetReport" });
 
 const GrantedFileEntrySchema = Schema.Struct({
@@ -274,7 +275,7 @@ const WorkflowSchema = Schema.StructWithRest(
     task: Schema.NullOr(Schema.String),
     state: Schema.String,
     reason: Schema.NullOr(Schema.String),
-    taken_in: Schema.Boolean,
+    delivered: Schema.Boolean,
     subject: AnyRecord,
     thread: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
@@ -345,7 +346,7 @@ const OmittedCountsSchema = Schema.Struct({
 
 const FindingSchema = Schema.Struct({
   code: Schema.String,
-  severity: Schema.Literals(["error", "advice"]),
+  severity: Schema.Literals(["error", "warning"]),
   at: Schema.optionalKey(Schema.String),
   samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
   values: Schema.optionalKey(AnyRecord),
@@ -361,13 +362,14 @@ export const WholePageStateSchema = Schema.Struct({
   }),
   versions: Schema.Array(VersionEntrySchema),
   source: PageSourceSchema,
-  handover: HandoverSchema,
+  handoff: HandoffSchema,
   listening: Schema.Boolean,
   cursor: Schema.Int,
   user_unacknowledged: Schema.Int,
   agent: Schema.String,
   session_alive: Schema.NullOr(Schema.Boolean),
   claim_session: Schema.NullOr(Schema.String),
+  harness: Schema.NullOr(Schema.String),
   session_name: Schema.NullOr(Schema.String),
   session_cwd: Schema.NullOr(Schema.String),
   turn: Schema.NullOr(Schema.String),
@@ -571,7 +573,7 @@ const MESSAGE_COPY_KEYS = [
   "session",
   "parent",
   "responds",
-  "ephemeral",
+  "progress",
   "revision",
   "anchor",
   "edited",
@@ -894,8 +896,9 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
 ): Effect.fn.Return<
   WholePageState,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | RevisionCache
+  FileSystem.FileSystem | Path.Path | RevisionCache | Claims
 > {
+  const claim = yield* (yield* Claims).read(ctx.pageDir);
   const compacted = includeFinished
     ? {
         questions: ctx.allQuestions,
@@ -934,13 +937,14 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
       live: ctx.sourceError === null && ctx.activeDescriptor !== null,
       error: ctx.sourceError,
     },
-    handover: ctx.present.handover,
+    handoff: ctx.present.handoff,
     listening: ctx.present.listening,
     cursor: ctx.present.cursor,
     user_unacknowledged: ctx.present.user_unacknowledged,
     agent: ctx.present.agent,
     session_alive: ctx.present.session_alive,
     claim_session: ctx.present.claim_session,
+    harness: claim?.claim.harness ?? null,
     session_name: ctx.present.session_name,
     session_cwd: ctx.present.session_cwd,
     turn: ctx.present.turn,
@@ -1120,7 +1124,7 @@ export interface CmdPageStateOptions {
   readonly nowIso?: string | undefined;
   /**
    * Optional out-of-lock drawer invoked when targeting a visual widget whose
-   * parts are not yet cached in `render-reading@58` or `drawn-visuals@75`.
+   * parts are not yet cached in `render-reading` or `drawn-visuals`.
    */
   readonly drawVisuals?: VisualsDrawer | undefined;
 }

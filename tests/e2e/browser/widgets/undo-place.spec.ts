@@ -58,8 +58,8 @@ const watchTints = (page: Page) =>
     const tinted: string[] = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
-      const name = this.getAttribute("data-lf-datum") ?? this.id;
-      if (name && JSON.stringify(frames).includes("--lf-hi-tint")) tinted.push(name);
+      const name = this.getAttribute("data-lf-item") ?? this.id;
+      if (name && JSON.stringify(frames).includes("--lf-warn-tint")) tinted.push(name);
       return animate.call(this, frames, options);
     };
     Object.assign(window, { tinted });
@@ -77,7 +77,7 @@ test("undoing one row's answer goes to that row and marks it alone", async ({
     Array.from({ length: 40 }, (_, at) => ({ key: String(at + 1), day: "Monday" })),
   );
   await openPage(page, served.url);
-  const row = page.locator('[data-lf-datum="38"]');
+  const row = page.locator('[data-lf-item="38"]');
   await sending(page, "the move", () => row.getByRole("button").click());
   await expect(row).toContainText("Lesson 38: Tuesday");
   await page.evaluate(() => scrollTo(0, 0));
@@ -130,7 +130,7 @@ for (const written of [true, false])
     const served = await serveLessons(serve);
     await served.setData("days", [{ key: "1", day: "Monday" }]);
     await openPage(page, served.url);
-    const row = page.locator('[data-lf-datum="1"]');
+    const row = page.locator('[data-lf-item="1"]');
     await expect(row).toContainText("Lesson 1: Monday");
     await sending(page, "the move", () => row.getByRole("button").click());
     await expect(row).toContainText("Lesson 1: Tuesday");
@@ -140,7 +140,7 @@ for (const written of [true, false])
         { key: "1", day: "Tuesday" },
         { key: "2", day: "Friday" },
       ]);
-      await expect(page.locator('[data-lf-datum="2"]')).toBeVisible();
+      await expect(page.locator('[data-lf-item="2"]')).toBeVisible();
     }
 
     await undo(page);

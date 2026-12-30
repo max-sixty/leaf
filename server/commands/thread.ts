@@ -8,7 +8,7 @@ import { type OwedAnswerError, Thread } from "../agents/thread";
 import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import { collapse, drawnMarkup } from "../source/passages";
 import { readBodyInput } from "./body-input";
@@ -17,7 +17,6 @@ type ThreadResultError =
   | RefusedError
   | DeliveryRefusedError
   | OwedAnswerError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -26,11 +25,7 @@ const mapThreadErrors = <A, R>(
   eff: Effect.Effect<A, ThreadResultError, R>,
 ): Effect.Effect<
   A,
-  | RefusedError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   R
 > =>
   eff.pipe(
@@ -136,16 +131,16 @@ const threadCreateCommand = resultCommand(
 );
 
 const REPLY_CONFLICTS: ReadonlyArray<ReadonlyArray<ReadonlyArray<string>>> = [
-  [["--done", "--no-reply"], ["--task"], ["--question"], ["--ephemeral"]],
-  [["--resolve"], ["--task", "--question", "--ephemeral"]],
+  [["--done", "--no-reply"], ["--task"], ["--question"], ["--progress"]],
+  [["--resolve"], ["--task", "--question", "--progress"]],
   [["--text", "--file"], ["--emoji"], ["--no-reply"]],
   [["--running"], ["--later"], ["--on-hold"]],
-  [["--quote", "--element", "--part"], ["--detach"], ["--no-reply"], ["--ephemeral"]],
+  [["--quote", "--element", "--part"], ["--detach"], ["--no-reply"], ["--progress"]],
 ];
 
 const WHO_ACTS =
   ". Give the one that says who acts next: --question for the user, --task for you," +
-  " --done for nobody; --ephemeral answers nothing. An asking widget in the text," +
+  " --done for nobody; --progress answers nothing. An asking widget in the text," +
   " such as <lf-options>, asks by itself";
 
 const checkReplyOptionConflicts = (
@@ -168,7 +163,7 @@ const checkReplyOptionConflicts = (
       );
     }
   }
-  const taskOnly = ["--running", "--later", "--on-hold", "--gates"].filter((f) =>
+  const taskOnly = ["--running", "--later", "--on-hold", "--blocks"].filter((f) =>
     given.has(f),
   );
   if (taskOnly.length > 0 && !given.has("--task")) {
@@ -256,14 +251,14 @@ const threadReplyCommand = resultCommand(
         "with --task: it waits on something you don't control, with no reminders; optional WHAT names it (write after arguments, or attach with =, or it takes the next one as WHAT)",
       ),
     ),
-    gates: Flag.String("gates").pipe(
+    blocks: Flag.String("blocks").pipe(
       Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
         "with --task: keep question ID out of Questions until the task ends; repeat for more",
       ),
     ),
-    ephemeral: Flag.Boolean("ephemeral").pipe(
+    progress: Flag.Boolean("progress").pipe(
       Flag.withDefault(false),
       Flag.withDescription("post a one-line progress message, which answers nothing"),
     ),
@@ -319,8 +314,8 @@ const threadReplyCommand = resultCommand(
       if (Option.isSome(args.running)) given.add("--running");
       if (args.later) given.add("--later");
       if (Option.isSome(args.onHold)) given.add("--on-hold");
-      if (args.gates.length > 0) given.add("--gates");
-      if (args.ephemeral) given.add("--ephemeral");
+      if (args.blocks.length > 0) given.add("--blocks");
+      if (args.progress) given.add("--progress");
       if (args.question.length > 0) given.add("--question");
       if (Option.isSome(args.quote)) given.add("--quote");
       if (Option.isSome(args.element)) given.add("--element");
@@ -368,7 +363,7 @@ const threadReplyCommand = resultCommand(
       const taskObj = Option.isSome(args.task)
         ? {
             title: collapse(args.task.value),
-            ...taskFields(taskState, taskText, args.gates),
+            ...taskFields(taskState, taskText, args.blocks),
           }
         : undefined;
 
@@ -379,7 +374,7 @@ const threadReplyCommand = resultCommand(
         emoji: Option.getOrUndefined(args.emoji),
         noReply: args.noReply,
         done: args.done,
-        ephemeral: args.ephemeral,
+        progress: args.progress,
         question: questionOpt,
         task: taskObj,
         parentTask: Option.getOrUndefined(args.parentTask),
@@ -416,7 +411,7 @@ const threadReplyCommand = resultCommand(
         args.noReply ||
         Option.isSome(args.task) ||
         questionOpt !== false ||
-        args.ephemeral;
+        args.progress;
       if (!declaresNext) {
         return yield* new RefusedError({
           reason:
@@ -434,8 +429,8 @@ const threadReplyCommand = resultCommand(
       "leaf thread reply REF ...           answers the update whose `answer.ref` is REF, in its delivery and, once you have received that, in `activity.answers` in `leaf page state`\n" +
       "leaf thread reply PAGE MESSAGE ...  adds to MESSAGE's thread, and answers nothing\n\n" +
       "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. PAGE MESSAGE needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
-      "The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply but --ephemeral activates the saved source, and is refused while that is invalid.\n\n" +
-      "A reply reopens a resolved thread unless --resolve closes it again; --no-reply and --ephemeral leave it closed. Only the reply's own record is printed.",
+      "The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply but --progress activates the saved source, and is refused while that is invalid.\n\n" +
+      "A reply reopens a resolved thread unless --resolve closes it again; --no-reply and --progress leave it closed. Only the reply's own record is printed.",
   ),
   Command.withShortDescription("Answer an update, or add a message to a thread."),
 );

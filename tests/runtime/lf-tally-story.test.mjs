@@ -3,38 +3,31 @@
    suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
+import { Component } from "/vendor/effect-ui.js";
 import { Navigate } from "/runtime/effect-widget.js";
 import { Tally, TallyReading } from "../../packages/default/widgets/lf-tally.js";
+import { storyTest } from "./effect-test.mjs";
 
 const reading = {
   ready: true,
   region: null,
-  words: "1 waits on you",
-  onUser: 1,
-  onAgent: 0,
+  words: "1 left to answer",
+  awaitingUser: 1,
+  awaitingAgent: 0,
 };
 
-test("a press on Next question asks Leaf to step within the tally's region", () => {
-  Effect.gen(function* () {
-    const s = yield* Story.make(Tally, {
-      id: "tally",
-      attrs: { for: "queue", next: "" },
-    });
+test("a press on Next question asks Leaf to step within the tally's region", () =>
+  storyTest(Tally, { id: "tally", attrs: { for: "queue", next: "" } }, (s) => {
     s.shared(TallyReading, { ...reading, region: "queue" });
     s.send({ _tag: "ClickedNext" })
       .expectExact(Navigate.make({ to: { nextQuestionIn: "queue" } }))
       .resolve(Navigate, Component.noop);
-  }).pipe(Effect.scoped, Effect.runSync);
-});
+  }));
 
-test("a press before the region is found asks nothing", () => {
-  Effect.gen(function* () {
-    const s = yield* Story.make(Tally, { id: "tally", attrs: { next: "" } });
+test("a press before the region is found asks nothing", () =>
+  storyTest(Tally, { id: "tally", attrs: { next: "" } }, (s) => {
     s.shared(TallyReading, reading);
     s.send({ _tag: "ClickedNext" });
     assert.equal(s.model, null);
     s.expectNone();
-  }).pipe(Effect.scoped, Effect.runSync);
-});
+  }));

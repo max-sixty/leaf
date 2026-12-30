@@ -1,6 +1,6 @@
 /** A picture the user pastes stands in its box from the paste, at the size it keeps,
  *  so nothing around it moves again as its upload ends. */
-import type { Locator, Page } from "playwright/test";
+import type { Locator, Page, Route } from "playwright/test";
 import { pastePngFromClipboard, textField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
@@ -98,3 +98,57 @@ for (const box of BOXES) {
     },
   );
 }
+
+test("each attached picture's removal mark draws whole where the shelf scrolls", async ({
+  page,
+  serve,
+}) => {
+  const field = await openCommentBox(page, serve);
+  const pictures = page.locator(".lf-compose-media-item");
+  for (const count of [1, 2]) {
+    await pastePngFromClipboard(page, 480, 240);
+    await expect(pictures).toHaveCount(count);
+    await expect(field).not.toHaveAttribute("aria-busy", "true");
+  }
+  const shelf = page.getByRole("group", { name: "Attachments" });
+  await expect(shelf).toHaveAttribute("data-lf-more-after", "");
+  // The fade every other scroller draws at a cut edge would cover the mark there.
+  await expect(shelf).toHaveCSS("mask-image", "none");
+});
+
+test("a picture pasted while another uploads shows at once and lands beside it", async ({
+  page,
+  serve,
+}) => {
+  const field = await openCommentBox(page, serve);
+  await expect(field).toBeFocused();
+  await page.keyboard.type(WORDS);
+
+  const held: Route[] = [];
+  const arrived = Array.from({ length: 2 }, () => Promise.withResolvers<void>());
+  await page.route("**/api/media", (route) => {
+    held.push(route);
+    arrived[held.length - 1]?.resolve();
+  });
+  const picture = page.locator(".lf-compose-media-item img");
+  await pastePngFromClipboard(page, 240, 120);
+  await arrived[0]!.promise;
+  await expect(picture).toHaveCount(1);
+  await pastePngFromClipboard(page, 120, 60);
+  await expect(picture).toHaveCount(2);
+
+  // The second arrives first, and still lands after the first.
+  const answered = page.waitForResponse((r) => r.url().endsWith("/api/media"));
+  await arrived[1]!.promise;
+  await held[1]!.continue();
+  await answered;
+  await held[0]!.continue();
+
+  await expect(page.getByRole("button", { name: "Remove image" })).toHaveCount(2);
+  await expect(picture).toHaveCount(2);
+  const widths = await picture.evaluateAll((pictures) =>
+    pictures.map((p) => (p as HTMLImageElement).naturalWidth),
+  );
+  expect(widths).toEqual([240, 120]);
+  await expect(field).toHaveJSProperty("value", WORDS);
+});

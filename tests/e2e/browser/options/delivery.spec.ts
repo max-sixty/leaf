@@ -1,6 +1,6 @@
 /** An answer on its way: what a held, refused or queued send shows, when its mark says the
  *  agent has it, and agent work standing in an option. */
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import { openPanelThread, textField, undo, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -113,7 +113,7 @@ const RECEIPTS_PAGE = leafPage(
   <lf-option id="queue" label="Queue the shards"><strong>Queue the shards</strong> One queue.</lf-option>
 </lf-options></lf-group>
 <lf-group id="who" label="Who gets the mail?"><h2 id="who-h">Who gets the mail?</h2>
-<lf-options id="mail" multiple closed>
+<lf-options id="mail" multiple no-other>
   <lf-option id="ops">Operations</lf-option>
   <lf-option id="desk">Trading desk</lf-option>
 </lf-options></lf-group>`,
@@ -121,12 +121,19 @@ const RECEIPTS_PAGE = leafPage(
 
 /** The ticks a mark draws, and whether the mark says the answer has arrived: in its
  *  tooltip, and in sight, where the user's digit would stand. */
+const ticksOn = (control: Locator) =>
+  control.evaluate((el) => {
+    const picked = el.querySelector(".lf-picked");
+    return {
+      drawn: picked?.getAttribute("data-lf-symbol") ?? null,
+      delivered:
+        (el as HTMLElement).title === "Delivered" &&
+        Boolean(picked?.checkVisibility({ opacityProperty: true })),
+    };
+  });
+
 const ticks = (page: Page, option: string) =>
-  page.locator(`${option} > .lf-pick`).evaluate((el) => ({
-    drawn: el.querySelector(".lf-picked")?.getAttribute("data-lf-symbol"),
-    delivered:
-      (el as HTMLElement).title === "Delivered" && getComputedStyle(el).opacity === "1",
-  }));
+  ticksOn(page.locator(`${option} > .lf-pick`));
 
 const marginMarker = (page: Page, question: string) =>
   page.locator(`[data-lf-margin-for="${question}"] .lf-margin-marker`);
@@ -195,14 +202,15 @@ test("a pick's second tick says the agent has the answer", async ({
   });
 
   await test.step("a group that takes several is answered at Done", async () => {
-    // Done with nothing picked keeps its pressed face; the margin omits routine
-    // queued/delivered marks for question answers.
     const done = page.locator("#mail .lf-done");
     const marker = marginMarker(page, "who");
     await sending(page, "none of them", () => done.click());
     await expect(marker).toBeHidden();
-    await expect(done).toHaveAttribute("aria-pressed", "true");
+    expect(await ticksOn(done)).toEqual(one);
+    await takeIn(page, served);
+    expect(await ticksOn(done)).toEqual(two);
     await undo(page);
+    expect(await ticksOn(done)).toEqual({ drawn: null, delivered: false });
     await sending(page, "one of several", () =>
       page.locator("#ops > .lf-pick").click(),
     );
@@ -210,6 +218,7 @@ test("a pick's second tick says the agent has the answer", async ({
     expect(await ticks(page, "#ops")).toEqual(one);
     await sending(page, "Done", () => done.click());
     expect(await ticks(page, "#ops")).toEqual(one);
+    expect(await ticksOn(done)).toEqual({ drawn: null, delivered: false });
     await expect(marker).toBeHidden();
     await takeIn(page, served);
     expect(await ticks(page, "#ops")).toEqual(two);

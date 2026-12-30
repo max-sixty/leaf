@@ -19,7 +19,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
@@ -50,7 +50,6 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
 
 type TaskCmdError =
   | RefusedError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -63,7 +62,7 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
   options?: {
     readonly status?: CreateStatus | undefined;
     readonly text?: string | undefined;
-    readonly gates?: ReadonlyArray<string> | undefined;
+    readonly blocks?: ReadonlyArray<string> | undefined;
     readonly parent?: string | undefined;
   },
 ): Effect.fn.Return<
@@ -109,20 +108,20 @@ export const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
         ...taskFields(
           status === "waiting" ? undefined : status,
           options?.text,
-          options?.gates,
+          options?.blocks,
         ),
         ...(options?.parent !== undefined ? { parent_task: options.parent } : {}),
       });
 
       const standing = work.durable.questions.all.filter(
         (question) =>
-          question.next_actor === "user" && !options?.gates?.includes(question.id),
+          question.next_actor === "user" && !options?.blocks?.includes(question.id),
       );
       if (standing.length > 0) {
         const line =
           options?.text === undefined ? "" : ` --text ${shellQuote(options.text)}`;
-        // `task status` replaces a task's gates, so the command repeats those it has.
-        const held = (options?.gates ?? []).map((id) => ` --gates ${id}`).join("");
+        // `task status` replaces a task's blocks, so the command repeats those it has.
+        const held = (options?.blocks ?? []).map((id) => ` --blocks ${id}`).join("");
         yield* noteFindings(
           agentFindings.openQuestions(
             `leaf task status ${tx.pageDir} ${record.id} ${status}${line}${held}`,
@@ -142,7 +141,7 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
   status: TaskStatus,
   options?: {
     readonly text?: string | undefined;
-    readonly gates?: ReadonlyArray<string> | undefined;
+    readonly blocks?: ReadonlyArray<string> | undefined;
   },
 ): Effect.fn.Return<
   EventRecord,
@@ -155,9 +154,9 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
       exitCode: 2,
     });
   }
-  if (options?.gates && options.gates.length > 0 && !OPEN_STATUSES.has(status)) {
+  if (options?.blocks && options.blocks.length > 0 && !OPEN_STATUSES.has(status)) {
     return yield* new RefusedError({
-      reason: `--gates is only used with running, waiting, later, or on_hold, not ${status}`,
+      reason: `--blocks is only used with running, waiting, later, or on_hold, not ${status}`,
       exitCode: 2,
     });
   }
@@ -181,7 +180,7 @@ export const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
         ...(identity ?? {}),
         ...(turn !== null ? { turn } : {}),
         item,
-        ...taskFields(status, options?.text, options?.gates),
+        ...taskFields(status, options?.text, options?.blocks),
       });
       return record;
     }),
@@ -211,7 +210,7 @@ const taskCreateCommand = resultCommand(
         ),
       ),
     ),
-    gates: Flag.String("gates").pipe(
+    blocks: Flag.String("blocks").pipe(
       Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
@@ -226,13 +225,13 @@ const taskCreateCommand = resultCommand(
     ),
   },
   EventRecord,
-  ({ gates, page, parent, status, subject, text, title }) =>
+  ({ blocks, page, parent, status, subject, text, title }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
       return yield* cmdTaskCreate(pageDir, subject, title, {
         status,
         text: Option.getOrUndefined(text),
-        gates,
+        blocks,
         parent: Option.getOrUndefined(parent),
       });
     }).pipe(Effect.provide(LiveAgentsLayer)),
@@ -265,7 +264,7 @@ const taskStatusCommand = resultCommand(
         ),
       ),
     ),
-    gates: Flag.String("gates").pipe(
+    blocks: Flag.String("blocks").pipe(
       Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
@@ -274,12 +273,12 @@ const taskStatusCommand = resultCommand(
     ),
   },
   EventRecord,
-  ({ gates, item, page, status, text }) =>
+  ({ blocks, item, page, status, text }) =>
     Effect.gen(function* () {
       const pageDir = yield* writablePageDir(page);
       return yield* cmdTaskStatus(pageDir, item, status, {
         text: Option.getOrUndefined(text),
-        gates,
+        blocks,
       });
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(

@@ -15,14 +15,14 @@
  * const axis = axisMarks(0, duration, duration, span / duration);
  * h.div
  *   .class("my-axis")
- *   .attr("style", `--lf-axis-edge: ${AXIS_EDGE}px`)
+ *   .attr("style", `--my-edge: ${AXIS_EDGE}px`)
  *   .children(
  *     h.div.class("my-ruler").children(drawAxisMarks(h, axis.ruler)),
  *     h.div.class("my-grid").children(drawAxisMarks(h, axis.grid)),
  *     h.div.class("my-lane").children(
  *       h.span
- *         .class("my-bar lf-on-axis")
- *         .attr("style", `--lf-axis-at: ${start / duration}; --my-length: ${(end - start) / duration}`),
+ *         .class("my-bar")
+ *         .attr("style", `left: ${axisLeft(start / duration)}; --my-length: ${(end - start) / duration}`),
  *     ),
  *   );
  * ```
@@ -32,15 +32,16 @@
  * .my-ruler, .my-lane { position: relative; block-size: 22px; }
  * .my-grid { position: absolute; inset: 22px 0 0; pointer-events: none; }
  * .my-bar {
+ *   position: absolute;
  *   inset-block: 4px;
- *   inline-size: calc(var(--my-length) * (100% - 2 * var(--lf-axis-edge)));
+ *   inline-size: calc(var(--my-length) * (100% - 2 * var(--my-edge)));
  *   background: var(--lf-accent);
  * }
  * ```
  *
  * Leaf's stylesheet (`browser/styles/components/controls.css`, "A time axis") draws
- * the ticks and gridlines, and stands each at its time in the nearest positioned box,
- * as it stands a mark of the widget's own (`.lf-on-axis`). So
+ * the ticks and gridlines, and `drawAxisMarks` stands each at its time in the nearest
+ * positioned box, inset by `edge` (`AXIS_EDGE` by default). So
  * the ruler, the layer and each lane are positioned boxes as wide as the axis. A major
  * tick is as tall as the ruler, and a gridline as tall as the layer. The layer comes
  * before the lanes, so their marks paint over its lines, and it lets the pointer
@@ -82,7 +83,7 @@ export const AXIS_LABEL_GAP = 8;
 // What a major tick's label adds to its words in controls.css (`.lf-axis-tick[data-lf-major]`):
 // 1 px stroke and 3 px inline padding.
 const TICK_LABEL_CHROME = 4;
-// Upper bound per character of tabular tick text at `--lf-t-6`, covering both clock and
+// Upper bound per character of tabular tick text at `--lf-text-xs`, covering both clock and
 // elapsed-time labels so adjacent labels never collide.
 const LABEL_ROOM_PER_CHAR = 7;
 const labelRoom = (label: string) =>
@@ -276,7 +277,7 @@ function axisTicks(
 /** The axis from `from` to `to`, as marks a view draws whatever renders it: `ruler`,
  * a tick at each time, and `grid`, a line at each major tick's time. Each mark is a
  * `span` of class `class`, keyed by `key`, with `data-lf-major` and `data-lf-flip`
- * where `major` and `flip` hold, `--lf-axis-at` set to `at`, and `label`, where it
+ * where `major` and `flip` hold, its axis fraction `at`, and `label`, where it
  * has one, as its words. `duration`, above zero, is the time the whole axis spans,
  * and `pxPerMs` its scale. A widget that shows a window of a longer axis, as a zoomed
  * one does, passes the window's times and draws again when the window moves; a tick
@@ -309,10 +310,16 @@ export function axisMarks(
   };
 }
 
-/** Draws ticks or gridlines from `axisMarks` as Effect UI `<span>`s. */
+/** CSS `left` value placing a mark at fraction `at` (0..1) inside `edge` pixels on each end. */
+export const axisLeft = (at: number | string, edge = AXIS_EDGE): string =>
+  `calc(${edge}px + ${at} * (100% - ${2 * edge}px))`;
+
+/** Draws ticks or gridlines from `axisMarks` as Effect UI `<span>`s positioned along
+ *  the axis inside `edge` pixels on each end. */
 export const drawAxisMarks = <Msg>(
   h: Html.H<Msg>,
   marks: readonly ReturnType<typeof axisMarks>["ruler"][number][],
+  edge = AXIS_EDGE,
 ) =>
   marks.map((mark) =>
     h.span
@@ -320,7 +327,7 @@ export const drawAxisMarks = <Msg>(
       .class(mark.class)
       .attr("data-lf-major", mark.major ? "" : undefined)
       .attr("data-lf-flip", mark.flip ? "" : undefined)
-      .style({ "--lf-axis-at": mark.at })
+      .style({ left: axisLeft(mark.at, edge) })
       .children(mark.label),
   );
 

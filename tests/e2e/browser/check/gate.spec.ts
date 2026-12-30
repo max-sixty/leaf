@@ -588,7 +588,7 @@ test("preview controls that move under the user are advised about", async ({
 
   for (const { at, severity, values, text } of shifts) {
     const { px, words = [], ...exact } = SHIFTS[at]!;
-    expect.soft(severity, at).toBe("advice");
+    expect.soft(severity, at).toBe("warning");
     expect.soft(values, at).toMatchObject(exact);
     if (typeof px === "number") expect.soft(values["px"], at).toBe(px);
     else if (px) {
@@ -865,6 +865,9 @@ const IN_FORCE_PAGE = leafPage(
 </table></lf-table></lf-group>
 <lf-fleet id="ab-fleet"></lf-fleet>
 <lf-inbox id="ab-inbox"></lf-inbox>
+<lf-open-items id="ab-open">
+  <lf-open-item id="ab-call" kind="call" label="Kept the old importer">Reverse to drop it.</lf-open-item>
+</lf-open-items>
 <lf-tally id="tally-fitted" count="2">
   <pre>Baffles fitted. Counted on the last walk round.</pre>
 </lf-tally>
@@ -941,6 +944,9 @@ const ACTIONS_IN_FORCE: readonly [string, string, Record<string, unknown>][] = [
       name: "Fit the baffles",
     },
   ],
+  ["ab-open", "dismiss", { value: ["ab-call"] }],
+  ["ab-open", "clear", { finished: ["ab-importer@ended"] }],
+  ["ab-open", "act", { item: "ab-call", action: "reverse" }],
   ["tally-fitted", "step", { value: "3" }],
   ["tally-fitted", "caption", { value: "Two greys at the north feeder." }],
 ];
@@ -959,7 +965,7 @@ test("the render check applies every action in force a second time", async ({
           attributes: {
             properties: {
               count: { type: "string", pattern: "^[0-9]+$" },
-              restated: { type: "boolean" },
+              invalidated: { type: "boolean" },
             },
             required: ["id", "count"],
           },

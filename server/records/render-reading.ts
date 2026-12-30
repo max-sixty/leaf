@@ -1,6 +1,6 @@
 /**
- * Cached render-reading (`render-reading@58`) and on-demand drawn visuals
- * (`drawn-visuals@75`) in `$XDG_STATE_HOME/leaf/`.
+ * Cached render-reading (`render-readings/<page-key>.json`) and on-demand drawn
+ * visuals (`drawn-visuals/<page-key>.json`) in `$XDG_STATE_HOME/leaf/`.
  */
 import { Effect, type FileSystem, Path, type PlatformError } from "effect";
 import { canonicalPath } from "../storage/files";
@@ -19,13 +19,11 @@ export type { DrawnVisual, DrawnVisualPart, RenderReadingRecord };
 
 const RENDER_READING_RECORD = defineRecord<RenderReadingRecord>({
   kind: "render-reading",
-  since: 58,
   schema: RenderReadingSchema,
 });
 
 const DRAWN_VISUALS_RECORD = defineRecord<DrawnVisualsRecord>({
   kind: "drawn-visuals",
-  since: 75,
   schema: DrawnVisualsRecordSchema,
 });
 
@@ -48,9 +46,7 @@ export const readRenderReading = Effect.fn("renderReading.readRenderReading")(
     FileSystem.FileSystem | Path.Path
   > {
     const target = yield* cachePath("render-readings", pageDir);
-    const record = yield* RENDER_READING_RECORD.read(target).pipe(
-      Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-    );
+    const record = yield* RENDER_READING_RECORD.read(target);
     return record ?? null;
   },
 );
@@ -64,15 +60,13 @@ const readDrawnVisualsCache = Effect.fn("renderReading.readDrawnVisualsCache")(
     FileSystem.FileSystem | Path.Path
   > {
     const target = yield* cachePath("drawn-visuals", pageDir);
-    const record = yield* DRAWN_VISUALS_RECORD.read(target).pipe(
-      Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-    );
+    const record = yield* DRAWN_VISUALS_RECORD.read(target);
     return record ?? null;
   },
 );
 
 /**
- * Atomically replace `<state-home>/render-readings/<page-key>@58.json`.
+ * Atomically replace `<state-home>/render-readings/<page-key>.json`.
  */
 export const writeRenderReading = Effect.fn("renderReading.writeRenderReading")(
   function* (
@@ -96,7 +90,7 @@ export const writeRenderReading = Effect.fn("renderReading.writeRenderReading")(
   },
 );
 
-/** Remove render readings and drawn visuals caches for `pageDir` across shapes. */
+/** Remove render readings and drawn visuals caches for `pageDir`. */
 export const clearRenderReading = Effect.fn("renderReading.clearRenderReading")(
   function* (
     pageDir: string,
@@ -105,16 +99,14 @@ export const clearRenderReading = Effect.fn("renderReading.clearRenderReading")(
     PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    yield* RENDER_READING_RECORD.removeAll(
-      yield* cachePath("render-readings", pageDir),
-    );
-    yield* DRAWN_VISUALS_RECORD.removeAll(yield* cachePath("drawn-visuals", pageDir));
+    yield* RENDER_READING_RECORD.remove(yield* cachePath("render-readings", pageDir));
+    yield* DRAWN_VISUALS_RECORD.remove(yield* cachePath("drawn-visuals", pageDir));
   },
 );
 
 /**
  * Cache single-pass drawn visuals for `(digest, data)` without altering the
- * page's full render reading (`render-reading@58`).
+ * page's full render reading (`render-reading`).
  */
 export const writeVisuals = Effect.fn("renderReading.writeVisuals")(function* (
   pageDir: string,

@@ -127,7 +127,7 @@ describe("leaf --help", () => {
           "Bash(leaf --root)",
           "Bash(leaf --version)",
           ...[...asks].map((name) => `Bash(${name} --help)`),
-          "Read(~/.local/state/leaf/screens/**)",
+          "Read(~/.local/state/leaf/screenshots/**)",
           "Read(/${CLAUDE_SKILL_DIR}/**)",
         ]),
       );

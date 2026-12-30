@@ -16,7 +16,7 @@
       /* A reader opens a prompt to read it whole, so its box takes most of the
          window rather than the default bound. */
       lf-text-document[data-prompt] {
-        --lf-bound: 80vh;
+        --lf-scroll-height: 80vh;
       }
       /* Keep delivery field names readable on a phone. */
       #delivery-fields :is(th, td):first-child {
@@ -40,7 +40,7 @@
       }
       .revision-pair figcaption {
         margin-block-start: var(--lf-sp-2);
-        font: var(--lf-t-5) / 1.5 var(--lf-sans);
+        font: var(--lf-text-sm) / 1.5 var(--lf-sans);
         color: var(--lf-muted);
       }
       .revision-pair figcaption strong {
@@ -238,8 +238,8 @@ flowchart TD
               apart from rules in the page's <code>base</code> and
               <code>reset</code>
               layers, which Leaf ranks among its own.
-              <a href="/extending/#styles-tiers">The tiers</a> draws where each rule
-              goes.
+              <a href="/extending/#styles-cascade-layers">Cascade layers</a> draws where
+              each rule goes.
             </p>
           </section>
           <section id="architecture-parts">
@@ -315,7 +315,7 @@ flowchart TD
               user did only from what a browser sends it. A widget deals only with the
               runtime: the runtime hands the widget its <code>state</code> as a prop,
               and the widget records what the user did by issuing the Command
-              <code>RecordAction</code>, or <code>TakeBack</code> to withdraw it (<a
+              <code>RecordAction</code>, or <code>UndoAction</code> to withdraw it (<a
                 href="#widgets"
                 >Widgets</a
               >).
@@ -345,8 +345,9 @@ sequenceDiagram
                 The runtime
                 <a href="#browser-updates">draws the pick before the request leaves</a>,
                 and a refusal returns the widget to the server's state. Other tabs hear
-                of the change through their <a href="#browser-freshness">news</a> and
-                read <code>GET /api/state</code>.
+                of the change through their
+                <a href="#browser-freshness">freshness stream</a> and read
+                <code>GET /api/state</code>.
               </figcaption>
             </figure>
             <p id="browser-and-server-reading">
@@ -388,7 +389,7 @@ sequenceDiagram
               </li>
               <li id="exchange-answer">
                 <strong>The agent incorporates the decision.</strong> It updates the
-                work for backpressure (stamping a new version if the page itself
+                work for backpressure (publishing a new version if the page itself
                 changed; the log keeps the choice across revisions) and settles the
                 action with <code>leaf task status … done</code>. A
                 <strong>revision</strong> captures authored content; a version names a
@@ -409,7 +410,7 @@ sequenceDiagram
               The same link shows the revised proposal. Stable widget ids keep recorded
               choices attached across edits. When an edit changes what a decision was
               about, the author explicitly marks it
-              <code>restated</code> and explains why the user is asked again.
+              <code>invalidated</code> and explains why the user is asked again.
               <a href="#ontology-kinds">State and records</a> defines these concepts;
               <a href="#versions">Revisions</a> explains their continuity.
             </p>
@@ -523,15 +524,15 @@ sequenceDiagram
                 ><code class="language-bash">leaf page init --package reading --package diagram ./review
 # Write ./review/index.html with the harness's file tools.
 leaf page check ./review --render
-leaf page stamp ./review --text "Queue policy ready for review"
+leaf page publish ./review --text "Queue policy ready for review"
 leaf thread create ./review --title "Importer queue policy" --question --text "Which queue policy fits the importer?"
 leaf server start ./review</code></pre>
                 <p id="handoff-checkpoint">
                   This example is a record meant to be revisited, so the agent reviews
-                  and stamps it before handoff. A quick page needs only
+                  and publishes it before handoff. A quick page needs only
                   <code>leaf page check</code>.
-                  <a href="#versions">Revisions</a> defines valid saves, stamps and
-                  version addresses;
+                  <a href="#versions">Revisions</a> defines valid saves, published
+                  versions and version addresses;
                   <a href="#gate">Checks before a revision goes live</a> describes
                   validation.
                 </p>
@@ -560,10 +561,10 @@ leaf server start ./review</code></pre>
                   <code>leaf delivery read</code>.
                 </p>
                 <p id="practice-caption">
-                  Open <strong>Show activity</strong> below, choose a policy, then press
+                  Open <strong>Activity</strong> below, choose a policy, then press
                   <strong>Show 1 new</strong> to see it. Open the Leaf menu and choose
-                  <strong>Undo</strong>; press <strong>Refresh activity</strong> in the
-                  feed to see the choice marked withdrawn.
+                  <strong>Undo</strong>; press <strong>Refresh</strong> in the feed to
+                  see the choice marked withdrawn.
                 </p>
                 <lf-sample
                   id="queue-example"
@@ -603,7 +604,7 @@ leaf server start ./review</code></pre>
                 </p>
                 <pre
                   id="response-commands"
-                ><code class="language-bash">leaf thread reply &lt;answer.ref&gt; --ephemeral --text "Checking the importer's queue policy."
+                ><code class="language-bash">leaf thread reply &lt;answer.ref&gt; --progress --text "Checking the importer's queue policy."
 leaf page state ./review
 leaf page state ./review &lt;thread-id&gt;
 # Revise ./review/index.html.
@@ -618,7 +619,7 @@ leaf thread create ./review --title "Revised policy" --question --text "Does the
                   user’s decision across revisions. The user’s pick answers the question
                   and opens a <em>task</em> for the agent, which settles it with
                   <code>leaf task status … done</code> once it has acted on the decision
-                  (stamping a new revision only when the page itself changes).
+                  (publishing a new version only when the page itself changes).
                 </p>
                 <details id="decision-example">
                   <summary>Example: answer a page choice</summary>
@@ -635,7 +636,7 @@ leaf thread create ./review --title "Revised policy" --question --text "Does the
                     id="decision-commands"
                   ><code class="language-bash">leaf task status ./review &lt;event-id&gt; running --text "Applying the chosen queue policy"
 leaf page state ./review
-# Apply the chosen policy (and stamp ./review if the page itself changed).
+# Apply the chosen policy (and publish ./review if the page itself changed).
 leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest policy"</code></pre>
                 </details>
                 <details id="delivery-example">
@@ -700,7 +701,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                       <tr>
                         <td>
                           <code>subject</code>, <code>threads</code>,
-                          <code>says</code>
+                          <code>excerpts</code>
                         </td>
                         <td>
                           The affected page, thread or widget, its discussion context,
@@ -771,7 +772,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                   widget state change while the user reads. The browser fetches the
                   revised document and state when the server reports a change (<a
                     href="#browser-freshness"
-                    >News and state reads</a
+                    >Stream and state reads</a
                   >).
                 </p>
                 <pre
@@ -781,13 +782,13 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                   Here, the declared source <code>queue-metrics</code> receives the
                   complete value in <code>metrics.json</code>. For a widget state
                   change, <code>leaf page report</code> records its declared operation
-                  and fields. Saving HTML changes the live document; stamping adds a
+                  and fields. Saving HTML changes the live document; publishing adds a
                   version address and version note.
                 </p>
                 <p id="answers-preservation">
                   These changes preserve the user's recorded choices. If an edit changes
                   what a decision was about, the author marks what changed
-                  <code>restated</code>, which asks the user again. The
+                  <code>invalidated</code>, which asks the user again. The
                   <a href="#revisions">Revisions</a> view explains how decisions survive
                   page edits.
                 </p>
@@ -937,7 +938,7 @@ flowchart TD
                   <tr>
                     <th scope="row">Leaf skill</th>
                     <td>
-                      Workflow goals, the handover, and when to read each reference.
+                      Workflow goals, the handoff, and when to read each reference.
                     </td>
                     <td>
                       When a request or delivery matches
@@ -1079,13 +1080,13 @@ flowchart TD
                     </tr>
                     <tr>
                       <td>
-                        <strong>Check and stamp</strong><br />Validate the source, run a
-                        browser script on a copy, stamp a version, or export an offline
-                        copy.
+                        <strong>Check and publish</strong><br />Validate the source, run
+                        a browser script on a copy, publish a version, or export an
+                        offline copy.
                       </td>
                       <td>
                         <code>leaf page check</code><br /><code>leaf page try</code
-                        ><br /><code>leaf page stamp</code><br /><code
+                        ><br /><code>leaf page publish</code><br /><code
                           >leaf page export</code
                         >
                       </td>
@@ -1100,7 +1101,7 @@ flowchart TD
                       <td>
                         <code>leaf page state</code><br /><code>leaf page events</code
                         ><br /><code>leaf page inspect</code><br /><code
-                          >leaf page picture</code
+                          >leaf page render-drawing</code
                         ><br /><code>leaf page observations</code>
                       </td>
                     </tr>
@@ -1236,14 +1237,15 @@ flowchart TD
               </p>
               <ol id="wait-ack">
                 <li>
-                  <strong>A pickup and an ack are separate records.</strong> A pickup
-                  says how far an update got: held in Codex’s queue, or handed to a
-                  turn, which the page shows as <em>Delivered</em>. An ack says that the
-                  agent’s side has it; without one, Leaf delivers the update again after
-                  the turn ends. In Pi and Antigravity the hook records both as it hands
-                  a delivery over inline. In Claude Code and Codex it records the
-                  pickup, and a later hook, or Codex’s adapter, records the ack once the
-                  transcript shows the delivery.
+                  <strong>A delivery receipt and an ack are separate records.</strong> A
+                  <code>delivery</code> event says how far an update got: held in
+                  Codex’s queue, or handed to a turn, which the page shows as
+                  <em>Delivered</em>. An ack says that the agent’s side has it; without
+                  one, Leaf delivers the update again after the turn ends. In Pi and
+                  Antigravity the hook records both as it hands a delivery over inline.
+                  In Claude Code and Codex it records the delivery event, and a later
+                  hook, or Codex’s adapter, records the ack once the transcript shows
+                  the delivery.
                 </li>
                 <li>
                   <strong>Use a pointer when the whole delivery cannot fit.</strong>
@@ -1348,7 +1350,7 @@ flowchart TD
                   Leaf reads Claude Code's session registry to tell whether a session is
                   busy, waiting or idle. If nothing is watching the page, Leaf can
                   message the session through its socket, or resume a retired background
-                  session with
+                  session, or one whose terminal was closed, with
                   <code>claude --bg --resume</code>. The socket accepting a message
                   doesn't show that the agent read it.
                 </p>
@@ -2294,13 +2296,13 @@ flowchart TD
                     <td>
                       Immutable capture of valid HTML and its dependencies
                       <lf-gloss class="note-cue"
-                        >Stamps<span popover
-                          >The active revision supplies each widget’s initial state; a
-                          stamp gives a revision a version number.</span
+                        >Versions<span popover
+                          >The active revision supplies each widget’s initial state;
+                          publishing gives a revision a version number.</span
                         ></lf-gloss
                       >
                     </td>
-                    <td><code>r4-…</code> revision; <code>v2</code> stamp</td>
+                    <td><code>r4-…</code> revision; <code>v2</code> version</td>
                   </tr>
                   <tr id="ontology-event">
                     <th scope="row">Event</th>
@@ -2376,9 +2378,9 @@ flowchart TD
                       What a widget or an agent's message asks the user
                       <lf-gloss class="note-cue"
                         >States<span popover
-                          >Tracks source, typed answer, next actor, and standing:
-                          waiting, running, stalled, later, on hold, or ended. A task
-                          tracks the same.</span
+                          >Tracks source, typed answer, next actor, and status: waiting,
+                          running, stalled, later, on hold, or ended. A task tracks the
+                          same.</span
                         ></lf-gloss
                       >
                     </td>
@@ -2592,8 +2594,7 @@ flowchart TD
               </figure>
               <p id="data-bookkeeping-lede">
                 Leaf also keeps records for serving, live harness activity, browser
-                presence, delivery and diagnostics. A JSON record’s name on disk carries
-                its format’s number, as in <code>reader@1.json</code>:
+                presence, delivery and diagnostics:
               </p>
               <table id="data-table">
                 <thead>
@@ -2810,7 +2811,7 @@ flowchart TD
                 state being changed, and the operation. For each key, the latest action
                 that has not been withdrawn sets that part of the state, so a new pick
                 in an <code>lf-options</code> replaces the previous pick. A revision
-                that marks an element <code>restated</code>
+                that marks an element <code>invalidated</code>
                 <a href="#taking-back">takes back</a> what earlier actions decided about
                 it. <code>leaf page state</code> reports the result; the browser adds
                 <a href="#browser-updates">pending browser updates</a>.
@@ -2901,15 +2902,15 @@ flowchart TD
               <p id="try-walkthrough">
                 The inline sample uses this page’s event log and Undo. Its activity feed
                 lists the page’s history newest first. Open
-                <strong>Show activity</strong>, then type
+                <strong>Activity</strong>, then type
                 <em>After the canary is healthy</em> into <em>Something else</em>, and
-                press <kbd>Enter</kbd>. Press the notice counting new rows to reveal the
+                press <kbd>Enter</kbd>. Press <strong>Show 1 new</strong> to reveal the
                 answer. Pick <em>Later</em>, which takes its place and leaves the words
                 in the field. Then press <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac)
                 twice. The first press brings back the answer in words, and the second
-                takes it back too and returns the words to the field. Press the activity
-                notice to read the changed history; it waits so arrivals never move the
-                text being read.
+                takes it back too and returns the words to the field. Press
+                <strong>Show 1 new</strong> again to read the changed history; it waits
+                so arrivals never move the text being read.
               </p>
               <lf-sample
                 id="try-sample"
@@ -3064,7 +3065,7 @@ flowchart TD
                   <code>leaf page events</code> printed the log below, one record per
                   line; here each record is broken over a few lines. The first line of
                   the log, at <code>seq</code> 1, is the <code>version</code> event that
-                  stamped the page's first version. The browser generated each
+                  published the page's first version. The browser generated each
                   <code>attempt</code>.
                 </p>
                 <!-- Captured by driving this page's sample markup in Chrome on a scratch
@@ -3075,7 +3076,7 @@ flowchart TD
                 <lf-code id="captured-log">
                   <pre><code class="language-json">{"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": [], "words": ["After the canary is healthy"]},
- "says": "After the canary is healthy", "attempt": "1f82bf7ba6828718a418aa6076e29c63",
+ "summary": "After the canary is healthy", "attempt": "1f82bf7ba6828718a418aa6076e29c63",
  "id": "f541943a", "ts": "2026-09-23T22:09:53-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
@@ -3094,11 +3095,11 @@ flowchart TD
        "additionalProperties": false}},
    "answer": null},
  "attention": true,
- "facts": {"says": {}, "names": {}},
+ "facts": {"excerpts": {}, "names": {}},
  "seq": 2}
 {"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
- "says": "Later", "attempt": "26e7a30143df35cda03ec8b7b164f2b6",
+ "summary": "Later", "attempt": "26e7a30143df35cda03ec8b7b164f2b6",
  "id": "0450d79c", "ts": "2026-09-23T22:09:54-07:00",
  "meaning": {"scope": "page",
    "unit": "ship",
@@ -3117,7 +3118,7 @@ flowchart TD
        "additionalProperties": false}},
    "answer": null},
  "attention": true,
- "facts": {"says": {"ship-later": "Later Next week, after the load test."},
+ "facts": {"excerpts": {"ship-later": "Later Next week, after the load test."},
    "names": {"ship-later": "Later"}},
  "seq": 3}
 {"author": "user", "kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c",
@@ -3127,7 +3128,7 @@ flowchart TD
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
-                    <code>says</code>, the widget's name for what the user did, which
+                    <code>summary</code>, the widget's name for what the user did, which
                     Undo and Questions show, and <code>attempt</code>, its retry key.
                     Leaf added the remaining fields. <code>attention</code> records
                     whether the agent must hear of the event, as it must of an
@@ -3179,10 +3180,10 @@ flowchart TD
                   resolve or reopen. An undo can't be undone.
                 </li>
                 <li>
-                  <strong>The author's <code>restated</code></strong
+                  <strong>The author's <code>invalidated</code></strong
                   >: the agent adds this attribute to an element whose meaning a
                   revision changed, and the event that makes the revision live records
-                  it, whether or not the revision is stamped. An earlier pick loses a
+                  it, whether or not the revision is published. An earlier pick loses a
                   marked option and keeps the rest, the user's own words included; any
                   other decision resting on a marked element stops applying; and the
                   widget asks its question again. The attribute counts only in the
@@ -3200,9 +3201,9 @@ flowchart TD
               <p id="reports-writer">
                 A verb declared with <code>"writer": "agent"</code> accepts reports from
                 the agent. <code>leaf page report</code> appends a
-                <code>report</code> event, which updates the widget until a stamped
+                <code>report</code> event, which updates the widget until a published
                 version settles the report. A version settles it by writing the reported
-                state into the markup or by marking the element <code>overruled</code>.
+                state into the markup or by marking the element <code>superseded</code>.
                 The registry's
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/browser/registry.json"
@@ -3279,23 +3280,24 @@ flowchart TD
               When Leaf reads changed, valid page source or dependencies, it captures an
               immutable revision and makes it live. Identical captured inputs reuse a
               revision.
-              <code>leaf page stamp</code> adds a version note, a version number and a
+              <code>leaf page publish</code> adds a version note, a version number and a
               stable address such as <code>/versions/v2.html</code>. The live URL
               follows revisions; a tab displaying v1 stays on v1.
             </p>
             <p id="version-comparison">
-              The Versions list (<kbd>g</kbd> <kbd>V</kbd>) holds each stamped version.
-              Each version older than the one shown offers Compare, which marks what
-              changed since that version was stamped, the user's own edits and answers
-              included, in Changes mode. Once the page has changed, the version the user
-              last saw is labelled <em>last seen</em>. Where no version is that old, the
-              list holds the draft they left as <em>Your last visit</em>, with Compare.
-              Both are compared as the user left them, so what they had done there is no
-              change. Versions opens with that row selected, or else the newest version
-              before the one shown, and <kbd>v</kbd> presses the selected version's
-              Compare, so <kbd>g</kbd> <kbd>V</kbd> <kbd>v</kbd> marks what changed
-              since the user last looked. <kbd>Escape</kbd>, the panel's exit button,
-              Hide, or <kbd>g</kbd> <kbd>V</kbd> <kbd>v</kbd> again clears the marks.
+              The Versions list (<kbd>g</kbd> <kbd>V</kbd>) holds each published
+              version. Each version older than the one shown offers Compare, which marks
+              what changed since that version was published, the user's own edits and
+              answers included, in Changes mode. Once the page has changed, the version
+              the user last saw is labelled <em>last seen</em>. Where no version is that
+              old, the list holds the unpublished revision they left as
+              <em>Your last visit</em>, with Compare. Both are compared as the user left
+              them, so what they had done there is no change. Versions opens with that
+              row selected, or else the newest version before the one shown, and
+              <kbd>v</kbd> presses the selected version's Compare, so <kbd>g</kbd>
+              <kbd>V</kbd> <kbd>v</kbd> marks what changed since the user last looked.
+              <kbd>Escape</kbd>, the panel's exit button, Hide, or <kbd>g</kbd>
+              <kbd>V</kbd> <kbd>v</kbd> again clears the marks.
             </p>
             <p id="live-revisions">
               A tab on the live URL installs each new revision, preserving reading
@@ -3313,13 +3315,13 @@ flowchart TD
               <code>lf-options</code> whose heading and prose describe the action, and
               whose options take it or keep things as they are, so declining is an
               answer too. Picking an option answers the question, and picking it again
-              reopens it. Each request is independent of page stamps and of other
+              reopens it. Each request is independent of published versions and of other
               unanswered widgets, and the pick persists with the widget's id across
               unrelated edits. When the action or evidence changes enough to invalidate
               that permission, the author explains the change and marks the picked
-              option <code>restated</code>, which takes the pick back and asks again. A
-              request that depends on another decision is presented after that decision,
-              once the action to permit is concrete.
+              option <code>invalidated</code>, which takes the pick back and asks again.
+              A request that depends on another decision is presented after that
+              decision, once the action to permit is concrete.
             </p>
             <p id="permission-sample-guide">
               Choose Publish the report, then choose it again. The request changes
@@ -3354,7 +3356,7 @@ flowchart TD
           <section id="gate">
             <h2>Checks before a revision goes live</h2>
             <p>
-              Before making a revision live or stamping a version, Leaf validates the
+              Before making a revision live or publishing a version, Leaf validates the
               HTML structure, element declarations and the files the page names, and
               that no authored id is an event's or belongs to a widget in a message.
               Recorded decisions and threads never block a revision. An invalid save
@@ -3443,8 +3445,8 @@ flowchart TD
             <p id="decline">
               An edit preserves recorded choices unless it explicitly changes their
               basis. The agent marks an affected element
-              <code>restated</code> and explains why in the version note. Otherwise the
-              choice still applies. Wording, labels, placement and vocabulary can
+              <code>invalidated</code> and explains why in the version note. Otherwise
+              the choice still applies. Wording, labels, placement and vocabulary can
               change; the log keeps each action's original meaning. An action stays in
               the log but sets nothing once its widget is gone, or once a package
               changes what its verb does or no longer accepts its value.
@@ -3611,7 +3613,14 @@ flowchart TD
                     <th scope="row"><em>Still queued for Claude</em></th>
                     <td>Still queued two minutes after the user sent it.</td>
                   </tr>
-                  <tr id="stages-unheld">
+                  <tr id="stages-away">
+                    <th scope="row"><em>Saved — ask in Claude</em></th>
+                    <td>
+                      Saved on a local page whose session is away and cannot be woken by
+                      new input.
+                    </td>
+                  </tr>
+                  <tr id="stages-unclaimed">
                     <th scope="row"><em>No agent</em></th>
                     <td>
                       No session holds the page, so no agent picks the update up until a
@@ -3678,7 +3687,7 @@ flowchart TD
                   Editing a draft, moving a card, or resolving a thread requires no
                   answer (though any unanswered comment inside a resolved thread stays
                   owed its reply). A draft edit or card move’s label clears when the
-                  agent stamps a later revision or removes the widget—or, inside a
+                  agent publishes a later revision or removes the widget—or, inside a
                   thread message, when the agent next writes there or the thread
                   resolves. A multi-select choice with a Done button gets no label until
                   Done submits it.
@@ -3690,19 +3699,19 @@ flowchart TD
               <p id="updates-silence-lede" class="gist">
                 The server combines the agent’s latest start with observed session,
                 turn, and watcher activity; browser tabs,
-                <code>leaf page state</code>, and <code>readLivePages</code> all read
-                the same result.
+                <code>leaf page state</code>, and <code>LivePages</code> all read the
+                same result.
               </p>
               <figure id="updates-decision" class="diagram-figure gist">
                 <lf-diagram id="updates-decision-diagram">
                   <pre>
 flowchart TD
   accTitle: Activity status by first matching condition
-  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unheld page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input is not answering, otherwise the agent is away.
+  accDescr: Test each rule from top to bottom and stop at the first match. Otherwise continue to the next rule. An unclaimed page has no agent, active work is working, a silent turn went quiet, available input is awaits, stalled input won't wake the agent, otherwise the agent is away.
   Owner["No live session&lt;br/&gt;Status: No agent"] --&gt;|otherwise| Work["Work active&lt;br/&gt;Status: Working"]
   Work --&gt;|otherwise| Silent["Takes input, turn silent&lt;br/&gt;Status: Claude went quiet"]
   Silent --&gt;|otherwise| Input["Takes input&lt;br/&gt;Status: Awaits"]
-  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Not answering"]
+  Input --&gt;|otherwise| Stalled["Input stalled&lt;br/&gt;Status: Won't wake"]
   Stalled --&gt;|otherwise| Away["Status: Away"]
 </pre>
                 </lf-diagram>
@@ -3717,10 +3726,10 @@ flowchart TD
                 <ul id="updates-facts">
                   <li id="updates-fact-turn">
                     <strong>The turn.</strong> An open turn counts as running until 15
-                    minutes pass without a prompt, a start, a handover of the page or,
-                    in Codex, a tool call. Claude Code and Antigravity also report
-                    whether the session is busy and when an interruption ended its turn,
-                    and Claude Code and Codex report a dialog open in their window.
+                    minutes pass without a prompt, a start, a handoff of the page or, in
+                    Codex, a tool call. Claude Code and Antigravity also report whether
+                    the session is busy and when an interruption ended its turn, and
+                    Claude Code and Codex report a dialog open in their window.
                   </li>
                   <li id="updates-fact-watcher">
                     <strong>The watcher.</strong> The watch that Leaf’s hooks run
@@ -3728,9 +3737,9 @@ flowchart TD
                     Codex’s adapter marks the agent available for updates. Without a
                     watcher, the agent still counts as available where Leaf can open a
                     turn itself: by messaging an Antigravity conversation, resuming a
-                    retired Claude Code background job, or messaging a Claude Code
-                    session with <code>crossSessionInbound</code> set to
-                    <code>accept</code>.
+                    retired Claude Code background job or closed terminal session, or
+                    messaging a Claude Code session with
+                    <code>crossSessionInbound</code> set to <code>accept</code>.
                   </li>
                   <li id="updates-fact-status">
                     <strong>The start.</strong> The agent’s word that it has an item in
@@ -3744,8 +3753,9 @@ flowchart TD
                 <p id="updates-believed">
                   Work reads active while a start stands, the harness reports a busy
                   turn, or the turn has received input requiring an answer. Input is
-                  stalled if queued for two minutes, or left unanswered and unstarted
-                  when its turn ends. The Tasks list shows a line’s age.
+                  stalled at once while the agent is away, if queued for two minutes
+                  otherwise, or left unanswered and unstarted when its turn ends. The
+                  Tasks list shows a line’s age.
                 </p>
               </details>
               <table id="updates-readings" class="site-compact gist">
@@ -3810,13 +3820,13 @@ flowchart TD
                     </td>
                   </tr>
                   <tr id="updates-reading-nudge">
-                    <th scope="row">Not answering — comment again or ask in Claude</th>
+                    <th scope="row">Won't wake Claude — ask in Claude</th>
                     <td>
-                      An update has stalled, and nothing takes input now. The next one
-                      may wake the agent.
+                      An update has stalled, and nothing can wake the agent now. Prompt
+                      the agent in its own window to pick it up.
                     </td>
                   </tr>
-                  <tr id="updates-reading-unheld">
+                  <tr id="updates-reading-unclaimed">
                     <th scope="row">No agent</th>
                     <td>
                       No session holds the page (its session ended, closed the page, or
@@ -3868,26 +3878,28 @@ flowchart TD
                     <td>
                       Open tasks: updates still owed a reply or
                       <code>leaf task status … done</code>, and the tasks the agent
-                      opened itself. The agent’s own stand under <em>Running</em>,
-                      <em>Up next</em>, <em>Later</em> or <em>On hold</em>.
+                      opened itself. What stopped or failed comes first with its reason,
+                      then what runs, then what is ahead. A goal is one line, which
+                      opens to its steps.
                     </td>
                   </tr>
                   <tr>
                     <td>Done</td>
                     <td>
-                      Each list’s finished records: answered questions, a widget’s
-                      withdrawn ones and ended tasks. User decisions appear under
-                      Questions; answered conversations under the agent’s list. An
-                      answer on a page widget is listed once, under its question; the
-                      task it opened leaves no record.
+                      Finished records, folded at the foot of Tasks: answered questions,
+                      a widget’s withdrawn ones and ended tasks. An answer is listed
+                      once, as its question: in Tasks while the agent still owes work on
+                      it, then in Done.
                     </td>
                   </tr>
                 </tbody>
               </table>
               <p id="progress-lists-answer">
-                The user answers a question in the widget or thread that asks it, where
-                its card in Questions takes them; Leaf adds no control of its own for
-                ending one. A widget’s question is answered by the verb its
+                The user answers a question in the widget or thread that asks it. Each
+                is one line in Questions: a question on the page goes there when
+                pressed, and one asked in a thread opens to its message, the first of
+                them already open. Leaf adds no control of its own for ending a
+                question. A widget’s question is answered by the verb its
                 <code>question</code> names: a pick, or Done on a multi-select choice. A
                 question in a thread is answered by the user’s reply there, in words or
                 a reaction such as 👍. The agent ends its own tasks with
@@ -3899,6 +3911,13 @@ flowchart TD
                 Done also records failed and dropped tasks.
               </p>
 
+              <p id="progress-lists-held">
+                Each list keeps its lines in place while it stands open. What is
+                answered or ends changes its own line, and what arrives counts on the
+                tab and joins the list when the user next opens it, or when
+                <kbd>q</kbd> goes to it.
+              </p>
+
               <p id="progress-lists-thread">
                 A thread’s leading record says which side it awaits, from its updates,
                 questions, and tasks. The page-wide lists collect that work across
@@ -3906,7 +3925,7 @@ flowchart TD
                 the agent’s list shows the thread’s unanswered update, and the decision
                 leaves Questions until it needs the user again. A thread about one row
                 the deciding widget draws leaves the decision there. By naming a
-                decision in a task’s <code>--gates</code>, the agent also keeps it out
+                decision in a task’s <code>--blocks</code>, the agent also keeps it out
                 of Questions until that task ends.
               </p>
             </section>
@@ -3930,7 +3949,7 @@ flowchart TD
                     <th scope="row">Status line</th>
                     <td>Dim thread line + panel status + item label</td>
                     <td>
-                      <code>leaf thread reply --ephemeral</code> /
+                      <code>leaf thread reply --progress</code> /
                       <code>leaf task status ... running</code>
                     </td>
                   </tr>
@@ -3978,7 +3997,7 @@ flowchart TD
                     <th scope="row">Version note</th>
                     <td>Versions, beside the version it names</td>
                     <td>
-                      <code>leaf page stamp</code>
+                      <code>leaf page publish</code>
                       <lf-gloss class="note-cue"
                         >Older tabs<span popover
                           >A tab viewing an earlier version stays there and shows
@@ -4002,7 +4021,7 @@ flowchart TD
                   <li id="updates-written-progress">
                     <strong
                       ><code
-                        >leaf thread reply &lt;answer.ref&gt; --ephemeral</code
+                        >leaf thread reply &lt;answer.ref&gt; --progress</code
                       ></strong
                     >
                     Names upcoming work before reads or edits, setting page status and a
@@ -4037,7 +4056,7 @@ flowchart TD
                     thread if the user answered in chat.
                   </li>
                   <li id="updates-written-stamp">
-                    <strong><code>leaf page stamp --text "…"</code></strong>
+                    <strong><code>leaf page publish --text "…"</code></strong>
                     Records the version note in Versions, and makes the saved source
                     live if it isn’t yet.
                   </li>
@@ -4088,10 +4107,11 @@ flowchart TD
                 the goal, and opens each step under it: a task of its own, or a question
                 to the user. The plan shows each goal with its steps, the one under way,
                 the finished ones and where their results are, and the ones ahead,
-                including those waiting on the user. It heads the tabbed view's list of
-                the agent's work, and Questions can group its items by it. The plan is
-                read from the tasks and questions themselves, so it never runs ahead of
-                the work.
+                including those waiting on the user. In Tasks, each open goal is a line
+                that opens to the steps it counts. A question the goal waits on is one
+                of them, and its line goes to the question, as the goal's own mark does.
+                In Questions, that question's line names the goal. The plan is read from
+                the tasks and questions themselves, so it never runs ahead of the work.
               </p>
               <details id="progress-plan-contract">
                 <summary>Goal commands and lifetime</summary>
@@ -4176,13 +4196,13 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                     <td>⌥-click a named box in a diagram or a point in a chart</td>
                     <td><code>element</code> and <code>part</code>, the part's key</td>
                   </tr>
-                  <tr id="anchor-datum">
+                  <tr id="anchor-item">
                     <td>Data value</td>
                     <td>
                       Select words inside one value a widget drew from a data source
                     </td>
                     <td>
-                      <code>element</code>, <code>quote</code> and <code>datum</code>,
+                      <code>element</code>, <code>quote</code> and <code>item</code>,
                       the value's key. A value from an external source adds
                       <code>source</code> and a digest of the value, or the source's
                       revision where the widget gives the item a lasting identity. A
@@ -4192,7 +4212,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                   </tr>
                   <tr id="anchor-drawing">
                     <td>Drawing</td>
-                    <td>Draw on the page in Draw mode (<kbd>w</kbd>)</td>
+                    <td>⌥-drag on the page, or draw in Draw mode (<kbd>w</kbd>)</td>
                     <td>An element anchor, plus the strokes</td>
                   </tr>
                   <tr id="anchor-design">
@@ -4260,7 +4280,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 </p>
                 <p id="passage-refusals">
                   Only the browser reads rendered widget words; the server checks the
-                  file only as advice and reports where the page will show the thread
+                  file only as a warning and reports where the page will show the thread
                   when the quote matches zero or several times.
                 </p>
               </details>
@@ -4740,21 +4760,21 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
             <section id="drawings">
               <h2>Drawings</h2>
               <p id="drawings-anchor">
-                In Draw mode, which <kbd>w</kbd> turns on and off, the user draws
-                freehand on the page and writes a comment beside the ink. The drawing is
-                anchored on the element under the start of its first stroke, or the
-                nearest one. The comment stores up to 32 strokes as positions within
-                that element's box, or in the coordinates of a picture inside it, with
-                the box's size, the words the ink covers, and the window size and colour
-                scheme it was drawn in.
+                An ⌥-drag draws freehand on the page, and the user writes a comment
+                beside the ink. In Draw mode, which <kbd>w</kbd> turns on and off, every
+                drag draws. The drawing is anchored on the element under the start of
+                its first stroke, or the nearest one. The comment stores up to 32
+                strokes as positions within that element's box, or in the coordinates of
+                a picture inside it, with the box's size, the words the ink covers, and
+                the window size and colour scheme it was drawn in.
               </p>
               <p id="drawings-replay">
                 The ink moves with its element and scales with a picture; words that
                 reflow can move out from under it. Once a revision changes the element,
                 the ink comes off and the thread links to the version it was drawn on.
                 The comment gives the agent the covered words, and
-                <code>leaf page picture</code> renders that version again, in the same
-                window with the ink over it.
+                <code>leaf page render-drawing</code> renders that version again, in the
+                same window with the ink over it.
               </p>
             </section>
             <section id="message-widgets">
@@ -4771,8 +4791,8 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
               <p id="message-widgets-state">
                 A widget on the page takes its state from the revision being viewed:
                 that revision's markup plus the actions taken up to it, less what a
-                <code>restated</code> mark took back. A widget in a message belongs to
-                no revision. Its state is its markup plus every action taken on it,
+                <code>invalidated</code> mark took back. A widget in a message belongs
+                to no revision. Its state is its markup plus every action taken on it,
                 whichever revision is open, and no revision can restate it. Choosing the
                 answer to its question hands the thread back to the agent.
               </p>
@@ -6027,7 +6047,7 @@ sequenceDiagram
                   <tr>
                     <td><kbd>C</kbd></td>
                     <td>
-                      Focus the comment field, unfolding the panel and leaving an open
+                      Focus the comment field, expanding the panel and leaving an open
                       view or mode.
                     </td>
                   </tr>
@@ -6277,13 +6297,13 @@ sequenceDiagram
               <p id="navigation-queue-rule">
                 <kbd>q</kbd> / <kbd>Shift</kbd> + <kbd>q</kbd> walk work waiting on the
                 user: open questions and updates to send again, in the order Questions
-                lists them, which the user can group by place on the page, by kind or by
-                the agent’s plan. The walk reveals closed tabs or disclosures. A
-                single-choice question ends when answered; a multi-select choice waits
-                for Done. Later presses walk the remaining work. The answer that leaves
-                none confirms with a brief green check on the icon (and announces “No
-                questions” to screen readers); each press after it makes the panel say
-                “No questions”.
+                lists them. While Questions is open, the walk opens the line of one
+                asked in a thread as it arrives. The walk reveals closed tabs or
+                disclosures. A single-choice question ends when answered; a multi-select
+                choice waits for Done. Later presses walk the remaining work. The answer
+                that leaves none confirms with a brief green check on the icon (and
+                announces “No questions” to screen readers); each press after it makes
+                the panel say “No questions”.
               </p>
               <p id="navigation-tab-rule">
                 Page walks through open threads and unsent comments (<kbd>t</kbd>),
@@ -6451,10 +6471,10 @@ sequenceDiagram
                   <tr>
                     <td>Back / Forward returns</td>
                     <td>
-                      Leaf restores the view, the reading position, and focus or the
-                      selection where what they were on is still drawn, after a reload
-                      too. A newly hidden destination is revealed again. A newer gesture
-                      cancels a delayed return.
+                      Leaf restores the view, the reading position, and focus, with the
+                      caret or selection in a text field, where what they were on is
+                      still drawn, after a reload too. A newly hidden destination is
+                      revealed again. A newer gesture cancels a delayed return.
                     </td>
                   </tr>
                 </tbody>
@@ -6508,7 +6528,7 @@ sequenceDiagram
                 <li><a href="#loading-stages">Page loading</a></li>
                 <li><a href="#browser-updates">Pending browser updates</a></li>
                 <li>
-                  <a href="#browser-freshness">News and state reads</a>
+                  <a href="#browser-freshness">Stream and state reads</a>
                 </li>
                 <li><a href="#browser-drawing">Drawing current state</a></li>
                 <li><a href="#browser-local">Browser-owned state</a></li>
@@ -6708,15 +6728,15 @@ flowchart TD
             </details>
           </section>
           <section id="browser-freshness">
-            <h2>News and state reads</h2>
+            <h2>Stream and state reads</h2>
             <figure id="runtime-freshness-flow" class="diagram-figure">
               <lf-diagram id="runtime-freshness-flow-diagram">
                 <pre>
 flowchart TD
   accTitle: What brings each reading to the tab
-  accDescr: The page's server writes to one held news stream whenever the page's reading changes, and a changed reading triggers a state request. While a widget reads other live pages, the same stream carries their list.
-  News["Follow news, held open&lt;br/&gt;GET /api/news"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
-  Reader["A widget reads&lt;br/&gt;other live pages"] --&gt;|the stream asks for them| Pages["The list on the same stream&lt;br/&gt;GET /api/news?pages=1"]
+  accDescr: The page's server writes to one held stream whenever the page's reading changes, and a changed reading triggers a state request. While a widget reads other live pages, the same stream carries their list.
+  Stream["Follow page freshness, held open&lt;br/&gt;GET /api/stream"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
+  Reader["A widget reads&lt;br/&gt;other live pages"] --&gt;|the stream asks for them| Pages["The list on the same stream&lt;br/&gt;GET /api/stream?pages=1"]
 </pre>
               </lf-diagram>
               <figcaption>
@@ -6734,7 +6754,7 @@ flowchart TD
                 </tr>
               </thead>
               <tbody>
-                <tr id="browser-news">
+                <tr id="browser-stream">
                   <th scope="row">Visible tab</th>
                   <td>
                     Holds one request open, which the server writes to when the page
@@ -6743,9 +6763,9 @@ flowchart TD
                       >Tokens<span popover
                         >Page freshness covers file stamps plus session and watcher
                         presence. The live-pages list rides the same stream only while a
-                        reader subscribes to <code>readLivePages</code>, so another
-                        page’s change re-reads only that list. A page in a frame keeps
-                        its stream while its frame is hidden; a live sample holds
+                        reader subscribes to <code>LivePages</code>, so another page’s
+                        change re-reads only that list. A page in a frame keeps its
+                        stream while its frame is hidden; a live sample holds
                         none.</span
                       ></lf-gloss
                     >
@@ -6974,18 +6994,16 @@ flowchart LR
             <ul id="access-others">
               <li id="access-sites">
                 <strong>Another website</strong> open in the user’s browser can’t read a
-                Leaf page or write to it. It can’t open one either, since each page’s
-                address holds a part only the key’s holder can work out, except by going
-                Back to a page the user left in the same tab or, in Chrome, by
-                redirecting a tab in which the user typed that website’s address. Where
-                the page is served over http on a hostname, a website on a sibling host,
-                as <code>other.example.com</code> is to <code>leaf.example.com</code>,
-                can open it too.
+                Leaf page or write to it. It can open one in a tab by a link to the
+                server’s host and port, as it can any site the user is signed in to, and
+                what the user goes on typing there goes into the page. A website on a
+                sibling host, as <code>other.example.com</code> is to
+                <code>leaf.example.com</code>, can also show the page in a frame.
               </li>
               <li id="access-pages">
                 <strong>Another Leaf page</strong> on the machine can’t read this page’s
-                content or write to it from its scripts. Where the pages are served over
-                http on a hostname, its scripts can open this page in a tab.
+                content or write to it from its scripts. They can open this page in a
+                tab or a frame.
               </li>
               <li id="access-accounts">
                 <strong>Another account</strong> on the machine can’t open Leaf’s files:
@@ -7253,8 +7271,8 @@ flowchart LR
                   its component issues. It calls one of Leaf’s functions, or writes one
                   of Leaf’s elements in what it draws, only where it needs one, and
                   <code>lf-verdict</code>, below, needs neither. Its
-                  <code>pressAttributes</code> comes from Leaf’s library of shared web
-                  code, which is outside the interface.
+                  <code>buttonAttributes</code> comes from Leaf’s public library
+                  (<code>/runtime/lib/controls.js</code>).
                 </figcaption>
               </figure>
             </section>
@@ -7282,7 +7300,7 @@ flowchart LR
                 <lf-activity id="verdict-activity"></lf-activity>
               </lf-sample>
               <p id="verdict-live-steps">
-                Open <strong>Show activity</strong>, press <strong>Ship</strong>, then
+                Open <strong>Activity</strong>, press <strong>Ship</strong>, then
                 <strong>Show 1 new</strong>, and undo with <kbd>⌘Z</kbd> (<kbd
                   >Ctrl+Z</kbd
                 >
@@ -7386,14 +7404,14 @@ flowchart LR
                   component issues <code>RecordAction</code>.
                 </p>
                 <lf-code id="verdict-module">
-                  <pre><code class="language-js">import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+                  <pre><code class="language-js">import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 
 const CHOICES = [
@@ -7419,18 +7437,18 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: label,
-            }).pipe(Command.asNoop),
+              summary: label,
+            }),
           ),
   },
   view: (h) =&gt; {
     const decide = h.props.state?.decide;
-    return drawRoot(h, (root) =&gt;
+    return renderHost(h, (root) =&gt;
       root.children(
         CHOICES.map(([value, label]) =&gt; {
           const pressed = decide?.value === value;
           return h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .attr("data-lf-part", `choice:${value}`)
             .attr("aria-pressed", String(pressed))
             .attr("aria-disabled", String(!decide?.available))
@@ -7438,7 +7456,7 @@ const Verdict = Html.component({
             .on("click", Message.Chose({ value, label }))
             .children(
               pressed
-                ? symbolSvg(h, decide?.delivered ? "pickup" : "check", "lf-picked")
+                ? symbolSvg(h, decide?.delivered ? "delivered" : "check", "lf-picked")
                 : null,
               label,
             );
@@ -7456,22 +7474,22 @@ export default defineWidget("lf-verdict", Verdict);
                     package on the page share.</lf-note
                   >
                   <lf-note at="2"
-                    ><code>defineWidget</code>, <code>drawRoot</code> and
+                    ><code>defineWidget</code>, <code>renderHost</code> and
                     <code>widgetProps</code> are Leaf’s, and so is
                     <code>RecordAction</code>, one of the Commands Leaf’s services carry
                     out. <code>effect-widget.js</code> exports all four.</lf-note
                   >
                   <lf-note at="8"
-                    ><code>pressAttributes</code> comes from Leaf’s library of shared
-                    web code. It gives a button the attributes of a press in Leaf’s
-                    answer role, so the button wears the face Leaf gives the answers a
-                    question offers.</lf-note
+                    ><code>buttonAttributes</code> comes from Leaf’s public library. It
+                    gives a button the attributes of a press in Leaf’s answer role, so
+                    the button wears the face Leaf gives the answers a question
+                    offers.</lf-note
                   >
                   <lf-note at="9"
                     ><code>symbolSvg</code> draws Leaf’s receipt ticks from
                     <code>symbols.js</code>: one tick (<code>check</code>) while queued
-                    and two (<code>pickup</code>) once <code>decide.delivered</code> is
-                    true.</lf-note
+                    and two (<code>delivered</code>) once
+                    <code>decide.delivered</code> is true.</lf-note
                   >
                   <lf-note at="11"
                     >A label for each answer the declaration’s <code>enum</code> lists.
@@ -7510,17 +7528,18 @@ export default defineWidget("lf-verdict", Verdict);
                     <code>decide</code>. For a verb with a <code>record</code>, the
                     action’s <code>detail</code> is the value to record, under the key
                     <code>value</code>, which Leaf then sets as
-                    <code>decide.value</code>. <code>says</code> names the press in the
-                    widget’s words. A screen reader says them as Leaf acknowledges the
-                    press, and Undo names the press with them in this tab.</lf-note
+                    <code>decide.value</code>. <code>summary</code> names the press in
+                    the widget’s words. A screen reader says them as Leaf acknowledges
+                    the press, and Undo names the press with them in this tab.</lf-note
                   >
                   <lf-note at="35"
                     >Leaf has set the new <code>state</code> before the Command ends, so
                     the press shows before the browser’s next frame. If the server then
                     refuses the action, Leaf sets <code>state</code> back to what the
-                    server holds. The Command ends with what became of the action, which
-                    a component that draws from <code>state</code> doesn’t need, so
-                    <code>Command.asNoop</code> drops it.</lf-note
+                    server holds. <code>RecordAction.make</code> reports nothing back,
+                    since a component that draws from <code>state</code> needs no reply;
+                    use <code>RecordAction.withAdmission</code> when it must react to a
+                    refusal.</lf-note
                   >
                   <lf-note at="39"
                     >The view draws from the props each time they change.
@@ -7529,7 +7548,7 @@ export default defineWidget("lf-verdict", Verdict);
                     <code>?.</code> and draws no answer.</lf-note
                   >
                   <lf-note at="40"
-                    ><code>drawRoot</code> draws the widget’s own element,
+                    ><code>renderHost</code> draws the widget’s own element,
                     <code>lf-verdict</code>, with the attributes Leaf computes for it,
                     the author’s among them. The view adds the buttons as its children,
                     so the stylesheet’s rule on <code>lf-verdict</code> spaces
@@ -7572,7 +7591,7 @@ export default defineWidget("lf-verdict", Verdict);
   display: flex;
   flex-wrap: wrap;
   gap: var(--lf-sp-2);
-  min-block-size: var(--lf-line);
+  min-block-size: var(--lf-control-height);
 }
 </code></pre>
                   <lf-note at="4"
@@ -7580,9 +7599,9 @@ export default defineWidget("lf-verdict", Verdict);
                     gap follows the theme the page selects.</lf-note
                   >
                   <lf-note at="5"
-                    ><code>--lf-line</code> is the height of a one-line control.
-                    Reserving it keeps the page still when the module loads and draws
-                    the buttons.</lf-note
+                    ><code>--lf-control-height</code> is the height of a one-line
+                    control. Reserving it keeps the page still when the module loads and
+                    draws the buttons.</lf-note
                   >
                 </lf-code>
               </details>
@@ -7591,8 +7610,7 @@ export default defineWidget("lf-verdict", Verdict);
               <h2>Needs and their forms</h2>
               <p id="interface-forms-lede" class="gist">
                 Every capability a package gets from Leaf falls into one of nine forms
-                below. Standard HTML, CSS, browser APIs, and Leaf’s stateless web
-                library sit outside the interface.
+                below. Standard HTML, CSS, and browser APIs sit outside the interface.
               </p>
               <table id="interface-forms-table" class="site-compact gist">
                 <thead>
@@ -7681,7 +7699,7 @@ export default defineWidget("lf-verdict", Verdict);
                       <lf-gloss class="note-cue"
                         >Controls<span popover
                           >Native controls like <code>&lt;button&gt;</code> take the
-                          theme automatically; Leaf’s shared library builds Leaf-styled
+                          theme automatically; Leaf’s public library builds Leaf-styled
                           controls.</span
                         ></lf-gloss
                       >
@@ -7689,8 +7707,12 @@ export default defineWidget("lf-verdict", Verdict);
                   </tr>
                   <tr id="form-part">
                     <th scope="row">Sub-part Leaf builds inside a widget</th>
-                    <td>Class selected by the stylesheet</td>
-                    <td><code class="nowrap">.lf-compose-field</code></td>
+                    <td>Semantic element or attribute selected by the stylesheet</td>
+                    <td>
+                      <code class="nowrap"
+                        >[data-lf-thread-surface] &gt; details &gt; summary</code
+                      >
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -7699,7 +7721,12 @@ export default defineWidget("lf-verdict", Verdict);
                   href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
                   >Extending Leaf</a
                 >
-                describes each form,
+                and
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-styling.md"
+                  >Styling widgets, themes, and Leaf's chrome</a
+                >
+                describe each form,
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/kernel-registry.json"
                   ><code>kernel-registry.json</code></a
@@ -7785,8 +7812,8 @@ export default defineWidget("lf-verdict", Verdict);
               </p>
               <ol id="interface-growth-questions">
                 <li id="growth-need">
-                  <strong>Does the widget need Leaf for this?</strong> HTML, CSS, the
-                  browser’s APIs and Leaf’s library add nothing to the interface.
+                  <strong>Does the widget need Leaf for this?</strong> HTML, CSS, and
+                  the browser’s APIs add nothing to the interface.
                 </li>
                 <li id="growth-outside">
                   <strong>Can Leaf do it without the widget’s help?</strong> Work Leaf

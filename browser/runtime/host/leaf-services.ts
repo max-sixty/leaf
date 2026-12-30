@@ -1,7 +1,7 @@
 /* Leaf's widget Command services (`Command.Service`) and their internal host layer
    (`leafServicesLayer`). Package authors import the service classes from the public
    entry point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`),
-   while `Seat` (`host/widget-seat.ts`) provides `leafServicesLayer` to each mounted
+   while `WidgetHost` (`host/widget-host.ts`) provides `leafServicesLayer` to each mounted
    widget, from the widget's identity: a service that acts on what the widget drew finds
    it in the widget's own drawing (readings/references.js, `drawnWidget`), so a widget in
    a message drawn twice acts on its own copy. The seat also provides the services of
@@ -10,13 +10,27 @@
    without constructing the host layer themselves.
 
    Each service runs in the task of the input that asked. */
-import { Command, type Context, Effect, Layer, Schema } from "/vendor/effect-ui.js";
+import {
+  Command,
+  type Context,
+  Effect,
+  HttpClientError,
+  Layer,
+  Option,
+  Schema,
+  Semaphore,
+} from "/vendor/effect-ui.js";
 import { CommandDispatch, PageNavigation } from "../records/app-services.js";
 import { ThreadActions } from "../records/thread/actions.js";
 import { documentContextFor } from "../base/document-context.js";
 import { fileRequestError } from "./file-api.js";
 import { Notifications } from "../transport/notifications.js";
-import { RequestError, ServerClient } from "../transport/server-client.js";
+import {
+  type JsonEndpoint,
+  type JsonRequestOptions,
+  RequestError,
+  ServerClient,
+} from "../transport/server-client.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { drawingOf } from "../readings/references.js";
 import { readAtom } from "../base/state-atom.js";
@@ -31,7 +45,7 @@ import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 import type { Wrote } from "../records/pending/dispatch.js";
-import type { ServedFileSnapshot } from "../../types/contract.js";
+import type { ApiContracts, ServedFileSnapshot } from "../../types/contract.js";
 import { exceptionError } from "../lib/exception.js";
 
 /** What became of a recorded gesture. */
@@ -47,36 +61,56 @@ const BoundFile = Schema.Struct({
   revision: Schema.String,
 });
 
-/** Record an action of the widget's `verb`. `attempt` names the generation of the
- *  verb's draft (`draft(id, verb, unit).read()?.attempt`) whose words the action records:
- *  Leaf sends it as that generation while the draft still holds it, and otherwise
- *  sends nothing, so words written since stay unsent. The box reads empty while it is
- *  on its way, a refusal gives the words back, the log taking it settles the draft in
- *  every tab, and taking the action back gives back the words its verb declares, or
- *  where it declares none, the draft's, in the tab that sent them. An action without an
- *  attempt gives back those it leaves out of the user's answer. */
-export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
-  args: {
-    verb: Schema.String,
-    detail: Schema.Record(Schema.String, Schema.Unknown),
-    says: Schema.optional(Schema.String),
-    attempt: Schema.optional(Schema.String),
-  },
-  success: Delivery,
-}) {}
+const silentByDefault = <Self, S, Args extends ReadonlyArray<any>, A, R>(
+  service: S &
+    (new (_: never) => Self) & {
+      make(...args: Args): Command.Issued<A, R, A, "Effect">;
+    },
+) => {
+  const issue = service.make;
+  const rest: Omit<S, "make"> & (new (_: never) => Self) = service;
+  return Object.assign(rest, {
+    make: (...args: Args) => issue(...args).pipe(Command.asNoop),
+    /** Issue the Command and receive its `"admitted" | "refused" | "unrecorded"` outcome,
+     *  which `make` drops. */
+    withAdmission: issue,
+  });
+};
+
+/** Record an action of the widget's `verb`. `attempt` names the generation of the verb's
+ *  draft (`Draft` in `effect-widget.js`, or `WidgetField`'s `RequestedSend`) whose words
+ *  the action records: Leaf sends it as that generation while the draft still holds it,
+ *  and otherwise sends nothing, so words written since stay unsent. The box reads empty
+ *  while it is on its way, a refusal gives the words back, the log taking it settles the
+ *  draft in every tab, and taking the action back gives back the words its verb
+ *  declares, or where it declares none, the draft's, in the tab that sent them. An
+ *  action without an attempt gives back those it leaves out of the user's answer. */
+export class RecordAction extends silentByDefault(
+  Command.Service<RecordAction>()("leaf/RecordAction", {
+    args: {
+      verb: Schema.String,
+      detail: Schema.Record(Schema.String, Schema.Unknown),
+      summary: Schema.optional(Schema.String),
+      attempt: Schema.optional(Schema.String),
+    },
+    success: Delivery,
+  }),
+) {}
 
 /** Take back the widget's latest standing action of `verb` (or its `unit`). */
-export class TakeBack extends Command.Service<TakeBack>()("leaf/TakeBack", {
-  args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
-  success: Delivery,
-}) {}
+export class UndoAction extends silentByDefault(
+  Command.Service<UndoAction>()("leaf/UndoAction", {
+    args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
+    success: Delivery,
+  }),
+) {}
 
 /** Where `Navigate` takes the user: one of these, told apart by its own field. */
 const Destination = Schema.Union([
   Schema.Struct({ work: Schema.String }),
   Schema.Struct({ nextQuestionIn: Schema.String }),
   Schema.Struct({
-    datum: Schema.String,
+    item: Schema.String,
     reference: Schema.String,
     success: Schema.String,
     missing: Schema.String,
@@ -111,7 +145,7 @@ export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread",
 
 export class ComposeThread extends Command.Service<ComposeThread>()(
   "leaf/ComposeThread",
-  { args: { datum: Schema.optional(Schema.String) } },
+  { args: { item: Schema.optional(Schema.String) } },
 ) {}
 
 /** A press of the widget's `ThreadMark` (threads.js): it toggles the thread card or
@@ -125,7 +159,7 @@ const ThreadActionPayload = Schema.Union([
     kind: Schema.Literal("start"),
     text: Schema.String,
     anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-    datum: Schema.optional(Schema.String),
+    item: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
   }),
   Schema.Struct({
@@ -160,10 +194,12 @@ const ThreadActionPayload = Schema.Union([
  *  the widget's drafts whose words the comment carries, which Leaf sends as
  *  `RecordAction` does: the box empties, a refusal or an undo gives the words back, and
  *  a draft that no longer holds that generation sends nothing. */
-export class ThreadAction extends Command.Service<ThreadAction>()("leaf/ThreadAction", {
-  args: { action: ThreadActionPayload },
-  success: Delivery,
-}) {}
+export class ThreadAction extends silentByDefault(
+  Command.Service<ThreadAction>()("leaf/ThreadAction", {
+    args: { action: ThreadActionPayload },
+    success: Delivery,
+  }),
+) {}
 
 export class Generate extends Command.Service<Generate>()("leaf/Generate", {
   args: {
@@ -196,6 +232,25 @@ export class FetchFromConnection extends Command.Service<FetchFromConnection>()(
   },
 ) {}
 
+/** Answer a question that another live page lists with an `offer` (`LivePages`), as a
+ *  press there does: that page records it, its agent hears of it, and Undo there takes it
+ *  back. `question` is the question's id, `choice` the id of one of the offer's choices, or
+ *  null to take the answer back, and `reading` the offer's own. Answers go out one at a
+ *  time, in the order pressed. The Command fails with words to show where that page
+ *  refused, as it does once the question or its choices read otherwise. */
+export class AnswerQuestion extends Command.Service<AnswerQuestion>()(
+  "leaf/AnswerQuestion",
+  {
+    args: {
+      page: Schema.String,
+      question: Schema.String,
+      choice: Schema.NullOr(Schema.String),
+      reading: Schema.String,
+    },
+    error: Failure,
+  },
+) {}
+
 export class ReadFile extends Command.Service<ReadFile>()("leaf/ReadFile", {
   args: { binding: Schema.String },
   success: BoundFile,
@@ -214,7 +269,7 @@ export class SaveFile extends Command.Service<SaveFile>()("leaf/SaveFile", {
 /** Every service a widget may ask of Leaf. */
 export type LeafServices =
   | RecordAction
-  | TakeBack
+  | UndoAction
   | Navigate
   | Announce
   | OpenThread
@@ -222,6 +277,7 @@ export type LeafServices =
   | ThreadAction
   | Generate
   | FetchFromConnection
+  | AnswerQuestion
   | ReadFile
   | SaveFile;
 
@@ -260,66 +316,91 @@ class HostRequestError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("HostRequestError", { message: Schema.String }) {}
 
-const postJson = (body: unknown): RequestInit => ({
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
+const decodeStaleFile = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ current: BoundFile })),
+);
+
+const clientError = (error: unknown) =>
+  exceptionError(
+    HttpClientError.isHttpClientError(error) ? (error.cause ?? error) : error,
+  );
+
+/** The page sends answers in the order pressed. The layers below are built for each
+ *  widget, so its one queue stands outside them. */
+const answerTurn = Semaphore.makeUnsafe(1);
 
 const hostRequestLayers = Layer.unwrap(
   Effect.map(ServerClient, (client) => {
-    const liveRequest = <T>(
-      path: string,
-      init: RequestInit,
-      what: string,
+    const liveRequest = <K extends JsonEndpoint>(
+      endpoint: K,
+      options: JsonRequestOptions<K>,
       offlineMessage: string,
-      onError: (error: unknown) => Error = exceptionError,
-    ): Effect.Effect<T, Error> =>
+      onError: (error: unknown) => Error = clientError,
+    ): Effect.Effect<ApiContracts[K]["response"], Error> =>
       Effect.suspend(() =>
         serverReachable(readAtom)
-          ? client
-              .requestJson<T>(client.pageUrl(path), init, what)
-              .pipe(Effect.mapError(onError))
+          ? client.requestJson(endpoint, options).pipe(Effect.mapError(onError))
           : Effect.fail(new HostRequestError({ message: offlineMessage })),
-      );
-    const fileRequest = <T>(binding: string, options?: RequestInit) =>
-      liveRequest<T>(
-        `api/files/${encodeURIComponent(binding)}`,
-        { cache: "no-store", ...options },
-        "file",
-        "File editing is available in live pages.",
-        fileRequestError,
       );
     return Layer.mergeAll(
       // One generation against the host's model, independent of page state and data. The
       // server owns credentials and request validation; a failed request is never retried
       // here, since it may already have incurred a charge.
       Generate.toLayer(({ input, instructions, schema }) =>
-        liveRequest<typeof Generate.success.Type>(
-          "api/llm",
-          postJson({
-            input,
-            ...(instructions !== undefined && { instructions }),
-            schema,
-          }),
-          "LLM generation",
+        liveRequest(
+          "POST /api/llm",
+          {
+            body: {
+              input,
+              ...(instructions !== undefined && { instructions }),
+              schema,
+            },
+            what: "LLM generation",
+          },
           "LLM generation is available in live pages.",
         ),
       ),
       // A page names an explicit host grant; credentials and HTTP policy stay there.
       // Fetching neither changes page state nor retries a failed request.
       FetchFromConnection.toLayer(({ connection, path }) =>
-        liveRequest<typeof FetchFromConnection.success.Type>(
-          `api/connections/${encodeURIComponent(connection)}`,
-          postJson({ path }),
-          "HTTP connection",
+        liveRequest(
+          "POST /api/connections/:name",
+          {
+            params: { name: connection },
+            body: { path },
+            what: "HTTP connection",
+          },
           "HTTP connections are available in live pages.",
         ),
+      ),
+      AnswerQuestion.toLayer(({ page, ...answer }) =>
+        liveRequest(
+          "POST /api/pages/:key/answer",
+          {
+            params: { key: page },
+            body: answer,
+            what: "answer",
+          },
+          "Another page can be answered from a live page.",
+          (error) =>
+            error instanceof RequestError && error.said !== undefined
+              ? error
+              : new HostRequestError({ message: "Leaf’s server did not answer" }),
+        ).pipe(answerTurn.withPermits(1), Effect.asVoid),
       ),
       // The server answers a binding the page lacks as no file, keeping the console clean
       // for a designed state; the editor still shows it as unavailable.
       ReadFile.toLayer(({ binding }) =>
-        fileRequest<ServedFileSnapshot | null>(binding).pipe(
+        liveRequest(
+          "GET /api/files/:name",
+          {
+            params: { name: binding },
+            init: { cache: "no-store" },
+            what: "file",
+          },
+          "File editing is available in live pages.",
+          fileRequestError,
+        ).pipe(
           Effect.filterOrFail(
             (file): file is ServedFileSnapshot => file !== null,
             () =>
@@ -336,7 +417,17 @@ const hostRequestLayers = Layer.unwrap(
       // written the file and then failed, as a host that keeps the page elsewhere does when
       // its store refuses the commit.
       SaveFile.toLayer(({ binding, revision, text }) =>
-        fileRequest<ServedFileSnapshot>(binding, postJson({ revision, text })).pipe(
+        liveRequest(
+          "POST /api/files/:name",
+          {
+            params: { name: binding },
+            body: { revision, text },
+            init: { cache: "no-store" },
+            what: "file",
+          },
+          "File editing is available in live pages.",
+          fileRequestError,
+        ).pipe(
           // `fileRequestError` passes on a `RequestError` only where the server said why.
           Effect.catchIf(
             (error): error is RequestError =>
@@ -344,7 +435,7 @@ const hostRequestLayers = Layer.unwrap(
             (error) =>
               Effect.succeed({
                 refused: error.message,
-                current: error.current ?? null,
+                current: Option.getOrNull(decodeStaleFile(error.body))?.current ?? null,
               }),
           ),
         ),
@@ -405,9 +496,9 @@ export const leafServicesLayer = (
     ComposeThread.toLayer(
       Effect.gen(function* () {
         const threads = yield* ThreadActions;
-        return ({ datum }) =>
+        return ({ item }) =>
           Effect.sync(() => {
-            threads.composeThread(identity, datum);
+            threads.composeThread(identity, item);
           });
       }),
     ),
@@ -430,8 +521,8 @@ export const leafServicesLayer = (
             switch (action.kind) {
               case "start": {
                 let anchor = action.anchor as Anchor | undefined;
-                if (!anchor && action.datum !== undefined) {
-                  const resolved = datumAnchorFor(identity, action.datum);
+                if (!anchor && action.item !== undefined) {
+                  const resolved = datumAnchorFor(identity, action.item);
                   if (!resolved) return null;
                   anchor = resolved;
                 }
@@ -515,7 +606,7 @@ export const leafServicesLayer = (
         };
       }),
     ),
-    TakeBack.toLayer(
+    UndoAction.toLayer(
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
         return (args) =>
@@ -542,7 +633,7 @@ export const leafServicesLayer = (
                 drawing && elementNamed(readAtom, to.nextQuestionIn, drawing);
               if (region) void navigation.nextWithin(region);
             } else
-              void navigation.navigateToDatum(identity, to.reference, to.datum, {
+              void navigation.navigateToDatum(identity, to.reference, to.item, {
                 focus: to.focus ?? false,
                 success: to.success,
                 missing: to.missing,

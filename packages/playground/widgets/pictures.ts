@@ -3,7 +3,7 @@
  *
  * Each picture is a frame that runs the page again as its author wrote it (`openPages`),
  * so its styles and scripts draw the option as they would on the page, which hears and
- * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `hang` then
+ * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `framePreviews` then
  * finds what distinguishes the options and shows that part of each, all at one scale: as
  * large as fits, and never larger than life. It shows nothing where they all look the same. */
 
@@ -36,7 +36,8 @@ const MOST = 6000;
 /** `page`, run in each of `frames`, with `host` as wide as it stands. None where
  *  no copy could show the preview: Leaf's own elements are drawn by its modules, which no
  *  copy runs, a frame would load again in each, and a page too big would take too long to
- *  run for each. */
+ *  run for each. A live sample's page is sandboxed (`host/sample.ts`), so it can't read
+ *  the frames it opens. */
 export function openPages(
   page: Document,
   host: HTMLElement,
@@ -45,6 +46,7 @@ export function openPages(
   const own = page.getElementById(host.id);
   if (
     !own ||
+    window.origin === "null" ||
     page.querySelectorAll("*").length * frames.length > MOST ||
     [...host.querySelectorAll(":not(form *)")].some(
       (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),
@@ -194,13 +196,13 @@ function changesIn(
         (edge) => !apart(boxes.map((box, at) => box[start] - before[at]![edge])),
       );
     const paints = each.map((node, at) => paintOf(node, styles[at]!, parts));
-    const stands =
+    const layoutChanged =
       !holds("left", "right") ||
       !holds("top", "bottom") ||
       (looks.length === look &&
         words.length === word &&
         (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))));
-    if (other || differ(paints) || stands) {
+    if (other || differ(paints) || layoutChanged) {
       const drawn = union(room());
       // Ahead of what is in it, so where both tell as many apart the whole comes first.
       if (drawn)
@@ -210,7 +212,7 @@ function changesIn(
             [
               tags[at],
               paints[at],
-              stands &&
+              layoutChanged &&
                 [
                   box.left - before[at]!.left,
                   box.top - before[at]!.top,
@@ -231,21 +233,40 @@ function changesIn(
   return looks.length ? looks : words;
 }
 
-// The tallest a picture stands, and the room it leaves round what it shows.
+// Maximum preview height in the all-options strip, and padding left around the cropped
+// difference. A single picture lets CSS `position-area` and `max-block-size` supply the
+// space free on the taller side of the form or setting.
 const TALL = 220;
-const ROOM = 14;
+const CROP_PADDING = 14;
 
-/** Show in `frames` what differs between `copies` of a playground, each in its own frame's
- *  page, and say whether anything does. */
-export function hang(
+/** Whether any of `copies` visibly differs from the others. */
+export function differs(copies: readonly HTMLElement[]): boolean {
+  const corners = copies.map((copy) => copy.getBoundingClientRect());
+  return (
+    changesIn(copies, corners, false).length > 0 ||
+    changesIn(copies, corners, true).length > 0
+  );
+}
+
+/** Show in `frames` what differs across `compare` (defaulting to `copies`), framing and
+ *  sizing to `copies` alone, and return whether anything differs. When `room` holds a
+ *  popover's inner height already measured from CSS `max-block-size`, reuses it without
+ *  re-stretching the popover. */
+export function framePreviews(
   frames: readonly HTMLElement[],
   copies: readonly HTMLElement[],
+  compare: readonly HTMLElement[] = copies,
+  room?: { inner: number | null },
 ): boolean {
-  const corners = copies.map((copy) => copy.getBoundingClientRect());
-  let changes = changesIn(copies, corners, false);
-  if (!changes.length) changes = changesIn(copies, corners, true);
+  const compareCorners = compare.map((copy) => copy.getBoundingClientRect());
+  let changes = changesIn(compare, compareCorners, false);
+  if (!changes.length) changes = changesIn(compare, compareCorners, true);
 
-  // The preview, and the room that keeps what stands at its edge clear of the frame.
+  const corners =
+    compare === copies
+      ? compareCorners
+      : copies.map((copy) => copy.getBoundingClientRect());
+  // The preview of `copies`, and the room that keeps what stands at its edge clear.
   const all = union(
     copies.flatMap((copy, at) =>
       boxesOf(
@@ -256,30 +277,61 @@ export function hang(
   );
   if (!changes.length || !all) return false;
   const whole = {
-    left: all.left - ROOM,
-    top: all.top - ROOM,
-    right: all.right + ROOM,
-    bottom: all.bottom + ROOM,
+    left: all.left - CROP_PADDING,
+    top: all.top - CROP_PADDING,
+    right: all.right + CROP_PADDING,
+    bottom: all.bottom + CROP_PADDING,
   };
 
-  // As large as holds `part`, though a tall one is cut before it is a sliver, and none is
-  // so small that the preview leaves the frame's sides bare.
+  const one = frames.length === 1;
+  const pop = frames[0]!.closest<HTMLElement>(".lf-playground-pictures");
+  const popStyle = pop ? getComputedStyle(pop) : null;
+  if (pop && popStyle) {
+    if (one) {
+      const edges =
+        parseFloat(popStyle.paddingInlineStart) +
+        parseFloat(popStyle.paddingInlineEnd) +
+        (frames[0]!.offsetWidth - frames[0]!.clientWidth);
+      const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
+      if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)
+        pop.style.setProperty("--lf-playground-fit", fit);
+    } else if (pop.style.getPropertyValue("--lf-playground-fit"))
+      pop.style.removeProperty("--lf-playground-fit");
+  }
+  let capTall = TALL;
+  if (one && pop && popStyle) {
+    let inner = room?.inner ?? null;
+    if (inner === null) {
+      const stretch = pop.hasAttribute("data-lf-playground-drawn");
+      if (stretch) pop.style.blockSize = "100dvh";
+      const pad =
+        parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
+      inner = Math.max(0, pop.clientHeight - pad);
+      if (stretch) pop.style.blockSize = "";
+      if (room) room.inner = inner;
+    }
+    const outcome = frames[0]!.closest<HTMLElement>(".lf-playground-outcome");
+    const chrome = outcome
+      ? Math.max(0, outcome.offsetHeight - frames[0]!.clientHeight)
+      : 0;
+    capTall = Math.max(0, inner - chrome) || TALL;
+  }
   const wide = frames[0]!.clientWidth;
   const scaleOf = (part: Box) => {
-    const across = wide / (wideOf(part) + 2 * ROOM);
-    const down = TALL / (tallOf(part) + 2 * ROOM);
-    return Math.max(
-      wide / wideOf(whole),
-      Math.min(1, across, Math.max(down, across / 2)),
+    const across = wide / (wideOf(part) + 2 * CROP_PADDING);
+    const down = capTall / (tallOf(part) + 2 * CROP_PADDING);
+    return Math.min(
+      1,
+      Math.max(wide / wideOf(whole), Math.min(across, Math.max(down, across / 2))),
     );
   };
   const frameOf = (part: Box) => {
     const scale = scaleOf(part);
     const tall = Math.min(
-      TALL,
+      capTall,
       tallOf(whole) * scale,
       innerHeight * scale,
-      Math.max((tallOf(part) + 2 * ROOM) * scale, wide * 0.6),
+      Math.max((tallOf(part) + 2 * CROP_PADDING) * scale, wide * 0.6),
     );
     // The window on each copy: about the middle of what changes, and within the preview.
     const [across, down] = [wide / scale, tall / scale];
@@ -289,7 +341,7 @@ export function hang(
       whole.right - across,
     );
     const y = clamp(
-      Math.min((part.top + part.bottom - down) / 2, part.top - ROOM),
+      Math.min((part.top + part.bottom - down) / 2, part.top - CROP_PADDING),
       whole.top,
       whole.bottom - down,
     );
@@ -306,7 +358,7 @@ export function hang(
   // frame; then bring in nearby changes, most-distinguishing first, that keep every chosen
   // change visible in the frame and the anchor at least half as large.
   const tells = (some: readonly Change[]) =>
-    new Set(copies.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
+    new Set(compare.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
   const ordered = [...changes].sort((a, b) => tells([b]) - tells([a]));
   let taken = ordered.slice(0, 1);
   let part = taken[0]!.box;
@@ -329,12 +381,17 @@ export function hang(
   const { scale, tall, x, y } = frameOf(part);
   for (const [at, copy] of copies.entries()) {
     const page = copy.ownerDocument.defaultView!;
-    const [left, top] = [corners[at]!.left + x, corners[at]!.top + y];
+    const [left, top] = [
+      page.scrollX + corners[at]!.left + x,
+      page.scrollY + corners[at]!.top + y,
+    ];
     if (scrollMoves(page.document.documentElement, { left, top }))
       page.scrollTo({ left, top, behavior: "instant" });
-    frames[at]!.style.blockSize = `${tall}px`;
-    (page.frameElement as HTMLElement).style.transform =
-      `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;
+    const size = `${tall}px`;
+    if (frames[at]!.style.blockSize !== size) frames[at]!.style.blockSize = size;
+    const shift = `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;
+    const view = page.frameElement as HTMLElement;
+    if (view.style.transform !== shift) view.style.transform = shift;
   }
   return true;
 }

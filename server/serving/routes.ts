@@ -2,11 +2,10 @@
  * Shared Effect `HttpRouter` for live pages, read-only previews, hosted
  * publications, and recursive capability-authorized child samples.
  */
-import { Cause, Effect, type Layer, Path, Result, Schema } from "effect";
+import { Cause, Effect, type Layer, Path, Result } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Inference } from "../agents/inference/index";
 import { RefusedError } from "../platform/refusals";
-import { admitInteractionBatch } from "../records/interaction-batch";
 import {
   appendObservations,
   clientInteractionRecords,
@@ -22,9 +21,11 @@ import {
   statIfExists,
 } from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
+import { acceptAnswer, handOn } from "./answers";
+import { API_ENDPOINTS, ServedAnswerOrRefusal } from "./api-schemas";
 import {
-  besideFileResponse,
-  firstAnswer,
+  relativeFileResponse,
+  initialState,
   resourceResponse,
   serveDocument,
   serveMediaOrDiskPath,
@@ -35,21 +36,21 @@ import {
   PageRequest,
   type PageRequestContext,
   browserFault,
-  browserWordsValue,
+  browserWords,
   catchRefused,
-  decodeJsonObject,
   decodeJsonSchema,
   decodeViewRevision,
   emptyPlain204,
   fromValidation,
   httpError,
   jsonError,
+  jsonFor,
   jsonOk,
   notFound,
-  readJsonBody,
+  parseQueryInt,
+  readJsonObject,
   requestedViewRevision,
   requireLivePage,
-  parseQueryInt,
   requireViewRevision,
   requireWritable,
 } from "./context";
@@ -59,22 +60,34 @@ import { acceptEvent, eventFault, eventRejection, withState } from "./event-endp
 import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import { storeUploadedMedia } from "./media";
 import { BROWSER_DIRS, LAYER_TOP_FILES, RENDER_PROBES_DIR } from "./runtime";
-import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
-import { buildNewsResponse } from "./sse";
+import {
+  MAX_LOCAL_IMAGE_BYTES,
+  MAX_POSTED_BYTES,
+  READ_ONLY_MESSAGE,
+  readBoundedBody,
+  readUploadedImage,
+} from "./security";
+import {
+  ServedRefusal,
+  ServedStaleFile,
+  type ServedState,
+  type ServedStateOrDelta,
+} from "./served-state";
+import { buildStreamResponse } from "./sse";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 
-const SamplePostSchema = Schema.Union([
-  Schema.Struct({
-    template: Schema.String.check(Schema.isNonEmpty()),
-    message: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isNonEmpty()))),
-    source: Schema.optional(Schema.Null),
-  }),
-  Schema.Struct({
-    source: Schema.String.check(Schema.isNonEmpty()),
-    template: Schema.optional(Schema.Null),
-    message: Schema.optional(Schema.Null),
-  }),
-]);
+const deliverState = (
+  ctx: PageRequestContext,
+  state: ServedState,
+  request: HttpServerRequest.HttpServerRequest,
+): Effect.Effect<ServedStateOrDelta> =>
+  Effect.map(
+    ctx.source.formatStateDelivery(state, {
+      stateKey: request.headers["leaf-state-key"],
+      heldDataVersion: request.headers["leaf-data-version"],
+    }),
+    (delivered) => delivered as ServedStateOrDelta,
+  );
 
 const BROWSER_FILE_PATTERN =
   "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
@@ -99,7 +112,12 @@ const refuseEvent = (
   status = 400,
 ): HttpServerResponse.HttpServerResponse => {
   const [st, body] = eventRejection(posted, new RefusedError({ reason }), status);
-  return jsonOk(body, st);
+  return jsonFor(
+    API_ENDPOINTS["POST /api/event"].response,
+    body,
+    st,
+    st === 413 ? { Connection: "close" } : undefined,
+  );
 };
 
 /** A router over `routes` that matches an address only as its route spells it. */
@@ -135,7 +153,12 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (request.method === "POST" && inside === "/api/release") {
           yield* readBoundedBody(request);
           yield* ctx.liveSamples.release(identity);
-          return jsonOk({ released: true });
+          return jsonFor(
+            API_ENDPOINTS["POST /api/samples/:segment/api/release"].response,
+            {
+              released: true,
+            },
+          );
         }
 
         const sampleAsset =
@@ -150,6 +173,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           isSample: true,
           keyed: false,
           noteEventFindings: undefined,
+          runScript: undefined,
           extraHead: undefined,
           assetRoot: sampleAsset,
         };
@@ -169,7 +193,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* PageRequest;
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        const { state, answer } = yield* firstAnswer(ctx, request, undefined);
+        const { state, answer } = yield* initialState(ctx, request, undefined);
         let revision: number | null;
         let version: number | null = null;
 
@@ -247,7 +271,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const verMap = yield* ctx.source.versionRevisionsMap;
         const rev = verMap.get(version);
         if (rev === undefined) {
-          return yield* httpError("not stamped yet; run `leaf page stamp` first", 404);
+          return yield* httpError(
+            "not published yet; run `leaf page publish` first",
+            404,
+          );
         }
         return yield* serveDocument(rev, version);
       }),
@@ -302,19 +329,18 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const request = yield* HttpServerRequest.HttpServerRequest;
         const revision = yield* decodeViewRevision;
         const state = yield* ctx.source.stateFor(revision);
-        const delivered = yield* ctx.source.formatStateDelivery(state, {
-          heldBasis: request.headers["leaf-held-basis"],
-          heldDataVersion: request.headers["leaf-data-version"],
+        const delivered = yield* deliverState(ctx, state, request);
+        return jsonFor(API_ENDPOINTS["GET /api/state"].response, delivered, 200, {
+          "Leaf-Layer": state.layer.identity,
         });
-        return jsonOk(delivered, 200, { "Leaf-Layer": state.layer.identity });
       }),
     );
 
     yield* router.add(
       "GET",
-      "/api/news",
+      "/api/stream",
       PageRequest.use((ctx) =>
-        buildNewsResponse(ctx, ctx.requestUrl.searchParams.has("pages")),
+        buildStreamResponse(ctx, ctx.requestUrl.searchParams.has("pages")),
       ),
     );
 
@@ -322,7 +348,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "GET",
       "/api/events",
       PageRequest.use((ctx) =>
-        Effect.map(ctx.source.events, (events) => jsonOk(events)),
+        Effect.map(ctx.source.events, (events) =>
+          jsonFor(API_ENDPOINTS["GET /api/events"].response, events),
+        ),
       ),
     );
 
@@ -330,7 +358,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "GET",
       "/api/drafts",
       PageRequest.use((ctx) =>
-        Effect.map(ctx.source.drafts, (drafts) => jsonOk(drafts)),
+        Effect.map(ctx.source.drafts, (drafts) =>
+          jsonFor(API_ENDPOINTS["GET /api/drafts"].response, drafts),
+        ),
       ),
     );
 
@@ -344,7 +374,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const through = raw
           ? yield* fromValidation(parseQueryInt(raw, "view sequence", 0))
           : undefined;
-        return jsonOk(yield* ctx.source.viewComparison(rev, through));
+        return jsonFor(
+          API_ENDPOINTS["GET /api/view"].response,
+          yield* ctx.source.viewComparison(rev, through),
+        );
       }).pipe(catchRefused(400)),
     );
 
@@ -353,9 +386,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        if (!ctx.source.writable) return jsonOk(null);
+        if (!ctx.source.writable) {
+          return jsonFor(API_ENDPOINTS["GET /api/files/:name"].response, null);
+        }
         const binding = (yield* HttpRouter.params)["name"] ?? "";
-        return jsonOk(yield* readFile(ctx.source.pageDir, binding));
+        return jsonFor(
+          API_ENDPOINTS["GET /api/files/:name"].response,
+          yield* readFile(ctx.source.pageDir, binding),
+        );
       }).pipe(
         Effect.catchTag("FileBindingError", (err) => jsonError(err.message, 400)),
         catchRefused(400),
@@ -368,12 +406,13 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     // chose to state that reach over bounding it at the repository holding the bound
     // file, which one more check would do. A file bound from the page's own directory
     // reaches only that directory, since the page's author writes the page's record of
-    // it (`file-bindings.ts`). Leaf's own state stays unread, since it holds each page's
-    // connection credentials, which a page's scripts never receive. Every answer is
+    // it (`file-bindings.ts`), which usually stands in Leaf's state folder. The rest of
+    // that folder stays unread, since it holds each page's connection credentials, which
+    // a page's scripts never receive. Every answer is
     // sandboxed, so an SVG a README names, opened on its own, runs no script as the page.
     yield* router.add(
       "GET",
-      "/api/files/:name/beside",
+      "/api/files/:name/relative",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         if (ctx.isSample || !ctx.keyed || !ctx.source.writable) return yield* notFound;
@@ -393,16 +432,17 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(
           Effect.catchIf(isAbsentError, () => Effect.succeed("")),
         );
-        if (
-          (stateRoot.length > 0 && isWithinDir(canonicalCandidate, stateRoot)) ||
-          (isWithinDir(canonicalBound, ctx.source.pageDir) &&
-            !isWithinDir(canonicalCandidate, ctx.source.pageDir))
-        ) {
-          return yield* notFound;
-        }
+        const { pageDir } = ctx.source;
+        const inState = (target: string) =>
+          stateRoot.length > 0 && isWithinDir(target, stateRoot);
+        const reachable = isWithinDir(canonicalBound, pageDir)
+          ? isWithinDir(canonicalCandidate, pageDir) &&
+            (inState(pageDir) || !inState(canonicalCandidate))
+          : !inState(canonicalCandidate);
+        if (!reachable) return yield* notFound;
         const info = yield* statIfExists(canonicalCandidate);
         if (info?.type !== "File") return yield* notFound;
-        return yield* besideFileResponse(canonicalCandidate);
+        return yield* relativeFileResponse(canonicalCandidate);
       }),
     );
 
@@ -454,9 +494,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* PageRequest;
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        const bodyRes = yield* readJsonBody(request);
+        const bodyRes = yield* Effect.result(readJsonObject);
         if (Result.isFailure(bodyRes)) {
-          return refuseEvent({}, bodyRes.failure, 400);
+          return refuseEvent({}, bodyRes.failure.message, bodyRes.failure.status);
         }
         const posted = bodyRes.success;
 
@@ -480,22 +520,20 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
           const [status, answer] = yield* acceptEvent(ctx.source.pageDir, posted, {
             onAppended: ctx.source.notifyChanged,
+            runScript: ctx.runScript,
           });
           if (!answer.ok && answer.findings.length > 0) {
             ctx.noteEventFindings?.(answer.findings.map((f) => f.code));
           }
-          const told = answer.ok
-            ? answer
-            : browserWordsValue(answer, ctx.source.pageDir);
           const wholeState = yield* ctx.source.stateFor(parsedRev.success);
-          const sentState = yield* ctx.source.formatStateDelivery(wholeState, {
-            heldBasis: request.headers["leaf-held-basis"],
-            heldDataVersion: request.headers["leaf-data-version"],
-          });
+          const sentState = yield* deliverState(ctx, wholeState, request);
 
-          return jsonOk(withState(told, wholeState, sentState), status, {
-            "Leaf-Layer": wholeState.layer.identity,
-          });
+          return jsonFor(
+            API_ENDPOINTS["POST /api/event"].response,
+            withState(answer, wholeState, sentState, ctx.source.pageDir),
+            status,
+            { "Leaf-Layer": wholeState.layer.identity },
+          );
         }).pipe(
           Effect.catchCause((cause) => {
             if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
@@ -504,7 +542,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
               posted,
               browserFault(error, ctx.source.pageDir),
             );
-            return Effect.as(ctx.onFault?.(error) ?? Effect.void, jsonOk(body, status));
+            return Effect.as(
+              ctx.onFault?.(error) ?? Effect.void,
+              jsonFor(API_ENDPOINTS["POST /api/event"].response, body, status),
+            );
           }),
         );
       }),
@@ -513,17 +554,69 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
     yield* router.add(
       "POST",
+      "/api/answer",
+      Effect.gen(function* () {
+        const ctx = yield* requireWritable;
+        const answer = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/answer"].request,
+          "an answer names its question, choice and reading",
+        );
+        const [status, body] = yield* acceptAnswer(ctx.source.pageDir, answer, {
+          onAppended: ctx.source.notifyChanged,
+        });
+        return body.ok
+          ? jsonFor(API_ENDPOINTS["POST /api/answer"].response, { ok: true })
+          : jsonFor(
+              ServedRefusal,
+              { error: browserWords(body.error, ctx.source.pageDir) },
+              status,
+            );
+      }).pipe(catchRefused(400)),
+      { uninterruptible: true },
+    );
+
+    yield* router.add(
+      "POST",
+      "/api/pages/:key/answer",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage(
+          "Another page's question can be answered only from a live page.",
+        );
+        const answer = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/pages/:key/answer"].request,
+          "an answer names its question, choice and reading",
+        );
+        const { key } = yield* HttpRouter.params;
+        const page = key === undefined ? undefined : yield* ctx.source.otherPage(key);
+        if (page === undefined) return yield* jsonError("That page has closed", 404);
+        const said = yield* handOn(page, answer);
+        return jsonFor(ServedAnswerOrRefusal, said.body, said.status);
+      }).pipe(
+        Effect.catchTags({
+          HttpClientError: () => jsonError("That page's server didn't answer", 502),
+          SchemaError: () => jsonError("That page's server didn't answer", 502),
+        }),
+      ),
+      { uninterruptible: true },
+    );
+
+    yield* router.add(
+      "POST",
       "/api/draft",
       Effect.gen(function* () {
         const ctx = yield* requireWritable;
-        const body = yield* decodeJsonObject;
+        const body = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/draft"].request,
+          (err) => `invalid draft: ${err.message}`,
+          { onExcessProperty: "error" },
+        );
         const written = yield* writeDraft(ctx.source.pageDir, body);
         yield* ctx.source.notifyDrafts({
           store: written.store,
           version: written.version,
         });
-        return jsonOk(written);
-      }).pipe(catchRefused(400)),
+        return jsonFor(API_ENDPOINTS["POST /api/draft"].response, written);
+      }),
       { uninterruptible: true },
     );
 
@@ -532,12 +625,16 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/reader",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const body = yield* decodeJsonObject;
+        const body = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/reader"].request,
+          (err) => `invalid reader snapshot: ${err.message}`,
+          { onExcessProperty: "error" },
+        );
         if (ctx.source.writable) {
           yield* observeReader(ctx.source.pageDir, body);
         }
         return emptyPlain204;
-      }).pipe(catchRefused(400)),
+      }),
       { uninterruptible: true },
     );
 
@@ -546,12 +643,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/interaction",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const body = yield* decodeJsonObject;
-        const admitted = yield* fromValidation(
-          Result.mapError(
-            admitInteractionBatch(body),
-            (err) => `interaction batch: ${err.message}`,
-          ),
+        const admitted = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/interaction"].request,
+          (err) => `interaction batch: ${err.message}`,
+          { onExcessProperty: "error" },
         );
         if (ctx.ownerSource.writable) {
           const page = ctx.isSample ? ctx.pageRoot.slice(ctx.ownerRoot.length) : "/";
@@ -573,7 +668,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* requireWritable;
         const request = yield* HttpServerRequest.HttpServerRequest;
         const media = yield* fromValidation(
-          parseUploadedMedia(yield* readBoundedBody(request)),
+          yield* readUploadedImage(
+            request,
+            ctx.release === null ? MAX_LOCAL_IMAGE_BYTES : MAX_POSTED_BYTES,
+          ),
         );
         const storedPath = yield* storeUploadedMedia(
           ctx.source.pageDir,
@@ -581,7 +679,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           request.headers["content-type"] ?? "",
         );
         yield* ctx.source.notifyChanged;
-        return jsonOk({ path: storedPath });
+        return jsonFor(API_ENDPOINTS["POST /api/media"].response, { path: storedPath });
       }).pipe(
         Effect.catchTag("MediaUploadError", (err) => jsonError(err.reason, 400)),
         catchRefused(400),
@@ -594,15 +692,25 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/files/:name",
       Effect.gen(function* () {
         const ctx = yield* requireWritable;
-        const body = yield* decodeJsonObject;
+        const body = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/files/:name"].request,
+          "Save requires only revision and text strings.",
+          { onExcessProperty: "error" },
+        );
         const binding = (yield* HttpRouter.params)["name"] ?? "";
         const saved = yield* saveFile(ctx.source.pageDir, binding, body);
         yield* ctx.source.notifyChanged;
-        return jsonOk(saved);
+        return jsonFor(API_ENDPOINTS["POST /api/files/:name"].response, saved);
       }).pipe(
         Effect.catchTags({
           StaleFileError: (err) =>
-            Effect.succeed(jsonOk({ error: err.message, current: err.current }, 409)),
+            Effect.succeed(
+              jsonFor(
+                ServedStaleFile,
+                { error: err.message, current: err.current },
+                409,
+              ),
+            ),
           FileBindingError: (err) => jsonError(err.message, 400),
         }),
         catchRefused(400),
@@ -617,9 +725,16 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* requireLivePage(
           "HTTP connections are available only in live pages.",
         );
-        const body = yield* decodeJsonObject;
+        const body = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/connections/:name"].request,
+          "Connection requests accept only a relative path starting with /.",
+          { onExcessProperty: "error" },
+        );
         const name = (yield* HttpRouter.params)["name"] ?? "";
-        return jsonOk(yield* fetchConnection(ctx.source.pageDir, name, body));
+        return jsonFor(
+          API_ENDPOINTS["POST /api/connections/:name"].response,
+          yield* fetchConnection(ctx.source.pageDir, name, body),
+        );
       }).pipe(
         Effect.catchTag("ConnectionError", (err) => jsonError(err.reason, err.status)),
       ),
@@ -633,9 +748,23 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* requireLivePage(
           "LLM access is available only in live pages.",
         );
-        const body = yield* decodeJsonObject;
+        const body = yield* decodeJsonSchema(
+          API_ENDPOINTS["POST /api/llm"].request,
+          "LLM requests accept only text input, optional text instructions, and a JSON Schema object.",
+          { onExcessProperty: "error" },
+        );
         const inference = yield* Inference;
-        return jsonOk(yield* inference.generateForPage(ctx.source.pageDir, body));
+        const result = yield* inference.generateForPage(ctx.source.pageDir, body);
+        return jsonFor(API_ENDPOINTS["POST /api/llm"].response, {
+          value: result.value,
+          model: result.model,
+          durationMs: result.durationMs,
+          ...(result.apiDurationMs !== undefined
+            ? { apiDurationMs: result.apiDurationMs }
+            : {}),
+          ...(result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
+          usage: result.usage,
+        });
       }).pipe(
         Effect.catchTag("InferenceError", (err) =>
           jsonError(err.reason, err.status ?? 502),
@@ -651,7 +780,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* PageRequest;
         const requested = yield* decodeViewRevision;
         const payload = yield* decodeJsonSchema(
-          SamplePostSchema,
+          API_ENDPOINTS["POST /api/samples"].request,
           "sample requires either a template id or source document",
         );
 
@@ -677,7 +806,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           assetRoot: sampleAsset,
         });
         const root = `${ctx.pageRoot}/api/samples/${created.id}`;
-        return jsonOk({
+        return jsonFor(API_ENDPOINTS["POST /api/samples"].response, {
           url: `${root}/`,
           page: root.slice(ctx.ownerRoot.length),
         });

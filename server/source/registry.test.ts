@@ -17,7 +17,6 @@ import {
 import { composePageFromSnapshots, readLayerPackages } from "./layer";
 import {
   composeRegistry,
-  DATA_CONTRACT_NAME,
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
@@ -274,23 +273,21 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
     });
 
-    it("stamps $states, retractions (restated/overruled), goals, and lookup grammars", () => {
+    it("stamps $states, retractions (invalidated/superseded), goals, and lookup grammars", () => {
       const named = makeElementDeclaration("lf-named", { upgrade: true });
       const props = (named["attributes"] as RegistryObject)[
         "properties"
       ] as RegistryObject;
       props["about"] = { type: "string" };
       props["source"] = { type: "string" };
-      props["shape"] = { type: "string" };
       props["reading"] = { type: "string" };
-      props["restated"] = false;
+      props["invalidated"] = false;
       named["refers"] = { about: {} };
       named["inputs"] = { feed: { contract: "text-document", source: "source" } };
       named["question"] = "submit";
       named["verbs"] = {
         submit: {
           unit: "widget",
-          contract: { field: "values", attribute: "shape" },
           detail: {
             properties: { values: { type: "object" } },
             required: ["values"],
@@ -325,17 +322,16 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       });
       assert.strictEqual(stampedProps["about"]?.["pattern"], undefined);
       assert.strictEqual(stampedProps["source"]?.["pattern"], `^${DATA_SOURCE_NAME}$`);
-      assert.strictEqual(stampedProps["shape"]?.["pattern"], `^${DATA_CONTRACT_NAME}$`);
-      assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
-      assert.deepStrictEqual(stampedProps["overruled"], { type: "boolean" });
+      assert.deepStrictEqual(stampedProps["invalidated"], { type: "boolean" });
+      assert.deepStrictEqual(stampedProps["superseded"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["goal"], { type: "string" });
       assert.deepStrictEqual(stampedProps["settled"], { type: "boolean" });
 
       const boardProps = (
         (composed["lf-board"] as RegistryObject)["attributes"] as RegistryObject
       )["properties"] as RegistryObject;
-      assert.isFalse("restated" in boardProps);
-      assert.isFalse("overruled" in boardProps);
+      assert.isFalse("invalidated" in boardProps);
+      assert.isFalse("superseded" in boardProps);
 
       const states = (composed["$states"] as RegistryObject)[
         "lf-named"
@@ -429,14 +425,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.include(pageLayer.text, "leave it out of this registry");
     });
 
-    it("resolves valid attribute $refs in exhibit.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
+    it("resolves valid attribute $refs in demo.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
       const makeRefWidget = (whenMode: string): RegistryObject => ({
         description: "Widget using $defs in attributes.",
         attributes: {
           $defs: { mode: { enum: ["ok", "warn"] } },
           properties: { mode: { $ref: "#/$defs/mode" } },
         },
-        exhibit: { when: { mode: [whenMode] } },
+        demo: { when: { mode: [whenMode] } },
       });
 
       // Accepted value ("ok") succeeds in both a package and page/registry.json
@@ -494,7 +490,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           description: "text",
           properties: { mode: { $ref: "#/description" } },
         },
-        exhibit: { when: { mode: ["ok"] } },
+        demo: { when: { mode: ["ok"] } },
       };
       const nonSchemaFinding = expectFindingCode(
         composeRegistry({
@@ -558,12 +554,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const impossibleToneWidget: RegistryObject = {
         description: "Tests impossible tone.",
         attributes: { properties: { tone: true } },
-        exhibit: { when: { tone: ["not-a-tone"] } },
+        demo: { when: { tone: ["not-a-tone"] } },
       };
       const invalidSourceWidget: RegistryObject = {
         description: "Tests invalid source grammar.",
         inputs: { feed: { contract: "text-document", source: "source" } },
-        exhibit: { when: { source: ["bad source!"] } },
+        demo: { when: { source: ["bad source!"] } },
       };
 
       for (const [tag, decl, expectedAttr, expectedKeyword] of [
@@ -815,13 +811,13 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.include(openFinding.text, "false");
 
       const badBound = makeBaseLayer();
-      (badBound["lf-activity"] as RegistryObject)["bound"] = "top";
+      (badBound["lf-activity"] as RegistryObject)["scrollable"] = "top";
       const boundFinding = expectSingleFinding(validateRegistry(badBound, "r.json"));
-      assert.include(boundFinding.text, "at `bound`");
+      assert.include(boundFinding.text, "at `scrollable`");
 
       // Predicates check `id` against ELEMENT_ID grammar even when raw attributes omit `id`
       const badPred = makeBaseLayer();
-      (badPred["lf-options"] as RegistryObject)["exhibit"] = {
+      (badPred["lf-options"] as RegistryObject)["demo"] = {
         when: { id: ["not:valid"] },
       };
       const predFinding = expectSingleFinding(validateRegistry(badPred, "r.json"));
@@ -1162,7 +1158,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       };
       const verbB = {
         unit: "widget",
-        record: { kind: "value", attr: "restated" },
+        record: { kind: "value", attr: "invalidated" },
       };
       for (const verbs of [
         { a: verbA, b: verbB },
@@ -1173,10 +1169,10 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
             layerDeclarations: BASE_LAYER_DECLARATIONS,
             pageDeclarations: {
               "lf-x": {
-                description: "Widget with an author attribute named restated.",
+                description: "Widget with an author attribute named invalidated.",
                 attributes: {
                   type: "object",
-                  properties: { restated: { type: "string" } },
+                  properties: { invalidated: { type: "string" } },
                   required: ["id"],
                   additionalProperties: false,
                 },
@@ -1198,7 +1194,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         const stampedProps = (
           (composed.registry["lf-x"] as RegistryObject)["attributes"] as RegistryObject
         )["properties"] as RegistryObject;
-        assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
+        assert.deepStrictEqual(stampedProps["invalidated"], { type: "boolean" });
       }
     });
 
@@ -1412,8 +1408,8 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
 
           const exempt = new Set([
             "id",
-            "restated",
-            "overruled",
+            "invalidated",
+            "superseded",
             "resolves",
             "goal",
             "settled",

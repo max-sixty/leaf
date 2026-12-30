@@ -978,12 +978,7 @@ test.describe("pin seating, folding, and controls", () => {
 
     const toggleAnnotations = async (expectedLabel: string) => {
       const touch = { touch: true };
-      const toggle = await panelControl(
-        page,
-        "command:annotations.toggle",
-        "annotate",
-        touch,
-      );
+      const toggle = await panelControl(page, "command:annotations.toggle", touch);
       await expect(toggle).toContainText(expectedLabel);
       await pressVisible(page, toggle, touch);
     };
@@ -1239,7 +1234,7 @@ test.describe("pin seating, folding, and controls", () => {
       '<p id="rc" style="margin:0;font-size:0.875rem;line-height:1.4">' +
       "<strong>Root cause:</strong> Only <code>eu-west</code> is affected — 92% of its errors " +
       "are HTTP 504 timeouts from cart-service talking to Adyen EU.</p></div>" +
-      `<lf-options id="eu-west-choice"${labelled ? " across closed" : ""}>` +
+      `<lf-options id="eu-west-choice"${labelled ? " across no-other" : ""}>` +
       '<lf-option id="opt-rollback" class="lf-recommended">Roll back to 4.11</lf-option>' +
       '<lf-option id="opt-drain">Drain eu-west traffic</lf-option></lf-options></lf-group>';
 
@@ -1427,7 +1422,7 @@ test.describe("pin seating, folding, and controls", () => {
       const reads: string[] = [];
       (window as Window & { hiddenCoverReads?: string[] }).hiddenCoverReads = reads;
       const inMargin = () =>
-        /(margin-layout|pin-seating)/.test(new Error().stack ?? "");
+        /(margin-layout|pin-placement)/.test(new Error().stack ?? "");
       const ranges = Range.prototype.getClientRects;
       Range.prototype.getClientRects = function (...args) {
         if (
@@ -1517,10 +1512,10 @@ test.describe("pin seating, folding, and controls", () => {
       '<div id="split"><lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>' +
         '<lf-pane id="detail" label="Detail"><div id="detail-body"><h2>Ticket</h2><p>Summary of the ticket.</p>' +
         '<lf-group id="ticket-ask" label="Record disposition"><h3 id="ticket-ask-h">Record disposition</h3>' +
-        '<lf-options id="ticket-choice" across closed>' +
+        '<lf-options id="ticket-choice" across no-other>' +
         '<lf-option id="opt-refund">Refund</lf-option><lf-option id="opt-fix" class="lf-recommended">Fix</lf-option>' +
         '<lf-option id="opt-escalate">Escalate</lf-option><lf-option id="opt-close">Close</lf-option></lf-options>' +
-        '<lf-options id="ticket-notify" across closed><lf-option id="opt-notify-yes">Notify</lf-option>' +
+        '<lf-options id="ticket-notify" across no-other><lf-option id="opt-notify-yes">Notify</lf-option>' +
         '<lf-option id="opt-notify-no">Silent</lf-option></lf-options></lf-group></div></lf-pane></div>',
       { head: regionsSideBySide("split"), layout: "workspace" },
     );

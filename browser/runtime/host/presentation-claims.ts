@@ -3,7 +3,7 @@
 
    A claim holds the owner's region or the page's rendering (base/rendering.ts) while the
    work it stands for runs, and each claim is a piece of work of its own. A widget's
-   seat holds its own (`SeatHost`, widget-seat.ts), and the page holds the dressing of
+   seat holds its own (`WidgetHostService`, widget-host.ts), and the page holds the dressing of
    code drawn outside every seat (`pageDressingLayer`). Each claim ends with its work or
    with the scope the work runs in, so nothing reads whether the owner's elements stand
    in the document.
@@ -16,7 +16,7 @@
    a microtask later, by when the owner's scope has closed if the seat is going. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { holdRendering, withRenderingHold } from "../base/rendering.js";
-import { FinishDrawing } from "../readings/code-dressing.js";
+import { FinishDrawing } from "../readings/code-highlighting.js";
 import { attachApplicationPresentation } from "../state/semantic-state.js";
 
 /** What one piece of work holds while it runs. */

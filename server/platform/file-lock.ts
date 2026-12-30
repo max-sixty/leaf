@@ -1,20 +1,16 @@
 /**
  * Kernel `flock(2)` serialization and process-backed leases.
  *
- * Each acquisition attempt opens its descriptor inside a child `Scope` via
- * `Effect.acquireRelease`, waits interruptibly while another holds the lock (in
- * the kernel's queue, or by asking again where it has a deadline), verifies
- * `stillNamed`, and transfers the winning child scope to the caller's `Scope`. A
- * failed or replaced attempt closes its child scope immediately, so retries run
- * outside any uninterruptible mask and cancel cleanly.
+ * Each acquisition attempt opens its descriptor inside a forked child `Scope`
+ * via `Effect.acquireRelease`, waits interruptibly while another holds the lock
+ * (in the kernel's queue, or by asking again where it has a deadline), verifies
+ * `stillNamed`, and keeps the winning child scope attached to the caller's
+ * `Scope`. A failed or replaced attempt closes (and detaches) its child scope
+ * immediately, so retries run outside any uninterruptible mask and cancel cleanly.
  *
- * Two lock types enforce release semantics:
- * - `HeldLock` (`acquire`, `withLock`, `takeLease`, `supersede`): calls
- *   `flock(LOCK_UN)` before `close(fd)` so concurrently forked children cannot
- *   keep a released lock held until `exec`.
- * - `StartLock` (`acquireForStart`, `takeLeaseForStart`): calls `close(fd)` in
- *   the parent without `flock(LOCK_UN)` so a detached child's inherited
- *   open-file description keeps the lock held until the child answers or exits.
+ * Every lock (`HeldLock`) calls `flock(LOCK_UN)` before `close(fd)` on scope
+ * exit so concurrently forked children cannot keep a released lock held until
+ * `exec`.
  */
 import {
   Context,
@@ -31,13 +27,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { errorMessage } from "./refusals";
-import {
-  closeFdQuiet,
-  errorCode,
-  fsyncDirectory,
-  fsyncFd,
-  writeAllSync,
-} from "./fs-ops";
+import { closeFdQuiet, errorCode, writeAllSync, writeLeaseFd } from "./fs-ops";
 import { LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN } from "./flock";
 import { Posix } from "./posix";
 import { randomHex } from "./util";
@@ -62,14 +52,6 @@ export class FileLockError extends Schema.TaggedError<
 }) {}
 
 export interface HeldLock {
-  readonly _tag: "HeldLock";
-  readonly fd: number;
-  readonly path: string;
-  readonly stillNamed: Effect.Effect<boolean, FileLockError>;
-}
-
-export interface StartLock {
-  readonly _tag: "StartLock";
   readonly fd: number;
   readonly path: string;
   readonly stillNamed: Effect.Effect<boolean, FileLockError>;
@@ -82,11 +64,6 @@ export interface AcquireOptions {
   readonly directory?: boolean | undefined;
   /** Maximum duration to wait on contention before failing with `LockTimeoutError`. */
   readonly deadline?: Duration.Input | undefined;
-}
-
-export interface TakeLeaseOptions {
-  /** Runs under a momentary shared lock before promotion to `LOCK_EX`. */
-  readonly prepare?: ((fd: number) => Effect.Effect<void, FileLockError>) | undefined;
 }
 
 const RETRY_INTERVAL: Duration.Input = "10 millis";
@@ -130,18 +107,10 @@ export class FileLock extends Context.Service<
       use: (lock: HeldLock) => Effect.Effect<A, E, R>,
       options?: AcquireOptions,
     ): Effect.Effect<A, E | LockTimeoutError | FileLockError, R>;
-    acquireForStart(
-      filePath: string,
-      options?: Omit<AcquireOptions, "openExisting" | "directory">,
-    ): Effect.Effect<StartLock, LockTimeoutError | FileLockError, Scope.Scope>;
     takeLease(
       filePath: string,
-      options?: TakeLeaseOptions,
+      content?: Uint8Array | string,
     ): Effect.Effect<Option.Option<HeldLock>, FileLockError, Scope.Scope>;
-    takeLeaseForStart(
-      filePath: string,
-      options?: TakeLeaseOptions,
-    ): Effect.Effect<Option.Option<StartLock>, FileLockError, Scope.Scope>;
     probeHeld(filePath: string): Effect.Effect<boolean>;
     supersede(
       filePath: string,
@@ -182,15 +151,10 @@ export class FileLock extends Context.Service<
         });
       });
 
-      const openScoped = (
-        filePath: string,
-        flags: number,
-        unlockOnRelease: boolean,
-        mode = 0o600,
-      ) =>
+      const openScoped = (filePath: string, flags: number, unlockOnClose = true) =>
         Effect.acquireRelease(
           Effect.try({
-            try: () => fs.openSync(filePath, flags, mode),
+            try: () => fs.openSync(filePath, flags, 0o600),
             catch: (cause) =>
               new FileLockError({
                 path: filePath,
@@ -202,9 +166,7 @@ export class FileLock extends Context.Service<
           }),
           (fd) =>
             Effect.sync(() => {
-              if (unlockOnRelease) {
-                posix.flock(fd, LOCK_UN);
-              }
+              if (unlockOnClose) posix.flock(fd, LOCK_UN);
               closeFdQuiet(fd);
             }),
         );
@@ -260,24 +222,18 @@ export class FileLock extends Context.Service<
           });
         });
 
-      const acquireLoop = <Tag extends "HeldLock" | "StartLock">(
+      const acquireLoop = (
         filePath: string,
         flags: number,
-        tag: Tag,
         options?: AcquireOptions,
-      ): Effect.Effect<
-        Tag extends "HeldLock" ? HeldLock : StartLock,
-        LockTimeoutError | FileLockError,
-        Scope.Scope
-      > =>
+      ): Effect.Effect<HeldLock, LockTimeoutError | FileLockError, Scope.Scope> =>
         Effect.gen(function* () {
           const callerScope = yield* Scope.Scope;
-          const unlockOnRelease = tag === "HeldLock";
 
           const singleAttempt = Effect.gen(function* () {
-            const attemptScope = yield* Scope.make();
+            const attemptScope = yield* Scope.fork(callerScope);
             return yield* Effect.gen(function* () {
-              const fd = yield* openScoped(filePath, flags, unlockOnRelease).pipe(
+              const fd = yield* openScoped(filePath, flags).pipe(
                 Scope.provide(attemptScope),
               );
               // Nothing can call back a thread that blocks for a lock, so a wait with a
@@ -290,19 +246,13 @@ export class FileLock extends Context.Service<
               const named = yield* checkStillNamed(fd, filePath);
               if (!named) {
                 yield* Scope.close(attemptScope, Exit.void);
-                return Option.none<Tag extends "HeldLock" ? HeldLock : StartLock>();
+                return Option.none<HeldLock>();
               }
-              yield* Scope.addFinalizer(
-                callerScope,
-                Scope.close(attemptScope, Exit.void),
-              );
-              const lock = {
-                _tag: tag,
+              return Option.some<HeldLock>({
                 fd,
                 path: filePath,
                 stillNamed: checkStillNamed(fd, filePath),
-              } as Tag extends "HeldLock" ? HeldLock : StartLock;
-              return Option.some(lock);
+              });
             }).pipe(Effect.onError(() => Scope.close(attemptScope, Exit.void)));
           });
 
@@ -340,7 +290,7 @@ export class FileLock extends Context.Service<
           : options?.openExisting
             ? fs.constants.O_RDWR
             : fs.constants.O_RDWR | fs.constants.O_CREAT;
-        return yield* acquireLoop(filePath, flags, "HeldLock", options);
+        return yield* acquireLoop(filePath, flags, options);
       });
 
       const withLock = <A, E, R>(
@@ -350,101 +300,61 @@ export class FileLock extends Context.Service<
       ): Effect.Effect<A, E | LockTimeoutError | FileLockError, R> =>
         Effect.scoped(acquire(filePath, options).pipe(Effect.flatMap(use)));
 
-      const acquireForStart = Effect.fn("FileLock.acquireForStart")(function* (
-        filePath: string,
-        options?: Omit<AcquireOptions, "openExisting" | "directory">,
-      ) {
-        return yield* acquireLoop(
-          filePath,
-          fs.constants.O_RDWR | fs.constants.O_CREAT,
-          "StartLock",
-          options,
-        );
-      });
-
-      const takeLeaseInternal = (
-        filePath: string,
-        unlockOnRelease: boolean,
-        options?: TakeLeaseOptions,
-      ): Effect.Effect<Option.Option<number>, FileLockError, Scope.Scope> =>
-        Effect.gen(function* () {
-          const callerScope = yield* Scope.Scope;
-          const flags =
-            fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_APPEND;
-
-          while (true) {
-            const attemptScope = yield* Scope.make();
-            const outcome = yield* Effect.gen(function* () {
-              const fd = yield* openScoped(filePath, flags, unlockOnRelease).pipe(
-                Scope.provide(attemptScope),
-              );
-              if (options?.prepare !== undefined) {
-                const gotShared = yield* tryLock(fd, filePath, LOCK_SH | LOCK_NB).pipe(
-                  Effect.as(true),
-                  Effect.catchTag("Contended", () => Effect.succeed(false)),
-                );
-                if (!gotShared) return "busy" as const;
-                if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
-                yield* options.prepare(fd);
-                yield* retryExclusive(fd, filePath);
-                if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
-                return fd;
-              }
-              const gotEx = yield* tryLock(fd, filePath, LOCK_EX | LOCK_NB).pipe(
-                Effect.as(true),
-                Effect.catchTag("Contended", () => Effect.succeed(false)),
-              );
-              if (gotEx) {
-                return (yield* checkStillNamed(fd, filePath)) ? fd : ("retry" as const);
-              }
-              // Distinguish a live exclusive lease from a momentary probeHeld shared lock.
-              const gotSh = yield* tryLock(fd, filePath, LOCK_SH | LOCK_NB).pipe(
-                Effect.as(true),
-                Effect.catchTag("Contended", () => Effect.succeed(false)),
-              );
-              return gotSh ? ("retry" as const) : ("busy" as const);
-            }).pipe(Effect.onError(() => Scope.close(attemptScope, Exit.void)));
-
-            if (typeof outcome === "number") {
-              yield* Scope.addFinalizer(
-                callerScope,
-                Scope.close(attemptScope, Exit.void),
-              );
-              return Option.some(outcome);
-            }
-            yield* Scope.close(attemptScope, Exit.void);
-            if (outcome === "busy") return Option.none();
-          }
-        });
-
       const takeLease = Effect.fn("FileLock.takeLease")(function* (
         filePath: string,
-        options?: TakeLeaseOptions,
+        content?: Uint8Array | string,
       ): Effect.fn.Return<Option.Option<HeldLock>, FileLockError, Scope.Scope> {
-        return Option.map(
-          yield* takeLeaseInternal(filePath, true, options),
-          (fd): HeldLock => ({
-            _tag: "HeldLock",
-            fd,
-            path: filePath,
-            stillNamed: checkStillNamed(fd, filePath),
-          }),
-        );
-      });
+        const callerScope = yield* Scope.Scope;
+        const flags =
+          fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_APPEND;
 
-      const takeLeaseForStart = Effect.fn("FileLock.takeLeaseForStart")(function* (
-        filePath: string,
-        options?: TakeLeaseOptions,
-      ): Effect.fn.Return<Option.Option<StartLock>, FileLockError, Scope.Scope> {
-        return Option.map(
-          yield* takeLeaseInternal(filePath, false, options),
-          (fd): StartLock => ({
-            _tag: "StartLock",
-            fd,
-            path: filePath,
-            stillNamed: checkStillNamed(fd, filePath),
-          }),
-        );
+        while (true) {
+          const attemptScope = yield* Scope.fork(callerScope);
+          const outcome = yield* Effect.gen(function* () {
+            const fd = yield* openScoped(filePath, flags).pipe(
+              Scope.provide(attemptScope),
+            );
+            const gotEx = yield* tryLock(fd, filePath, LOCK_EX | LOCK_NB).pipe(
+              Effect.as(true),
+              Effect.catchTag("Contended", () => Effect.succeed(false)),
+            );
+            if (gotEx) {
+              if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
+              if (content !== undefined) {
+                yield* writeLeaseFd(fd, content).pipe(
+                  Effect.mapError(
+                    (cause) =>
+                      new FileLockError({
+                        path: filePath,
+                        operation: "writeLease",
+                        errno: errorErrno(cause.reason.cause),
+                        message: `Failed writing lease content to ${filePath}: ${errorMessage(cause)}`,
+                        cause,
+                      }),
+                  ),
+                );
+                if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
+              }
+              return fd;
+            }
+            // Distinguish a live exclusive lease from a momentary probeHeld shared lock.
+            const gotSh = yield* tryLock(fd, filePath, LOCK_SH | LOCK_NB).pipe(
+              Effect.as(true),
+              Effect.catchTag("Contended", () => Effect.succeed(false)),
+            );
+            return gotSh ? ("retry" as const) : ("busy" as const);
+          }).pipe(Effect.onError(() => Scope.close(attemptScope, Exit.void)));
+
+          if (typeof outcome === "number") {
+            return Option.some<HeldLock>({
+              fd: outcome,
+              path: filePath,
+              stillNamed: checkStillNamed(outcome, filePath),
+            });
+          }
+          yield* Scope.close(attemptScope, Exit.void);
+          if (outcome === "busy") return Option.none();
+        }
       });
 
       const probeHeld = Effect.fn("FileLock.probeHeld")(function* (
@@ -455,6 +365,9 @@ export class FileLock extends Context.Service<
             Effect.gen(function* () {
               const fd = yield* openScoped(filePath, fs.constants.O_RDONLY, false);
               const err = posix.flock(fd, LOCK_SH | LOCK_NB);
+              if (err !== 0 && !CONTENDED_ERRNOS.has(err)) {
+                return Option.some(false);
+              }
               const held = err !== 0;
               if (!held) posix.flock(fd, LOCK_UN);
               const named = yield* checkStillNamed(fd, filePath);
@@ -478,7 +391,7 @@ export class FileLock extends Context.Service<
         const bytes =
           typeof content === "string" ? new TextEncoder().encode(content) : content;
 
-        const attemptScope = yield* Scope.make();
+        const attemptScope = yield* Scope.fork(callerScope);
         let renamed = false;
         const toSupersedeError = (cause: unknown) =>
           new FileLockError({
@@ -492,7 +405,6 @@ export class FileLock extends Context.Service<
           const opened = yield* openScoped(
             stagedPath,
             fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_EXCL,
-            true,
           ).pipe(Scope.provide(attemptScope));
           yield* retryExclusive(opened, stagedPath);
           yield* Effect.try({
@@ -503,7 +415,6 @@ export class FileLock extends Context.Service<
             },
             catch: toSupersedeError,
           });
-          yield* fsyncFd(opened).pipe(Effect.mapError(toSupersedeError));
           yield* Effect.try({
             try: () => {
               fs.renameSync(stagedPath, filePath);
@@ -511,7 +422,6 @@ export class FileLock extends Context.Service<
             },
             catch: toSupersedeError,
           });
-          yield* fsyncDirectory(dir).pipe(Effect.mapError(toSupersedeError));
           return opened;
         }).pipe(
           Effect.onError(() =>
@@ -531,9 +441,7 @@ export class FileLock extends Context.Service<
           ),
         );
 
-        yield* Scope.addFinalizer(callerScope, Scope.close(attemptScope, Exit.void));
         return {
-          _tag: "HeldLock",
           fd,
           path: filePath,
           stillNamed: checkStillNamed(fd, filePath),
@@ -582,9 +490,7 @@ export class FileLock extends Context.Service<
       return FileLock.of({
         acquire,
         withLock,
-        acquireForStart,
         takeLease,
-        takeLeaseForStart,
         probeHeld,
         supersede,
         unlinkIfUnheld,

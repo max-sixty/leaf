@@ -1,14 +1,15 @@
-/* Compiled from lf-review-summary.ts by build/typescript.mjs; edit that file. */ import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   RecordAction,
   widgetProps,
-
   withKeys,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+
+/** @typedef {import("/runtime/effect-widget.js").WidgetKeys} WidgetKeys */
 
 const Outcome = Schema.Literals(["pass", "fail"]);
 const Message = UiSchema.TaggedEnum({
@@ -29,8 +30,8 @@ const ReviewSummary = Html.component({
             RecordAction.make({
               verb: "review",
               detail: { outcome },
-              says: outcome === "pass" ? "Passed review" : "Failed review",
-            }).pipe(Command.asNoop),
+              summary: outcome === "pass" ? "Passed review" : "Failed review",
+            }),
           )
         : $.model,
   },
@@ -44,7 +45,7 @@ const ReviewSummary = Html.component({
         : outcome === "fail"
           ? "Failed review"
           : "Not reviewed";
-    const exhibit = Boolean(h.props.exhibit);
+    const exhibit = Boolean(h.props.readonly);
     // Each key presses its button's click, and wears its key on the button's corner.
     const rows = exhibit
       ? []
@@ -64,10 +65,15 @@ const ReviewSummary = Html.component({
             message: Message.Reviewed({ outcome: "fail" }),
           },
         ];
-    const button = (keys            , outcome                     , words        ) =>
+    /**
+     * @param {WidgetKeys} keys
+     * @param {typeof Outcome.Type} outcome
+     * @param {string} words
+     */
+    const button = (keys, outcome, words) =>
       keys
         .control(h.button, `review.${outcome}`)
-        .attrs(pressAttributes("word", `review-${outcome}`))
+        .attrs(buttonAttributes("word", `review-${outcome}`))
         .attr("aria-disabled", available ? undefined : "true")
         .style({ position: "relative" })
         .on("click", Message.Reviewed({ outcome }))
@@ -77,9 +83,9 @@ const ReviewSummary = Html.component({
             .badge(h.span, `review.${outcome}`)
             .style({ top: "0", left: "0", translate: "-50% -50%" }),
         );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
-        drawSource(h, h.props.children ?? []),
+        renderSource(h, h.props.children ?? []),
         withKeys(h, { title: "Review result", at: "host", rows }, (keys) =>
           h.div.class("review-controls").children(
             h.p

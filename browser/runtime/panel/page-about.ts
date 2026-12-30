@@ -1,8 +1,11 @@
-/* About this page: the report a user pastes where they tell of a fault, and the dialog
- * that shows it as it is copied. The report (`aboutReport`) says which Leaf, browser and
- * page they have, the errors they were shown and how far the page runs past the window.
- * It may be posted in public, so it never says what the page is or where: its link,
- * title and session stand below it, and `redacted` takes them out of an error's words. */
+/* About this page: a dialog that says where the page is and whose it is, and the page
+ * details a user pastes where they tell of a fault. The details (`pageDetails`) are
+ * which Leaf, browser and page they have, the errors they were shown and how far the
+ * page runs past the window. They stand folded unless the page has raised an error, and
+ * the dialog's foot copies them, a line each (`detailsText`), or fills an issue with
+ * them. They may be posted in public, so they never say what the page is or where: its
+ * link and session are rows of their own, and `redacted` takes those, its title and any
+ * path out of an error's words. */
 import {
   Atom,
   Command,
@@ -15,20 +18,19 @@ import {
 } from "/vendor/effect-ui.js";
 import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { coarsePointer } from "../base/pointer.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { focused } from "../dom/focus.js";
-import { handBack } from "../readings/let-go.js";
+import { returnFocus } from "../readings/focus-return.js";
 import { layoutWindow } from "../dom/geometry.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.js";
-import { actionClass } from "../lib/control-faces.js";
-import { elementRef, noop } from "../lib/effect-helpers.js";
+import { actionPress, offerAttributes, buttonAttributes } from "../lib/controls.js";
+import { actionClass } from "../shared/control-faces.js";
+import { noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
-import { counted } from "../lib/words.js";
 import {
   DialogEvents,
   EntryPlaceSchema,
@@ -85,6 +87,8 @@ const ROOTED_PATH =
 const LINK = /\b[a-z][\w+.-]*:\/\/[^\s"]*/gi;
 const ONE_SLASH = /^\W*(?:[\w+-]+\/[\w+-]+)?\W*$/;
 
+const oneSpaced = (words: string) => words.replace(/\s+/g, " ");
+
 /** An error's words without any of `names`, a link or a path. Where a path's end can't
  *  be told from the words after it, they go too. Words such as "image/png" stay. */
 export const redacted = (message: string, names: readonly string[]) =>
@@ -92,8 +96,8 @@ export const redacted = (message: string, names: readonly string[]) =>
     .filter(Boolean)
     .toSorted((a, b) => b.length - a.length)
     .reduce(
-      (words, name) => words.replaceAll(name, "(removed)"),
-      message.replace(/\s+/g, " "),
+      (words, name) => words.replaceAll(oneSpaced(name), "(removed)"),
+      oneSpaced(message),
     )
     .replace(LINK, "(removed)")
     .replace(ROOTED_PATH, "(removed)")
@@ -115,8 +119,11 @@ const tooWide = () => {
   return hides ? 0 : page.scrollWidth - page.clientWidth;
 };
 
-/** What a user pastes to report a fault, saying `errors`, newest first. */
-export function aboutReport(get: AtomRead, errors: readonly RaisedError[]) {
+const FactSchema = Schema.Struct({ label: Schema.String, value: Schema.String });
+type Fact = typeof FactSchema.Type;
+
+/** The page details, with `errors`, newest first. */
+export function pageDetails(get: AtomRead, errors: readonly RaisedError[]): Fact[] {
   const state = get(runtimeAtoms.state);
   const { commit, committed, installed } = state?.layer.producer ?? {};
   const packages = (state?.layer.packages ?? []).map((name) => name.split("/").at(-1));
@@ -131,40 +138,50 @@ export function aboutReport(get: AtomRead, errors: readonly RaisedError[]) {
   ];
   const past = tooWide();
   const more = errors.length - ERRORS_SHOWN;
-  return [
-    said(
-      commit ? `Leaf ${commit.slice(0, 12)}` : "Leaf",
-      date(committed ?? installed),
-      `protocol ${PAGE_PROTOCOL}`,
-    ),
-    said(
-      browserName(navigator.userAgent, navigator.maxTouchPoints),
-      `${right} × ${bottom} window`,
-      shownScheme(),
-      coarsePointer.matches ? "touch" : "mouse",
-    ),
-    said(
-      revision && `Page r${revision}`,
-      packages.length && `packages: ${packages.join(", ")}`,
-    ),
+  const facts = [
+    {
+      label: "Leaf",
+      value: said(
+        commit?.slice(0, 12),
+        date(committed ?? installed),
+        `protocol ${PAGE_PROTOCOL}`,
+      ),
+    },
+    {
+      label: "Browser",
+      value: said(
+        browserName(navigator.userAgent, navigator.maxTouchPoints),
+        `${right} × ${bottom} window`,
+        shownScheme(),
+        coarsePointer.matches ? "touch" : "mouse",
+      ),
+    },
+    { label: "Page", value: revision ? `r${revision}` : "" },
+    { label: "Packages", value: packages.join(", ") },
     ...errors.slice(0, ERRORS_SHOWN).map(({ at, message }) => {
       const words = redacted(message, names);
       const cut = words.length > ERROR_LENGTH;
-      return `Error at ${time(at)}: ${cut ? `${words.slice(0, ERROR_LENGTH)}…` : words}`;
+      return {
+        label: `Error at ${time(at)}`,
+        value: cut ? `${words.slice(0, ERROR_LENGTH)}…` : words,
+      };
     }),
-    more > 0 && `${counted(more, "earlier error")} not listed`,
-    past > 0 && `Too wide: ${past} px past the window`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+    { label: "Earlier errors", value: more > 0 ? `${more} not listed` : "" },
+    { label: "Too wide", value: past > 0 ? `${past} px past the window` : "" },
+  ];
+  return facts.filter(({ value }) => value);
 }
 
-const issueAddress = (report: string) =>
+/** `details` as they are copied, a line each. */
+export const detailsText = (details: readonly Fact[]) =>
+  details.map(({ label, value }) => `${label}: ${value}`).join("\n");
+
+const issueAddress = (details: string) =>
   `${NEW_ISSUE}?${new URLSearchParams({
-    body: `What were you doing when this happened?\n\n\n\`\`\`\n${report}\n\`\`\``,
+    body: `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${details}\n\`\`\``,
   })}`;
 
-// What names the page and its session, which stays out of the report.
+// What names the page and its session, which stays out of the page details.
 const aboutRows = (get: AtomRead) => {
   const state = get(runtimeAtoms.state);
   const rows: (typeof AboutRow.Type)[] = [];
@@ -172,7 +189,7 @@ const aboutRows = (get: AtomRead) => {
     rows.push({
       label: "Link",
       value: shareUrl(SHARE_ROOT),
-      copies: true,
+      copies: "copy-link",
       note: LINK_GRANTS,
     });
   if (state?.claim_session)
@@ -183,6 +200,7 @@ const aboutRows = (get: AtomRead) => {
         state.session_name ? `“${state.session_name}”` : state.claim_session,
         state.session_alive === false && "ended",
       ),
+      note: state.session_cwd ?? undefined,
     });
   if (state?.preview) {
     const { example, checkout, interaction } = state.preview;
@@ -193,39 +211,42 @@ const aboutRows = (get: AtomRead) => {
     rows.push({
       label: "Session reference",
       value: sessionReference,
-      copies: true,
+      copies: "copy",
     });
   return rows;
 };
-const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
+export const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
 const AboutRow = Schema.Struct({
-  label: Schema.String,
-  value: Schema.String,
-  copies: Schema.optional(Schema.Boolean),
+  ...FactSchema.fields,
+  /** The action its button shows, where it can be copied. */
+  copies: Schema.optional(Schema.Literals(["copy", "copy-link"])),
   note: Schema.optional(Schema.String),
 });
 
-const ElementRefSchema = elementRef();
 const AboutOpeningSchema = Schema.Struct({
   key: Schema.Number,
-  report: Schema.String,
+  details: Schema.Array(FactSchema),
+  /** Whether the page has raised an error, which the details then open to show. */
+  failed: Schema.Boolean,
   rows: Schema.Array(AboutRow),
-  returnTo: Schema.NullOr(ElementRefSchema),
   place: EntryPlaceSchema,
 });
 type AboutOpening = typeof AboutOpeningSchema.Type;
 const aboutOpening = Atom.make<AboutOpening | null>(null).pipe(Atom.keepAlive);
+// Where dismissal hands the user back to: a live node, so it stays out of the opening.
+const aboutReturn = Atom.make<Element | null>(null).pipe(Atom.keepAlive);
 
 const openingAbout = Atom.writable(
   () => null,
   (context, _: null) => {
     const get: AtomRead = (atom) => context.get(atom);
-    const current = context.get(aboutOpening);
+    const errors = get(errorsAtom);
+    context.set(aboutReturn, focused(get));
     context.set(aboutOpening, {
-      key: (current?.key ?? 0) + 1,
-      report: aboutReport(get, get(errorsAtom)),
+      key: (context.get(aboutOpening)?.key ?? 0) + 1,
+      details: pageDetails(get, errors),
+      failed: errors.length > 0,
       rows: aboutRows(get),
-      returnTo: focused(get),
       place: placeHere(),
     });
   },
@@ -234,23 +255,9 @@ export const openAbout = () => documentRuntime.registry.set(openingAbout, null);
 
 registerPageControl({
   key: "about",
-  rank: PAGE_CONTROL_RANK.about,
   label: "About this page",
-  group: "page",
   press: openAbout,
 });
-
-if (SHARE_ROOT) {
-  const root = SHARE_ROOT;
-  registerPageControl({
-    key: "share",
-    rank: PAGE_CONTROL_RANK.share,
-    label: "link",
-    title: LINK_GRANTS,
-    copies: () => shareUrl(root),
-    group: "page",
-  });
-}
 
 const ABOUT_SCOPE: KeyScope = {
   scope: "about",
@@ -274,42 +281,40 @@ const CloseRef = Html.ref("About.close", "button");
 
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
-const DismissAbout = Command.make(
-  "About.dismiss",
-  { args: { returnTo: Schema.NullOr(ElementRefSchema) } },
-  ({ returnTo }) =>
-    handOn(readAtom, DialogRef, () => handBack(returnTo)).pipe(
-      Effect.as(Component.noop),
-    ),
+const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
+  handOn(readAtom, DialogRef, () => returnFocus(readAtom(aboutReturn))).pipe(
+    Effect.as(Component.noop),
+  ),
 );
 
-const copying = (value: string, name: string) =>
-  PresentCopy({
-    value,
-    success: `${name} copied`,
-    error: `${name} not copied · select the text to copy`,
-  });
+const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
+  h.dl.class("lf-facts").children(facts.map((fact) => rowView(h, fact)));
 
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
-  h.div
-    .key(label)
-    .children(
-      h.dt.children(label),
-      h.dd.children(
-        h.span.children(value),
-        copies
-          ? actionPress(
-              h,
-              "symbol",
-              "",
-              `Copy ${label}`,
-              { key: `copy:${label}`, action: "copy" },
-              (press) => press.onMount(copying(value, label)),
-            )
-          : null,
-        note ? h.small.children(note) : null,
-      ),
-    );
+  h.div.children(
+    h.dt.children(label),
+    h.dd.children(
+      copies === "copy-link"
+        ? h.a
+            .attrs(offerAttributes("a", undefined, { pressable: true }))
+            .attr("href", value)
+            .attr("target", "_blank")
+            .children(value)
+        : h.span.children(value),
+      copies
+        ? actionPress(
+            h,
+            "symbol",
+            "",
+            `Copy ${label.toLowerCase()}`,
+            { key: `copy:${label}`, action: copies },
+            (press) =>
+              press.onMount(PresentCopy({ value, noun: label, action: copies })),
+          )
+        : null,
+      note ? h.small.children(note) : null,
+    ),
+  );
 
 export const AboutPage = Html.component({
   name: "AboutPage",
@@ -321,15 +326,13 @@ export const AboutPage = Html.component({
   init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
     Dismissed: ($) =>
-      $.model.closing
-        ? $.model
-        : $.evolve({ closing: true }).run(
-            DismissAbout.make({ returnTo: $.props.opening.returnTo }),
-          ),
+      $.model.closing ? $.model : $.set({ closing: true }).run(DismissAbout.make({})),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
-  view: (h, { closing }) =>
-    modalDialog(h, {
+  view: (h, { closing }) => {
+    const { key, details, failed, rows } = h.props.opening;
+    const copied = detailsText(details);
+    return modalDialog(h, {
       ref: DialogRef,
       className: "lf-about-dialog",
       label: "About this page",
@@ -337,7 +340,7 @@ export const AboutPage = Html.component({
       open: !closing,
       onCancel: AboutMessage.Dismissed(),
       onClose: AboutMessage.Closed(),
-      place: KeepPlace({ key: h.props.opening.key }),
+      place: KeepPlace({ key }),
     }).children(
       KeyScopeRows(h, {
         key: "keys",
@@ -347,27 +350,31 @@ export const AboutPage = Html.component({
       dialogHead(h, "About this page", (press) =>
         press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
       ),
-      h.div.class("lf-about-body").children(
-        h.pre.class("lf-about-report").children(h.props.opening.report),
-        h.div.class("lf-about-acts").children(
-          h.button
-            .attrs(pressAttributes("commit"))
-            .onMount(copying(h.props.opening.report, "Report"))
-            .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy report"),
-          h.a
-            .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
-            .attr("href", issueAddress(h.props.opening.report))
-            .attr("target", "_blank")
-            .attr("rel", "noreferrer")
-            .children("Open an issue"),
+      h.div
+        .class("lf-about-body")
+        .children(
+          rows.length ? factsView(h, rows) : null,
+          (failed ? h.details.attr("open", "") : h.details).children(
+            h.summary
+              .attrs(offerAttributes("summary", "lf-disclosure-marker"))
+              .children("Details"),
+            factsView(h, details),
+          ),
         ),
-        h.props.opening.rows.length
-          ? h.dl
-              .class("lf-facts lf-about-rows")
-              .children(h.props.opening.rows.map((row) => rowView(h, row)))
-          : null,
+      h.div.class("lf-dialog-foot").children(
+        h.button
+          .attrs(buttonAttributes("word"))
+          .onMount(PresentCopy({ value: copied, noun: "details" }))
+          .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy details"),
+        h.a
+          .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
+          .attr("href", issueAddress(copied))
+          .attr("target", "_blank")
+          .attr("rel", "noreferrer")
+          .children("Open an issue"),
       ),
-    ),
+    );
+  },
 });
 
 export const AboutDialog = dialogSlot("AboutOpening", aboutOpening, AboutPage);

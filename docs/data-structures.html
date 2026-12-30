@@ -17,25 +17,25 @@
       }
       .schema-entry h2 {
         margin: 0 0 6px;
-        font-size: var(--lf-t-4);
+        font-size: var(--lf-text-base);
       }
       .schema-entry > p {
         margin: 0 0 6px;
       }
       .schema-notes {
-        color: var(--lf-ink-2);
-        font-size: var(--lf-t-5);
+        color: var(--lf-ink);
+        font-size: var(--lf-text-sm);
       }
       .schema-fields-more {
         margin-top: 6px;
       }
       .schema-fields-more > summary {
         color: var(--lf-muted);
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
         cursor: pointer;
       }
       .schema-fields {
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
       }
       /* The theme keeps each word of code whole in a table cell, so field names and
          type names size their columns. A description can name a dotted path longer
@@ -45,7 +45,7 @@
         overflow-wrap: anywhere;
       }
       .schema-variant td {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font-style: italic;
       }
       /* Below 36rem, as on a phone, each field's description takes the row's whole
@@ -73,7 +73,7 @@
           border-bottom: 1px solid var(--lf-rule);
         }
         .schema-fields thead tr {
-          border-bottom-color: var(--lf-border);
+          border-bottom-color: var(--lf-rule);
         }
         .schema-fields :is(th, td) {
           border-bottom: 0;
@@ -146,10 +146,10 @@
           <lf-dial id="records-dial">
             <p id="records-lede" class="gist">
               Leaf keeps these JSON files outside a page's log and document, in the page
-              directory, the machine's state home, or browser storage. Each carries a
-              <code>format</code> numbering its shape, which is also in its file's name
-              (as <code>drafts@N.json</code>); <code>layer.json</code>'s is the page
-              protocol.
+              directory, the machine's state home, or browser storage. Only
+              <code>layer.json</code> carries the page protocol in its
+              <code>format</code>; every other record is unversioned and ignores unknown
+              fields.
             </p>
             <div class="schema-list" data-schemas="records"></div></lf-dial></lf-tab
         ><lf-tab id="interactions" label="Interaction batch"

@@ -70,16 +70,3 @@ export const deliveryFor = (get: AtomRead, id: string) =>
   get(deliveries).handoffs.get(id);
 export const questionFor = (get: AtomRead, id: string) =>
   get(deliveries).questions.get(id);
-
-// The plan supplies context. The work list leads with what the agent has in
-// hand and preserves Tasks' order among items in the same state.
-export function workGroups<T extends CurrentWorkListItem>(rows: readonly T[]) {
-  const groups = Map.groupBy(rows, (row) => row.record.state);
-  return [
-    { key: "running", title: "Running", items: groups.get("running") ?? [] },
-    { key: "stalled", title: "Stalled", items: groups.get("stalled") ?? [] },
-    { key: "up-next", title: "Up next", items: groups.get("waiting") ?? [] },
-    { key: "later", title: "Later", items: groups.get("later") ?? [] },
-    { key: "on-hold", title: "On hold", items: groups.get("on_hold") ?? [] },
-  ].filter((group) => group.items.length);
-}

@@ -1,6 +1,6 @@
 /* `lf-age`: how long ago a moment was, in the wording every age on the page has
    (state/clock.js, `ago`), kept current as the page's clock ticks, with the tooltip
-   every age has, the clock time behind it (state/clock-words.js).
+   every age has, the clock time behind it (state/clock-tooltip.js).
 
      <lf-age datetime="2026-11-24T18:05:00Z">24 Nov, 18:05 UTC</lf-age>
 
@@ -29,7 +29,7 @@
    - It is an Effect UI component published as a custom element
      (`BrowserHost.defineElement`), each age a small root of its own in its shadow root,
      the one exception to one root per document. A mounted widget would make each age a
-     stage Leaf dresses and watches (shadow-stage.js), which a list of ages pays
+     stage Leaf dresses and watches (shadow-root.js), which a list of ages pays
      once for each. Its view reads its words from the clock as every age the page draws
      reads them (state/clock.js, `AgeWords`), so a tick that leaves the words as they
      were draws nothing, and a page nothing ticks, such as an interactive export, keeps
@@ -55,7 +55,7 @@
      parts from an opening bracket before it, lets a comma after it start the next
      line, and is undone by a page that restyles the element. */
 import { BrowserHost, Html, Schema } from "/vendor/effect-ui.js";
-import { clockWords } from "./state/clock-words.js";
+import { clockTooltip } from "./state/clock-tooltip.js";
 import { AgeWords } from "./state/clock.js";
 
 const Age = Html.component({
@@ -73,7 +73,7 @@ const Age = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    clockWords(h, { datetime: h.props.datetime, words: `\ufeff${h.reads.words}` }),
+    clockTooltip(h, { datetime: h.props.datetime, words: `\ufeff${h.reads.words}` }),
 });
 
 /** Defines `<lf-age>` as its Layer is built; the entry module provides it with the

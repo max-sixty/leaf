@@ -6,17 +6,17 @@
  * Her rules, corrections, holds and notes are verbs, so they outlast the tab and Undo
  * takes each back. The place and day she is looking at are this tab's (`kept`). A drag
  * shows at each move from the Model (`trial`) and is recorded once, as the hand lets go. */
-import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -104,11 +104,8 @@ const Rules = Schema.Struct({
   waves: Schema.Record(Schema.String, Schema.Number),
 });
 const Model = Schema.Struct({
-  place: Schema.String,
-  chosen: Schema.NullOr(Schema.String),
   trial: Schema.NullOr(Rules),
   read: Schema.NullOr(Schema.String),
-  typed: Schema.Record(Schema.String, Schema.String),
   again: Schema.NullOr(Schema.String),
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
@@ -125,7 +122,7 @@ const ShoreThreads = UiAtom.family(
           .map((t) => ({
             id: t.id,
             title: t.title ?? "",
-            datum: t.anchor?.datum ?? "",
+            item: t.anchor?.item ?? "",
             agent:
               [...t.msgs].reverse().find((m) => m.author === "agent")?.agent ??
               "Claude",
@@ -146,7 +143,7 @@ const readShoreThreads = (h) => {
     return [];
   }
 };
-const threadOn = (threads, datum) => threads.find((t) => t.datum === datum) ?? null;
+const threadOn = (threads, datum) => threads.find((t) => t.item === datum) ?? null;
 
 const Stage = makeStage(Msg);
 const Flag = Html.ref("lf-low-water/Flag", "button");
@@ -170,12 +167,17 @@ const correctionsOf = (props) =>
     Object.entries(units(props, "correct")).map(([k, { ft }]) => [k, ft]),
   );
 
-const lookOf = (props, model) =>
+const atOf = (props, reads) => ({
+  place: reads.at?.place ?? props.attrs?.place ?? "natural-bridges",
+  chosen: reads.at?.id ?? null,
+});
+
+const lookOf = (props, model, at) =>
   spell({
-    place: model.place,
+    place: at.place,
     rules: model.trial ?? rulesOf(props),
     corrections: correctionsOf(props),
-    chosen: model.chosen,
+    chosen: at.chosen,
     pressed: Object.fromEntries(
       Object.entries(units(props, "hold")).map(([k, { held, rules }]) => [
         k,
@@ -183,17 +185,18 @@ const lookOf = (props, model) =>
       ]),
     ),
   });
-const sceneOf = (props, model) => {
+const sceneOf = (props, model, at) => {
   const shore = props.shore?.value;
   if (!shore) return null;
   open(shore);
-  return derive(lookOf(props, model));
+  return derive(lookOf(props, model, at));
 };
 
-const live = (props, verb) => !props.exhibit && Boolean(props.state?.[verb]?.available);
+const live = (props, verb) =>
+  !props.readonly && Boolean(props.state?.[verb]?.available);
 
 /** What stands in the note's field: her words, or the page's from the day. */
-const noteOf = (props, model, scene) => {
+const noteOf = (props, typed, scene) => {
   const { known, chosen, held } = scene;
   const day = chosen.low.id;
   const last = units(props, "send")[day] ?? null;
@@ -225,7 +228,7 @@ const noteOf = (props, model, scene) => {
     to,
     sent,
     words,
-    text: model.typed[id] ?? saved ?? sent ?? words,
+    text: typed[id] ?? saved ?? sent ?? words,
   };
 };
 
@@ -235,21 +238,40 @@ const told = (props, { known }, day) => {
   return last ? !last.off : day === known.asked;
 };
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const LOW_WATER_KEPT = {
+  at: Kept.atom({
+    key: "at",
+    schema: Schema.UndefinedOr(
+      Schema.Struct({
+        place: Schema.String,
+        id: Schema.NullOr(Schema.String),
+      }),
+    ),
+    defaultValue: () => undefined,
+  }),
+  typed: Kept.atom({
+    key: "typed",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+};
+
+const keep = ($, name, value) => LOW_WATER_KEPT[name].set($.props, value);
 const record = ($, verb, detail, says) =>
-  $.run(RecordAction.make({ verb, detail, says }).pipe(Command.asNoop));
+  $.run(RecordAction.make({ verb, detail, summary: says }));
+
+const sceneNow = ($) => sceneOf($.props, $.model, atOf($.props, $.reads));
 
 /* Her rules as a hand has them, or as it leaves them. The day in view stays in view
  * whatever becomes of it, so that she sees it open and shut. */
 const setRules = ($, rules, done, more = {}) => {
-  const chosen = sceneOf($.props, $.model).chosen.low.id;
-  if (!done) return $.evolve({ ...more, chosen, trial: rules });
-  const next = $.evolve({ ...more, chosen, trial: null }).run(
-    keep($, "at", { place: $.model.place, id: chosen }),
-  );
-  if (JSON.stringify(rulesOf($.props)) === JSON.stringify(rules)) return next;
-  const scene = sceneOf($.props, { ...$.model, trial: rules });
+  const { place } = atOf($.props, $.reads);
+  const chosen = sceneNow($).chosen.low.id;
+  const pin = $.reads.at?.place !== place || $.reads.at?.id !== chosen;
+  const step = $.evolve({ ...more, trial: done ? null : rules });
+  const next = pin ? step.run(keep($, "at", { place, id: chosen })) : step;
+  if (!done || JSON.stringify(rulesOf($.props)) === JSON.stringify(rules)) return next;
+  const scene = sceneOf($.props, { ...$.model, trial: rules }, { place, chosen });
   return record(
     next,
     "rule",
@@ -264,7 +286,7 @@ const pull = ($, to, done) => {
   });
 };
 const choose = ($, place, id, more = {}) =>
-  $.evolve({ ...more, place, chosen: id }).run(keep($, "at", { place, id }));
+  (Object.keys(more).length ? $.evolve(more) : $).run(keep($, "at", { place, id }));
 
 /* What a hold records of a day, by the rules it is held by. */
 const holding = (scene, view) => ({
@@ -278,32 +300,36 @@ const wordsForDay = (scene, view) =>
 
 const LowWater = Html.component({
   name: "lf-low-water",
-  props: Schema.Struct({ ...widgetProps, shore: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    shore: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    at: { provider: LOW_WATER_KEPT.at, select: (_model, props) => props },
+    typed: { provider: LOW_WATER_KEPT.typed, select: (_model, props) => props },
     talked: { provider: ShoreThreads, select: (_model, props) => props.id ?? "" },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
-  init: ({ props }) => ({
-    place: props.kept?.at?.place ?? props.attrs?.place ?? "natural-bridges",
-    chosen: props.kept?.at?.id ?? null,
+  init: () => ({
     trial: null,
     read: null,
-    typed: props.kept?.typed ?? {},
     again: null,
     shown: null,
   }),
   update: {
     Chose: ($, { id }) => choose($, id.split("/")[0], id),
     Stepped: ($, { by }) => {
-      const scene = sceneOf($.props, $.model);
+      const at = atOf($.props, $.reads);
+      const scene = sceneOf($.props, $.model, at);
       const stops = scene.good;
       if (!stops.length) return $;
       const here = scene.chosen.low.ms;
@@ -311,16 +337,16 @@ const LowWater = Html.component({
         by > 0
           ? stops.find(({ low }) => low.ms > here)
           : stops.findLast(({ low }) => low.ms < here);
-      return next ? choose($, $.model.place, next.low.id) : $;
+      return next ? choose($, at.place, next.low.id) : $;
     },
     Went: ($, { place }) => {
-      const scene = sceneOf($.props, $.model);
+      const scene = sceneNow($);
       return choose($, place, sameDay(scene, place).id, { read: null });
     },
     For: ($, { who }) => setRules($, { ...rulesOf($.props), who }, true),
     Pulled: ($, { to, done }) => pull($, to, done),
     Nudged: ($, { by }) => {
-      const { settled } = sceneOf($.props, $.model);
+      const { settled } = sceneNow($);
       const to = Math.min(
         RANGE.high,
         Math.max(RANGE.low, Math.round((settled.height + by) * 10) / 10),
@@ -335,7 +361,7 @@ const LowWater = Html.component({
       return setRules($, { ...rules, [which]: hours }, done);
     },
     Lasted: ($, { by }) => {
-      const scene = sceneOf($.props, $.model);
+      const scene = sceneNow($);
       const rules = rulesOf($.props);
       if (rules.who === "class") {
         const cur =
@@ -353,7 +379,7 @@ const LowWater = Html.component({
       );
     },
     Waved: ($, { by }) => {
-      const { settled } = sceneOf($.props, $.model);
+      const { settled } = sceneNow($);
       const rules = rulesOf($.props);
       const waves = Math.min(12, Math.max(1, settled.waves + by));
       return setRules(
@@ -366,7 +392,7 @@ const LowWater = Html.component({
     Read: ($, { ledge }) =>
       ledge === "path" ? $.evolve({ read: "path" }) : pull($, ledge, true),
     Corrected: ($, { by }) => {
-      const { settled, chosen } = sceneOf($.props, $.model);
+      const { settled, chosen } = sceneNow($);
       const ledge = readLedge($.model, settled, chosen);
       const ft = Math.round((ledge.ft + by) * 10) / 10;
       const key = `${settled.place.id}/${ledge.id}`;
@@ -383,7 +409,7 @@ const LowWater = Html.component({
     },
     Held: ($, { id, on, search }) => {
       const scene = derive(
-        lookOf($.props, { ...$.model, place: id.split("/")[0], chosen: id }),
+        lookOf($.props, $.model, { place: id.split("/")[0], chosen: id }),
       );
       const { chosen } = scene;
       const view = search ? (chosen.search ?? chosen) : chosen;
@@ -404,26 +430,25 @@ const LowWater = Html.component({
       );
     },
     Typed: ($, { text }) => {
-      const { id } = noteOf($.props, $.model, sceneOf($.props, $.model));
-      const typed = { ...$.model.typed, [id]: text };
-      return $.evolve({ typed }).run(keep($, "typed", typed));
+      const { id } = noteOf($.props, $.reads.typed, sceneNow($));
+      return $.run(keep($, "typed", { ...$.reads.typed, [id]: text }));
     },
     Rested: ($) => {
-      const scene = sceneOf($.props, $.model);
-      const { id, text } = noteOf($.props, $.model, scene);
+      const scene = sceneNow($);
+      const { id, text } = noteOf($.props, $.reads.typed, scene);
       const saved = units($.props, "letter")[id]?.text;
-      return $.model.typed[id] === undefined ||
+      return $.reads.typed[id] === undefined ||
         saved === text ||
         !live($.props, "letter")
         ? $
         : record($, "letter", { day: id, text }, "Changed the note");
     },
     Rewrote: ($) => {
-      const scene = sceneOf($.props, $.model);
-      const { id, words } = noteOf($.props, $.model, scene);
-      const typed = { ...$.model.typed, [id]: words };
+      const scene = sceneNow($);
+      const { id, words } = noteOf($.props, $.reads.typed, scene);
+      const typed = { ...$.reads.typed, [id]: words };
       return record(
-        $.evolve({ typed }).run(keep($, "typed", typed)),
+        $.run(keep($, "typed", typed)),
         "letter",
         {
           day: id,
@@ -433,8 +458,8 @@ const LowWater = Html.component({
       );
     },
     Sent: ($) => {
-      const scene = sceneOf($.props, $.model);
-      const { day, off, to, text } = noteOf($.props, $.model, scene);
+      const scene = sceneNow($);
+      const { day, off, to, text } = noteOf($.props, $.reads.typed, scene);
       // Asking people along to a day holds it.
       const next =
         off || scene.held.has(day)
@@ -459,10 +484,10 @@ const LowWater = Html.component({
       );
     },
     Reopened: ($) =>
-      $.evolve({ again: noteOf($.props, $.model, sceneOf($.props, $.model)).id }),
-    Opened: ($, { thread }) => $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+      $.evolve({ again: noteOf($.props, $.reads.typed, sceneNow($)).id }),
+    Opened: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Travelled: ($, { id, key }) => {
-      const scene = sceneOf($.props, $.model);
+      const scene = sceneNow($);
       const [place, part] = key.split("/");
       if (place === "family") return $.evolve({ shown: () => ({ id, at: key }) });
       if (place === "place") {
@@ -476,9 +501,7 @@ const LowWater = Html.component({
       const there = scene?.known.place(place);
       if (!there) return $.evolve({ shown: () => ({ id, at: null }) });
       if (there.ledges.some((ledge) => ledge.id === part))
-        return $.evolve({
-          place,
-          chosen: null,
+        return choose($, place, null, {
           read: part,
           shown: () => ({ id, at: key }),
         });
@@ -488,10 +511,11 @@ const LowWater = Html.component({
     },
   },
   view: (h, model) => {
-    const scene = sceneOf(h.props, model);
+    const at = atOf(h.props, h.reads);
+    const scene = sceneOf(h.props, model, at);
     if (!scene)
-      return drawRoot(h, (root) =>
-        root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
     const step = (id, title, keys, by) => ({
       id: `shore.${id}`,
@@ -527,13 +551,13 @@ const LowWater = Html.component({
         ],
       },
       (keys) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root
-            .attr("data-look", lookOf(h.props, model))
+            .attr("data-look", lookOf(h.props, model, at))
             .attr("tabindex", "-1")
             .onMount(Stage())
             .children(
-              answer(h, model, scene, keys),
+              answer(h, scene, keys),
               strip(h, model, scene),
               bench(h, model, scene),
               year(h, model, scene),
@@ -575,8 +599,8 @@ function holdRow(h, scene) {
 
 // ---- The answer: the day, and what to know about it --------------------------------------
 
-function answer(h, model, scene, keys) {
-  const { off, sent } = noteOf(h.props, model, scene);
+function answer(h, scene, keys) {
+  const { off, sent } = noteOf(h.props, h.reads.typed, scene);
   const { known, settled, chosen, good, held } = scene;
   const { place } = settled;
   const past = chosen.turn < known.now && !(chosen.off > known.now);
@@ -598,9 +622,9 @@ function answer(h, model, scene, keys) {
     threads.find(
       (t) =>
         t.asking &&
-        (t.datum === chosen.low.id ||
-          (chosen.why === "path" && t.datum === `${place.id}/path`) ||
-          (chosen.low.id === known.asked && t.datum.startsWith("family/"))),
+        (t.item === chosen.low.id ||
+          (chosen.why === "path" && t.item === `${place.id}/path`) ||
+          (chosen.low.id === known.asked && t.item.startsWith("family/"))),
     ) ??
     threadOn(threads, chosen.low.id) ??
     (hold?.moved ? threadOn(threads, hold.moved.from) : null) ??
@@ -801,7 +825,7 @@ function coast(h, scene) {
           .key(place.id)
           .class(on ? "spot on" : "spot")
           .attrs(
-            datumMarks(`place/${place.id}`, null, {
+            itemMarks(`place/${place.id}`, null, {
               identity: `place/${place.id}`,
               label: place.name,
             }),
@@ -839,7 +863,7 @@ function strip(h, model, scene) {
   // A day has a flag where there is something to know about it: a good day, one held or
   // been on, the one open, and each day the forecast reaches, which says its waves.
   const threads = readShoreThreads(h);
-  const talked = threads.map(({ datum }) => datum);
+  const talked = threads.map(({ item }) => item);
   const activeLedge = readLedge(model, settled, chosen);
   const lowest = new Map();
   for (const view of views)
@@ -895,7 +919,7 @@ function strip(h, model, scene) {
                 `flag ${kind}${on ? " on" : ""}${view.weather.spoils ? " rough" : ""}${talked.includes(id) ? " talked" : ""}`,
               )
               .attrs(
-                datumMarks(id, null, { identity: id, label: viewLabel(scene, view) }),
+                itemMarks(id, null, { identity: id, label: viewLabel(scene, view) }),
               )
               .attr("type", "button")
               .attr("tabindex", on ? "0" : "-1")
@@ -931,7 +955,7 @@ function strip(h, model, scene) {
               .key(id)
               .class(day === chosen.low.day ? "flag held away below" : "flag held away")
               .attrs(
-                datumMarks(id, null, {
+                itemMarks(id, null, {
                   identity: id,
                   label: `${dateOf(from)}, held at ${place.name}`,
                 }),
@@ -999,7 +1023,7 @@ function strip(h, model, scene) {
                   `ledge${on ? " on" : ""}${reading ? " reading" : ""}${ledge.id === "path" ? " path" : ""}${ledge.unsure ? " unsure" : ""}${talked.includes(key) ? " talked" : ""}`,
                 )
                 .attrs(
-                  datumMarks(key, null, {
+                  itemMarks(key, null, {
                     identity: key,
                     label: `${ledge.name} at ${settled.place.name}, ${feet(ledge.ft)}`,
                   }),
@@ -1499,7 +1523,7 @@ function heldList(h, scene) {
     const ownThread = threadOn(threads, low.id);
     const brokenThread = !view.arrive
       ? (threadOn(threads, `${place.id}/path`) ??
-        threads.find((t) => t.asking && t.datum.startsWith("family/")))
+        threads.find((t) => t.asking && t.item.startsWith("family/")))
       : null;
     const next = view.weather.known === "sea" ? null : wavesDue(known, place, view);
     const sea = seaWords(known, place, view);
@@ -1680,7 +1704,7 @@ function hourTable(h, hours) {
 function note(h, model, scene) {
   const { chosen, known, settled } = scene;
   const past = (chosen.off ?? chosen.turn) < known.now;
-  const { id, off, to, text, sent } = noteOf(h.props, model, scene);
+  const { id, off, to, text, sent } = noteOf(h.props, h.reads.typed, scene);
   const box = h.section
     .key("note")
     .class("letter")
@@ -1803,10 +1827,10 @@ function families(h, scene) {
     const back = clockOf(chosen.by.rules.class[1]);
     const roomThreads = threads.filter(
       (t) =>
-        t.datum.startsWith(`${settled.place.id}/2027-03`) ||
-        t.datum.startsWith(`${settled.place.id}/2027-04`) ||
-        t.datum.startsWith(`${settled.place.id}/2027-05`) ||
-        t.datum === `place/${settled.place.id}`,
+        t.item.startsWith(`${settled.place.id}/2027-03`) ||
+        t.item.startsWith(`${settled.place.id}/2027-04`) ||
+        t.item.startsWith(`${settled.place.id}/2027-05`) ||
+        t.item === `place/${settled.place.id}`,
     );
     const blocked = [...new Set((room.busy ?? []).map(([, , , what]) => what))];
     return h.section
@@ -1935,7 +1959,7 @@ function families(h, scene) {
             .key(id)
             .class(a || "quiet")
             .attrs(
-              datumMarks(`family/${id}`, null, {
+              itemMarks(`family/${id}`, null, {
                 identity: `family/${id}`,
                 label: who,
               }),
@@ -1986,6 +2010,4 @@ function families(h, scene) {
     );
 }
 
-export default defineWidget("lf-low-water", LowWater, {
-  kept: ["at", "typed"],
-});
+export default defineWidget("lf-low-water", LowWater);

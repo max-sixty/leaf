@@ -13,7 +13,6 @@ import {
   type PageClaim,
   sameSessionStamp,
   SESSION_LIFECYCLE,
-  SESSION_STATE,
   STATE_SUFFIX,
 } from "./schemas";
 import {
@@ -50,10 +49,7 @@ const writeClaim = Effect.fnUntraced(function* (claim: PageClaim) {
   yield* fs.makeDirectory(home.sessionClaims(claim.id), { recursive: true });
   yield* fs.symlink(
     claim.page,
-    pathService.join(
-      home.sessionClaims(claim.id),
-      pathService.basename(PAGE_CLAIM.file(payload, pathService)),
-    ),
+    pathService.join(home.sessionClaims(claim.id), pathService.basename(payload)),
   );
 });
 
@@ -361,12 +357,29 @@ describe("agents/sessions", () => {
           }));
           assert.strictEqual((yield* sessions.listChanges).length, 1);
 
-          const stateFile = SESSION_STATE.file(
-            home.sessionFile("s-job", STATE_SUFFIX),
-            pathService,
-          );
+          const stateFile = home.sessionFile("s-job", STATE_SUFFIX);
           const stat = yield* fs.stat(stateFile);
           assert.strictEqual(stat.mode & 0o7777, 0o600);
+
+          // Tolerant SESSION_STATE decoding ignores unknown fields and falls back
+          // on unreadable optional fields without wiping the rest of the state.
+          const tolerantFile = home.sessionFile("s-tolerant", STATE_SUFFIX);
+          yield* fs.writeFileString(
+            tolerantFile,
+            JSON.stringify({
+              hookRoot: "/kept/root",
+              movedPages: ["/kept/page"],
+              futureField: { addedInNewerLeaf: true },
+              nudgeBackoff: "incompatible-shape-from-newer-leaf",
+              lastWake: { bad: 123 },
+            }),
+          );
+          const tolerant = yield* sessions.readState("s-tolerant");
+          assert.strictEqual(tolerant?.hookRoot, "/kept/root");
+          assert.deepStrictEqual(tolerant?.movedPages, ["/kept/page"]);
+          assert.isUndefined(tolerant?.nudgeBackoff);
+          assert.isUndefined(tolerant?.lastWake);
+          yield* sessions.recordHookSeen("s-job", "/kept/root");
 
           yield* sessions.noteDialog("s-job", true);
           assert.isDefined((yield* sessions.readState("s-job"))?.dialogSince);
@@ -576,7 +589,7 @@ describe("agents/sessions", () => {
   );
 
   it.live(
-    "round-trips @71 lifecycle domain records, and decodes @83 delivery and @43 completion records",
+    "round-trips lifecycle domain records, and decodes delivery and completion records",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -674,15 +687,13 @@ describe("agents/sessions", () => {
           ];
 
           for (const c of cases) {
-            const basePath = home.sessionFile(c.sid, LIFECYCLE_SUFFIX);
-            const diskPath = SESSION_LIFECYCLE.file(basePath, pathService);
+            const diskPath = home.sessionFile(c.sid, LIFECYCLE_SUFFIX);
             assert.isTrue(
-              diskPath.endsWith("@71.lifecycle"),
-              `expected @71.lifecycle suffix, got ${diskPath}`,
+              diskPath.endsWith(".lifecycle"),
+              `expected .lifecycle suffix, got ${diskPath}`,
             );
             yield* fs.makeDirectory(pathService.dirname(diskPath), { recursive: true });
             const recordJson = {
-              format: "leaf-session/71",
               id: c.sid,
               generation: `gen-${c.sid}`,
               revision: 3,
@@ -705,11 +716,11 @@ describe("agents/sessions", () => {
             assert.strictEqual(decoded!.turn.kind, c.expectedTurnKind);
             assert.strictEqual(decoded!.transcriptPath, c.transcriptPath);
 
-            // Round-trip encode directly in `@71` domain JSON shape.
+            // Round-trip encode directly without a format version wrapper.
             const reencoded = JSON.parse(
               new TextDecoder().decode(yield* SESSION_LIFECYCLE.encode(decoded!)),
             ) as Record<string, unknown>;
-            assert.strictEqual(reencoded["format"], "leaf-session/71");
+            assert.isUndefined(reencoded["format"]);
             assert.strictEqual(reencoded["id"], c.sid);
             assert.strictEqual(reencoded["providerNamedTurns"], true);
             assert.deepStrictEqual(reencoded["owner"], c.owner);
@@ -720,13 +731,11 @@ describe("agents/sessions", () => {
             assert.strictEqual(reencoded["transcriptPath"], c.transcriptPath);
           }
 
-          // Unknown owner shapes are rejected as corrupt.
+          // Unknown owner shapes read as absent on tolerant read and fail readStrict.
           const badBase = home.sessionFile("wire-bad-owner", LIFECYCLE_SUFFIX);
-          const badDisk = SESSION_LIFECYCLE.file(badBase, pathService);
           yield* fs.writeFileString(
-            badDisk,
+            badBase,
             `${JSON.stringify({
-              format: "leaf-session/71",
               id: "wire-bad-owner",
               generation: "g-bad",
               revision: 1,
@@ -737,18 +746,40 @@ describe("agents/sessions", () => {
               turn: { kind: "unstarted" },
             })}\n`,
           );
-          const badResult = yield* SESSION_LIFECYCLE.read(badBase).pipe(Effect.flip);
+          assert.isUndefined(yield* SESSION_LIFECYCLE.read(badBase));
+          const badResult = yield* SESSION_LIFECYCLE.readStrict(badBase).pipe(
+            Effect.flip,
+          );
           assert.strictEqual(badResult._tag, "RecordCorruptError");
 
-          // Python `@83` delivery JSON decodes and round-trips cleanly.
-          const delivBase = home.deliveryPath("0123456789abcdef");
-          const delivDisk = DELIVERY.file(delivBase, pathService);
-          assert.isTrue(delivDisk.endsWith("0123456789abcdef@83.json"));
-          yield* fs.makeDirectory(pathService.dirname(delivDisk), { recursive: true });
+          // Rolled-over calendar dates are rejected instead of rolling to March 3.
+          const rolledBase = home.sessionFile("wire-rolled-date", LIFECYCLE_SUFFIX);
           yield* fs.writeFileString(
-            delivDisk,
+            rolledBase,
             `${JSON.stringify({
-              format: "leaf-delivery/83",
+              id: "wire-rolled-date",
+              generation: "g-rolled",
+              revision: 1,
+              beganAt: "2026-02-31T00:00:00Z",
+              endedAt: null,
+              providerNamedTurns: false,
+              owner: { kind: "unowned" },
+              turn: { kind: "unstarted" },
+            })}\n`,
+          );
+          assert.isUndefined(yield* SESSION_LIFECYCLE.read(rolledBase));
+          const rolledResult = yield* SESSION_LIFECYCLE.readStrict(rolledBase).pipe(
+            Effect.flip,
+          );
+          assert.strictEqual(rolledResult._tag, "RecordCorruptError");
+
+          // Delivery JSON lives at `deliveries/<id>.json` and round-trips cleanly.
+          const delivBase = home.deliveryPath("0123456789abcdef");
+          assert.isTrue(delivBase.endsWith("0123456789abcdef.json"));
+          yield* fs.makeDirectory(pathService.dirname(delivBase), { recursive: true });
+          yield* fs.writeFileString(
+            delivBase,
+            `${JSON.stringify({
               id: "0123456789abcdef",
               batches: [{ page: "/tmp/p", events: [{ id: "e1", seq: 1 }] }],
             })}\n`,
@@ -758,19 +789,17 @@ describe("agents/sessions", () => {
           const delivEncoded = JSON.parse(
             new TextDecoder().decode(yield* DELIVERY.encode(deliv!)),
           ) as Record<string, unknown>;
-          assert.strictEqual(delivEncoded["format"], "leaf-delivery/83");
+          assert.isUndefined(delivEncoded["format"]);
 
-          // Python `@43` completion record lives at `<digest>.completion@43.<id>` (no `.json`).
+          // Completion record lives at `<digest>.completion.<id>` (no `.json`).
           const compBase = home.completionPath("wire-pid", "comp99");
-          const compDisk = COMPLETION.file(compBase, pathService);
           assert.isTrue(
-            compDisk.endsWith(".completion@43.comp99"),
-            `expected .completion@43.comp99, got ${compDisk}`,
+            compBase.endsWith(".completion.comp99"),
+            `expected .completion.comp99, got ${compBase}`,
           );
           yield* fs.writeFileString(
-            compDisk,
+            compBase,
             `${JSON.stringify({
-              format: "leaf-completion/43",
               request: { prompt: "hello" },
               deadline: 9999999999,
             })}\n`,
@@ -780,7 +809,7 @@ describe("agents/sessions", () => {
           const compEncoded = JSON.parse(
             new TextDecoder().decode(yield* COMPLETION.encode(comp!)),
           ) as Record<string, unknown>;
-          assert.strictEqual(compEncoded["format"], "leaf-completion/43");
+          assert.isUndefined(compEncoded["format"]);
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

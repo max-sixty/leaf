@@ -52,7 +52,8 @@ import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS, type HookPayload } from "./harnesses/types";
 import { agentFindings, recordWatch } from "./page-ops";
 import { Presence } from "./presence";
-import { type LiveTurn, type SessionLifecycle, parseAwareInstant } from "./schemas";
+import { parseRfc3339Utc } from "../platform/rfc3339";
+import type { LiveTurn, SessionLifecycle } from "./schemas";
 import { ServerControl } from "./server-control";
 import {
   SUCCESSOR_SECONDS,
@@ -141,7 +142,6 @@ export interface ServerStatus {
 
 const acquireWatchLeases = Effect.fn("watch.acquireLeases")(function* (
   leasePaths: ReadonlyArray<string>,
-  supersede: boolean,
 ): Effect.fn.Return<
   Option.Option<ReadonlyArray<HeldLock>>,
   FileLockError,
@@ -150,7 +150,7 @@ const acquireWatchLeases = Effect.fn("watch.acquireLeases")(function* (
   const leases = yield* Leases;
   const held: Array<HeldLock> = [];
   for (const leasePath of leasePaths) {
-    const acquired = yield* leases.takeLease(leasePath, { supersede });
+    const acquired = yield* leases.takeLease(leasePath);
     if (Option.isNone(acquired)) {
       return Option.none();
     }
@@ -189,6 +189,7 @@ export const checkServerState = (
   pageDir: string,
   servers: Map<string, ServerStatus>,
   pageServices: PageServices["Service"],
+  options?: { readonly graceFirstLook?: boolean | undefined },
 ) =>
   Effect.gen(function* () {
     const service = yield* pageServices.readService(pageDir);
@@ -209,7 +210,12 @@ export const checkServerState = (
       upMs,
       dueMs: nowMs + Duration.toMillis(untilNext),
     });
-    return { lost: false, revive: running === undefined };
+    // Background watchers wake on claim publish before `startPage` starts the server, and
+    // any caller skips an already-in-flight `starting-` transition for one interval.
+    const grace =
+      nowMs === upMs &&
+      (options?.graceFirstLook === true || service.serverId.startsWith("starting-"));
+    return { lost: false, revive: running === undefined && !grace };
   });
 
 export interface CmdWaitResult {
@@ -285,7 +291,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
-      const maybeHeld = yield* acquireWatchLeases(leasePaths, false);
+      const maybeHeld = yield* acquireWatchLeases(leasePaths);
       if (Option.isNone(maybeHeld)) {
         const target = harness !== null ? "this session" : explicit.join(", ");
         yield* say(agentFindings.waitActive(target));
@@ -488,7 +494,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 if (!claimantMatches(holder?.claim, harness)) return;
                 if ((yield* writeRefusal(txn.pageDir)) !== null) return;
                 yield* txn.appendAdmitted(
-                  { kind: "handover", author: "agent" },
+                  { kind: "handoff", author: "agent" },
                   { voice },
                 );
               }),
@@ -536,7 +542,6 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   | Delivery
   | Wake
 > {
-  const pathService = yield* Path.Path;
   const home = yield* StateHome;
   const sessions = yield* Sessions;
   const harnesses = yield* Harnesses;
@@ -564,7 +569,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
     settledMs,
   };
 
-  const leasePaths = leasePathsFor(harness, [], home, pathService);
+  const waitLeasePath = home.sessionLeasePath(harness.session, "wait");
   const servers = new Map<string, ServerStatus>();
   let watchedPages: ReadonlyArray<string> = [];
   let startedOn: ReadonlyArray<string> | undefined;
@@ -574,9 +579,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
 
   const woke = yield* Effect.scoped(
     Effect.gen(function* () {
-      const maybeHeld = yield* acquireWatchLeases(leasePaths, true);
-      if (Option.isNone(maybeHeld)) return null;
-      const heldLeases = maybeHeld.value;
+      const heldLease = yield* (yield* Leases).supersede(waitLeasePath);
       const heard = {
         extraDirs: [home.claimsHome],
         files: [home.sessionFiles(harness.session)],
@@ -592,6 +595,9 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         const held = yield* claims.held(harness.session);
         watchedPages = held.map((r) => r.claim.page);
         startedOn ??= watchedPages;
+        // `/resume` takes the process to another session, which this one's input isn't for.
+        const watched = held[0] && harnesses.fromClaim(held[0].claim, held[0].session);
+        if (watched && !(yield* harnesses.sessionOpen(watched))) break;
         yield* feed.sync({ ...heard, pageDirs: watchedPages });
 
         const livePages: Array<string> = [];
@@ -603,7 +609,9 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
               if (holder === null || holder.claim.id !== harness.session) {
                 return { kind: "skip" as const };
               }
-              const srv = yield* checkServerState(txn.pageDir, servers, pageServices);
+              const srv = yield* checkServerState(txn.pageDir, servers, pageServices, {
+                graceFirstLook: true,
+              });
               if (srv.revive) {
                 return { kind: "revive" as const };
               }
@@ -637,7 +645,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                 const timestamps =
                   found.kind === "inputs"
                     ? found.items
-                        .map((ev) => parseAwareInstant(ev.ts))
+                        .map((ev) => parseRfc3339Utc(ev.ts))
                         .filter(Option.isSome)
                         .map((opt) => DateTime.toEpochMillis(opt.value) / 1000)
                     : [];
@@ -657,7 +665,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
                     liveTurn: live,
                   })
                 ) {
-                  if (!(yield* checkLeasesHeld(heldLeases))) {
+                  if (!(yield* heldLease.stillNamed)) {
                     return { kind: "superseded" as const };
                   }
                   if (found.kind === "inputs") {
@@ -705,7 +713,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
             return null;
           }
           if (outcome.kind === "wake") {
-            const stillHolds = yield* checkLeasesHeld(heldLeases);
+            const stillHolds = yield* heldLease.stillNamed;
             if (!stillHolds && !outcome.isLeft) {
               ended = "superseded";
               return null;
@@ -719,7 +727,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
           }
         }
 
-        if (!(yield* checkLeasesHeld(heldLeases))) {
+        if (!(yield* heldLease.stillNamed)) {
           ended = "superseded";
           return null;
         }

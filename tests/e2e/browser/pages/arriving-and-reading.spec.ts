@@ -27,28 +27,27 @@ const NO_KEY = "open the link your agent gave you; it carries the key";
 test("the handed-over URL opens the latest version", async ({ page, serve }) => {
   // The key leaves the address bar on arrival, which runs the page once and leaves one
   // history entry. Follow the link from another site, as from a chat, since a browser
-  // counts a reload of a page another site opened as another site's request. That site
-  // can't send the tab to the page itself: the server's address, which it can guess,
-  // opens the page only for a user who types it.
+  // counts a reload of a page another site opened as another site's request. The host
+  // and port alone open the page too, whether a link leads there or the user types them.
   const served = await serve(
-    leafPage("Handover", "<h1>Handover</h1>", {
+    leafPage("Handoff", "<h1>Handoff</h1>", {
       head: "<script>sessionStorage.runs = Number(sessionStorage.runs || 0) + 1</script>",
     }),
   );
   const own = served.baseUrl.split("?")[0]!;
-  const guess = `${new URL(own).origin}/`;
+  const short = `${new URL(own).origin}/`;
   const elsewhere = "https://elsewhere.test/";
   const panel = page.locator(".lf-floating-panel");
   await page.route(elsewhere, (route) =>
     route.fulfill({
       contentType: "text/html",
       body:
-        `<!doctype html><a id="handover" href="${served.baseUrl}">the page</a> ` +
-        `<a id="guess" href="${guess}">a guess</a>`,
+        `<!doctype html><a id="handoff" href="${served.baseUrl}">the page</a> ` +
+        `<a id="short" href="${short}">the short address</a>`,
     }),
   );
   await page.goto(elsewhere);
-  await page.click("#handover");
+  await page.click("#handoff");
   await page.waitForURL(own);
   await waitUntilReady(page);
   expect(await page.evaluate(() => sessionStorage["runs"] as string)).toBe("1");
@@ -64,10 +63,10 @@ test("the handed-over URL opens the latest version", async ({ page, serve }) => 
   await page.goBack();
   await expect(page).toHaveURL(elsewhere);
 
-  await page.click("#guess");
-  await expect(page.locator("body")).toContainText(NO_KEY);
-  await consumeBrowserErrors(page, httpErrorConsole(401));
-  await page.goto(guess);
+  await page.click("#short");
+  await waitUntilReady(page);
+  await expect(page).toHaveURL(own);
+  await page.goto(short);
   await waitUntilReady(page);
   await expect(page).toHaveURL(own);
 });
@@ -147,7 +146,7 @@ test("the keys scroll a checklist inside a region that scrolls", async ({
     serve,
     leafPage(
       "a checklist inside a bounded log",
-      '<h1>Cutover</h1><div id="log" data-bound="start">' +
+      '<h1>Cutover</h1><div id="log" data-scrollable="start">' +
         `<ul id="checks" style="height: 200px; overflow: auto">${items}</ul>` +
         `${"<p>The log goes on.</p>".repeat(60)}</div>`,
     ),

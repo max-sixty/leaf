@@ -1,20 +1,20 @@
 /* What Design mode (design-mode.js) draws: its keys, its legend and the aim's label, with
  * the geometry of both. */
-import { getService } from "../base/document-context.js";
 import { invalidate } from "../base/state-atom.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { drawnMarkBox, inkedBox, watchCovers } from "../dom/geometry.js";
-import { layoutPx } from "../lib/keeps.js";
+import { layoutPx } from "../lib/dom-diff.js";
 import {
   drawStands,
+  pageLaidOut,
   paintHomes,
   placement,
   type SetPaint,
 } from "../readings/target-paint-geometry.js";
 import { Aim } from "./composing/aim.js";
 import { choosingTarget } from "./composing/select-mode.js";
-import { enterDesignMode, designStands } from "./design-mode.js";
-import { pageLaidOut, pageMoved, pageShifted } from "./page-geometry.js";
+import { enterDesignMode, isDesignModeActive } from "./design-mode.js";
+import { pageMoved, pageShifted } from "./page-geometry.js";
 import { ADDRESSABLE, isAddressable } from "../readings/anchor-resolution.js";
 import { movesOnlyLeaf } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -34,19 +34,21 @@ import {
   Mount,
   Schema,
   Stream,
+  Subscription,
   UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents, objectSchema } from "../lib/effect-helpers.js";
 import { overlaps, shifted } from "../lib/rect.js";
 import type { Box } from "../base/box.js";
 import { inChrome } from "../base/ui-marks.js";
-import { builtIn } from "../lib/shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import { objectIds } from "../base/ids.js";
 import { PageModes } from "../dom/page-modes.js";
 import type { AimPlacement } from "../readings/target-paint.js";
 
-const DesignMode = UiAtom.share(Atom.make(designStands), { name: "DesignMode" });
+const DesignMode = UiAtom.share(Atom.make(isDesignModeActive), { name: "DesignMode" });
 
 // A page mode the user is in for a batch of design remarks. The press the mode is made
 // of is not a key at all, so that row binds nothing and says nothing on the line, the
@@ -59,7 +61,7 @@ const DesignMode = UiAtom.share(Atom.make(designStands), { name: "DesignMode" })
 // letter back out, nearer than the page.
 const DESIGN_EXIT = { scope: "design-mode", command: "design.mode.exit" } as const;
 const designScopes = Atom.make((get): readonly KeyScope[] => {
-  const on = designStands(get);
+  const on = isDesignModeActive(get);
   const door: KeyScope = {
     scope: "page",
     stands: "page",
@@ -70,7 +72,7 @@ const designScopes = Atom.make((get): readonly KeyScope[] => {
         title: "design mode",
         description: "Comment on how the page looks",
         keys: ["l"],
-        touch: { words: "Design mode", group: "annotate" },
+        touch: { words: "Design mode" },
         does: runsIf(!on),
       },
     ],
@@ -174,7 +176,7 @@ const legendFace = Atom.family((target: Element) =>
 // The addressables the legend names while the mode stands, in document order so a
 // part's box paints over its widget's, each with its face.
 const legendAtom = Atom.make((get) => {
-  if (!designStands(get)) return [];
+  if (!isDesignModeActive(get)) return [];
   get(pageLaidOut);
   return [...document.querySelectorAll(ADDRESSABLE)]
     .filter(isAddressable)
@@ -209,6 +211,8 @@ const legendPaint = Atom.make((get): SetPaint => {
         .map(({ target, face }) => ({
           node: face.key,
           target,
+          // Its tag hangs off its corner.
+          overhangs: true,
           rect: ({ rect }) => ({
             left: rect.left - 1,
             top: rect.top - 1,
@@ -441,32 +445,49 @@ const PlaceAimLabel = Mount.make(
       return Component.noop;
     }),
 );
+const AimLabelMsg = UiSchema.TaggedEnum({
+  Aimed: { name: Schema.String, placed: Schema.NullOr(AimPlaced) },
+});
 // The name of what the aim marks, and where the aim stands.
-const Aimed = UiAtom.share(
-  Atom.make((get) => {
-    const { target, placed } = get(getService(Aim).pointed);
-    const name = target ? designName(target.element) : "";
-    return {
-      name: target?.anchor.name ? `${target.anchor.name} · ${name}` : name,
-      placed,
-    };
-  }),
-  { name: "Design.aimed" },
+const watchAimed = Subscription.make("Design.aimed", null, () =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const aim = yield* Aim;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const aimedAtom = Atom.make((get) => {
+        const { target, placed } = get(aim.pointed);
+        const name = target ? designName(target.element) : "";
+        return {
+          name: target?.anchor.name ? `${target.anchor.name} · ${name}` : name,
+          placed,
+        };
+      });
+      return Atom.toStream(aimedAtom).pipe(
+        Stream.map((aimed) => AimLabelMsg.Aimed(aimed)),
+        Stream.provideService(AtomRegistry.AtomRegistry, registry),
+      );
+    }),
+  ),
 );
 const AimLabel = Html.component({
   name: "Design.aimLabel",
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { homes: AimLabelHomes, aimed: Aimed },
+  model: Schema.Struct({
+    name: Schema.String,
+    placed: Schema.NullOr(AimPlaced),
+  }),
+  message: AimLabelMsg,
+  reads: { homes: AimLabelHomes },
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const { name, placed } = h.reads.aimed;
+  init: () => ({ name: "", placed: null }),
+  update: {
+    Aimed: ($, { name, placed }) => $.set({ name, placed }),
+  },
+  subscriptions: () => [watchAimed],
+  view: (h, { name, placed }) => {
     const label = () =>
       h.div
         .key(LABEL)
-        .class("lf-ui lf-inspect")
+        .class("lf-ui lf-inspect-tag")
         .onMount(aimLabel.Stand({ key: LABEL }))
         .children(name);
     return h.div

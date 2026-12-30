@@ -2,7 +2,7 @@
 import { elementsIn } from "../base/elements-in.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { isStage, liveStages } from "./arrivals.js";
-import { openRoot } from "../lib/shadow-tree.js";
+import { openRoot } from "../shared/shadow-tree.js";
 import { registry } from "../state/registry.js";
 
 // The open shadow roots under some root that hold the page's own words, from what the
@@ -17,7 +17,7 @@ import { registry } from "../state/registry.js";
 // to ask about. A root is found under `root` as a selector would find its host: `root`
 // itself or an element in `root`'s own tree, not one inside another root.
 //
-// A declared root is the stage a `shadow` widget built through `shadowStage`, and its
+// A declared root is the stage a `shadow` widget built through `mountShadowRoot`, and its
 // host an element of `root`'s tree that `declaredRoot` answers for. Each question asks
 // whichever source costs less. Asked of the document, whose tree holds every stage not
 // nested in another, the stages' registry answers (`liveStages`, arrivals.js), at the
@@ -70,7 +70,7 @@ export const queryAllUnder = <E extends Element = Element>(
 // followed by semantic state.css (`composeLayerSheets` in
 // server/source/layer-sheets.ts). Read from the layer rather than written here so a
 // project override travels with the widget, and fetched with the widget module so
-// shadowStage stays synchronous.
+// mountShadowRoot stays synchronous.
 export let shadowRules = "";
 // The first widget that needs the sheet starts it. Others share the same read.
 let loading: Promise<void> | null = null;
@@ -81,7 +81,7 @@ export function loadShadowRules() {
 async function readShadowRules() {
   const { runtimeResource } = await import("../state/context.js");
   // The address names the sheet's bytes, so the request names no page, as the page's own
-  // requests do (transport/http.js, `pageFetch`).
+  // requests do (transport/leaf-http.js, `leafHttp`).
   const response = await window.fetch(runtimeResource("/shadow.css"));
   if (!response.ok)
     throw new Error(`leaf: shadow.css failed to load (${response.status})`);

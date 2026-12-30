@@ -12,9 +12,9 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -55,14 +55,14 @@ const QuoteSubject = Html.component({
     Show: ($, { label, words }) => $.evolve({ label, words }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
           .onMount(AttachShow())
           .children(
             h.p
-              .attrs(datumMarks("plan", null, { identity: "plan", label: model.label }))
+              .attrs(itemMarks("plan", null, { identity: "plan", label: model.label }))
               .children(model.words),
           ),
       ),

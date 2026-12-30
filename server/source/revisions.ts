@@ -5,8 +5,10 @@
 import {
   Cache,
   Context,
-  Data,
+  Duration,
   Effect,
+  Equal,
+  Exit,
   FileSystem,
   Layer,
   Option,
@@ -16,26 +18,31 @@ import {
   Result,
   Schema,
 } from "effect";
+import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
+  type SourceFinding,
   type StructuredFinding,
   formatFindingText,
   toStructuredFinding,
 } from "../platform/refusals";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import { type EventRecord, parseEvents } from "../records/events";
 import type { ServedRevision } from "../records/served-readings";
 import {
+  DRAFTS_FILE,
   EVENTS_FILE,
   REVISIONS_DIR,
   atomicReplaceFiles,
   canonicalPath,
   isAbsentError,
   isWithinDir,
+  lstatIfExists,
   statIfExists,
   walkDirectoryFiles,
 } from "../storage/files";
-import { type CssFinding, analyzeCss } from "./css";
+import { analyzeCss } from "./css";
 import {
   type SourceDocument,
   annotationMode,
@@ -43,7 +50,6 @@ import {
   isPlainTextScriptAttrs,
   linksWithRel,
   parseSourceDocument,
-  scriptKind,
   sha256Digest,
 } from "./html";
 import {
@@ -54,8 +60,9 @@ import {
   packagesBase,
   packageStamp,
   readLayerPackages,
+  servedModules,
 } from "./layer";
-import { layerServedPaths, readPublicModules } from "./layer-sheets";
+import { layerServedPaths, readModuleJs, readPublicModules } from "./layer-sheets";
 import { type SourceReading, createSourceReading } from "./reading";
 import { formatFindingsMessage, isElementName } from "./registry";
 import {
@@ -108,6 +115,7 @@ export interface VersionDescriptor {
   readonly version: number;
   readonly revision: number;
   readonly url: string;
+  readonly ts: string;
 }
 
 export interface LoadedRevision {
@@ -115,7 +123,7 @@ export interface LoadedRevision {
   readonly name: string;
   readonly activatedAt: string;
   readonly htmlRelPath: string;
-  readonly executable: string;
+  readonly reloadDigest: string;
   readonly artifact: RevisionArtifact;
   readonly reading: SourceReading;
 }
@@ -168,15 +176,28 @@ export const requireRevision = Effect.fn("revisions.requireRevision")(function* 
   });
 });
 
+const versionEvents = (
+  events: ReadonlyArray<EventRecord>,
+): ReadonlyMap<number, Extract<EventRecord, { readonly kind: "version" }>> => {
+  const byVersion = new Map<
+    number,
+    Extract<EventRecord, { readonly kind: "version" }>
+  >();
+  for (const event of events) {
+    if (event.kind === "version") {
+      byVersion.set(event.version, event);
+    }
+  }
+  return byVersion;
+};
+
 /** Stamped version number -> revision number for every `version` event. */
 export const versionRevisions = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyMap<number, number> => {
   const map = new Map<number, number>();
-  for (const event of events) {
-    if (event.kind === "version") {
-      map.set(event.version, event.revision);
-    }
+  for (const [version, event] of versionEvents(events)) {
+    map.set(version, event.revision);
   }
   return map;
 };
@@ -194,16 +215,17 @@ export const stampedVersion = (
   return null;
 };
 
-/** Every stamped version, its revision, and its address, sorted by version. */
+/** Every stamped version, its revision, address, and stamp time, sorted by version. */
 export const versionDescriptors = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyArray<VersionDescriptor> =>
-  [...versionRevisions(events).entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([version, revision]) => ({
-      version,
-      revision,
-      url: `/${versionDocument(version)}`,
+  [...versionEvents(events).values()]
+    .sort((a, b) => a.version - b.version)
+    .map((event) => ({
+      version: event.version,
+      revision: event.revision,
+      url: `/${versionDocument(event.version)}`,
+      ts: event.ts,
     }));
 
 /**
@@ -240,7 +262,8 @@ export const revisionLabels = (
       labels[rev] = `v${version}`;
     } else {
       const earlier = stampedRevisions.findLastIndex((stampedRev) => stampedRev < rev);
-      labels[rev] = earlier >= 0 ? `Draft after v${newest[earlier]!}` : "Draft";
+      labels[rev] =
+        earlier >= 0 ? `Unpublished after v${newest[earlier]!}` : "Unpublished";
     }
   }
   return labels;
@@ -248,41 +271,65 @@ export const revisionLabels = (
 
 // --- Artifact capture & stored revision materialization ---
 
-const cssSyntaxRefusal = (err: CssFinding): StructuredFinding => ({
-  code: err.code,
-  severity: err.severity,
-  refuses: true,
-  values: { ...err.values },
-  said: err.text,
-  keeps: CAPTURED_KEEPS,
-  text: formatFindingText(err.text, CAPTURED_KEEPS),
+const captureRefusal = (err: SourceFinding): StructuredFinding => {
+  const structured = toStructuredFinding(err);
+  return {
+    ...structured,
+    refuses: true,
+    keeps: CAPTURED_KEEPS,
+    text: formatFindingText(structured.said, CAPTURED_KEEPS),
+  };
+};
+
+const hasUnreadableDrafts = Effect.fnUntraced(function* (
+  pageDir: string,
+): Effect.fn.Return<boolean, never, FileSystem.FileSystem | Path.Path> {
+  const pathService = yield* Path.Path;
+  return yield* DRAFTS_RECORD.readStrict(pathService.join(pageDir, DRAFTS_FILE)).pipe(
+    Effect.as(false),
+    Effect.orElseSucceed(() => true),
+  );
 });
 
-export const pageUnreadable = (
+export const pageUnreadable = Effect.fn("revisions.pageUnreadable")(function* (
   reason: string,
   pageDir: string,
-  options?: { readonly damaged?: boolean | undefined },
-): RefusedError => {
-  const repair = options?.damaged
-    ? "The next hook after the repair hands over what the user said there."
-    : "If an earlier Leaf wrote the page, make it again at the address the " +
+  options?: {
+    readonly damaged?: boolean | undefined;
+    readonly unreadableDrafts?: boolean | undefined;
+  },
+): Effect.fn.Return<never, RefusedError, FileSystem.FileSystem | Path.Path> {
+  let repair: string;
+  if (options?.damaged) {
+    repair = "The next hook after the repair hands over what the user said there.";
+  } else {
+    const unreadableDrafts =
+      options?.unreadableDrafts ?? (yield* hasUnreadableDrafts(pageDir));
+    const draftsStep = unreadableDrafts
+      ? "leaving the old `drafts.json` in the moved directory rather than copying it in. " +
+        "It holds words the user hasn't sent, so tell them where it is rather than " +
+        "reading it or putting those words in the page or your messages. Then "
+      : "with the old `drafts.json` copied in. It holds words the user hasn't sent, so " +
+        "leave them out of the page and your messages. Then ";
+    repair =
+      "If an earlier Leaf wrote the page, make it again at the address the " +
       "user has, carrying over what they decided and what is still open. Its " +
       "new log holds no answers, so a question they answered asks them again, " +
       "whatever pick the page shows, until you retire it " +
       "(`references/authoring-questions.md`). Start no thread for one they " +
       `resolved. Move ${pageDir} to an unused name, which ends its server. Run ` +
-      `\`leaf page init ${pageDir}\` and write the page there, with the old ` +
-      "`drafts@*.json` copied in. It holds words the user hasn't sent, so leave " +
-      "them out of the page and your messages. Then " +
+      `\`leaf page init ${pageDir}\` and write the page there, ` +
+      draftsStep +
       `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
-      "`service@*.json`, and check that `leaf page state` lists under " +
+      "`service.json`, and check that `leaf page state` lists under " +
       "`questions` only what is still open.";
-  return new RefusedError({
+  }
+  return yield* new RefusedError({
     reason:
       `Leaf can't read the page: ${reason}. ` +
       `\`leaf page events ${pageDir}\` still prints its log. ${repair}`,
   });
-};
+});
 
 const dedupFindings = (
   findings: ReadonlyArray<StructuredFinding>,
@@ -319,7 +366,7 @@ const resourceDependencies = (
     } else {
       const analysis = analyzeCss(decoded.success, logicalPath, false);
       for (const err of analysis.syntaxErrors) {
-        problems.push(cssSyntaxRefusal(err));
+        problems.push(captureRefusal(err));
       }
       for (const specifier of analysis.references) {
         const resolved = resolveDependency(specifier, logicalPath, publicModules);
@@ -340,12 +387,22 @@ const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   ReadonlyArray<string>,
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
   const entries = yield* walkDirectoryFiles(pathService.join(pageDir, "page"));
-  return entries.map((e) => `/page/${e.relPath}`);
+  const widgetFiles: Array<string> = [];
+  const otherFiles: Array<string> = [];
+  for (const entry of entries) {
+    if (entry.relPath.startsWith("widgets/")) {
+      widgetFiles.push(entry.relPath);
+    } else {
+      otherFiles.push(`/page/${entry.relPath}`);
+    }
+  }
+  const widgets = yield* servedModules(pathService.join(pageDir, "page"), widgetFiles);
+  return [...otherFiles, ...[...widgets.keys()].map((rel) => `/page/${rel}`)];
 });
 
 const mediaFileError = Effect.fnUntraced(function* (
@@ -374,7 +431,7 @@ const analyzeDeliveredSheets = (
   for (const sheet of document.deliveredSheets()) {
     const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
     for (const err of analysis.syntaxErrors) {
-      refused.push(cssSyntaxRefusal(err));
+      refused.push(captureRefusal(err));
     }
     for (const specifier of analysis.references) {
       const resolved = resolveDependency(specifier, "/index.html", publicModules);
@@ -401,13 +458,18 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
     const pathService = yield* Path.Path;
     const rel = logicalPath.replace(/^\/+/, "");
     const source = pathService.join(pageDir, rel);
+    const strips =
+      /^\/page\/widgets\/.*\.js$/.test(logicalPath) &&
+      !logicalPath.endsWith(".d.js") &&
+      (yield* lstatIfExists(source)) === undefined;
+    const diskSource = strips ? `${source.slice(0, -3)}.ts` : source;
     const rootName = logicalPath.startsWith("/page/") ? "page" : MEDIA_DIR;
     const root = pathService.join(pageDir, rootName);
 
     if (logicalPath.startsWith("/page/") || logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
       const canonicalPage = yield* canonicalPath(pageDir);
       const canonicalRoot = yield* canonicalPath(root);
-      const canonicalSource = yield* canonicalPath(source);
+      const canonicalSource = yield* canonicalPath(diskSource);
       if (
         !isWithinDir(canonicalRoot, canonicalPage) ||
         !isWithinDir(canonicalSource, canonicalRoot)
@@ -423,17 +485,21 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
       if (mediaErr !== null) return Result.fail([mediaErr]);
     }
 
-    const readResult = yield* fs.readFile(source).pipe(
-      Effect.map(Result.succeed),
-      Effect.catch((err) => Effect.succeed(Result.fail(systemErrorMessage(err)))),
+    const readResult = yield* Effect.result(
+      strips ? readModuleJs(diskSource) : fs.readFile(source),
     );
     if (Result.isFailure(readResult)) {
-      return Result.fail([
-        captureFinding("dependency-unreadable", {
-          file: logicalPath,
-          error: readResult.failure,
-        }),
-      ]);
+      const err = readResult.failure;
+      return Result.fail(
+        err._tag === "RefusedError"
+          ? err.findings!.map(captureRefusal)
+          : [
+              captureFinding("dependency-unreadable", {
+                file: logicalPath,
+                error: systemErrorMessage(err),
+              }),
+            ],
+      );
     }
 
     return Result.succeed({
@@ -451,8 +517,7 @@ const scriptModules = (
 ): Array<string> => {
   const named: Array<string> = [];
   for (const script of document.inlineScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind === "module" || kind === "classic") {
+    if (isExecutableScript(script.attrs)) {
       const result = authoredImports(
         textEncoder.encode(script.body),
         "/index.html",
@@ -463,8 +528,7 @@ const scriptModules = (
     }
   }
   for (const script of document.externalScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind === "module" || kind === "classic") {
+    if (isExecutableScript(script.attrs)) {
       const resolved = resolveDependency(
         script.attrs.src ?? "",
         "/index.html",
@@ -646,12 +710,12 @@ const DRAWN_TYPES = [
  * script, each file the script may read, such as JSON or CSV, since nothing tells it to
  * read the file again.
  */
-export const executableIdentity = (
+export const reloadDigest = (
   document: SourceDocument,
   artifact: Pick<RevisionArtifact, "packages" | "hasLayerPackages" | "resources">,
 ): string => {
   const scripted = [...document.inlineScripts, ...document.externalScripts].some(
-    ({ attrs }) => ["module", "classic"].includes(scriptKind(attrs)),
+    ({ attrs }) => isExecutableScript(attrs),
   );
   const modules: Record<string, string> = {};
   for (const [logical, resource] of artifact.resources) {
@@ -1010,6 +1074,21 @@ const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
   };
 });
 
+const PAGE_DOCUMENTS_KEPT = 16;
+const pageDocuments = new Map<string, SourceDocument>();
+
+/** A page's HTML parsed once for its check, its stored revision and its delivery. */
+export const pageDocument = (html: string): SourceDocument => {
+  const kept = pageDocuments.get(html);
+  if (kept !== undefined) return kept;
+  const document = parseSourceDocument(html);
+  pageDocuments.set(html, document);
+  if (pageDocuments.size > PAGE_DOCUMENTS_KEPT) {
+    pageDocuments.delete(pageDocuments.keys().next().value!);
+  }
+  return document;
+};
+
 /** Build one revision's public `ServedRevision` descriptor. */
 export const revisionDescriptor = (
   loaded: LoadedRevision,
@@ -1019,17 +1098,17 @@ export const revisionDescriptor = (
   version: stampedVersion(events, loaded.revision),
   url: `/${revisionDocument(loaded.name)}`,
   label: revisionLabels(events, [loaded.revision])[loaded.revision]!,
-  executable: loaded.executable,
+  reload_digest: loaded.reloadDigest,
   activated_at: loaded.activatedAt,
 });
 
 /** Build a `LoadedRevision` from an already-parsed `SourceReading` and `RevisionArtifact`. */
 export const buildLoadedRevision = (
-  params: Omit<LoadedRevision, "htmlRelPath" | "executable">,
+  params: Omit<LoadedRevision, "htmlRelPath" | "reloadDigest">,
 ): LoadedRevision => ({
   ...params,
   htmlRelPath: `${REVISIONS_DIR}/${params.reading.document.digest.slice("sha256:".length)}.html`,
-  executable: executableIdentity(params.reading.document, params.artifact),
+  reloadDigest: reloadDigest(params.reading.document, params.artifact),
 });
 
 const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")(
@@ -1053,7 +1132,7 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
         pageDir,
       );
     }
-    const document = parseSourceDocument(htmlDecoded.success);
+    const document = pageDocument(htmlDecoded.success);
     return buildLoadedRevision({
       revision,
       name: activationName,
@@ -1073,7 +1152,8 @@ export const artifactVocabularyInputs = (
     readonly declarations: string | undefined;
     readonly widgets: ReadonlyArray<string>;
   },
-  RefusedError
+  RefusedError,
+  FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
     const declared = artifact.resources.get(PAGE_DECLARATIONS)?.data;
@@ -1094,36 +1174,35 @@ export const artifactVocabularyInputs = (
     };
   });
 
-class VocabularyKey extends Data.Class<{
+interface VocabularyKey {
   /** Where a package chosen by path is found, or null where each is chosen by name. */
   readonly pageDir: string | null;
   readonly pkgStamp: string;
-  readonly packages: string;
+  readonly packages: ReadonlyArray<string>;
   readonly declarations: string | undefined;
-  readonly widgets: string;
-}> {}
+  readonly widgets: ReadonlyArray<string>;
+}
 
 const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
   key: VocabularyKey,
 ) {
-  const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
   return yield* composePageFromSnapshots({
-    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir ?? ""),
-    packageNames,
+    packages: yield* readLayerPackages({ packages: key.packages }, key.pageDir ?? ""),
+    packageNames: key.packages,
     rawPageRegistry: key.declarations,
     pageRegistryPath: "page/registry.json",
-    pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
+    pageWidgets: key.widgets,
     layerPath: LAYER_FILE,
   }).pipe(orLayerUnavailable);
 });
 
-class RevisionCacheKey extends Data.Class<{
+interface RevisionCacheKey {
   readonly pageDir: string;
   readonly revision: number;
   readonly activationName: string;
   readonly activatedAt: string;
   readonly pkgStamp: string;
-}> {}
+}
 
 export interface RevisionCacheService {
   readonly load: (
@@ -1147,11 +1226,16 @@ export interface RevisionCacheService {
   >;
 }
 
+/** Keep successful cache entries indefinitely and drop failures immediately. */
+export const keepSuccess = <A, E>(exit: Exit.Exit<A, E>): Duration.Duration =>
+  Exit.isFailure(exit) ? Duration.zero : Duration.infinity;
+
 /**
- * Look up `key` in `cache`, invalidating failed entries. On `RefusedError`
- * (e.g. a package removed under a running server), return the last cached entry
- * matching `sameTarget(cachedKey, key)` so open tabs stay readable and writable
- * while valid package replacements still refresh immediately.
+ * Look up `key` in `cache` (built with `keepSuccess` so failures aren't
+ * retained). On `RefusedError` (e.g. a package removed under a running server),
+ * return the last cached entry matching `sameTarget(cachedKey, key)` so open
+ * tabs stay readable and writable while valid package replacements still
+ * refresh immediately.
  */
 export const cacheGetOrLast = <K, A, E, R>(
   cache: Cache.Cache<K, A, E, R>,
@@ -1159,7 +1243,6 @@ export const cacheGetOrLast = <K, A, E, R>(
   sameTarget: (cachedKey: K, requestedKey: K) => boolean,
 ): Effect.Effect<A, E, R> =>
   Cache.get(cache, key).pipe(
-    Effect.tapError(() => Cache.invalidate(cache, key)),
     Effect.catchIf(
       (err): err is Extract<E, RefusedError> => err instanceof RefusedError,
       (err) =>
@@ -1191,11 +1274,25 @@ export class RevisionCache extends Context.Service<
     RevisionCache,
     Effect.gen(function* () {
       // Content-addressed `activationName` maps immutably to its `layer.packages`.
-      const manifestPackages = new Map<string, ReadonlyArray<string>>();
-      const vocabularies = yield* Cache.make({
+      const manifestPackages = yield* Cache.makeWith(
+        ([pageDir, activationName]: readonly [
+          pageDir: string,
+          activationName: string,
+        ]) =>
+          Effect.map(
+            readStoredManifest(pageDir, activationName),
+            ({ manifestRecord }) => manifestRecord.layer?.packages ?? [],
+          ),
+        {
+          capacity: 256,
+          requireServicesAt: "lookup",
+          timeToLive: keepSuccess,
+        },
+      );
+      const vocabularies = yield* Cache.makeWith(composeVocabulary, {
         capacity: 16,
         requireServicesAt: "lookup",
-        lookup: composeVocabulary,
+        timeToLive: keepSuccess,
       });
 
       const vocabulary: RevisionCacheService["vocabulary"] = Effect.fn(
@@ -1205,28 +1302,26 @@ export class RevisionCache extends Context.Service<
           artifact,
           pageDir,
         );
-        const key = new VocabularyKey({
+        const key: VocabularyKey = {
           pageDir: packagesBase(artifact.packages, pageDir),
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
-          packages: JSON.stringify(artifact.packages),
+          packages: artifact.packages,
           declarations,
-          widgets: JSON.stringify(widgets),
-        });
+          widgets,
+        };
         return yield* cacheGetOrLast(
           vocabularies,
           key,
           (a, b) =>
             a.pageDir === b.pageDir &&
-            a.packages === b.packages &&
             a.declarations === b.declarations &&
-            a.widgets === b.widgets,
+            Equal.equals(a.packages, b.packages) &&
+            Equal.equals(a.widgets, b.widgets),
         );
       });
 
-      const cache = yield* Cache.make({
-        capacity: 64,
-        requireServicesAt: "lookup",
-        lookup: (key: RevisionCacheKey) =>
+      const cache = yield* Cache.makeWith(
+        (key: RevisionCacheKey) =>
           loadRevisionByActivation(
             key.pageDir,
             key.revision,
@@ -1234,7 +1329,12 @@ export class RevisionCache extends Context.Service<
             key.activatedAt,
             vocabulary,
           ),
-      });
+        {
+          capacity: 64,
+          requireServicesAt: "lookup",
+          timeToLive: keepSuccess,
+        },
+      );
 
       const load: RevisionCacheService["load"] = Effect.fn("RevisionCache.load")(
         function* (pageDir, revision, events) {
@@ -1243,27 +1343,19 @@ export class RevisionCache extends Context.Service<
           if (revEvent === undefined || revEvent.activation === undefined) {
             return yield* new RefusedError({ reason: `unknown revision r${revision}` });
           }
-          const manifestKey = `${resolvedPageDir}\0${revEvent.activation}`;
-          let pkgs = manifestPackages.get(manifestKey);
-          if (pkgs === undefined) {
-            const { manifestRecord } = yield* readStoredManifest(
-              resolvedPageDir,
-              revEvent.activation,
-            );
-            pkgs = manifestRecord.layer?.packages ?? [];
-            manifestPackages.set(manifestKey, pkgs);
-          }
+          const pkgs = yield* Cache.get(manifestPackages, [
+            resolvedPageDir,
+            revEvent.activation,
+          ]);
           const pkgStamp = yield* packageStamp(pkgs, resolvedPageDir);
-          const key = new RevisionCacheKey({
+          const key: RevisionCacheKey = {
             pageDir: resolvedPageDir,
             revision,
             activationName: revEvent.activation,
             activatedAt: revEvent.ts ?? "",
             pkgStamp,
-          });
-          return yield* Cache.get(cache, key).pipe(
-            Effect.tapError(() => Cache.invalidate(cache, key)),
-          );
+          };
+          return yield* Cache.get(cache, key);
         },
       );
 

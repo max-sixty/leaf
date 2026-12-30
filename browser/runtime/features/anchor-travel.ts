@@ -79,11 +79,11 @@ import {
 import { placeHolder } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { builtIn, isElement, renderedParent } from "../lib/shadow-tree.js";
+import { builtIn, isElement, renderedParent } from "../shared/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/walks.js";
-import { prepareNavigationStep } from "../records/history.js";
+import { History, type HistoryService } from "../records/history.js";
 import {
   alreadyShown,
   fitsRun,
@@ -124,7 +124,7 @@ import {
   type ArrivalOptions,
 } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import {
   placedThread,
   threadDestination,
@@ -147,12 +147,12 @@ import { createStateAtom, readAtom } from "../base/state-atom.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { Anchor } from "../../types/domain.js";
 import type { Segment } from "../readings/passages.js";
-import { inlineStyle } from "../lib/keeps.js";
+import { inlineStyle } from "../lib/dom-diff.js";
 import { ThreadDestinations, AnchorTravel } from "../records/app-services.js";
 
 // An earlier visible element in the same tree pointing at `target` through
 // `aria-details` (a source line above its docked note, or prose above a footnote).
-// Also inspects `ariaDetailsElements`, because `details-shelf.ts` reflects the
+// Also inspects `ariaDetailsElements`, because `aria-details-host.ts` reflects the
 // relation there when shelving runtime notes beside an authored `aria-details`,
 // leaving the content attribute empty.
 function detailSubject(target: Element): Element | null {
@@ -375,7 +375,7 @@ const arrive = Effect.fnUntraced(function* (
     const shown = focus && reveal(focusElement(focus), intent).ready;
     if (shown) yield* Effect.promise(() => shown).pipe(endUnless(intent));
   }
-  // Nothing in a widget still loading takes focus (host/widget-seat.js), so where the
+  // Nothing in a widget still loading takes focus (host/widget-host.js), so where the
   // destination's focus stands in one, the arrival asks for the whole widget and puts
   // the user there once its trip ends, while the gesture is still theirs.
   const focusOn = ({ focus, caret, focusVisible }: Arrival, drawn = false) => {
@@ -436,9 +436,9 @@ type Under = { readonly thread: string | null; readonly intent: UserIntent };
 /** One navigation at a time, for as long as the scope it is made in stands. Each runs
  *  its route in one `FiberHandle`, whose next run interrupts it (`navigate`), so a
  *  superseded route stops at the wait it stands in and ends what it opened there, as a
- *  primary reader's open (records/thread/destination.js, `PrimaryRequest`). Interrupting
+ *  primary thread view's open (records/thread/destination.js, `PrimaryRequest`). Interrupting
  *  a wait undoes no step already taken in the DOM, so only the latest navigation's
- *  intent may still commit a handover, focus or history step; it stands once the route
+ *  intent may still commit a handoff, focus or history step; it stands once the route
  *  has landed, for what the route hands on, until a newer navigation starts. While a
  *  route runs, the thread opening leaves the thread the user is leaving where it is drawn
  *  (`reportTravel`), and a navigation to a thread is still on its way there
@@ -500,11 +500,13 @@ function createAnchorTravel({
   returnUnder,
   travellingTo,
   notifications,
+  history,
   scope,
 }: {
   // The thread opening, whose routes travel takes (thread-routes.js).
   opening: ThreadDestinations["Service"];
   notifications: NotificationsService;
+  history: HistoryService;
   scope: Scope.Scope;
 } & Effect.Success<typeof navigations>) {
   // A navigation to a place that is no thread's, whose steps are `work`. It leaves the
@@ -557,10 +559,10 @@ function createAnchorTravel({
           };
         };
         const destination = resolve();
-        const datum = anchor.datum;
+        const datum = anchor.item;
         const source = datum ? elementOf(anchor) : null;
         if (!destination && !source) return false;
-        const departure = prepareNavigationStep();
+        const departure = history.prepareNavigationStep();
         departure.plan(destination?.where ?? source, {
           there: (readable) => Boolean(destination && readable(destination.where)),
         });
@@ -604,7 +606,7 @@ function createAnchorTravel({
         const destination = resolve();
         if (!destination?.where) return null;
         // An editor opened where the user stands (`travel: false`) is no departure.
-        const departure = travel ? prepareNavigationStep() : null;
+        const departure = travel ? history.prepareNavigationStep() : null;
         departure?.plan(destination.where);
         yield* arrive(
           () => {
@@ -753,7 +755,7 @@ function createAnchorTravel({
 
         // The entry names the key, so a reload or a copied URL reaches the same part.
         const url = new URL(fragmentUrl(source, key));
-        const departure = prepareNavigationStep(url);
+        const departure = history.prepareNavigationStep(url);
 
         // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
         // make the key reachable before interpreting DOM presence.
@@ -810,7 +812,7 @@ function createAnchorTravel({
   // diff opens the file an earlier line was in.
   const drawThread = Effect.fnUntraced(function* (id: string, mayArrive: UserIntent) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
-    if (!anchor?.part && !anchor?.datum) return true;
+    if (!anchor?.part && !anchor?.item) return true;
     const source = elementOf(anchor);
     const drawn = source && revealAnchor(source, anchor, mayArrive);
     if (drawn) yield* Effect.promise(() => drawn).pipe(endUnless(mayArrive));
@@ -855,7 +857,7 @@ function createAnchorTravel({
     // stands in for opens thousands of pixels below it. One readable now is already
     // there where the landing below, at its `block`, would move nothing, so history
     // judges the placement the scroll makes (`threadLanding`).
-    if (destination || anchor?.part || anchor?.datum)
+    if (destination || anchor?.part || anchor?.item)
       departure?.plan(awaitsDrawing(anchor, placement) ? null : destination, {
         there: () => destination !== null && alreadyShown(destination, { block }),
       });
@@ -899,6 +901,8 @@ function createAnchorTravel({
     arrive,
     revealThread: drawThread,
     scrollToThread,
+    prepareNavigationStep: history.prepareNavigationStep,
+    notifications,
     scope,
   });
 
@@ -929,6 +933,7 @@ export const anchorTravelLayer = Layer.effect(
     const { lifetime, ...travel } = createAnchorTravel({
       opening: yield* ThreadDestinations,
       notifications: yield* Notifications,
+      history: yield* History,
       scope: yield* Effect.scope,
       ...(yield* navigations),
     });
@@ -936,7 +941,7 @@ export const anchorTravelLayer = Layer.effect(
     return travel;
   }),
 ).pipe(
-  // On Effect UI's sync Scheduler, as the seats' is (host/widget-seat.js, `seatLayer`):
+  // On Effect UI's sync Scheduler, as the seats' is (host/widget-host.js, `widgetHostLayer`):
   // a route resumes in the task its wait ends in, and a seat that lets go of a thread
   // the user writes in takes their box in the draw that moved it, so they go on in the
   // card or the panel in that task and no task finds them on the page with their words

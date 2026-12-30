@@ -1098,7 +1098,6 @@ test("an armed go to names itself, Leaf's own controls, and menu-row keys withou
 
   await test.step("a menu row a Go to key runs wears that key", async () => {
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
-    await page.locator(".lf-fp-item", { hasText: "Annotations" }).click();
     const row = page.locator(".lf-fp-item", { hasText: "Hide annotations" });
     await expect(row.locator(".lf-fp-end")).toHaveText(/^\s*g\s*H\s*$/);
     await page.keyboard.press("g");
@@ -1114,7 +1113,6 @@ test("an armed go to names itself, Leaf's own controls, and menu-row keys withou
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+q");
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
-    await page.locator(".lf-fp-item", { hasText: "Annotations" }).click();
     await expect(
       page.locator(".lf-fp-item", { hasText: "Show annotations" }),
     ).toBeVisible();
@@ -1589,7 +1587,7 @@ test("go to skips a diff's line numbers and reaches a seated thread reply field 
 
   await test.step("Go to reaches a seated thread's reply field directly", async () => {
     await appendComment(served, "Check this line.", {
-      anchor: { element: "patch", datum: lineKey("app.py", "new", "new") },
+      anchor: { element: "patch", item: lineKey("app.py", "new", "new") },
     });
     await told(page);
     const reply = page.locator("#patch .lf-thread-reply leaf-text");
@@ -1716,10 +1714,7 @@ test("a segmented choice's letter leaves its words clear", async ({ page, serve 
   }
 });
 
-test("go to hints native controls and questions arrange chooser", async ({
-  page,
-  serve,
-}) => {
+test("go to hints native controls", async ({ page, serve }) => {
   const html = leafPage(
     "Native controls",
     `
@@ -1800,19 +1795,6 @@ test("go to hints native controls and questions arrange chooser", async ({
 
   await goToAddress(page, "Control", "aria-switch");
   await expect(page.locator("#aria-switch")).toHaveAttribute("aria-checked", "true");
-
-  await page.keyboard.press("g");
-  await page.keyboard.press("Shift+Q");
-  const arrange = page.locator(".lf-fp-chooser select");
-  await expect(arrange).toBeAttached();
-  await armGoTo(page);
-  const questionsRoutes = await heardRoutes(page);
-  const arrangeCode = questionsRoutes["Control, Group questions"];
-  expect(arrangeCode).toBeTruthy();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("g");
-  await page.keyboard.type(arrangeCode!);
-  await expect(arrange).toBeFocused();
 });
 
 test("generated hints are browsable without entering the paint layer", async ({
@@ -2085,7 +2067,7 @@ test("taking a hint leaves a pressed chip afterimage without delay", async ({
     `${CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="C"]`,
   );
   await expect(commentChip).toBeVisible();
-  const commentSeat = await commentChip.evaluate((chip) => {
+  const commentChipAt = await commentChip.evaluate((chip) => {
     const rect = chip.getBoundingClientRect();
     return { cx: (rect.left + rect.right) / 2, cy: (rect.top + rect.bottom) / 2 };
   });
@@ -2095,8 +2077,8 @@ test("taking a hint leaves a pressed chip afterimage without delay", async ({
   const commentConfirms = await readConfirms();
   expect(commentConfirms).toHaveLength(1);
   expect(commentConfirms[0]!.code).toBe("C");
-  expect(Math.abs(commentConfirms[0]!.cx - commentSeat.cx)).toBeLessThanOrEqual(1);
-  expect(Math.abs(commentConfirms[0]!.cy - commentSeat.cy)).toBeLessThanOrEqual(1);
+  expect(Math.abs(commentConfirms[0]!.cx - commentChipAt.cx)).toBeLessThanOrEqual(1);
+  expect(Math.abs(commentConfirms[0]!.cy - commentChipAt.cy)).toBeLessThanOrEqual(1);
   expect(commentConfirms[0]!.caps.map((c) => [c.text, c.state, c.bg])).toEqual([
     ["C", "pressed", okBg],
   ]);
@@ -2304,7 +2286,7 @@ test("the jump to the bottom comes back as a Page Map a finger opened over Go-to
   await page.keyboard.press("g");
   await expect(chip).toHaveText("G");
 
-  await pressVisible(page, await panelControl(page, "map", "navigate"), {
+  await pressVisible(page, await panelControl(page, "map"), {
     touch: true,
   });
   await expect(page.getByRole("dialog", { name: "Page Map" })).toBeVisible();

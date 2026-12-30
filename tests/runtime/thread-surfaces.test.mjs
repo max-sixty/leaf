@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
+import * as TestClock from "effect/testing/TestClock";
 import { placeThreads } from "./boot.mjs";
 import {
   boxesOnScreen,
@@ -9,9 +10,10 @@ import {
   servedThreadAbout,
   serveThreads,
 } from "./seated-threads.mjs";
+import { effectTest } from "./effect-test.mjs";
 import { turns } from "./timing.mjs";
 
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { composeThread } from "/runtime/records/thread/surfaces.js";
@@ -19,16 +21,15 @@ import { reveal } from "/runtime/dom/widget-elements.js";
 import {
   anchoredCommentBoxOutlet,
   widgetOutletsAtom,
-  seatedIn,
+  outletForThread,
 } from "/runtime/records/thread/outlets.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
-import { showHeld } from "/runtime/records/thread/held-news.js";
+import { showHeld } from "/runtime/records/thread/deferred-updates.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { ServerClock } from "/runtime/state/clock.js";
-import { getService } from "/runtime/base/document-context.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -64,12 +65,12 @@ const surfaceCommands = (composition = {}) => ({
 // An outlet drawn in `owner` and offered for the threads about it, or about `datum`, as
 // `ThreadCards` draws and offers one: the element, its offer, and what withdraws it.
 let outlets = 0;
-function offeredOutlet(owner, { datum = null, hold = null } = {}) {
+function offeredOutlet(owner, { item = null, hold = null } = {}) {
   const outlet = document.createElement("div");
   outlet.id = `outlet-${++outlets}`;
   outlet.toggleAttribute("data-lf-thread-surface", true);
   owner.append(outlet);
-  const offer = { outlet: outlet.id, datum, hold };
+  const offer = { outlet: outlet.id, item, hold };
   const seat = `seat-${outlet.id}`;
   const offers = (offers) =>
     documentRuntime.registry.set(widgetOutletsAtom(owner.id), { seat, offers });
@@ -85,13 +86,17 @@ const placeOnPage = (threads, pending = null) => {
 test("the outlet a widget offers for a target draws the threads on it, and the comment box with its hold", () => {
   const owner = document.createElement("section");
   owner.id = "offering-owner";
-  owner.innerHTML = '<p data-lf-projection data-lf-datum="row">Row</p>';
+  owner.innerHTML = '<p data-lf-projection data-lf-item="row">Row</p>';
   document.body.append(owner);
   const own = threadAbout("on-owner", owner.id);
   const mine = offeredOutlet(owner, { hold: "Send & pause" });
   try {
     placeOnPage([own]);
-    assert.equal(seatedIn(readAtom, own), mine.offer, "the widget's outlet seats it");
+    assert.equal(
+      outletForThread(readAtom, own),
+      mine.offer,
+      "the widget's outlet seats it",
+    );
     const box = { anchor: { element: owner.id }, about: null };
     placeOnPage([own], box.anchor);
     assert.equal(anchoredCommentBoxOutlet(readAtom, box)?.hold, "Send & pause");
@@ -101,18 +106,22 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
       "a box about a thread stands in no outlet",
     );
     mine.withdraw();
-    assert.equal(seatedIn(readAtom, own), null, "an outlet withdrawn seats nothing");
+    assert.equal(
+      outletForThread(readAtom, own),
+      null,
+      "an outlet withdrawn seats nothing",
+    );
     // An outlet offering a datum seats no thread on the widget itself.
-    const row = offeredOutlet(owner, { datum: "row" });
-    assert.equal(seatedIn(readAtom, own), null);
+    const row = offeredOutlet(owner, { item: "row" });
+    assert.equal(outletForThread(readAtom, own), null);
     row.withdraw();
     // A revision's seat for the same widget takes over before the old one goes.
     const was = offeredOutlet(owner);
     const now = offeredOutlet(owner);
     was.withdraw();
-    assert.equal(seatedIn(readAtom, own), now.offer);
+    assert.equal(outletForThread(readAtom, own), now.offer);
     now.withdraw();
-    assert.equal(seatedIn(readAtom, own), null);
+    assert.equal(outletForThread(readAtom, own), null);
   } finally {
     owner.remove();
   }
@@ -177,7 +186,7 @@ test("composeThread opens on the page widget that asks, or on the one row it dra
     "lf-owner": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
   const row = (/** @type {string} */ key) =>
-    `<p data-lf-projection data-lf-datum="${key}">${key}</p>`;
+    `<p data-lf-projection data-lf-item="${key}">${key}</p>`;
   document.body.innerHTML =
     `<div class="lf-chrome"><div class="lf-msg-body"><div data-lf-drawing="1">
       <lf-owner id="owner">${row("a")}${row("b")}</lf-owner></div></div></div>` +
@@ -340,44 +349,50 @@ test("held news survives an incidental focus return, and shows on an arrival", a
 
 // A held reply that shows says how long ago it was said, and keeps saying so as the
 // clock moves.
-test("a held reply a seat shows says its age as time passes", async (t) => {
-  const realNow = Date.now;
-  let now = realNow();
-  Date.now = () => now;
-  boxesOnScreen(t);
-  const seat = await mountSeat("held-owner", surfaceCommands());
-  const owner = seat.owner;
-  const first = said("m1", owner.id, {
-    ts: new Date(now - 3 * 3600_000).toISOString(),
-  });
-  serveThreads(owner.id, [{ messages: [first] }]);
-  const time = () =>
-    owner.querySelector('[data-lf-message="m2"] .lf-msg-meta time')?.textContent ??
-    null;
-  try {
-    await turns();
-    const reply = said("m2", owner.id, {
-      author: "agent",
-      seq: 2,
-      ts: new Date(now).toISOString(),
-    });
-    serveThreads(owner.id, [{ messages: [first, reply] }]);
-    await turns();
-    assert.equal(time(), null, "the seat holds the reply back");
-    showHeld(first.id);
-    await turns();
-    assert.equal(time(), "just now");
-    now += 2 * 60_000;
-    await getService(ServerClock).tickClock((message) => {
-      throw new Error(message);
-    });
-    await turns();
-    assert.equal(time(), "2m ago");
-  } finally {
-    seat.end();
-    Date.now = realNow;
-  }
-});
+effectTest(
+  "a held reply a seat shows says its age as time passes",
+  (t) =>
+    Effect.gen(function* () {
+      const serverClock = yield* ServerClock;
+      const now = Date.parse("2026-12-01T12:00:00Z");
+      yield* TestClock.setTime(now);
+      serverClock.tickClock((message) => {
+        throw new Error(String(message));
+      });
+      boxesOnScreen(t);
+      const seat = yield* Effect.promise(() =>
+        mountSeat("held-owner", surfaceCommands()),
+      );
+      t.after(() => seat.end());
+      const owner = seat.owner;
+      const first = said("m1", owner.id, {
+        ts: new Date(now - 3 * 3600_000).toISOString(),
+      });
+      serveThreads(owner.id, [{ messages: [first] }]);
+      const time = () =>
+        owner.querySelector('[data-lf-message="m2"] .lf-msg-meta time')?.textContent ??
+        null;
+      yield* Effect.promise(() => turns());
+      const reply = said("m2", owner.id, {
+        author: "agent",
+        seq: 2,
+        ts: new Date(now).toISOString(),
+      });
+      serveThreads(owner.id, [{ messages: [first, reply] }]);
+      yield* Effect.promise(() => turns());
+      assert.equal(time(), null, "the seat holds the reply back");
+      showHeld(first.id);
+      yield* Effect.promise(() => turns());
+      assert.equal(time(), "just now");
+      yield* TestClock.adjust(2 * 60_000);
+      serverClock.tickClock((message) => {
+        throw new Error(String(message));
+      });
+      yield* Effect.promise(() => turns());
+      assert.equal(time(), "2m ago");
+    }),
+  { layer: ServerClock.layer },
+);
 
 // What a seat held and then shows is the thread as it stands then, not as it was held.
 test("a held reply shown after its words changed shows them as they now stand", async (t) => {

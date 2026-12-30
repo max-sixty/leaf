@@ -33,11 +33,11 @@ import { fitsRun } from "../readings/landing-scroll.js";
 import { offFlow } from "../readings/off-flow.js";
 import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
 import { landingBand, shownBox } from "../dom/geometry.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import { hasSource } from "../state/work/source.js";
 import { focused, focusLost } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
@@ -45,7 +45,7 @@ import { paintLocation } from "../readings/target-paint.js";
 import { QUESTION_CONTROL, QUESTION_CARD } from "../records/questions/view-elements.js";
 import { questionIn } from "../records/current-target.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { bindQueuedWork } from "../lib/queued-work.js";
+import { bindQueuedWork } from "../shared/queued-work.js";
 import { registered } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {
@@ -56,9 +56,10 @@ import {
   Layer,
   Stream,
 } from "/vendor/effect-ui.js";
-import { renderedUnder, under, closestAcross } from "../lib/shadow-tree.js";
-import { prepareNavigationStep } from "../records/history.js";
-import { showHeld } from "../records/thread/held-news.js";
+import { under } from "../lib/composed-tree.js";
+import { renderedUnder, closestAcross } from "../shared/shadow-tree.js";
+import type { HistoryService } from "../records/history.js";
+import { showHeld } from "../records/thread/deferred-updates.js";
 import { THREAD, wholeThread } from "../records/thread/selectors.js";
 import { threadLanding } from "../records/thread/placement.js";
 import {
@@ -231,7 +232,7 @@ export function restoreQuestionCurrentLocation(item: string | null) {
 // policy and receive the exact drawn surface back as the lookup scope.
 //
 // A question a held turn carries has no node until its thread shows what it holds
-// (held-news.js), so materializing releases held news before opening the message.
+// (deferred-updates.js), so materializing releases held news before opening the message.
 const materializeWith =
   (openPageThread: OpenThread) =>
   async (
@@ -290,11 +291,9 @@ export const acceptAll = Layer.effectDiscard(
     yield* registered(() =>
       registerPageControl({
         key: "accept-all",
-        rank: PAGE_CONTROL_RANK.blanket,
         label: (get) => `Accept all (${waiting(get)})`,
         offered: (get) => waiting(get) > 0,
         disabled: (get) => get(accepting.atom),
-        group: "page",
         press: () => void accept(),
       }),
     );
@@ -305,7 +304,10 @@ export const acceptAll = Layer.effectDiscard(
 export function createQuestionArrival({
   arrive,
   openPageThread,
-}: Pick<Context.Service.Shape<typeof AnchorTravel>, "arrive" | "openPageThread">) {
+  prepareNavigationStep,
+}: Pick<Context.Service.Shape<typeof AnchorTravel>, "arrive" | "openPageThread"> & {
+  prepareNavigationStep: HistoryService["prepareNavigationStep"];
+}) {
   const hasRecord = (items: readonly Item[], candidate: Item | null) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
 

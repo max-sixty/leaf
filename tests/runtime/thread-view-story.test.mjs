@@ -25,7 +25,6 @@ const props = {
     awaited: null,
     region: null,
     keys: null,
-    commands: { reaction: {} },
   },
   news: null,
   resolution: null,

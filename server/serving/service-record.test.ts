@@ -2,12 +2,11 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
-  ACCESS,
   formatLinkCommand,
   isLoopback,
   PageServices,
@@ -16,7 +15,6 @@ import {
   pageUrl,
   PREVIEW,
   PREVIEW_FILE,
-  SERVICE,
   SERVICE_FILE,
 } from "./service-record";
 
@@ -61,19 +59,19 @@ describe("serving/service-record", () => {
       formatLinkCommand(
         "devbox",
         8123,
-        "/Users/demo/.local/state/leaf/access@13.json",
+        "/Users/demo/.local/state/leaf/access.json",
         "/Users/demo",
       ),
-      "jq -r '\"http://devbox:8123/?t=\" + .token' ~/.local/state/leaf/access@13.json",
+      "jq -r '\"http://devbox:8123/?t=\" + .token' ~/.local/state/leaf/access.json",
     );
     assert.strictEqual(
-      formatLinkCommand("devbox", 8123, "/tmp/my state/access@13.json", "/Users/demo"),
-      "jq -r '\"http://devbox:8123/?t=\" + .token' '/tmp/my state/access@13.json'",
+      formatLinkCommand("devbox", 8123, "/tmp/my state/access.json", "/Users/demo"),
+      "jq -r '\"http://devbox:8123/?t=\" + .token' '/tmp/my state/access.json'",
     );
   });
 
   it.live(
-    "mints one 0o600 access@13.json token under concurrent callers without minting on readHostKey",
+    "mints one 0o600 access.json token under concurrent callers without minting on readHostKey",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -87,7 +85,7 @@ describe("serving/service-record", () => {
           const services = yield* PageServices;
           const home = yield* StateHome;
           assert.strictEqual((yield* fs.stat(home.root)).mode & 0o777, 0o700);
-          const accessFile = ACCESS.file(home.accessPath, pathService);
+          const accessFile = home.accessPath;
 
           assert.isUndefined(yield* services.readHostKey);
           assert.isFalse(yield* fs.exists(accessFile));
@@ -102,28 +100,17 @@ describe("serving/service-record", () => {
 
           const st = yield* fs.stat(accessFile);
           assert.strictEqual(st.mode & 0o7777, 0o600);
-          assert.include(services.linkCommand("127.0.0.1", 4000), "access@13.json");
+          assert.include(services.linkCommand("127.0.0.1", 4000), "access.json");
 
-          // Loosened 0o644 permission on access@13.json is repaired back to 0o600 on hostKey.
+          // Loosened 0o644 permission on access.json is repaired back to 0o600 on hostKey.
           yield* fs.chmod(accessFile, 0o644);
           assert.strictEqual(yield* services.hostKey, tokens[0]);
           assert.strictEqual((yield* fs.stat(accessFile)).mode & 0o7777, 0o600);
 
-          // A key written by another ACCESS shape (@999) is ignored and left intact while this Leaf mints its own once.
-          yield* fs.remove(accessFile);
-          const foreignAccess = pathService.join(
-            pathService.dirname(home.accessPath),
-            "access@999.json",
-          );
-          const foreignBody = JSON.stringify({
-            format: "leaf-access/999",
-            token: "older",
-          });
-          yield* fs.writeFileString(foreignAccess, foreignBody);
-          const minted = yield* services.hostKey;
-          assert.notStrictEqual(minted, "older");
-          assert.strictEqual(yield* services.hostKey, minted);
-          assert.strictEqual(yield* fs.readFileString(foreignAccess), foreignBody);
+          // A corrupt access.json fails with RecordCorruptError rather than minting a new key.
+          yield* fs.writeFileString(accessFile, "{corrupt");
+          const corruptErr = yield* Effect.flip(services.hostKey);
+          assert.strictEqual(corruptErr._tag, "RecordCorruptError");
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -156,7 +143,7 @@ describe("serving/service-record", () => {
               { host: "my-box.ts.net", bind: "::" },
             );
 
-            // Bad --host values (scheme, port, path, whitespace) are refused without writing service@16.json; bare IPv6 binds ::.
+            // Bad --host values (scheme, port, path, whitespace) are refused without writing service.json; bare IPv6 binds ::.
             for (const junk of [
               "http://example.com:8080",
               "devbox:8443",
@@ -174,11 +161,7 @@ describe("serving/service-record", () => {
               yield* svc.pageAccess(pageDir, { host: "fd7a:115c:a1e0::1" }),
               { host: "fd7a:115c:a1e0::1", bind: "::" },
             );
-            assert.isFalse(
-              yield* fs.exists(
-                SERVICE.file(pathService.join(pageDir, SERVICE_FILE), pathService),
-              ),
-            );
+            assert.isFalse(yield* fs.exists(pathService.join(pageDir, SERVICE_FILE)));
           }),
         ).pipe(
           Effect.provide(
@@ -343,77 +326,65 @@ describe("serving/service-record", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live(
-    "checks runningServer, restartingService, and preview records accurately",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-run-" });
-        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
-        yield* fs.makeDirectory(pageDir);
+  it.live("checks runningServer and preview records accurately", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-run-" });
+      const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+      yield* fs.makeDirectory(pageDir);
 
-        yield* Effect.gen(function* () {
-          const svc = yield* PageServices;
-          const locks = yield* FileLock;
+      yield* Effect.gen(function* () {
+        const svc = yield* PageServices;
+        const locks = yield* FileLock;
 
-          assert.isFalse(yield* svc.isPreview(pageDir));
-          yield* PREVIEW.write(pathService.join(pageDir, PREVIEW_FILE), {
-            example: "demo",
-            checkout: "/repo",
-            interaction: "user",
-            started: "2026-12-24T00:00:00Z",
-            input: { source: "a", authored: "b" },
-          });
-          assert.isTrue(yield* svc.isPreview(pageDir));
-          assert.strictEqual((yield* svc.readPreview(pageDir))?.example, "demo");
+        assert.isFalse(yield* svc.isPreview(pageDir));
+        yield* PREVIEW.write(pathService.join(pageDir, PREVIEW_FILE), {
+          example: "demo",
+          checkout: "/repo",
+          interaction: "user",
+          started: "2026-12-24T00:00:00Z",
+          input: { source: "a", authored: "b" },
+        });
+        assert.isTrue(yield* svc.isPreview(pageDir));
+        assert.strictEqual((yield* svc.readPreview(pageDir))?.example, "demo");
 
-          yield* svc.writeService(pageDir, {
-            host: "127.0.0.1",
-            bind: "127.0.0.1",
-            port: 51234,
-            enabled: true,
-            lifetime: "session",
-            runtime: { protocol: 1 },
-            serverId: "inc-42",
-          });
+        yield* svc.writeService(pageDir, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          port: 51234,
+          enabled: true,
+          lifetime: "session",
+          runtime: { protocol: 1 },
+          serverId: "inc-42",
+        });
 
-          // Unheld locks -> neither running nor restarting.
-          assert.isUndefined(yield* svc.runningServer(pageDir));
-          assert.isUndefined(yield* svc.restartingService(pageDir));
+        // Unheld lock -> not running.
+        assert.isUndefined(yield* svc.runningServer(pageDir));
 
-          // Hold server.lock with matching serverId -> runningServer returns record.
-          const serverLock = pathService.join(pageDir, SERVER_LOCK);
-          yield* fs.writeFileString(serverLock, "inc-42");
-          yield* locks.withLock(serverLock, () =>
-            Effect.gen(function* () {
-              const running = yield* svc.runningServer(pageDir);
-              assert.strictEqual(running?.serverId, "inc-42");
-            }),
-          );
+        // Hold server.lock with matching serverId -> runningServer returns record.
+        const serverLock = pathService.join(pageDir, SERVER_LOCK);
+        yield* fs.writeFileString(serverLock, "inc-42");
+        yield* locks.withLock(serverLock, () =>
+          Effect.gen(function* () {
+            const running = yield* svc.runningServer(pageDir);
+            assert.strictEqual(running?.serverId, "inc-42");
+          }),
+        );
 
-          // Hold server.lock with mismatched serverId -> undefined.
-          yield* fs.writeFileString(serverLock, "other-inc");
-          yield* locks.withLock(serverLock, () =>
-            Effect.gen(function* () {
-              assert.isUndefined(yield* svc.runningServer(pageDir));
-            }),
-          );
-
-          // Hold serving.lock -> restartingService returns record.
-          const servingLock = pathService.join(pageDir, SERVING_LOCK);
-          yield* locks.withLock(servingLock, () =>
-            Effect.gen(function* () {
-              const restarting = yield* svc.restartingService(pageDir);
-              assert.strictEqual(restarting?.port, 51234);
-            }),
-          );
-        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        // Hold server.lock with mismatched serverId -> not running.
+        yield* fs.writeFileString(serverLock, "other-inc");
+        yield* locks.withLock(serverLock, () =>
+          Effect.gen(function* () {
+            assert.isUndefined(yield* svc.runningServer(pageDir));
+          }),
+        );
+      }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "round-trips Python-shaped service@16.json (server_id), access@13.json, and preview@13.json",
+    "round-trips unversioned service.json (server_id), access.json, and preview.json",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -426,16 +397,11 @@ describe("serving/service-record", () => {
           const svc = yield* PageServices;
           const home = yield* StateHome;
 
-          // Write raw Python-shaped service@16.json, access@13.json, preview@13.json.
-          const servicePath = pathService.join(pageDir, "service@16.json");
-          assert.strictEqual(
-            SERVICE.file(pathService.join(pageDir, SERVICE_FILE), pathService),
-            servicePath,
-          );
+          // Write raw unversioned service.json, access.json, preview.json.
+          const servicePath = pathService.join(pageDir, "service.json");
           yield* fs.writeFileString(
             servicePath,
             `${JSON.stringify({
-              format: "leaf-service/16",
               page: pageDir,
               host: "127.0.0.1",
               bind: "127.0.0.1",
@@ -447,26 +413,17 @@ describe("serving/service-record", () => {
             })}\n`,
           );
 
-          const accessPath = pathService.join(
-            pathService.dirname(home.accessPath),
-            "access@13.json",
-          );
-          assert.strictEqual(ACCESS.file(home.accessPath, pathService), accessPath);
+          const accessPath = home.accessPath;
           yield* fs.writeFileString(
             accessPath,
-            `${JSON.stringify({ format: "leaf-access/13", token: "py-host-token" })}\n`,
+            `${JSON.stringify({ token: "py-host-token" })}\n`,
           );
           yield* fs.chmod(accessPath, 0o600);
 
-          const previewPath = pathService.join(pageDir, "preview@13.json");
-          assert.strictEqual(
-            PREVIEW.file(pathService.join(pageDir, PREVIEW_FILE), pathService),
-            previewPath,
-          );
+          const previewPath = pathService.join(pageDir, "preview.json");
           yield* fs.writeFileString(
             previewPath,
             `${JSON.stringify({
-              format: "leaf-preview/13",
               example: "gallery",
               checkout: "/work/leaf",
               interaction: "author",
@@ -483,12 +440,12 @@ describe("serving/service-record", () => {
           assert.isTrue(yield* svc.isPreview(pageDir));
           assert.strictEqual((yield* svc.readPreview(pageDir))?.example, "gallery");
 
-          // Re-encode SERVICE and verify exact Python wire keys (`format`, `server_id`).
+          // Re-encode SERVICE and verify `server_id` wire key without a format wrapper.
           yield* svc.writeService(pageDir, decodedSvc!);
           const writtenSvc = JSON.parse(
             yield* fs.readFileString(servicePath),
           ) as Record<string, unknown>;
-          assert.strictEqual(writtenSvc["format"], "leaf-service/16");
+          assert.isUndefined(writtenSvc["format"]);
           assert.strictEqual(writtenSvc["server_id"], "py-srv-99");
           assert.isUndefined(writtenSvc["serverId"]);
 
@@ -497,7 +454,7 @@ describe("serving/service-record", () => {
               yield* PREVIEW.encode((yield* svc.readPreview(pageDir))!),
             ),
           ) as Record<string, unknown>;
-          assert.strictEqual(encodedPreview["format"], "leaf-preview/13");
+          assert.isUndefined(encodedPreview["format"]);
           assert.strictEqual(encodedPreview["example"], "gallery");
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

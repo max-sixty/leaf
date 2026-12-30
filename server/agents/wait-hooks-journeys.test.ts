@@ -10,7 +10,7 @@ import { cmdClaim, handoffPage, startManagedPageServer } from "../pages/hosting"
 import { FileLock } from "../platform/file-lock";
 import { sendUnixSocket } from "../platform/fs-ops";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
-import { Leases, WAITER_LOCK } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, WAITER_LOCK } from "../platform/leases";
 import { appendComment } from "../records/test-helpers";
 import { PageServices } from "../serving/service-record";
 import { launcher } from "../storage/files";
@@ -43,7 +43,6 @@ import {
   waitEmitted,
   withJourney,
 } from "./journeys-test-helpers";
-import { PAGE_CLAIM } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
 import {
   claimSession,
@@ -117,17 +116,10 @@ describe("agents/wait-hooks-journeys", () => {
             const home = yield* StateHome;
             yield* claimSession(page, { id: "ended-session" });
             yield* (yield* Sessions).recordHookSeen("ended-session");
-            yield* fs.writeFileString(
-              PAGE_CLAIM.file(p.join(home.claimsHome, "mal.json"), p),
-              "{",
-            );
-            yield* fs.writeFileString(
-              PAGE_CLAIM.file(p.join(home.claimsHome, "arr.json"), p),
-              "[]",
-            );
-            const mp = PAGE_CLAIM.file(home.claimPath(missing), p);
+            yield* fs.writeFileString(p.join(home.claimsHome, "mal.json"), "{");
+            yield* fs.writeFileString(p.join(home.claimsHome, "arr.json"), "[]");
+            const mp = home.claimPath(missing);
             const mb = JSON.stringify({
-              format: `leaf-claim/${PAGE_CLAIM.since}`,
               id: "ended-session",
               page: missing,
             });
@@ -266,8 +258,9 @@ describe("agents/wait-hooks-journeys", () => {
               assert.notInclude(ack, "background");
 
               const adapterScope = yield* Scope.make();
-              const adLease = home.sessionLeasePath("codex-thread", "adapter");
-              yield* leases.takeLease(adLease).pipe(Scope.provide(adapterScope));
+              yield* leases
+                .supersede(waitLease, { path: "/leaf", protocol: KERNEL_PROTOCOL })
+                .pipe(Scope.provide(adapterScope));
               assert.isNull(yield* codexStop());
               yield* Scope.close(adapterScope, Exit.void);
               yield* Scope.close(waitScope, Exit.void);
@@ -404,7 +397,11 @@ describe("agents/wait-hooks-journeys", () => {
             yield* react("to a Codex task");
             assert.isNull(yield* drain("s1", false));
 
-            yield* claimSession(page, { harness: "claude-code", turnClosed: closed });
+            yield* claimSession(page, {
+              harness: "claude-code",
+              turnClosed: closed,
+              hookSeen: true,
+            });
             yield* react("after the watcher died");
             const [auth, user] = (yield* drain("s1", true))!;
             assert.deepStrictEqual(auth, { type: "auth", token: "token-s1" });
@@ -476,6 +473,8 @@ describe("agents/wait-hooks-journeys", () => {
               }
               if (status !== null) {
                 const at = yield* DateTime.now;
+                // Removing it first moves the folder's stamp, so the registry is read at once.
+                yield* fs.remove(recPath);
                 yield* writeJsonFile(recPath, {
                   ...saved,
                   status,
@@ -534,9 +533,10 @@ describe("agents/wait-hooks-journeys", () => {
           const deliv = JSON.parse(waited.stdout) as Record<string, unknown>;
           assert.isFalse("findings" in deliv);
           assert.deepStrictEqual(yield* queuedAgentLines("s1"), [
-            `Leaf's note on \`leaf wait\` (${String(deliv["id"])}): ${p1}: server had died; restarted at ${infoUrl}`,
+            `Leaf's note on \`leaf wait\` (${String(deliv["id"])}): ${p1}: server was down; restarted at ${infoUrl}`,
           ]);
           assert.strictEqual((yield* svcs.readService(p1))?.lifetime, "session");
+          yield* leafOk(["delivery", "ack", String(deliv["id"])], env);
 
           // 2. Reviving a persistent page keeps `lifetime: "persistent"`.
           const p2 = yield* createJourneyPage(p.join(root, "persistent-revive"));

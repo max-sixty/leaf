@@ -9,11 +9,9 @@ import { fileURLToPath } from "node:url";
 import { cssLanguageOptions, cssRules } from "./eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./eslint-js-rules.mjs";
 import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
-import { compiledModules } from "../build/typescript.mjs";
-import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.ts";
 
 const repoRoot = path.dirname(import.meta.dirname);
-const compiledJs = await compiledModules();
 const sourcePattern = (name) => name.replace(/\.js$/, ".ts");
 
 /** Unwrap TypeScript type assertions (`as`, `!`, `satisfies`) around an expression. */
@@ -66,8 +64,8 @@ const runtimePrimitives = [
 // reaches it. Only names in use are listed — `open`, `top`, `parent`, `origin`, `escape`
 // are locals here, and declaring the browser's copies would hide exactly the lost import
 // this rule is for. A new global is added when the hook refuses it, except `fetch`: the
-// runtime asks the page's server through `pageFetch` (browser/runtime/transport/http.ts),
-// which names the page.
+// runtime asks the page's server through `ServerClient` (browser/runtime/transport/server-client.ts)
+// or `leafHttp` (browser/runtime/transport/leaf-http.ts), which name the page.
 const browserGlobals = Object.fromEntries(
   [
     "AbortController",
@@ -218,7 +216,7 @@ const browserGlobalsRule = {
               node: identifier,
               message:
                 identifier.name === "fetch"
-                  ? "Ask the page's server through `pageFetch` (browser/runtime/transport/http.ts), which names the page."
+                  ? "Ask the page's server through `ServerClient` (browser/runtime/transport/server-client.ts) or `leafHttp` (browser/runtime/transport/leaf-http.ts), which name the page."
                   : `\`${identifier.name}\` is not in \`browserGlobals\` (eslint.config.mjs): import it or read \`window.${identifier.name}\`.`,
             });
         }
@@ -384,7 +382,7 @@ const ownerRuntimeSyntax = [
     selector:
       ":matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/(?:^|\\/)lib\\/[^\\/]+$/]",
     message:
-      "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/runtime/AGENTS.md, “The library of shared web code”).",
+      "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/runtime/AGENTS.md, “The public library”).",
   },
 ];
 
@@ -414,12 +412,12 @@ const ownerBoundary = {
   "no-restricted-syntax": ["error", ...ownerRuntimeSyntax],
 };
 
-// What a module of the library (browser/runtime/lib/) may import: a /vendor/ bundle or
-// a module beside it in that flat directory, by a path with no `..`, written or
-// percent-encoded, to climb out of either.
-const librarySpecifier = "(?:/vendor/(?!.*(?:\\.\\.|%))|\\./[^/\\\\%]+$)";
-const LIBRARY_MESSAGE =
-  "The library imports only /vendor/ bundles and its own modules (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs the runtime is not library code.";
+// What a module of the public library (`lib/`) or internal shared helpers (`shared/`)
+// may import: a /vendor/ bundle, or a module in either directory, with no traversal out.
+const statelessSpecifier =
+  "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./(?:lib|shared))/[^/\\\\%]+$)";
+const STATELESS_MESSAGE =
+  "Modules in lib/ and shared/ import only /vendor/ bundles and modules of the two (browser/runtime/AGENTS.md, “The public library”): code that needs a runtime owner does not belong in either directory.";
 
 const runtimeRoot = fileURLToPath(new URL("../browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
@@ -431,8 +429,8 @@ const runtimeName = (file) =>
 // root (`application.js`) form the top layer at the runtime's top level, since pages,
 // packages, the server and the render probes load entries by served path and
 // `application.js` constructs owners across all layers. Each other layer is a directory
-// of the runtime. The library
-// of shared web code (`lib/`) keeps its served path and belongs to the bottom layer.
+// of the runtime. The public library (`lib/`) keeps its served path, and both `lib/`
+// and `shared/` belong to the bottom layer.
 // A module anywhere else fails too: move it into a layer no higher than any module that
 // names it and no lower than any module it names.
 //
@@ -454,7 +452,7 @@ const runtimeLayers = [
       "widget-api.js",
       "effect-widget.js",
       "threads.js",
-      "shadow-stage.js",
+      "shadow-root.js",
       "age.js",
       "document-root.js",
       "page-startup.js",
@@ -477,13 +475,13 @@ const runtimeLayers = [
     paths: runtimePrimitives.filter((name) => name.startsWith("dom/")),
   },
   { name: "State and registry", paths: ["state/"] },
-  { name: "Primitives and the library", paths: ["base/", "lib/"] },
+  { name: "Primitives and the library", paths: ["base/", "lib/", "shared/"] },
 ];
 // A layer naming a module that no longer exists would place a later file of that name,
 // so each name is checked against the directory as the config loads.
 for (const { paths } of runtimeLayers)
   for (const name of paths)
-    if (!fs.existsSync(path.join(runtimeRoot, name)))
+    if (!fs.existsSync(path.join(runtimeRoot, sourcePattern(name))))
       throw new Error(`eslint.config.mjs places a missing runtime module: ${name}`);
 // The layer a module stands in, by its path under `runtime/`: exact file paths win
 // over directory prefixes, and more specific directory prefixes win over broader ones.
@@ -585,7 +583,7 @@ const repoName = (context) =>
     .replace(/\.ts$/, ".js");
 
 // The runtime opens and closes its native layers through `showNativeLayer` and
-// `closeNativeLayer` (dom/layer-stack.js, readings/let-go.js), which inside a live
+// `closeNativeLayer` (dom/layer-stack.js, readings/focus-return.js), which inside a live
 // sample keep the browser's focusing steps from taking focus from the page around it or
 // scrolling that page. The option names the owners.
 const nativeLayersRule = {
@@ -640,7 +638,7 @@ export const currentLocationReadsRule = {
           context.report({ node, message: CURRENT_LOCATION_READ_MESSAGE });
       },
       // `scope.contains(focused(get))`, in either reading, stops at a shadow root and misses
-      // a node slotted into the scope, where `currentLocationIn(get, scope)` climbs as
+      // a node slotted into the scope, where `isLocationWithin(get, scope)` climbs as
       // rendered.
       CallExpression(node) {
         const { callee, arguments: args } = node;
@@ -657,14 +655,14 @@ export const currentLocationReadsRule = {
           context.report({
             node,
             message:
-              "Ask whether the user’s current location is in a scope with currentLocationIn(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
+              "Ask whether the user’s current location is in a scope with isLocationWithin(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
           });
       },
     };
   },
 };
 
-// Whether a node is an open native layer, or stands in one, is asked of lib/shadow-tree.js
+// Whether a node is an open native layer, or stands in one, is asked of shared/shadow-tree.js
 // (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), and which are open of dom/layer-stack.js
 // (`nativeLayers`). A selector naming the open state answers it again, and the copies
 // drift: a `dialog[open]` read once counted the auxiliary envelope, a nonmodal dialog
@@ -704,7 +702,7 @@ export const openLayersRule = {
           context.report({
             node,
             message:
-              "Ask lib/shadow-tree.js whether a node is an open layer or stands in one (nativeLayerKind, isNativeLayer, nativeLayerHolding) rather than selecting the open state.",
+              "Ask shared/shadow-tree.js whether a node is an open layer or stands in one (nativeLayerKind, isNativeLayer, nativeLayerHolding) rather than selecting the open state.",
           });
       },
     };
@@ -861,7 +859,7 @@ export const movesRule = {
 // A layer hands the user back as it closes in one act, so the platform's own hand-back
 // and the owner's reach readers once, as where the user ends up. A return made anywhere
 // else is a layer return beside it, which readers hear as a second move and holds read
-// as a newer word. The rule admits `handBack(...)` only in a landing's own body: the
+// as a newer word. The rule admits `returnFocus(...)` only in a landing's own body: the
 // function a view passes as `handOn`'s `land` (records/dialog-opening.js), which runs
 // once the draw that closed the layer has committed. Lint can't tell a Command issued
 // for the user's gesture from one issued for a reading or a mount, so the frame is
@@ -870,7 +868,7 @@ export const movesRule = {
 // `focusDestination(..., "return")` outside a landing is refused too where a statement
 // before it in its function hides something by the platform's means: a layer return
 // spelled out by hand. A hide through an owner's own function, as `showBox(null)`, is
-// out of the rule's sight. `letGo` lands the user on the page by a route, as `g p`
+// out of the rule's sight. `blurToReading` lands the user on the page by a route, as `g p`
 // does, so it is no layer return of itself. The option names the files that may still
 // return the user directly.
 const LAYER_RETURN_MESSAGE =
@@ -947,7 +945,7 @@ export const layerReturnsRule = {
     };
     // The local names each placement goes by in this file, an alias included.
     const names = {
-      handBack: new Set(["handBack"]),
+      returnFocus: new Set(["returnFocus"]),
       focusDestination: new Set(["focusDestination"]),
     };
     const calls = (node, which) =>
@@ -960,7 +958,7 @@ export const layerReturnsRule = {
         names[node.imported.name]?.add(node.local.name);
       },
       CallExpression(node) {
-        const handsBack = calls(node, "handBack");
+        const handsBack = calls(node, "returnFocus");
         const returnsAfterHide =
           calls(node, "focusDestination") &&
           node.arguments[1]?.value === "return" &&
@@ -970,12 +968,13 @@ export const layerReturnsRule = {
       },
       // Handed on as a value, it is called where no landing frames it.
       Identifier(node) {
-        if (!names.handBack.has(node.name)) return;
+        if (!names.returnFocus.has(node.name)) return;
         const { parent } = node;
         if (
           (parent.type === "CallExpression" && parent.callee === node) ||
           parent.type === "ImportSpecifier" ||
           parent.type === "ExportSpecifier" ||
+          (parent.type === "Property" && parent.key === node) ||
           (parent.type === "MemberExpression" && parent.property === node) ||
           (parent.type === "FunctionDeclaration" && parent.id === node)
         )
@@ -1001,10 +1000,36 @@ const cssPlugin = {
   meta: { name: "leaf-css", version: rulesVersion },
   rules: cssRules,
 };
+const browserImportExtensionRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const check = (node) => {
+      const value = node.source?.type === "Literal" ? node.source.value : null;
+      if (
+        typeof value === "string" &&
+        /^\.\.?\//.test(value) &&
+        !/\.(?:js|json)$/.test(value)
+      ) {
+        context.report({
+          node: node.source,
+          message: `Browser relative imports must end in \`.js\` (or \`.json\`): ${value}`,
+        });
+      }
+    };
+    return {
+      ImportDeclaration: check,
+      ImportExpression: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+    };
+  },
+};
+
 const architecturePlugin = {
   meta: { name: "leaf-architecture", version: rulesVersion },
   rules: {
     ...extraArchitectureRules,
+    "browser-import-extension": browserImportExtensionRule,
     "native-layers": nativeLayersRule,
     "scroll-ends": scrollEndsRule,
     "current-location-reads": currentLocationReadsRule,
@@ -1331,10 +1356,10 @@ export default [
       "packages/*/vendor/**",
       "server/vendor/**",
       "examples/*.page/vendor/**",
+      "browser/types/public/**",
       "**/*.d.ts",
       // Ambient browser/module declarations and generated contract/kernel types (`tsc` checks them).
       "browser/types/*.ts",
-      ...compiledJs,
     ],
   },
   { linterOptions: { noInlineConfig: true } },
@@ -1482,27 +1507,14 @@ export default [
   {
     // Build tools share private runtime declarations with the browser rather than
     // duplicating them. The public facade boundary applies to page consumers.
-    files: ["build/**/*.mjs", "worker/*.mjs", ".config/eslint.config.mjs"],
+    files: ["build/**/*.{mjs,ts}", "worker/*.mjs", ".config/eslint.config.mjs"],
     rules: entryBoundary,
   },
   {
-    // Compiler tests load their newly generated temporary output. Those paths
-    // are build results, not authored browser imports hiding dependency edges.
-    files: ["build/**/*.test.mjs"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...publicRuntimeSyntax.filter(
-          (rule) => rule.selector !== 'ImportExpression:not([source.type="Literal"])',
-        ),
-      ],
-    },
-  },
-  {
-    // The browser framework's and runtime's own fold tests exercise private owners,
-    // which the facade rule would forbid; the entry stays out of reach, because a
-    // test is not a page and booting one would import the whole layer to read one fold.
-    files: ["tests/runtime/**/*.mjs", "build/browser/**/*.test.mjs"],
+    // The runtime's own fold tests exercise private owners, which the facade rule
+    // would forbid; the entry stays out of reach, because a test is not a page and
+    // booting one would import the whole layer to read one fold.
+    files: ["tests/runtime/**/*.mjs"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -1525,7 +1537,7 @@ export default [
     },
   },
   {
-    // Runtime tests exercise browser owners; compiler tests run in Node.
+    // Runtime tests exercise browser owners; build tests run in Bun.
     files: ["tests/runtime/**/*.mjs"],
     languageOptions: { globals: browserGlobals },
   },
@@ -1534,10 +1546,12 @@ export default [
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {
-    files: ["server/render/render-probes/*.js"],
+    files: ["server/render/render-probes/*.ts"],
     languageOptions: { globals: browserGlobals },
     rules: {
       ...publicRuntimeBoundary,
+      "architecture/browser-globals": "error",
+      "architecture/no-unsafe-cast": "error",
       "no-restricted-syntax": [
         "error",
         {
@@ -1550,8 +1564,7 @@ export default [
   {
     // The Playwright driver imports the probe route its caller selects at runtime. It is
     // the loader being tested; every probe behind that route keeps static imports.
-    files: ["server/render/render-probes/driver.js"],
-    languageOptions: { sourceType: "script" },
+    files: ["server/render/render-probes/driver.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -1562,7 +1575,7 @@ export default [
     },
   },
   {
-    files: ["server/render/render-probes/*.js"],
+    files: ["server/render/render-probes/*.ts"],
     rules: {
       // Render probes use their diagnostic adapter alongside the public widget API.
       // Every other runtime owner remains private to the kernel.
@@ -1595,18 +1608,14 @@ export default [
     },
   },
   {
-    files: [
-      "tests/in_page/*.ts",
-      "dev/in_page/*.ts",
-      "tests/fixtures/widgets/*.ts",
-      "tests/fixtures/packages/*/widgets/*.ts",
-    ],
+    files: ["tests/in_page/*.ts", "dev/in_page/*.ts", "tests/fixtures/widgets/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       // What the type check holds a test's page code to stays held: no suppression,
       // no `any`, and no cast through `unknown` (dev/in_page/AGENTS.md).
       "architecture/no-ts-suppression": "error",
       "architecture/no-unsafe-cast": "error",
+      "architecture/browser-import-extension": "error",
       "no-restricted-syntax": [
         "error",
         { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
@@ -1650,6 +1659,7 @@ export default [
             ...inPageEntries,
             "dom/control-selectors.js",
             "dom/element-axes.js",
+            "shared/shadow-tree.js",
           ]),
         ),
       ],
@@ -1675,7 +1685,7 @@ export default [
   {
     files: [
       "browser/**/*.ts",
-      "browser/runtime/lib/syntax-languages.js",
+      "browser/runtime/shared/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
     ignores: ["packages/*/scripts/**/*.ts"],
@@ -1683,6 +1693,7 @@ export default [
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/browser-globals": "error",
+      "architecture/browser-import-extension": "error",
       "architecture/press-role": "error",
       "architecture/no-get-animations-mutation": "error",
     },
@@ -1707,7 +1718,7 @@ export default [
         "error",
         {
           allowDoubleCast: [
-            // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
+            // Dynamic custom-element member installs (`declare`).
             "browser/runtime/effect-widget.js",
             // Bridges Observable Plot's undocumented internal mark/tip renderer shape.
             "packages/default/widgets/chart-points.js",
@@ -1719,14 +1730,14 @@ export default [
     },
   },
   {
-    files: ["browser/runtime/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    files: ["browser/runtime/**/*.ts", "browser/runtime/shared/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/motion-plays": "error",
     },
   },
   {
-    files: ["browser/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    files: ["browser/**/*.ts", "browser/runtime/shared/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/kernel-selector-boundaries": "error",
@@ -1735,7 +1746,7 @@ export default [
   {
     files: [
       "browser/**/*.ts",
-      "browser/runtime/lib/syntax-languages.js",
+      "browser/runtime/shared/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
     ignores: ["packages/*/scripts/**/*.ts"],
@@ -1746,14 +1757,14 @@ export default [
         [
           // The owner, and its close, which hands the user back.
           "browser/runtime/dom/layer-stack.js",
-          "browser/runtime/readings/let-go.js",
+          "browser/runtime/readings/focus-return.js",
         ],
       ],
       "architecture/open-layers": [
         "error",
         [
           // The owner.
-          "browser/runtime/lib/shadow-tree.js",
+          "browser/runtime/shared/shadow-tree.js",
         ],
       ],
       "architecture/scroll-ends": [
@@ -1766,10 +1777,10 @@ export default [
       "architecture/layer-returns": [
         "error",
         [
-          // The owner of the hand-back and the let-go, and of the native close, whose
-          // hand-back inside a live sample stands in for the platform's return the
+          // The owner of focus return and blur-to-reading, and of the native close, whose
+          // return inside a live sample stands in for the platform's return the
           // sample withholds, so it is the close's only one.
-          "browser/runtime/readings/let-go.js",
+          "browser/runtime/readings/focus-return.js",
         ],
       ],
       "architecture/current-location-reads": [
@@ -1840,9 +1851,10 @@ export default [
         "\\.",
       );
     };
-    const allowed = `^(?:/vendor/|${relative("lib")}/[^/\\\\%]+$|(?:${runtimePrimitives
-      .map(relative)
-      .join("|")})$)`.replaceAll("/", "\\/");
+    const allowed =
+      `^(?:/vendor/|(?:${relative("lib")}|${relative("shared")})/[^/\\\\%]+$|(?:${runtimePrimitives
+        .map(relative)
+        .join("|")})$)`.replaceAll("/", "\\/");
     return {
       files: [`browser/runtime/${sourcePattern(name)}`],
       rules: {
@@ -1856,36 +1868,41 @@ export default [
           {
             selector: `ImportDeclaration[importKind!="type"]:not([source.value=/${allowed}/])`,
             message:
-              "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/) or another primitive may be imported.",
+              "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/), a shared helper (shared/), or another primitive may be imported.",
           },
         ],
       },
     };
   }),
   {
-    // The library of shared web code holds none of the page's state and reaches none
-    // of Leaf's (browser/runtime/AGENTS.md, "The library of shared web code"), so a module of
-    // it names only a /vendor/ bundle and the modules beside it, whether it imports
-    // statically or lazily. That keeps out the runtime, and with it the kernel registry,
-    // which is not in the graph the import graph's check reads. A module holds one
-    // concern, so none gathers the others' exports. Type-only imports erase at compile time and load nothing in the browser.
-    files: ["browser/runtime/lib/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    // The public library (`lib/`) and internal pure helpers (`shared/`) hold none of the
+    // page's state and reach no runtime owner (browser/runtime/AGENTS.md, "The public
+    // library"), so a module in either names only a /vendor/ bundle or a module in the
+    // two, whether imported statically or lazily. That keeps out the runtime, and with
+    // it the kernel registry, which is not in the graph the import graph's check reads.
+    // A module holds one concern, so none gathers the others' exports. Type-only imports
+    // erase at compile time and load nothing in the browser.
+    files: [
+      "browser/runtime/lib/**/*.ts",
+      "browser/runtime/shared/**/*.ts",
+      "browser/runtime/shared/syntax-languages.js",
+    ],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...ownerRuntimeSyntax,
         {
-          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${librarySpecifier.replaceAll("/", "\\/")}/])`,
-          message: LIBRARY_MESSAGE,
+          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+          message: STATELESS_MESSAGE,
         },
         {
-          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${librarySpecifier.replaceAll("/", "\\/")}/])`,
-          message: LIBRARY_MESSAGE,
+          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+          message: STATELESS_MESSAGE,
         },
         {
           selector: "ExportAllDeclaration, ExportNamedDeclaration[source]",
           message:
-            "A library module re-exports nothing: its importer names the module that holds what it needs.",
+            "Modules in lib/ and shared/ re-export nothing: each importer names the module that holds what it needs.",
         },
       ],
     },
@@ -1893,8 +1910,8 @@ export default [
   {
     // Thread folding accepts values; it must not obtain them from browser
     // stores or painters. The current derived reading has the same dependency floor.
-    // Of the library, a fold reaches only modules both runtimes share, which take
-    // values too. Type-only imports erase at compile time and add no runtime edge.
+    // Outside `state/` and `base/`, a fold reaches only pure cross-runtime modules,
+    // which take values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
       "browser/runtime/state/projection/model.ts",
       "browser/runtime/records/projection/state.ts",
@@ -1907,7 +1924,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {
@@ -1922,7 +1939,7 @@ export default [
     },
   },
   {
-    files: ["server/render/render-probes/init.js"],
+    files: ["server/render/render-probes/init.ts"],
     languageOptions: { sourceType: "script" },
   },
   {
@@ -2039,15 +2056,11 @@ export default [
           allowSelectors: [
             // Sandboxed iframe cannot match :focus-visible on its host (sample.css).
             ".lf-sample-frame[data-lf-shows-focus]",
-            // Horizontal tab label carries focus while its button keeps the aim floor (tabs.css).
+            // Horizontal tab label carries focus while its button keeps the target minimum (tabs.css).
             ".lf-tabstrip .lf-tab-btn:focus-visible > .lf-tab-name",
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
-            // A field changed since it was sent, whose own box shadow may be in use
-            // (playground/defaults.css).
-            '[data-lf-playground-changed]:not( [type="hidden"], [type="radio"]:not(:checked), :focus-visible )',
-            'fieldset > label:has( > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible) )',
           ],
         },
       ],

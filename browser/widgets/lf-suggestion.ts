@@ -19,9 +19,9 @@
  * included, and which each entry wears as its widget's answer would (`keys`); a digit
  * presses the answer's margin entry, as a click on it would.
  *
- * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`drawRoot`), with
- * the authored `<lf-old>` / `<lf-new>` slots as its children via `drawSource`, each
- * opening with the word a listener hears while the change is proposed (`quietWord`), sends `RecordAction` / `TakeBack` through
+ * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`renderHost`), with
+ * the authored `<lf-old>` / `<lf-new>` slots as its children via `renderSource`, each
+ * opening with the word a listener hears while the change is proposed (`srOnly`), sends `RecordAction` / `UndoAction` through
  * `update`, reports its answers' keys from the state that offers them, and manages the
  * margin contribution, word-level highlight ranges, and block-fold motion inside
  * `SuggestionMount` on `<lf-suggestion>`, which presses the entry a key asks for
@@ -32,7 +32,6 @@
 import {
   Atom,
   type AtomRegistry,
-  Command,
   Effect,
   Html,
   Mount,
@@ -43,14 +42,14 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
-  quietWord,
+  renderHost,
+  renderSource,
+  srOnly,
   RecordAction,
   type SourceElement,
   type SourceNode,
   SourceNodes,
-  TakeBack,
+  UndoAction,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -58,11 +57,12 @@ import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { readAtom, type AtomRead } from "../runtime/base/state-atom.js";
-import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
+import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
-import type { WidgetState } from "../types/domain.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../types/domain.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
 const OutcomeSchema = Schema.Literals(["accept", "reject"]);
@@ -114,10 +114,9 @@ const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRea
 
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
-const outcomeOf = (state: WidgetState | undefined): Outcome | null => {
-  const outcome = state?.decide?.detail?.outcome;
-  return outcome === "accept" || outcome === "reject" ? outcome : null;
-};
+const outcomeOf = (
+  state: WidgetStateFor<"lf-suggestion"> | undefined,
+): Outcome | null => state?.decide?.detail.outcome ?? null;
 
 // The slot each outcome retires, and the one it keeps.
 const SLOTS = {
@@ -279,7 +278,7 @@ const SuggestionMountArgs = Schema.Struct({
   outcome: Schema.NullOr(OutcomeSchema),
   available: Schema.Boolean,
   undoable: Schema.Boolean,
-  exhibit: Schema.Boolean,
+  readonly: Schema.Boolean,
   children: SourceNodes,
   asked: Asked,
   // The keys that run each answer where the user is now, which its margin entry names,
@@ -434,7 +433,7 @@ const SuggestionMount = Mount.makeStream(
         };
 
         const ensureOffer = () => {
-          if (current.exhibit || host.matches("[data-lf-exhibit] *")) {
+          if (current.readonly || host.matches("[data-lf-readonly] *")) {
             withdrawOffer();
             return;
           }
@@ -456,7 +455,7 @@ const SuggestionMount = Mount.makeStream(
           }
         };
 
-        const stopFocus = onCurrentLocation((target) => {
+        const stopFocus = onLocationChange((target) => {
           if (!target || !host.contains(target)) {
             lastFocusedSlot = null;
             return;
@@ -510,7 +509,7 @@ const SuggestionMount = Mount.makeStream(
                 : null;
             const active = focused(readAtom);
             const wasInGoing =
-              Boolean(going && currentLocationIn(readAtom, going)) ||
+              Boolean(going && isLocationWithin(readAtom, going)) ||
               (goingTag !== null &&
                 lastFocusedSlot === goingTag &&
                 (active === null || active === document.body));
@@ -546,7 +545,10 @@ const SuggestionMount = Mount.makeStream(
     ),
 );
 
-const SuggestionProps = Schema.Struct(widgetProps);
+const SuggestionProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-suggestion">>()),
+});
 
 export const Suggestion = Html.component({
   name: "Suggestion",
@@ -564,14 +566,14 @@ export const Suggestion = Html.component({
         RecordAction.make({
           verb: "decide",
           detail: { outcome },
-          says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
-        }).pipe(Command.asNoop),
+          summary: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
+        }),
       );
     },
     Undid: ($) => {
       const state = $.props.state;
       if (!outcomeOf(state)) return $.model;
-      return $.run(TakeBack.make({ verb: "decide" }).pipe(Command.asNoop));
+      return $.run(UndoAction.make({ verb: "decide" }));
     },
     Asked: ($, { answer }) =>
       $.evolve({ asked: { answer, count: ($.model.asked?.count ?? 0) + 1 } }),
@@ -582,7 +584,7 @@ export const Suggestion = Html.component({
     const decided = outcome !== null;
     const decide = state?.decide;
     const available = Boolean(decide?.available);
-    const undoable = Boolean(decide && "undoable" in decide && decide.undoable);
+    const undoable = Boolean(decide?.undoable);
     const children = h.props.children ?? [];
     const answers = offeredFor(outcome, undoable).map((answer) => ({
       id: commandOf(answer),
@@ -594,7 +596,7 @@ export const Suggestion = Html.component({
     // The Mount on `<lf-suggestion>` names the keys that run each answer, so the
     // element is drawn inside the keys' view.
     return withKeys(h, { title: "On a suggested change", rows: answers }, (keys) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root
           .onMount(
             SuggestionMount({
@@ -602,7 +604,7 @@ export const Suggestion = Html.component({
               outcome,
               available,
               undoable,
-              exhibit: Boolean(h.props.exhibit),
+              readonly: Boolean(h.props.readonly),
               children,
               asked: model.asked,
               keys: {
@@ -624,11 +626,11 @@ export const Suggestion = Html.component({
                   : node.tag === "lf-old"
                     ? "proposed deletion"
                     : "proposed insertion";
-                return drawSource(h, node, {
-                  children: [quietWord(h, quiet), ...drawSource(h, node.children)],
+                return renderSource(h, node, {
+                  children: [srOnly(h, quiet), ...renderSource(h, node.children)],
                 });
               }
-              return drawSource(h, node);
+              return renderSource(h, node);
             }),
           ),
       ),

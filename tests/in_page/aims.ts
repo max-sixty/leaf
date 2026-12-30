@@ -1,14 +1,15 @@
 /* Aim readings: how large a target each control offers a pointer. Both sweeps read one
    control's aim the same way and differ only in which controls they stand in front of. */
-import { carriersOf, stuckBox } from "/runtime/check-api.js";
 import {
+  carriersOf,
+  stuckBox,
   closestAcross,
   composedParentNode,
   innermostAt,
   isElement,
   renderedParent,
   shadowHost,
-} from "/runtime/lib/shadow-tree.js";
+} from "/runtime/check-api.js";
 import { landingInsets } from "/runtime/widget-api.js";
 import { renderingSettled } from "./widget_preparation.js";
 
@@ -431,12 +432,12 @@ async function inView(
 /** The floor a control is held to: the document's (`floor`), or the control's own where
  *  it declares one. A press that is one of a run too dense for a reach or a floor-tall
  *  face, as a diff line's number or a walk's pip is, says so by setting its own
- *  `--lf-aim-floor` to 0px. Only the control's own declaration lowers its floor; one it
+ *  `--lf-target-min` to 0px. Only the control's own declaration lowers its floor; one it
  *  inherits from a container holds it to the document's, and an aim another box covers
  *  to nothing is short under any floor. */
 const heldTo = (el: Element, floor: number) => {
   const read = (at: Element) =>
-    parseFloat(getComputedStyle(at).getPropertyValue("--lf-aim-floor"));
+    parseFloat(getComputedStyle(at).getPropertyValue("--lf-target-min"));
   const parent = el.parentElement ?? shadowHost(el.getRootNode());
   const own = read(el);
   return parent && read(parent) === own ? floor : Math.max(own, 1);
@@ -455,7 +456,7 @@ export async function flooredAims(
 ): Promise<{ floor: number; seen: number; short: string[] }> {
   readPage();
   const floor = parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue("--lf-aim-floor"),
+    getComputedStyle(document.documentElement).getPropertyValue("--lf-target-min"),
   );
   const floors = new Map<Element, number>();
   const floorOf = (el: Element) => floors.get(el) ?? floor;
@@ -507,20 +508,17 @@ export async function offeredAims({
   readPage();
   const controls: Element[] = [];
   for (const el of document.querySelectorAll(
-    '[data-lf-offer], .lf-chrome button, .lf-chrome select, .lf-chrome [role="button"],' +
+    '[data-lf-offer], .lf-chrome button, .lf-chrome [role="button"],' +
       ' .lf-chrome [role="checkbox"], .lf-chrome [role="tab"], .lf-chrome .lf-btn',
   )) {
     const style = getComputedStyle(el);
     if (!["pointer", "grab"].includes(style.cursor)) continue;
     // A box that takes no press is not an aim, however its cursor reads.
     if (style.pointerEvents === "none") continue;
-    // An overlaid native select (such as `.lf-fp-chooser > select`) sits transparent
-    // over its visible symbol, so check its parent's visibility and opacity.
-    const shown = el.localName === "select" ? el.parentElement : el;
-    if (!shown?.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+    if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
       continue;
     if (style.display === "inline") continue;
-    // The option mark is the one control held out, and it is a handover rather than an
+    // The option mark is the one control held out, and it is a handoff rather than an
     // exemption: its box is being rewritten alongside the group's pressable rule, and
     // this line goes with that change. It stands at 11x11 today.
     if (el.classList.contains("lf-pick")) continue;
@@ -539,7 +537,7 @@ export async function offeredAims({
       // Panel bar symbols keep the vertical floor and take `--lf-fp-press` wide
       // (floating-panel.css).
       const widthFloor = el.matches(
-        ":is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action, .lf-fp-chooser > select",
+        ":is(.lf-fp-head, .lf-fp-controls) .lf-symbol-action",
       )
         ? Math.min(
             held,

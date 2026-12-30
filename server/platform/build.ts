@@ -69,8 +69,8 @@ if (process.argv[2] === "executable") {
     ...server,
     outdir: platform,
     naming: "start.js.tmp",
-    // Large, and only a render check loads it.
-    external: ["playwright-core"],
+    // Large, and only a render check or on-demand TypeScript stripping loads them.
+    external: ["playwright-core", "amaro"],
     // A folder as deep as every module of Leaf's that finds its files from its own.
     define: { "import.meta.dirname": JSON.stringify(import.meta.dirname) },
   });

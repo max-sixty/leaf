@@ -39,7 +39,7 @@ import { userScrollport } from "../../lib/scroll-range.js";
 import { clamp } from "../../lib/rect.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
-import { under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { standsAt } from "../../readings/user-place.js";
@@ -60,7 +60,7 @@ import {
   ownSayRow,
   wholeThread,
 } from "./selectors.js";
-import type { ThreadReading } from "../../base/held-place.js";
+import type { ThreadReading } from "../../base/saved-position.js";
 import { drawingWidget } from "../../base/widget-roots.js";
 import type { ThreadRecord } from "./thread-card.js";
 import { firstUnreadIn } from "../../state/thread/model.js";
@@ -183,6 +183,12 @@ export function showReading(held: Element, reading: ThreadReading) {
     scroller,
     turn.getBoundingClientRect().top - headLine(scroller) - offset,
   );
+}
+
+/** The turn a user opening the thread `held` draws comes back for (`returnTurn`). */
+export function returnTurnIn(held: Element, thread: ThreadRecord) {
+  const transcript = held.querySelector(".lf-thread-transcript");
+  return transcript && returnTurn(transcript, firstUnreadIn(thread)?.key ?? null);
 }
 
 // A thread opened for reading shows the turn the user comes back for: the end of the
@@ -465,7 +471,7 @@ export function readBoxPlace(input: Element) {
 // A user on a thread whose reply box holds something to send, as Escape leaves a draft
 // there, is still at that draft: the box and its Send stay as an answer joins, and what
 // stands above them moves up. Once it is sent, nothing above the answer moves (the user's
-// choice, held-news.js), so a user on a reader's reply part, below the thread's
+// choice, deferred-updates.js), so a user on a reader's reply part, below the thread's
 // messages, stands at the last of them, which an answer joins below.
 standsAt(THREAD, (thread) => {
   const box = thread.querySelector(SAY_BOX);

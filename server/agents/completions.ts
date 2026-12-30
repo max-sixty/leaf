@@ -35,9 +35,8 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { randomHex } from "../platform/util";
+import { providing, randomHex } from "../platform/util";
 import { openWatchFeed, WATCH_FALLBACK_INTERVAL } from "../serving/page-inputs";
-import type { RecordCorruptError } from "../platform/refusals";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { completeInstruction, type ForkInstruction } from "./instructions";
 import { COMPLETION } from "./schemas";
@@ -78,29 +77,22 @@ export interface CompletionsService {
   ) => Effect.Effect<
     Readonly<Record<string, unknown>>,
     | CompletionTimeoutError
-    | RecordCorruptError
     | PlatformError.PlatformError
     | FileLockError
     | LockTimeoutError
   >;
   readonly pending: (
     sessionId: string,
-  ) => Effect.Effect<
-    ReadonlyArray<PendingCompletion>,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ReadonlyArray<PendingCompletion>, PlatformError.PlatformError>;
   readonly listed: (
     sessionId: string,
-  ) => Effect.Effect<
-    ReadonlyArray<ForkInstruction>,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ReadonlyArray<ForkInstruction>, PlatformError.PlatformError>;
   readonly replied: (
     sessionId: string,
     payload: Readonly<Record<string, unknown>>,
   ) => Effect.Effect<
     void,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError
+    PlatformError.PlatformError | FileLockError | LockTimeoutError
   >;
 }
 
@@ -118,27 +110,17 @@ export class Completions extends Context.Service<Completions, CompletionsService
       const pathService = yield* Path.Path;
       const fileLock = yield* FileLock;
       const home = yield* StateHome;
-      const provideFsPath = Effect.provideContext(
-        yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
-      );
-      const withFsPath = provideFsPath;
+      const withFsPath = yield* providing(FileSystem.FileSystem, Path.Path);
 
       const nowEpochSeconds = DateTime.now.pipe(
         Effect.map((dt) => DateTime.toEpochMillis(dt) / 1000),
       );
 
-      const ask = Effect.fn("Completions.ask")(function* (
-        sessionId: string,
-        request: Readonly<Record<string, unknown>>,
-        timeout: Duration.Input,
-      ): Effect.fn.Return<
-        Readonly<Record<string, unknown>>,
-        | CompletionTimeoutError
-        | RecordCorruptError
-        | PlatformError.PlatformError
-        | FileLockError
-        | LockTimeoutError
-      > {
+      const ask: CompletionsService["ask"] = Effect.fn("Completions.ask")(function* (
+        sessionId,
+        request,
+        timeout,
+      ) {
         const completionId = randomHex(16);
         const recordPath = home.completionPath(sessionId, completionId);
         const timeoutDuration = Duration.fromInputUnsafe(timeout);
@@ -148,7 +130,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
         const awaitReply = Effect.gen(function* () {
           const feed = yield* openWatchFeed({
-            files: [COMPLETION.file(recordPath, pathService)],
+            files: [recordPath],
           });
           yield* COMPLETION.write(recordPath, { request, deadline });
           while (true) {
@@ -166,7 +148,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
             }
             yield* feed.awaitChange(Duration.min(remaining, WATCH_FALLBACK_INTERVAL));
           }
-        }).pipe(Effect.scoped, withFsPath);
+        }).pipe(Effect.scoped);
 
         return yield* awaitReply.pipe(
           Effect.ensuring(
@@ -175,48 +157,41 @@ export class Completions extends Context.Service<Completions, CompletionsService
               .pipe(
                 Effect.andThen(
                   fileLock.withLock(home.sessionCompletionsLockPath(sessionId), () =>
-                    withFsPath(COMPLETION.remove(recordPath)),
+                    COMPLETION.remove(recordPath),
                   ),
                 ),
                 Effect.ignore,
               ),
           ),
         );
-      });
+      }, withFsPath);
 
-      const pending = Effect.fn("Completions.pending")(function* (
-        sessionId: string,
-      ): Effect.fn.Return<
-        ReadonlyArray<PendingCompletion>,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
-        const now = yield* nowEpochSeconds;
-        const prefix = `${sessionKey(sessionId)}.completion.`;
-        const paths = yield* withFsPath(
-          COMPLETION.glob(home.sessionsDir, `${prefix}*`),
-        );
-        const found: Array<PendingCompletion> = [];
-        for (const logicalPath of paths) {
-          const asked = yield* withFsPath(COMPLETION.read(logicalPath));
-          if (
-            asked !== undefined &&
-            asked.reply === undefined &&
-            asked.deadline > now
-          ) {
-            const name = pathService.basename(logicalPath);
-            const id = name.slice(prefix.length);
-            found.push({ id, request: asked.request });
+      const pending: CompletionsService["pending"] = Effect.fn("Completions.pending")(
+        function* (sessionId) {
+          const now = yield* nowEpochSeconds;
+          const prefix = `${sessionKey(sessionId)}.completion.`;
+          const paths = yield* COMPLETION.glob(home.sessionsDir, `${prefix}*`);
+          const found: Array<PendingCompletion> = [];
+          for (const logicalPath of paths) {
+            const asked = yield* COMPLETION.read(logicalPath);
+            if (
+              asked !== undefined &&
+              asked.reply === undefined &&
+              asked.deadline > now
+            ) {
+              const name = pathService.basename(logicalPath);
+              const id = name.slice(prefix.length);
+              found.push({ id, request: asked.request });
+            }
           }
-        }
-        return found;
-      });
+          return found;
+        },
+        withFsPath,
+      );
 
       const listed = Effect.fn("Completions.listed")(function* (
         sessionId: string,
-      ): Effect.fn.Return<
-        ReadonlyArray<ForkInstruction>,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<ReadonlyArray<ForkInstruction>, PlatformError.PlatformError> {
         const items = yield* pending(sessionId);
         return items.map((asked) =>
           completeInstruction(`complete:${asked.id}`, asked.request, {
@@ -226,46 +201,38 @@ export class Completions extends Context.Service<Completions, CompletionsService
         );
       });
 
-      const replied = Effect.fn("Completions.replied")(function* (
-        sessionId: string,
-        payload: Readonly<Record<string, unknown>>,
-      ): Effect.fn.Return<
-        void,
-        | RecordCorruptError
-        | PlatformError.PlatformError
-        | FileLockError
-        | LockTimeoutError
-      > {
-        const basis = payload["basis"];
-        const completionId =
-          typeof basis === "object" &&
-          basis !== null &&
-          "completion" in basis &&
-          typeof (basis as { completion?: unknown }).completion === "string"
-            ? (basis as { completion: string }).completion
-            : undefined;
-        if (completionId === undefined) return;
+      const replied: CompletionsService["replied"] = Effect.fn("Completions.replied")(
+        function* (sessionId, payload) {
+          const basis = payload["basis"];
+          const completionId =
+            typeof basis === "object" &&
+            basis !== null &&
+            "completion" in basis &&
+            typeof (basis as { completion?: unknown }).completion === "string"
+              ? (basis as { completion: string }).completion
+              : undefined;
+          if (completionId === undefined) return;
 
-        const recordPath = home.completionPath(sessionId, completionId);
-        const answered: Record<string, unknown> = {};
-        for (const [key, value] of Object.entries(payload)) {
-          if (REPLY_FIELDS.has(key)) {
-            answered[key] = value;
-          }
-        }
-
-        yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
-        yield* fileLock.withLock(home.sessionCompletionsLockPath(sessionId), () =>
-          Effect.gen(function* () {
-            const asked = yield* withFsPath(COMPLETION.read(recordPath));
-            if (asked !== undefined && asked.reply === undefined) {
-              yield* withFsPath(
-                COMPLETION.write(recordPath, { ...asked, reply: answered }),
-              );
+          const recordPath = home.completionPath(sessionId, completionId);
+          const answered: Record<string, unknown> = {};
+          for (const [key, value] of Object.entries(payload)) {
+            if (REPLY_FIELDS.has(key)) {
+              answered[key] = value;
             }
-          }),
-        );
-      });
+          }
+
+          yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
+          yield* fileLock.withLock(home.sessionCompletionsLockPath(sessionId), () =>
+            Effect.gen(function* () {
+              const asked = yield* COMPLETION.read(recordPath);
+              if (asked !== undefined && asked.reply === undefined) {
+                yield* COMPLETION.write(recordPath, { ...asked, reply: answered });
+              }
+            }),
+          );
+        },
+        withFsPath,
+      );
 
       return Completions.of({
         ask,

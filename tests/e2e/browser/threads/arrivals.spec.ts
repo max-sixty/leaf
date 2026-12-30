@@ -99,7 +99,7 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
   await holdRoutes(page, "**/api/event*", () =>
     holdRoutes(page, "**/api/state*", async (stateHeld) => {
       served.nudge();
-      const newsReq = page.waitForRequest("**/api/news");
+      const newsReq = page.waitForRequest("**/api/stream");
       await page.evaluate(() => {
         (window as ArrivalWin).__vis = "visible";
         document.dispatchEvent(new Event("visibilitychange"));
@@ -467,7 +467,7 @@ ${Array.from({ length: 40 }, (_, i) => `<p id="p${i}">${i}. The rest of it runs 
     { packages: ["diff"] },
   );
   const root = await appendComment(served, "Why this line?", {
-    anchor: { element: "fix", datum: JSON.stringify(["a.py", "new", "beta two"]) },
+    anchor: { element: "fix", item: JSON.stringify(["a.py", "new", "beta two"]) },
   });
   await openPage(page, served.url);
   const thread = page.locator("#fix .lf-page-thread");

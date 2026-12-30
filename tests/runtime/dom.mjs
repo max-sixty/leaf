@@ -28,7 +28,7 @@ import { TokenType, tokenize } from "@csstools/css-tokenizer";
 import { file, plugin } from "bun";
 import { mock } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { applyEdits, effectUiAdaptations } from "../../build/vendor.mjs";
+import { applyEdits, effectUiAdaptations } from "../../build/vendor.ts";
 import { served, typescriptSource } from "../served-paths.mjs";
 import assert from "./assert.mjs";
 
@@ -38,7 +38,7 @@ const { setTimeout, clearTimeout, setInterval, clearInterval } = globalThis;
 GlobalRegistrator.register({ url: "https://leaf.test/" });
 Object.assign(globalThis, { setTimeout, clearTimeout, setInterval, clearInterval });
 // happy-dom says a script drives it, and Leaf counts nothing such a browser shows as read
-// (transport/person-reading.js). A test drives the page as its user does.
+// (transport/user-attention.js). A test drives the page as its user does.
 Object.defineProperty(window.Navigator.prototype, "webdriver", {
   configurable: true,
   get: () => false,
@@ -101,7 +101,7 @@ window.HTMLSlotElement.prototype.assignedElements = function (options) {
 };
 // happy-dom shows a dialog modally but matches no `:modal`, which every engine matches
 // while the dialog stands open and modal in the page; the runtime reads a native
-// layer's kind by it (lib/shadow-tree.js, `nativeLayerKind`). Nor does it announce the
+// layer's kind by it (shared/shadow-tree.js, `nativeLayerKind`). Nor does it announce the
 // change with `beforetoggle`, which every engine fires as a dialog opens or closes and
 // the runtime hears a layer by (dom/layer-stack.js, `hearLayers`).
 const shownModally = new WeakSet();
@@ -211,7 +211,7 @@ if (!("highlights" in globalThis.CSS))
     configurable: true,
   });
 // Nor does it parse an `@layer` block, which every engine ships and Leaf's vendor build
-// puts CodeMirror's styles in (build/vendor.mjs), so a comment field holding words could
+// puts CodeMirror's styles in (build/vendor.ts), so a comment field holding words could
 // not build its editor here (text-field.js). A block goes in as one holding its rules
 // unlayered, which a world that lays nothing out reads the same.
 export function unlayerRule(rule) {
@@ -389,10 +389,6 @@ export const testWidgets = new Map();
 function sourceOf(specifier, parent) {
   const file =
     served(specifier, parent) ??
-    // A new `.ts` module works even before its `.js` is compiled.
-    (specifier.endsWith(".js")
-      ? served(`${specifier.slice(0, -3)}.ts`, parent)
-      : undefined) ??
     (specifier.startsWith(".") ? resolve(dirname(parent), specifier) : undefined);
   return file === BUNDLE ? EFFECT_UI : file && typescriptSource(file);
 }
@@ -439,12 +435,3 @@ plugin({
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";
 await import("../../browser/runtime/prepaint.js");
-// And the runtime sheets every delivery carries (`deliverySheets` in
-// `server/serving/delivery.ts`), which `runtime/base/stylesheets.js` constructs as it
-// evaluates. Nothing here is laid out, so their rules are empty.
-const sheets = document.createElement("script");
-sheets.type = "application/json";
-sheets.dataset.lfRuntime = "";
-sheets.dataset.lfSheets = "";
-sheets.textContent = JSON.stringify({ chrome: "", marks: "" });
-document.head.append(sheets);

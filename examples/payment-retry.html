@@ -15,9 +15,6 @@
         --lf-ink: light-dark(#14183a, #dfe3f7);
         --lf-accent: light-dark(#2e45b5, #a5b4ff);
         --lf-card: light-dark(#fff, #1d2040);
-        --lf-pre-bg: light-dark(#fff, #1d2040);
-        --lf-code-chrome: light-dark(#f5f7fb, #181b36);
-        --lf-code-border: light-dark(#d3daea, #363a66);
         --retry-pink: light-dark(#f9c5d2, #7a2747);
         --retry-pink-ink: light-dark(#8b0f38, #ffc4d3);
         --retry-pink-wash: light-dark(#fdebf0, #3a1a33);
@@ -1112,7 +1109,7 @@
           The five tests pass, and they run every line and branch of
           <code>shop/payments.py</code>. Their card processor is a stand-in:
         </p>
-        <lf-code id="retry-tests-fake" lines="21-31" hi="26-28">
+        <lf-code id="retry-tests-fake" lines="21-31" highlight="26-28">
           <pre><code class="language-python">@pytest.fixture
 def charges(monkeypatch):
     """Stand in for the card processor, and list the charges it makes."""

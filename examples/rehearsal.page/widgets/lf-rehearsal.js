@@ -15,28 +15,32 @@
  * open are this tab's. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
   Html,
   HtmlCommand,
   Mount,
+  Queue,
   Schema,
+  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Busy,
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  Draft,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
-  TakeBack,
+  Tell,
+  UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
@@ -44,9 +48,8 @@ import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { hold } from "/runtime/lib/widget-events.js";
-import { draft } from "/runtime/widget-api.js";
 import {
   barWords,
   better,
@@ -236,7 +239,7 @@ const Spoken = UiAtom.family(
     Atom.make((get) =>
       JSON.stringify(
         readThreads(get)
-          .threads.filter((thread) => !thread.resolved && thread.anchor?.datum)
+          .threads.filter((thread) => !thread.resolved && thread.anchor?.item)
           .map((thread) => {
             const msgs = thread.msgs ?? [];
             const firstUser = msgs.find((m) => m.author === "user" && m.text);
@@ -245,7 +248,7 @@ const Spoken = UiAtom.family(
             const asksUser = thread.leading?.next_actor === "user";
             return {
               id: thread.id,
-              datum: thread.anchor.datum,
+              item: thread.anchor.item,
               title: thread.title ?? "",
               agent: lastAgent?.agent ?? "",
               said: compactLine(firstUser?.text ?? lastMsg?.text ?? "", 110),
@@ -406,7 +409,7 @@ const outgoing = (all) =>
 // ---- What is recorded ----------------------------------------------------------------
 
 const record = (verb, detail, brief, attempt) =>
-  RecordAction.make({ verb, detail, says: brief, attempt }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: brief, attempt });
 
 const bare = ({ start: _, end: __, why: ___, ...item }) => item;
 function planned($, items) {
@@ -709,13 +712,17 @@ const FieldDraft = Mount.makeStream(
   "lf-rehearsal/FieldDraft",
   { args: { id: Schema.String } },
   (input, { id }) =>
-    listenEvents((send) =>
-      draft(id, "mark").watch(
-        (words) => {
-          if (words !== null) send(Msg.Recalled({ words }));
-        },
-        { input },
-      ),
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const key = { id, verb: "mark" };
+        yield* Draft.register(key, { input });
+        const stop = registry.subscribe(Draft.family(key), (next) => {
+          if (next?.text !== undefined)
+            Queue.offerUnsafe(queue, Msg.Recalled({ words: next.text }));
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(stop));
+      }),
     ),
 );
 
@@ -725,16 +732,19 @@ const NoteAgain = Mount.makeStream(
   "lf-rehearsal/NoteAgain",
   { args: { id: Schema.String } },
   (header, { id }) =>
-    listenEvents((send) =>
-      draft(id, "mark").watch(() => {}, {
-        resume: () => ({
-          where: header,
-          input: () => header.parentElement.querySelector(".write input"),
-          open: () => {
-            send(Msg.Called());
-          },
-        }),
-      }),
+    Stream.callback((queue) =>
+      Draft.register(
+        { id, verb: "mark" },
+        {
+          resume: () => ({
+            where: header,
+            input: () => header.parentElement.querySelector(".write input"),
+            open: () => {
+              Queue.offerUnsafe(queue, Msg.Called());
+            },
+          }),
+        },
+      ),
     ),
 );
 
@@ -959,29 +969,16 @@ const ShowCard = Command.make("lf-rehearsal/ShowCard", {}, () =>
  * latest as the mark's draft, which outlives the tab. */
 const noteKey = ({ piece, from, to }) => `${piece} ${from} ${to}`;
 const letterKey = (to) => `letter ${to}`;
-const draftFor = (id, key) => {
-  const now = id ? draft(id, "mark").read() : null;
-  return now?.text && now.payload?.at === key ? now : null;
+const draftFor = (now, key) => (now?.text && now.payload?.at === key ? now : null);
+const keepWords = ($, at, text) => {
+  const key = { id: $.props.id ?? "", verb: "mark" };
+  if (text) return [Draft.set(key, { text, payload: { at } })];
+  return draftFor($.reads.markDraft, at) ? [Draft.set(key, null)] : [];
 };
-const KeepWords = Command.make(
-  "lf-rehearsal/KeepWords",
-  { args: { id: Schema.String, at: Schema.String, text: Schema.String } },
-  ({ id, at, text }) =>
-    Effect.sync(() => {
-      if (text) draft(id, "mark").save(text, { at });
-      else if (draftFor(id, at)) draft(id, "mark").clear();
-      return Component.noop;
-    }),
-);
-const DropWords = Command.make(
-  "lf-rehearsal/DropWords",
-  { args: { id: Schema.String, at: Schema.String } },
-  ({ id, at }) =>
-    Effect.sync(() => {
-      if (draftFor(id, at)) draft(id, "mark").discard();
-      return Component.noop;
-    }),
-);
+const dropWords = ($, at) =>
+  draftFor($.reads.markDraft, at)
+    ? [Draft.discard({ id: $.props.id ?? "", verb: "mark" })]
+    : [];
 
 const Field = Html.ref("lf-rehearsal/Field", "input");
 const Sheet = Html.ref("lf-rehearsal/Sheet", "div");
@@ -989,8 +986,25 @@ const WriteButton = Html.ref("lf-rehearsal/WriteButton", "button");
 const HandButton = Html.ref("lf-rehearsal/HandButton", "button");
 const BlockRef = Html.ref("lf-rehearsal/Block", "button");
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const REHEARSAL_KEPT = {
+  chosen: Kept.atom({
+    key: "chosen",
+    schema: Schema.UndefinedOr(Stretch),
+    defaultValue: () => undefined,
+  }),
+  notes: Kept.atom({
+    key: "notes",
+    schema: Schema.UndefinedOr(
+      Schema.Struct({
+        notes: Schema.Record(Schema.String, Schema.String),
+        writing: Schema.Boolean,
+      }),
+    ),
+    defaultValue: () => undefined,
+  }),
+};
+
+const keep = ($, name, value) => REHEARSAL_KEPT[name].set($.props, value);
 
 const barsSing = ({ singing }) => Boolean(singing) && singing !== "notes";
 const noted = ({ notes }, key, text) => {
@@ -1054,16 +1068,26 @@ const placeForNew = (items) =>
 
 const Rehearsal = Html.component({
   name: "lf-rehearsal",
-  props: Schema.Struct({ ...widgetProps, evening: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    evening: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    chosen: { provider: REHEARSAL_KEPT.chosen, select: (_model, props) => props },
+    notes: { provider: REHEARSAL_KEPT.notes, select: (_model, props) => props },
     spoken: { provider: Spoken, select: () => "page" },
-    reveal: {
-      provider: WidgetReveal,
+    markDraft: {
+      provider: Draft,
+      select: (_model, props) => ({ id: props.id ?? "", verb: "mark" }),
+    },
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -1076,8 +1100,8 @@ const Rehearsal = Html.component({
       take: 0,
       turns: [],
       narrow: false,
-      chosen: $.props.kept?.chosen ?? { piece: "lift", from: 23, to: 24 },
-      anchor: $.props.kept?.chosen?.from ?? 23,
+      chosen: { piece: "lift", from: 23, to: 24 },
+      anchor: 23,
       item: null,
       minutes: null,
       mark: null,
@@ -1102,19 +1126,21 @@ const Rehearsal = Html.component({
     }).run(ReadBook.make()),
   update: {
     Read: ($, { book }) => {
-      const kept = $.model.chosen;
+      const kept = $.reads.chosen ?? $.model.chosen;
       // Words she hadn't finished are still with the bars she was writing on, and the box is
       // open if she had it open.
-      const { notes: held = {}, writing = false } = $.props.kept?.notes ?? {};
-      const drafted = $.props.id ? draft($.props.id, "mark").read() : null;
+      const { notes: held = {}, writing = false } = $.reads.notes ?? {};
+      const drafted = $.reads.markDraft;
       const notes =
         drafted?.text && drafted.payload?.at
           ? { [drafted.payload.at]: drafted.text, ...held }
           : held;
       const known = book[kept.piece] && kept.to <= lastBar(book[kept.piece]);
+      const chosen = known ? kept : { piece: Object.keys(book)[0], from: 1, to: 1 };
       const next = $.evolve({
         book: () => book,
-        chosen: known ? kept : { piece: Object.keys(book)[0], from: 1, to: 1 },
+        chosen,
+        anchor: chosen.from,
         item: known
           ? (matching(readingOf($.props, $.model).items, kept)?.id ?? null)
           : null,
@@ -1129,7 +1155,7 @@ const Rehearsal = Html.component({
     Drew: ($, { layout, drawings }) => {
       const next = $.evolve({ drawings: { ...$.model.drawings, [layout]: drawings } });
       const { narrow, chosen } = $.model;
-      const opening = !Object.keys($.model.drawings).length && !$.props.kept?.chosen;
+      const opening = !Object.keys($.model.drawings).length && !$.reads.chosen;
       // A phone shows a few bars at a time, so it opens on the ones that went wrong.
       return narrow && opening
         ? next.run(Show.make({ id: barId(chosen.piece, chosen.from), opening }))
@@ -1197,7 +1223,7 @@ const Rehearsal = Html.component({
     Commented: ($) =>
       $.run(
         ComposeThread.make({
-          datum: `bar:${$.model.chosen.piece}-${$.model.chosen.from}`,
+          item: `bar:${$.model.chosen.piece}-${$.model.chosen.from}`,
         }),
       ),
     LetGo: ($) => $.evolve({ trial: null, moving: null }),
@@ -1260,8 +1286,7 @@ const Rehearsal = Html.component({
         Show.make({ id: barId(mark.piece, from) }),
       );
     },
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Rubbed: ($, { id, rubbed }) =>
       $.run(
         markRecord(
@@ -1290,19 +1315,20 @@ const Rehearsal = Html.component({
       const notes = noted($.model, at, value);
       return $.evolve({ notes: () => notes }).run(
         keepNotes($, notes, true),
-        KeepWords.make({ id: $.props.id, at, text: value }),
+        ...keepWords($, at, value),
       );
     },
     Recalled: ($, { words }) => {
       const at = noteKey($.model.chosen);
-      return words === wordsOf($.model) || !draftFor($.props.id, at)
+      return words === wordsOf($.model) || !draftFor($.reads.markDraft, at)
         ? $
         : $.evolve({ notes: () => noted($.model, at, words) });
     },
     Writing: ($, { on }) => {
       const at = noteKey($.model.chosen);
       // A note thrown away and called back by Undo is Leaf's to give.
-      const words = wordsOf($.model) || (on ? draftFor($.props.id, at)?.text : "");
+      const words =
+        wordsOf($.model) || (on ? draftFor($.reads.markDraft, at)?.text : "");
       const notes = noted($.model, at, words);
       return $.evolve({ writing: on, notes: () => notes }).run(
         keepNotes($, notes, on),
@@ -1310,7 +1336,7 @@ const Rehearsal = Html.component({
       );
     },
     Called: ($) => {
-      const now = draft($.props.id, "mark").read();
+      const now = $.reads.markDraft;
       const [piece, from, to] = (now?.payload?.at ?? "").split(" ");
       if (!now?.text || !$.model.book?.[piece]) return $;
       const stretch = { piece, from: Number(from), to: Number(to) };
@@ -1336,7 +1362,7 @@ const Rehearsal = Html.component({
       const notes = noted($.model, at, "");
       return $.evolve({ writing: false, notes: () => notes }).run(
         keepNotes($, notes, false),
-        DropWords.make({ id: $.props.id, at }),
+        ...dropWords($, at),
         HtmlCommand.focus(WriteButton, noop, { preventScroll: true }),
       );
     },
@@ -1377,7 +1403,7 @@ const Rehearsal = Html.component({
           reading,
           mark,
           "Wrote on the score",
-          draftFor($.props.id, at)?.attempt,
+          draftFor($.reads.markDraft, at)?.attempt,
         ),
         HtmlCommand.focus(WriteButton, noop, { preventScroll: true }),
       );
@@ -1642,7 +1668,7 @@ const Rehearsal = Html.component({
       const last = $.model.turns.at(-1);
       if (!last) return $;
       return $.evolve({ turns: $.model.turns.slice(0, -1) }).run(
-        TakeBack.make(last).pipe(Command.asNoop),
+        UndoAction.make(last),
         ShowLetter.make({ to: last.unit ?? "" }),
       );
     },
@@ -1710,15 +1736,20 @@ const Rehearsal = Html.component({
   view: (h, model) => {
     const data = dataOf(h.props);
     if (!data || !model.book)
-      return drawRoot(h, (root) =>
-        root.children(h.div.key("scores").class("scores").children(Busy(h, {}))),
+      return renderHost(h, (root) =>
+        root.children(
+          h.div
+            .key("scores")
+            .class("scores")
+            .children(Tell(h, { props: { busy: true } })),
+        ),
       );
     const reading = readingOf(h.props, model);
     return withKeys(
       h,
       { title: "While they sing", at: "host", rows: stopKeys(model) },
       () =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root
             .class(
               `${model.tapped ? "tapped " : ""}${model.sheet ? `raised raised-${model.sheet}` : ""}${model.week === null ? "" : " past"}`,
@@ -1731,7 +1762,9 @@ const Rehearsal = Html.component({
                 .class("scores")
                 .onMount(Measure())
                 .children(
-                  model.drawings[layoutOf(model)] ? null : Busy(h, {}),
+                  model.drawings[layoutOf(model)]
+                    ? null
+                    : Tell(h, { props: { busy: true } }),
                   data.pieces.map((piece) => sheet(h, model, reading, piece)),
                 ),
               side(h, model, reading),
@@ -1758,9 +1791,9 @@ function exchangesOf(h) {
   return spokenList;
 }
 const talked = (h, datum) =>
-  exchangesOf(h).some((ex) => ex.datum === datum) ? " talked" : "";
+  exchangesOf(h).some((ex) => ex.item === datum) ? " talked" : "";
 const exchangeFor = (h, datum) =>
-  exchangesOf(h).find((ex) => ex.datum === datum) ?? null;
+  exchangesOf(h).find((ex) => ex.item === datum) ?? null;
 
 function exchangeSlip(h, ex, { key, heading, person } = {}) {
   if (!ex) return null;
@@ -1794,7 +1827,7 @@ const leaf = (h, seat) =>
     .children(
       (h.props.children ?? [])
         .filter((child) => child.attrs?.class === seat)
-        .map((child) => drawSource(h, child)),
+        .map((child) => renderSource(h, child)),
     );
 const press = (h, words, message) =>
   h.button.attr("type", "button").on("click", message).children(words);
@@ -2138,7 +2171,7 @@ function sheet(h, model, reading, piece) {
                             places.bars.findIndex(([other]) => other === bar) === i
                               ? {
                                   id: barId(piece.id, bar),
-                                  ...datumMarks(`bar:${piece.id}-${bar}`, null, {
+                                  ...itemMarks(`bar:${piece.id}-${bar}`, null, {
                                     identity: `bar:${piece.id}-${bar}`,
                                     label: `${piece.short}, ${bar ? `bar ${bar}` : "the upbeat"}`,
                                   }),
@@ -2354,7 +2387,7 @@ function writing(h, words, { model, piece, reading }) {
         "aria-pressed": String(model.mark === mark.id),
         ...(other
           ? {}
-          : datumMarks(`mark:${mark.id}`, null, {
+          : itemMarks(`mark:${mark.id}`, null, {
               identity: `mark:${mark.id}`,
               label: `“${mark.words}”, ${piece.short}, ${barWords(reading.book[piece.id], mark.from, mark.to)}`,
             })),
@@ -2434,11 +2467,11 @@ function people(h, model, reading) {
       (entry) => entry.singers.includes(singer.id) && entry.to !== singer.voice,
     );
   const waitingOthers = exchangesOf(h).filter(
-    (ex) => ex.asksUser && !ex.datum.startsWith("singer:"),
+    (ex) => ex.asksUser && !ex.item.startsWith("singer:"),
   );
   const headingFor = (ex) => {
-    if (ex.datum.startsWith("item:")) {
-      const id = ex.datum.slice(5);
+    if (ex.item.startsWith("item:")) {
+      const id = ex.item.slice(5);
       const item = items.find((one) => one.id === id);
       if (item) {
         const title = item.piece ? pieceOf(data, item.piece)?.brief : item.label;
@@ -2505,7 +2538,7 @@ function people(h, model, reading) {
             )
             .attr("aria-expanded", String(model.singer === singer.id))
             .attrs(
-              datumMarks(`singer:${singer.id}`, null, {
+              itemMarks(`singer:${singer.id}`, null, {
                 identity: `singer:${singer.id}`,
                 label: singer.full,
               }),
@@ -2721,7 +2754,7 @@ function memoView(h, model, reading) {
           memo.lines.flatMap((line) => {
             const made = marks.find(({ id }) => id === line.to);
             const plan = items.find(({ id }) => id === line.item);
-            const marked = datumMarks(`line:${line.id}`, null, {
+            const marked = itemMarks(`line:${line.id}`, null, {
               identity: `line:${line.id}`,
               label: `Memo, ${shortDay(memo.date)}`,
             });
@@ -3496,7 +3529,7 @@ function block(h, item, { model, reading, wide, at }) {
           "data-start": String(item.start),
           "data-close": String(item.end),
           "aria-pressed": String(item.id === model.item),
-          ...datumMarks(`item:${item.id}`, null, {
+          ...itemMarks(`item:${item.id}`, null, {
             identity: `item:${item.id}`,
             label: `${clock(start, item.start)}, ${piece ? `${piece.short}, ${where}` : item.label}`,
           }),
@@ -3749,6 +3782,4 @@ function post(h, model, reading) {
     );
 }
 
-export default defineWidget("lf-rehearsal", Rehearsal, {
-  kept: ["chosen", "notes"],
-});
+export default defineWidget("lf-rehearsal", Rehearsal);

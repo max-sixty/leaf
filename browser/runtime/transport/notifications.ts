@@ -25,7 +25,7 @@
    the caret in a box. The one exception is a shortcut-miss notice, which echoes the
    attempted shortcut as inline keycaps (`KeyPart`) after a keyboard press itself.
    `opens` is for news that names one place, as a draft's first words do
-   (panel/left-drafts.ts), and acts on the field and the folded icon's peek alike. The
+   (panel/saved-drafts.ts), and acts on the field and the folded icon's peek alike. The
    peek has no room for a press of its own, so there a press on the words of any news
    makes the press it offers (`peekPress`), as Show changes. On the field that would take
    the click of a user about to write.
@@ -38,7 +38,7 @@
    What already shows a piece of news decides which surfaces say it in words:
    - News the icon goes on showing is no notice: an agent's message is the icon's dot,
      and something new in Questions, a failed answer included, is its count
-     (host/semantic-news.js).
+     (host/live-announcements.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
      the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
@@ -67,7 +67,7 @@
 
    The moments the icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the icon plays once for each, a repeat
-   included (panel/icon-gestures.js, `GESTURES`). A notice of the user's own command is
+   included (panel/icon-gestures.js). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. The user is still adding to these moments, so a change that adds a
    moment they notice asks whether the icon should answer it. */
@@ -86,20 +86,23 @@ import {
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { firstReading, type AtomRead } from "../base/state-atom.js";
 import { ANNOUNCE } from "../lib/widget-events.js";
-import { leafSays, wordsText } from "../base/voice.js";
+import { leafText, wordsText } from "../base/voice.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import type { Words } from "../base/voice.js";
 
 export type Moment =
   | "notice"
   | "walk"
+  | "send"
+  | "resolve"
+  | "miss"
   | "error"
-  | "pickup"
+  | "delivery"
   | "version"
   | "reply"
   | "new-question"
   | "questions-empty";
-export type NoticePremise = (get: AtomRead) => boolean;
+type NoticePremise = (get: AtomRead) => boolean;
 export type NoticePress = {
   action: string;
   command: string | null | ((get: AtomRead) => string | null);
@@ -112,7 +115,7 @@ export type NoticePress = {
 };
 export type FieldPress = Omit<NoticePress, "stands">;
 
-export type NoticeOptions = {
+type NoticeOptions = {
   background?: boolean;
   announce?: boolean;
   press?: NoticePress | null;
@@ -123,6 +126,7 @@ export type NoticeOptions = {
   shown?: () => void;
   about?: string | null;
   holds?: boolean;
+  moment?: Moment;
 };
 type Notice = { message: Words; options: NoticeOptions };
 
@@ -192,7 +196,7 @@ export const announcementAtom: Atom.Atom<Announcement | null> = announced;
 // says it, which the seat draws apart and the live region hears as one line
 // (base/voice.js).
 export const noticeWords = (message: Words) =>
-  typeof message === "string" ? [leafSays(message)] : message;
+  typeof message === "string" ? [leafText(message)] : message;
 
 const premisesHold = (read: AtomRead, { stands, press }: NoticeOptions) =>
   (stands?.(read) ?? true) && (press?.stands(read) ?? true);
@@ -333,7 +337,7 @@ export class Notifications extends Context.Service<
           );
           if (options.announce ?? true) announceInLayer(message);
           options.shown?.();
-          if (!background) gestureInLayer("notice");
+          if (!background) gestureInLayer(options.moment ?? "notice");
         }
 
         function noticeInLayer(message: Words, options: NoticeOptions = {}) {

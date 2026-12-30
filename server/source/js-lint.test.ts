@@ -40,8 +40,39 @@ describe("source/js-lint", () => {
       ),
       [],
     );
+    assert.deepStrictEqual(
+      js('import { Focus } from "/runtime/effect-widget.js"; Focus.to(el, "move");'),
+      [],
+    );
+    assert.deepStrictEqual(
+      js('import { Focus } from "/runtime/effect-widget.js"; Focus.to(el);').map(
+        (f) => f.values?.["kind"],
+      ),
+      ["focus-destination-cause"],
+    );
+    assert.deepStrictEqual(
+      js('import { Focus } from "/runtime/effect-widget.js"; const f = Focus.to;').map(
+        (f) => f.values?.["kind"],
+      ),
+      ["focus-destination-ref"],
+    );
+    assert.deepStrictEqual(
+      js(
+        'import { ScrollIntoView } from "/runtime/effect-widget.js"; ScrollIntoView.make({ ref });',
+        { isBoundEndWidget: true },
+      ).map((f) => f.code),
+      ["js-scroll-write"],
+    );
+    assert.isTrue(
+      js("el.focus();", { isPackage: false })[0]!.text.includes("dom/focus.js"),
+    );
+    assert.isTrue(
+      js("el.scrollIntoView();", { isPackage: false })[0]!.text.includes(
+        "readings/landing-scroll.js",
+      ),
+    );
 
-    // Scroll writes + bound: "end"
+    // Scroll writes + scrollable: "end"
     assert.deepStrictEqual(js('box.scrollTo({ top: 0, behavior: "instant" });'), []);
     assert.deepStrictEqual(
       js("box.scrollTop = 10;").map((f) => f.code),

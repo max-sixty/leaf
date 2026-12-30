@@ -7,9 +7,9 @@
  * serving, preview serving, and offline/static export (`server/pages/exporting.ts`).
  */
 import { Predicate, Result } from "effect";
-import { Base64 } from "effect/encoding";
-import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
-import { layoutNames } from "../../browser/runtime/lib/layout-names";
+import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import { layoutNames } from "../../browser/runtime/shared/layout-names";
+import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { extractCssUrlSpans } from "../source/css";
 import {
   attributeReferenceSpans,
@@ -22,11 +22,10 @@ import {
   isHtmlTemplate,
   isPlainTextScriptAttrs,
   relTokens,
-  scriptKind,
   type SourceDocument,
 } from "../source/html";
 import { DOCUMENT_LAYER_ORDER } from "../source/layer-sheets";
-import { type RegistryObject, elementDeclaration } from "../source/registry";
+import { type RegistryObject, elementDeclaration, upgraded } from "../source/registry";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
@@ -36,7 +35,7 @@ import {
   safeUnquote,
 } from "../source/urls";
 import {
-  FIRST_ANSWER_OPEN,
+  INITIAL_STATE_OPEN,
   SOURCE_TEMPLATE_CLOSE,
   SOURCE_TEMPLATE_OPEN,
   jsonScript,
@@ -378,6 +377,7 @@ interface DocumentScan {
   readonly headTag: readonly [number, number] | undefined;
   readonly bodyTag: readonly [number, number] | undefined;
   readonly bodyElement: HtmlElement | undefined;
+  readonly bodyTags: ReadonlySet<string>;
   readonly annotationMode: string;
   readonly hasViewportMeta: boolean;
 }
@@ -392,6 +392,7 @@ const scanDocument = (
   const source = doc.html;
   const edits: Array<TextEdit> = [];
   const movedHeadScripts: Array<readonly [start: number, end: number]> = [];
+  const bodyTags = new Set<string>();
   // Prefer raw tokenizer start-tag offsets so stray text or flow elements in
   // `<head>` (which cause parse5 to imply `<body>` early) still find the
   // explicit `<html>`, `<head>`, and `<body>` tags the author wrote.
@@ -409,6 +410,7 @@ const scanDocument = (
     nodes: ReadonlyArray<HtmlNode>,
     parentTag: string | undefined,
     inHead: boolean,
+    inBody: boolean,
     inTemplate: boolean,
     inHtml: boolean,
   ): void => {
@@ -418,12 +420,15 @@ const scanDocument = (
       const tag = node.tagName;
       const attrs = elementAttrs(node);
       const nextInHead = inHead || tag === "head";
+      const nextInBody = inBody || tag === "body";
       const nextInHtml = inHtml || tag === "html";
       const nextInTemplate = inTemplate || tag === "template";
 
       if (tag === "body" && bodyElement === undefined) {
         bodyElement = node;
         mode = attrs["data-annotations"] ?? "overlay";
+      } else if (inBody && !inTemplate) {
+        bodyTags.add(tag);
       }
       if (tag === "meta" && (attrs.name ?? "").toLowerCase() === "viewport") {
         hasViewportMeta = true;
@@ -553,14 +558,11 @@ const scanDocument = (
           let delivered: string | undefined;
           if (tag === "style") {
             delivered = rebaseCss(body, "/index.html", address, false);
-          } else {
-            const kind = scriptKind(attrs);
-            if ((kind === "module" || kind === "classic") && !attrs.src) {
-              const decoded = decodeUtf8Strict(
-                rebaseModule(textEncoder.encode(body), "/index.html", address),
-              );
-              if (Result.isSuccess(decoded)) delivered = decoded.success;
-            }
+          } else if (isExecutableScript(attrs) && !attrs.src) {
+            const decoded = decodeUtf8Strict(
+              rebaseModule(textEncoder.encode(body), "/index.html", address),
+            );
+            if (Result.isSuccess(decoded)) delivered = decoded.success;
           }
           if (delivered !== undefined && delivered !== body) {
             edits.push([start, end, delivered]);
@@ -572,27 +574,23 @@ const scanDocument = (
           tag === "script" &&
           inHead &&
           !inTemplate &&
-          !("data-lf-runtime" in attrs) &&
-          !("nomodule" in attrs)
+          isExecutableScript(attrs)
         ) {
-          const kind = scriptKind(attrs);
-          if (kind === "module" || kind === "classic") {
-            movedHeadScripts.push([
-              loc.startTag.startOffset,
-              (loc.endTag ?? loc.startTag).endOffset,
-            ]);
-          }
+          movedHeadScripts.push([
+            loc.startTag.startOffset,
+            (loc.endTag ?? loc.startTag).endOffset,
+          ]);
         }
       }
 
-      walk(node.childNodes, tag, nextInHead, nextInTemplate, nextInHtml);
+      walk(node.childNodes, tag, nextInHead, nextInBody, nextInTemplate, nextInHtml);
       if (isHtmlTemplate(node)) {
-        walk(node.content.childNodes, tag, nextInHead, true, nextInHtml);
+        walk(node.content.childNodes, tag, nextInHead, nextInBody, true, nextInHtml);
       }
     }
   };
 
-  walk(doc.tree.childNodes, undefined, false, false, false);
+  walk(doc.tree.childNodes, undefined, false, false, false, false);
   return {
     edits,
     movedHeadScripts,
@@ -600,45 +598,104 @@ const scanDocument = (
     headTag,
     bodyTag,
     bodyElement,
+    bodyTags,
     annotationMode: mode,
     hasViewportMeta,
   };
 };
 
-const deliverySheets = (
+const staticImportPaths = new WeakMap<Uint8Array, ReadonlyArray<string>>();
+const jsScanner = new Bun.Transpiler({ loader: "js" });
+
+/** Static JS imports of a served module, resolved against its logical path and cached
+ *  for as long as the resource bytes are held. */
+const staticModuleImports = (
+  { data, mime }: ServingResource,
+  base: string,
+): ReadonlyArray<string> => {
+  if (mime !== "application/javascript") return [];
+  let cached = staticImportPaths.get(data);
+  if (cached === undefined) {
+    const out: Array<string> = [];
+    try {
+      for (const imp of jsScanner.scanImports(data)) {
+        if (imp.kind !== "import-statement") continue;
+        const raw = imp.path;
+        if (!raw.startsWith("/") && !raw.startsWith("./") && !raw.startsWith("../")) {
+          continue;
+        }
+        const located = pagePath(raw, base);
+        if (located !== null) out.push(located[0]);
+      }
+    } catch {
+      // Unparsable JS gets no preload hints; the browser reports its syntax error.
+    }
+    cached = out;
+    staticImportPaths.set(data, cached);
+  }
+  return cached;
+};
+
+const deliveryPreloadUrls = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
+  registryUrl: string | undefined,
 ): string => {
-  const readText = (logicalPath: string, addr: Address): string => {
+  const entries: Array<readonly [string, string]> = [];
+  const add = (kind: "chrome" | "marks" | "annotations", logicalPath: string) => {
     const resource = resources.get(logicalPath);
-    return (resource && rebaseSheet(resource, logicalPath, addr)) ?? "";
+    if (resource === undefined || resource.data.byteLength === 0) return;
+    const href = address(logicalPath);
+    if (href !== undefined) entries.push([kind, href]);
   };
-
-  const inlineDataUrl: Address = (logicalPath) => {
-    const clean = safeUnquote(logicalPath.split(/[?#]/, 1)[0] ?? logicalPath);
-    const resource = resources.get(clean);
-    return resource !== undefined
-      ? `data:${resource.mime};base64,${Base64.encode(resource.data)}`
-      : logicalPath;
-  };
-
-  const sheets: Record<string, string> = {
-    chrome:
-      readText("/runtime/chrome.css", inlineDataUrl) + readText("/chrome.css", address),
-    marks: readText("/runtime/marks.css", address),
-  };
+  add("chrome", "/runtime/chrome.css");
+  add("chrome", "/chrome.css");
+  add("marks", "/runtime/marks.css");
   if (mode === "overlay") {
-    sheets.annotations = readText(
-      "/runtime/annotations/annotation-overlay/annotation-chrome.css",
-      address,
-    );
+    add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
   }
+  if (registryUrl !== undefined) entries.push(["registry", registryUrl]);
   return runtimeElement(
     "script",
-    { type: "application/json", "data-lf-sheets": true },
-    jsonScript(sheets),
+    { type: "application/json", "data-lf-preload-urls": true },
+    jsonScript(entries),
   );
+};
+
+const OVERLAY_MODULE = "/runtime/annotations/annotation-overlay/index.js";
+
+const deliveryModulePreloads = (
+  resources: ReadonlyMap<string, ServingResource>,
+  registry: RegistryObject,
+  bodyTags: ReadonlySet<string>,
+  address: Address,
+  mode: string,
+): string => {
+  const logical = new Set<string>();
+  const queue = ["/leaf.js", ...(mode === "overlay" ? [OVERLAY_MODULE] : [])];
+  while (queue.length > 0) {
+    const path = queue.shift()!;
+    if (logical.has(path) || path.startsWith("/widgets/")) continue;
+    const resource = resources.get(path);
+    if (resource?.mime !== "application/javascript") continue;
+    logical.add(path);
+    for (const next of staticModuleImports(resource, path)) {
+      if (!logical.has(next)) queue.push(next);
+    }
+  }
+  // Emit page-owned widget aliases too; `deliveredResource` answers `/widgets/<tag>.js`.
+  for (const tag of bodyTags) {
+    if (upgraded(registry, tag)) logical.add(`/widgets/${tag}.js`);
+  }
+  let out = "";
+  for (const path of logical) {
+    const href = address(path);
+    if (href !== undefined) {
+      out += runtimeElement("link", { rel: "modulepreload", href });
+    }
+  }
+  return out;
 };
 
 export interface Delivery {
@@ -660,6 +717,7 @@ export interface Delivery {
   readonly holdsPreviousPage?: boolean | undefined;
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
+  readonly preloadModules?: boolean | undefined;
 }
 
 export const pageDelivery = (
@@ -675,6 +733,7 @@ export const pageDelivery = (
     readonly runtimeIdentity?: string | undefined;
     readonly interactionLog?: boolean | undefined;
     readonly marks?: Readonly<Record<string, string>> | undefined;
+    readonly preloadModules?: boolean | undefined;
   },
 ): Delivery => {
   const address = deliveryAddress(
@@ -706,6 +765,7 @@ export const pageDelivery = (
     runtime,
     pageRoot: options.pageRoot,
     htmlAttributes: { "data-lf-live": "" },
+    preloadModules: options.preloadModules,
   };
 };
 
@@ -716,7 +776,7 @@ export const composeDocument = (options: {
   readonly document: SourceDocument;
   readonly revision: number;
   readonly version: number | null;
-  readonly executable: string;
+  readonly reloadDigest: string;
   readonly resources: ReadonlyMap<string, ServingResource>;
   readonly registry: RegistryObject;
   readonly delivery: Delivery;
@@ -725,7 +785,7 @@ export const composeDocument = (options: {
     document: doc,
     revision,
     version,
-    executable,
+    reloadDigest,
     resources,
     registry,
     delivery,
@@ -798,7 +858,7 @@ export const composeDocument = (options: {
 
   const identityMetas =
     runtimeElement("meta", { name: "lf-revision", content: String(revision) }) +
-    runtimeElement("meta", { name: "lf-executable", content: executable }) +
+    runtimeElement("meta", { name: "lf-reload-digest", content: reloadDigest }) +
     (version !== null
       ? runtimeElement("meta", { name: "lf-version", content: String(version) })
       : "");
@@ -827,19 +887,35 @@ export const composeDocument = (options: {
     (delivery.importMap !== undefined
       ? runtimeElement("script", { type: "importmap" }, jsonScript(delivery.importMap))
       : "") +
+    (hasRuntime && delivery.preloadModules
+      ? deliveryModulePreloads(
+          resources,
+          registry,
+          scan.bodyTags,
+          delivery.address,
+          mode,
+        )
+      : "") +
     (delivery.pageRoot !== undefined
       ? runtimeElement("link", {
           rel: "canonical",
           href: `${delivery.pageRoot}/`,
         })
       : "") +
+    (hasRuntime
+      ? deliveryPreloadUrls(
+          resources,
+          delivery.address,
+          mode,
+          delivery.preloadModules ? delivery.address("/registry.json") : undefined,
+        )
+      : "") +
     prepaintScript +
     (delivery.runtime ?? "") +
     theme +
-    (hasRuntime ? deliverySheets(resources, delivery.address, mode) : "") +
     (delivery.head ?? "") +
     (delivery.answer !== undefined
-      ? `${FIRST_ANSWER_OPEN}${jsonScript(delivery.answer)}</script>`
+      ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
       : "") +
     (hasRuntime
       ? runtimeElement("script", {

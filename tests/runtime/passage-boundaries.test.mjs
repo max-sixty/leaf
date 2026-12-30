@@ -42,10 +42,11 @@ import { contextAround } from "/runtime/readings/passage-search.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 import { pointAt } from "/runtime/readings/segment-text.js";
 import { declaredRoot } from "/runtime/dom/shadow.js";
-import { closestAcross, upFrom } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/composed-tree.js";
+import { closestAcross } from "/runtime/shared/shadow-tree.js";
 import { generatedOver, inChrome } from "/runtime/base/ui-marks.js";
 import { anchorForRange } from "/runtime/readings/anchor-resolution.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 
 // The elements the page reading treats as blocks, each once, in reading order.
 const blocksRead = () => [
@@ -284,12 +285,12 @@ test("projected rows have separate passages inside one text block", () => {
   assert.deepEqual(blocksRead(), [pre]);
   for (const row of [first, second]) {
     row.dataset.lfProjection = "source";
-    row.dataset.lfDatum = row.id;
+    row.dataset.lfItem = row.id;
   }
   assert.deepEqual(blocksRead(), [first, second]);
   assert.equal(blockAt(first.querySelector("b").firstChild), first);
   assert.equal(says(pre), "First rowSecond row");
-  first.removeAttribute("data-lf-datum");
+  first.removeAttribute("data-lf-item");
   assert.deepEqual(blocksRead(), [pre, second]);
   second.removeAttribute("data-lf-projection");
   assert.deepEqual(blocksRead(), [pre]);
@@ -301,7 +302,7 @@ test("projecting an inline value preserves its typography and resolved quote", (
   const value = document.querySelector("span");
   assert.equal(says(paragraph), "The rate is 42%.");
   value.dataset.lfProjection = "source";
-  value.dataset.lfDatum = "rate";
+  value.dataset.lfItem = "rate";
   assert.deepEqual(blocksRead(), [paragraph, value]);
   assert.equal(says(paragraph), "The rate is 42%.");
   assert.equal(quoteFrom(findQuote(pageText(), "42%", {}, value)), "42%");
@@ -401,7 +402,7 @@ test("a declared shadow tree's words are read, and its changes are seen", () => 
   });
   document.body.innerHTML = "<main><p>Alpha</p><lf-staged></lf-staged></main>";
   // Staging the root and filling it reaches no node the document observes.
-  const root = shadowStage(document.querySelector("lf-staged"), [
+  const root = mountShadowRoot(document.querySelector("lf-staged"), [
     Object.assign(document.createElement("p"), { textContent: "Beta" }),
   ]);
   assert.match(pageText().raw, /Alpha.*Beta/s);
@@ -428,14 +429,14 @@ test("a reply's changes leave the page's reading as it was", () => {
     const words = Object.assign(document.createElement("p"), {
       textContent: "Reply words.",
     });
-    shadowStage(host, [words]);
+    mountShadowRoot(host, [words]);
     const page = pageText();
     // A reply is a document of its own, so its widget redrawing is no change to the page.
     words.textContent = "Reply changed.";
     assert.equal(pageText(), page);
     // A root the walk already watches reports its own changes, as a stage staged again
     // after its library draws does.
-    shadowStage(host, [words]);
+    mountShadowRoot(host, [words]);
     assert.equal(pageText(), page);
   } finally {
     chrome.remove();
@@ -469,8 +470,8 @@ test("startup refuses bare text staged inside another widget's root", () => {
   const inner = Object.assign(document.createElement("lf-staged"), {
     id: "inner",
   });
-  const outer = shadowStage(document.getElementById("outer"), [inner]);
-  shadowStage(inner, [document.createTextNode("Loose words")]);
+  const outer = mountShadowRoot(document.getElementById("outer"), [inner]);
+  mountShadowRoot(inner, [document.createTextNode("Loose words")]);
   /** @type {string[]} */
   const reasons = [];
   /** @param {Event} event */
@@ -498,7 +499,9 @@ test("a refused root is told to the page's readers", () => {
   pageText();
   trackQuotes(["Alpha"]);
   const heard = hearQuotes();
-  shadowStage(document.getElementById("told"), [document.createTextNode("Told words")]);
+  mountShadowRoot(document.getElementById("told"), [
+    document.createTextNode("Told words"),
+  ]);
   // The root joining the page is told too, before anything reads it.
   heard.take();
   pageText();
@@ -520,7 +523,7 @@ test("startup's refusal sweep asks each of many sibling stages once", () => {
   const count = 200;
   document.body.innerHTML = `<main>${"<lf-staged></lf-staged>".repeat(count)}</main>`;
   for (const host of document.querySelectorAll("lf-staged"))
-    shadowStage(host, [document.createElement("p")]);
+    mountShadowRoot(host, [document.createElement("p")]);
   const { contains } = Node.prototype;
   let checks = 0;
   /** @param {Node | null} other */
@@ -567,7 +570,7 @@ test("chrome over a declared tree stops at its root, and not for what it slots",
   const host = document.querySelector("lf-staged");
   const staged = document.createElement("template");
   staged.innerHTML = "<p>Staged</p><p><slot></slot></p>";
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   // The stage clears light children, so what a slot takes arrives after it.
   host.innerHTML = "<b>Slotted</b> loose";
   assert.match(host.textContent, /Slotted loose/);
@@ -591,7 +594,7 @@ test("a line break assigned to a shadow slot separates its words", () => {
   const host = document.querySelector("lf-staged");
   const staged = document.createElement("template");
   staged.innerHTML = "<p><slot></slot></p>";
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   // The stage clears light children, so what a slot takes arrives after it.
   host.innerHTML = "Alpha<br>Beta";
   assert.equal(says(host.shadowRoot), "Alpha Beta");
@@ -611,7 +614,7 @@ test("words a slot draws run into the words around the slot", () => {
   const host = document.querySelector("lf-staged");
   const staged = document.createElement("template");
   staged.innerHTML = "<span>alpha<slot></slot>gamma</span>";
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   host.innerHTML = "<em>beta</em>";
   assert.equal(says(host.shadowRoot), "alphabetagamma");
   assert.equal(pageText().raw.replaceAll("\u0000", ""), "Before alphabetagamma after");
@@ -630,7 +633,7 @@ test("a selection in nested slots keeps exactly the rendered words it covers", (
   const stage = (host, label) => {
     const template = document.createElement("template");
     template.innerHTML = `<p>${label}</p><slot></slot><p>${label} tail</p>`;
-    return shadowStage(host, [...template.content.childNodes]);
+    return mountShadowRoot(host, [...template.content.childNodes]);
   };
   const outer = document.querySelector("#outer");
   const outerRoot = stage(outer, "Outer");
@@ -746,13 +749,16 @@ test("the reading's words stand in the order a selection is compared in", () => 
     "<u-card><p slot=body>Card body</p><p slot=title>Card title</p></u-card>" +
     "<p>Last</p></main>";
   const outer = document.querySelector("#outer");
-  shadowStage(outer, nodes("<p>Outer</p><slot></slot><p>Outer tail</p>"));
+  mountShadowRoot(outer, nodes("<p>Outer</p><slot></slot><p>Outer tail</p>"));
   const inner = document.createElement("lf-staged");
   outer.append(inner);
-  shadowStage(inner, nodes("<p>Inner</p><div><slot></slot></div><p>Inner tail</p>"));
+  mountShadowRoot(
+    inner,
+    nodes("<p>Inner</p><div><slot></slot></div><p>Inner tail</p>"),
+  );
   inner.innerHTML = "<p>Deep <b>bold</b> words</p>";
   const named = document.querySelector("#named");
-  shadowStage(
+  mountShadowRoot(
     named,
     nodes('<slot name="b"></slot><p>Named middle</p><slot name="a"></slot>'),
   );
@@ -899,7 +905,7 @@ test("a kept quote answers each change as a fresh pass over the page does", () =
     '<main><p id="a">Alpha beta gamma.</p><p id="b">Delta <span id="s">epsilon ' +
     'zeta</span> eta theta.</p><p id="c">Iota kappa.</p><div id="d"><p>Lambda mu' +
     "</p><lf-staged><p>nu xi omicron.</p></lf-staged></div><p>Pi rho.</p></main>";
-  const stage = shadowStage(document.querySelector("lf-staged"), [
+  const stage = mountShadowRoot(document.querySelector("lf-staged"), [
     ...document.querySelector("lf-staged").childNodes,
   ]);
   const [a, b, c, s] = ["#a", "#b", "#c", "#s"].map((at) => document.querySelector(at));
@@ -1148,7 +1154,7 @@ test("a passage at either shadow host edge excludes its staged words", () => {
     '<lf-late-stage id="late"><p>The words it stages.</p></lf-late-stage>' +
     '<p id="after">The words after it.</p></main>';
   const host = /** @type {Element} */ (document.getElementById("late"));
-  shadowStage(host, [...host.childNodes]);
+  mountShadowRoot(host, [...host.childNodes]);
   const before = /** @type {Text} */ (document.getElementById("before")?.firstChild);
   const after = /** @type {Text} */ (document.getElementById("after")?.firstChild);
   const range = document.createRange();

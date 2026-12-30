@@ -1,11 +1,11 @@
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 
 const CHOICES = [
@@ -31,18 +31,18 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: label,
-            }).pipe(Command.asNoop),
+              summary: label,
+            }),
           ),
   },
   view: (h) => {
     const decide = h.props.state?.decide;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         CHOICES.map(([value, label]) => {
           const pressed = decide?.value === value;
           return h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .attr("data-lf-part", `choice:${value}`)
             .attr("aria-pressed", String(pressed))
             .attr("aria-disabled", String(!decide?.available))
@@ -50,7 +50,7 @@ const Verdict = Html.component({
             .on("click", Message.Chose({ value, label }))
             .children(
               pressed
-                ? symbolSvg(h, decide?.delivered ? "pickup" : "check", "lf-picked")
+                ? symbolSvg(h, decide?.delivered ? "delivered" : "check", "lf-picked")
                 : null,
               label,
             );

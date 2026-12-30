@@ -456,7 +456,7 @@ describe("FileLock", () => {
   );
 
   it.live(
-    "takeLease with prepare keeps probeHeld false during preparation and true after promotion",
+    "takeLease writes content under the exclusive lock without deadlocking concurrent callers and probeHeld treats non-contention OS errors as unheld",
     () =>
       Effect.gen(function* () {
         const locks = yield* FileLock;
@@ -464,26 +464,58 @@ describe("FileLock", () => {
         const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-prep-" });
         const leasePath = path.join(dir, "adapter");
 
-        let seenDuringPrepare = true;
-        const leaseScope = yield* Scope.make();
-        const maybeLease = yield* locks
-          .takeLease(leasePath, {
-            prepare: (fd) =>
-              Effect.gen(function* () {
-                seenDuringPrepare = yield* locks.probeHeld(leasePath);
-                fs.ftruncateSync(fd, 0);
-                fs.writeSync(fd, new TextEncoder().encode("ready"));
-              }),
-          })
-          .pipe(Scope.provide(leaseScope));
+        const scopeA = yield* Scope.make();
+        const scopeB = yield* Scope.make();
+        const [a, b] = yield* Effect.all(
+          [
+            locks.takeLease(leasePath, "ready").pipe(Scope.provide(scopeA)),
+            locks.takeLease(leasePath, "ready").pipe(Scope.provide(scopeB)),
+          ],
+          { concurrency: "unbounded" },
+        );
 
-        assert.isTrue(Option.isSome(maybeLease));
-        assert.isFalse(seenDuringPrepare);
+        assert.strictEqual(Number(Option.isSome(a)) + Number(Option.isSome(b)), 1);
         assert.isTrue(yield* locks.probeHeld(leasePath));
         assert.strictEqual(fs.readFileSync(leasePath, "utf8"), "ready");
 
-        yield* Scope.close(leaseScope, Exit.void);
+        yield* Scope.close(scopeA, Exit.void);
+        yield* Scope.close(scopeB, Exit.void);
         assert.isFalse(yield* locks.probeHeld(leasePath));
+
+        // Non-contention OS errors from flock(LOCK_SH | LOCK_NB) must not read as held.
+        const errProbePath = path.join(dir, "err-probe");
+        fs.writeFileSync(errProbePath, "");
+        let mockErrno = os.constants.errno.EINVAL;
+        let flockCalls = 0;
+        const basePosix = yield* Posix.use(Effect.succeed).pipe(
+          Effect.provide(Posix.layer),
+        );
+        const errLayer = Layer.fresh(FileLock.layerNoDeps).pipe(
+          Layer.provide(
+            Layer.succeed(
+              Posix,
+              Posix.of({
+                ...basePosix,
+                flock: () => {
+                  flockCalls += 1;
+                  return mockErrno;
+                },
+              }),
+            ),
+          ),
+        );
+        const probeInvalid = yield* FileLock.use((l) => l.probeHeld(errProbePath)).pipe(
+          Effect.provide(errLayer),
+        );
+        assert.strictEqual(flockCalls, 1);
+        assert.isFalse(probeInvalid);
+
+        mockErrno = os.constants.errno.EWOULDBLOCK;
+        const probeBusy = yield* FileLock.use((l) => l.probeHeld(errProbePath)).pipe(
+          Effect.provide(errLayer),
+        );
+        assert.strictEqual(flockCalls, 2);
+        assert.isTrue(probeBusy);
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
@@ -521,130 +553,6 @@ describe("FileLock", () => {
         assert.isFalse(yield* locks.probeHeld(lock.path));
         assert.isFalse(yield* locks.probeHeld(leasePath));
         assert.isTrue(yield* child.isRunning);
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
-  );
-
-  it.live(
-    "StartLock closes parent fd WITHOUT LOCK_UN so inherited child keeps lock held until exit",
-    () =>
-      Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-st-" });
-        const startPath = path.join(dir, "serving.lock");
-
-        const startScope = yield* Scope.make();
-        const startLock = yield* locks
-          .acquireForStart(startPath)
-          .pipe(Scope.provide(startScope));
-
-        const childScope = yield* Scope.make();
-        const child = yield* spawner
-          .spawn(
-            ChildProcess.make(process.execPath, ["-e", "await Bun.sleep(60000);"], {
-              stdin: "ignore",
-              stdout: "ignore",
-              stderr: "ignore",
-              additionalFds: { fd3: startLock.fd },
-            }),
-          )
-          .pipe(Scope.provide(childScope));
-
-        // Parent closes its StartLock scope: must NOT unlock! Child still holds it.
-        yield* Scope.close(startScope, Exit.void);
-        assert.isTrue(yield* locks.probeHeld(startPath));
-        assert.isTrue(Option.isNone(yield* locks.takeLease(startPath)));
-
-        // Once child exits, kernel releases the open-file description lock.
-        yield* Scope.close(childScope, Exit.void);
-        assert.isFalse(yield* locks.probeHeld(startPath));
-        assert.isFalse(yield* child.isRunning);
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
-  );
-
-  it.live(
-    "interoperates bidirectionally with Python fcntl.flock across processes",
-    () =>
-      Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-py-" });
-        const lockPath = path.join(dir, "cross.lock");
-
-        // Direction 1: Python holds fcntl.flock(LOCK_EX); Bun probes, times out, then acquires on release.
-        const pyHolderCode = [
-          "import fcntl, sys",
-          `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-          "fcntl.flock(f, fcntl.LOCK_EX)",
-          'sys.stdout.write("LOCKED\\n"); sys.stdout.flush()',
-          "sys.stdin.readline()",
-          "fcntl.flock(f, fcntl.LOCK_UN)",
-          "f.close()",
-        ].join("\n");
-
-        const releasePy = yield* Deferred.make<void>();
-        const pyChild = yield* spawner.spawn(
-          ChildProcess.make("python3", ["-c", pyHolderCode], {
-            stdin: {
-              stream: Stream.fromEffect(
-                Deferred.await(releasePy).pipe(
-                  Effect.as(new TextEncoder().encode("go\n")),
-                ),
-              ),
-            },
-          }),
-        );
-
-        const firstLine = yield* pyChild.stdout.pipe(
-          Stream.decodeText(),
-          Stream.splitLines,
-          Stream.runHead,
-        );
-        if (Option.isNone(firstLine)) assert.fail("expected LOCKED line from Python");
-        assert.strictEqual(firstLine.value.trim(), "LOCKED");
-
-        assert.isTrue(yield* locks.probeHeld(lockPath));
-        assert.isTrue(Option.isNone(yield* locks.takeLease(lockPath)));
-        const timeoutErr = yield* locks
-          .withLock(lockPath, () => Effect.void, {
-            deadline: "40 millis",
-          })
-          .pipe(Effect.flip);
-        assert.instanceOf(timeoutErr, LockTimeoutError);
-
-        // Tell Python to unlock and exit; Bun must acquire immediately.
-        yield* Deferred.succeed(releasePy, undefined);
-        yield* pyChild.exitCode;
-        const bunAcquired = yield* locks.withLock(lockPath, () =>
-          Effect.succeed("acquired"),
-        );
-        assert.strictEqual(bunAcquired, "acquired");
-
-        // Direction 2: Bun holds FileLock; Python fcntl.flock(LOCK_EX | LOCK_NB) gets BlockingIOError.
-        const pyProbeCode = [
-          "import fcntl, sys",
-          `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-          "try:",
-          "    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)",
-          '    print("FREE")',
-          "    fcntl.flock(f, fcntl.LOCK_UN)",
-          "except BlockingIOError:",
-          '    print("BLOCKED")',
-          "finally:",
-          "    f.close()",
-        ].join("\n");
-
-        const whileLocked = yield* locks.withLock(lockPath, () =>
-          spawner.string(ChildProcess.make("python3", ["-c", pyProbeCode])),
-        );
-        assert.strictEqual(whileLocked.trim(), "BLOCKED");
-
-        const afterUnlock = yield* spawner.string(
-          ChildProcess.make("python3", ["-c", pyProbeCode]),
-        );
-        assert.strictEqual(afterUnlock.trim(), "FREE");
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
@@ -688,18 +596,25 @@ describe("FileLock", () => {
       const efs = yield* FileSystem.FileSystem;
       const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-turn-" });
       const lockPath = path.join(dir, "busy.lock");
+      const flockModule = path.resolve(import.meta.dirname, "flock.ts");
       const taker = [
-        "import fcntl, time",
-        `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-        "for turn in range(20):",
-        "    fcntl.flock(f, fcntl.LOCK_EX)",
-        '    if turn == 2: print("BUSY", flush=True)',
-        "    time.sleep(0.05)",
-        "    fcntl.flock(f, fcntl.LOCK_UN)",
-        "    time.sleep(0.005)",
+        'import * as fs from "node:fs";',
+        `import { LOCK_EX, LOCK_UN, openFlock } from ${JSON.stringify(flockModule)};`,
+        'const { flock } = openFlock(process.platform === "darwin" ? "darwin" : "linux");',
+        `const fd = fs.openSync(${JSON.stringify(lockPath)}, "a+");`,
+        "for (let turn = 0; turn < 20; turn++) {",
+        "  if (flock(fd, LOCK_EX) !== 0) process.exit(2);",
+        '  if (turn === 2) console.log("BUSY");',
+        "  await Bun.sleep(50);",
+        "  flock(fd, LOCK_UN);",
+        "  await Bun.sleep(5);",
+        "}",
+        "fs.closeSync(fd);",
       ].join("\n");
       const takers = yield* Effect.forEach([0, 1, 2], () =>
-        spawner.spawn(ChildProcess.make("python3", ["-c", taker])),
+        spawner.spawn(
+          ChildProcess.make(process.execPath, ["--no-install", "-e", taker]),
+        ),
       );
       for (const child of takers) {
         yield* child.stdout.pipe(

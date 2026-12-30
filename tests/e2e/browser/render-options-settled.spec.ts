@@ -57,7 +57,7 @@ test("a reconnected settled question restores its comparison reading", async ({
   );
   // Version-diff counts wear neutral chip ink/ground, never the user's green.
   const chipBg = await tokenColour(page, "--lf-chip");
-  const chipInk = await tokenColour(page, "--lf-ink-2");
+  const chipInk = await tokenColour(page, "--lf-ink");
   const chip = page.locator("#transport .lf-settled-diff");
   await expect(chip).toHaveCSS("background-color", chipBg);
   await expect(chip).toHaveCSS("color", chipInk);
@@ -223,52 +223,44 @@ test("a settled question folds an answer in words with its options", async ({
   await expect(own).toHaveCount(0);
 });
 
-for (const [picked, picks] of [
-  ["the pick it replaced", ["c-redis"]],
-  ["a pick made after another", ["c-files", "c-redis"]],
-] as const)
-  test(`a settled question names the option chosen in words over ${picked}, and Undo leaves it`, async ({
-    page,
-    serve,
-  }) => {
-    const asked = QUESTION_SHAPES_PAGE.replace(
-      '<lf-option id="c-pg"',
-      '<lf-option id="c-files" label="Files"><strong>Files</strong></lf-option>$&',
-    );
-    const served = await serve(asked);
-    await openPage(page, served.baseUrl);
-    const selected = page.locator("#cards lf-option[selected]");
-    for (const option of picks) {
-      await sending(page, "the pick", () =>
-        page.locator(`#${option} .lf-pick`).click(),
-      );
-      await expect(selected).toHaveId(option);
-    }
+test("a settled question names the option chosen in words over a pick made after another, and Undo leaves it", async ({
+  page,
+  serve,
+}) => {
+  const asked = QUESTION_SHAPES_PAGE.replace(
+    '<lf-option id="c-pg"',
+    '<lf-option id="c-files" label="Files"><strong>Files</strong></lf-option>$&',
+  );
+  const served = await serve(asked);
+  await openPage(page, served.baseUrl);
+  const selected = page.locator("#cards lf-option[selected]");
+  for (const option of ["c-files", "c-redis"] as const) {
+    await sending(page, "the pick", () => page.locator(`#${option} .lf-pick`).click());
+    await expect(selected).toHaveId(option);
+  }
 
-    await served.publish(
-      2,
-      asked
-        .replace('id="cards"', 'id="cards" settled')
-        .replace('id="c-redis"', 'id="c-redis" restated')
-        .replace('id="c-pg"', 'id="c-pg" selected'),
-      "Took Postgres, as you said in chat",
-    );
-    await waitForRevision(page, 2);
-    const row = page.locator("#cards .lf-settled");
-    await expect(row).toHaveText("Settled: Postgres");
-    await expect(selected).toHaveId("c-pg");
+  await served.publish(
+    2,
+    asked
+      .replace('id="cards"', 'id="cards" settled')
+      .replace('id="c-redis"', 'id="c-redis" invalidated')
+      .replace('id="c-pg"', 'id="c-pg" selected'),
+    "Took Postgres, as you said in chat",
+  );
+  await waitForRevision(page, 2);
+  const row = page.locator("#cards .lf-settled");
+  await expect(row).toHaveText("Settled: Postgres");
+  await expect(selected).toHaveId("c-pg");
 
-    // The pick made next reaches the log after anything the press sent.
-    await page.keyboard.press("ControlOrMeta+z");
-    await sending(page, "a later pick", () =>
-      page.locator("#r-drill .lf-pick").click(),
-    );
-    const log = fs.readFileSync(path.join(served.pageDir, "events.jsonl"), "utf8");
-    expect(log).toContain("r-drill");
-    expect(log).not.toContain('"undoes"');
-    await expect(row).toHaveText("Settled: Postgres");
-    await expect(selected).toHaveId("c-pg");
-  });
+  // The pick made next reaches the log after anything the press sent.
+  await page.keyboard.press("ControlOrMeta+z");
+  await sending(page, "a later pick", () => page.locator("#r-drill .lf-pick").click());
+  const log = fs.readFileSync(path.join(served.pageDir, "events.jsonl"), "utf8");
+  expect(log).toContain("r-drill");
+  expect(log).not.toContain('"undoes"');
+  await expect(row).toHaveText("Settled: Postgres");
+  await expect(selected).toHaveId("c-pg");
+});
 
 test("a question settled over half-typed words stands open on them", async ({
   page,

@@ -18,7 +18,7 @@ import {
 } from "/runtime/check-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/composed-tree.js";
 import { anchorLabel, readAtom, retainUserIntent } from "/runtime/widget-api.js";
 import { quoteRange } from "../../dev/in_page/quotes.js";
 import { bringBack } from "./anchored_box.js";
@@ -89,7 +89,7 @@ export function pageMarkup(): string {
       for (const g of c.querySelectorAll("[data-lf-gen]")) g.textContent = "";
       if (c instanceof HTMLElement && c.dataset.lfGen !== undefined) c.textContent = "";
       for (const el of [c, ...c.querySelectorAll("*")]) {
-        el.classList.remove("lf-binding-seat");
+        el.classList.remove("lf-binding-slot");
         for (const paint of paints) el.removeAttribute(paint);
         if (
           !(

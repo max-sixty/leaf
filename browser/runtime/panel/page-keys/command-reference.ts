@@ -80,9 +80,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { isHTML } from "../../lib/shadow-tree.js";
-import { capitalized, labelWords } from "../../lib/words.js";
-import { dismissPopovers, handBack } from "../../readings/let-go.js";
+import { isHTML } from "../../shared/shadow-tree.js";
+import { capitalized, labelWords } from "../../lib/text-format.js";
+import { dismissPopovers, returnFocus } from "../../readings/focus-return.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
@@ -91,29 +91,28 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
-import { focused } from "../../dom/focus.js";
+import { focusDestination, focused, shownFocus } from "../../dom/focus.js";
+import { placeable } from "../../dom/focus-targets.js";
 import { presented } from "../../dom/geometry.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
-import type { Caret } from "../../base/held-place.js";
+import {
+  CaretSchema,
+  type Caret,
+  type SavedPosition,
+} from "../../base/saved-position.js";
 import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   searchFieldMarks,
   searchFieldView,
 } from "../../lib/controls.js";
 import { plainKey } from "../../lib/keys.js";
 import { tooltip } from "../../lib/tooltip.js";
-import { actionClass } from "../../lib/control-faces.js";
-import {
-  contents,
-  elementRef,
-  noop,
-  objectRef,
-  registered,
-} from "../../lib/effect-helpers.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
+import { actionClass } from "../../shared/control-faces.js";
+import { contents, noop, registered } from "../../lib/effect-helpers.js";
+import { registerPageControl } from "../../base/page-controls.js";
 import { Keyboard } from "../../dom/keyboard/shown-keys.js";
 import { AskKey, KeyScopeRows, pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -130,9 +129,8 @@ import {
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { putAwayReactions } from "../../annotations/reactions.js";
 import { GoToSequence } from "./go-to-sequence.js";
-import { returnPlace } from "../../records/history.js";
+import { History } from "../../records/history.js";
 import {
-  CaretSchema,
   DialogEvents,
   EntryPlaceSchema,
   dialogHead,
@@ -142,7 +140,6 @@ import {
   modalDialog,
   placeHere,
 } from "../../records/dialog-opening.js";
-import type { WorkingPlace } from "../../base/held-place.js";
 import { ReadingRegions } from "../../readings/reading-regions.js";
 import { AnchorTravel } from "../../records/app-services.js";
 
@@ -408,15 +405,11 @@ function projectCommandReference(catalog: ReferenceCatalog, state: Model) {
 // An opening
 // ---------------------------------------------------------------------------
 
-const ElementRefSchema = elementRef();
-const HeldSchema = objectRef<WorkingPlace>();
 /** One opening of the reference: the words its search starts on, a notice saying why it
- *  opened again, the place the user held before stepping into the panel, which it opens
- *  from (`held`), the control dismissal hands the user back to, where that isn't where
- *  they stood (`returnTo`), and what the reference read as it opened (`captured`): where
- *  the user stood (`origin`), which a picked command runs from, and whether a passage the
- *  user holds keeps the selection (`close`, which starts them on Close rather than in the
- *  search). */
+ *  opened again, and what the reference read as it opened (`captured`): whether focus was
+ *  ringed, the history entry it stood on, and whether a passage the user holds keeps the
+ *  selection (`close`, which starts them on Close rather than in the search). Live places
+ *  (`held`, `returnTo`, `origin`) stay out of it, in `referencePlaces`. */
 const ReferenceOpeningSchema = Schema.Struct({
   key: Schema.Number,
   query: Schema.String,
@@ -425,11 +418,9 @@ const ReferenceOpeningSchema = Schema.Struct({
   ended: Schema.Boolean,
   caret: Schema.NullOr(CaretSchema),
   notice: Schema.NullOr(Schema.String),
-  held: Schema.NullOr(HeldSchema),
-  returnTo: Schema.NullOr(ElementRefSchema),
   captured: Schema.NullOr(
     Schema.Struct({
-      origin: Schema.NullOr(ElementRefSchema),
+      ringed: Schema.Boolean,
       place: EntryPlaceSchema,
       close: Schema.Boolean,
     }),
@@ -440,9 +431,15 @@ type ReferenceOpening = typeof ReferenceOpeningSchema.Type;
 /** The reference's opening while it stands open, null while it doesn't, or `ended`
  *  where a navigation ended it with words typed in its search. */
 const referenceOpening = Atom.make<ReferenceOpening | null>(null).pipe(Atom.keepAlive);
+const referencePlaces = Atom.make<{
+  readonly held: SavedPosition | null;
+  readonly returnTo: Element | null;
+  readonly origin: Element | null;
+}>({ held: null, returnTo: null, origin: null }).pipe(Atom.keepAlive);
+
 // An opening after `current`, with a key of its own, so it draws a reference of its own.
 const opening =
-  (fields: Pick<ReferenceOpening, "query" | "notice" | "held" | "returnTo">) =>
+  (fields: Pick<ReferenceOpening, "query" | "notice">) =>
   (current: ReferenceOpening | null): ReferenceOpening => ({
     ...fields,
     query: fields.query || (current?.ended ? current.query : ""),
@@ -462,14 +459,13 @@ export function openCommandReference({
   returnTo = null,
   query = "",
 }: {
-  held?: WorkingPlace | null;
+  held?: SavedPosition | null;
   returnTo?: Element | null;
   query?: string;
 } = {}) {
-  documentRuntime.registry.update(
-    referenceOpening,
-    opening({ query, notice: null, held, returnTo }),
-  );
+  const { registry } = documentRuntime;
+  registry.set(referencePlaces, { held, returnTo, origin: null });
+  registry.update(referenceOpening, opening({ query, notice: null }));
 }
 
 // ---------------------------------------------------------------------------
@@ -543,25 +539,24 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
  *  so the popovers go first and the catalog is read from where that leaves the user. A
  *  user working from the page stands on `body`, which is no place to hand back to:
  *  focusing it resets the browser's sequential focus navigation starting point to the
- *  top of the document, so closing lands them where they read (readings/let-go.js,
- *  `handBack`). */
+ *  top of the document, so closing lands them where they read (readings/focus-return.js,
+ *  `returnFocus`). */
 export class CaptureReference extends UiCommand.Service<CaptureReference>()(
   "CommandReference.capture",
   { args: { key: Schema.Number } },
 ) {}
 
 /** Hand the user back as the reference closes, its dialog closed by the draw that
- *  started this (records/dialog-opening.js, `handOn`): to `land`, else to the place
- *  they read (`handBack`). Where it closes for a `picked` command, `land` is where the
- *  user stood, and the pick goes back to the reference, which asks its owner for it
- *  there (`HandedBack`). An opening `key` that no longer stands has ended, as a
- *  navigation ends it (`KeepPlace`), so it hands nobody back. */
+ *  started this (records/dialog-opening.js, `handOn`): where it closes for a `picked`
+ *  command, to where the user stood (`origin`), and the pick goes back to the reference,
+ *  which asks its owner for it there (`HandedBack`); on dismissal, to `returnTo`, else
+ *  `origin`, else to the place they read (`returnFocus`). An opening `key` that no longer
+ *  stands has ended, as a navigation ends it (`KeepPlace`), so it hands nobody back. */
 export class CloseReference extends UiCommand.Service<CloseReference>()(
   "CommandReference.close",
   {
     args: {
       key: Schema.Number,
-      land: Schema.NullOr(ElementRefSchema),
       picked: Schema.NullOr(KeyAddress),
     },
     success: Schema.NullOr(KeyAddress),
@@ -571,7 +566,7 @@ export class CloseReference extends UiCommand.Service<CloseReference>()(
 /** Open the reference again, saying the command picked is offered no longer. */
 export class ReopenReference extends UiCommand.Service<ReopenReference>()(
   "CommandReference.reopen",
-  { args: { returnTo: Schema.NullOr(ElementRefSchema) } },
+  { args: {} },
 ) {}
 
 /** The reference's Commands, which read where the user is and set the opening through
@@ -581,13 +576,14 @@ export const commandReferenceLayer = Layer.mergeAll(
   CaptureReference.toLayer(
     Effect.gen(function* () {
       const { openPageThread } = yield* AnchorTravel;
+      const history = yield* History;
       const registry = yield* AtomRegistry.AtomRegistry;
       const get: AtomRead = (atom) => registry.get(atom);
       return ({ key }) =>
         Effect.gen(function* () {
           const current = registry.get(referenceOpening);
           if (current?.key !== key) return;
-          const { held } = current;
+          const held = registry.get(referencePlaces).held;
           if (held) {
             const at = held.focus?.deref();
             const { thread } = held;
@@ -601,12 +597,14 @@ export const commandReferenceLayer = Layer.mergeAll(
                   scroll: false,
                 }),
               );
-            returnPlace(held);
+            history.returnPlace(held);
           }
           dismissPopovers(focused(get));
           const at = focused(get);
+          const origin = at && at !== document.body ? at : null;
+          registry.update(referencePlaces, (places) => ({ ...places, origin }));
           const captured = {
-            origin: at && at !== document.body ? at : null,
+            ringed: shownFocus(get) !== null,
             place: placeHere(),
             close: Boolean(pageSelection()),
           };
@@ -623,14 +621,26 @@ export const commandReferenceLayer = Layer.mergeAll(
   CloseReference.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      return ({ key, land, picked }) =>
+      return ({ key, picked }) =>
         Effect.gen(function* () {
           const current = registry.get(referenceOpening);
           if (current?.key !== key || current.ended) return null;
+          const { returnTo, origin } = registry.get(referencePlaces);
+          const land = picked ? origin : (returnTo ?? origin);
           yield* handOn(
             (atom) => registry.get(atom),
             DialogRef,
-            () => handBack(land),
+            () => {
+              if (
+                picked &&
+                land &&
+                current.captured?.ringed &&
+                placeable(land) &&
+                focusDestination(land, "return", { visible: true })
+              )
+                return;
+              returnFocus(land);
+            },
           );
           return picked;
         });
@@ -639,18 +649,24 @@ export const commandReferenceLayer = Layer.mergeAll(
   ReopenReference.toLayer(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      return ({ returnTo }) =>
-        Effect.sync(() => registry.update(referenceOpening, reopening(returnTo)));
+      return () =>
+        Effect.sync(() => {
+          registry.update(referencePlaces, ({ returnTo, origin }) => ({
+            held: null,
+            returnTo: returnTo ?? origin,
+            origin: null,
+          }));
+          registry.update(
+            referenceOpening,
+            opening({
+              query: "",
+              notice: "That command is no longer available",
+            }),
+          );
+        });
     }),
   ),
 );
-const reopening = (returnTo: Element | null) =>
-  opening({
-    query: "",
-    notice: "That command is no longer available",
-    held: null,
-    returnTo,
-  });
 
 // Where the chosen command stands among the commands the search shows, for as long as
 // the search stands (`WireSearch`), which the walk over them reads (`SayPlace`).
@@ -712,8 +728,6 @@ export const KeepPlace = keepPlace("CommandReference.place", referenceOpening, {
           caret,
           ended: true,
           notice: null,
-          held: null,
-          returnTo: null,
           captured: null,
         }
       : null,
@@ -878,7 +892,7 @@ const EntryView = (
         h.button
           .ref(RowRef.at(entry.id))
           .attrs(
-            pressAttributes(
+            buttonAttributes(
               "row",
               "lf-command-reference-row lf-command-reference-command",
             ),
@@ -992,8 +1006,7 @@ export const CommandReference = Html.component({
     // The command pressed, else the one the search has chosen, runs from where the user
     // stood.
     PressedCommand: ($, { id }) => {
-      const { captured } = $.props.opening;
-      if ($.model.closing || !captured) return $.model;
+      if ($.model.closing || !$.props.opening.captured) return $.model;
       const catalog = shownOf($.model, $.reads.quick);
       const { ids, selectedCommandId } = projectCommandReference(catalog, $.model);
       const pressed = id ?? selectedCommandId;
@@ -1001,7 +1014,6 @@ export const CommandReference = Html.component({
       return $.evolve({ closing: true }).run(
         CloseReference.make({
           key: $.props.opening.key,
-          land: captured.origin,
           picked:
             listedOf($.model, $.reads.quick).find(({ at }) => at.command === pressed)
               ?.at ?? null,
@@ -1026,29 +1038,21 @@ export const CommandReference = Html.component({
     // shows, as every reading of it asks among the commands shown
     // (`projectCommandReference`).
     ToggledQuickShortcuts: ($, { checked }) => $.run(QuickShortcuts.set(checked)),
-    Dismissed: ($) => {
-      const { captured, returnTo } = $.props.opening;
-      const back = returnTo ?? captured?.origin ?? null;
-      return $.model.closing
+    Dismissed: ($) =>
+      $.model.closing
         ? $.model
         : $.evolve({ closing: true }).run(
             CloseReference.make({
               key: $.props.opening.key,
-              land: back,
               picked: null,
             }).pipe(handedBack),
-          );
-    },
+          ),
     // The dialog's `close`, which the draw that closes it brings, as does the browser
     // closing it itself, when it hands nobody back: the browser has placed focus.
-    Closed: ($) => {
-      const { captured, returnTo } = $.props.opening;
-      return $.model.picked
-        ? $.evolve({ picked: null }).run(
-            ReopenReference.make({ returnTo: returnTo ?? captured?.origin ?? null }),
-          )
-        : $.emit(DialogEvents.RequestedClose());
-    },
+    Closed: ($) =>
+      $.model.picked
+        ? $.evolve({ picked: null }).run(ReopenReference.make({}))
+        : $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, model) => {
     if (!model.standing) return contents(h, []);
@@ -1255,10 +1259,8 @@ export const commandReferenceRow = Layer.effectDiscard(
     yield* registered(() =>
       registerPageControl({
         key: "keyboard",
-        rank: PAGE_CONTROL_RANK.keyboard,
         label: "Keyboard shortcuts",
         keysOf: OPEN.command,
-        group: "page",
         press: (held) => {
           const door = focused(readAtom);
           ready();

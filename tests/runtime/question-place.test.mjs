@@ -17,7 +17,7 @@ import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { locationAt } from "/runtime/records/walks.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
-import { isTask } from "/runtime/lib/work-standing.js";
+import { isTask } from "/runtime/shared/work-status.js";
 import { questionContexts, questionPlaceNames } from "/runtime/state/work/source.js";
 import { servedWorkListRow, servedState, servedThread } from "../served.mjs";
 
@@ -154,12 +154,12 @@ test("the question at a node costs as much on a page of 64 questions as of 8", (
 // The side a record stands on, which its work list row names.
 const side = (item) => (isTask(item) ? "task" : "question");
 // The page's published questions and tasks (and optional threads / Questions rows),
-// as the server serves them. When `onUser` is omitted, each live `next_actor === "user"`
+// as the server serves them. When `questions` is omitted, each live `next_actor === "user"`
 // record gets its own queue row.
-/** @param {readonly any[]} records @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
-function publish(records, threads = [], onUser) {
+/** @param {readonly any[]} records @param {readonly object[]} [threads] @param {readonly object[]} [questions] */
+function publish(records, threads = [], questions) {
   const rows =
-    onUser ??
+    questions ??
     records
       .filter((item) => item.next_actor === "user" && item.outcome !== "dropped")
       .map((item) =>
@@ -512,7 +512,7 @@ test("a region of the Source holds a message's widget where the widget seating i
     readWork(readAtom, sourceNodeById(readAtom, region)).user.map((item) => item.id);
   try {
     assert.deepEqual([held("tab"), held("other")], [[], []]);
-    offer([{ outlet: "review-outlet", datum: null, hold: null }]);
+    offer([{ outlet: "review-outlet", item: null, hold: null }]);
     assert.deepEqual([held("tab"), held("other")], [["widget:sent"], []]);
     offer([]);
     assert.deepEqual(held("tab"), [], "an outlet withdrawn draws the message nowhere");
@@ -592,7 +592,7 @@ test("a region keeps widget progress in all and actionable Questions rows in use
     end: null,
     next_actor: "user",
     state: "waiting",
-    reason: "handed_back",
+    reason: "delivery_failed",
     outcome: null,
   });
   const thread = (id, anchor, leading, resolved = null) =>

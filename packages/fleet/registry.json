@@ -2,7 +2,7 @@
   "$data": {
     "contracts": {
       "fleet-answers": {
-        "description": "How the agent holding a Fleet page answered what the user asked of it there, by the `request` id its action carries: the thread holding its answer, a few words on how the request stands (`line`), which Fleet shows on the row of the page or session it is about, or on the request's own, and whether it `failed`. Fleet shows a request until its thread is resolved, and as asked until it is answered.",
+        "description": "How the agent holding a Fleet page answered what the user asked of it there, by the `request` id its action carries: the thread holding its answer, a few words on how the request stands (`line`), which Fleet shows on the row of the page or session it is about, or on the request's own, whether it `failed`, and, for a launch, the id in its harness of the `session` it started. Fleet shows a request until its thread is resolved, and as asked until it is answered. A launch that started a session stands past that, until the session holds a page Fleet lists or `fleet-sessions` no longer lists it.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet answer.ts`, as the fleet package's instructions say, rather than by hand: the script keeps the answers already recorded."
         },
@@ -24,6 +24,10 @@
                   },
                   "failed": {
                     "type": "boolean"
+                  },
+                  "session": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 },
                 "required": ["thread", "line", "failed"],
@@ -254,7 +258,7 @@
           "required": ["request", "asked", "prompt"]
         },
         "unit": "request",
-        "task": true
+        "runs": "new-session.ts"
       },
       "end": {
         "detail": {

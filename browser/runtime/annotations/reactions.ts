@@ -65,14 +65,14 @@ import {
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
-import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
-import { handBack } from "../readings/let-go.js";
+import { focused, onLocationChange, pressLed } from "../dom/focus.js";
+import { returnFocus } from "../readings/focus-return.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
 import { stepFocus } from "../dom/keyboard/bindings.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows, reportedKeys } from "../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../dom/keyboard/shown-keys.js";
-import { pageModeStands } from "../dom/page-modes.js";
+import { isPageModeActive } from "../dom/page-modes.js";
 import { onMenuPressAway } from "../dom/press.js";
 import { registerContribution } from "../features/contributions.js";
 import { contents, listenEvents, registered } from "../lib/effect-helpers.js";
@@ -268,7 +268,7 @@ const Leave = Command.make(
       if (raised?.key !== key) return Component.noop;
       if (raised.closing?.back)
         yield* handOn(readAtom, null, () =>
-          handBack(raised.from && drawn(raised.from) ? raised.from : null),
+          returnFocus(raised.from && drawn(raised.from) ? raised.from : null),
         );
       endReactions();
       return Component.noop;
@@ -278,7 +278,7 @@ const Leave = Command.make(
 // Focus entering a box that takes letters, whose typing the digits would otherwise take.
 const typing = Subscription.make("MarginReactions.typing", null, () =>
   listenEvents<typeof ReactionsMessage.Type>((send) =>
-    onCurrentLocation(() => {
+    onLocationChange(() => {
       if (takesLetters(focused(readAtom))) send(ReactionsMessage.Typing());
     }),
   ),
@@ -356,7 +356,7 @@ export async function reactHere(
           revision,
           emoji,
           anchor: structuredClone(comment.shown(anchor)),
-          ...(pageModeStands(get, "design") && { about: "design" as const }),
+          ...(isPageModeActive(get, "design") && { about: "design" as const }),
         },
         anchorWord(anchor),
       );

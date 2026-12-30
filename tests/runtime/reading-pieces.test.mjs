@@ -31,7 +31,7 @@ import {
   segmentsIn,
 } from "/runtime/readings/passages.js";
 import { partOver } from "/runtime/records/thread/placement.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 import { hearQuotes, trackQuotes } from "./heard-quotes.mjs";
 
 let layers = 0;
@@ -52,7 +52,7 @@ const freshVocabulary = (drawn = false) =>
   });
 
 const datum = (id, inner) =>
-  `<div id="${id}" data-lf-projection="w" data-lf-datum="${id}">${inner}</div>`;
+  `<div id="${id}" data-lf-projection="w" data-lf-item="${id}">${inner}</div>`;
 
 // Prose, three parts, a datum standing inside a line (which reads with the line), and a
 // declared tree holding two parts whose slots show the host's light children, one of
@@ -70,7 +70,7 @@ const page = (drawn = false) => {
       '<h3>Inside heading</h3><p>Beta one</p><figure aria-label="Figure">' +
         '<figcaption>Caption</figcaption><p id="b2">Beta two</p></figure>',
     ) +
-    '<p>Words <span data-lf-projection="w" data-lf-datum="i">inline datum</span> after</p>' +
+    '<p>Words <span data-lf-projection="w" data-lf-item="i">inline datum</span> after</p>' +
     datum("c", "<ul><li>Gamma one</li><li>Gamma two</li></ul>") +
     '</section><lf-staged id="host"></lf-staged><p id="outro">Outro</p></main>';
   const host = document.querySelector("#host");
@@ -79,7 +79,7 @@ const page = (drawn = false) => {
     datum("s", '<p>Staged <slot name="x"></slot></p><slot name="h"></slot>') +
     datum("t", "<p><slot></slot></p>") +
     '<section id="w"><slot name="p"></slot></section>';
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   // The stage clears light children, so what its slots take arrives after it.
   host.innerHTML =
     '<b id="slotted" slot="x">Slotted words</b><h4 slot="h">Slotted heading</h4>' +
@@ -111,7 +111,7 @@ const assertPieces = (what) => {
     facts(whole.segments.filter((segment) => !inPart(segment))),
     `${what}: the prose`,
   );
-  for (const root of elements().filter((element) => element.matches("[data-lf-datum]")))
+  for (const root of elements().filter((element) => element.matches("[data-lf-item]")))
     assert.deepEqual(
       facts(pageText(root).segments),
       facts(whole.segments.filter(({ node }) => standsUnder(node, root))),
@@ -221,8 +221,8 @@ const changes = (host) => {
     ["a part added", () => by("s1").append(fresh(datum("d", "<p>Delta</p>")))],
     ["a part removed", () => by("a").remove()],
     ["prose edited", () => (by("intro").firstChild.data = "Intro rewritten")],
-    ["a part's own marker taken off", () => by("c").removeAttribute("data-lf-datum")],
-    ["prose made a part", () => by("between").setAttribute("data-lf-datum", "between")],
+    ["a part's own marker taken off", () => by("c").removeAttribute("data-lf-item")],
+    ["prose made a part", () => by("between").setAttribute("data-lf-item", "between")],
     [
       "words edited in the part it became",
       () => (by("between").firstChild.data = "Edited"),
@@ -231,7 +231,7 @@ const changes = (host) => {
       "a part comes to stand inside a new part",
       () => {
         by("s1").setAttribute("data-lf-projection", "w");
-        by("s1").setAttribute("data-lf-datum", "s1");
+        by("s1").setAttribute("data-lf-item", "s1");
       },
     ],
     [
@@ -240,7 +240,7 @@ const changes = (host) => {
     ],
     [
       "the outer part's marker taken off",
-      () => by("s1").removeAttribute("data-lf-datum"),
+      () => by("s1").removeAttribute("data-lf-item"),
     ],
     [
       "words a part's slot shows edited",
@@ -272,7 +272,7 @@ const changes = (host) => {
       () => {
         const shows = host.shadowRoot.querySelector("#w");
         shows.setAttribute("data-lf-projection", "w");
-        shows.setAttribute("data-lf-datum", "w");
+        shows.setAttribute("data-lf-item", "w");
       },
     ],
     ["words edited in the part it shows", () => (by("u1").firstChild.data = "Shown")],
@@ -308,7 +308,7 @@ test("a part's elements are those the walk reaches, in its order", () => {
   const inner = document.getElementById("inner");
   const staged = document.createElement("template");
   staged.innerHTML = '<p id="drawn">Drawn <slot></slot></p>';
-  shadowStage(inner, [...staged.content.childNodes]);
+  mountShadowRoot(inner, [...staged.content.childNodes]);
   inner.innerHTML = '<b id="shown">Shown</b><b id="unshown" slot="nowhere">Unshown</b>';
   assert.deepEqual(
     readingElements("p, b").map((element) => element.id),
@@ -324,7 +324,7 @@ test("a part reads the declared tree of a host one of its slots shows", () => {
   const stage = (host, markup) => {
     const staged = document.createElement("template");
     staged.innerHTML = markup;
-    shadowStage(host, [...staged.content.childNodes]);
+    mountShadowRoot(host, [...staged.content.childNodes]);
   };
   const outer = document.getElementById("outer");
   stage(outer, datum("a", '<p id="own">Own <slot></slot></p>'));
@@ -346,7 +346,7 @@ test("a part reads a closed stage its host hands out", () => {
   Object.defineProperty(host, "shadowRoot", { get: () => root });
   const staged = document.createElement("template");
   staged.innerHTML = datum("a", '<p id="held">Held</p>');
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   assert.deepEqual(
     readingElements("p").map((element) => element.id),
     ["held"],
@@ -445,20 +445,20 @@ const drawnPage = () => {
   const host = document.querySelector("#host");
   const staged = document.createElement("template");
   staged.innerHTML = '<p id="drawn">Drawn <slot></slot></p><h3>Staged heading</h3>';
-  shadowStage(host, [...staged.content.childNodes]);
+  mountShadowRoot(host, [...staged.content.childNodes]);
   host.innerHTML =
     '<b id="slotted">Slotted</b><lf-inline id="i2"></lf-inline>' +
     '<lf-w id="w6"><h4>Slotted widget</h4><p id="w6a">Its words</p></lf-w>';
   const inline = document.createElement("template");
   inline.innerHTML = '<span>, slotted inline</span><slot id="wrap"></slot>';
-  shadowStage(by("i2"), [...inline.content.childNodes]);
+  mountShadowRoot(by("i2"), [...inline.content.childNodes]);
   const inner = document.createElement("template");
   inner.innerHTML = '<h2 id="staged">Stage words</h2><p>Stage paragraph</p>';
-  shadowStage(by("inner"), [...inner.content.childNodes]);
+  mountShadowRoot(by("inner"), [...inner.content.childNodes]);
   const stage = (id, markup) => {
     const template = document.createElement("template");
     template.innerHTML = markup;
-    shadowStage(by(id), [...template.content.childNodes]);
+    mountShadowRoot(by(id), [...template.content.childNodes]);
   };
   stage("host2", '<p>Live <slot name="live"></slot></p>');
   by("host2").innerHTML = '<lf-staged id="kid" slot="live"></lf-staged>';
@@ -580,7 +580,7 @@ const drawnChanges = () => [
     "an element in chrome between two runs of a line's words stamped a datum",
     () => {
       by("mid").setAttribute("data-lf-projection", "w");
-      by("mid").setAttribute("data-lf-datum", "mid");
+      by("mid").setAttribute("data-lf-item", "mid");
     },
   ],
   [
@@ -594,7 +594,7 @@ const drawnChanges = () => [
   ],
   [
     "a datum in the page's chrome unmarked",
-    () => by("fd").removeAttribute("data-lf-datum"),
+    () => by("fd").removeAttribute("data-lf-item"),
   ],
   [
     "an element over a staged widget in the page's chrome made editable",
@@ -606,7 +606,7 @@ const drawnChanges = () => [
       const host = Object.assign(document.createElement("lf-staged"), { id: "fnew" });
       const template = document.createElement("template");
       template.innerHTML = "<p>New stage</p>";
-      shadowStage(host, [...template.content.childNodes]);
+      mountShadowRoot(host, [...template.content.childNodes]);
       by("fdest").append(host);
     },
   ],
@@ -631,14 +631,14 @@ const drawnChanges = () => [
     "a widget's words made a datum",
     () => {
       by("w1b").setAttribute("data-lf-projection", "w");
-      by("w1b").setAttribute("data-lf-datum", "w1b");
+      by("w1b").setAttribute("data-lf-item", "w1b");
     },
   ],
   [
     "words edited in a datum a widget holds",
     () => (by("d1a").firstChild.data = "Edited"),
   ],
-  ["a datum's marker taken off", () => by("d1").removeAttribute("data-lf-datum")],
+  ["a datum's marker taken off", () => by("d1").removeAttribute("data-lf-item")],
   [
     "a widget replaced",
     () => by("w3").replaceWith(fresh('<lf-w id="w3">Again</lf-w>')),
@@ -660,7 +660,7 @@ const drawnChanges = () => [
   ],
   [
     "the datum around a widget unmarked",
-    () => by("p1").removeAttribute("data-lf-datum"),
+    () => by("p1").removeAttribute("data-lf-item"),
   ],
   ["words edited in the widget it held", () => (by("w5a").firstChild.data = "Freed")],
   [
@@ -687,14 +687,14 @@ const drawnChanges = () => [
     "a datum unmarked as chrome goes over it, then its words edited",
     () => {
       by("dwrap").classList.add("lf-ui");
-      by("dd").removeAttribute("data-lf-datum");
+      by("dd").removeAttribute("data-lf-item");
       by("ddp").firstChild.data = "Edited";
     },
   ],
   [
     "a datum unmarked as its wrapper is carried into a message, then its words edited",
     () => {
-      by("dd2").removeAttribute("data-lf-datum");
+      by("dd2").removeAttribute("data-lf-item");
       by("message").append(by("dwrap2"));
       by("dd2p").firstChild.data = "Edited in a message";
     },
@@ -703,7 +703,7 @@ const drawnChanges = () => [
     "a slot's wrapper made a datum as another child of its tree takes a slot name, then the words it shows edited",
     () => {
       const root = /** @type {ShadowRoot} */ (by("promo").shadowRoot);
-      /** @type {HTMLElement} */ (root.getElementById("pwrap")).dataset.lfDatum =
+      /** @type {HTMLElement} */ (root.getElementById("pwrap")).dataset.lfItem =
         "pwrap";
       /** @type {HTMLElement} */ (root.getElementById("phr")).slot = "unused";
       readEverything();
@@ -810,18 +810,15 @@ test("a change over a slot reaches the parts another slot passes on to it", () =
     return [...template.content.childNodes];
   };
   const outer = document.getElementById("outer");
-  shadowStage(outer, nodes('<lf-staged id="inner"></lf-staged>'));
+  mountShadowRoot(outer, nodes('<lf-staged id="inner"></lf-staged>'));
   const inner = outer.shadowRoot.getElementById("inner");
-  shadowStage(inner, nodes('<div id="holder"><slot></slot></div>'));
+  mountShadowRoot(inner, nodes('<div id="holder"><slot></slot></div>'));
   inner.append(document.createElement("slot"));
   outer.innerHTML = datum("x", '<p id="x1">Passed on</p>');
   assert.deepEqual(readingParts(), [by("x")]);
   const holder = inner.shadowRoot.getElementById("holder");
   const steps = [
-    [
-      "what holds the slot made a part",
-      () => holder.setAttribute("data-lf-datum", "h"),
-    ],
+    ["what holds the slot made a part", () => holder.setAttribute("data-lf-item", "h")],
     ["words edited in the part passed on", () => (by("x1").firstChild.data = "Edited")],
   ];
   holder.setAttribute("data-lf-projection", "w");
@@ -901,11 +898,11 @@ for (const [what, markup] of [
   ],
   [
     "standing in a line",
-    '<p>Words <span id="d" data-lf-projection="w" data-lf-datum="d">alpha beta gamma</span></p>',
+    '<p>Words <span id="d" data-lf-projection="w" data-lf-item="d">alpha beta gamma</span></p>',
   ],
   [
     "that is a heading",
-    '<h2 id="d" data-lf-projection="w" data-lf-datum="d">alpha beta gamma</h2>',
+    '<h2 id="d" data-lf-projection="w" data-lf-item="d">alpha beta gamma</h2>',
   ],
 ])
   test(`a quote in a datum ${what} changes when its words move`, () => {
@@ -1036,7 +1033,7 @@ test("a decision retires its slots in every holder bearing its id", () => {
     '<section><p>Before <lf-suggestion id="s"><lf-old>old</lf-old><lf-new>new</lf-new>' +
     "</lf-suggestion> after</p></section>";
   document.body.innerHTML = `<main>${suggestion}<lf-staged id="copy"></lf-staged></main>`;
-  shadowStage(by("copy"), [...fresh(suggestion).childNodes]);
+  mountShadowRoot(by("copy"), [...fresh(suggestion).childNodes]);
   applicationState.identify(1);
   /** @param {Map<string, object>} authored */
   const capture = (authored) =>
@@ -1109,8 +1106,10 @@ test("words a slot forwards from an undeclared stage follow a change there", () 
   freshVocabulary(true);
   document.body.innerHTML = '<main><lf-w id="shell"></lf-w></main>';
   const inner = document.createElement("lf-staged");
-  shadowStage(by("shell"), [inner]);
-  shadowStage(inner, [...fresh('<h2><slot name="forwarded"></slot></h2>').childNodes]);
+  mountShadowRoot(by("shell"), [inner]);
+  mountShadowRoot(inner, [
+    ...fresh('<h2><slot name="forwarded"></slot></h2>').childNodes,
+  ]);
   inner.append(...fresh('<slot name="a" slot="forwarded">fallback</slot>').childNodes);
   by("shell").append(
     ...fresh('<p id="first" slot="a">first</p><p slot="b">second</p>').childNodes,
@@ -1130,8 +1129,10 @@ test("a stage carried into an undeclared stage reads what that stage's slot forw
   freshVocabulary(true);
   document.body.innerHTML =
     '<main><div id="carry"><lf-staged id="inner"></lf-staged></div><lf-w id="shell"></lf-w></main>';
-  const outer = shadowStage(by("shell"), []);
-  shadowStage(by("inner"), [...fresh('<h2><slot name="show"></slot></h2>').childNodes]);
+  const outer = mountShadowRoot(by("shell"), []);
+  mountShadowRoot(by("inner"), [
+    ...fresh('<h2><slot name="show"></slot></h2>').childNodes,
+  ]);
   by("inner").append(...fresh('<slot name="a" slot="show">fallback</slot>').childNodes);
   by("shell").append(...fresh('<span slot="a">assigned</span>').childNodes);
   const heading = /** @type {Element} */ (by("inner").shadowRoot?.querySelector("h2"));
@@ -1147,11 +1148,11 @@ test("a stage refused for bare text keeps nothing read in it", (t) => {
   freshVocabulary(true);
   document.body.innerHTML = `<main>${datum("held", '<lf-staged id="outer"></lf-staged>')}</main>`;
   const inner = document.createElement("lf-staged");
-  const top = shadowStage(by("outer"), [
+  const top = mountShadowRoot(by("outer"), [
     inner,
     ...fresh('<b id="staged">In the stage</b>').childNodes,
   ]);
-  shadowStage(inner, [
+  mountShadowRoot(inner, [
     ...fresh("<section><h2><slot></slot></h2></section>").childNodes,
   ]);
   inner.append(...fresh('<slot name="a">fallback</slot>').childNodes);
@@ -1186,8 +1187,8 @@ test("a message's reading follows a change anywhere in it", () => {
   const message = card.querySelector(".lf-msg-body");
   const heading = (text) =>
     Object.assign(document.createElement("h3"), { textContent: text });
-  shadowStage(by("a"), [heading("In chrome")]);
-  const stage = shadowStage(by("b"), [heading("Before")]);
+  mountShadowRoot(by("a"), [heading("In chrome")]);
+  const stage = mountShadowRoot(by("b"), [heading("Before")]);
   const names = () => documentOutline(message).headings.map((h) => h.textContent);
   assert.deepEqual(names(), ["Message", "In chrome", "Before"]);
   by("a").remove();
@@ -1297,7 +1298,7 @@ test("unread text assigned over a slot's fallback moves the page's reading", () 
     '<main><lf-staged id="host" class="lf-ui"></lf-staged></main>';
   const staged = document.createElement("template");
   staged.innerHTML = "<p><slot>Fallback words</slot></p>";
-  shadowStage(by("host"), [...staged.content.childNodes]);
+  mountShadowRoot(by("host"), [...staged.content.childNodes]);
   assert.match(pageText().raw, /Fallback words/);
   by("host").append("Unread");
   assert.doesNotMatch(says(document.body), /Fallback words/);
@@ -1334,7 +1335,7 @@ test("a reading of the words around shadow stages follows the stages as they fil
     for (const host of hosts) {
       const staged = document.createElement("p");
       staged.textContent = "Staged words";
-      shadowStage(host, [staged]);
+      mountShadowRoot(host, [staged]);
     }
     await heard();
     return String(words.latest).match(/Staged words/g)?.length ?? 0;
@@ -1354,7 +1355,7 @@ test("a popover read alone says what its widget's slot shows", () => {
   freshVocabulary();
   document.body.innerHTML =
     '<main><div id="pop" popover>Own <lf-staged id="host"></lf-staged></div></main>';
-  shadowStage(by("host"), [...fresh("<p><slot></slot></p>").childNodes]);
+  mountShadowRoot(by("host"), [...fresh("<p><slot></slot></p>").childNodes]);
   by("host").append(...fresh("<b>slotted</b>").childNodes);
   assert.equal(says(by("pop")), "Own slotted");
 });

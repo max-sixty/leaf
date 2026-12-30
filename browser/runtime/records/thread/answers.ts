@@ -6,7 +6,7 @@
      (`look`). Read tracking says what is unread (host/read-tracking.js), so New reply
      also goes once the user reads the reply on another surface or in another tab. A
      press brings the start of the first such reply into sight (`showAnswer`). New reply
-     never stands for work under way, since progress is no news (held-news.ts); for a
+     never stands for work under way, since progress is no news (deferred-updates.ts); for a
      reply whose first line is in sight, however far it runs on, since the jump to the
      thread's end stands there (thread-view.ts, `jump`); or for a reply that was there
      as the box opened, which Next unread leads to (thread-card.ts). It gives way to a
@@ -31,9 +31,9 @@
    once that draw has committed. It draws New reply as `awaits` says, and calls
    `awaitedDrawn` once it has. */
 import { nextRender } from "../../lib/frame-pass.js";
-import { focusDestination, focused, onCurrentLocation } from "../../dom/focus.js";
+import { focusDestination, focused, onLocationChange } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
-import { keeps } from "../../lib/keeps.js";
+import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
 import { scrollLimit } from "../../lib/scroll-range.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
@@ -42,14 +42,15 @@ import { underPointer } from "../../readings/user-place.js";
 import { scrollAxes } from "../../dom/element-axes.js";
 import { carried, showsContents, stuckBox } from "../../dom/geometry.js";
 import { motionPlays, unfoldBlock, type HeightTransition } from "../../dom/motion.js";
-import { closestAcross, renderedUnder, under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
+import { closestAcross, renderedUnder } from "../../shared/shadow-tree.js";
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
 import { PRESS_FACE } from "../../dom/focus-box.js";
 import { wholeThread } from "./selectors.js";
 import { inRewrite } from "./message-edit.js";
 import { endThreadLanding } from "./reply-landing.js";
-import { transcriptMessage, type ChangeReading } from "./held-news.js";
+import { transcriptMessage, type ChangeReading } from "./deferred-updates.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
 
 type Extent = { extent: number; limit: number };
@@ -133,7 +134,7 @@ export function threadAnswers({
     if (watched?.scroller === scroller) return;
     stopWatching();
     scroller.addEventListener("scroll", look, { passive: true });
-    const stopMoves = onCurrentLocation(() => void nextRender(look));
+    const stopMoves = onLocationChange(() => void nextRender(look));
     const stopSizes = watchHeld(scroller, look);
     watched = {
       scroller,
@@ -191,7 +192,7 @@ export function threadAnswers({
     const foot = end - awaited.getBoundingClientRect().height + SCROLL_SLACK;
     const on = rewritten()?.getBoundingClientRect();
     const covers = on && on.top < end && on.bottom > foot;
-    keeps(awaited, "data-lf-gives-way", covers ? "" : null);
+    setAttrIfChanged(awaited, "data-lf-gives-way", covers ? "" : null);
   }
 
   // The message the user is rewriting, whose words the box keeps where they are, whatever
@@ -268,7 +269,7 @@ export function threadAnswers({
   // gone and before those it adds are in, which pulls back a box standing near its end.
   // The box goes back where it stood, less the height that left above the last message,
   // which scroll anchoring has already taken off.
-  function standAgain(scroller: HTMLElement, { top, last, lastTop }: Measured) {
+  function restoreScrollTop(scroller: HTMLElement, { top, last, lastTop }: Measured) {
     if (readerScrolls(scroller)) return;
     const stood = top + Math.min(0, (last?.offsetTop ?? 0) - lastTop);
     if (scroller.scrollTop < stood) setScroll(scroller, { top: stood });
@@ -323,10 +324,12 @@ export function threadAnswers({
     );
     if (!played) return;
     unfold = played;
-    if (pending.kind === "message") keeps(arrived, "data-lf-append-tail", "");
+    if (pending.kind === "message")
+      setAttrIfChanged(arrived, "data-lf-append-tail", "");
     const release = () => {
       if (unfold === played) unfold = null;
-      if (pending.kind === "message") keeps(arrived, "data-lf-append-tail", null);
+      if (pending.kind === "message")
+        setAttrIfChanged(arrived, "data-lf-append-tail", null);
     };
     played.finished.then(release, release);
   }
@@ -375,7 +378,7 @@ export function threadAnswers({
       const prior = drawn;
       drawn = model;
       const scroller = box();
-      if (scroller && measured) standAgain(scroller, measured);
+      if (scroller && measured) restoreScrollTop(scroller, measured);
       const drew = new Set(prior?.messages.map(({ key }) => key));
       const arrived =
         prior && scroller

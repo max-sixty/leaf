@@ -37,62 +37,62 @@ const isOneOf = (names) => `^${runtime}(?:${names.map(escaped).join("|")})$`;
 
 // Each root reaches these modules and nothing else. The pure record folds take values
 // and return values. If one of them reached a painter or an application service, every
-// caller would acquire that owner's initialization graph. A module of the library of
-// shared web code (`lib/`) is no owner, and lint keeps each clear of every owner
-// (`eslint.config.mjs`), so a root may reach one without naming it here.
-const library = `^${runtime}lib/`;
+// caller would acquire that owner's initialization graph. A module of the public library
+// (`lib/`) or internal shared helpers (`shared/`) is no owner, and lint keeps each clear
+// of every owner (`eslint.config.mjs`), so a root may reach one without naming it here.
+const library = `^${runtime}(?:lib|shared)/`;
 // A reader of the application state reaches the publisher and the record folds it
 // composes.
 const applicationState = [
-  "state/semantic-state.js",
-  "state/semantic-application.js",
-  "base/snapshot.js",
-  "base/presentation.js",
-  "base/effect-runtime.js",
-  "base/state-atom.js",
-  "state/work/source.js",
-  "state/pending/model.js",
-  "state/projection/model.js",
-  "state/thread/model.js",
-  "state/thread/identity.js",
-  "state/kernel-facts.js",
-  "state/unheld.js",
-  "state/registry-contract.js",
-  "base/anchor-coordinate.js",
+  "state/semantic-state.ts",
+  "state/semantic-application.ts",
+  "base/snapshot.ts",
+  "base/presentation.ts",
+  "base/effect-runtime.ts",
+  "base/state-atom.ts",
+  "state/work/source.ts",
+  "state/pending/model.ts",
+  "state/projection/model.ts",
+  "state/thread/model.ts",
+  "state/thread/identity.ts",
+  "state/kernel-facts.ts",
+  "state/unclaimed.ts",
+  "state/registry-contract.ts",
+  "base/anchor-coordinate.ts",
 ];
 const exactClosures = {
-  "base/ui-marks.js": [],
-  "dom/control-selectors.js": ["base/page-paint.js"],
-  "base/contribution-model.js": [],
-  "features/margin-model.js": [
-    "base/contribution-model.js",
-    "records/thread/workflow.js",
-    "base/sample-port.js",
-    "base/voice.js",
+  "base/ui-marks.ts": [],
+  "dom/control-selectors.ts": ["base/page-paint.ts"],
+  "base/contribution-model.ts": [],
+  "features/margin-model.ts": [
+    "base/contribution-model.ts",
+    "records/thread/workflow.ts",
+    "base/sample-port.ts",
+    "base/voice.ts",
   ],
-  "features/margin-map-model.js": [
-    "features/margin-model.js",
-    "base/contribution-model.js",
-    "records/thread/workflow.js",
-    "base/sample-port.js",
-    "base/voice.js",
+  "features/margin-map-model.ts": [
+    "features/margin-model.ts",
+    "base/contribution-model.ts",
+    "records/thread/workflow.ts",
+    "base/sample-port.ts",
+    "base/voice.ts",
   ],
-  "state/projection/model.js": [],
-  "records/projection/state.js": applicationState,
-  "state/thread/model.js": ["base/anchor-coordinate.js", "state/thread/identity.js"],
-  "records/thread/state.js": applicationState,
-  "records/thread/workflow.js": ["base/sample-port.js", "base/voice.js"],
-  "state/pending/model.js": ["state/thread/identity.js", "state/kernel-facts.js"],
+  "state/projection/model.ts": [],
+  "records/projection/state.ts": applicationState,
+  "state/thread/model.ts": ["base/anchor-coordinate.ts", "state/thread/identity.ts"],
+  "records/thread/state.ts": applicationState,
+  "records/thread/workflow.ts": ["base/sample-port.ts", "base/voice.ts"],
+  "state/pending/model.ts": ["state/thread/identity.ts", "state/kernel-facts.ts"],
 };
 
 const applicationOwners = [
-  "application.js",
-  "host/delivery.js",
-  "panel/page-keys/go-to-sequence.js",
-  "panel/page-keys/controller.js",
-  "records/undo.js",
-  "host/state-application.js",
-  "host/state-feed.js",
+  "application.ts",
+  "host/delivery.ts",
+  "panel/page-keys/go-to-sequence.ts",
+  "panel/page-keys/controller.ts",
+  "records/undo.ts",
+  "host/state-application.ts",
+  "host/state-feed.ts",
 ];
 
 // The renderers. Each receives the semantic commands it uses; one that reaches an
@@ -101,26 +101,26 @@ const applicationOwners = [
 // not reach needs no entry, since the import layers already keep it from them.
 const forbiddenClosures = Object.fromEntries([
   ...[
-    "records/thread/folding.js",
-    "records/thread/inline.js",
-    "records/thread/landing.js",
-    "records/thread/messages.js",
-    "records/thread/placement.js",
-    "records/thread/reaction-strips.js",
-    "records/thread/replies.js",
-    "records/thread/surfaces.js",
-    "records/thread/thread-card.js",
-    "records/projection/data.js",
-    "records/projection/presentation.js",
+    "records/thread/folding.ts",
+    "records/thread/inline.ts",
+    "records/thread/landing.ts",
+    "records/thread/messages.ts",
+    "records/thread/placement.ts",
+    "records/thread/reaction-strips.ts",
+    "records/thread/replies.ts",
+    "records/thread/surfaces.ts",
+    "records/thread/thread-card.ts",
+    "records/projection/data.ts",
+    "records/projection/presentation.ts",
   ].map((root) => [root, applicationOwners]),
   ...[
-    "annotations/comment-marks.js",
-    "annotations/comment-notes.js",
-    "annotations/visual-actions.js",
-    "features/anchor-travel.js",
-    "annotations/composing/drawing-ink.js",
-    "annotations/annotation-overlay/margin-layout.js",
-    "annotations/page-geometry.js",
+    "annotations/comment-marks.ts",
+    "annotations/comment-notes.ts",
+    "annotations/visual-actions.ts",
+    "features/anchor-travel.ts",
+    "annotations/composing/drawing-ink.ts",
+    "annotations/annotation-overlay/margin-layout.ts",
+    "annotations/page-geometry.ts",
   ].map((root) => [root, applicationOwners]),
 ]);
 
@@ -143,24 +143,24 @@ const browserConfig = {
       comment:
         "Only the boot entry may import the runtime application composition root; " +
         "runtime owners and the public widget boundary reach it through Effect services " +
-        "(records/app-services.js, records/thread/actions.js's ThreadActions).",
+        "(records/app-services.ts, records/thread/actions.ts's ThreadActions).",
       severity: "error",
       from: { path: owners },
-      to: { path: isModule("application.js") },
+      to: { path: isModule("application.ts") },
     },
     {
       name: "one-application-publisher",
       comment:
-        "Only state/semantic-state.js constructs the application publisher, so a page " +
+        "Only state/semantic-state.ts constructs the application publisher, so a page " +
         "holds one application state.",
       severity: "error",
-      from: { path: owners, pathNot: isModule("state/semantic-state.js") },
-      to: { path: isModule("state/semantic-application.js") },
+      from: { path: owners, pathNot: isModule("state/semantic-state.ts") },
+      to: { path: isModule("state/semantic-application.ts") },
     },
     {
       name: "core-independent-of-overlay",
       comment:
-        "Core owners cannot load the physical annotation overlay; only leaf.js " +
+        "Core owners cannot load the physical annotation overlay; only leaf.ts " +
         "imports it, for a page that presents annotations with it.",
       severity: "error",
       from: { path: owners, pathNot: `^${overlay}` },
@@ -189,16 +189,16 @@ const browserConfig = {
     })),
   ],
   options: {
+    tsPreCompilationDeps: false,
     moduleSystems: ["es6"],
-    // /probes are supplied by the server, outside the runtime graph; .ts sources
-    // sit beside their compiled .js outputs (build/typescript.mjs), which hold
-    // the exact browser import graph.
+    // /probes are supplied by the server, outside the runtime graph.
     exclude: {
-      path: [`^${assets}(?!runtime/)`, "^/vendor/", "^/probes/", "\\.json$", "\\.ts$"],
+      path: [`^${assets}(?!runtime/)`, "^/vendor/", "^/probes/", "\\.json$"],
     },
-    // Resolve as the browser does: a specifier names its file exactly. Without this,
-    // `./arrivals` finds `dom/arrivals.js` and passes here while the browser 404s it.
-    enhancedResolveOptions: { extensions: [] },
+    // dependency-cruiser caches one enhanced-resolve instance for its `.js` -> `.ts`
+    // fallback, so `.ts` must appear in `extensions`. Extensionless relative imports in
+    // `browser/` and `packages/` are refused by ESLint (`.config/eslint.config.mjs`).
+    enhancedResolveOptions: { extensions: [".ts", ".js"] },
   },
 };
 
@@ -316,7 +316,7 @@ const tsConfig = {
       comment:
         "dev/ts/main.ts and dev/ts/commands/setup.ts run before node_modules exists " +
         "and reach only server/platform/ and server/storage/ within server/ " +
-        "(exact vendored package specifiers are checked in build/repo-contracts.test.mjs).",
+        "(exact vendored package specifiers are checked in build/repo-contracts.test.ts).",
       severity: "error",
       from: { path: "^dev/ts/(?:main|commands/setup)\\.ts$" },
       to: {

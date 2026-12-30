@@ -6,7 +6,9 @@
    the answer that names the new layer, and reloads onto it. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as TestClock from "effect/testing/TestClock";
 import { servedState } from "../served.mjs";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -77,9 +79,10 @@ test("a cached registry from the previous release doesn't reload the page", asyn
 test("an answer from a new release with a new layer reloads the page", async (t) => {
   const reloaded = Promise.withResolvers();
   const reload = t.mock.method(location, "reload", () => reloaded.resolve());
-  const answer = new Response("{}", {
-    headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
-  });
+  const answer = {
+    status: 200,
+    headers: { "leaf-release": "release-2", "leaf-layer": "layer-2" },
+  };
   assert.equal(serverClient.admitResponse(answer), false);
   await reloaded.promise;
   assert.equal(reload.mock.callCount(), 1);
@@ -88,27 +91,34 @@ test("an answer from a new release with a new layer reloads the page", async (t)
 // Both versions of leaf.page answer while it moves on, so the page can meet the other one
 // after each reload.
 for (const [ends, end] of [
-  ["its ten seconds are up", (up) => up()],
-  ["the user takes it", () => assert.equal(serverClient.takeReload(), true)],
+  ["its ten seconds are up", () => TestClock.adjust(1)],
+  [
+    "the user takes it",
+    () => Effect.sync(() => assert.equal(getService(ServerClient).takeReload(), true)),
+  ],
 ])
-  test(`a page that has just reloaded waits for another release until ${ends}`, async (t) => {
-    const reloaded = Promise.withResolvers();
-    const reload = t.mock.method(location, "reload", () => reloaded.resolve());
-    t.mock.method(performance, "getEntriesByType", () => [{ type: "reload" }]);
-    t.mock.method(performance, "now", () => 9_900);
-    const setTimeout = t.mock.method(globalThis, "setTimeout", () => 0);
-    const answer = new Response("{}", {
-      headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-1" },
-    });
-    assert.equal(serverClient.admitResponse(answer), false);
-    const [up, wait] = setTimeout.mock.calls[0].arguments;
-    setTimeout.mock.restore();
-    assert.equal(wait, 100);
-    assert.equal(reload.mock.callCount(), 0);
-    end(up);
-    await reloaded.promise;
-    assert.equal(reload.mock.callCount(), 1);
-  });
+  effectTest(
+    `a page that has just reloaded waits for another release until ${ends}`,
+    (t) =>
+      Effect.gen(function* () {
+        yield* provideDocumentTestLayer(coreServicesLayer);
+        const client = getService(ServerClient);
+        const reloaded = Promise.withResolvers();
+        const reload = t.mock.method(location, "reload", () => reloaded.resolve());
+        t.mock.method(performance, "getEntriesByType", () => [{ type: "reload" }]);
+        t.mock.method(performance, "now", () => 9_900);
+        const answer = {
+          status: 200,
+          headers: { "leaf-release": "release-2", "leaf-layer": "layer-1" },
+        };
+        assert.equal(client.admitResponse(answer), false);
+        yield* TestClock.adjust(99);
+        assert.equal(reload.mock.callCount(), 0);
+        yield* end();
+        yield* Effect.promise(() => reloaded.promise);
+        assert.equal(reload.mock.callCount(), 1);
+      }),
+  );
 
 test("a refusal that names another layer reloads the page and its state goes unread", async (t) => {
   const reloaded = Promise.withResolvers();

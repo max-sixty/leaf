@@ -279,6 +279,90 @@ test("a caret in a file's HTML, or in Markdown that a fold of it wraps, finds it
   }
 });
 
+test("HTML block scanning follows HTML5 comments, tags, unquoted attributes, and rawtext/RCDATA", async () => {
+  const { makeMarkdown, markdownSourceOffset, placedMarkdownTokens } =
+    await import("/runtime/lib/markdown.js");
+  const blockWords = (/** @type {string} */ source) =>
+    placedMarkdownTokens(source, true)
+      .filter(({ token }) => token.type === "html_block")
+      .map(({ words }) => words);
+
+  // Abrupt HTML5 comments (`<!-->`, `<!--->`) and `--!>` end comments without swallowing
+  // following text; `<br-x>` is a custom element rather than `<br>` (no inserted newline);
+  // quotes inside unquoted attributes do not consume past `>`; rawtext elements skip their
+  // bodies and close on `</tag ...>` end tags.
+  assert.deepEqual(blockWords("<div><!-->hi</div>"), ["hi"]);
+  assert.deepEqual(blockWords("<div><!--->hi</div>"), ["hi"]);
+  assert.deepEqual(blockWords("<div><!--x--!>hi</div>"), ["hi"]);
+  assert.deepEqual(blockWords("<p><br-x>hi</br-x></p>"), ["hi"]);
+  assert.deepEqual(blockWords("<p>a<br>b</br>c</p>"), ["a\nb\nc"]);
+  assert.deepEqual(blockWords('<p><a title=a"b>hi</a></p>'), ["hi"]);
+  assert.deepEqual(blockWords(`<p><a title=a'b c="d>e">hi</a></p>`), ["hi"]);
+  assert.deepEqual(blockWords('<p><a ="x>y">hi</a></p>'), ['y">hi']);
+  assert.deepEqual(blockWords("<div><script>if (a < b) c();</script foo>hi</div>"), [
+    "hi",
+  ]);
+  assert.deepEqual(blockWords('<div><style>.a > b {}</style bar="a>b">hi</div>'), [
+    "hi",
+  ]);
+  assert.deepEqual(blockWords("<div><xmp><b>raw</b></xmp>hi</div>"), ["hi"]);
+  assert.deepEqual(blockWords("<div><iframe><p>fb</p></iframe>hi</div>"), ["hi"]);
+  assert.deepEqual(
+    blockWords("<div><textarea><b>a &amp; b</b></textarea foo>hi</div>"),
+    ["<b>a & b</b>hi"],
+  );
+  assert.deepEqual(blockWords("<div><title><b>a &amp; b</b></title>hi</div>"), ["hi"]);
+  assert.deepEqual(blockWords("<title><b>a &amp; b</b></title>hi"), ["hi"]);
+
+  // Exact source offsets across every construct above. Serialize through `parse5`
+  // before assigning `body.innerHTML` so happy-dom builds the same HTML5 DOM tree a
+  // browser does for abrupt comments (`<!-->`, `<!--->`), `--!>`, and `</script foo>`,
+  // while `markdownSourceOffset` scans the raw `source`.
+  const parse5 = await import("parse5");
+  const source = [
+    "<div>",
+    "<!-->alpha <!--->bravo <!--x--!>charlie",
+    "<br-x>delta</br-x>",
+    '<a title=a"b>echo</a>',
+    "<script>var s = '<b>foxtrot</b>';</script foo>foxtrot",
+    '<style>.golf > p {}</style bar="a>b">golf',
+    "<xmp><b>hotel</b></xmp>hotel",
+    "<iframe><p>india</p></iframe>india",
+    "<textarea><b>juliet &amp;</b></textarea foo>kilo",
+    "</div>",
+  ].join("\n");
+  const rendered = makeMarkdown({ file: true, html: true }).render(source, {
+    links: {},
+  });
+  const body = document.createElement("div");
+  body.innerHTML = parse5.serialize(parse5.parseFragment(rendered));
+  for (const tag of ["script", "style", "xmp", "iframe"])
+    for (const el of body.querySelectorAll(tag)) el.remove();
+  for (const word of [
+    "alpha",
+    "bravo",
+    "charlie",
+    "delta",
+    "echo",
+    "foxtrot",
+    "golf",
+    "hotel",
+    "india",
+    "juliet",
+    "kilo",
+  ]) {
+    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node && !node.data.includes(word)) node = walker.nextNode();
+    assert.ok(node, word);
+    assert.equal(
+      markdownSourceOffset(body, source, node, node.data.indexOf(word) + 2, true),
+      source.lastIndexOf(word) + 2,
+      word,
+    );
+  }
+});
+
 test("Markdown readings share one dialect, safe destinations and native structure", async () => {
   const { renderMarkdown, renderInlineMarkdown, renderedWords } =
     await import("/runtime/lib/markdown.js");

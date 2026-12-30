@@ -13,6 +13,7 @@ import type {
   ServedVerb,
   ServedWorkflow,
   WidgetKind,
+  WidgetVerbs,
 } from "./contract.js";
 export type { Event, BrowserCommand };
 import type { Immutable } from "../runtime/base/snapshot.js";
@@ -30,8 +31,8 @@ type OptionalAttempt<T> = T extends unknown
   ? Omit<T, "attempt"> & { attempt?: string }
   : never;
 export type PendingCommand = OptionalAttempt<Command>;
-/** One piece of news a reading carries (host/semantic-news.js). */
-export type SemanticNews =
+/** One piece of news a reading carries (host/live-announcements.js). */
+export type PageAnnouncement =
   | { kind: "agent_content"; thread: string; message: Message }
   | { kind: "response_failure" }
   | { kind: "user_question"; message: string | null }
@@ -42,7 +43,7 @@ export type SourceReading = NonNullable<ServedReading["data"]["sources"]>[string
 /** Where a widget input's value came from: the page source, the revision of it that
  *  was read, and `value`, which names the value the reading holds (lib/digest.js). Each
  *  reading carries one beside its value (runtime/host/data.js, `InputReading`), and a
- *  widget draws it on each datum it draws from the value (`datumMarks`,
+ *  widget draws it on each item it draws from the value (`itemMarks`,
  *  runtime/records/projection/data.js). */
 export type DataOrigin = {
   readonly source: string;
@@ -53,15 +54,17 @@ export type DataOrigin = {
  * server can classify them: a `local` send waits on the agent, or is handed back where
  * the server refused it, and a widget move has no coordinate the server has read. A send
  * `launching` waits for the server to launch the page's agent first. A workflow marked
- * `unheld` stands on a local page no session holds, and a send `unsent` waits in this tab
- * for a server that can't be reached. */
+ * `unclaimed` stands on a local page no session holds, one marked `away` on a local page
+ * whose session cannot be woken by new input, and a send `unsent` waits in this tab for
+ * a server that can't be reached. */
 export type Workflow = Published<ServedWorkflow>;
 type Published<T> = T extends unknown
   ? Omit<T, "coordinate"> & {
       coordinate: readonly (string | null)[] | null;
       local?: boolean;
       launching?: boolean;
-      unheld?: boolean;
+      unclaimed?: boolean;
+      away?: boolean;
       unsent?: boolean;
     }
   : never;
@@ -165,7 +168,7 @@ export interface ProjectionEntry {
   unit: string;
   spec: ActionSpec;
   value: unknown;
-  restated?: readonly string[];
+  invalidated?: readonly string[];
   rank?: string | null;
   inForce?: boolean;
   scope?: string;
@@ -204,7 +207,7 @@ export type AuthoredMap = ReadonlyMap<string, Immutable<AuthoredWidget>>;
 type UndoableAction<
   Value = unknown,
   Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
-> = ActionValue<Value, Detail> & { undoable: boolean };
+> = ActionValue<Value, Detail> & { undoable: boolean; event?: string | undefined };
 type OfferedVerb = { available: boolean };
 /** A whole-widget verb's reading in `WidgetState`. */
 type ActionVerbState<
@@ -229,10 +232,23 @@ type PositionVerbState = Immutable<
 type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
 /** A widget's reading as the `state` property Leaf sets on an element it drives
  * (state/widget-reading.js, `widgetState`): each declared verb's folded state, whether
- * the user may act on it now, whether Undo would take back the action in force, on each
- * unit of a verb that holds a state for each, and whether the agent has the answer that
- * action gives. */
+ * the user may act on it now, whether Undo would take back the action in force, the
+ * standing action's event id (`event`), on each unit of a verb that holds a state for
+ * each, and whether the agent has the answer that action gives. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
+
+type VerbStateOf<Spec> = Spec extends { kind: "position" }
+  ? PositionVerbState
+  : Spec extends { kind: "unit"; detail: infer D extends Record<string, unknown> }
+    ? UnitVerbState<D>
+    : Spec extends { detail: infer D extends Record<string, unknown> }
+      ? ActionVerbState<D extends { value: infer V } ? V : string | null, D>
+      : never;
+
+/** The `state` of a shipped widget, from the verbs its `registry.json` declares. */
+export type WidgetStateFor<Tag extends keyof WidgetVerbs> = {
+  readonly [Verb in keyof WidgetVerbs[Tag]]?: VerbStateOf<WidgetVerbs[Tag][Verb]>;
+};
 
 export interface Projection {
   desired: ReadonlyMap<string, ProjectionEntry>;

@@ -9,7 +9,7 @@
     <style>
       .experiment-status {
         color: var(--lf-accent);
-        font: 600 var(--lf-t-6)/1.4 var(--lf-sans);
+        font: 600 var(--lf-text-xs)/1.4 var(--lf-sans);
         text-transform: uppercase;
         letter-spacing: 0.09em;
       }
@@ -17,12 +17,12 @@
         margin-block: 24px;
       }
       lf-generated-document[data-part="request"] lf-text-document {
-        --lf-bound: 12rem;
+        --lf-scroll-height: 12rem;
       }
       .source-details pre {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
-        font-size: var(--lf-t-6);
+        font-size: var(--lf-text-xs);
       }
       lf-widget-builder {
         display: block;
@@ -42,7 +42,7 @@
         font: inherit;
         color: var(--lf-ink);
         background: var(--lf-card);
-        border: 1px solid var(--lf-border);
+        border: 1px solid var(--lf-rule);
         border-radius: 8px;
       }
       .builder-actions {
@@ -54,11 +54,11 @@
       }
       .builder-status {
         color: var(--lf-muted);
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
       }
       .builder-help {
         color: var(--lf-muted);
-        font-size: var(--lf-t-6);
+        font-size: var(--lf-text-xs);
       }
       .builder-preview {
         position: relative;
@@ -79,7 +79,7 @@
         min-width: 0;
       }
       .comparison-lane h2 {
-        font-size: var(--lf-t-4);
+        font-size: var(--lf-text-base);
         margin-block: 12px 6px;
       }
       .lane-status {

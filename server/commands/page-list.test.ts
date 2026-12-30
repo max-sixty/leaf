@@ -14,13 +14,13 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
 import { Presence, readPageListing } from "../agents/presence";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "../agents/schemas";
+import { LIFECYCLE_SUFFIX, PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { DeadHttpLayer } from "../agents/test-helpers";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
@@ -155,7 +155,7 @@ describe("commands/page-list", () => {
   );
 
   it.live(
-    "tracks restarting pages (with/without access key), freshly bound servers, stale listing cleanup, and other-Leaf session fallback",
+    "tracks freshly bound servers (with/without access key), stale listing cleanup, and other-Leaf session fallback",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -167,7 +167,7 @@ describe("commands/page-list", () => {
           const fileLock = yield* FileLock;
           const token = "state-access-token";
 
-          // 1. Unclaimed persistent page whose server is restarting (SERVING_LOCK held).
+          // 1. Unclaimed persistent page whose server is draining (mismatched serverId on SERVER_LOCK).
           const persistent = yield* canonicalPath(pathService.join(dir, "persistent"));
           yield* fs.makeDirectory(persistent);
           for (const [revision, title] of [
@@ -202,21 +202,7 @@ describe("commands/page-list", () => {
             }),
           );
 
-          // Without access@13.json, a restarting page reports restarting=true and url=null without minting a key.
-          const noKeyRestart = yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
-              return yield* pageList();
-            }),
-          );
-          assert.strictEqual(noKeyRestart.length, 1);
-          assert.isTrue(noKeyRestart[0]!.restarting);
-          assert.isNull(noKeyRestart[0]!.url);
-          assert.isFalse(yield* fs.exists(ACCESS.file(home.accessPath, pathService)));
-
-          yield* ACCESS.write(home.accessPath, { token });
-
-          // 2. Freshly bound server holding SERVER_LOCK with no page listing yet -> restarting=true.
+          // 2. Claimed freshly bound server holding SERVER_LOCK with no page listing yet.
           const fresh = yield* canonicalPath(pathService.join(dir, "fresh"));
           yield* fs.makeDirectory(fresh);
           yield* writeFakeRevision(
@@ -245,7 +231,26 @@ describe("commands/page-list", () => {
             cwd: "/work/fresh",
           });
 
-          // 3. Live served page whose session record lives at another Leaf's shape (@999):
+          // Without access.json, a freshly bound server reports url=null without minting a key.
+          const persistentLockPath = pathService.join(persistent, SERVER_LOCK);
+          const freshLockPath = pathService.join(fresh, SERVER_LOCK);
+          const noKeyList = yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* fs.writeFileString(persistentLockPath, "srv-p0");
+              yield* fileLock.acquire(persistentLockPath);
+              yield* fs.writeFileString(freshLockPath, "srv-fresh");
+              yield* fileLock.acquire(freshLockPath);
+              return yield* pageList();
+            }),
+          );
+          assert.strictEqual(noKeyList.length, 1);
+          assert.strictEqual(noKeyList[0]!.page, fresh);
+          assert.isNull(noKeyList[0]!.url);
+          assert.isFalse(yield* fs.exists(home.accessPath));
+
+          yield* ACCESS.write(home.accessPath, { token });
+
+          // 3. Live served page whose session record is absent or unreadable:
           //    session_alive falls back to listing.presence !== "gone".
           const otherLeaf = yield* canonicalPath(pathService.join(dir, "other-leaf"));
           yield* fs.makeDirectory(otherLeaf);
@@ -259,16 +264,13 @@ describe("commands/page-list", () => {
             agent: "Claude",
             cwd: "/work/other",
           });
-          const otherSessionFile = SESSION_LIFECYCLE.file(
-            home.sessionFile("s-other-leaf", LIFECYCLE_SUFFIX),
-            pathService,
-          ).replace("@71.lifecycle", "@999.lifecycle");
+          const otherSessionFile = home.sessionFile("s-other-leaf", LIFECYCLE_SUFFIX);
           yield* fs.makeDirectory(pathService.dirname(otherSessionFile), {
             recursive: true,
           });
           yield* fs.writeFileString(
             otherSessionFile,
-            JSON.stringify({ format: "leaf-session/999", id: "s-other-leaf" }),
+            JSON.stringify({ id: "s-other-leaf", incompatible: true }),
           );
           const otherUrl = pageUrl(otherLeaf, "127.0.0.1", 59103, token);
           const otherListing = home.pageListingPath(otherLeaf);
@@ -279,7 +281,6 @@ describe("commands/page-list", () => {
               server_id: "srv-other",
               url: otherUrl,
               title: "Other Leaf Page",
-              activity: { presence: "here" },
               questions: [{ id: "q1" }],
               threads: { open: 2, unread: 1 },
             }),
@@ -288,9 +289,9 @@ describe("commands/page-list", () => {
           const presence = yield* Presence;
           const { duringLocks, midScan } = yield* Effect.scoped(
             Effect.gen(function* () {
-              yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
+              yield* fs.writeFileString(persistentLockPath, "srv-p0");
+              yield* fileLock.acquire(persistentLockPath);
 
-              const freshLockPath = pathService.join(fresh, SERVER_LOCK);
               yield* fs.writeFileString(freshLockPath, "srv-fresh");
               yield* fileLock.acquire(freshLockPath);
 
@@ -330,30 +331,19 @@ describe("commands/page-list", () => {
           );
 
           const byPage = new Map(duringLocks.map((entry) => [entry.page, entry]));
-          assert.strictEqual(byPage.size, 3);
-
-          const pEntry = byPage.get(persistent)!;
-          assert.isTrue(pEntry.restarting);
-          assert.strictEqual(
-            pEntry.url,
-            pageUrl(persistent, "127.0.0.1", 59101, token),
-          );
-          assert.isNull(pEntry.questions);
-          assert.isNull(pEntry.threads);
+          assert.strictEqual(byPage.size, 2);
+          assert.isFalse(byPage.has(persistent));
           assert.isTrue(yield* fs.exists(pListing));
 
           const fEntry = byPage.get(fresh)!;
-          assert.isTrue(fEntry.restarting);
           assert.strictEqual(fEntry.url, pageUrl(fresh, "127.0.0.1", 59102, token));
           assert.isNull(fEntry.questions);
 
           const fMid = midScan.find((entry) => entry.page === fresh)!;
           assert.strictEqual(fMid.questions, 0);
-          assert.isFalse(fMid.restarting);
           assert.strictEqual(fMid.url, pageUrl(fresh, "127.0.0.1", 59102, token));
 
           const oEntry = byPage.get(otherLeaf)!;
-          assert.isFalse(oEntry.restarting);
           assert.strictEqual(oEntry.url, otherUrl);
           assert.strictEqual(oEntry.questions, 1);
           assert.deepStrictEqual(oEntry.threads, { open: 2, unread: 1 });
@@ -364,14 +354,13 @@ describe("commands/page-list", () => {
           const afterByPage = new Map(afterRelease.map((entry) => [entry.page, entry]));
           assert.isFalse(afterByPage.has(persistent));
           assert.isFalse(yield* fs.exists(pListing));
-          assert.isFalse(afterByPage.get(fresh)!.restarting);
           assert.isNull(afterByPage.get(fresh)!.url);
         }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "reports no session listening on the live page and in pageList when claim@68.json has no @71.lifecycle and a comment is posted",
+    "reports no session listening on the live page and in pageList when claim has no lifecycle record and a comment is posted",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -398,7 +387,7 @@ describe("commands/page-list", () => {
           const fileLock = yield* FileLock;
           const presence = yield* Presence;
 
-          // Activate r1 and post a user comment after reload while no @71.lifecycle exists.
+          // Activate r1 and post a user comment after reload while no .lifecycle exists.
           yield* withActivatedPage(pageDir, () => Effect.void);
           const events = yield* withPageTransaction(pageDir, {}, (tx) =>
             Effect.gen(function* () {
@@ -534,7 +523,7 @@ describe("commands/page-list", () => {
   );
 
   it.live(
-    "subprocess `bun server/main.ts page list` lists unified @1 sessions/claims/services and retires gone pages",
+    "subprocess `bun server/main.ts page list` lists unified sessions/claims/services and retires gone pages",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

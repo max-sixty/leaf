@@ -9,7 +9,7 @@
 // checkpoint that ends it (an event listener, a frame callback, a task), which is when
 // the observer delivers: the writes one script makes to one place (an attribute, a text
 // node's data) change nothing when the place ends the script holding the value it
-// started with, whether the script restated it or took it away and put it back, and a
+// started with, whether the script invalidated it or took it away and put it back, and a
 // child-list write changes nothing when it puts back rendered nodes equal to the ones
 // it took out. Only elements and non-empty text draw content, so restoring only other
 // nodes is not judged: renderers replace a comment marker or an empty text node while
@@ -18,13 +18,13 @@
 // own, which the written source then puts back.
 // Such a rendered write still costs a style pass and a repaint, of the whole document while
 // a CSS highlight holds a range, so code writes only what changed
-// (browser/runtime/lib/keeps.js).
+// (browser/runtime/lib/dom-diff.js).
 //
 // Each finding is reported once per document: a writer that fires every frame would
 // otherwise bury the report under its own repetitions.
 //
 // Fix what it reports rather than consuming it. Fix a DOM writer with
-// `runtime/lib/keeps.js`. The runtime's scroll writes go through `setScroll`
+// `runtime/lib/dom-diff.js`. The runtime's scroll writes go through `setScroll`
 // (`runtime/dom/arrivals.js`), which never writes one that moves nothing, and a stop
 // goes through `stopWhereItStands`; a package's `scrollTo` that may name the position
 // its box holds asks `scrollMoves` first (`runtime/lib/scroll-range.js`). A write that
@@ -578,7 +578,7 @@
   // to read what it would wear without it. Those are the instrument's writes, not the
   // page's, so what a synchronous reading inside `lfUnwatched` writes is dropped: it is
   // all still pending when the reading returns. The gate's probes are synchronous
-  // (render-probes/driver.js), so each probe call is one such reading.
+  // (render-probes/driver.ts), so each probe call is one such reading.
   const unwatched = (read) => {
     watch(observer.takeRecords());
     try {
@@ -629,22 +629,29 @@
       );
   // Scroll writes that move nothing on purpose, as `EXPECTED` lists DOM writes:
   // CodeMirror's measure puts back the scroll its height map anchors, which the browser
-  // clamps at the editor's end; Effect UI's own internal writes (`keepingScroll`, controlled
-  // input selection restore) run inside `vendor/effect-ui.js` (Leaf's `HtmlCommand`
-  // scrolls go through `dom/scrolling.js`, whose frame sits on the stack); and a
-  // landing or a step stops a scroll the browser drives, which this watch can't see
-  // (dom/arrivals.js, `stopWhereItStands`).
+  // clamps at the editor's end; and Effect UI's own internal writes (`keepingScroll`,
+  // controlled input selection restore) run inside `vendor/effect-ui.js` (Leaf's
+  // `HtmlCommand` scrolls go through `dom/scrolling.js`, whose frame sits on the stack).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
     (by) => /vendor\/effect-ui\.js:/.test(by[0]),
-    (by) => /^stopWhereItStands\b/.test(by[0]),
   ];
+  // A landing or a step stops a scroll the browser drives, which this watch can't see, by
+  // a smooth write and an instant one to where the box stands (dom/arrivals.js,
+  // `stopWhereItStands`), so the box of a smooth write may take one that moves nothing in
+  // the same task. The runtime's frames carry no names to know it by, since it's served
+  // minified.
+  let stopping = null;
   // Run one scroll write to `box`, `options` saying how it moves.
   const scrollWrite = (box, how, options, write) => {
     const by = box ? pageFrames() : [];
+    if (by.length && options.behavior === "smooth") {
+      stopping = box;
+      queueMicrotask(() => (stopping = null));
+      return write();
+    }
     if (
       !by.length ||
-      options.behavior === "smooth" ||
       ((options.behavior ?? "auto") === "auto" &&
         getComputedStyle(box).scrollBehavior === "smooth")
     )
@@ -654,6 +661,7 @@
     if (
       box.scrollLeft === scrollLeft &&
       box.scrollTop === scrollTop &&
+      box !== stopping &&
       !EXPECTED_SCROLLS.some((expected) => expected(by))
     ) {
       const finding = { code: "unmoved-scroll", node: place(box), how, by };

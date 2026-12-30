@@ -33,7 +33,7 @@ import {
 import { threadNames } from "../../../../server/records/threads.ts";
 import { SERVED_TIMEOUT_MS } from "../../../../server/render/readiness.ts";
 import { kindsDeclaring } from "../../../../server/source/registry.ts";
-import { DATA_DIR, recordName } from "../../../../server/storage/files.ts";
+import { DATA_DIR } from "../../../../server/storage/files.ts";
 import { armEnvironment, MODELS, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell, loadPage, openTab } from "../../lib/browser.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
@@ -211,7 +211,7 @@ const following = Effect.fnUntraced(function* (live: Live) {
 const openedInputs = (events: ReadonlyArray<EventRecord>): ReadonlySet<string> =>
   new Set(
     selectPickups(events, { phase: "opened" }).flatMap((event) =>
-      event.kind === "pickup" ? event.events : [],
+      event.kind === "delivery" ? event.events : [],
     ),
   );
 
@@ -583,7 +583,7 @@ const executeLive = Effect.fnUntraced(function* (run: UsabilityRun) {
   }
 }, Effect.scoped);
 
-/** Put the conversation an elided thread leaves out on the page after the handover, so
+/** Put the conversation an elided thread leaves out on the page after the handoff, so
  *  that the agent's setup can't show it the premise the case hides. */
 const elideHistory = Effect.fnUntraced(function* (at: WatchedPage) {
   const texts = JSON.parse(
@@ -605,9 +605,7 @@ const LAYER_DIRS = new Set(["runtime", "vendor", "widgets", "instructions"]);
 
 /** Whether a page's file belongs in a sample's copy, unlike its layer's and its server's. */
 const isPageOwn = (name: string): boolean =>
-  !LAYER_DIRS.has(name) &&
-  recordName(name) !== "service.json" &&
-  !/\.(lock|js|css)$/.test(name);
+  !LAYER_DIRS.has(name) && name !== "service.json" && !/\.(lock|js|css)$/.test(name);
 
 /** Copy every page the run made into the sample, by its place in the list since two may
  *  share a name, and stop what serves it. */

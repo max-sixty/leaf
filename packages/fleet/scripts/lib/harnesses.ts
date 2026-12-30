@@ -99,6 +99,13 @@ export function launchEnvironment(): Environment {
   return env;
 }
 
+/** What the user calls each harness Fleet starts sessions in. */
+export const HARNESS_NAMES: Readonly<Record<string, string>> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  antigravity: "Antigravity",
+};
+
 type Ran = Readonly<{ status: number; stdout: string; stderr: string }>;
 
 /** Run a program to its end, given `stdin` or none. */

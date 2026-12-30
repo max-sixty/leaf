@@ -14,21 +14,21 @@ import {
   FileSystem,
   Layer,
   Path,
+  PlatformError,
   Scope,
 } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
-import { Leases, ServerChangingError } from "../platform/leases";
+import { Leases } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
 import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
 import { appendComment as addComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
-import { payloadProvenance } from "../source/layer";
-import { canonicalPath, pluginRoot, recordName } from "../storage/files";
+import { installProvenance } from "../source/layer";
+import { canonicalPath, pluginRoot } from "../storage/files";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
@@ -58,6 +58,7 @@ import {
   harnessOverrides,
   hookContext,
   hookLines as hook,
+  mockSpawnerLayer,
 } from "./test-helpers";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Hooks } from "./hooks";
@@ -89,8 +90,8 @@ const sessionSuffixes = (session: string) =>
       .readDirectory(home.sessionsDir)
       .pipe(Effect.orElseSucceed(() => [] as Array<string>));
     return names
-      .filter((n) => n.startsWith(`${key}.`) || n.startsWith(`${key}@`))
-      .map((n) => recordName(n).slice(key.length + 1))
+      .filter((n) => n.startsWith(`${key}.`))
+      .map((n) => n.slice(key.length + 1))
       .sort();
   });
 
@@ -173,7 +174,10 @@ describe("agents/session-lifecycle contracts", () => {
           assert.strictEqual(after.generation, before.generation);
           assert.strictEqual(turnIdOf(after), "provider");
           assert.isTrue(after.providerNamedTurns);
-          assert.deepStrictEqual(after.owner, { kind: "pid", pid: process.pid });
+          assert.deepStrictEqual(after.owner, {
+            kind: "conversation",
+            pid: process.pid,
+          });
         });
       }
 
@@ -193,7 +197,6 @@ describe("agents/session-lifecycle contracts", () => {
     "cleans session files on end, protects newer lifecycle shapes in retireDead, and manages `session set` / `session list`",
     "leaf-slc-files-",
     function* ({ dir, st, fs, p }) {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const page = yield* makePage(dir, "page");
 
       // 1. File retention rules on end + retireDead protecting a newer shape's record.
@@ -229,32 +232,37 @@ describe("agents/session-lifecycle contracts", () => {
           yield* s.promptTurn("ended-empty");
           yield* s.endSession("ended-empty");
           yield* s.ensure("dead-job", { kind: "job", dir: p.join(dir, "missing-job") });
-          yield* s.ensure("upgraded", { kind: "pid", pid: 999_999_999 });
-          const newer = p.join(
-            home.sessionsDir,
-            `${sessionKey("upgraded")}@${SESSION_LIFECYCLE.since + 1}.${LIFECYCLE_SUFFIX}`,
-          );
-          yield* fs.writeFileString(newer, '{"format": "leaf-session/future"}');
 
           yield* s.retireDead((rec) => hs.ownerLives(rec.owner, rec, rec.id));
           assert.deepStrictEqual(yield* sessionSuffixes("ended-empty"), []);
           assert.deepStrictEqual(yield* sessionSuffixes("dead-job"), []);
-          assert.isTrue(yield* fs.exists(newer));
-          assert.isNotNull(yield* s.readLifecycle("upgraded"));
         },
         { extra: { CLAUDE_PID: String(process.pid) } },
       );
 
       // 2. `session set` / `session list`: subdir resolution, branches, non-git refusal, empty replacement, retireDead cleanup.
       const [repo, other] = [p.join(dir, "repo"), p.join(dir, "other")];
-      for (const r of [repo, other])
-        yield* spawner.exitCode(ChildProcess.make("git", ["init", "-q", r]));
+      for (const r of [repo, other]) {
+        yield* fs.makeDirectory(p.join(r, ".git"), { recursive: true });
+      }
       const [canonRepo, canonOther] = yield* Effect.all([
         canonicalPath(repo),
         canonicalPath(other),
       ]);
       const srcSubdir = p.join(canonRepo, "src");
       yield* fs.makeDirectory(srcSubdir);
+      const gitCommonDir = mockSpawnerLayer((cmd, args, cwd) => {
+        assert.strictEqual(cmd, "git");
+        assert.deepStrictEqual(args, [
+          "rev-parse",
+          "--path-format=absolute",
+          "--git-common-dir",
+        ]);
+        if (cwd === srcSubdir) {
+          return { stdout: `${p.join(canonRepo, ".git")}\n` };
+        }
+        return { exitCode: 128, stderr: "not a git repository" };
+      });
       const cst = p.join(dir, "change-state");
       const setIn = (
         sid: string,
@@ -265,6 +273,7 @@ describe("agents/session-lifecycle contracts", () => {
         runWith(
           { XDG_STATE_HOME: cst, CLAUDE_CODE_SESSION_ID: sid, CLAUDE_PID: String(pid) },
           cmdSessionSet(wt, br, srcSubdir),
+          { spawner: gitCommonDir },
         );
 
       const first = yield* setIn("s1", process.pid, [srcSubdir, canonOther], ["cloud"]);
@@ -436,7 +445,7 @@ describe("agents/session-lifecycle contracts", () => {
           );
           yield* TestClock.adjust(Duration.millis(50));
           if (ending === "session end") yield* endInst("s1");
-          const claimFile = PAGE_CLAIM.file(home.claimPath(page), p);
+          const claimFile = home.claimPath(page);
           const claimBytes = yield* fs.readFileString(claimFile);
           assert.isFalse(yield* claimActive(page));
 
@@ -445,7 +454,7 @@ describe("agents/session-lifecycle contracts", () => {
           assert.isTrue(yield* Claims.use((c) => c.isActive(held)));
           assert.strictEqual(yield* fs.readFileString(claimFile), claimBytes);
           assert.deepStrictEqual(held.session!.owner, {
-            kind: "pid",
+            kind: "conversation",
             pid: process.pid,
           });
           assert.isFalse(isTurnOpen(held.session));
@@ -481,9 +490,9 @@ describe("agents/session-lifecycle contracts", () => {
               c.publish(page, { ...cur.claim, generation: other.generation }),
             );
           }
-          const lifeFile = SESSION_LIFECYCLE.file(
-            p.join(home.sessionsDir, `${sessionKey("s1")}.${LIFECYCLE_SUFFIX}`),
-            p,
+          const lifeFile = p.join(
+            home.sessionsDir,
+            `${sessionKey("s1")}.${LIFECYCLE_SUFFIX}`,
           );
           const beforeLife = yield* readLife("s1");
           assert.isTrue(isTurnOpen(beforeLife));
@@ -619,14 +628,18 @@ describe("agents/session-lifecycle contracts", () => {
         claudeEnv(forkSt, "s-untakable", { CLAUDE_JOB_DIR: untakableJob }),
         hook("claude-code", "SessionStart", "s-untakable", { source: "fork" }),
         {
-          wrapLeases: (real) =>
-            Leases.of({
-              ...real,
-              acquireServing: (pageDir) =>
-                Effect.fail(
-                  new ServerChangingError({ pageDir, reason: "server changing" }),
-                ),
-            }),
+          wrapClaims: (real) => ({
+            ...real,
+            publish: () =>
+              Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "writeFile",
+                  description: "claim refused",
+                }),
+              ),
+          }),
         },
       );
       assert.include(hookContext(untakableOut[0]!), `leaf server start ${forkPage}`);
@@ -746,20 +759,37 @@ describe("agents/session-lifecycle contracts", () => {
         elsewhere,
       );
 
-      // A take that fails, as while something else changes the page's server, is owed.
-      yield* inClaude(st, "s1", function* () {
-        yield* Leases.use((leases) => leases.acquireServing(page));
-        const s1 = (yield* (yield* Harnesses).fromEnv)!;
-        const untaken = yield* Reconnect.use((r) =>
-          r.serveResumed(s1, { startedMs: 0 }),
-        );
-        assert.deepStrictEqual(
-          untaken.map(({ code }) => code),
-          ["server-down"],
-        );
-        assert.deepStrictEqual(yield* holders, ["s2", "s2"]);
-        yield* endInst("s1");
-      });
+      // A take that fails keeps the page owed in `movedPages`.
+      yield* inClaude(
+        st,
+        "s1",
+        function* () {
+          const s1 = (yield* (yield* Harnesses).fromEnv)!;
+          const untaken = yield* Reconnect.use((r) =>
+            r.serveResumed(s1, { startedMs: 0 }),
+          );
+          assert.deepStrictEqual(
+            untaken.map(({ code }) => code),
+            ["server-down"],
+          );
+          assert.deepStrictEqual(yield* holders, ["s2", "s2"]);
+          yield* endInst("s1");
+        },
+        {
+          wrapClaims: (real) => ({
+            ...real,
+            publish: () =>
+              Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "writeFile",
+                  description: "claim refused",
+                }),
+              ),
+          }),
+        },
+      );
 
       // Each session the page is taken from has it back in turn.
       assert.deepStrictEqual(yield* resumeFirst, ["s1", "s2"]);
@@ -972,7 +1002,7 @@ describe("agents/session-lifecycle contracts", () => {
       const oldInstalledDir = p.join(dir, "plugins/cache/leaf/leaf/0a0a0a0a0a0a");
       yield* fs.makeDirectory(p.join(checkoutDir, ".git"), { recursive: true });
       yield* fs.makeDirectory(oldInstalledDir, { recursive: true });
-      const currentRuntime = yield* payloadProvenance({ includePath: true });
+      const currentRuntime = yield* installProvenance({ includePath: true });
 
       const cases = [
         ["another installed copy", true],
@@ -1030,15 +1060,7 @@ describe("agents/session-lifecycle contracts", () => {
             if (name.endsWith("at an older protocol")) yield* writeOldProtocol(page);
             if (name.endsWith("before a resume")) yield* s.endHarnessInstance("s1");
             if (name === "in-place git update, after session shape change") {
-              const lcFile = SESSION_LIFECYCLE.file(
-                home.sessionFile("s1", LIFECYCLE_SUFFIX),
-                p,
-              );
-              const oldLc = p.join(
-                home.sessionsDir,
-                `${sessionKey("s1")}@${SESSION_LIFECYCLE.since - 1}.${LIFECYCLE_SUFFIX}`,
-              );
-              yield* fs.rename(lcFile, oldLc);
+              yield* SESSION_LIFECYCLE.remove(home.sessionFile("s1", LIFECYCLE_SUFFIX));
               assert.isFalse(yield* claimActive(page));
             }
             if (name.endsWith("at a compaction first")) {
@@ -1090,9 +1112,7 @@ describe("agents/session-lifecycle contracts", () => {
         const canonB = yield* canonicalPath(sharedB);
         yield* cmdClaim(canonB, { alongside: true });
 
-        const [fileA, fileB] = [sharedA, canonB].map((pg) =>
-          PAGE_CLAIM.file(home.claimPath(pg), p),
-        );
+        const [fileA, fileB] = [sharedA, canonB].map((pg) => home.claimPath(pg));
         const [bytesA, bytesB] = yield* Effect.all([
           fs.readFileString(fileA!),
           fs.readFileString(fileB!),

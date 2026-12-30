@@ -22,12 +22,11 @@ const groups = [
   { key: "plan", search: "plan thread", actions: [item("thread")] },
 ];
 
-const sheet = (shown) => ({ targets: new Map(), groups: shown, threads: new Map() });
+const sheet = (shown) => ({ groups: shown, threads: new Map() });
 
 const opening = ({ entry = null, coarse = false, query = "" }) => ({
   key: 1,
   entry,
-  returnTo: null,
   landing: landingOf(groups, { entry, spilled: null, coarse, query }),
   place: null,
   query,

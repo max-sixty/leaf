@@ -1,6 +1,6 @@
 /**
  * Pure Effect `Schema` definitions and types for cached render readings
- * (`render-reading@58`) and on-demand drawn visuals (`drawn-visuals@75`).
+ * (`render-reading`) and on-demand drawn visuals (`drawn-visuals`).
  *
  * Separated from `render-reading.ts` so `server/render/` and Node Playwright
  * tests can import `DrawnVisual` without pulling in `server/storage/` or `bun:*`.

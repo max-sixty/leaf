@@ -80,7 +80,7 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { waitsOnStep } from "../../lib/work-standing.js";
+import { waitsOnStep } from "../../shared/work-status.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -103,7 +103,7 @@ import {
   workflowWord,
   hasWorkflowLine,
 } from "./workflow.js";
-import { leafSays } from "../../base/voice.js";
+import { leafText } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
 import type { ResolutionProps } from "./thread-head.js";
 import { partTrail, placedThread } from "./placement.js";
@@ -114,12 +114,11 @@ import { inlineText, joinInline } from "../../lib/inline.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
-import type { MessageCommands } from "./messages.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
 import type { ThreadActs } from "./actions.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
-export type MessageReading = ReturnType<typeof messageReading>;
+type MessageReading = ReturnType<typeof messageReading>;
 export type WorkingMessage = {
   who: string;
   position: number;
@@ -193,11 +192,11 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
   const status = detached
     ? thread.anchor && !gone && repeated
       ? null
-      : leafSays("Not on the page now")
+      : leafText("Not on the page now")
     : anchored && placement?.status === "outdated"
-      ? leafSays("Earlier data")
+      ? leafText("Earlier data")
       : changed
-        ? leafSays("Changed")
+        ? leafText("Changed")
         : null;
   const quoteInline =
     !moved && words && placement?.kind === "passage"
@@ -218,7 +217,7 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
       standsIn(thread.anchor, placement) ||
       Boolean(words && !placement?.exact),
     // A surviving element can still be a destination after its quoted words
-    // have gone (rewritten text, replaced data or a virtual datum). Only a
+    // have gone (rewritten text, replaced data or a virtual item). Only a
     // resolved passage of those words can supply the quote's complete reading, which
     // a passage a move put the thread on (`movedOff`) doesn't hold.
     localReading: Boolean(words) && (placement?.kind !== "passage" || moved),
@@ -393,7 +392,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (server/records/tasks.ts, `ownTaskReading`), and its
   // word opens the task's row in Tasks (messages.js), unless it is a goal that only
-  // waits on one of its steps, which has none (lib/work-standing.ts, `waitsOnStep`).
+  // waits on one of its steps, which has none (shared/work-status.ts, `waitsOnStep`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))
@@ -405,7 +404,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
       .map((task) => [task.id, task]),
   );
   const leaves = (message: ThreadRecord["msgs"][number]) => {
-    if (asking.has(message.id)) return { word: leafSays("Waiting on me"), task: null };
+    if (asking.has(message.id)) return { word: leafText("Waiting on me"), task: null };
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
     if (!task) return null;
     return { word: ownTaskWord(task, agent), task: waitsOnStep(task) ? null : task.id };
@@ -462,7 +461,7 @@ export const threadRecordAtom = Atom.family((key: string) =>
 /** The reading every place drawing the thread `key` names draws from, read once as its
  *  record or the page's agent changes, or null once the thread has left the page. It
  *  stays one value while it reads the same, whether or not a card reads it: the
- *  thread's places tell a reading they decided on by it (held-news.ts, `decide`), and a
+ *  thread's places tell a reading they decided on by it (deferred-updates.ts, `decide`), and a
  *  card's reader keeps a shared value while a new one equals it, as `Equal.equals`
  *  compares them. */
 export const threadReadingAtom = Atom.family((key: string) =>
@@ -472,13 +471,14 @@ export const threadReadingAtom = Atom.family((key: string) =>
   }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 
-export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"> & {
+export type ThreadCommands = {
   reply: { actions: Pick<ThreadActs, "reply" | "edit"> };
-  reaction: Omit<MessageCommands["reaction"], "pressed">;
+  reaction: { actions: Pick<ThreadActs, "setReaction"> };
   resolution: Omit<
     Parameters<typeof changeResolution>[0],
-    "parent" | "key" | "resolved" | "prepareLanding" | "read"
+    "parent" | "key" | "resolved" | "prepareLanding" | "notifications" | "read"
   >;
+  showTask: (task: string) => unknown;
 };
 
 // The resolution as the view draws it: Reopen on a resolved thread, naming who resolved

@@ -198,30 +198,27 @@ describe("agents/t3-code contracts", () => {
             p.join(t3.stateDir, "server-runtime.json"),
             JSON.stringify({ pid: 7000 }),
           );
-          const codexProc = Layer.succeed(
-            ProcessInfo,
-            ProcessInfo.of({
-              pidAlive: (pid) =>
-                Effect.succeed(pid === process.pid || pid === 7001 || pid === 7000),
-              processInfo: (pid) =>
-                Effect.succeed(
-                  pid === 7001
-                    ? { ppid: 7002, name: "codex" }
-                    : pid === process.pid
-                      ? { ppid: 7001, name: "bun" }
-                      : undefined,
-                ),
-              processArgv: (pid) =>
-                Effect.succeed(pid === 7001 ? ["/usr/local/bin/codex"] : undefined),
-              ancestry: () =>
-                Effect.succeed([
-                  { pid: process.pid, name: "bun" },
-                  { pid: 7001, name: "codex" },
-                  { pid: 7002, name: "sh" },
-                  { pid: 7000, name: "t3" },
-                ]),
-            }),
-          );
+          const codexProc = Layer.mock(ProcessInfo)({
+            pidAlive: (pid) =>
+              Effect.succeed(pid === process.pid || pid === 7001 || pid === 7000),
+            processInfo: (pid) =>
+              Effect.succeed(
+                pid === 7001
+                  ? { ppid: 7002, name: "codex" }
+                  : pid === process.pid
+                    ? { ppid: 7001, name: "bun" }
+                    : undefined,
+              ),
+            processArgv: (pid) =>
+              Effect.succeed(pid === 7001 ? ["/usr/local/bin/codex"] : undefined),
+            ancestry: () =>
+              Effect.succeed([
+                { pid: process.pid, name: "bun" },
+                { pid: 7001, name: "codex" },
+                { pid: 7002, name: "sh" },
+                { pid: 7000, name: "t3" },
+              ]),
+          });
           const nestedCodex = yield* Harnesses.use((h) => h.fromEnv).pipe(
             Effect.provide(
               makeAgentTestLayer(
@@ -246,29 +243,26 @@ describe("agents/t3-code contracts", () => {
             JSON.stringify({ pid: 7000 }),
           );
           const claudeTreeProc = (claudePpid: number) =>
-            Layer.succeed(
-              ProcessInfo,
-              ProcessInfo.of({
-                pidAlive: (pid) =>
-                  Effect.succeed(pid === process.pid || pid === 7010 || pid === 7000),
-                processInfo: (pid) =>
-                  Effect.succeed(
-                    pid === 7010
-                      ? { ppid: claudePpid, name: "claude" }
-                      : pid === process.pid
-                        ? { ppid: 7010, name: "bun" }
-                        : undefined,
-                  ),
-                processArgv: () => Effect.undefined,
-                ancestry: () =>
-                  Effect.succeed([
-                    { pid: process.pid, name: "bun" },
-                    { pid: 7010, name: "claude" },
-                    ...(claudePpid !== 7000 ? [{ pid: claudePpid, name: "sh" }] : []),
-                    { pid: 7000, name: "t3" },
-                  ]),
-              }),
-            );
+            Layer.mock(ProcessInfo)({
+              pidAlive: (pid) =>
+                Effect.succeed(pid === process.pid || pid === 7010 || pid === 7000),
+              processInfo: (pid) =>
+                Effect.succeed(
+                  pid === 7010
+                    ? { ppid: claudePpid, name: "claude" }
+                    : pid === process.pid
+                      ? { ppid: 7010, name: "bun" }
+                      : undefined,
+                ),
+              processArgv: () => Effect.undefined,
+              ancestry: () =>
+                Effect.succeed([
+                  { pid: process.pid, name: "bun" },
+                  { pid: 7010, name: "claude" },
+                  ...(claudePpid !== 7000 ? [{ pid: claudePpid, name: "sh" }] : []),
+                  { pid: 7000, name: "t3" },
+                ]),
+            });
           const ownedClaude = yield* Harnesses.use((h) => h.fromEnv).pipe(
             Effect.provide(
               makeAgentTestLayer(
@@ -527,7 +521,7 @@ process.exit(0);
             });
             yield* TestClock.adjust("2 seconds");
             assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
-              state: "terminal",
+              state: "awaiting_user",
               since: "2026-12-24T12:01:00.000Z",
             });
 
@@ -553,6 +547,78 @@ process.exit(0);
             );
             yield* TestClock.adjust("2 seconds");
             assert.isFalse(yield* harnesses.inputWakes(harness));
+          }).pipe(Effect.provide(makeAgentTestLayer(env)));
+        }),
+      ),
+  );
+
+  it.effect(
+    "does not cache unavailable SQLite snapshots while caching alive snapshots within TTL",
+    () =>
+      withDir("leaf-t3-unavail-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const t3 = yield* initT3Fixture(dir, fs, p, { serverPid: process.pid });
+          t3.withDb((db) => {
+            db.run(
+              "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
+              ["thread-cache", "Cache Thread"],
+            );
+            db.run(
+              "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, requested_at, completed_at) VALUES (?, ?, 1, 'running', '2026-12-24T12:00:00.000Z', NULL)",
+              ["run-1", "thread-cache"],
+            );
+          });
+
+          const stateHome = p.join(dir, "state");
+          const env = {
+            XDG_STATE_HOME: stateHome,
+            T3CODE_HOME: t3.baseDir,
+            T3CODE_THREAD_ID: "thread-cache",
+          };
+          const harness = {
+            name: "t3-code" as const,
+            session: "thread-cache",
+            agent: "T3 Code",
+          };
+
+          yield* Effect.gen(function* () {
+            const harnesses = yield* Harnesses;
+            const owner = yield* harnesses.owner(harness);
+            const lifecycle = yield* Sessions.use((s) =>
+              s.ensure("thread-cache", owner),
+            );
+
+            // Corrupt SQLite transiently -> unavailable (fail-open ownerLives, null liveTurn).
+            const backup = p.join(dir, "statev2.sqlite.bak");
+            yield* fs.rename(t3.dbPath, backup);
+            yield* fs.writeFileString(t3.dbPath, "not a sqlite database");
+            assert.isNull(yield* harnesses.liveTurn(harness));
+            assert.isTrue(
+              yield* harnesses.ownerLives(owner, lifecycle, "thread-cache"),
+            );
+
+            // Restore DB without advancing TestClock: unavailable result was NOT cached.
+            yield* fs.rename(backup, t3.dbPath);
+            assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
+              state: "busy",
+              since: "2026-12-24T12:00:00.000Z",
+            });
+
+            // Alive snapshot IS cached within TTL, then refreshes once TTL expires.
+            t3.withDb((db) => {
+              db.run(
+                "UPDATE orchestration_v2_projection_runs SET status = 'completed', completed_at = '2026-12-24T12:05:00.000Z' WHERE run_id = 'run-1'",
+              );
+            });
+            assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
+              state: "busy",
+              since: "2026-12-24T12:00:00.000Z",
+            });
+            yield* TestClock.adjust("2 seconds");
+            assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
+              state: "idle",
+              since: "2026-12-24T12:05:00.000Z",
+            });
           }).pipe(Effect.provide(makeAgentTestLayer(env)));
         }),
       ),

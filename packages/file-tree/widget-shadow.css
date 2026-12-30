@@ -17,7 +17,7 @@
   display: none;
 }
 :host(.lf-file-tree-rows) [role="treeitem"][data-item-focused="true"]:not(:focus) {
-  background-color: var(--lf-ok-wash);
+  background-color: var(--lf-ok-tint);
 }
 /* A list all in view shows its search only once a letter typed on a row opens it. */
 :host([data-lf-all-in-view]) [data-file-tree-search-container][data-open="false"] {
@@ -31,12 +31,15 @@
 }
 :host(.lf-file-tree-rows) [data-file-tree-search-input] {
   --lf-ring-at: var(--lf-focus-ring-inset);
+  &::placeholder {
+    font-style: italic;
+  }
 }
 /* The foot of a list is shaded while rows go on below it. The ground stands at the end of
  * the rows, where it covers the shade as they reach it. */
 :host(.lf-file-tree-rows) [data-file-tree-virtualized-scroll] {
   background:
-    linear-gradient(transparent, var(--lf-ground) 60%) 0 calc(100% + 1px) / 100% 32px
+    linear-gradient(transparent, var(--lf-surface) 60%) 0 calc(100% + 1px) / 100% 32px
       no-repeat local,
     radial-gradient(
         farthest-side at 50% 100%,
@@ -53,7 +56,7 @@
   padding-block: 2px;
   max-block-size: calc(2lh + 4px);
   overflow: hidden;
-  font: var(--lf-font-file);
+  font: var(--lf-font-small);
 }
 :host(.lf-file-tree-rows) [data-item-section="content"] > :first-child,
 :host(.lf-file-tree-rows) [data-item-section="content"] > :first-child * {

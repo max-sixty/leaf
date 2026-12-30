@@ -20,13 +20,13 @@
         gap: var(--lf-sp-2);
         margin: var(--lf-sp-2) 0;
         color: var(--lf-muted);
-        font: var(--lf-t-6) var(--lf-sans);
+        font: var(--lf-text-xs) var(--lf-sans);
       }
 
       .pr-change-key span {
         padding: 2px 8px;
         border: 1px solid var(--lf-rule);
-        border-radius: var(--lf-r-s);
+        border-radius: calc(var(--lf-r) / 2);
       }
 
       .pr-change-key .pr-added {
@@ -347,7 +347,11 @@ index b856171b57..cfa4f0448e 100644
               >unified_diff_is_net_change_and_subsidiary_diffs_include_untracked</code
             >
           </p>
-          <lf-code id="pr-review-invariants" lines="3018-3023,3041-3044" hi="3041-3044">
+          <lf-code
+            id="pr-review-invariants"
+            lines="3018-3023,3041-3044"
+            highlight="3041-3044"
+          >
             <pre><code class="language-rust">        let real_index = repo.current_worktree().git_dir().unwrap().join("index");
         let index_before = std::fs::read(&amp;real_index).unwrap();
         let unified = PickerRow::compute_unified_diff_preview(&amp;repo, &amp;item, 80);
@@ -369,7 +373,7 @@ index b856171b57..cfa4f0448e 100644
             <code>src/commands/picker/preview_orchestrator.rs</code> ·
             <code>initial_precompute_skips_offscreen_worktrees_but_warms_branches</code>
           </p>
-          <lf-code id="pr-demand-evidence" lines="1230-1248" hi="1238-1248">
+          <lf-code id="pr-demand-evidence" lines="1230-1248" highlight="1238-1248">
             <pre><code class="language-rust">        orch.spawn_initial_precompute(
             &amp;orch.generation(),
             &amp;[first, Arc::clone(&amp;offscreen), Arc::clone(&amp;branch)],
@@ -401,7 +405,11 @@ index b856171b57..cfa4f0448e 100644
             <code>src/git/repository/working_tree.rs</code> ·
             <code>WorkingTree::temp_index</code>
           </p>
-          <lf-code id="pr-temp-index-evidence" lines="843-856" hi="843-846,852-856">
+          <lf-code
+            id="pr-temp-index-evidence"
+            lines="843-856"
+            highlight="843-846,852-856"
+          >
             <pre><code class="language-rust">        let mut temp_file = tempfile::Builder::new()
             .prefix(TEMP_INDEX_PREFIX)
             .tempfile()

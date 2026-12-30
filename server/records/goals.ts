@@ -9,7 +9,7 @@ import { GOAL_ATTRIBUTE } from "../source/registry";
 import type { EventRecord } from "./events";
 import { type AdmissionFinding, makeFinding } from "./findings";
 import type { QuestionRecord } from "./questions";
-import { type WorkRecord, leading } from "./standing";
+import { type WorkRecord, leading } from "./work-status";
 import { type TaskReading, opensOwnTask } from "./tasks";
 
 export const parentTaskError = (

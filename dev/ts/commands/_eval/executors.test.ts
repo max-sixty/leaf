@@ -226,7 +226,7 @@ const playAgent = (
           unacknowledged(events, acknowledged(events)).filter(
             ({ id }) =>
               !events.some(
-                (event) => event.kind === "pickup" && event.events.includes(id),
+                (event) => event.kind === "delivery" && event.events.includes(id),
               ),
           ),
         ),
@@ -268,7 +268,7 @@ const playAgent = (
 /** Take the user's `inputs` into the agent's context, as a harness's hook does. */
 const open = (page: string, inputs: ReadonlyArray<EventRecord>) =>
   append(page, {
-    ...{ kind: "pickup", author: "page", phase: "opened", session: null, turn: null },
+    ...{ kind: "delivery", author: "page", phase: "opened", session: null, turn: null },
     events: inputs.map(({ id }) => id),
   });
 
@@ -444,7 +444,7 @@ describe("authoring", () => {
         yield* runArmLeaf(REPO_ROOT, at.state, ["data", "set", page, "config"], {
           stdin: '"ttl = 5"',
         });
-        yield* leaf(at, "page", "stamp", page, "--text", "First");
+        yield* leaf(at, "page", "publish", page, "--text", "First");
         serving = yield* serveAt({ ...at, page });
         expect((yield* Effect.promise(() => fetch(serving))).ok).toBe(true);
       }),
@@ -578,7 +578,7 @@ const server = Bun.serve({
     if (pathname !== "/_leaf/agent/start") return new Response(null, { status: 404 });
     const reply = { kind: "reply", author: "agent", parent: body.event };
     append("events.jsonl", {
-      ...reply, id: "said", text: "Reading.", ephemeral: true, start: { item: body.event },
+      ...reply, id: "said", text: "Reading.", progress: true, start: { item: body.event },
     });
     append("events.jsonl", {
       ...reply, id: "answered", text: "19 November.", responds: body.event,
@@ -775,7 +775,7 @@ describe("usability", () => {
           "agent reply",
           "user reply",
           "user resolve",
-          "page pickup",
+          "page delivery",
           "page ack",
         ]);
         const [comment, , last] = events.slice(-6);
@@ -864,9 +864,9 @@ describe("usability", () => {
           const now = fs.readFileSync(path.join(page, "index.html"), "utf8");
           const mended = now.replace(/<p id="approach-deadline">.*?<\/p>/, "");
           fs.writeFileSync(path.join(page, "index.html"), mended);
-          yield* leaf(at, "page", "stamp", page, "--text", "Batches of 200");
+          yield* leaf(at, "page", "publish", page, "--text", "Batches of 200");
           // As a session's claim on the page does.
-          fs.symlinkSync(page, path.join(at.state, "leaf", "claim@68.json"));
+          fs.symlinkSync(page, path.join(at.state, "leaf", "claim.json"));
           yield* say(done("Dropped it to 200.", { total_cost_usd: 0.75 }));
         }),
     );
@@ -908,7 +908,7 @@ describe("usability", () => {
   /** Serve the fixture before the session opens, and say so once it has. */
   const handOver = ({ page, at }: PlayedAgent) =>
     Effect.gen(function* () {
-      yield* leaf(at, "page", "stamp", page, "--text", "Handed over").pipe(
+      yield* leaf(at, "page", "publish", page, "--text", "Handed over").pipe(
         Effect.ignore,
       );
       yield* serveAt(at);

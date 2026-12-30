@@ -8,7 +8,7 @@ import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -107,7 +107,7 @@ const VisualFixture = Html.component({
     const attrs = h.props.attrs ?? {};
     const staged = Object.hasOwn(attrs, "staged");
     const outerPart = attrs["outer-part"] ?? "outer";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(VisualMount({ staged, outerPart }))
         .children(h.div.style({ display: "contents" }).prop("innerHTML", MARKUP)),

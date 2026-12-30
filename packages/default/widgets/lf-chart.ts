@@ -11,7 +11,7 @@
  * names the datum of a bar or cell it is inside, or else the point nearest it by Plot's
  * pointer rule, while the pointer is on what Plot drew for that point, a dot or an
  * area, filled or not, or within its reach: a circle round it and a band along its
- * line, as wide as `--lf-aim-floor` (chart.css). It is read from where the pointer is
+ * line, as wide as `--lf-target-min` (chart.css). It is read from where the pointer is
  * rather than from the ring, since the keys, or focus coming back from a comment, move
  * the ring while the pointer rests on a dot. A pointer on an axis, a legend entry or a
  * text the chart draws names that part (chart-drawing.js). Anywhere else in the chart
@@ -35,18 +35,18 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  Busy,
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
+  Tell,
   WalkStop,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { onCurrentLocation } from "/runtime/widget-api.js";
+import { onLocationChange } from "/runtime/widget-api.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { measure } from "/runtime/lib/shown-box.js";
 import { placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -239,11 +239,21 @@ const ChartSurface = Mount.makeStream(
         const saidOf = (point: Point | null, mode: By) =>
           point && mode !== "placed" ? sayPoint(point) : null;
         const select = (nextAt: Point | null, nextBy: By) => {
+          const prev = at;
+          const prevBy = by;
           if (nextAt !== at) clearWalk();
           at = nextAt;
           by = nextBy;
           drawing?.present(at);
           send(Message.TipChanged({ said: saidOf(at, by) }));
+          // Tell readers of `lfParts.at` (`commentTarget`, `targetCommentHint`, `e`)
+          // when focus holds the chart and whether a point is chosen or hovered changes.
+          if (
+            host?.matches(":focus") &&
+            (Boolean(prev) !== Boolean(at) ||
+              (prevBy !== "pointer") !== (by !== "pointer"))
+          )
+            layoutChanged(node);
         };
         const settle = () => {
           if (settled) return;
@@ -350,7 +360,7 @@ const ChartSurface = Mount.makeStream(
           node.addEventListener(type, touched, { signal, passive: true });
 
         const unlistenFocus = host
-          ? onCurrentLocation((target, cause) => {
+          ? onLocationChange((target, cause) => {
               if (target !== host) return;
               queueMicrotask(() => {
                 if (
@@ -398,9 +408,10 @@ const ChartSurface = Mount.makeStream(
                 return drawing.partUnder(target, pointer, near ?? at);
               }
               if (by !== "pointer") return at && drawing.partAt(at);
-              const under =
-                pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
-              return under ? drawing.partUnder(under, pointer, at) : null;
+              if (!at || !pointer || away) return null;
+              const under = document.elementFromPoint(pointer.x, pointer.y);
+              const on = under && drawing.pointAt(under, pointer.x, pointer.y, at);
+              return on ? drawing.partAt(on) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -444,6 +455,7 @@ const ChartSurface = Mount.makeStream(
             at = null;
             by = "pointer";
             plot.present(null);
+            layoutChanged(node);
             return;
           }
           const landed = stepPoint(plot.reading, at ?? place, action.key);
@@ -618,7 +630,7 @@ export const Chart = Html.component({
       .class("lf-chart-drawing")
       .attr("data-lf-gen", "1")
       .onMount(ChartSurface({ source, ring, action }));
-    const hold = waiting && Busy(h, {});
+    const hold = waiting && Tell(h, { key: "busy", props: { busy: true } });
     const tip =
       said &&
       placedTip(h, {
@@ -627,7 +639,7 @@ export const Chart = Html.component({
         ...said,
       });
     // The keys stand on the chart's own element, so they work wherever in it the user is.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
         // A chart with points to step through takes a stop of its own.

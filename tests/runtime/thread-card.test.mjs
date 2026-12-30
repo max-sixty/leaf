@@ -646,18 +646,6 @@ test("pressing a slotted notice press or row chrome begins no reply, and a press
 test("the page presents a thread message once its code is dressed, and again after an edit", async (t) => {
   const host = document.createElement("div");
   document.body.append(host);
-  const commands = {
-    reply: {},
-    reaction: { actions: { setReaction: () => {} } },
-    edit: {
-      land: () => {},
-      saved: () => {},
-      previous: () => null,
-      opening: () => {},
-      reveal: () => {},
-    },
-    showTask: () => {},
-  };
   const propsOf = (html) => ({
     message: {
       key: "m1",
@@ -681,7 +669,8 @@ test("the page presents a thread message once its code is dressed, and again aft
     folded: false,
     arrived: false,
     news: null,
-    commands,
+    copying: null,
+    keys: null,
   });
   const scope = Scope.makeUnsafe();
   const root = Effect.runSync(

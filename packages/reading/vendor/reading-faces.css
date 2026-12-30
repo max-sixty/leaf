@@ -1,4 +1,4 @@
-/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
+/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.ts. */
 @scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* The default face of a native control the page writes, and of its label: Leaf's ui
  * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
@@ -27,18 +27,18 @@
   word-spacing: normal;
   text-transform: none;
 }
-/* On a touch screen, a field the user types in takes the entry floor (tokens.css,
-   `--lf-entry-floor`) as its default size, since iOS Safari zooms the page onto a
+/* On a touch screen, a field the user types in takes the input text minimum (tokens.css,
+   `--lf-input-text-min`) as its default size, since iOS Safari zooms the page onto a
    smaller field as it takes focus. A size the page gives its own field outranks it. */
 @media (pointer: coarse) {
   :where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"])),
   :where(:root body select:not(.lf-chrome *)),
   :where(:root body textarea:not(.lf-chrome *)) {
-    font-size: max(var(--lf-entry-floor), var(--lf-t-5));
+    font-size: max(var(--lf-input-text-min), var(--lf-text-sm));
   }
 }
 
-/* Generated from browser/styles/components/controls.css by build/styles.mjs. */
+/* Generated from browser/styles/components/controls.css by build/styles.ts. */
 
 /* Region "Face: Word" */
 :where(button:not([data-lf-offer], .lf-chrome *)) {
@@ -48,10 +48,8 @@
   white-space: inherit;
   background-color: #0000;
   border: 1px solid #0000;
-  justify-content: center;
-  align-items: center;
-  padding-block-start: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
-  padding-block-end: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-block-start: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
+  padding-block-end: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
   padding-inline-start: var(--lf-control-pad);
   padding-inline-end: var(--lf-control-pad);
   text-decoration: none;
@@ -95,8 +93,8 @@
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
   padding: var(--lf-choice-pad);
-  min-block-size: var(--lf-aim-floor);
-  min-inline-size: var(--lf-aim-floor);
+  min-block-size: var(--lf-target-min);
+  min-inline-size: var(--lf-target-min);
   box-sizing: border-box;
   cursor: pointer;
   font: var(--lf-font-ui);
@@ -226,14 +224,14 @@
 :where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))[aria-pressed="true"]) {
   color: var(--lf-ink);
   border-color: var(--lf-ok);
-  background: var(--lf-ok-wash);
+  background: var(--lf-ok-tint);
 }
 
 /* Region "Face: Field" */
 :where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
-  height: var(--lf-line);
+  height: var(--lf-control-height);
   padding: 0 var(--lf-control-pad);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   color: var(--lf-ink);
   background-color: var(--lf-card);
@@ -287,10 +285,10 @@
 }
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker(select) {
-  --lf-ground: var(--lf-card);
-  border: 1px solid var(--lf-border);
+  --lf-surface: var(--lf-card);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
   padding: var(--lf-sp-1) 0;
@@ -343,7 +341,7 @@
 }
 
 :where(input:not([data-lf-offer], .lf-chrome *))::placeholder, :where(textarea:not([data-lf-offer], .lf-chrome *))::placeholder {
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
   opacity: 1;
 }
 
@@ -352,7 +350,7 @@
 @scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* Inline phrasing face: code, sample output, and keyboard keys.
  *
- * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
  * packages, and composed by `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread
  * transcripts, rendered Markdown, and `lf-text-document` previews) and `DRAWN_PHRASING`
  * (`.lf-phrasing`, echoed authored inline markup in chrome, tooltips, and generated
@@ -374,9 +372,9 @@ kbd:where(:not(.lf-key-badge, :is(th, td) *)) {
 code:where(:not([data-lf-formula])),
 samp,
 kbd {
-  background: var(--lf-code-inline-bg, var(--lf-chip));
+  background: var(--lf-chip);
   border-radius: var(--lf-r-s);
-  padding: var(--lf-code-inline-pad);
+  padding: 1px 5px;
   font-size: var(--lf-code-inline-size);
   font-family: var(--lf-mono);
   direction: ltr;
@@ -388,7 +386,7 @@ kbd {
    surfaces.css, whose rule outranks these), so a shortcut the page names looks like
    the one Leaf shows. */
 kbd {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   background: var(--lf-chip);
   padding: 1px 5px;
 }
@@ -396,7 +394,7 @@ kbd {
 /* Shared links and code-block face.
  *
  * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
- * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
  * packages, and composed directly by `server/source/layer-sheets.ts` into `DRAWN_TEXT`
  * (thread transcripts, rendered Markdown, and `lf-text-document` Markdown previews) in
  * `lf-base` and `lf-shadow`. Each consumer wraps these rules in `@layer
@@ -419,20 +417,21 @@ kbd {
  * which makes the block a vertical scroller and changes sticky-header clearance. */
 pre {
   --lf-code-block: 1;
+  margin: var(--lf-block-gap) 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-indent: min(2ch, 100%) hanging each-line;
   overflow: auto hidden;
-  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
-  background: var(--lf-pre-bg);
-  border: 1px solid var(--lf-code-border);
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-code-scheme */
+  background: var(--lf-card);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-code-line) var(--lf-pre-inset)
     calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-family: var(--lf-mono);
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font-variant-ligatures: none;
 }
 
@@ -459,7 +458,7 @@ pre > :is(code, samp, kbd) {
 }
 
 pre mark {
-  background: var(--lf-hi-tint);
+  background: var(--lf-warn-tint);
   color: inherit;
 }
 
@@ -488,7 +487,7 @@ a[data-lf-external]::after {
 
 /* Flow and editorial prose face.
  *
- * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
+ * Consumed at build time (`build/styles.ts`) by `packages/reading` (the whole sheet)
  * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
  * `ui-flow.css`, and `#region editorial` inside `.reading-prose`), and composed by
  * `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread transcripts, rendered
@@ -511,8 +510,8 @@ table {
   display: block;
   overflow: auto hidden;
   border-collapse: collapse;
-  font: var(--lf-t-5)/1.5 var(--lf-sans);
-  margin: 18px 0;
+  font: var(--lf-text-sm)/1.5 var(--lf-sans);
+  margin: var(--lf-block-gap) 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -548,7 +547,7 @@ caption {
 }
 
 blockquote {
-  margin: 18px 0;
+  margin: var(--lf-block-gap) 0;
   padding: 2px var(--lf-quote-inset);
   border: var(--lf-quote-rule);
   border-block-width: 0;
@@ -595,10 +594,10 @@ tr > :last-child {
 /* #endregion */
 
 th:not([scope="row"]) {
-  font-size: var(--lf-t-working-label);
+  font-size: var(--lf-text-label);
   color: var(--lf-muted);
   font-weight: 600;
-  border-bottom-color: var(--lf-border);
+  border-bottom-color: var(--lf-rule);
 }
 
 th[scope="row"] {
@@ -650,7 +649,7 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
     max-inline-size: var(--lf-row-names-max, min(var(--lf-wide) / 2, 35cqi));
   }
   &[data-lf-more-before] > * > tr > :where(th, td):first-child {
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
   @media screen {
     @container lf-row-names style(--lf-names-focus: 0) {
@@ -665,7 +664,7 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
         inline-size: var(--lf-more-fade, 24px);
         background: linear-gradient(
           to var(--lf-names-clear-to),
-          var(--lf-ground),
+          var(--lf-surface),
           transparent
         );
         pointer-events: none;
@@ -679,26 +678,26 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
 /* Editorial figures wear Leaf's capture frame (1px ring + lowest lift). Narrowed to
    `figure > img` so bare inline badges, README logos, and editor spacer images never
    acquire spurious shadows. Thread attachments wear the same frame via controls.css. */
-figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
+figure > img:where(:not([data-lf-frame] img)) {
   border-radius: var(--lf-r);
   box-shadow:
-    0 0 0 1px var(--lf-ring, var(--lf-border)),
+    0 0 0 1px var(--lf-ring, var(--lf-rule)),
     var(--lf-raise-1);
 }
 
 @media (forced-colors: active) {
-  figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
+  figure > img:where(:not([data-lf-frame] img)) {
     outline: 1px solid CanvasText;
   }
 }
 /* #endregion */
 
-/* A bounded block (base.css, `[data-lf-bound]`) keeps a region mark's room inside the
+/* A bounded block (base.css, `[data-lf-scrollable]`) keeps a region mark's room inside the
    box it scrolls in, on every side. The rule has no weight, so a box that pads itself,
    as a list or a code block does, keeps its own padding, and one that moves its bound
-   onto a box inside it (`data-lf-bound-inner`) is not the box that scrolls. */
+   onto a box inside it (`data-lf-scroll-inner`) is not the box that scrolls. */
 @media screen {
-  :where([data-lf-bound]:not([data-lf-bound-inner])) {
+  :where([data-lf-scrollable]:not([data-lf-scroll-inner])) {
     padding: var(--lf-focus-region-room);
     --lf-top-start: calc(-1 * var(--lf-focus-region-room));
   }
@@ -731,7 +730,7 @@ hr {
 
 /* Headings are the body face at weight, size and spacing. */
 h1 {
-  font-size: var(--lf-t-1);
+  font-size: var(--lf-text-2xl);
   line-height: 1.16;
   letter-spacing: -0.014em;
   margin: 0 0 12px;
@@ -739,7 +738,7 @@ h1 {
 }
 
 h2 {
-  font-size: var(--lf-t-2);
+  font-size: var(--lf-text-xl);
   line-height: 1.25;
   letter-spacing: -0.008em;
   margin: var(--lf-h2-start) 0 12px;
@@ -747,7 +746,7 @@ h2 {
 }
 
 h3 {
-  font-size: var(--lf-t-3);
+  font-size: var(--lf-text-lg);
   line-height: 1.3;
   margin: var(--lf-sp-5) 0 8px;
   text-wrap: balance;
@@ -762,7 +761,7 @@ p {
 
 /* An eyebrow is a `<p>` before a heading in `<hgroup>`. */
 hgroup > p:first-child {
-  font-size: var(--lf-t-6);
+  font-size: var(--lf-text-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--lf-muted);
@@ -783,13 +782,18 @@ hgroup > :is(h1, h2, h3):not(:first-child) {
 }
 
 figure {
-  margin: var(--lf-figure-margin-block) 0;
+  margin: var(--lf-block-gap) 0;
 }
 
 figcaption {
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
   color: var(--lf-muted);
-  margin-top: 8px;
+  margin-block-start: var(--lf-sp-2);
+}
+
+figure > figcaption:first-child {
+  margin-block-start: 0;
+  margin-block-end: var(--lf-sp-2);
 }
 
 img,
@@ -822,7 +826,7 @@ img:where([height]:not([width])) {
 /* Supporting detail needs only its native disclosure marker. */
 details {
   padding-block: 8px;
-  margin: var(--lf-details-margin-block) 0;
+  margin: var(--lf-block-gap) 0;
   --lf-block-frame: trim;
 }
 
@@ -838,12 +842,12 @@ details + details {
 summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
 }
 @media screen and (pointer: coarse) {
   summary {
     box-sizing: border-box;
-    min-block-size: var(--lf-aim-floor);
+    min-block-size: var(--lf-target-min);
   }
 }
 

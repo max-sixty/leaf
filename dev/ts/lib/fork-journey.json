@@ -79,7 +79,7 @@
               "author": "agent",
               "agent": "Claude",
               "text": "Reading the cards in the page source to find which one a release manager would ask about first",
-              "ephemeral": true
+              "progress": true
             }
           ],
           "summaries": [],

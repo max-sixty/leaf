@@ -39,8 +39,10 @@
 import { Effect, type Scope } from "/vendor/effect-ui.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";
-import { getService } from "../../base/document-context.js";
-import { Notifications, type NoticePress } from "../../transport/notifications.js";
+import type {
+  NoticePress,
+  NotificationsService,
+} from "../../transport/notifications.js";
 import { onward } from "../walk-position.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { inlineWords } from "../../base/voice.js";
@@ -92,6 +94,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
   prepareLanding,
   actions,
   undo,
+  notifications,
   scope,
   read,
 }: {
@@ -101,6 +104,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
   prepareLanding?: (() => Landing | null) | null;
   actions: Pick<ThreadActs, "setResolved">;
   undo: Pick<Undo["Service"], "offerUndo" | "retainGesture" | "returnToThread">;
+  notifications: NotificationsService;
   scope: Scope.Scope;
   read: AtomRead;
 }) {
@@ -122,8 +126,9 @@ export const changeResolution = Effect.fnUntraced(function* ({
       ? "All threads resolved"
       : inlineWords(joinInline(["Resolved ", named], ""));
   const back = undo.offerUndo(attempt);
-  getService(Notifications).notice(said, {
+  notifications.notice(said, {
     about: "resolution",
+    moment: resolved ? "notice" : "resolve",
     stands: (get) => back.stands(get) && !(all && anyOpenThread(get)),
     press: next?.press
       ? { ...next.press, stands: back.stands }

@@ -12,7 +12,10 @@ name: ci
 #   The daily schedule also runs the benchmark (`bench`), whose readings gate
 #   nothing;
 # - a dispatch given `flake` runs only `test-macos`, which runs `leaf-dev suite flake`
-#   with those arguments in place of the suite.
+#   with those arguments in place of the suite;
+# - a dispatch given `spec` and/or `project` runs only the targeted Playwright tests (on
+#   `test-firefox` when `project` ends with `-firefox`, otherwise on `test`), skipping
+#   `pnpm run check`, server tests, pre-commit hooks, and `test-macos`.
 # The daily schedule also runs the developer-tool tests and a new user's
 # first run on a bare machine, and keeps a compiled Leaf for each platform to download
 # (`executable`), which no other event does.
@@ -31,6 +34,13 @@ on:
     inputs:
       flake:
         description: Arguments for `leaf-dev suite flake` to run on macOS in place of the suite
+        type: string
+      spec:
+        description: Playwright spec path(s) or grep args for a targeted run (skips check, server, lint, and macOS)
+        type: string
+      project:
+        description: Playwright project name for a targeted run (e.g. browser, webkit-main, browser-firefox)
+        type: string
 
 # Only a pull request cancels its own earlier run. Nothing outside a pull request shares
 # a workflow group; the test job owns each event's queue.
@@ -40,13 +50,14 @@ concurrency:
 
 jobs:
   test:
-    if: ${{ !inputs.flake }}
+    if: ${{ !inputs.flake && !endsWith(inputs.project, '-firefox') }}
     concurrency:
       # `main-suite` and the daily schedule each run one suite at a time, in a slot of
-      # their own (`github.workflow` is the caller's). A dispatch keeps a slot per ref. It
-      # is the control a session runs against a base SHA, and two sessions judging two
-      # branches need both answers. A pull request keeps a slot per number.
-      group: ${{ format('{0}-test-{1}', github.workflow, github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.ref) || github.event_name) }}
+      # their own (`github.workflow` is the caller's). Each dispatch gets its own slot
+      # (`github.run_id`) so parallel targeted runs on one branch (e.g. `browser` and
+      # `webkit-main`) don't queue behind or cancel each other. A pull request keeps a
+      # slot per number.
+      group: ${{ format('{0}-test-{1}', github.workflow, github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'workflow_dispatch' && format('dispatch-{0}', github.run_id) || github.event_name) }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     steps:
@@ -69,7 +80,43 @@ jobs:
       # The bundles build from the installed lock, so a rebuild reproduces the
       # tracked bytes exactly and any difference is a lock nobody rebuilt from.
       - name: Check bundles, browser, runtime and Worker
+        if: ${{ !inputs.spec && !inputs.project }}
         run: pnpm run check
+
+      # PRs restore-only so per-PR copies don't churn the 10 GB Actions cache cap.
+      # Main restores with fallback and saves right after `Pre-commit hooks` (before
+      # slower tests can fail the job) so PRs hit a fresh cache even when main is red.
+      - name: Restore pre-commit cache
+        id: pre-commit-cache
+        if: &goes-on (success() || (failure() && github.event_name != 'pull_request')) && !inputs.spec && !inputs.project
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+          restore-keys: pre-commit-
+
+      # The hooks run in a detached worktree so formatter rewrites never alter the files
+      # subsequent steps test on `main`. A pull request's census of the runtime's old
+      # architecture can't grow past its base's, the merge commit's first parent, which
+      # the checkout's depth of 2 fetched.
+      - name: 🔍 Pre-commit hooks
+        id: pre-commit-hooks
+        if: *goes-on
+        env:
+          EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/lint"
+          cd "$RUNNER_TEMP/lint"
+          ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
+          uv run --project "$GITHUB_WORKSPACE" pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
+          uv run --project "$GITHUB_WORKSPACE" pre-commit gc
+
+      - name: Save pre-commit cache
+        if: (success() || failure()) && github.ref == 'refs/heads/main' && steps.pre-commit-cache.outputs.cache-hit != 'true' && steps.pre-commit-hooks.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
 
       # Before the bundle, as main's suites run them: a test that changes a copy of Leaf
       # needs the copy to run its own files, and a bundle reads those of the folder it was
@@ -90,7 +137,7 @@ jobs:
       # On a pull request a failed step ends the job before the slower ones. A run on
       # main goes on to them, since nobody would start it again for the rest.
       - name: Run Effect/Bun server tests
-        if: &goes-on success() || (failure() && github.event_name != 'pull_request')
+        if: *goes-on
         run: >-
           pnpm run test:server
           ${{ github.event_name == 'pull_request' && '--tags-filter=!integration' || '--reporter=default --reporter=github-actions --reporter=json --outputFile.json=.tmp/test-results/server-results.json' }}
@@ -117,29 +164,26 @@ jobs:
 
       - name: Run Playwright E2E tests
         if: (success() || failure()) && github.event_name != 'pull_request'
-        run: >-
-          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
-          pnpm run test:e2e --workers=3 --project=smoke --project=browser --project=firefox-main --project=webkit-main
-          ${{ !inputs.main && '--project=journeys' || '' }}
-
-      - uses: actions/cache@v6
-        with:
-          path: ~/.cache/pre-commit
-          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
-
-      # The hooks run in a worktree of their own, since a pull request's bundle above
-      # rewrites the tracked `server/platform/start.js` in this checkout. A pull
-      # request's census of the runtime's old architecture can't grow past its base's,
-      # the merge commit's first parent, which the checkout's depth of 2 fetched.
-      - name: 🔍 Pre-commit hooks
-        if: *goes-on
         env:
-          EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
+          DISPATCH_PROJECT: ${{ inputs.project }}
+          DISPATCH_SPEC: ${{ inputs.spec }}
+          IS_MAIN_SUITE: ${{ inputs.main }}
         run: |
-          git worktree add --detach "$RUNNER_TEMP/lint"
-          cd "$RUNNER_TEMP/lint"
-          ln -s "$GITHUB_WORKSPACE/node_modules" node_modules
-          uv run --project "$GITHUB_WORKSPACE" pre-commit run --all-files --hook-stage manual --show-diff-on-failure --color=always
+          args=(--workers=3)
+          if [ -n "$DISPATCH_PROJECT" ]; then
+            args+=(--project="$DISPATCH_PROJECT")
+          else
+            args+=(--project=smoke --project=browser --project=firefox-main --project=webkit-main)
+            if [ "$IS_MAIN_SUITE" != "true" ]; then
+              args+=(--project=journeys)
+            fi
+          fi
+          if [ -n "$DISPATCH_SPEC" ]; then
+            # xargs splits space-separated spec paths or grep flags without a shell, matching `flake`.
+            printf '%s' "$DISPATCH_SPEC" | xargs timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" pnpm run test:e2e "${args[@]}"
+          else
+            timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" pnpm run test:e2e "${args[@]}"
+          fi
 
       # The daily run checks `hooks/` again against each harness's newest release, once
       # the steps reading `node_modules` are done. The pins move with Dependabot's
@@ -238,9 +282,9 @@ jobs:
   # summary to its API, so Tend's daily `review-runs` reads the artifact and weighs
   # whether a cost grows (`.claude/skills/running-tend/references/benchmarks.md`).
   #
-  # The load's and each input's main-thread CPU and each gesture's `shown` at 64
-  # sections, the size of the largest real pages, are charted on the `gh-pages`
-  # branch's `dev/bench` page, and each run's comparison with the one before goes in
+  # The load's and each input's main-thread CPU, cold load `fcp` and `presented`, and each
+  # gesture's `shown` at 64 sections, the size of the largest real pages, are charted on
+  # the `gh-pages` branch's `dev/bench` page, and each run's comparison with the one before goes in
   # the job summary; the other readings, such as request counts and single paints,
   # vary too much from run to run to chart here. The action compares with the last
   # reading of another commit, so a day with no merge compares with the day before
@@ -307,7 +351,7 @@ jobs:
         run: |
           jq -s '[.[].lowest[] | select(.size == 64)
             | (if .engine == "firefox" then "\(.page) in Firefox" else .page end) as $page
-            | .readings | to_entries[] | select(.key | endswith(" cpu") or endswith(" shown"))
+            | .readings | to_entries[] | select(.key | endswith(" cpu") or endswith(" shown") or endswith(" fcp") or endswith(" presented"))
             | {name: "\($page): \(.key)", unit: "ms", value: (.value * 100 | round / 100)}]' \
             .tmp/bench/run-*/results.json > .tmp/bench.json
 
@@ -351,7 +395,7 @@ jobs:
   # reproduced here too, by a dispatch on a branch that names its tests in `flake`
   # (dev/ts/commands/_suite/flake.ts), so nobody edits this file to probe one.
   test-macos:
-    if: (github.event_name == 'schedule' && !inputs.main) || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && !inputs.main) || (github.event_name == 'workflow_dispatch' && (inputs.flake || (!inputs.spec && !inputs.project)))
     runs-on: macos-15
     steps:
       # Every step's time counts toward the six-hour job limit, which cancels a run and
@@ -423,7 +467,7 @@ jobs:
   # in its own timing that Chromium never shows. Only the daily schedule and a dispatch
   # run it, and a failure turns the run red for tend like `test`'s.
   test-firefox:
-    if: (github.event_name == 'schedule' && !inputs.main) || (github.event_name == 'workflow_dispatch' && !inputs.flake)
+    if: (github.event_name == 'schedule' && !inputs.main) || (github.event_name == 'workflow_dispatch' && !inputs.flake && ((!inputs.spec && !inputs.project) || endsWith(inputs.project, '-firefox')))
     runs-on: ubuntu-24.04
     steps:
       # Every step's time counts toward the six-hour job limit, which cancels a run and
@@ -446,9 +490,20 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
 
       - name: Run Playwright E2E tests in Firefox
-        run: >-
-          timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))"
-          pnpm run test:e2e --project=smoke-firefox --project=browser-firefox --project=journeys-firefox
+        env:
+          DISPATCH_PROJECT: ${{ inputs.project }}
+          DISPATCH_SPEC: ${{ inputs.spec }}
+        run: |
+          if [ -n "$DISPATCH_PROJECT" ]; then
+            args=(--project="$DISPATCH_PROJECT")
+          else
+            args=(--project=smoke-firefox --project=browser-firefox --project=journeys-firefox)
+          fi
+          if [ -n "$DISPATCH_SPEC" ]; then
+            printf '%s' "$DISPATCH_SPEC" | xargs timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" pnpm run test:e2e "${args[@]}"
+          else
+            timeout --verbose --signal=INT --kill-after=1m "$((SUITE_ENDS - $(date +%s)))" pnpm run test:e2e "${args[@]}"
+          fi
 
       - name: Upload test results
         if: always()

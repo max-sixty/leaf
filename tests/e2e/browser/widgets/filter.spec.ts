@@ -1,10 +1,9 @@
-/** Filtering grouped content, selectable option lists, and custom FilterShare hosts. */
-import fs from "node:fs";
-import path from "node:path";
+/** Real-browser `<lf-filter>` and `NumberRange` checks (layout, scrolling menus,
+ *  pointer/touch drags, engine quirks). Pure state-machine tests live in
+ *  `tests/runtime/lf-filter-story.test.mjs`. */
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
   rendered,
@@ -14,61 +13,7 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { widgetFiles } from "../../harness/widget-fixture.ts";
 import { nextControl } from "./helpers.ts";
-
-const FEATURE_GALLERY = path.join(
-  REPO_ROOT,
-  "examples",
-  "developer",
-  "feature-gallery.html",
-);
-
-test("filter combines fields and search without closing rows", async ({
-  page,
-  serve,
-}) => {
-  const sample = fs
-    .readFileSync(FEATURE_GALLERY, "utf8")
-    .match(/<lf-filter id="bg-filter"[\s\S]*?<\/lf-filter>/);
-  expect(sample).not.toBeNull();
-  const served = await serve(leafPage("Changes", sample![0]));
-  await openPage(page, served.url);
-
-  await page.getByText("Preview a reply").click();
-  const reply = page.getByText("Check the formatting before posting.");
-  await expect(reply).toBeVisible();
-
-  const status = page.getByRole("button", { name: "Filter by Status" });
-  await status.click();
-  await expect(status).toHaveAttribute("aria-expanded", "true");
-  await page.getByRole("checkbox", { name: /Merged/ }).click();
-  await expect(page.getByText("2 of 4")).toBeVisible();
-  await expect(reply).toBeHidden();
-  const branches = page.getByRole("heading", { name: "Worktrunk branches" });
-  await expect(branches).toBeVisible();
-
-  const search = page.getByRole("searchbox", { name: "Find", exact: true });
-  await expect(search).toHaveAttribute("placeholder", "Find…");
-  await search.fill("reviews");
-  await expect(page.getByText("1 of 4")).toBeVisible();
-  await expect(page.getByText("Keep comments in view")).toBeVisible();
-  await expect(branches).toBeHidden();
-
-  await page.getByRole("button", { name: "Filter by Repository" }).click();
-  await page.getByRole("checkbox", { name: /Worktrunk/ }).click();
-  await expect(page.getByText("No matches")).toBeVisible();
-  await search.fill("checkout");
-  await expect(page.getByText("1 of 4")).toBeVisible();
-  await expect(page.getByText("List open worktrees")).toBeVisible();
-
-  // The open Repository menu stands over Reset, so the user puts it away first.
-  await page.getByRole("button", { name: "Repository (1 selected)" }).click();
-  await page.getByRole("button", { name: "Reset" }).click();
-  await expect(search).toHaveValue("");
-  await expect(reply).toBeVisible();
-});
 
 test(
   "the arrows go on through a filter's menu longer than it shows",
@@ -115,40 +60,6 @@ test(
     expect(await scrolled()).toBeGreaterThan(read / 2);
   },
 );
-
-test("a number typed in Find finds the numbers that start with it", async ({
-  page,
-  serve,
-}) => {
-  const bookings = [
-    "Choir, 6 March, 09:30, £64.50",
-    "Judo, 16 March, 10:00, £264",
-    "Chess, 26 March, 19:30, £1,200",
-    "Yoga, 2026-03-06, 18:00, £40",
-  ];
-  const served = await serve(
-    leafPage(
-      "Bookings",
-      `<lf-filter id="hall"><ul>${bookings.map((row) => `<li>${row}</li>`).join("")}</ul></lf-filter>`,
-    ),
-  );
-  await openPage(page, served.url);
-  const search = page.getByRole("searchbox", { name: "Find", exact: true });
-  for (const [typed, found] of [
-    ["6 march", ["Choir"]],
-    ["6", ["Choir", "Yoga"]],
-    ["£26", ["Judo"]],
-    ["9:30", ["Choir"]],
-    ["09:30", ["Choir"]],
-    ["1,200", ["Chess"]],
-    ["６", ["Choir", "Yoga"]],
-    ["03-06", ["Yoga"]],
-  ] as const) {
-    await search.fill(typed);
-    await expect(page.getByRole("status")).toHaveText(`${found.length} of 4`);
-    for (const name of found) await expect(page.getByText(name)).toBeVisible();
-  }
-});
 
 test("following a link reveals a row without losing the search", async ({
   page,
@@ -309,7 +220,7 @@ test("filter wraps lf-options with a selection choice, held rows, keyboard, and 
     <lf-group id="pick-group" label="Choose packages">
       <lf-filter id="pick-filter" by="Reason, Kind">
         <header class="cols"><span>Name</span><span>Reason</span></header>
-        <lf-options id="pick-list" multiple closed>
+        <lf-options id="pick-list" multiple no-other>
           <lf-option id="opt-1" selected data-reason="unused" data-kind="app">Alpha</lf-option>
           <lf-option id="opt-2" data-reason="installed" data-kind="app">Beta</lf-option>
           <lf-option id="opt-3" selected data-reason="unused" data-kind="cli">Gamma</lf-option>
@@ -383,174 +294,6 @@ test("filter wraps lf-options with a selection choice, held rows, keyboard, and 
   await expect(done).toHaveAttribute("aria-pressed", "true");
 });
 
-test("filter over rows ignores nested lf-options inside rows", async ({
-  page,
-  serve,
-}) => {
-  const nestedHtml = `
-    <lf-filter id="f-details" by="Status">
-      <details data-status="Open"><summary>First row</summary>
-        <lf-group id="g1" label="Ship it?"><lf-options id="q1">
-          <lf-option id="a1">Yes</lf-option><lf-option id="b1">No</lf-option>
-        </lf-options></lf-group>
-      </details>
-      <details data-status="Done"><summary>Second row</summary><p>plain</p></details>
-    </lf-filter>
-    <lf-filter id="f-groups" by="Status">
-      <lf-group id="g2" data-status="Open">
-        <h3>First decision</h3>
-        <lf-options id="q2"><lf-option id="a2">Ship</lf-option><lf-option id="b2">Hold</lf-option></lf-options>
-      </lf-group>
-      <lf-group id="g3" data-status="Done">
-        <h3>Second decision</h3>
-        <lf-options id="q3"><lf-option id="a3">Keep</lf-option></lf-options>
-      </lf-group>
-    </lf-filter>
-  `;
-  const served = await serve(leafPage("Nested questions", nestedHtml));
-  await openPage(page, served.url);
-
-  const fd = page.locator("#f-details");
-  await expect(fd.getByRole("status")).toHaveText("2 of 2");
-  await expect(fd.getByRole("button", { name: "Filter by Status" })).toBeVisible();
-  await expect(fd.getByRole("radio", { name: "Selected" })).toHaveCount(0);
-  await fd.getByRole("searchbox", { name: "Find", exact: true }).fill("second");
-  await expect(fd.getByRole("status")).toHaveText("1 of 2");
-  await expect(fd.locator("details").nth(0)).toBeHidden();
-  await expect(fd.locator("details").nth(1)).toBeVisible();
-
-  const fg = page.locator("#f-groups");
-  await expect(fg.getByRole("status")).toHaveText("2 of 2");
-  await expect(fg.getByRole("button", { name: "Filter by Status" })).toBeVisible();
-  await expect(fg.getByRole("radio", { name: "Selected" })).toHaveCount(0);
-  await fg.getByRole("button", { name: "Filter by Status" }).click();
-  await fg.getByRole("checkbox", { name: /Done/ }).click();
-  await expect(fg.getByRole("status")).toHaveText("1 of 2");
-  await expect(page.locator("#g2")).toBeHidden();
-  await expect(page.locator("#g3")).toBeVisible();
-});
-
-test("filter with two direct lf-options keeps selection filter across reload", async ({
-  page,
-  serve,
-}) => {
-  const twoGroupsHtml = `
-    <lf-group id="two-groups" label="Pick items">
-      <lf-filter id="two-filter" by="Kind">
-        <lf-options id="a" multiple closed>
-          <lf-option id="a1" selected data-kind="app">A1</lf-option>
-          <lf-option id="a2" data-kind="app">A2</lf-option>
-        </lf-options>
-        <lf-options id="b" multiple closed>
-          <lf-option id="b1" selected data-kind="cli">B1</lf-option>
-          <lf-option id="b2" data-kind="cli">B2</lf-option>
-        </lf-options>
-      </lf-filter>
-    </lf-group>
-  `;
-  const served = await serve(leafPage("Two groups", twoGroupsHtml));
-  await openPage(page, served.url);
-
-  const flt = page.locator("#two-filter");
-  await expect(flt.getByText("4 of 4 · 2 selected")).toBeVisible();
-
-  const unselected = flt.getByRole("radio", { name: "Unselected" });
-  await unselected.click();
-  await expect(flt.getByText("2 of 4 · 2 selected")).toBeVisible();
-  await expect(page.locator("#a1")).toBeHidden();
-  await expect(page.locator("#b1")).toBeHidden();
-  await expect(page.locator("#a2")).toBeVisible();
-  await expect(page.locator("#b2")).toBeVisible();
-
-  // Reloading with Unselected kept must hide selected items in every direct group.
-  await page.reload();
-  await waitUntilReady(page);
-  await expect(flt.getByRole("radio", { name: "Unselected" })).toBeChecked();
-  await expect(flt.getByText("2 of 4 · 2 selected")).toBeVisible();
-  await expect(page.locator("#a1")).toBeHidden();
-  await expect(page.locator("#b1")).toBeHidden();
-  await expect(page.locator("#a2")).toBeVisible();
-  await expect(page.locator("#b2")).toBeVisible();
-
-  // Ticking b2 after reload still holds it in place (snapshot froze once both groups reported).
-  await page.locator("#b2 .lf-pick").click();
-  await expect(flt.getByText("2 of 4 · 3 selected")).toBeVisible();
-  await expect(page.locator("#b2")).toBeVisible();
-});
-
-test("custom runtime filter widget composes with lf-options via FilterShare", async ({
-  page,
-  serve,
-}) => {
-  const customDecl = {
-    description: "Filter child options by minimum size in KB.",
-    flow: true,
-    example:
-      '<lf-min-size id="s"><lf-options id="o" multiple closed><lf-option id="a" data-size="100">A</lf-option></lf-options></lf-min-size>',
-  };
-  const body = `
-    <lf-group id="size-group" label="Choose large items">
-      <lf-min-size id="size-filter">
-        <lf-options id="size-opts" multiple closed>
-          <lf-option id="small" selected data-size="12">Small (12 KB)</lf-option>
-          <lf-option id="medium" data-size="150">Medium (150 KB)</lf-option>
-          <lf-option id="large" selected data-size="800">Large (800 KB)</lf-option>
-        </lf-options>
-      </lf-min-size>
-    </lf-group>
-  `;
-  const served = await serve(leafPage("Custom FilterShare", body), {
-    files: widgetFiles("lf-min-size", customDecl, "min-size-filter"),
-  });
-  await openPage(page, served.url);
-
-  await expect(page.getByText("3 shown · 2 picked")).toBeVisible();
-  await page.getByRole("button", { name: "Only >= 100 KB" }).click();
-  await expect(page.getByText("2 shown · 2 picked")).toBeVisible();
-  await expect(page.locator("#small")).toBeHidden();
-  await expect(page.locator("#medium")).toBeVisible();
-  await expect(page.locator("#large")).toBeVisible();
-
-  await page.locator("#medium .lf-pick").click();
-  await expect(page.getByText("2 shown · 3 picked")).toBeVisible();
-});
-
-test("a row revealed in a nested filter leaves the outer filter alone", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Nested filters",
-      `<h1>Nested filters</h1>
-<p><a href="#inner-a">Go to inner a</a></p>
-<lf-filter id="outer" by="Status">
-  <section data-status="Open"><h3>Outer one</h3>
-    <lf-filter id="inner" by="Kind">
-      <p id="inner-a" data-kind="a">Inner a</p>
-      <p data-kind="b">Inner b</p>
-    </lf-filter>
-  </section>
-  <section data-status="Done"><h3>Outer two</h3><p>Plain</p></section>
-</lf-filter>`,
-    ),
-  );
-  await openPage(page, served.url);
-
-  const outer = page.locator("#outer");
-  const inner = page.locator("#inner");
-  await outer.getByRole("button", { name: "Filter by Status" }).click();
-  await outer.getByRole("checkbox", { name: /Open/ }).click();
-  await expect(outer.getByRole("status").first()).toHaveText("1 of 2");
-  await inner.getByRole("button", { name: "Filter by Kind" }).click();
-  await inner.getByRole("checkbox", { name: /\bb\b/ }).click();
-  await expect(inner.locator("[data-lf-filter-hidden]")).toHaveCount(1);
-  await page.getByRole("link", { name: "Go to inner a" }).click();
-  await expect(inner.locator("[data-lf-filter-hidden]")).toHaveCount(0);
-  await expect(outer.getByRole("status").first()).toHaveText("1 of 2");
-  await expect(page.getByText("Outer two")).toBeHidden();
-});
-
 test("options in a filter wider than the column are as wide as the filter", async ({
   page,
   serve,
@@ -586,7 +329,7 @@ test("a filtered list of names takes its ends from the names that show", async (
     leafPage(
       "Filtered names",
       '<lf-group id="ask" label="Which one?">' +
-        '<lf-filter id="names"><lf-options id="picks" closed>' +
+        '<lf-filter id="names"><lf-options id="picks" no-other>' +
         '<lf-option id="one">Alder</lf-option><lf-option id="two">Birch oak</lf-option>' +
         '<lf-option id="three">Cedar oak</lf-option><lf-option id="four">Elm</lf-option>' +
         "</lf-options></lf-filter></lf-group>",
@@ -707,61 +450,6 @@ test(
   },
 );
 
-test("a range of numbers is dragged, moved, pressed, typed, and cleared", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(runsPage());
-  await openPage(page, served.url);
-  const duration = new Bars(page);
-  const cost = new Bars(page, "Cost, $");
-  const left = "of 11 · 1 has no Duration";
-
-  const [cost0X, cost0Y] = await cost.at(0);
-  await page.mouse.move(cost0X, cost0Y);
-  await expect(cost.field).toContainText(/\$1\.00 – \$1\.99\s*1/);
-
-  await duration.drag(1, 3);
-  await page.mouse.up();
-  await duration.reads("3", "5", `3 ${left}`);
-  await expect(page.locator("#run-3")).toBeVisible();
-  await expect(page.locator("#run-2")).toBeHidden();
-  await page.mouse.move(cost0X, cost0Y);
-  await expect(cost.field).toContainText(/\$1\.00 – \$1\.99\s*0/);
-
-  await duration.drag(2, 5);
-  await page.mouse.up();
-  await duration.reads("6", "8", `3 ${left}`);
-
-  const [bar9X, bar9Y] = await duration.at(9);
-  await page.mouse.click(bar9X, bar9Y);
-  await duration.reads("11", "11", `1 ${left}`);
-  await page.mouse.click(bar9X, bar9Y);
-  await duration.reads("2", "11", "11 of 11");
-
-  await duration.field.getByRole("textbox", { name: "to" }).click();
-  await page.keyboard.type("4");
-  await page.keyboard.press("Enter");
-  await duration.reads("2", "4", `3 ${left}`);
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("5h");
-  await page.keyboard.press("Enter");
-  await duration.reads("2", "4", `3 ${left}`);
-  // Words that are no number of minutes give way to the range as it stands.
-  await consumeBrowserErrors(page, { code: "words-left-screen" });
-
-  // An end typed past the other opens it, to be typed next.
-  await duration.field.getByRole("textbox", { name: "from" }).click();
-  await page.keyboard.type("8");
-  await page.keyboard.press("Tab");
-  await duration.reads("8", "11", `4 ${left}`);
-  await page.keyboard.type("9");
-  await page.keyboard.press("Enter");
-  await duration.reads("8", "9", `2 ${left}`);
-  await duration.field.getByRole("button", { name: "Clear Duration" }).click();
-  await duration.reads("2", "11", "11 of 11");
-});
-
 test("a range keeps the bars it covers and no other rows", async ({ page, serve }) => {
   // Style Duration narrow from initial load rather than injecting a stylesheet mid-test,
   // which shifts `span.lf-filter-range` passively once `Reset`'s input rendering closes.
@@ -790,6 +478,14 @@ test("a range keeps the bars it covers and no other rows", async ({ page, serve 
   await page.mouse.move(bar3X - half, y, { steps: 4 });
   await page.mouse.up();
   await duration.reads("5", "8", "4 of 11 · 1 has no Duration");
+
+  // Clicking a range box selects its number so typing replaces it rather than appending.
+  await duration.field.getByRole("textbox", { name: "to" }).click();
+  await page.keyboard.type("6");
+  await page.keyboard.press("Enter");
+  await duration.reads("5", "6", "2 of 11 · 1 has no Duration");
+  await duration.field.getByRole("button", { name: "Clear Duration" }).click();
+  await duration.reads("2", "11", "11 of 11");
 });
 
 test("a finger scrolls past the bars and filters sideways", async ({

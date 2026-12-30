@@ -1,5 +1,5 @@
-/* A block Leaf bounds (`bound`, or data-bound on an occurrence, painted as
-   data-lf-bound) holds its own height and scrolls inside it: the theme bounds whatever
+/* A block Leaf bounds (`scrollable`, or data-scrollable on an occurrence, painted as
+   data-lf-scrollable) holds its own height and scrolls inside it: the theme bounds whatever
    box wears the mark. Where a view draws the block bounded, this module also makes the
    box a reading region and keeps an `end` bound's place.
 
@@ -33,41 +33,41 @@
    positioning effect and warns of it.
 
    The box that scrolls is the bounded element, unless a descendant wears
-   `data-lf-bound-box` — a captured document scrolls its listing under a caption that
+   `data-lf-scroll-box` — a captured document scrolls its listing under a caption that
    stays put, and a feed scrolls its list under its toggle. The first matching box outside
-   nested bounds is the region's body, and the bounded host is marked `data-lf-bound-inner`
+   nested bounds is the region's body, and the bounded host is marked `data-lf-scroll-inner`
    so `base.css` moves the bound off the host onto that box.
 
    The view that draws a bounded block holds it, from the Mount on the block
-   (`ReadingRegion`'s `bound`, reading-regions.js): the authored tree for a page's or a
-   message's block, the Seat for a widget its declaration bounds, and a widget's own view
+   (`ReadingRegion`'s `scrollable`, reading-regions.js): the authored tree for a page's or a
+   message's block, the WidgetHost for a widget its declaration bounds, and a widget's own view
    through `asReadingRegion`. The Mount holds the block (`holdBound`) while its view
    bounds it, holding it afresh when the bound changes, and the hold watches the block
-   for what it holds, its size and its own hidden state. A `data-lf-bound` no view draws,
+   for what it holds, its size and its own hidden state. A `data-lf-scrollable` no view draws,
    as one a page's script writes, bounds the box in CSS alone. The Mount starts as the
    block's draw commits, before the page paints it, so an `end` log opens at its end
    rather than at its top and then jumping.
 
    A block in content the browser skips, a hidden tab's panel or a shut disclosure, is
-   left without layout reads until it is drawn (lib/shadow-tree.js, `skipped`). Finding
+   left without layout reads until it is drawn (shared/shadow-tree.js, `skipped`). Finding
    its end reads layout, which makes the browser style and lay out the hidden subtree
    first; Chromium has left style elsewhere on the page stale after that forced pass.
    Each skipped sync renews the block's size observation, whose first delivery comes once
    the block is drawn and asks again. A bound panel can keep the same box while its hidden
    attribute changes, so that change also asks again. A log that grew while hidden then
    opens on its newest entry. */
-import { skipped } from "../lib/shadow-tree.js";
+import { skipped } from "../shared/shadow-tree.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { inlineStyle, keeps } from "../lib/keeps.js";
+import { inlineStyle, setAttrIfChanged } from "../lib/dom-diff.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { followEnd, scrollToEnd } from "../dom/scrolling.js";
 import { marks } from "../state/kernel-facts.js";
 import type { EndKeeper } from "../dom/scrolling.js";
 
-const BOUND = marks.bound.attribute;
+const BOUND = marks.scrollable.attribute;
 const BOUNDED = `[${BOUND}]`;
-const BOUND_BOX = "data-lf-bound-box";
-const BOUND_INNER = RUNTIME_PAINT_ATTRIBUTE.boundInner;
+const BOUND_BOX = "data-lf-scroll-box";
+const BOUND_INNER = RUNTIME_PAINT_ATTRIBUTE.scrollInner;
 type Held = { bounded: Element; box: Element | null; follow: EndKeeper | null };
 
 // Each hold by the box that scrolls it, while it does.
@@ -128,7 +128,7 @@ export function holdBound(
   const adopt = (box: Element) => {
     if (box === held.box) return;
     letGo();
-    keeps(bounded, BOUND_INNER, box !== bounded ? "" : null);
+    setAttrIfChanged(bounded, BOUND_INNER, box !== bounded ? "" : null);
     resize.observe(box);
     byBox.set(box, held);
     held.box = box;
@@ -185,6 +185,6 @@ export function holdBound(
     contents.disconnect();
     resize.disconnect();
     letGo();
-    keeps(bounded, BOUND_INNER, null);
+    setAttrIfChanged(bounded, BOUND_INNER, null);
   };
 }

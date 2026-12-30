@@ -1,5 +1,5 @@
 /* lf-group: a named region of the page (`reading-role: group`). Draws its authored
- * children intact via `drawSource` and seats its Thread button (`ThreadMark`) at its
+ * children intact via `renderSource` and seats its Thread button (`ThreadMark`) at its
  * top-right corner when the group stands live on the page with an `id` and opens with
  * a visible heading (`h1`–`h6` or `<hgroup>` containing one). Heading-less groups
  * named by `label` leave the top-right corner to their first child (such as a nested
@@ -7,8 +7,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   type SourceElement,
   type SourceNode,
   widgetProps,
@@ -44,11 +44,11 @@ export const Group = Html.component({
     const live =
       Boolean(h.props.id) &&
       hasOpeningHeading(children) &&
-      !h.props.exhibit &&
+      !h.props.readonly &&
       h.props.surface !== "message";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
-        drawSource(h, children),
+        renderSource(h, children),
         live
           ? h.div
               .attrs(offerAttributes("div", "lf-group-controls"))

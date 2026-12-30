@@ -25,7 +25,6 @@ import {
   afterPresentation,
   comparisonChanges,
   drawnFrom,
-  focusDestination,
   landingInsets,
   named,
   nameOf,
@@ -33,26 +32,27 @@ import {
   readPageSource,
   readWork,
   scrollerFor,
-  scrollIntoView,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
+  Focus,
   Kept,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { hostIn } from "/runtime/lib/composed-tree.js";
 import { SECTION_TAGS } from "/runtime/lib/element-title.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { drawInline, type Inline } from "/runtime/lib/inline.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
-import { clamp } from "/runtime/lib/rect.js";
-import { hostIn } from "/runtime/lib/shadow-tree.js";
+import { renderInline, type Inline } from "/runtime/lib/inline.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
+import { clamp, overlapsAcross } from "/runtime/lib/rect.js";
 import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { searchCounts } from "./search-counts.js";
 
 type Key = Readonly<{ id: string; maxLevel: number }>;
@@ -331,8 +331,9 @@ function fit(box: HTMLElement, links: HTMLElement[], shown: Stand[], end: number
   return kept;
 }
 
-/** Keep the rows on the map, its lens and the section being read as the page has them,
- *  and ask `again` for the sections once one isn't on it. */
+/** Keep the rows on the map, its lens, the section being read and whether a wide block
+ *  covers the map as the page has them, and ask `again` for the sections once one isn't
+ *  on it. */
 function follow(
   box: HTMLElement,
   { main, starts }: Atom.Type<ReturnType<typeof drawnAtom>>,
@@ -346,6 +347,9 @@ function follow(
   const root = scroller === document.scrollingElement;
   let shown: Stand[] = [];
   let current = -1;
+  let covered = false;
+  // The scroll offsets at which each block that reaches the gutter crosses the map.
+  let crossings: { from: number; to: number }[] = [];
   let fitted = "";
   let frame: number | undefined;
   // The lens's pose at every scroll offset, the animation's time being the offset. It never
@@ -365,7 +369,9 @@ function follow(
     const half = from + scroller.clientHeight / 2;
     const past = ends ? Infinity : next && next.top <= half ? next.top + 1 : from - 2;
     const at = shown[above(past) - 1]?.row ?? 0;
-    if (at !== current) tell(TocMessage.Read({ current: (current = at) }));
+    const under = crossings.some((block) => block.from < from && from < block.to);
+    if (at === current && under === covered) return;
+    tell(TocMessage.Read({ current: (current = at), covered: (covered = under) }));
   };
 
   const standLens = (kept: Stand[], end: number) => {
@@ -415,7 +421,17 @@ function follow(
     });
     const mapped = getComputedStyle(lens).display !== "none";
     let off: number[] = [];
+    crossings = [];
     if (mapped) {
+      const map = box.closest("lf-toc")!.getBoundingClientRect();
+      for (const block of main.querySelectorAll('[data-lf-space="available"]')) {
+        const rect = block.getBoundingClientRect();
+        if (overlapsAcross(rect, map))
+          crossings.push({
+            from: scroller.scrollTop + rect.top - map.bottom,
+            to: scroller.scrollTop + rect.bottom - map.top,
+          });
+      }
       const foot = parseFloat(getComputedStyle(main).paddingBottom);
       const end = Math.max(topOf(main) + main.scrollHeight - foot, top + 1);
       const kept = shown.length ? fit(box, links, shown, end) : [];
@@ -463,7 +479,7 @@ function follow(
 }
 
 export const TocMessage = UiSchema.TaggedEnum({
-  Read: { current: Schema.Number },
+  Read: { current: Schema.Number, covered: Schema.Boolean },
   Fitted: { mapped: Schema.Boolean, off: Schema.Array(Schema.Number) },
   Entered: {},
   Left: {},
@@ -521,8 +537,8 @@ const GoToSection = Command.make(
         if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
         else if (at.getAttribute("hidden") === "until-found")
           at.dispatchEvent(new Event("beforematch", { bubbles: true }));
-      scrollIntoView(target, { block: "start" });
-      focusDestination(target, "move");
+      ScrollIntoView.to(target, { block: "start" });
+      Focus.to(target, "move");
       return Component.noop;
     }),
 );
@@ -543,41 +559,48 @@ const marksWords = ({ matches, questions, threads, changes }: Marks) =>
     .filter(Boolean)
     .join(" · ");
 
+export const TocKept = Kept.atom({
+  key: "fold",
+  schema: Schema.NullOr(Schema.Boolean),
+  defaultValue: () => null,
+});
+
+const openOf = (kept: boolean | null, attrs: (typeof props.Type)["attrs"]) =>
+  kept ?? attrs?.open !== undefined;
+
 export const Toc = Html.component({
   name: "Toc",
   props,
   model: Schema.Struct({
-    open: Schema.Boolean,
     held: Schema.Boolean,
     current: Schema.Number,
+    covered: Schema.Boolean,
     mapped: Schema.Boolean,
     off: Schema.Array(Schema.Number),
   }),
   message: TocMessage,
-  reads: { rows: { provider: TocRows, select: (_model, props) => keyOf(props) } },
+  reads: {
+    fold: { provider: TocKept, select: (_model, props) => props },
+    rows: { provider: TocRows, select: (_model, props) => keyOf(props) },
+  },
 }).make({
-  init: ({ props: { attrs, kept } }) => ({
-    open: kept?.fold ? kept.fold === "open" : attrs?.open !== undefined,
+  init: () => ({
     held: false,
     current: 0,
+    covered: false,
     mapped: false,
     off: [],
   }),
   update: {
-    Read: ($, { current }) => $.evolve({ current }),
+    Read: ($, { current, covered }) => $.evolve({ current, covered }),
     Fitted: ($, { mapped, off }) => $.evolve({ mapped, off }),
     // Focus entering the map opens the list, so a window narrowed around it keeps it.
     Entered: ($) => $.evolve({ held: true }),
     Left: ($) => ($.model.mapped ? $.evolve({ held: false }) : $),
     Folded: ($, { open }) =>
-      open === ($.model.open || $.model.held)
+      open === (openOf($.reads.fold, $.props.attrs) || $.model.held)
         ? $
-        : $.evolve({ open, held: false }).run(
-            Kept.set(
-              { id: keyOf($.props).id, name: "fold", scope: $.props.scope },
-              open ? "open" : "closed",
-            ),
-          ),
+        : $.evolve({ held: false }).run(TocKept.set($.props, open)),
     Chose: ($, { row }) => $.run(GoToSection.make({ ...keyOf($.props), row })),
   },
   view: (h, model) => {
@@ -621,14 +644,18 @@ export const Toc = Html.component({
               : link.on("click", () => TocMessage.Chose({ row: index }), {
                   preventDefault: "always",
                 })
-            ).children(drawInline(h, label)),
+            ).children(renderInline(h, label)),
             { key: `row:${key}`, side: "inline-end", detail: [marksWords(held)] },
           ),
           h.span.class("lf-toc-marker").attr("aria-hidden", "true"),
         );
     };
-    return drawRoot(h, (root) =>
-      root.attr("data-lf-toc-empty", rows.length ? undefined : "").children(
+    const marked = {
+      "data-lf-toc-empty": rows.length ? undefined : "",
+      "data-lf-toc-covered": model.covered ? "" : undefined,
+    };
+    return renderHost(h, (root) =>
+      root.attrs(marked).children(
         h.nav
           .class("lf-toc-nav lf-ui")
           .attr("aria-label", "On this page")
@@ -636,7 +663,7 @@ export const Toc = Html.component({
           .children(
             h.details
               .class("lf-toc-disclosure")
-              .open(model.open || model.held)
+              .open(openOf(h.reads.fold, h.props.attrs) || model.held)
               .on("toggle", ({ open }) => TocMessage.Folded({ open }))
               .children(
                 h.summary
@@ -661,4 +688,4 @@ export const Toc = Html.component({
   },
 });
 
-export default defineWidget("lf-toc", Toc, { kept: ["fold"] });
+export default defineWidget("lf-toc", Toc);

@@ -138,7 +138,7 @@ const filler = (n: number, suffix = "a line of reading.") =>
 const LOG_ROW_FILLER = filler(20, "long enough to occupy a line of reading.");
 const LOG_ROW_PAGE = leafPage(
   "a comment in a bounded log",
-  `<h1 id="t">Deploy</h1>${LOG_ROW_FILLER}<div id="log" data-bound="end">` +
+  `<h1 id="t">Deploy</h1>${LOG_ROW_FILLER}<div id="log" data-scrollable="end">` +
     Array.from(
       { length: 60 },
       (_, n) =>
@@ -826,6 +826,38 @@ test(
     );
     expectNear(offsets[0]![0], offsets[1]![0], 1, offsets);
     expectNear(offsets[0]![1], offsets[1]![1], 1, offsets);
+  },
+);
+
+// WebKit draws a scroll before its main thread hears of it, and moves an anchored box only
+// once it has (browser/browser-support.md, "A fixed box anchored to what scrolls, in
+// WebKit"). Only a Mac shows this: Playwright's WebKit on Linux passes with the bar
+// anchored too, so the run that can catch it is `test-macos`.
+test(
+  "a question's bar scrolls with the page in every frame",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "A question down the page",
+        `<h1>Work</h1>${"<p>Before the question, more than a window of it.</p>".repeat(60)}<lf-group id="ask"><h2>Which part first?</h2>
+<lf-options id="pick"><lf-option id="one" label="One">The first.</lf-option><lf-option id="two" label="Two">The second.</lf-option></lf-options></lf-group>${"<p>After the question, so the page scrolls.</p>".repeat(60)}`,
+        {
+          head:
+            `<style>#ask { background: ${SUBJECT_MARK}; }` +
+            ` .lf-question-bar { background: ${FOLLOWER_MARK} !important;` +
+            ` outline: 6px solid ${FOLLOWER_MARK} !important; }</style>`,
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    await page
+      .locator("#ask")
+      .evaluate((ask) => ask.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect(page.locator(".lf-question-bar")).toBeVisible();
+    await rendered(page);
+    await page.mouse.move(600, 500);
+    await assertFollowsInEveryFrame(page, ":root");
   },
 );
 
@@ -1586,7 +1618,7 @@ test("a quoted passage scrolled out of its pane withholds its row", async ({
   ).join(" ");
   for (const [name, paneAttr] of [
     ["box", 'style="height:160px;overflow:auto"'],
-    ["reading-region", 'data-bound="start" style="height:160px"'],
+    ["reading-region", 'data-scrollable="start" style="height:160px"'],
   ] as const) {
     await test.step(name, async () => {
       const served = await serve(

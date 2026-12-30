@@ -1056,8 +1056,8 @@ lf-orders-log {
    statement or the reader is in it. */
 .code-tools {
   position: absolute;
-  top: var(--lf-block-control-inset);
-  right: var(--lf-block-control-inset);
+  top: 5px;
+  right: 5px;
   opacity: 0;
   pointer-events: none;
 }

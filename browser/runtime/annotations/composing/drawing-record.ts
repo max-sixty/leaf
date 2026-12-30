@@ -9,8 +9,8 @@
  * including a shadow-root step, and detaches on insertion/removal rather than guessing.
  * Leaf apparatus never enters the path. An empty path names a native semantic target.
  * Without `frame`, the semantic target itself supplies the local frame.
- * `box` is that frame's size at the latest capture, and `says` the page's words the
- * drawing stands over. `viewport` and `scheme` record the window for `leaf page picture`.
+ * `box` is that frame's size at the latest capture, and `excerpt` the page's words the
+ * drawing stands over. `viewport` and `scheme` record the window for `leaf page render-drawing`.
  * Layout growth adds HTML pixels without stretching existing ink. Resizing an intrinsic
  * visual scales its content and ink together. Scroll and transforms carry either frame.
  *
@@ -36,7 +36,7 @@ export const MAX_DRAWING_POINTS = FIELDS.strokes.items.maxItems;
 export const DRAWING_COORDINATE_LIMIT = Math.min(
   ...FIELDS.strokes.items.items.prefixItems.map((axis) => axis.maximum),
 );
-export const MAX_DRAWING_SAYS_LENGTH = FIELDS.says.maxLength; // code points
+export const MAX_DRAWING_EXCERPT_LENGTH = FIELDS.excerpt.maxLength; // code points
 
 // The drawing as a comment carries it.
 export function sentDrawing(drawing: DraftDrawing) {

@@ -17,10 +17,11 @@
  */
 import { BunHttpServer } from "@effect/platform-bun";
 import {
-  Cause,
+  Clock,
   Context,
-  type Duration,
+  Duration,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Option,
@@ -46,48 +47,39 @@ import {
   type StillStartingError,
   leafServerSpawnSpec,
   startDetached,
+  withAnswering,
 } from "../platform/detached";
+import { FileLock, type FileLockError } from "../platform/file-lock";
 import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-  type StartLock,
-} from "../platform/file-lock";
-import {
-  closeFd,
   stdinIsPipeOrFile,
   stdoutStderrApart,
   writeFdLine,
   writeRawFd,
 } from "../platform/fs-ops";
-import {
-  STDERR_APART_ENV,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { LIFECYCLE_WAIT_TIMEOUT } from "../platform/leases";
+import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import {
   STDIN_PIPED_ENV,
+  providing,
   randomBase64Url,
   readEnv,
   readStdinBytes,
+  shellQuote,
   timingSafeEqualString,
 } from "../platform/util";
 import { pluginRoot } from "../storage/files";
 import { sha256Hex, StateHome } from "../storage/state-home";
 import { Harnesses } from "./harnesses/index";
-import {
-  BRIDGE_ADDRESS,
-  BRIDGE_SESSION,
-  type BridgeAddressRecord,
-  type SessionOwner,
-} from "./schemas";
+import { BRIDGE_ADDRESS, BRIDGE_SESSION, type SessionOwner } from "./schemas";
 import { Sessions } from "./sessions";
 
 const DEFAULT_BRIDGE_KEY = "claude-code";
 
 const BRIDGE_SWEEP_INTERVAL: Duration.Input = "15 seconds";
 const BRIDGE_POLL_INTERVAL: Duration.Input = "100 millis";
+const BRIDGE_RETIRE_GRACE: Duration.Duration = Duration.millis(500);
+const BRIDGE_RETIRE_RETRY: Duration.Input = "25 millis";
 const BRIDGE_MAX_REFUSALS = 50;
 
 const BridgeRunRequestSchema = Schema.Struct({
@@ -100,8 +92,14 @@ const BridgeRunRequestSchema = Schema.Struct({
 type BridgeRunRequest = typeof BridgeRunRequestSchema.Type;
 
 const BridgeFrameSchema = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("stdout"), data: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("stderr"), data: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("stdout"),
+    data: Schema.Uint8ArrayFromBase64,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("stderr"),
+    data: Schema.Uint8ArrayFromBase64,
+  }),
   Schema.Struct({ kind: Schema.Literal("exit"), code: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("keepalive") }),
 ]);
@@ -156,40 +154,28 @@ export interface SandboxBridgeService {
     options?: StartBridgeOptions,
   ) => Effect.Effect<
     BridgeServerHandle,
-    BridgeError | RecordCorruptError | PlatformError.PlatformError,
+    BridgeError | PlatformError.PlatformError,
     Scope.Scope
   >;
   readonly run: (options: RunViaBridgeOptions) => Effect.Effect<number, BridgeError>;
   /**
-   * Register `sessionId` (with `owner`) and attempt to take the bridge's
-   * close-only `StartLock` lease atomically under `sessions.lock`, clearing any stale address before returning `Some(lock)`
-   * for handoff to a detached bridge child via `startDetached`.
+   * Register `sessionId` (with `owner`) atomically and report whether no
+   * bridge currently holds `bridge/<key>.lock` so the caller should spawn one.
    */
   readonly ensureSession: (
     bridgeKey: string,
     sessionId: string,
     owner: SessionOwner,
-  ) => Effect.Effect<
-    Option.Option<StartLock>,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-    Scope.Scope
-  >;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly hasLiveSessions: (
     bridgeKey: string,
-  ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
-  readonly readAddress: (
-    bridgeKey: string,
-  ) => Effect.Effect<
-    BridgeAddressRecord | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   /**
-   * Spawn the detached bridge server handing off `lock` from `ensureSession`
-   * and wait until it binds its loopback port and writes its address record.
+   * Spawn the detached bridge server and wait until it binds its loopback port
+   * and writes its address record (or exits cleanly if another bridge won).
    */
   readonly startDetachedServer: (
     bridgeKey: string,
-    lock: StartLock,
   ) => Effect.Effect<
     void,
     StillStartingError | DetachedStartError | PlatformError.PlatformError
@@ -223,21 +209,11 @@ export class SandboxBridge extends Context.Service<
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const client = yield* HttpClient.HttpClient;
 
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+      const withFsPath = yield* providing(FileSystem.FileSystem, Path.Path);
 
-      const startServer = Effect.fn("SandboxBridge.startServer")(function* (
-        options?: StartBridgeOptions,
-      ): Effect.fn.Return<
-        BridgeServerHandle,
-        BridgeError | RecordCorruptError | PlatformError.PlatformError,
-        Scope.Scope
-      > {
+      const startServer: SandboxBridgeService["startServer"] = Effect.fn(
+        "SandboxBridge.startServer",
+      )(function* (options) {
         const token = options?.token ?? randomBase64Url(32);
         const keepaliveInterval: Duration.Input =
           options?.keepaliveInterval ?? "5 seconds";
@@ -294,10 +270,7 @@ export class SandboxBridge extends Context.Service<
                     `${errorMessage(spawned.failure)}\n`,
                   );
                   return Stream.make(
-                    {
-                      kind: "stderr" as const,
-                      data: Buffer.from(errBytes).toString("base64"),
-                    },
+                    { kind: "stderr" as const, data: errBytes },
                     { kind: "exit" as const, code: 1 },
                   );
                 }
@@ -305,18 +278,12 @@ export class SandboxBridge extends Context.Service<
                 const handle = spawned.success;
                 const stdoutFrames: Stream.Stream<BridgeFrame, never> =
                   handle.stdout.pipe(
-                    Stream.map((chunk): BridgeFrame => ({
-                      kind: "stdout",
-                      data: Buffer.from(chunk).toString("base64"),
-                    })),
+                    Stream.map((data): BridgeFrame => ({ kind: "stdout", data })),
                     Stream.catch(() => Stream.empty),
                   );
                 const stderrFrames: Stream.Stream<BridgeFrame, never> =
                   handle.stderr.pipe(
-                    Stream.map((chunk): BridgeFrame => ({
-                      kind: "stderr",
-                      data: Buffer.from(chunk).toString("base64"),
-                    })),
+                    Stream.map((data): BridgeFrame => ({ kind: "stderr", data })),
                     Stream.catch(() => Stream.empty),
                   );
                 const exitFrame: Stream.Stream<BridgeFrame, never> = Stream.fromEffect(
@@ -397,13 +364,11 @@ export class SandboxBridge extends Context.Service<
 
         if (options?.bridgeKey !== undefined) {
           yield* fs.makeDirectory(home.bridgeDir, { recursive: true, mode: 0o700 });
-          yield* withFsPath(
-            BRIDGE_ADDRESS.write(home.bridgePath(options.bridgeKey, "json"), {
-              port,
-              token,
-              pid: process.pid,
-            }),
-          );
+          yield* BRIDGE_ADDRESS.write(home.bridgePath(options.bridgeKey, "json"), {
+            port,
+            token,
+            pid: process.pid,
+          });
         }
 
         return {
@@ -412,7 +377,7 @@ export class SandboxBridge extends Context.Service<
           url: `http://127.0.0.1:${port}`,
           activeCount: Ref.get(activeCount),
         };
-      });
+      }, withFsPath);
 
       const run = Effect.fn("SandboxBridge.run")(function* (
         options: RunViaBridgeOptions,
@@ -455,11 +420,11 @@ export class SandboxBridge extends Context.Service<
             switch (frame.kind) {
               case "stdout":
                 return options.onStdout !== undefined
-                  ? options.onStdout(new Uint8Array(Buffer.from(frame.data, "base64")))
+                  ? options.onStdout(frame.data)
                   : Effect.void;
               case "stderr":
                 return options.onStderr !== undefined
-                  ? options.onStderr(new Uint8Array(Buffer.from(frame.data, "base64")))
+                  ? options.onStderr(frame.data)
                   : Effect.void;
               case "keepalive":
                 return options.onKeepalive !== undefined
@@ -490,88 +455,42 @@ export class SandboxBridge extends Context.Service<
         return exitCode;
       });
 
-      const ensureSession = Effect.fn("SandboxBridge.ensureSession")(function* (
-        bridgeKey: string,
-        sessionId: string,
-        owner: SessionOwner,
-      ): Effect.fn.Return<
-        Option.Option<StartLock>,
-        | RecordCorruptError
-        | PlatformError.PlatformError
-        | FileLockError
-        | LockTimeoutError,
-        Scope.Scope
-      > {
-        const callerScope = yield* Scope.Scope;
+      const ensureSession: SandboxBridgeService["ensureSession"] = Effect.fn(
+        "SandboxBridge.ensureSession",
+      )(function* (bridgeKey, sessionId, owner) {
         yield* fs.makeDirectory(home.bridgeDir, { recursive: true, mode: 0o700 });
         const digest = sha256Hex(JSON.stringify({ id: sessionId, owner })).slice(0, 32);
-        return yield* fileLock.withLock(
-          home.bridgePath(bridgeKey, "sessions.lock"),
-          () =>
-            Effect.gen(function* () {
-              yield* withFsPath(
-                BRIDGE_SESSION.write(
-                  home.sessionFile(sessionId, `${bridgeKey}-${digest}.bridge.json`),
-                  { id: sessionId, owner },
-                ),
-              );
-              const lease = yield* fileLock
-                .takeLeaseForStart(home.bridgePath(bridgeKey, "lock"))
-                .pipe(Scope.provide(callerScope));
-              if (Option.isSome(lease)) {
-                // Remove any stale address left by a gone bridge before releasing the lock.
-                yield* withFsPath(
-                  BRIDGE_ADDRESS.remove(home.bridgePath(bridgeKey, "json")),
-                );
-              }
-              return lease;
-            }),
+        yield* BRIDGE_SESSION.write(
+          home.sessionFile(sessionId, `${bridgeKey}-${digest}.bridge.json`),
+          { id: sessionId, owner },
         );
-      });
+        return !(yield* fileLock.probeHeld(home.bridgePath(bridgeKey, "lock")));
+      }, withFsPath);
 
-      const hasLiveSessions = Effect.fn("SandboxBridge.hasLiveSessions")(function* (
-        bridgeKey: string,
-      ): Effect.fn.Return<boolean, RecordCorruptError | PlatformError.PlatformError> {
-        const entries = yield* withFsPath(
-          BRIDGE_SESSION.glob(home.sessionsDir, `*.${bridgeKey}-*.bridge.json`),
+      const hasLiveSessions: SandboxBridgeService["hasLiveSessions"] = Effect.fn(
+        "SandboxBridge.hasLiveSessions",
+      )(function* (bridgeKey) {
+        const entries = yield* BRIDGE_SESSION.glob(
+          home.sessionsDir,
+          `*.${bridgeKey}-*.bridge.json`,
         );
         let alive = false;
         for (const entry of entries) {
-          const record = yield* withFsPath(BRIDGE_SESSION.read(entry));
+          const record = yield* BRIDGE_SESSION.read(entry);
           if (record === undefined) continue;
           const lifecycle = yield* sessions.readLifecycle(record.id);
           if (yield* harnesses.ownerLives(record.owner, lifecycle, record.id)) {
             alive = true;
           } else {
-            yield* withFsPath(BRIDGE_SESSION.remove(entry));
+            yield* BRIDGE_SESSION.remove(entry);
           }
         }
         return alive;
-      });
+      }, withFsPath);
 
-      const readAddress = Effect.fn("SandboxBridge.readAddress")(function* (
-        bridgeKey: string,
-      ): Effect.fn.Return<
-        BridgeAddressRecord | undefined,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
-        if (!(yield* fileLock.probeHeld(home.bridgePath(bridgeKey, "lock")))) {
-          return undefined;
-        }
-        return yield* withFsPath(
-          BRIDGE_ADDRESS.read(home.bridgePath(bridgeKey, "json")),
-        );
-      });
-
-      const startDetachedServer = Effect.fn("SandboxBridge.startDetachedServer")(
-        function* (
-          bridgeKey: string,
-          lock: StartLock,
-        ): Effect.fn.Return<
-          void,
-          StillStartingError | DetachedStartError | PlatformError.PlatformError
-        > {
-          const rootDir = yield* withFsPath(pluginRoot());
+      const startDetachedServer: SandboxBridgeService["startDetachedServer"] =
+        Effect.fn("SandboxBridge.startDetachedServer")(function* (bridgeKey) {
+          const rootDir = yield* pluginRoot();
           const spec = leafServerSpawnSpec(rootDir, pathService, [
             "_bridge-serve",
             bridgeKey,
@@ -580,23 +499,20 @@ export class SandboxBridge extends Context.Service<
             command: spec.command,
             args: spec.args,
             what: "sandbox bridge",
-            lock,
             cwd: home.root,
             logPath: home.bridgePath(bridgeKey, "log"),
-            answerSchema: Schema.Struct({ port: Schema.Int, pid: Schema.Int }),
+            answerSchema: Schema.Record(Schema.String, Schema.Unknown),
             deadline: "10 seconds",
           }).pipe(
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
           );
-        },
-      );
+        }, withFsPath);
 
       return SandboxBridge.of({
         startServer,
         run,
         ensureSession,
         hasLiveSessions,
-        readAddress,
         startDetachedServer,
       });
     }),
@@ -635,7 +551,7 @@ const wantsPipedStdin = (args: ReadonlyArray<string>): boolean => {
   const second = args[1];
   if (first === "package" && second === "run") return true;
   if (first === "data" && second === "set") return !hasBodyFlag(args);
-  if (first === "page" && second === "stamp") return !hasBodyFlag(args);
+  if (first === "page" && second === "publish") return !hasBodyFlag(args);
   if (
     first === "thread" &&
     (second === "create" ||
@@ -655,119 +571,107 @@ const wantsPipedStdin = (args: ReadonlyArray<string>): boolean => {
 
 const parseBridgeServeArgs = (
   args: ReadonlyArray<string>,
-):
-  | { readonly bridgeKey: string; readonly answerFd: number; readonly lockFd: number }
-  | undefined => {
+): { readonly bridgeKey: string; readonly answerFd: number } | undefined => {
   const bridgeKey = args[0];
   if (bridgeKey === undefined || bridgeKey.length === 0) return undefined;
-  const starterFds: Array<number> = [];
   for (let i = 1; i < args.length; i += 1) {
     if (args[i] === "--starter" && args[i + 1] !== undefined) {
       const fd = Number(args[i + 1]);
-      if (Number.isInteger(fd)) starterFds.push(fd);
+      if (Number.isInteger(fd)) return { bridgeKey, answerFd: fd };
       i += 1;
     }
   }
-  if (starterFds.length < 2) return undefined;
-  return { bridgeKey, answerFd: starterFds[0]!, lockFd: starterFds[1]! };
+  return undefined;
 };
 
 /**
- * Hidden `_bridge-serve <bridgeKey> --starter <answerFd> --starter <lockFd>`
- * daemon started by `SandboxBridge.startDetachedServer`.
+ * Hidden `_bridge-serve <bridgeKey> --starter <answerFd>` daemon started by
+ * `SandboxBridge.startDetachedServer`.
  *
- * Keeps `lockFd` held for the bridge's entire lifetime and releases it atomically
- * under `sessions.lock` once no command is running and no registered session lives.
+ * Acquires `bridge/<key>.lock` via `FileLock.takeLease` (exiting cleanly if
+ * another bridge won the race), binds the loopback server, writes its address
+ * record, answers the starter on FD 3, and retires once no command is running
+ * and no registered session lives.
  */
 export const runBridgeServe = (
   args: ReadonlyArray<string>,
 ): Effect.Effect<
   void,
-  | BridgeError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
-  SandboxBridge | FileLock | StateHome | FileSystem.FileSystem
+  BridgeError | PlatformError.PlatformError | FileLockError,
+  SandboxBridge | FileLock | StateHome | FileSystem.FileSystem | Path.Path
 > =>
   Effect.scoped(
     Effect.gen(function* () {
       const parsed = parseBridgeServeArgs(args);
       if (parsed === undefined) {
         return yield* new BridgeError({
-          message:
-            "_bridge-serve expects <bridgeKey> --starter <answerFd> --starter <lockFd>",
+          message: "_bridge-serve expects <bridgeKey> --starter <answerFd>",
         });
       }
-      const { bridgeKey, answerFd, lockFd } = parsed;
+      const { bridgeKey, answerFd } = parsed;
       const fs = yield* FileSystem.FileSystem;
       const home = yield* StateHome;
       const fileLock = yield* FileLock;
       const bridge = yield* SandboxBridge;
+      const outerScope = yield* Scope.Scope;
+      const lockPath = home.bridgePath(bridgeKey, "lock");
 
-      let lockReleased = false;
-      const releaseLeaseFd = Effect.suspend(() => {
-        if (lockReleased) return Effect.void;
-        lockReleased = true;
-        return closeFd(lockFd);
-      });
-      yield* Effect.addFinalizer(() => releaseLeaseFd);
+      let leaseScope = yield* Scope.fork(outerScope);
 
-      let answered = false;
-      const writeAnswer = (
-        words: Readonly<Record<string, unknown>>,
-      ): Effect.Effect<void> =>
-        Effect.suspend(() => {
-          if (answered) return Effect.void;
-          answered = true;
-          return writeRawFd(
-            answerFd,
-            textEncoder.encode(`${JSON.stringify(words)}\n`),
-          ).pipe(Effect.ignore, Effect.ensuring(closeFd(answerFd)));
-        });
+      const handle = yield* withAnswering(answerFd, (ready) =>
+        Effect.gen(function* () {
+          yield* fs.makeDirectory(home.bridgeDir, { recursive: true, mode: 0o700 });
+          const acquired = yield* fileLock
+            .takeLease(lockPath)
+            .pipe(Scope.provide(leaseScope));
+          if (Option.isNone(acquired)) {
+            yield* ready({});
+            return undefined;
+          }
+          // Clear any stale address from an earlier bridge before binding.
+          yield* BRIDGE_ADDRESS.remove(home.bridgePath(bridgeKey, "json"));
+          const started = yield* bridge
+            .startServer({ bridgeKey })
+            .pipe(Scope.provide(outerScope));
+          yield* ready({});
+          return started;
+        }),
+      );
 
-      const serverScope = yield* Scope.Scope;
-      const handle = yield* fileLock
-        .withLock(home.bridgePath(bridgeKey, "sessions.lock"), () =>
-          bridge.startServer({ bridgeKey }).pipe(Scope.provide(serverScope)),
-        )
-        .pipe(
-          Effect.onError((cause) =>
-            writeAnswer({ error: String(Cause.squash(cause)) }).pipe(
-              Effect.andThen(releaseLeaseFd),
-            ),
-          ),
-        );
+      if (handle === undefined) return;
 
-      yield* writeAnswer({ port: handle.port, pid: process.pid });
-
-      while (true) {
-        yield* Effect.sleep(BRIDGE_SWEEP_INTERVAL);
+      const sweepOnce = Effect.gen(function* () {
         if (!(yield* fs.exists(home.bridgeDir))) {
-          break;
+          return true;
         }
         if (
           (yield* handle.activeCount) > 0 ||
           (yield* bridge.hasLiveSessions(bridgeKey))
         ) {
-          continue;
+          return false;
         }
-        const shouldRetire = yield* fileLock
-          .withLock(home.bridgePath(bridgeKey, "sessions.lock"), () =>
-            Effect.gen(function* () {
-              if (
-                (yield* handle.activeCount) > 0 ||
-                (yield* bridge.hasLiveSessions(bridgeKey))
-              ) {
-                return false;
-              }
-              yield* releaseLeaseFd;
-              return true;
-            }),
-          )
-          .pipe(Effect.orElseSucceed(() => true));
-        if (shouldRetire) break;
-      }
+        // Release `bridge.lock` before a final session check (Dekker order with
+        // `ensureSession`'s write-then-probe): a hook that saw the lock held
+        // already wrote its session file before we released.
+        yield* Scope.close(leaseScope, Exit.void);
+        if (
+          (yield* handle.activeCount) === 0 &&
+          !(yield* bridge.hasLiveSessions(bridgeKey))
+        ) {
+          return true;
+        }
+        leaseScope = yield* Scope.fork(outerScope);
+        const reclaimed = yield* fileLock
+          .takeLease(lockPath)
+          .pipe(Scope.provide(leaseScope));
+        // If another bridge already took `bridge.lock`, let it take over.
+        return Option.isNone(reclaimed);
+      });
+
+      yield* sweepOnce.pipe(
+        Effect.delay(BRIDGE_SWEEP_INTERVAL),
+        Effect.repeat({ until: (retired) => retired }),
+      );
     }),
   );
 
@@ -780,7 +684,7 @@ export const runBridgeClient = (
   bridgeKey = DEFAULT_BRIDGE_KEY,
 ): Effect.Effect<
   number,
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   SandboxBridge | FileLock | StateHome | FileSystem.FileSystem | Path.Path | Stdio.Stdio
 > =>
   Effect.gen(function* () {
@@ -825,8 +729,22 @@ export const runBridgeClient = (
     const docsPath = pathService.join(rootDir, "skills/leaf/references/harnesses.md");
 
     let refusals = 0;
+    let unheldSinceMs: number | undefined;
+    const deadlineMs =
+      (yield* Clock.currentTimeMillis) + Duration.toMillis(LIFECYCLE_WAIT_TIMEOUT);
     while (true) {
       if (!(yield* fileLock.probeHeld(lockPath))) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const graceStart = (unheldSinceMs ??= nowMs);
+        if (
+          nowMs - graceStart < Duration.toMillis(BRIDGE_RETIRE_GRACE) &&
+          (yield* bridge
+            .hasLiveSessions(bridgeKey)
+            .pipe(Effect.orElseSucceed(() => false)))
+        ) {
+          yield* Effect.sleep(BRIDGE_RETIRE_RETRY);
+          continue;
+        }
         yield* writeFdLine(
           2,
           "leaf: no Leaf bridge is running to take this command out of Claude " +
@@ -835,6 +753,7 @@ export const runBridgeClient = (
         ).pipe(Effect.ignore);
         return 1;
       }
+      unheldSinceMs = undefined;
 
       const record = yield* BRIDGE_ADDRESS.read(addrPath);
       if (record !== undefined) {
@@ -869,6 +788,13 @@ export const runBridgeClient = (
           ).pipe(Effect.ignore);
           return 1;
         }
+      } else if ((yield* Clock.currentTimeMillis) >= deadlineMs) {
+        yield* writeFdLine(
+          2,
+          "leaf: Leaf's bridge has not published its address " +
+            `(${lockPath} is held; inspect it with \`lsof ${shellQuote(lockPath)}\`)`,
+        ).pipe(Effect.ignore);
+        return 1;
       }
 
       yield* Effect.sleep(BRIDGE_POLL_INTERVAL);

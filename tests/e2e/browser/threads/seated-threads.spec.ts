@@ -112,8 +112,8 @@ function boundedSeatPage(steps: number, bound: string): string {
   ).join("");
   return leafPage(
     "bounded seat",
-    `<h1 id="h">Three jobs</h1>${SEAT_FILLER}<lf-test-plan id="hub" label="Before the frost" data-bound="${bound}">${tasks}<lf-test-task id="jobs" status="active" talk><strong>Which jobs are worth starting?</strong> The mounts came down in January.</lf-test-task></lf-test-plan>${SEAT_FILLER}`,
-    { head: "<style>#hub { --lf-bound: 18rem; }</style>" },
+    `<h1 id="h">Three jobs</h1>${SEAT_FILLER}<lf-test-plan id="hub" label="Before the frost" data-scrollable="${bound}">${tasks}<lf-test-task id="jobs" status="active" talk><strong>Which jobs are worth starting?</strong> The mounts came down in January.</lf-test-task></lf-test-plan>${SEAT_FILLER}`,
+    { head: "<style>#hub { --lf-scroll-height: 18rem; }</style>" },
   );
 }
 
@@ -129,7 +129,7 @@ async function seatedPage(
       served: await serve(
         leafPage(
           "bounded seat",
-          `<h1 id="h">Three jobs</h1>${SEAT_FILLER}<lf-test-plan id="hub" label="Before the frost"><lf-test-task id="jobs" status="active" talk data-bound="start"><strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>${SEAT_FILLER}`,
+          `<h1 id="h">Three jobs</h1>${SEAT_FILLER}<lf-test-plan id="hub" label="Before the frost"><lf-test-task id="jobs" status="active" talk data-scrollable="start"><strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>${SEAT_FILLER}`,
         ),
       ),
       host: "#jobs",
@@ -196,7 +196,7 @@ async function seatedThread(
   let anchor: Record<string, unknown>;
   if (kind === "diff") {
     served = await diffPage(serve, patch, { annotations });
-    anchor = { element: "patch", datum: line, source: "review-patch" };
+    anchor = { element: "patch", item: line, source: "review-patch" };
   } else {
     const out = await seatedPage(serve, kind);
     served = out.served;
@@ -384,7 +384,7 @@ test.describe("seated diff resolution without layout shifts", () => {
       served,
       "Keep this check beside the changed line.",
       {
-        anchor: { element: "patch", datum: SEAT_LINE, source: "review-patch" },
+        anchor: { element: "patch", item: SEAT_LINE, source: "review-patch" },
       },
     );
     await appendAgentReply(served, root, "The guard now covers the replacement path.");
@@ -953,7 +953,7 @@ test("diff line beside a seated thread lists copy keys in order and settles with
   await page.keyboard.press("Tab");
   await expect(page.locator("lf-diff summary")).toBeFocused();
   await page.keyboard.press("]");
-  const line = page.locator("lf-diff [data-lf-datum-label='app.py · old line 1']");
+  const line = page.locator("lf-diff [data-lf-item-label='app.py · old line 1']");
   await expect(line).toBeFocused();
 
   await test.step("command reference lists message.copy before message.link", async () => {
@@ -1299,7 +1299,7 @@ test("a patch taking two replies off the diff keeps the user in the one they typ
   const second = await appendComment(served, "Second remark.", {
     anchor: {
       element: "patch",
-      datum: lineKey("app.py", "new", "new = 1"),
+      item: lineKey("app.py", "new", "new = 1"),
       source: "review-patch",
     },
   });
@@ -1576,7 +1576,7 @@ for (const focusRoute of ["close", "marker"] as const) {
       await expect(marker).toBeFocused();
     }
     await expect(
-      page.locator("lf-diff [data-lf-datum-label='app.py · new line 70']"),
+      page.locator("lf-diff [data-lf-item-label='app.py · new line 70']"),
     ).not.toBeInViewport();
 
     await page.evaluate(() => {
@@ -1829,7 +1829,7 @@ for (const change of [
     );
     await openPage(page, served.url);
     const line = page.locator(
-      'lf-diff [data-line-type="change-addition"][data-lf-datum-label="app.py · new line 1"]',
+      'lf-diff [data-line-type="change-addition"][data-lf-item-label="app.py · new line 1"]',
     );
     await line.scrollIntoViewIfNeeded();
     await line.hover();
@@ -1914,7 +1914,7 @@ test("a comment being written on a diff line stays there as the line moves", asy
       .locator("lf-diff .lf-diff-thread-outlet")
       .locator("xpath=preceding-sibling::*[1]"),
   ).toContainText('return "new"');
-  await expect(page.locator("[data-lf-datum-label='app.py · new line 2']")).toHaveText(
+  await expect(page.locator("[data-lf-item-label='app.py · new line 2']")).toHaveText(
     'return "new"',
   );
   expect(await box.evaluate((el, orig) => el === orig, kept)).toBe(true);
@@ -1931,10 +1931,10 @@ for (const change of ["files-reordered", "file-dropped", "source-cleared"] as co
   }) => {
     const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
     await openPage(page, served.url);
-    await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
+    await chooseCommentTarget(page, 'lf-diff [data-lf-item=\'["lib.py","file"]\']');
     const box = page.locator(".lf-response-control");
     const seated = page.locator(
-      'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']',
+      'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-item=\'["lib.py","file"]\']',
     );
     await expect(seated.locator(".lf-response-control")).toBeFocused();
     await page.keyboard.type("Keep this draft");
@@ -1997,7 +1997,7 @@ test("a comment resumed where its outlet is hidden stands at its home", async ({
 }) => {
   const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
   await openPage(page, served.url);
-  await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
+  await chooseCommentTarget(page, 'lf-diff [data-lf-item=\'["lib.py","file"]\']');
   const box = page.locator(".lf-response-control");
   await expect(page.locator("lf-diff .lf-response-control")).toBeFocused();
   await page.keyboard.type("Keep this draft");
@@ -2021,10 +2021,10 @@ test("a file coming back off the window leaves its comment box where the user wr
     annotations: "page",
   });
   await openPage(page, served.url);
-  await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
+  await chooseCommentTarget(page, 'lf-diff [data-lf-item=\'["lib.py","file"]\']');
   const box = page.locator(".lf-response-control");
   const seated = page.locator(
-    'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']',
+    'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-item=\'["lib.py","file"]\']',
   );
   await expect(seated.locator(".lf-response-control")).toBeFocused();
   await page.keyboard.type("Keep this draft");
@@ -2053,9 +2053,9 @@ test("a comment refused in a file's outlet comes back covered by its refusal", a
 }) => {
   const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
   await openPage(page, served.url);
-  await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
+  await chooseCommentTarget(page, 'lf-diff [data-lf-item=\'["lib.py","file"]\']');
   const seated = page.locator(
-    'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']',
+    'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-item=\'["lib.py","file"]\']',
   );
   const box = seated.locator(".lf-response-control");
   await expect(box).toBeFocused();
@@ -2106,10 +2106,10 @@ test("an image still uploading as its comment box moves joins the words typed si
 }) => {
   const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
   await openPage(page, served.url);
-  await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
+  await chooseCommentTarget(page, 'lf-diff [data-lf-item=\'["lib.py","file"]\']');
   const box = page.locator(".lf-response-control");
   const seated = page.locator(
-    'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-datum=\'["lib.py","file"]\']',
+    'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-item=\'["lib.py","file"]\']',
   );
   await expect(seated.locator(".lf-response-control")).toBeFocused();
   await page.keyboard.type("Keep my draft");
@@ -2155,8 +2155,8 @@ test("a comment being written on a kept datum keeps its seat as its data reorder
   const served = await recordsPage(serve);
   await openPage(page, served.baseUrl);
   const first = RECORDS_RUN.cases[0].id;
-  const caseEl = page.locator(`#review .test-case[data-lf-datum="${first}"]`);
-  await chooseCommentTarget(page, `#review .test-case[data-lf-datum="${first}"]`);
+  const caseEl = page.locator(`#review .test-case[data-lf-item="${first}"]`);
+  await chooseCommentTarget(page, `#review .test-case[data-lf-item="${first}"]`);
   const field = caseEl.locator(".test-threads .lf-response-control");
   await expect(field).toBeFocused();
   await page.keyboard.type("Keep this draft while the case order changes");
@@ -2167,7 +2167,7 @@ test("a comment being written on a kept datum keeps its seat as its data reorder
   await served.setData("run", { cases: [...RECORDS_RUN.cases].reverse() });
   await told(page);
   await expect(page.locator("#review .test-case").last()).toHaveAttribute(
-    "data-lf-datum",
+    "data-lf-item",
     first,
   );
   await expect(field).toBeFocused();
@@ -2184,7 +2184,7 @@ test("a comment being written on a kept datum keeps its seat as its data reorder
     "Keep this draft while the case order changes",
   );
   const second = RECORDS_RUN.cases[1].id;
-  const nextCase = page.locator(`#review .test-case[data-lf-datum="${second}"]`);
+  const nextCase = page.locator(`#review .test-case[data-lf-item="${second}"]`);
   await publicApi.call("reveal", nextCase);
   await expect(nextCase).toBeVisible();
   await expect(caseEl).toHaveAttribute("hidden", "until-found");
@@ -2272,7 +2272,7 @@ test(
     const root = await appendComment(served, "Does this case cover the return route?", {
       anchor: {
         element: "review",
-        datum: first.id,
+        item: first.id,
         source: "run",
         identity: first.id,
       },
@@ -2321,7 +2321,7 @@ for (const nativeMove of [true, false] as const) {
       });
     }
     const line = page.locator(
-      'lf-diff [data-line-type="change-addition"][data-lf-datum-label="app.py · new line 1"]',
+      'lf-diff [data-line-type="change-addition"][data-lf-item-label="app.py · new line 1"]',
     );
     const comment = page.getByRole("button", {
       name: "Comment on app.py · new line 1",
@@ -2394,7 +2394,7 @@ for (const written of ["comment", "reply"] as const) {
         await openPage(page, served.url);
         await resized(page, 1440, 900);
         const line = page.locator(
-          'lf-diff [data-line-type="change-addition"][data-lf-datum-label="app.py · new line 1"]',
+          'lf-diff [data-line-type="change-addition"][data-lf-item-label="app.py · new line 1"]',
         );
         await line.scrollIntoViewIfNeeded();
         await line.hover();
@@ -2450,7 +2450,7 @@ test("a comment sent from a diff line lands the user on the thread it started", 
   const served = await diffPage(serve);
   await openPage(page, served.url);
   const line = page.locator(
-    'lf-diff [data-line-type="change-addition"][data-lf-datum-label="app.py · new line 1"]',
+    'lf-diff [data-line-type="change-addition"][data-lf-item-label="app.py · new line 1"]',
   );
   await line.scrollIntoViewIfNeeded();
   await line.hover();

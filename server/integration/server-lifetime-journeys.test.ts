@@ -18,7 +18,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
-import { runLeaf } from "../agents/journeys-test-helpers";
+import { runLeaf, serverProcsFor } from "../agents/journeys-test-helpers";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import {
@@ -34,7 +34,7 @@ import { cmdInit } from "../pages/vendoring";
 import { StillStartingError } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
 import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
-import { Leases, SERVER_LOCK, ServerChangingError } from "../platform/leases";
+import { Leases, SERVER_LOCK } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -50,6 +50,29 @@ const PAGE_HTML =
   '<body><main class="layout-column"><h1 id="title">Journey</h1><h2>Plan</h2><p>Ship Tuesday.</p></main></body></html>\n';
 
 const PLUGIN_DIRS = ["bin", "browser", "packages", "server"] as const;
+
+/** Antigravity Desktop's language server, as far as Leaf sees it: a process of that name
+ *  that writes where it listens, answers for its conversations, and sends messages. */
+const LANGUAGE_SERVER = `
+import { appendFileSync, writeFileSync } from "node:fs";
+const [mode, ...args] = process.argv.slice(2);
+if (mode === "agentapi") {
+  const { ANTIGRAVITY_LS_ADDRESS: address, ANTIGRAVITY_CSRF_TOKEN: token } = process.env;
+  const message = JSON.stringify({ address, token, args });
+  appendFileSync(process.env.SENT_FILE, message + "\\n");
+} else {
+  const updateTime = new Date().toISOString();
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () =>
+      Response.json({ id: "c", state: { runState: "RUN_STATE_IDLE", updateTime } }),
+  });
+  const record = { pid: process.pid, httpPort: server.port, csrfToken: "tok-" + process.pid };
+  writeFileSync(\`\${mode}/hub_\${server.port}.json\`, JSON.stringify(record));
+  console.log(JSON.stringify(record));
+}
+`;
 
 const PROCESS_LISTING_REFUSED =
   '(version 1)(allow default)(deny sysctl-read (sysctl-name "kern.proc.all"))';
@@ -106,26 +129,6 @@ const copyInstalledPlugin = Effect.fnUntraced(function* (
   return destination;
 });
 
-const findServerPids = (pageDir: string) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const out = yield* spawner.string(
-      ChildProcess.make("ps", ["-eo", "pid=,args="], { stdin: "ignore" }),
-    );
-    const hits: Array<{ readonly pid: number; readonly args: string }> = [];
-    for (const line of out.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed.includes("_serve") || !trimmed.includes(pageDir)) continue;
-      const space = trimmed.indexOf(" ");
-      if (space === -1) continue;
-      const pid = Number.parseInt(trimmed.slice(0, space), 10);
-      if (Number.isInteger(pid) && pid > 0) {
-        hits.push({ pid, args: trimmed.slice(space + 1) });
-      }
-    }
-    return hits;
-  });
-
 const initPage = Effect.fnUntraced(function* (
   pageDir: string,
   env: Readonly<Record<string, string | undefined>>,
@@ -156,11 +159,10 @@ describe("integration/server-lifetime-journeys", () => {
 
         return Effect.gen(function* () {
           const fileLock = yield* FileLock;
-          const leases = yield* Leases;
           const pageServices = yield* PageServices;
 
-          // 1. Start left at deadline=0 while server.lock is held -> StillStartingError,
-          //    concurrent starts see ServerChangingError, and releasing server.lock lets it finish.
+          // 1. Starts left at deadline=0 while server.lock is held -> StillStartingError,
+          //    superseded starters exit leaving one survivor, and releasing server.lock lets it finish.
           const p1 = yield* initPage(p.join(dir, "hook-left"), env);
           yield* pageServices.writeService(p1, {
             host: "127.0.0.1",
@@ -185,10 +187,10 @@ describe("integration/server-lifetime-journeys", () => {
                   lifetime: "persistent",
                   deadline: Duration.zero,
                 }).pipe(Effect.flip);
-                assert.instanceOf(contended, ServerChangingError);
+                assert.instanceOf(contended, StillStartingError);
               }
               const runningProcs = yield* eventually(
-                findServerPids(p1).pipe(
+                serverProcsFor(p1).pipe(
                   Effect.map((list) => (list.length === 1 ? list : undefined)),
                 ),
               );
@@ -199,15 +201,13 @@ describe("integration/server-lifetime-journeys", () => {
           yield* Effect.gen(function* () {
             const after = yield* eventually(pageServices.runningServer(p1));
             assert.notStrictEqual(after.serverId, "");
-            // Serving lock is released once startup finishes.
-            yield* Effect.scoped(leases.acquireServing(p1));
 
             // Server command line carries pageDir and never exposes the host key.
-            const procs = yield* findServerPids(p1);
+            const procs = yield* serverProcsFor(p1);
             assert.strictEqual(procs.length, 1);
             const hostKey = yield* pageServices.hostKey;
-            assert.include(procs[0]!.args, p1);
-            assert.notInclude(procs[0]!.args, hostKey);
+            assert.include(procs[0]!.argv, p1);
+            assert.notInclude(procs[0]!.argv.join(" "), hostKey);
           }).pipe(Effect.ensuring(cmdStop(p1).pipe(Effect.ignore)));
 
           // 2. Detached session start nobody waited for comes up and retires by itself with no session.
@@ -218,11 +218,13 @@ describe("integration/server-lifetime-journeys", () => {
           }).pipe(Effect.flip);
           assert.instanceOf(timedOut, StillStartingError);
 
-          // Wait for startup to finish (serving.lock free) and then for orphan retirement.
-          yield* Effect.scoped(leases.acquireServing(p2));
-          const startedRec = yield* pageServices.readService(p2);
-          assert.isDefined(startedRec);
-          assert.isNotEmpty(startedRec!.serverId);
+          // Wait for startup to write service.json and then for orphan retirement.
+          const startedRec = yield* eventually(
+            pageServices
+              .readService(p2)
+              .pipe(Effect.map((s) => (s && s.serverId.length > 0 ? s : undefined))),
+          );
+          assert.isNotEmpty(startedRec.serverId);
           yield* eventually(
             fileLock
               .probeHeld(p.join(p2, SERVER_LOCK))
@@ -246,7 +248,6 @@ describe("integration/server-lifetime-journeys", () => {
 
         return Effect.gen(function* () {
           const fileLock = yield* FileLock;
-          const leases = yield* Leases;
           const pageServices = yield* PageServices;
 
           // 1. Unlocked enabled service record -> cmdStop sets enabled=false and returns false.
@@ -273,18 +274,18 @@ describe("integration/server-lifetime-journeys", () => {
             ["server", "run", "--lifetime", "persistent", pStop],
             env,
           );
-          yield* Effect.scoped(leases.acquireServing(pStop));
+          yield* eventually(pageServices.runningServer(pStop));
 
           process.kill(srv.pid, "SIGSTOP");
           const stopLockPath = p.join(pStop, SERVER_LOCK);
           const stopEnteredServerLock = yield* Deferred.make<void>();
           const spyFileLock = FileLock.of({
             ...fileLock,
-            withLock: (target, use, opts) =>
+            acquire: (target, options) =>
               (target === stopLockPath
                 ? Deferred.succeed(stopEnteredServerLock, undefined)
                 : Effect.void
-              ).pipe(Effect.andThen(fileLock.withLock(target, use, opts))),
+              ).pipe(Effect.andThen(fileLock.acquire(target, options))),
           });
           let returnedWhilePaused = false;
           const stopFiber = yield* Effect.forkChild(
@@ -476,7 +477,12 @@ describe("integration/server-lifetime-journeys", () => {
               JSON.parse(refusedBusy.stdout).error,
               `can't serve ${pOwn} at http://127.0.0.1:${busyServer.port!}: `,
             );
-            assert.deepStrictEqual(yield* claims.read(pOwn), claim);
+            const claimAfterBusy = yield* claims.read(pOwn);
+            assert.strictEqual(claimAfterBusy?.claim.id, claim!.claim.id);
+            assert.strictEqual(
+              claimAfterBusy?.claim.generation,
+              claim!.claim.generation,
+            );
             assert.deepStrictEqual(yield* pageServices.readService(pOwn), svc);
             assert.strictEqual(
               (yield* Effect.promise(() => fetch(stateUrl.href))).status,
@@ -686,13 +692,17 @@ describe("integration/server-lifetime-journeys", () => {
               (yield* PageServices.use((s) => s.readService(pNarrow)))?.bind,
               "::",
             );
-            const restated = yield* runLeaf(
+            const invalidated = yield* runLeaf(
               ["server", "start", "--host", "localhost", pNarrow],
               { env: envFor() },
             );
-            assert.strictEqual(restated.exitCode, 0, restated.stdout + restated.stderr);
             assert.strictEqual(
-              JSON.parse(restated.stdout).url,
+              invalidated.exitCode,
+              0,
+              invalidated.stdout + invalidated.stderr,
+            );
+            assert.strictEqual(
+              JSON.parse(invalidated.stdout).url,
               JSON.parse(first.stdout).url,
             );
             assert.strictEqual(
@@ -1059,7 +1069,6 @@ await watchExited;
               const leases = yield* Leases;
               const home = yield* StateHome;
               const pageServices = yield* PageServices;
-              const fileLock = yield* FileLock;
 
               yield* eventually(
                 leases
@@ -1069,7 +1078,7 @@ await watchExited;
               const firstRec = yield* pageServices.runningServer(pWatch);
               assert.isDefined(firstRec);
 
-              const [srvProc] = yield* findServerPids(pWatch);
+              const [srvProc] = yield* serverProcsFor(pWatch);
               assert.isDefined(srvProc);
               process.kill(srvProc!.pid, "SIGTERM");
 
@@ -1095,10 +1104,11 @@ await watchExited;
                   restarted,
                 );
               } else {
+                // A server lets its lock go before it records its end.
                 yield* eventually(
-                  fileLock
-                    .probeHeld(p.join(pWatch, SERVER_LOCK))
-                    .pipe(Effect.map((held) => (held ? undefined : true))),
+                  readObservations(pWatch, { types: ["server_exit"] }).pipe(
+                    Effect.map((exits) => (exits.length > 1 ? true : undefined)),
+                  ),
                 );
               }
 
@@ -1567,6 +1577,158 @@ await watchExited;
             ),
           );
         });
+      }),
+  );
+
+  it.live(
+    "serves an Antigravity conversation's page while the app is closed, sends its comment once the app opens, and stops once the conversation is archived",
+    () =>
+      withDir("leaf-jt-agy-", (dir, fs, p) => {
+        const sid = "agy-journey";
+        const userHome = p.join(dir, "home");
+        const appData = p.join(userHome, ".gemini", "antigravity");
+        const sentFile = p.join(dir, "sent.jsonl");
+        const env = {
+          HOME: userHome,
+          XDG_STATE_HOME: p.join(dir, "state"),
+          XDG_CONFIG_HOME: p.join(dir, "config"),
+          LEAF_RENDER_PASS: "off",
+          SENT_FILE: sentFile,
+        };
+        const exe = p.join(dir, "language_server");
+
+        return Effect.gen(function* () {
+          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+          for (const name of ["conversations", "annotations", "daemon"]) {
+            yield* fs.makeDirectory(p.join(appData, name), { recursive: true });
+          }
+          yield* fs.writeFileString(p.join(appData, "conversations", `${sid}.db`), "");
+          const source = p.join(dir, "language-server.ts");
+          yield* fs.writeFileString(source, LANGUAGE_SERVER);
+          const built = Bun.spawnSync(
+            [process.execPath, "build", "--compile", source, "--outfile", exe],
+            { cwd: dir },
+          );
+          assert.strictEqual(built.exitCode, 0, built.stderr.toString());
+          const openApp = Effect.gen(function* () {
+            const app = yield* spawner.spawn(
+              ChildProcess.make(exe, [p.join(appData, "daemon")], {
+                extendEnv: true,
+                stdin: "ignore",
+              }),
+            );
+            const { httpPort } = JSON.parse(yield* waitFirstLine(app.stdout)) as {
+              readonly httpPort: number;
+            };
+            return { app, pid: Number(app.pid), address: `127.0.0.1:${httpPort}` };
+          });
+          const sent = fs.readFileString(sentFile).pipe(
+            Effect.map((text) =>
+              text
+                .trim()
+                .split("\n")
+                .map(
+                  (line) =>
+                    JSON.parse(line) as {
+                      readonly address: string;
+                      readonly token: string;
+                      readonly args: ReadonlyArray<string>;
+                    },
+                ),
+            ),
+            Effect.orElseSucceed(() => []),
+          );
+
+          const page = yield* initPage(p.join(dir, "page"), env);
+          const before = yield* openApp;
+          yield* Effect.gen(function* () {
+            yield* claimPage(page, sid, "antigravity", "Antigravity", {
+              kind: "antigravity",
+              pid: before.pid,
+            });
+            yield* (yield* Sessions).closeTurn(sid);
+          }).pipe(Effect.provide(makeFastLayer(env)));
+          const started = yield* runLeaf(["server", "start", page], {
+            env: { ...env, ANTIGRAVITY_CONVERSATION_ID: sid },
+          });
+          assert.strictEqual(started.exitCode, 0, started.stderr);
+          const { url } = JSON.parse(started.stdout) as { readonly url: string };
+          const at = (path: string) => {
+            const address = new URL(path, url);
+            address.search = new URL(url).search;
+            return address.href;
+          };
+          const answers = Effect.promise(() =>
+            fetch(at("api/state")).then(
+              (response) => response.status,
+              () => "down" as const,
+            ),
+          );
+          const tab = yield* Effect.abortSignal;
+          const news = yield* Effect.promise(() =>
+            fetch(at("api/stream"), { signal: tab }),
+          );
+          assert.strictEqual(news.status, 200);
+
+          // The app quits. A comment sent then waits, since nothing can take it.
+          yield* before.app.kill({ killSignal: "SIGKILL" });
+          const posted = yield* Effect.promise(() =>
+            fetch(at("api/event"), {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                kind: "comment",
+                attempt: "att_agy_journey_1",
+                revision: 1,
+                anchor: { element: "title" },
+                text: "Is Tuesday still right?",
+              }),
+            }).then((response) => response.json() as Promise<{ readonly ok: boolean }>),
+          );
+          assert.isTrue(posted.ok, JSON.stringify(posted));
+          yield* eventually(
+            readObservations(page, { types: ["wake_failed"] }).pipe(
+              Effect.map((failed) => (failed.length > 0 ? true : undefined)),
+            ),
+          );
+          assert.strictEqual(yield* answers, 200);
+          assert.deepStrictEqual(yield* sent, []);
+
+          // It opens again, as another process at another address, and gets the comment.
+          const after = yield* openApp;
+          yield* eventually(
+            sent.pipe(Effect.map((all) => (all.length > 0 ? true : undefined))),
+          );
+          // Archived while the app is closed, the conversation holds nothing.
+          yield* after.app.kill({ killSignal: "SIGKILL" });
+          yield* fs.writeFileString(
+            p.join(appData, "annotations", `${sid}.pbtxt`),
+            "archived:true",
+          );
+          yield* eventually(
+            answers.pipe(
+              Effect.map((status) => (status === "down" ? true : undefined)),
+            ),
+          );
+          yield* eventually(
+            serverProcsFor(page).pipe(
+              Effect.map((procs) => (procs.length === 0 ? true : undefined)),
+            ),
+          );
+          const messages = yield* sent;
+          assert.deepStrictEqual(
+            messages.map(({ address, token }) => [address, token]),
+            [[after.address, `tok-${after.pid}`]],
+          );
+          assert.include(messages[0]!.args, sid);
+          assert.include(messages[0]!.args.at(-1), page);
+        }).pipe(
+          Effect.ensuring(
+            runLeaf(["server", "stop", p.join(dir, "page")], { env }).pipe(
+              Effect.ignore,
+            ),
+          ),
+        );
       }),
   );
 });

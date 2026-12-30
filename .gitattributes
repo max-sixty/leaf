@@ -1,18 +1,10 @@
-# Generated vendor bundles and styles (build/browser/build.mjs).
+# Generated vendor bundles and styles (build/browser/build.ts).
 browser/vendor/** linguist-generated=true
+browser/types/public/** linguist-generated=true
 packages/*/vendor/** linguist-generated=true
 server/vendor/** linguist-generated=true
 browser/styles/vendor/** linguist-generated=true
-
-# Compiled sibling TypeScript outputs (build/typescript.mjs).
-browser/leaf.js linguist-generated=true
-browser/widgets/*.js linguist-generated=true
-packages/*/widgets/*.js linguist-generated=true
-tests/fixtures/widgets/*.js linguist-generated=true
-tests/fixtures/packages/*/widgets/*.js linguist-generated=true
-browser/runtime/**/*.js linguist-generated=true
-tests/in_page/*.js linguist-generated=true
-dev/in_page/*.js linguist-generated=true
+browser/runtime/shared/syntax-languages.js linguist-generated=true
 
 # Codex installs from GitHub's archive and reads its whole copy before each hook, so
 # the archive leaves out what an installed Leaf never reads.
@@ -37,5 +29,5 @@ dev/in_page/*.js linguist-generated=true
 /packages/tsconfig.json export-ignore
 /worker/** export-ignore
 
-# The archive's commit and date (`server/source/layer.ts:payloadProvenance`).
+# The archive's commit and date (`server/source/layer.ts:installProvenance`).
 /server/source/archived.txt export-subst

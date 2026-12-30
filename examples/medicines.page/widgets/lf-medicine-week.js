@@ -22,18 +22,21 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  Draft,
+  renderHost,
+  Focus,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
+  ScrollIntoView,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
-import { draft, focusDestination, scrollIntoView } from "/runtime/widget-api.js";
+import { readAtom } from "/runtime/widget-api.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { hold } from "/runtime/lib/widget-events.js";
@@ -104,13 +107,13 @@ const shortWhen = (ts) => {
 const Threads = UiAtom.share(
   Atom.make((get) =>
     readThreads(get).threads.map((thread) => {
-      const msgs = (thread.msgs ?? []).filter((m) => !m.ephemeral && !m.emoji);
+      const msgs = (thread.msgs ?? []).filter((m) => !m.progress && !m.emoji);
       const userMsg = msgs.find((m) => m.author === "user") ?? msgs[0];
       const agentMsg = msgs.findLast((m) => m.author === "agent") ?? null;
       return {
         id: thread.id,
         title: thread.title ?? "",
-        datum: thread.anchor?.datum ?? "",
+        item: thread.anchor?.item ?? "",
         element: thread.anchor?.element ?? "",
         quote: thread.anchor?.quote ?? "",
         resolved: Boolean(thread.resolved),
@@ -128,7 +131,7 @@ const Threads = UiAtom.share(
 
 const threadFor = (threads, { id, datums = [] }) =>
   (id && threads.find((t) => t.id === id)) ||
-  threads.find((t) => t.datum && datums.includes(t.datum)) ||
+  threads.find((t) => t.item && datums.includes(t.item)) ||
   null;
 
 const Drag = { visit: Schema.String, day: Schema.String };
@@ -161,17 +164,11 @@ const Msg = UiSchema.TaggedEnum({
 });
 
 const Model = Schema.Struct({
-  // What stands under the box: `question/<id>` or `well/<time>/<day>`, else the first
-  // open question.
-  showing: Schema.NullOr(Schema.String),
   cursor: Schema.Struct({ time: Schema.Number, day: Schema.Number }),
   pointed: Schema.NullOr(Schema.String),
   drag: Schema.NullOr(Schema.Struct(Drag)),
   words: Schema.Record(Schema.String, Schema.String),
-  counting: Schema.Record(Schema.String, Schema.String),
   weighing: Schema.Record(Schema.String, Schema.String),
-  // What is filled in of each answer before it is written down: who, when and what.
-  forms: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
   paper: Schema.NullOr(Schema.String),
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
@@ -180,15 +177,6 @@ const Model = Schema.Struct({
 
 const Well = Html.ref("lf-medicine-week/Well", "button");
 
-const SaveWords = Command.make(
-  "SaveWords",
-  { args: { id: Schema.String, text: Schema.String } },
-  ({ id, text }) =>
-    Effect.sync(() => {
-      draft(id, "heard").save(text);
-      return Component.noop;
-    }),
-);
 /* On a phone the question stands a screen below the box, so showing one goes to it. */
 const ShowBench = Command.make("ShowBench", { args: { id: Schema.String } }, ({ id }) =>
   goTo(
@@ -207,7 +195,7 @@ const goTo = (id, away) =>
       const part = document.getElementById(id);
       if (!part || !away(part.getBoundingClientRect())) return;
       const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      scrollIntoView(part, { block: "start", behavior: still ? "auto" : "smooth" });
+      ScrollIntoView.to(part, { block: "start", behavior: still ? "auto" : "smooth" });
     });
     return Component.noop;
   });
@@ -221,10 +209,10 @@ const StayAtBench = Command.make(
       nextFrame(() => {
         const place = document.getElementById(id);
         if (!place) return;
-        if (document.activeElement === document.body) focusDestination(place, "press");
+        if (document.activeElement === document.body) Focus.to(place, "press");
         // The form it was written in has folded, which can leave its place above.
         if (place.getBoundingClientRect().top < 48)
-          scrollIntoView(place, { block: "start" });
+          ScrollIntoView.to(place, { block: "start" });
       });
       return Component.noop;
     }),
@@ -256,26 +244,48 @@ const typedIn = (props) =>
   Object.fromEntries(
     (papersOf(props)?.questions ?? [])
       .flatMap((q) => (q.tonight ? [q.id, `${q.id}/tonight`] : [q.id]))
-      .map((id) => [id, draft(draftOf(props, id), "heard").read()?.text ?? ""]),
+      .map((id) => [
+        id,
+        readAtom(Draft.family({ id: draftOf(props, id), verb: "heard" }))?.text ?? "",
+      ]),
   );
 
 /** What stands under the box, where what was showing is settled or gone. */
-const showingNow = (page, model) =>
-  model.showing ??
+const showingNow = (page, showing) =>
+  showing ??
   (page.openQuestions.length ? `question/${page.openQuestions[0].id}` : "none");
 
 const firstName = (name) => name.split(/[\s,]/)[0];
 const whoSaid = (q) => (q.contact.pharmacist ? q.contact.person : q.contact.name);
 
-const act = (verb, detail) => RecordAction.make({ verb, detail }).pipe(Command.asNoop);
+const act = (verb, detail) => RecordAction.make({ verb, detail });
 const record = ($, verb, detail) => $.run(act(verb, detail));
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const WEEK_KEPT = {
+  // What stands under the box: `question/<id>` or `well/<time>/<day>`, else the first
+  // open question.
+  showing: Kept.atom({
+    key: "showing",
+    schema: Schema.NullOr(Schema.String),
+    defaultValue: () => null,
+  }),
+  // What is filled in of each answer before it is written down: who, when and what.
+  forms: Kept.atom({
+    key: "forms",
+    schema: Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String)),
+    defaultValue: () => ({}),
+  }),
+  counting: Kept.atom({
+    key: "counting",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+};
+
+const keep = ($, name, value) => WEEK_KEPT[name].set($.props, value);
 const keepShowing = ($, what) => keep($, "showing", what);
-const show = ($, what) => $.evolve({ showing: () => what }).run(keepShowing($, what));
-const keepCounting = ($, counting) =>
-  $.evolve({ counting }).run(keep($, "counting", counting));
-const keepForms = ($, forms) => $.evolve({ forms }).run(keep($, "forms", forms));
+const show = ($, what) => $.run(keepShowing($, what));
+const keepCounting = ($, counting) => $.run(keep($, "counting", counting));
+const keepForms = ($, forms) => $.run(keep($, "forms", forms));
 
 const questionOf = (page, id) =>
   [...page.questions, ...page.tonight.questions].find((q) => q.id === id);
@@ -285,8 +295,8 @@ const aboutOf = (form) => (form.about ?? "").split(" ").filter(Boolean);
 /** An answer as filled in so far. It can't be written down until it has a name, a day
  *  and what was said, so none stands on the record that nobody gave. `usual` is the day
  *  of the call it stands under, where it stands under one. */
-function formOf(model, q, usual) {
-  const { who = "", when = usual, answer = "" } = model.forms[q.id] ?? {};
+function formOf(model, forms, q, usual) {
+  const { who = "", when = usual, answer = "" } = forms[q.id] ?? {};
   const note = (model.words[q.id] ?? "").trim();
   const known = answer === "other" ? note : q.hears.some(({ id }) => id === answer);
   return {
@@ -324,7 +334,7 @@ const PressFocus = Mount.makeStream("lf-medicine-week/PressFocus", {}, (host) =>
     const land = (control) => {
       const held = document.activeElement;
       if (control?.isConnected && held !== control && held.contains(control))
-        focusDestination(control, "press");
+        Focus.to(control, "press");
     };
     const on = (target, type, act) =>
       target.addEventListener(type, act, { signal, capture: true });
@@ -361,7 +371,7 @@ const Digits = Mount.makeStream("lf-medicine-week/Digits", {}, (field) =>
 function count($, typed) {
   const { supply } = pageOf($.props, $.model);
   const rest = Object.fromEntries(
-    Object.entries($.model.counting).filter(([box]) => !(box in typed)),
+    Object.entries($.reads.counting).filter(([box]) => !(box in typed)),
   );
   const acts = Object.entries(typed).flatMap(([box, value]) => {
     const row = supply.find(({ id }) => id === box);
@@ -412,28 +422,32 @@ const Line = Mount.makeStream(
 
 const Week = Html.component({
   name: "lf-medicine-week",
-  props: Schema.Struct({ ...widgetProps, papers: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    papers: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    showing: { provider: WEEK_KEPT.showing, select: (_model, props) => props },
+    forms: { provider: WEEK_KEPT.forms, select: (_model, props) => props },
+    counting: { provider: WEEK_KEPT.counting, select: (_model, props) => props },
     threads: Threads,
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
   init: ({ props }) => ({
-    showing: typeof props.kept?.showing === "string" ? props.kept.showing : null,
     cursor: { time: 0, day: 0 },
     pointed: null,
     drag: null,
     words: typedIn(props),
-    counting: props.kept?.counting ?? {},
     weighing: {},
-    forms: props.kept?.forms ?? {},
     paper: null,
     shown: null,
   }),
@@ -477,13 +491,18 @@ const Week = Html.component({
     },
     Filled: ($, { question, field, value }) =>
       keepForms($, {
-        ...$.model.forms,
-        [question]: { ...$.model.forms[question], [field]: value },
+        ...$.reads.forms,
+        [question]: { ...$.reads.forms[question], [field]: value },
       }),
     Heard: ($, { question, when: usual, at }) => {
       const page = pageOf($.props, $.model);
       const q = questionOf(page, question);
-      const { who, when, answer, note, needs } = formOf($.model, q, usual);
+      const { who, when, answer, note, needs } = formOf(
+        $.model,
+        $.reads.forms,
+        q,
+        usual,
+      );
       if (needs) return $;
       const tonight = question.endsWith("/tonight");
       const plain = (words = "") =>
@@ -496,13 +515,12 @@ const Week = Html.component({
       const told = q.hears.find(({ id }) => id === answer);
       const last =
         !tonight && told && page.openQuestions.every(({ id }) => id === question);
-      const next = tonight ? $.model.showing : last ? "none" : `question/${question}`;
-      const { [question]: form = {}, ...forms } = $.model.forms;
+      const next = tonight ? $.reads.showing : last ? "none" : `question/${question}`;
+      const { [question]: form = {}, ...forms } = $.reads.forms;
       const about = aboutOf(form);
       const after = keepForms($, forms)
         .evolve({
           words: { ...$.model.words, [question]: "" },
-          showing: () => next,
         })
         .run(
           keepShowing($, next),
@@ -515,22 +533,22 @@ const Week = Html.component({
             ...(answer === "other" && q.subject ? { about } : {}),
             words: `${q.medicine.name}${tonight ? ", for tonight only" : ""}: on ${fullDate(when)}, ${who} said ${[told ? `“${told.button}”` : "", note && !same ? `“${note}”` : ""].filter(Boolean).join(", and ")}.${told ? "" : ` It fits none of the page’s choices, so ${!q.subject ? "the place stays open" : about.length ? `these wait: ${about.join(", ")}` : "every medicine in the box waits"}.`}`,
           }),
-          SaveWords.make({ id: draftOf($.props, question), text: "" }),
+          Draft.set({ id: draftOf($.props, question), verb: "heard" }, ""),
           StayAtBench.make({ id: at }),
         );
       return last ? after.run(ShowBox.make({ id: $.props.id })) : after;
     },
     Typed: ($, { question, value }) =>
       $.evolve({ words: { ...$.model.words, [question]: value } }).run(
-        SaveWords.make({ id: draftOf($.props, question), text: value }),
+        Draft.set({ id: draftOf($.props, question), verb: "heard" }, value),
       ),
     Counting: ($, { box, value }) =>
-      keepCounting($, { ...$.model.counting, [box]: value }),
+      keepCounting($, { ...$.reads.counting, [box]: value }),
     LeftCount: ($, { box }) =>
-      box in $.model.counting ? count($, { [box]: $.model.counting[box] }) : $,
+      box in $.reads.counting ? count($, { [box]: $.reads.counting[box] }) : $,
     // Leaving the page left the field too, so what was typed there counts as it would have.
     CameBack: ($) =>
-      Object.keys($.model.counting).length ? count($, $.model.counting) : $,
+      Object.keys($.reads.counting).length ? count($, $.reads.counting) : $,
     Counted: ($, { box, value }) => count($, { [box]: value }),
     Dragged: ($, { visit, day }) => {
       const page = pageOf($.props, $.model);
@@ -554,8 +572,7 @@ const Week = Html.component({
       return !trip || day === trip.day ? $ : chosen($, trip, day);
     },
     Opened: ($, { paper }) => $.evolve({ paper: () => paper }),
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Weighing: ($, { day, value }) =>
       $.evolve({ weighing: { ...$.model.weighing, [day]: value } }),
     Weighed: ($, { day, value }) => {
@@ -589,11 +606,11 @@ const Week = Html.component({
   },
   view: (h, model) => {
     const page = pageOf(h.props, model);
-    if (!page) return drawRoot(h, (root) => root);
-    const live = !h.props.exhibit;
+    if (!page) return renderHost(h, (root) => root);
+    const live = !h.props.readonly;
     const threads = h.reads.threads ?? [];
     const ui = { h, model, page, live, threads, id: h.props.id ?? "pillbox" };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(PressFocus())
         .children(
@@ -634,7 +651,7 @@ const press = ({ h, live }, message, cls = "") =>
     .attr("type", "button")
     .attr("disabled", live ? undefined : "")
     .on("click", message);
-const datum = (key, label) => datumMarks(key, null, { identity: key, label });
+const datum = (key, label) => itemMarks(key, null, { identity: key, label });
 
 // ---- The box -------------------------------------------------------------------------
 
@@ -809,7 +826,7 @@ function tray(ui) {
     walk("earlier", "Earlier that day", "ArrowUp", -1, 0),
     walk("later", "Later that day", "ArrowDown", 1, 0),
   ];
-  const now = showingNow(page, model);
+  const now = showingNow(page, h.reads.showing);
   const asked = now.startsWith("question/") ? now.slice(9) : null;
   const lit =
     model.pointed ?? page.questions.find((q) => q.id === asked)?.medicine.id ?? null;
@@ -983,10 +1000,10 @@ const touchWords = (m) => `${firstName(m.question.heard.who)}’s answer`;
 
 /** What is kept out of the box: a cup of its own under each day it's taken. */
 function apart(ui) {
-  const { h, page, model } = ui;
+  const { h, page } = ui;
   const cups = page.medicines.filter((m) => m.apart);
   if (!cups.length) return null;
-  const now = showingNow(page, model);
+  const now = showingNow(page, h.reads.showing);
   return h.section
     .key("apart")
     .class("apart")
@@ -1064,7 +1081,7 @@ function compartment(ui, well, t, lit) {
   const { time, day, date, here, held, open, done } = well;
   const key = `well/${time.id}/${day}`;
   const slots = slotsOf(page, time);
-  const now = showingNow(page, model);
+  const now = showingNow(page, h.reads.showing);
   const asked = held.map((m) => m.question).filter(Boolean);
   const question = asked.find((q) => `question/${q.id}` !== now) ?? asked[0];
   const to = question ? `question/${question.id}` : key;
@@ -1099,8 +1116,8 @@ function compartment(ui, well, t, lit) {
 // ---- One disagreement at a time ------------------------------------------------------
 
 function choices(ui) {
-  const { h, model, page } = ui;
-  const now = showingNow(page, model);
+  const { h, page } = ui;
+  const now = showingNow(page, h.reads.showing);
   return h.nav
     .key("choices")
     .class("choices")
@@ -1132,8 +1149,8 @@ function choices(ui) {
 }
 
 function bench(ui) {
-  const { h, model, page } = ui;
-  const now = showingNow(page, model);
+  const { h, page } = ui;
+  const now = showingNow(page, h.reads.showing);
   const [kind, what, day] = now.split("/");
   const root = h.section
     .key("bench")
@@ -1671,9 +1688,9 @@ function heardForm(ui, q, place, contact = q.contact, usual = "") {
   const { h, model, page } = ui;
   const name = `${ui.id}-${place}-${q.id}`;
   const at = place === "sheet" ? `${name}-${contact.id}` : `${ui.id}-bench`;
-  const form = formOf(model, q, usual);
+  const form = formOf(model, h.reads.forms, q, usual);
   const days = Array.from({ length: 12 }, (_, i) => addDays(page.data.today, i - 2));
-  const kept = model.forms[q.id] ?? {};
+  const kept = h.reads.forms[q.id] ?? {};
   const about = aboutOf(kept);
   const fill =
     (field) =>
@@ -2116,7 +2133,7 @@ function boxRow(ui, row, visits) {
           .attr("name", `left-${row.id}`)
           .attr("aria-label", `${row.medicine.name} left`)
           .onMount(Digits())
-          .value(ui.model.counting[row.id] ?? String(row.left ?? ""))
+          .value(h.reads.counting[row.id] ?? String(row.left ?? ""))
           .on("input", ({ value }) => Msg.Counting({ box: row.id, value }))
           .on("change", ({ value }) => Msg.Counted({ box: row.id, value }))
           .on("blur", Msg.LeftCount({ box: row.id })),
@@ -2720,6 +2737,4 @@ function papersWhole(ui) {
   );
 }
 
-export default defineWidget("lf-medicine-week", Week, {
-  kept: ["showing", "forms", "counting"],
-});
+export default defineWidget("lf-medicine-week", Week);

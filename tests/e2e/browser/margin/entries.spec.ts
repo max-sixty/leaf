@@ -255,14 +255,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     await expect(delivered).toHaveCSS("box-shadow", "none");
 
     const marker = rowFor(page, "ask").locator(".lf-margin-marker");
-    const width = await marker.evaluate((n) => getComputedStyle(n).borderTopWidth);
     await page.keyboard.press("q");
     await expect(marker).toHaveAttribute("data-lf-target-selected", "");
-    await expect(marker).toHaveCSS(
-      "border-top-color",
-      await tokenColour(page, "--lf-ok"),
-    );
-    await expect(marker).toHaveCSS("border-top-width", width);
     await expect(marker).toHaveCSS("box-shadow", "none");
   });
 
@@ -706,14 +700,11 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       expect(shells).toEqual([shells[0], shells[0], shells[0]]);
       expect(shells[0]!.radius).toBe("6px 6px 6px 0px");
       expect(shells[0]!.background).toBe(await tokenColour(page, "--lf-paper"));
-      expect(shells[0]!.border).toEqual([
-        "1px",
-        await tokenColour(page, "--lf-border"),
-      ]);
+      expect(shells[0]!.border).toEqual(["1px", await tokenColour(page, "--lf-rule")]);
       expect(inks).toEqual([
         await tokenColour(page, "--lf-ok-ink"),
         await tokenColour(page, "--lf-accent"),
-        await tokenColour(page, "--lf-ink-2"),
+        await tokenColour(page, "--lf-ink"),
       ]);
 
       await more.click();

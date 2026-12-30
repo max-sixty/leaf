@@ -2,11 +2,11 @@
 
    Every placement here goes through dom-move.js: `move` keeps focus in a node it moves,
    and `setChildLists` puts the page's selection back with `holdSelection`. dom-move.js
-   is the runtime's, and a library module imports only the modules beside it, so this
-   module stays in the runtime (browser/runtime/AGENTS.md, "The library of shared web code"). */
-import { elementKind, matchSiblings, type Sibling } from "../lib/sibling-match.js";
+   is a runtime owner, and `lib/` and `shared/` import no runtime owner, so this
+   module stays in the runtime (browser/runtime/AGENTS.md, "The public library"). */
+import { elementKind, matchSiblings, type Sibling } from "../shared/sibling-match.js";
 import { differing } from "../lib/text-alignment.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 import { holdSelection, move } from "./dom-move.js";
 
 // Make `parent`'s children `nodes`, in order, without moving a node already in place.
@@ -61,7 +61,7 @@ export function orderChildren(parent: Node & ParentNode, nodes: readonly Node[])
 
 // Replace a renderer-owned subtree with `nodes`, keeping every node the new subtree
 // leaves alone and rewriting a changed text node's differing run in place (`writeText`),
-// matched as a page revision's siblings are (lib/sibling-match.ts, `matchSiblings`). The
+// matched as a page revision's siblings are (shared/sibling-match.ts, `matchSiblings`). The
 // caller owns every descendant's attributes and contents; controls with independent
 // state belong outside it.
 export function setRenderedChildren(parent: Node & ParentNode, nodes: Iterable<Node>) {

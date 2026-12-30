@@ -42,6 +42,7 @@ import {
   wordBox,
   wordPoint,
 } from "../../harness/waits.ts";
+import { holdingFinger } from "../controls/touch.ts";
 import {
   anchoredCommentBoxQuote,
   CELLS_STYLE,
@@ -893,17 +894,29 @@ test("floating comment box keeps one compact face, retains passage on focus, and
       const keyFace = (sel: string) => {
         const key = document.querySelector<HTMLElement>(sel)!;
         const { color, backgroundColor, border, font } = getComputedStyle(key);
-        return { color, backgroundColor, border, font, height: key.offsetHeight };
+        return { color, backgroundColor, border, font };
       };
+      const pressRect = document
+        .querySelector<HTMLElement>(".lf-fp-field .lf-compose-press")!
+        .getBoundingClientRect();
+      const keyRect = document
+        .querySelector<HTMLElement>(".lf-fp-field .lf-compose-press kbd")!
+        .getBoundingClientRect();
       return {
         hint: ink(".lf-response-control .lf-compose-placeholder"),
         key: keyFace(".lf-response-control .lf-compose-placeholder > kbd"),
         placeholder: ink(".lf-fp-field .lf-compose-placeholder"),
         pressKey: keyFace(".lf-fp-field .lf-compose-press kbd"),
+        inset: Math.min(
+          keyRect.top - pressRect.top,
+          pressRect.right - keyRect.right,
+          pressRect.bottom - keyRect.bottom,
+        ),
       };
     });
     expect(resting.hint).toBe(resting.placeholder);
-    expect(resting.key).toEqual(resting.pressKey);
+    expect(resting.pressKey).toEqual(resting.key);
+    expect(resting.inset).toBeGreaterThanOrEqual(4);
 
     const readFamily = (locator: ReturnType<Page["locator"]>) =>
       locator.evaluate((el) => {
@@ -1465,62 +1478,40 @@ test("a finger held on a page's button takes its words, and a tap or a drag stil
     });
   });
 
-  // A touch Chromium is sent (`Input.dispatchTouchEvent`) never becomes a long press, so
-  // the finger is one it makes of the mouse, whose input it never says it has handled.
-  const cdp = await context.newCDPSession(page);
-  await cdp.send("Emulation.setEmitTouchEventsForMouse", {
-    enabled: true,
-    configuration: "mobile",
-  });
-  const finger = (
-    type: "mousePressed" | "mouseMoved" | "mouseReleased",
-    [x, y]: readonly [number, number],
-  ) => {
-    const button = "left" as const;
-    cdp
-      .send("Input.dispatchMouseEvent", {
-        type,
-        x,
-        y,
-        button,
-        buttons: 1,
-        clickCount: 1,
-      })
-      .catch(() => {});
-  };
+  const finger = await holdingFinger(page);
   const selected = () => page.evaluate(() => String(getSelection()));
   const box = (await flat.boundingBox())!;
   const at = [box.x + 40, box.y + box.height / 2] as const;
 
-  finger("mousePressed", at);
+  finger.press(at);
   await expect.poll(selected).toBe("Hampshire");
-  finger("mouseReleased", at);
+  finger.lift(at);
   const field = selectionField(page);
   await expect(field).toHaveAttribute("placeholder", "Comment on “Hampshire”");
   await expect(flat).not.toHaveAttribute("data-presses");
 
-  finger("mousePressed", at);
-  finger("mouseReleased", at);
+  finger.press(at);
+  finger.lift(at);
   await expect(flat).toHaveAttribute("data-presses", "1");
 
-  finger("mousePressed", at);
+  finger.press(at);
   for (const step of [20, 40, 60]) {
     const x = Math.round(at[0]) + step;
     // Sent again until it's heard, since Chromium drops a move that follows another
     // within 5 ms.
     await expect
       .poll(() => {
-        finger("mouseMoved", [x, at[1]]);
+        finger.move([x, at[1]]);
         return flat.getAttribute("data-dragged-to");
       })
       .toBe(String(x));
   }
-  finger("mouseReleased", [at[0] + 60, at[1]]);
+  finger.lift([at[0] + 60, at[1]]);
   await rendered(page);
   await expect(flat).toHaveAttribute("data-presses", "1");
   expect(await selected()).toBe("Hampshire");
 
-  await cdp.send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
+  await finger.leave();
   await field.tap();
   await expect(
     page.locator(".lf-anchored-comment-box .lf-response-control"),
@@ -2231,7 +2222,7 @@ const POINTED_PAGE = leafPage(
 <p id="words">The red kite flew over the harbour wall all afternoon.</p>
 <p><button id="press" type="button"><img src="${KITE}" alt="Press"></button>
 <span id="guarded" onmousedown="event.preventDefault()">Guarded</span></p>
-<figure><img id="picture" src="${KITE}" alt="A kite"><figcaption>A kite</figcaption></figure>
+<figure><img id="picture" src="${KITE}" alt=""><figcaption>A kite</figcaption></figure>
 <svg width="120" height="60" role="img" aria-label="A shape"><rect id="shape" width="120" height="60"/></svg>
 <p><canvas id="canvas" width="120" height="60"></canvas>
 <video id="video" width="120" height="60"></video>

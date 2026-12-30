@@ -1,12 +1,12 @@
 @layer lf-reading-face {
 @scope (lf-playground[controls] > form) to (lf-playground) {
-/* Generated from browser/styles/components/controls.css by build/styles.mjs. */
+/* Generated from browser/styles/components/controls.css by build/styles.ts. */
 
 /* Region "Face: Field" */
 :where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
-  height: var(--lf-line);
+  height: var(--lf-control-height);
   padding: 0 var(--lf-control-pad);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   color: var(--lf-ink);
   background-color: var(--lf-card);
@@ -60,10 +60,10 @@
 }
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker(select) {
-  --lf-ground: var(--lf-card);
-  border: 1px solid var(--lf-border);
+  --lf-surface: var(--lf-card);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
   padding: var(--lf-sp-1) 0;
@@ -116,7 +116,7 @@
 }
 
 :where(input:not([data-lf-offer], .lf-chrome *))::placeholder, :where(textarea:not([data-lf-offer], .lf-chrome *))::placeholder {
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
   opacity: 1;
 }
 

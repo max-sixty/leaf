@@ -1,7 +1,7 @@
 /* `<lf-inbox>`: cross-page Decision Inbox widget.
  *
  * Lists every open decision (`questions`) across this machine's live Leaf pages
- * directly from `readLivePages` (zero extra server endpoint or polling), and opens each
+ * directly from `LivePages` (zero extra server endpoint or polling), and opens each
  * decision inside a warm `?focus=` frame of its own page. Focus lands straight on the
  * asking question so every native Leaf control, digit shortcut (`1`–`9`), anchored
  * comment draft, and `⌘Z` undo works unchanged.
@@ -11,7 +11,7 @@
  * quiet `Left queue` badge and a `Next` control, and `Escape` returns focus cleanly to the
  * queue list so `j`/`k`/`Enter` stay alive. */
 import {
-  Atom,
+  type Atom,
   Command,
   Component,
   Effect,
@@ -19,21 +19,24 @@ import {
   Option,
   Renderer,
   Schema,
-  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
+  Focus,
   Kept,
+  LivePages,
   RecordAction,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import {
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
@@ -41,7 +44,6 @@ import {
 import { readParked } from "/runtime/lib/parked.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { focusDestination, readLivePages } from "/runtime/widget-api.js";
 import {
   buildFocusUrl,
   buildOpenPageUrl,
@@ -57,30 +59,37 @@ import {
 } from "./inbox-model.js";
 import { makeInboxStageMount } from "./inbox-stage.js";
 
-const KEPT_KEYS = ["layout", "parkedOpen"] as const;
-
-const LivePagesAtom = UiAtom.share(
-  Atom.make((get) => readLivePages(get)),
-  { name: "Inbox.livePages" },
-);
-
 const LayoutSchema = Schema.Literals(["queue", "split"]);
+type Layout = typeof LayoutSchema.Type;
 const ViewModeSchema = Schema.Literals(["queue", "focus"]);
+type ViewMode = typeof ViewModeSchema.Type;
+
+const InboxKeptSchema = Schema.Struct({
+  layout: Schema.NullOr(LayoutSchema),
+  parkedOpen: Schema.Boolean,
+});
+type InboxKeptState = typeof InboxKeptSchema.Type;
+export const InboxKept = Kept.atom({
+  key: "inbox",
+  schema: InboxKeptSchema,
+  defaultValue: (): InboxKeptState => ({ layout: null, parkedOpen: false }),
+});
 
 const InboxModel = Schema.Struct({
-  layout: LayoutSchema,
-  view: ViewModeSchema,
+  view: Schema.NullOr(ViewModeSchema),
   selectedKey: Schema.NullOr(Schema.String),
   shown: Schema.NullOr(InboxDecision),
   afterShownKey: Schema.NullOr(Schema.String),
   expanded: Schema.Boolean,
   search: Schema.String,
-  parkedOpen: Schema.Boolean,
   focusSeq: Schema.Number,
 });
 type InboxModel = typeof InboxModel.Type;
 
-const InboxProps = Schema.Struct(widgetProps);
+const InboxProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-inbox">>()),
+});
 type InboxProps = typeof InboxProps.Type;
 
 const InboxMessage = UiSchema.TaggedEnum({
@@ -101,13 +110,11 @@ const InboxMessage = UiSchema.TaggedEnum({
 });
 type InboxMessage = typeof InboxMessage.Type;
 
-function keepSetting(
-  props: InboxProps,
-  name: (typeof KEPT_KEYS)[number],
-  value: unknown,
-) {
-  return Kept.set({ id: props.id ?? "", name, scope: props.scope }, value);
-}
+const layoutOf = (props: InboxProps, kept: InboxKeptState): Layout =>
+  kept.layout ?? (props.attrs?.layout === "split" ? "split" : "queue");
+
+const viewOf = (model: InboxModel, layout: Layout): ViewMode =>
+  model.view ?? (layout === "split" ? "focus" : "queue");
 
 const Shell = Renderer.ref<HTMLDivElement>("Inbox.shell");
 
@@ -116,7 +123,7 @@ const FocusQueue = Command.make("Inbox.FocusQueue", {}, () =>
   Effect.gen(function* () {
     const shell = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(Shell));
     if (shell)
-      focusDestination(
+      Focus.to(
         shell.querySelector<HTMLElement>('.lf-inbox-row[aria-current="true"]') ??
           shell.querySelector<HTMLElement>(".lf-inbox-row") ??
           shell,
@@ -142,12 +149,15 @@ function partitionOf({
 }: {
   readonly model: InboxModel;
   readonly props: InboxProps;
-  readonly reads: { readonly livePages: ReturnType<typeof readLivePages> };
+  readonly reads: {
+    readonly livePages: Atom.Type<typeof LivePages.atom>;
+    readonly kept: InboxKeptState;
+  };
 }) {
   const all = reads.livePages ? flattenLiveDecisions(reads.livePages) : [];
   const parked = readParked(props.state);
   const { open, parkedItems } = partitionDecisions(all, parked, model.search);
-  const walk = model.parkedOpen ? [...open, ...parkedItems] : open;
+  const walk = reads.kept.parkedOpen ? [...open, ...parkedItems] : open;
   return { all, parked, open, parkedItems, walk };
 }
 
@@ -174,38 +184,37 @@ const opening = (
 const nextOpen = (open: readonly InboxDecision[], { afterShownKey }: InboxModel) =>
   open.find((d) => d.key === afterShownKey) ?? open[0] ?? null;
 
-const Inbox = Html.component({
+export const Inbox = Html.component({
   name: "lf-inbox",
   props: InboxProps,
   model: InboxModel,
   message: InboxMessage,
   reads: {
     livePages: {
-      provider: LivePagesAtom,
+      provider: LivePages,
       onChange: () => InboxMessage.SyncOpen(),
+    },
+    kept: {
+      provider: InboxKept,
+      select: (_model, props) => props,
     },
   },
 }).make({
-  init: ({ props }) => {
-    const kept = props.kept ?? {};
-    const layout = (kept.layout ?? props.attrs?.layout) === "split" ? "split" : "queue";
-    return {
-      layout,
-      view: layout === "split" ? "focus" : "queue",
-      selectedKey: null,
-      shown: null,
-      afterShownKey: null,
-      expanded: false,
-      search: "",
-      parkedOpen: kept.parkedOpen === true,
-      focusSeq: 0,
-    };
-  },
+  init: () => ({
+    view: null,
+    selectedKey: null,
+    shown: null,
+    afterShownKey: null,
+    expanded: false,
+    search: "",
+    focusSeq: 0,
+  }),
 
   update: {
     SyncOpen: ($) => {
       const { open } = partitionOf($);
-      const { shown, selectedKey, layout } = $.model;
+      const { shown, selectedKey } = $.model;
+      const layout = layoutOf($.props, $.reads.kept);
       if (shown === null)
         return layout === "split" && open[0]
           ? $.evolve(showing(open, open[0]))
@@ -216,14 +225,16 @@ const Inbox = Html.component({
 
     SetLayout: ($, { layout }) => {
       const { open } = partitionOf($);
-      const { shown, view, selectedKey } = $.model;
+      const { shown, selectedKey } = $.model;
+      const currentLayout = layoutOf($.props, $.reads.kept);
+      const currentView = viewOf($.model, currentLayout);
       const first = layout === "split" && shown === null ? open[0] : undefined;
       return $.evolve({
-        layout,
-        view: layout === "split" || (shown && view === "focus") ? "focus" : "queue",
+        view:
+          layout === "split" || (shown && currentView === "focus") ? "focus" : "queue",
         ...(first && showing(open, first)),
         selectedKey: selectedKey ?? (first ?? shown)?.key ?? null,
-      }).run(keepSetting($.props, "layout", layout));
+      }).run(InboxKept.set($.props, { ...$.reads.kept, layout }));
     },
 
     OpenDecision: ($, { decision }) =>
@@ -233,6 +244,7 @@ const Inbox = Html.component({
 
     Step: ($, { delta }) => {
       const { open, walk } = partitionOf($);
+      const layout = layoutOf($.props, $.reads.kept);
       const at = walk.findIndex((d) => d.key === $.model.selectedKey);
       const to =
         at < 0
@@ -243,7 +255,7 @@ const Inbox = Html.component({
       const next = walk[to];
       if (!next || next.key === $.model.selectedKey) return $.model;
       return $.evolve({
-        ...($.model.layout === "split" ? showing(open, next) : {}),
+        ...(layout === "split" ? showing(open, next) : {}),
         selectedKey: next.key,
         expanded: false,
       }).run(FocusQueue.make({}));
@@ -274,21 +286,25 @@ const Inbox = Html.component({
 
     ClearSearch: ($) => $.evolve({ search: "" }),
 
-    ToggleParkedBand: ($) => {
-      const parkedOpen = !$.model.parkedOpen;
-      return $.evolve({ parkedOpen }).run(
-        keepSetting($.props, "parkedOpen", parkedOpen),
-      );
-    },
+    ToggleParkedBand: ($) =>
+      $.run(
+        InboxKept.set($.props, {
+          ...$.reads.kept,
+          parkedOpen: !$.reads.kept.parkedOpen,
+        }),
+      ),
 
     ParkDecision: ($, { decision }) => {
       const { open, parked } = partitionOf($);
+      const layout = layoutOf($.props, $.reads.kept);
       const nowParked = !isParked(decision, parked);
       const nextKey = nowParked ? nextKeyAfter(open, decision.key) : decision.key;
       const nextItem =
         open.find((d) => d.key === nextKey) ?? (nowParked ? null : decision);
       const view =
-        nowParked && !nextItem && $.model.layout === "queue" ? "queue" : $.model.view;
+        nowParked && !nextItem && layout === "queue"
+          ? "queue"
+          : viewOf($.model, layout);
       return $.evolve({
         ...showing(open, nextItem),
         view,
@@ -301,17 +317,20 @@ const Inbox = Html.component({
             decision: decision.key,
             as: nowParked ? parkSignature(decision) : null,
           },
-          says: nowParked ? `Parked ${decision.title}` : `Unparked ${decision.title}`,
-        }).pipe(Command.asNoop),
+          summary: nowParked
+            ? `Parked ${decision.title}`
+            : `Unparked ${decision.title}`,
+        }),
       );
     },
 
     FrameReturn: ($) => {
       const { open } = partitionOf($);
+      const layout = layoutOf($.props, $.reads.kept);
       const shown = open.find((d) => d.key === $.model.shown?.key);
       return $.evolve({
         selectedKey: (shown ?? nextOpen(open, $.model))?.key ?? null,
-        view: $.model.layout === "queue" ? "queue" : $.model.view,
+        view: layout === "queue" ? "queue" : viewOf($.model, layout),
         expanded: false,
       }).run(FocusQueue.make({}));
     },
@@ -319,9 +338,12 @@ const Inbox = Html.component({
 
   view: (h, model) => {
     const props = h.props;
-    const exhibit = Boolean(props.exhibit);
+    const readonly = Boolean(props.readonly);
     const livePages = h.reads.livePages;
-    const loading = !exhibit && livePages === null;
+    const kept = h.reads.kept;
+    const layout = layoutOf(props, kept);
+    const currentView = viewOf(model, layout);
+    const loading = !readonly && livePages === null;
     const { all, parked, open, parkedItems, walk } = partitionOf({
       model,
       props,
@@ -348,7 +370,7 @@ const Inbox = Html.component({
     const openCount = open.length;
     const waiting = all.filter((d) => !isParked(d, parked)).length;
 
-    const inboxKeys: DrawnKeys<InboxMessage> = {
+    const inboxKeys: RenderedKeys<InboxMessage> = {
       title: "In Decision Inbox",
       rows: [
         {
@@ -379,10 +401,9 @@ const Inbox = Html.component({
           title: "Back to queue",
           keys: ["Escape"],
           when:
-            (model.layout === "queue" && model.view === "focus") ||
-            model.search.length > 0,
+            (layout === "queue" && currentView === "focus") || model.search.length > 0,
           message:
-            model.layout === "queue" && model.view === "focus"
+            layout === "queue" && currentView === "focus"
               ? InboxMessage.BackToQueue()
               : InboxMessage.ClearSearch(),
         },
@@ -393,7 +414,7 @@ const Inbox = Html.component({
       const selected = decision.key === highlighted?.key;
       return h.button
         .key(decision.key)
-        .attrs(pressAttributes("row", "lf-inbox-row"))
+        .attrs(buttonAttributes("row", "lf-inbox-row"))
         .attr("data-lf-echo", "")
         .attr("data-lf-pill", "")
         .attr("aria-current", selected ? "true" : undefined)
@@ -415,14 +436,14 @@ const Inbox = Html.component({
               h.span.children(provenanceLabel(decision)),
               decision.kind !== "widget"
                 ? h.span
-                    .class("lf-inbox-chip")
+                    .class("lf-tag")
                     .children(decision.kind === "message" ? "Reply" : "Send it again")
                 : null,
             ),
         );
     };
 
-    const prefetch = exhibit
+    const prefetch = readonly
       ? []
       : prefetchCandidates(open, active?.key ?? null).map((item) => ({
           pageKey: item.pageKey,
@@ -435,24 +456,24 @@ const Inbox = Html.component({
     const openPageUrl = active ? buildOpenPageUrl(active, location) : null;
 
     return withKeys(h, inboxKeys, (keys) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           keys
             .scope(h.div)
             .class("lf-inbox-shell")
             .attr("data-lf-gen", "1")
-            .attr("data-lf-layout", model.layout)
-            .attr("data-lf-view", active ? model.view : "queue")
-            .attr("data-lf-seated", hasSeat ? "1" : undefined)
+            .attr("data-lf-layout", layout)
+            .attr("data-lf-view", active ? currentView : "queue")
+            .attr("data-lf-has-icon-slot", hasSeat ? "1" : undefined)
             .attr("tabindex", "-1")
-            .attr("autofocus", exhibit ? undefined : "")
+            .attr("autofocus", readonly ? undefined : "")
             .ref(Shell)
             .children(
               hasSeat
                 ? h.div
-                    .class("lf-inbox-seat")
+                    .class("lf-inbox-icon-slot")
                     .attr("data-lf-authored", "")
-                    .children(drawSource(h, iconNodes))
+                    .children(renderSource(h, iconNodes))
                 : null,
               h.header.class("lf-inbox-bar").children(
                 h.div
@@ -477,8 +498,8 @@ const Inbox = Html.component({
                       { id: "split" as const, label: "Split" },
                     ],
                     value: (item) => item.id,
-                    checked: (item) => model.layout === item.id,
-                    disabled: exhibit,
+                    checked: (item) => layout === item.id,
+                    disabled: readonly,
                     onPick: (item) => InboxMessage.SetLayout({ layout: item.id }),
                     render: (btn, item) => btn.children(item.label),
                   }),
@@ -511,7 +532,7 @@ const Inbox = Html.component({
                                 ? "Loading…"
                                 : model.search
                                   ? "Nothing matches."
-                                  : "No questions",
+                                  : "No questions.",
                             )
                         : null,
 
@@ -524,12 +545,9 @@ const Inbox = Html.component({
                       parkedItems.length > 0
                         ? h.div.class("lf-inbox-group").children(
                             h.button
-                              .attrs(pressAttributes("fold", "lf-inbox-group-toggle"))
+                              .attrs(buttonAttributes("fold", "lf-inbox-group-toggle"))
                               .attr("data-lf-band", "")
-                              .attr(
-                                "aria-expanded",
-                                model.parkedOpen ? "true" : "false",
-                              )
+                              .attr("aria-expanded", kept.parkedOpen ? "true" : "false")
                               .on("click", InboxMessage.ToggleParkedBand())
                               .children(
                                 h.span.children("Parked"),
@@ -537,7 +555,7 @@ const Inbox = Html.component({
                                   .class("lf-inbox-group-count")
                                   .children(String(parkedItems.length)),
                               ),
-                            model.parkedOpen
+                            kept.parkedOpen
                               ? h.div
                                   .class("lf-inbox-rows")
                                   .children(
@@ -557,7 +575,7 @@ const Inbox = Html.component({
                       ? [
                           h.div.class("lf-inbox-provenance").children(
                             h.button
-                              .attrs(pressAttributes("word", "lf-inbox-back-btn"))
+                              .attrs(buttonAttributes("word", "lf-inbox-back-btn"))
                               .on("click", InboxMessage.BackToQueue())
                               .children(
                                 h.span.attr("aria-hidden", "true").children("← "),
@@ -570,13 +588,13 @@ const Inbox = Html.component({
                                   .class("lf-inbox-prov-title")
                                   .children(provenanceLabel(active)),
                                 activeOffQueue
-                                  ? h.span.class("lf-inbox-chip").children("Left queue")
+                                  ? h.span.class("lf-tag").children("Left queue")
                                   : null,
                               ),
                             h.div.class("lf-inbox-prov-actions").children(
                               activeOffQueue && openCount > 0
                                 ? h.button
-                                    .attrs(pressAttributes("commit"))
+                                    .attrs(buttonAttributes("commit"))
                                     .on("click", InboxMessage.OpenNext())
                                     .children(
                                       "Next",
@@ -584,7 +602,7 @@ const Inbox = Html.component({
                                     )
                                 : null,
                               h.button
-                                .attrs(pressAttributes("word"))
+                                .attrs(buttonAttributes("word"))
                                 .on("click", InboxMessage.ToggleExpanded())
                                 .children(
                                   model.expanded ? "Show question" : "Show full page",
@@ -599,7 +617,7 @@ const Inbox = Html.component({
                                 : null,
                               !activeOffQueue
                                 ? h.button
-                                    .attrs(pressAttributes("word"))
+                                    .attrs(buttonAttributes("word"))
                                     .on(
                                       "click",
                                       InboxMessage.ParkDecision({
@@ -614,7 +632,7 @@ const Inbox = Html.component({
                           ),
 
                           h.div.class("lf-inbox-stage-wrap").children(
-                            exhibit
+                            readonly
                               ? null
                               : h.div.class("lf-inbox-stage").onMount(
                                   StageMount({
@@ -639,4 +657,4 @@ const Inbox = Html.component({
   },
 });
 
-export default defineWidget("lf-inbox", Inbox, { kept: [...KEPT_KEYS] });
+export default defineWidget("lf-inbox", Inbox);

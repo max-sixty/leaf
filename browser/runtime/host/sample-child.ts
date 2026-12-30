@@ -1,35 +1,31 @@
 /* The isolated child's explicit interface to its containing page. Values cross the
  * port (base/sample-port.js); documents, DOM nodes, functions and browser owners remain
- * in this realm. `HostedSample`, which the document root draws in a live sample
- * (document-root.js), hears what the host sends for as long as it stands: it draws
- * what the host has the page wear, tells the root when the host asks for a window or a
- * block, which the root's head writes, and passes the rest to `hearHost`. `ready`
- * announces the usable, upgraded interface. Commands that need the page presented wait
- * at their owning child capability. */
+ * in this realm. The document root (document-root.js) hears what the host sends through
+ * `hostMessages` for as long as it stands: its head writes what the host has the page
+ * wear (`appearanceHead`) and whether the page lays out as a block, while `HearHost`
+ * answers window layout requests after the draw commits and passes the rest to
+ * `hearHost`. `ready` announces the usable, upgraded interface. Commands that need the
+ * page presented wait at their owning child capability. */
 import {
   Command,
   Effect,
-  Html,
+  HtmlHead,
   Layer,
-  Mount,
   Schema,
   Stream,
   Subscription,
-  UiSchema,
 } from "/vendor/effect-ui.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { onLocationChange } from "../dom/focus.js";
+import { declaresCustomProperty } from "../lib/css-property.js";
+import { nextDraw } from "../lib/effect-helpers.js";
 import { exceptionRecord } from "../lib/exception.js";
 import { pagePresented, pageUpgraded } from "../base/page-paint.js";
 import { hearFrameNotice } from "../base/frame-visibility.js";
 import { inSample, SamplePort, sendToHost } from "../base/sample-port.js";
 import { startNearWork, whenArrived } from "../readings/presentation.js";
 import { sizeObserver } from "../lib/frame-pass.js";
-import {
-  removeRuntimeRootStyle,
-  setRuntimeRootAttribute,
-  setRuntimeRootStyle,
-} from "../state/root-state.js";
+import { setRuntimeRootAttribute } from "../state/root-state.js";
 import type {
   ChildMessage,
   ParentMessage,
@@ -97,37 +93,40 @@ export const Appearance = Schema.Struct({
   attributes: Schema.Record(Schema.String, Schema.String),
   properties: Schema.Record(Schema.String, Schema.String),
 });
-const Asked = Schema.Struct({
-  id: Schema.Union([Schema.Number, Schema.String]),
-  window: Schema.Boolean,
-});
 
-const HostedMessage = UiSchema.TaggedEnum({
-  // The host has the page wear `appearance`.
-  Dressed: { appearance: Schema.NullOr(Appearance) },
-  // The host asked, as a request, that the page lay out as a window or a block.
-  Framed: { asked: Asked },
-  // The page measured `height` for the requests `answered`, laid out as they asked.
-  Measured: {
-    answered: Schema.Array(Asked.fields.id),
-    height: Schema.NullOr(Schema.Number),
-  },
-  // The host said something the page doesn't draw.
-  Heard: { message: Schema.Unknown },
-});
-const HostedEvents = UiSchema.TaggedEnum({
-  // The host asked that the page lay out as a window or a block.
-  Framed: { window: Schema.Boolean },
-});
+/** Head entries for a live sample's host-supplied `data-*` attributes and `--*` CSS
+ *  custom properties. Effect's head drops non-`data-*` attribute names; non-custom
+ *  properties and values that cannot stand as one non-empty CSS declaration are ignored. */
+export function appearanceHead(
+  appearance: SampleAppearance | null,
+): readonly HtmlHead.Entry[] {
+  if (!appearance) return [];
+  const entries: HtmlHead.Entry[] = [];
+  for (const [name, value] of Object.entries(appearance.attributes ?? {}))
+    entries.push(HtmlHead.htmlData(name as `data-${string}`, String(value)));
+  const declarations: string[] = [];
+  for (const [name, value] of Object.entries(appearance.properties ?? {})) {
+    const text = String(value);
+    // `!important` gives `:root` overrides precedence over authored `:root` rules in
+    // `<template data-sample>` `<style>` blocks inside `<body>`, while descendants can
+    // still override inherited custom properties with ordinary rules.
+    if (declaresCustomProperty(name, text))
+      declarations.push(`${name}:${text} !important`);
+  }
+  if (declarations.length > 0)
+    entries.push(HtmlHead.style(`:root{${declarations.join(";")}}`));
+  return entries;
+}
 
 /** Tells the host `message` (base/sample-port.js). */
 export class TellHost extends Command.Service<TellHost>()("leaf/TellHost", {
   args: { message: Schema.Unknown },
 }) {}
 
-/** Passes what the host said that the page doesn't draw to `hearHost`, and tells the
- *  host the answer a request asks for. */
-class HearHost extends Command.Service<HearHost>()("leaf/HearHost", {
+/** Handles a host message that needs an async reply or side effect: answers `window`
+ *  requests with `bodyHeight()` once the root's head flush commits, and passes every
+ *  other non-head message to `hearHost`. */
+export class HearHost extends Command.Service<HearHost>()("leaf/HearHost", {
   args: { message: Schema.Unknown },
 }) {}
 
@@ -144,140 +143,41 @@ export const hostedSampleLayer = (port: MessagePort | undefined) =>
     HearHost.toLayer(
       Effect.gen(function* () {
         const host = yield* SamplePort;
-        return ({ message }) =>
-          Effect.promise(() => hearHost(message as ParentMessage)).pipe(
+        return ({ message }) => {
+          const parent = message as ParentMessage;
+          if (parent.type === undefined && parent.method === "window") {
+            return nextDraw.pipe(
+              Effect.andThen(() =>
+                host.send({ id: parent.id, result: { height: bodyHeight() } }),
+              ),
+            );
+          }
+          return Effect.promise(() => hearHost(parent)).pipe(
             Effect.flatMap((reply) => (reply ? host.send(reply) : Effect.void)),
           );
+        };
       }),
     ),
   ).pipe(Layer.provideMerge(SamplePort.layer(port)));
 
-const heardFrom = (message: ParentMessage) =>
-  message.type === "appearance"
-    ? HostedMessage.Dressed({ appearance: message.detail ?? null })
-    : message.type === undefined && message.method === "window"
-      ? HostedMessage.Framed({
-          asked: { id: message.id, window: message.detail.window },
-        })
-      : HostedMessage.Heard({ message });
-
-const hearHostMessages = Subscription.make(
-  "leaf/Host",
-  Stream.unwrap(
-    Effect.gen(function* () {
-      const { messages } = yield* SamplePort;
-      return messages.pipe(Stream.map(heardFrom));
-    }),
-  ),
-);
-
-const wear = (worn: SampleAppearance | null, next: SampleAppearance | null) => {
-  const root = document.documentElement;
-  const attributes = next?.attributes ?? {};
-  const properties = next?.properties ?? {};
-  for (const name of Object.keys(worn?.attributes ?? {}))
-    if (!Object.hasOwn(attributes, name)) setRuntimeRootAttribute(root, name, null);
-  for (const [name, value] of Object.entries(attributes))
-    setRuntimeRootAttribute(root, name, value);
-  for (const name of Object.keys(worn?.properties ?? {}))
-    if (!Object.hasOwn(properties, name)) removeRuntimeRootStyle(root, name);
-  // A style property set to the value it holds is no write (lib/keeps.js).
-  for (const [name, value] of Object.entries(properties))
-    setRuntimeRootStyle(root, name, value);
-  root.toggleAttribute("data-lf-sample-connecting", false);
-};
-
-/** Works around Effect: a sample's appearance goes on `<html>` from a Mount.
- *  Leaf needs `<html>` to wear what a sample's host offers, attributes and CSS
- *  properties of any name (`skills/leaf/references/live-samples.md`), from the root's
- *  first draw, since the bootstrap holds the sample hidden until it does (bootstrap.js).
- *  Effect UI's head writes only `<html>`'s `lang`, `dir`, class and `data-*` attributes,
- *  so this Mount, on a `<template>` drawn to carry it, writes them through Leaf's root
- *  writers before the draw commits, and shows the sample. It also measures the page for
- *  the `window` requests not yet answered once the root lays it out as the latest asks
- *  (`window`): the root's head writes `data-lf-sample-block` in the flush that draws
- *  it, before this Mount hears its args (`effect/src/ui/internal/kernel.ts`,
- *  `flushNow`). Removed when the appearance
- *  contract takes only `data-*` attributes, which `HtmlHead.htmlData` writes, and CSS
- *  properties the page reads from a head style. */
-const WearAppearance = Mount.makeStream(
-  "leaf/WearAppearance",
-  {
-    args: {
-      appearance: Schema.NullOr(Appearance),
-      asked: Schema.Array(Asked),
-      window: Schema.Boolean,
-    },
-    beforeCommit: true,
-  },
-  (_node, _args, changes) =>
-    changes.pipe(
-      Stream.mapAccum(
-        (): SampleAppearance | null => null,
-        (worn, { appearance, asked, window }) => {
-          wear(worn, appearance);
-          // A request a later one superseded is answered with the layout the latest
-          // asked for, once the root has laid the page out so.
-          const answered =
-            asked.at(-1)?.window === window ? asked.map(({ id }) => id) : [];
-          return [
-            appearance,
-            answered.length ? [{ answered, height: bodyHeight() }] : [],
-          ];
-        },
-      ),
+/** Subscribes to messages the sample's host posts over its port. */
+export const hostMessages = <Msg>(map: (message: ParentMessage) => Msg) =>
+  Subscription.make(
+    "leaf/Host",
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const { messages } = yield* SamplePort;
+        return messages.pipe(Stream.map(map));
+      }),
     ),
-);
-
-/** A live sample's page as its host frames it: what it wears and how it lays out, from
- *  the settings the host offered with the port (`appearance`, and the root's `window`)
- *  and what it sends since. */
-export const HostedSample = Html.component({
-  name: "leaf/HostedSample",
-  props: Schema.Struct({
-    appearance: Schema.NullOr(Appearance),
-    window: Schema.Boolean,
-  }),
-  model: Schema.Struct({
-    appearance: Schema.NullOr(Appearance),
-    // The `window` requests the page has yet to answer.
-    asked: Schema.Array(Asked),
-  }),
-  message: HostedMessage,
-  events: HostedEvents,
-}).make({
-  init: ({ props }) => ({ appearance: props.appearance, asked: [] }),
-  update: {
-    Dressed: ($, { appearance }) => $.evolve({ appearance }),
-    Framed: ($, { asked }) =>
-      $.evolve({ asked: (all) => [...all, asked] }).emit(
-        HostedEvents.Framed({ window: asked.window }),
-      ),
-    Measured: ($, { answered, height }) =>
-      $.evolve({ asked: (all) => all.filter(({ id }) => !answered.includes(id)) }).run(
-        ...$.model.asked
-          .filter(({ id }) => answered.includes(id))
-          .map(({ id }) => TellHost.make({ message: { id, result: { height } } })),
-      ),
-    Heard: ($, { message }) => $.run(HearHost.make({ message })),
-  },
-  subscriptions: () => [hearHostMessages],
-  view: (h, { appearance, asked }) =>
-    h
-      .el("template")
-      .onMount(
-        WearAppearance({ appearance, asked, window: h.props.window }).pipe(
-          Mount.map(HostedMessage.Measured),
-        ),
-      ),
-});
+  );
 
 if (inSample) {
   let upgraded = false;
   let arriving = false;
   // A parent cannot inspect focus in this opaque document, so report whether the user is
   // on one of its controls.
-  onCurrentLocation((node) =>
+  onLocationChange((node) =>
     sendToHost({
       type: "current-location",
       detail: { focused: Boolean(node) && node !== document.body },

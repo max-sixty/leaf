@@ -23,11 +23,11 @@ import {
   RecordAction,
   type WidgetState,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 
 const LocalMessage = UiSchema.TaggedEnum({
   Choose: {},
@@ -47,7 +47,7 @@ const LocalHostSync = Mount.make(
     Effect.suspend(() => {
       const host = node.closest("lf-local");
       if (!(host instanceof HTMLElement)) return Effect.succeed(Component.noop);
-      keeps(host, "data-page-widget", "ready");
+      setAttrIfChanged(host, "data-page-widget", "ready");
       const held = heldPresentation(host.id);
       // Said from inside the widget, the work is its preparation, which holds the page
       // apart from the widget's own drawing.
@@ -68,10 +68,10 @@ const LocalHostSync = Mount.make(
       }) => {
         if (state && state !== prevState) {
           prevState = state;
-          keeps(host, "data-rendered-choice", state.choose?.value);
+          setAttrIfChanged(host, "data-rendered-choice", state.choose?.value);
           host.dataset.readings = String(Number(host.dataset.readings || 0) + 1);
         }
-        if (delivery) keeps(host, "data-delivery", delivery);
+        if (delivery) setAttrIfChanged(host, "data-delivery", delivery);
       };
       sync(initial);
       return Stream.runForEach(Stream.drop(changes, 1), (next) =>
@@ -97,9 +97,10 @@ const LocalWidget = Html.component({
   update: {
     Choose: ($) =>
       $.evolve({ delivery: "pending" }).run(
-        RecordAction.make({ verb: "choose", detail: { value: "chosen" } }).pipe(
-          Command.map((outcome) => LocalMessage.Delivered({ outcome })),
-        ),
+        RecordAction.withAdmission({
+          verb: "choose",
+          detail: { value: "chosen" },
+        }).pipe(Command.map((outcome) => LocalMessage.Delivered({ outcome }))),
       ),
     Delivered: ($, { outcome }) =>
       $.evolve({
@@ -121,7 +122,7 @@ const LocalWidget = Html.component({
     const chosen = state?.choose?.value;
     const choice = typeof chosen === "string" ? chosen : (h.props.attrs?.choice ?? "");
     const available = state?.choose?.available ?? true;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })

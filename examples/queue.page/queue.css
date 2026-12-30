@@ -17,7 +17,7 @@ body {
 #queue-lede {
   margin: 0.35rem 0 1rem;
   max-width: 76ch;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 #queue-bench {
   display: grid;
@@ -37,7 +37,7 @@ body {
   min-height: 2rem;
 }
 .quiet {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font-size: 0.8125rem;
 }
 output,
@@ -108,7 +108,7 @@ output,
   left: 0;
   transform: translateY(-100%);
   font-size: 0.75rem;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   pointer-events: none;
 }
 #curve-line {
@@ -150,7 +150,7 @@ output,
   right: 17%;
   top: 30%;
   font-size: 0.75rem;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   pointer-events: none;
 }
 /* The slider spans 10–96 on the chart's 0–100 axis; its thumb centre meets the marker. */
@@ -167,12 +167,12 @@ output,
 #load::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--lf-border);
+  background: var(--lf-rule);
 }
 #load::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: var(--lf-border);
+  background: var(--lf-rule);
 }
 #load::-webkit-slider-thumb {
   appearance: none;
@@ -200,7 +200,7 @@ output,
 }
 
 #queue-page .act {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: 5px;
   background: var(--lf-card);
   color: var(--lf-ink);
@@ -292,7 +292,7 @@ output,
   position: relative;
   height: 7rem;
   margin-top: 0.4rem;
-  border-bottom: 1px solid var(--lf-border);
+  border-bottom: 1px solid var(--lf-rule);
 }
 #trace .line {
   fill: none;

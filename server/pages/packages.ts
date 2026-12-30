@@ -19,6 +19,8 @@ import {
   type SourceFinding,
   SourceFindingSchema,
 } from "../platform/refusals";
+import { readShipped } from "../platform/shipped-js";
+import { isShippedAssetPath, servedNames } from "../platform/ts-names";
 import { readEnv } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
@@ -29,13 +31,16 @@ import {
   readLayerPackages,
   readLayerRecord,
   readPackage,
+  requireLayerRecord,
   selectablePackages,
+  servedModules,
   utf8Text,
 } from "../source/layer";
 import {
   checkPackageLayer,
   composeLayerRegistry,
   type PackageBytes,
+  readModuleJs,
   readPackageBytes,
 } from "../source/layer-sheets";
 import {
@@ -44,13 +49,14 @@ import {
   unsetProperties,
 } from "../source/package-lint";
 import {
-  declarationAdvice,
+  declarationWarnings,
   findingsToRefusedError,
   HTML_NAME,
   HTML_NAME_RE,
   parseRegistryDeclarations,
   quoteSingle,
   type RegistryObject,
+  type ScriptRun,
   WIDGET_NAME,
 } from "../source/registry";
 import { collectSetProperties, type PropertySet } from "../source/styles";
@@ -78,6 +84,7 @@ const WIDGET_NAME_RULE =
   `letters and digits, such as \`lf-merge-film\` (${WIDGET_NAME})`;
 
 const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 // File-mode Markdown dialect for `instructions/author.md` summaries.
 const authorMarkdown = new MarkdownIt({ html: true, linkify: true });
@@ -132,7 +139,7 @@ export const PackageCheckResultSchema = Schema.Struct({
     description: "0 when valid, 1 when refused by an error finding",
   }),
   findings: Schema.Array(SourceFindingSchema).annotateKey({
-    description: "error and advice findings for the package",
+    description: "error and warning findings for the package",
   }),
   browser: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
     description:
@@ -153,6 +160,11 @@ interface ShippedBrowserFacts extends BrowserLintDefaults {
 const PACKAGE_COMPOSES_KEEPS =
   "every page that selects the package composes into a layer Leaf serves";
 
+const shippedBrowserFactsCache = new WeakMap<
+  FileSystem.FileSystem,
+  ShippedBrowserFacts
+>();
+
 /**
  * Derive runtime-set CSS custom properties, shipped motion variables, and
  * Layout class names solely from `browser/` CSS and JS assets.
@@ -164,16 +176,20 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     FileSystem.FileSystem | Path.Path
   > {
     const fs = yield* FileSystem.FileSystem;
+    const cached = shippedBrowserFactsCache.get(fs);
+    if (cached !== undefined) return cached;
     const pathService = yield* Path.Path;
     const assetsDir = pathService.join(yield* pluginRoot(), "browser");
-    const rels = (yield* fs.glob("**/*.{css,js}", { root: assetsDir })).sort();
+    const rawRels = yield* fs.glob("**/*.{css,js,ts}", { root: assetsDir });
+    const rels = servedNames(
+      rawRels.filter((rel) => isShippedAssetPath(`browser/${rel}`)),
+    ).sort();
 
     const entries = yield* Effect.forEach(
       rels,
       Effect.fnUntraced(function* (rel: string) {
         const fullPath = pathService.join(assetsDir, rel);
-        if ((yield* statIfExists(fullPath))?.type !== "File") return undefined;
-        return { rel, text: yield* fs.readFileString(fullPath) };
+        return { rel, text: textDecoder.decode(yield* readShipped(fullPath)) };
       }),
       { concurrency: 16 },
     );
@@ -183,7 +199,6 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     let layoutsCss = "";
 
     for (const entry of entries) {
-      if (entry === undefined) continue;
       if (entry.rel.endsWith(".css")) {
         sources.push({ kind: "css", text: entry.text });
         if (!isVendorPath(entry.rel)) nonVendorCss.push(entry.text);
@@ -193,11 +208,13 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
       }
     }
 
-    return {
+    const facts: ShippedBrowserFacts = {
       runtimeProperties: collectSetProperties(sources, false),
       shippedMotionVars: motionVarsFromCss(nonVendorCss),
       layoutClasses: extractLayoutClasses(layoutsCss),
     };
+    shippedBrowserFactsCache.set(fs, facts);
+    return facts;
   },
 );
 
@@ -234,19 +251,19 @@ export const starterElementDeclaration = (tag: string): RegistryObject => {
 
 /** Starter Effect UI widget module written by `package init --widget`. */
 export const starterWidgetModule = (tag: string): string =>
-  `import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+  `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 
 // A widget's module: references/extending-leaf.md in the Leaf skill.
 const Message = UiSchema.TaggedEnum({
-  Pressed: { value: Schema.String, says: Schema.String },
+  Pressed: { value: Schema.String, summary: Schema.String },
 });
 
 const Choice = Html.component({
@@ -257,31 +274,28 @@ const Choice = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    Pressed: ($, { value, says }) =>
-      $.run(
-        RecordAction.make({ verb: "choose", detail: { value }, says }).pipe(
-          Command.asNoop,
-        ),
-      ),
+    Pressed: ($, { value, summary }) =>
+      $.run(RecordAction.make({ verb: "choose", detail: { value }, summary })),
   },
   view: (h) => {
     const choose = h.props.state?.choose;
+    const delivered = Boolean(choose && "delivered" in choose && choose.delivered);
     const button = (value, label) => {
       const pressed = choose?.value === value;
       return h.button
-        .attrs(pressAttributes("answer"))
-        .attr("aria-pressed", String(pressed))
-        .attr("aria-disabled", String(!choose?.available))
-        .attr("title", pressed && choose?.delivered ? "Delivered" : undefined)
-        .on("click", Message.Pressed({ value, says: label }))
+        .attrs(buttonAttributes("answer"))
+        .attr("aria-pressed", pressed ? "true" : "false")
+        .attr("aria-disabled", choose?.available ? "false" : "true")
+        .attr("title", pressed && delivered ? "Delivered" : undefined)
+        .on("click", Message.Pressed({ value, summary: label }))
         .children(
           pressed
-            ? symbolSvg(h, choose?.delivered ? "pickup" : "check", "lf-picked")
+            ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
             : null,
           label,
         );
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(button("yes", "Yes"), button("no", "No")),
     );
   },
@@ -402,6 +416,28 @@ export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
   }
   return found;
 });
+
+/** Refuse a verb whose `runs` names no script the package has. */
+const checkRuns = (
+  root: string,
+  declarations: RegistryObject,
+  scripts: ReadonlyArray<ScriptFile>,
+): Effect.Effect<void, RefusedError> => {
+  const held = new Set(scripts.map(({ relPath }) => relPath));
+  for (const [tag, entry] of Object.entries(declarations)) {
+    const verbs = Predicate.isObject(entry) ? entry["verbs"] : undefined;
+    for (const [verb, spec] of Object.entries(verbs ?? {})) {
+      const script = Predicate.isObject(spec) ? spec["runs"] : undefined;
+      if (script === undefined || held.has(`${SCRIPTS_DIR}/${script}`)) continue;
+      return Effect.fail(
+        new RefusedError({
+          reason: `${root}/registry.json: <${tag}> verb \`${verb}\` runs ${script}, which is not in ${root}/${SCRIPTS_DIR}`,
+        }),
+      );
+    }
+  }
+  return Effect.void;
+};
 
 // --- CLI command operations ---
 
@@ -585,12 +621,13 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
       return yield* new RefusedError({ reason: `${root} is not a package directory` });
     }
     const pkg = yield* readPackageBytes(root);
-    yield* readScripts(root);
+    const scripts = yield* readScripts(root);
     const composition = yield* checkPackageLayer(pkg);
     const declarations = yield* packageDeclarations(pkg);
+    yield* checkRuns(root, declarations, scripts);
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
-      ...declarationAdvice(
+      ...declarationWarnings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,
@@ -613,7 +650,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
 
 /**
  * Lint local package copies selected by `pageDir` and page-local
- * `page/widgets/*.js` modules, leaving ordinary authored page scripts and
+ * `page/widgets/*.{js,ts}` modules, leaving ordinary authored page scripts and
  * styles outside `widgets/` untouched.
  */
 export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(function* (
@@ -626,7 +663,6 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const pageDir = yield* canonicalPath(expandHome(rawPageDir, pathService));
-  const browserFacts = yield* readShippedBrowserFacts();
   const findings: Array<SourceFinding> = [];
 
   const record = yield* readLayerRecord(pageDir).pipe(
@@ -643,7 +679,7 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
         Effect.catchTag("RefusedError", () => Effect.undefined),
       );
       if (pkgBytes !== undefined) {
-        findings.push(...lintPackage(pkgBytes, browserFacts));
+        findings.push(...lintPackage(pkgBytes, yield* readShippedBrowserFacts()));
       }
     }
   }
@@ -655,18 +691,45 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
     pageBytes.set("registry.json", yield* fs.readFile(regPath));
   }
   const widgetsDir = pathService.join(pageOwnRoot, "widgets");
-  const widgetFiles = yield* fs
-    .glob("**/*.js", { root: widgetsDir })
+  const widgetEntries = yield* fs
+    .glob("**/*.{js,ts}", { root: widgetsDir })
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  for (const rel of [...widgetFiles].sort()) {
-    const full = pathService.join(widgetsDir, rel);
-    if ((yield* statIfExists(full))?.type === "File") {
-      pageBytes.set(`widgets/${rel}`, yield* fs.readFile(full));
+  const widgetFiles: Array<string> = [];
+  for (const rel of widgetEntries) {
+    if ((yield* statIfExists(pathService.join(widgetsDir, rel)))?.type === "File") {
+      widgetFiles.push(rel);
+    }
+  }
+  const widgetModules = yield* servedModules(widgetsDir, widgetFiles).pipe(
+    Effect.catchTag("RefusedError", (err) => {
+      findings.push(...refusedFindings(err));
+      return Effect.succeed(new Map<string, string>());
+    }),
+  );
+  const pageSources = new Map<string, string>();
+  for (const [served, disk] of widgetModules) {
+    const full = pathService.join(widgetsDir, disk);
+    const bytes = yield* readModuleJs(full).pipe(
+      Effect.catchTag("RefusedError", (err) => {
+        findings.push(...refusedFindings(err));
+        return Effect.undefined;
+      }),
+    );
+    if (bytes !== undefined) {
+      pageBytes.set(`widgets/${served}`, bytes);
+      if (disk !== served) pageSources.set(`widgets/${served}`, `widgets/${disk}`);
     }
   }
   if (pageBytes.size > 0) {
     findings.push(
-      ...lintPackage({ root: pageOwnRoot, bytes: pageBytes }, browserFacts),
+      ...lintPackage(
+        {
+          root: pageOwnRoot,
+          bytes: pageBytes,
+          ...(pageSources.size > 0 ? { sources: pageSources } : {}),
+        },
+        yield* readShippedBrowserFacts(),
+      ),
     );
   }
 
@@ -697,6 +760,7 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
     Effect.all([readPackageBytes(source), readScripts(source)]),
   );
   yield* checkPackageLayer(pkg);
+  yield* checkRuns(source, yield* packageDeclarations(pkg), scripts);
   if (!HTML_NAME_RE.test(pkg.name)) {
     return yield* new RefusedError({
       reason:
@@ -757,6 +821,25 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
   );
 });
 
+/** The program and arguments that run a script of the package at `root`: a `.ts` one on
+ *  the Bun running this Leaf, and a `.py` one through `uv run --script`. */
+const scriptCommand = Effect.fnUntraced(function* (root: string, script: string) {
+  const pathService = yield* Path.Path;
+  const path = pathService.join(root, SCRIPTS_DIR, script);
+  return script.endsWith(".ts")
+    ? ([
+        process.execPath,
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        "--tsconfig-override=/dev/null",
+        path,
+        // Bun takes the first `--` after a script for itself, so give it one of its own.
+        "--",
+      ] as const)
+    : ([yield* resolveUvBinary(script), "run", "--quiet", "--script", path] as const);
+});
+
 /**
  * Run one script from a bundled or installed package, a `.ts` one on the Bun running
  * this Leaf and a `.py` one through `uv run --script`, inheriting stdio and exiting as it
@@ -797,19 +880,7 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
     });
   }
 
-  const path = pathService.join(scriptsDir, script);
-  // Bun takes the first `--` after a script for itself, so give it one of its own.
-  const [program, ...command] = script.endsWith(".ts")
-    ? [
-        process.execPath,
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
-        "--tsconfig-override=/dev/null",
-        path,
-        "--",
-      ]
-    : [yield* resolveUvBinary(script), "run", "--quiet", "--script", path];
+  const [program, ...command] = yield* scriptCommand(root, script);
   const exitCode = yield* spawner.exitCode(
     ChildProcess.make(program, [...command, ...args], {
       env: { LEAF_BIN: yield* launcher() },
@@ -821,4 +892,32 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
     }),
   );
   if (exitCode !== 0) return yield* new ExitStatusError({ exitCode });
+});
+
+/** The program and arguments that run the script a press names (`$verbs.runs`), from the
+ *  page's package that declares its widget, as `SCRIPT PAGE EVENT`. */
+export const pressCommand = Effect.fn("packages.pressCommand")(function* (
+  pageDir: string,
+  { tag, script }: ScriptRun,
+  event: string,
+) {
+  const pathService = yield* Path.Path;
+  const packages = yield* readLayerPackages(
+    yield* requireLayerRecord(pageDir),
+    pageDir,
+  );
+  let root: string | undefined;
+  for (const pkg of packages) {
+    if (Object.hasOwn(yield* packageDeclarations(pkg), tag)) root = pkg.root;
+  }
+  const path = pathService.join(root ?? pageDir, SCRIPTS_DIR, script);
+  if (root === undefined || (yield* statIfExists(path)) === undefined) {
+    return yield* new RefusedError({
+      reason:
+        `the page has no ${path}: it keeps no scripts of a package it selects by path, ` +
+        "so install the package and select it by name",
+    });
+  }
+  const [program, ...command] = yield* scriptCommand(root, script);
+  return { program, args: [...command, pageDir, event] };
 });

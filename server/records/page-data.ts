@@ -8,7 +8,6 @@ import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file
 import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
 import { randomHex } from "../platform/util";
 import {
-  DATA_SOURCE_RECORD,
   DataContractError,
   type DataDocumentReading,
   type StoredData,
@@ -367,10 +366,7 @@ export const cmdDataClear = Effect.fn("pageData.cmdDataClear")(function* (
   return yield* withPageTransaction(pageDir, {}, (tx) =>
     Effect.gen(function* () {
       yield* requirePublishableSource(tx.pageDir, source);
-      const target = DATA_SOURCE_RECORD.file(
-        sourceFilePath(tx.pageDir, source, pathService),
-        pathService,
-      );
+      const target = sourceFilePath(tx.pageDir, source, pathService);
       const cleared = yield* fs.remove(target).pipe(
         Effect.as(true),
         Effect.catchIf(isAbsentError, () => Effect.succeed(false)),

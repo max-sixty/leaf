@@ -12,6 +12,7 @@ import {
   resized,
   scrollSettled,
 } from "../harness/waits.ts";
+import { widgetFixture } from "../harness/widget-fixture.ts";
 import { goToPassage } from "./navigation/helpers.ts";
 
 test.use({ watchShifts: false });
@@ -36,10 +37,7 @@ const HELD_FOLD = {
       example: '<lf-held-fold id="example"><p>Folded.</p></lf-held-fold>',
     },
   }),
-  "page/widgets/lf-held-fold.js": fs.readFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "widgets", "held-fold.js"),
-    "utf8",
-  ),
+  "page/widgets/lf-held-fold.js": widgetFixture("held-fold"),
 };
 
 const WORKSHOP_THREADS_PAGE = leafPage(

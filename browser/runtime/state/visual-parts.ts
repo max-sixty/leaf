@@ -53,8 +53,8 @@
  * reading here gives only the parts it admits, so nothing anchors to another. */
 
 import { describeFailure } from "../lib/exception.js";
-import { labelWords } from "../lib/words.js";
-import { under, upFrom } from "../lib/shadow-tree.js";
+import { labelWords } from "../lib/text-format.js";
+import { under, upFrom } from "../lib/composed-tree.js";
 import { registry } from "./registry.js";
 
 export type VisualPart = {

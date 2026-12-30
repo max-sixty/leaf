@@ -1,8 +1,8 @@
-/* Compiled from lf-level.ts by build/typescript.mjs; edit that file. */ // <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+// <lf-level>: a level on a scale, rendered as a native range input wired to `set`.
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -11,7 +11,12 @@ const Message = UiSchema.TaggedEnum({
   Changed: { value: Schema.String },
 });
 
-const clampValue = (raw        , minStr         , maxStr         ) => {
+/**
+ * @param {string} raw
+ * @param {string | undefined} [minStr]
+ * @param {string | undefined} [maxStr]
+ */
+const clampValue = (raw, minStr, maxStr) => {
   const num = Number(raw);
   if (raw === "" || Number.isNaN(num)) return raw;
   const min = minStr !== undefined && minStr !== "" ? Number(minStr) : -Infinity;
@@ -28,12 +33,10 @@ const Level = Html.component({
   init: () => ({ localValue: null }),
   update: {
     Changed: ($, { value }) => {
-      if ($.props.exhibit) return $.model;
+      if ($.props.readonly) return $.model;
       if ($.props.state) {
         if (!$.props.state.set?.available) return $.model;
-        return $.run(
-          RecordAction.make({ verb: "set", detail: { value } }).pipe(Command.asNoop),
-        );
+        return $.run(RecordAction.make({ verb: "set", detail: { value } }));
       }
       return $.evolve({ localValue: value });
     },
@@ -44,7 +47,7 @@ const Level = Html.component({
       ? String(h.props.state.set?.value ?? attrs.value ?? "")
       : (model.localValue ?? attrs.value ?? "");
     const value = clampValue(raw, attrs.min, attrs.max);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.input
           .attr("type", "range")

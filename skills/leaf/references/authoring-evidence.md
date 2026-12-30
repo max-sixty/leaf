@@ -29,11 +29,11 @@ file, bind it with `leaf file bind <page> <id> <path>` and pass `<id>` as the wi
 `source` instead of copying its text into `index.html` or `leaf data set`. That keeps one
 file on disk that updates the open page on every write and stays directly readable with
 your file tools; for a standalone draft outside a repository, keep the file under
-`<page>/files/` so its grant moves with the page. A bound file can hold at most 256 KiB
-and shows nothing past that, so for a log that grows, bind a short file that a loop keeps
-with `tail -n`. When the user should edit a bound file
-directly, select a file-editor package (`leaf package list`) and pair its editor with a
-text document bound to it by `for`. Page-owned drafts keep their own copy in the event log
+`<page>/files/` so its grant moves with the page. A log shows without its terminal
+colours. Each write sends the whole file to the page again, so for a log that grows past
+a few megabytes, bind a short file that a loop keeps with `tail -n`. When the user should
+edit a bound file directly, select a file-editor package (`leaf package list`) and pair
+its editor with a text document bound to it by `for`. Page-owned drafts keep their own copy in the event log
 rather than reading the file on disk, so writes to the file never update them. When a claim or decision turns on an
 edit, show the exact patch beside its explanation, following the patch widget's instructions.
 
@@ -44,11 +44,12 @@ and patch at one commit), and reuse one source id only for live working views.
 
 Import images, video, and audio with `leaf page media <page> <file>…` (one argument per
 file, e.g. `shots/*.png`) and reference the printed `/media/…` paths rather than inlining
-bytes. A reader opens a standalone `/media/…` image full size by clicking it or pressing
-Enter on it; give a decorative image `alt=""`. Editorial prose (the `reading` theme, and
-`.reading-prose` under `ui`) frames `figure > img` with an outline and shadow while
-leaving bare inline images unframed; remove the frame on transparent diagrams or logos
-placed directly inside `<figure>` with `box-shadow: none; border-radius: 0`.
+bytes. A reader opens an image full size by clicking it or pressing Enter on it, unless
+it sits in a link or button; give a logo, avatar or other decorative image `alt=""`.
+Editorial prose (the `reading` theme, and `.reading-prose` under `ui`) frames
+`figure > img` with an outline and shadow while leaving bare inline images unframed;
+remove the frame on transparent diagrams or logos placed directly inside `<figure>` with
+`box-shadow: none; border-radius: 0`.
 
 Keep each capture in its own image file rather than stitching captures together. For a
 uniform matrix of captures that isn't a version-to-version diff (such as moments of a

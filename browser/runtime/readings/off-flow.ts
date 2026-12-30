@@ -16,7 +16,7 @@
      another, as sequential navigation reveals the control it reaches. Left unrevealed,
      the next key would let go of a control the user can't see (panel/page-keys/controller.js)
      and land them where Tab reaches it again. Focus otherwise arriving from outside is
-     a landing, and a return (dom/focus.js, `onCurrentLocation`), such as a node the runtime
+     a landing, and a return (dom/focus.js, `onLocationChange`), such as a node the runtime
      replaced handing focus to its successor, is no move of the user's. Nor is a press:
      the pointer found the control where it stands, so a click into a card's reply
      leaves the page, and the box under the pointer, still. The first word typed
@@ -62,14 +62,15 @@ import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { watchScrolls } from "../dom/arrivals.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onLocationChange } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { layoutWindow, seenRect, shownWindow } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { nativeLayerHolding, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { nativeLayerHolding } from "../shared/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { alreadyShown, landTarget } from "./landing-scroll.js";
 import { carriersOf } from "./scroll-containers.js";
@@ -186,7 +187,7 @@ export function declareOffFlowSurface(
 }
 // A Tab reaching a surface, or a move within it, a widget's shadow tree inside it
 // included.
-onCurrentLocation((node, cause, left) => {
+onLocationChange((node, cause, left) => {
   if (!node || cause === "return" || cause === "press") return;
   for (const reading of surfaces.values()) {
     const { surface } = reading;

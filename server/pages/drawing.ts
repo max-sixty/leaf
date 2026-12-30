@@ -5,7 +5,8 @@
  * they have a message to draw.
  */
 import { Effect, Layer } from "effect";
-import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
+import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import { scriptKind } from "../../browser/runtime/shared/script-kind";
 import { refusedFromFindings } from "../agents/page-ops";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
@@ -32,7 +33,6 @@ import {
   elementAttrs,
   htmlElements,
   parseSourceDocument,
-  scriptKind,
 } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { drawnMarkup } from "../source/passages";

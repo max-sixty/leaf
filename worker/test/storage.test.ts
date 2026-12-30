@@ -1,6 +1,7 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { ServedState } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
-import { unpackTar } from "modern-tar";
 import { createHash } from "node:crypto";
 import {
   deliverDocumentAnswer,
@@ -10,12 +11,16 @@ import {
   STORE_TABLES,
 } from "../src/storage";
 import {
-  FIRST_ANSWER_OPEN,
+  INITIAL_STATE_OPEN,
   SOURCE_TEMPLATE_OPEN,
 } from "../../server/serving/document-markers";
 import type { PagePublication, StoreRecords } from "../server/protocol";
-import type { DraftsStore } from "../../server/serving/drafts-store";
+import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
 import { sqliteStorage } from "./sqlite";
+import { readTar } from "./tar";
+
+const answer = (store: PageStore, ...args: Parameters<PageStore["response"]>) =>
+  Effect.runPromise(store.response(...args));
 
 // The size the container cuts a file into (`worker/server/storage.ts`).
 const CHUNK_BYTES = 1024 * 1024;
@@ -51,9 +56,9 @@ async function stage(
   return { root: publication.root, identity };
 }
 
-async function snapshot(store: PageStore, release = manifest): Promise<StoreRecords> {
-  const entries = await unpackTar(store.records(release).body!);
-  return JSON.parse(new TextDecoder().decode(entries[0]!.data!));
+async function snapshot(store: PageStore): Promise<StoreRecords> {
+  const entries = await readTar(store.records().body!);
+  return JSON.parse(new TextDecoder().decode(entries[0]!.data));
 }
 
 async function records(store: PageStore): Promise<StoreRecords["records"]> {
@@ -71,26 +76,35 @@ function page(root: string, chunks: string[]): PagePublication {
 const RELEASE = "a".repeat(64);
 const manifest = {
   release: RELEASE,
-  drafts_format: "leaf-drafts/51",
   pages: Object.fromEntries(
     ["/", "/other", "/examples/board", "/examples/heat-loss"].map((root) => [root, {}]),
   ),
 };
 
-// The table shape each store format holds, as a digest of `STORE_TABLES`. A visitor's
-// store outlives deploys, so a change to the tables moves `STORE_FORMAT` and adds its
-// shape here; the earlier formats' entries stay, so none is rewritten in place.
+// The persisted shape each store format holds, as a digest of `STORE_TABLES` and
+// `DraftsStoreSchema`. A visitor's store outlives deploys, so a change to either
+// moves `STORE_FORMAT` and adds its shape here; earlier formats' entries stay so none
+// is rewritten in place.
 const FORMATS: Record<number, string> = {
   1: "5bf1a647f4748ee6",
   2: "8b82439f6ccbc39f",
+  3: "840004db75d29458",
 };
 
 describe("durable website page records", () => {
-  it("moves its store format with the shape of its tables", () => {
-    const shape = createHash("sha256").update(STORE_TABLES).digest("hex").slice(0, 16);
+  it("moves its store format with the shape of its tables and drafts schema", () => {
+    const draftsSchema = JSON.stringify(
+      Schema.toJsonSchemaDocument(DraftsStoreSchema, { onExcessProperty: "error" }),
+    );
+    const shape = createHash("sha256")
+      .update(STORE_TABLES)
+      .update("\0")
+      .update(draftsSchema)
+      .digest("hex")
+      .slice(0, 16);
     expect(
       FORMATS[STORE_FORMAT],
-      "the store's tables changed: move STORE_FORMAT and record this shape for it",
+      "the store's tables or drafts schema changed: move STORE_FORMAT and record this shape for it",
     ).toBe(shape);
   });
 
@@ -135,7 +149,8 @@ describe("durable website page records", () => {
       expect(sizes[0]!.bytes).toBeLessThan(2_000_000);
       const last = Object.keys(publication.responses).at(-1)!;
       expect(
-        await (await store.response(
+        await (await answer(
+          store,
           publication.root,
           last,
           new Request("https://leaf.page/"),
@@ -165,15 +180,15 @@ describe("durable website page records", () => {
       };
       store.publish(await stage(store, publication, blobs));
       const request = new Request("https://leaf.page/");
-      expect(await store.response("/", "", request, manifest)).not.toBeNull();
+      expect(await answer(store, "/", "", request, manifest)).not.toBeNull();
       // The next release's container restores the record whole, and wakes for the
       // document rather than serving one that names the earlier release's assets.
       const next = { ...manifest, release: "b".repeat(64) };
       expect((await records(store))["/"]).toEqual(publication.record);
-      expect(await store.response("/", "", request, next)).toBeNull();
+      expect(await answer(store, "/", "", request, next)).toBeNull();
       store.publish(await stage(store, publication, blobs, next.release));
-      expect(await store.response("/", "", request, next)).not.toBeNull();
-      expect(await store.response("/", "", request, manifest)).toBeNull();
+      expect(await answer(store, "/", "", request, next)).not.toBeNull();
+      expect(await answer(store, "/", "", request, manifest)).toBeNull();
     } finally {
       await new Promise((resolve) => setImmediate(resolve));
       close();
@@ -233,7 +248,8 @@ describe("durable website page records", () => {
       store.publish(emptyCommit);
       const restored = new PageStore(storage);
       expect((await records(restored))["/examples/board"]).toEqual(publication.record);
-      const response = (await restored.response(
+      const response = (await answer(
+        restored,
         "/examples/board",
         "media/private.png",
         new Request("https://leaf.page/"),
@@ -245,7 +261,8 @@ describe("durable website page records", () => {
         "private, max-age=31536000, immutable",
       );
       expect(
-        await restored.response(
+        await answer(
+          restored,
           "/",
           "api/state",
           new Request("https://leaf.page/"),
@@ -253,7 +270,8 @@ describe("durable website page records", () => {
         ),
       ).toBeNull();
       expect(
-        await (await restored.response(
+        await (await answer(
+          restored,
           "/examples/board",
           "media/private.png",
           new Request("https://leaf.page/", { method: "HEAD" }),
@@ -261,7 +279,8 @@ describe("durable website page records", () => {
         ))!.text(),
       ).toBe("");
       expect(
-        await (await restored.response(
+        await (await answer(
+          restored,
           "/examples/board",
           "revisions/leaf.js",
           new Request("https://leaf.page/"),
@@ -269,7 +288,8 @@ describe("durable website page records", () => {
         ))!.text(),
       ).toBe('import "./runtime/private.js";');
       const requestedAt = Date.now();
-      const savedState = (await restored.response(
+      const savedState = (await answer(
+        restored,
         "/examples/board",
         "api/state",
         new Request("https://leaf.page/"),
@@ -277,7 +297,8 @@ describe("durable website page records", () => {
       ))!;
       expect(savedState.headers.has("Content-Length")).toBe(false);
       for (const version of ["v1", "stale"]) {
-        const response = (await restored.response(
+        const response = (await answer(
+          restored,
           "/examples/board",
           "api/state",
           new Request("https://leaf.page/api/state", {
@@ -318,7 +339,8 @@ describe("durable website page records", () => {
         "missing page storage chunk",
       );
       expect(
-        await (await restored.response(
+        await (await answer(
+          restored,
           "/examples/board",
           "api/state",
           new Request("https://leaf.page/"),
@@ -386,7 +408,7 @@ describe("durable website page records", () => {
         const news = { reading: "r1", drafts: { store: "store-1", version: 1 } };
         for (const [path, body] of [
           ["api/drafts", JSON.stringify(captured)],
-          ["api/news", `event: news\ndata: ${JSON.stringify(news)}\n\n`],
+          ["api/stream", `event: freshness\ndata: ${JSON.stringify(news)}\n\n`],
         ] as const)
           publication.responses[path] = {
             headers,
@@ -402,22 +424,23 @@ describe("durable website page records", () => {
       // A commit that captured its drafts before the latest write lands after it.
       await commit();
       const get = (path: string) =>
-        store.response("/", path, new Request("https://leaf.page/"), manifest);
+        answer(store, "/", path, new Request("https://leaf.page/"), manifest);
       const drafts = (await get("api/drafts"))!;
       const { cancelled: _cancelled, ...served } = latest;
       expect(await drafts.json()).toEqual(served);
       expect(drafts.headers.has("Content-Length")).toBe(false);
       expect(drafts.headers.get("Leaf-Release")).toBe("release");
       const news = { reading: "r1", drafts: { store: "store-1", version: 3 } };
-      expect(await (await get("api/news"))!.text()).toBe(
-        `event: news\ndata: ${JSON.stringify(news)}\n\n`,
+      expect(await (await get("api/stream"))!.text()).toBe(
+        `event: freshness\ndata: ${JSON.stringify(news)}\n\n`,
       );
       // A page whose only write is a draft has no saved document to serve, and its
       // store still restores.
       const other = reading(1, "Typed on a page never sent to");
       store.saveDrafts({ root: "/other", replaces: null, drafts: other }, manifest);
       expect(
-        await store.response(
+        await answer(
+          store,
           "/other",
           "api/drafts",
           new Request("https://leaf.page/"),
@@ -473,34 +496,34 @@ describe("durable website page records", () => {
     }
   });
 
-  it("reads and replaces only the drafts stores written at its own drafts shape", async () => {
+  it("keeps one drafts store per page across releases and rejects stale replacements", async () => {
     const { storage, close } = sqliteStorage();
     try {
       const store = new PageStore(storage);
-      const reading = (identity: string, text: string): DraftsStore => ({
+      const reading = (
+        identity: string,
+        version: number,
+        text: string,
+      ): DraftsStore => ({
         store: identity,
-        version: 1,
-        drafts: { general: { attempt: text, text, version: 1 } },
+        version,
+        drafts: { general: { attempt: text, text, version } },
         cancelled: {},
       });
-      const earlier = reading("store-1", "Words written at the earlier shape");
-      store.saveDrafts({ root: "/", replaces: null, drafts: earlier }, manifest);
-      // A release whose Leaf changed the drafts' shape, at the same page protocol,
-      // finds no store, and starts its own beside the earlier one.
-      const next = {
-        ...manifest,
-        release: "b".repeat(64),
-        drafts_format: "leaf-drafts/57",
-      };
-      expect((await snapshot(store, next)).drafts).toEqual({});
-      const later = reading("store-2", "Words written at the later shape");
+      const earlier = reading("store-1", 1, "Words written before deploy");
       expect(
-        store.saveDrafts({ root: "/", replaces: null, drafts: later }, next),
-      ).toEqual(later);
-      expect((await snapshot(store, next)).drafts).toEqual({ "/": later });
-      // A release back at the earlier shape, as after a rollback, finds its store as
-      // it left it.
+        store.saveDrafts({ root: "/", replaces: null, drafts: earlier }, manifest),
+      ).toEqual(earlier);
+      const next = { ...manifest, release: "b".repeat(64) };
       expect((await snapshot(store)).drafts).toEqual({ "/": earlier });
+      const updated = reading("store-1", 2, "Words added after deploy");
+      expect(
+        store.saveDrafts(
+          { root: "/", replaces: { store: "store-1", version: 1 }, drafts: updated },
+          next,
+        ),
+      ).toEqual(updated);
+      expect((await snapshot(store)).drafts).toEqual({ "/": updated });
     } finally {
       await new Promise((resolve) => setImmediate(resolve));
       close();
@@ -575,20 +598,22 @@ describe("durable website page records", () => {
       const neighbor = page("/other", chunks);
       const neighborCommit = await stage(store, neighbor, blobs);
       store.publish(neighborCommit);
-      const reading = (await store.response(
+      const reading = (await answer(
+        store,
         "/",
         "media/file",
         new Request("https://leaf.page/"),
         manifest,
       ))!;
-      const cancelled = (await store.response(
+      const cancelled = (await answer(
+        store,
         "/",
         "media/file",
         new Request("https://leaf.page/"),
         manifest,
       ))!;
-      const restored = store.records(manifest);
-      const cancelledRestore = store.records(manifest);
+      const restored = store.records();
+      const cancelledRestore = store.records();
       const next = page("/", []);
       const nextCommit = await stage(store, next, blobs);
       store.publish(nextCommit);
@@ -596,17 +621,14 @@ describe("durable website page records", () => {
       const emptyNeighborCommit = await stage(store, emptyNeighbor, blobs);
       store.publish(emptyNeighborCommit);
       expect(Buffer.from(await reading.arrayBuffer()).equals(bytes)).toBe(true);
-      const archive = await unpackTar(restored.body!);
-      expect(archive.map(({ header }) => header.name)).toEqual([
-        "records.json",
-        ...chunks,
-      ]);
-      expect(JSON.parse(new TextDecoder().decode(archive[0]!.data!))).toEqual({
+      const archive = await readTar(restored.body!);
+      expect(archive.map(({ name }) => name)).toEqual(["records.json", ...chunks]);
+      expect(JSON.parse(new TextDecoder().decode(archive[0]!.data))).toEqual({
         records: { "/": first.record, "/other": neighbor.record },
         drafts: {},
       });
       expect(
-        Buffer.concat(archive.slice(1).map(({ data }) => Buffer.from(data!))).equals(
+        Buffer.concat(archive.slice(1).map(({ data }) => Buffer.from(data))).equals(
           bytes,
         ),
       ).toBe(true);
@@ -624,8 +646,62 @@ describe("durable website page records", () => {
     }
   });
 
+  it("streams response and archive chunks lazily one blob at a time without reading ahead", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const store = new PageStore(storage);
+      const blobs = new Map<string, Uint8Array>();
+      const bytes = new Uint8Array(2_500_000);
+      bytes.fill(1, 0, CHUNK_BYTES);
+      bytes.fill(2, CHUNK_BYTES, 2 * CHUNK_BYTES);
+      bytes.fill(3, 2 * CHUNK_BYTES);
+      const chunks = await capture(bytes, blobs);
+      expect(chunks).toHaveLength(3);
+      const publication = {
+        ...page("/", chunks),
+        responses: { "media/file": { headers: {}, chunks } },
+      };
+      store.publish(await stage(store, publication, blobs));
+
+      let blobReads = 0;
+      const exec = storage.sql.exec.bind(storage.sql);
+      storage.sql.exec = ((query: string, ...bindings: unknown[]) => {
+        if (query.includes("FROM leaf_blobs WHERE digest")) blobReads += 1;
+        return exec(query, ...(bindings as never[]));
+      }) as typeof storage.sql.exec;
+
+      const streamed = (await answer(
+        store,
+        "/",
+        "media/file",
+        new Request("https://leaf.page/"),
+        manifest,
+      ))!;
+      expect(blobReads).toBe(0);
+      const reader = streamed.body!.getReader();
+      const first = await reader.read();
+      expect(first.done).toBe(false);
+      expect(first.value!.byteLength).toBe(CHUNK_BYTES);
+      expect(blobReads).toBe(1);
+      await reader.cancel();
+
+      blobReads = 0;
+      const archive = store.records();
+      expect(blobReads).toBe(0);
+      const archiveReader = archive.body!.getReader();
+      const firstBlock = await archiveReader.read();
+      expect(firstBlock.done).toBe(false);
+      // Only records.json (no blob reads yet) or at most the first blob is read.
+      expect(blobReads).toBeLessThanOrEqual(1);
+      await archiveReader.cancel();
+    } finally {
+      await new Promise((resolve) => setImmediate(resolve));
+      close();
+    }
+  });
+
   it("leaves HTML unchanged in deliverDocumentAnswer when the closing </script> tag is missing", async () => {
-    const truncated = `<!doctype html><head>${FIRST_ANSWER_OPEN}{"status":200,"headers":{},"body":{}}${SOURCE_TEMPLATE_OPEN}</template>`;
+    const truncated = `<!doctype html><head>${INITIAL_STATE_OPEN}{"status":200,"headers":{},"body":{}}${SOURCE_TEMPLATE_OPEN}</template>`;
     const delivered = await deliverDocumentAnswer(
       new Response(truncated, { headers: { "Content-Type": "text/html" } }),
       () => {

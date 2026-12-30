@@ -15,10 +15,12 @@ dev = [
 
 [tool.typos.files]
 # Generated output retains its original text, a planet its catalogue's name, a paper its
-# title, and a wedding guest or a sung line its own language. Explicit filenames need
-# --force-exclude, which the pre-commit hook already supplies.
+# title, and a wedding guest or a sung line its own language.
+ignore-hidden = false
 extend-exclude = [
+  ".git",
   "browser/vendor/**",
+  "browser/types/public/**",
   "packages/**/vendor/**",
   "server/vendor/**",
   "examples/data-explorer.data.json",
@@ -47,9 +49,9 @@ clonable = "clonable"
 udid = "udid"
 # Chrome's first-run experience, as its `--disable-fre` switch names it.
 fre = "fre"
-# A variable in Pele's minified bundle that an edit in build/vendor.mjs names.
+# A variable in Pele's minified bundle that an edit in build/vendor.ts names.
 ue = "ue"
-# markdown-it's table row token, which an edit in build/vendor.mjs names.
+# markdown-it's table row token, which an edit in build/vendor.ts names.
 tro = "tro"
 # Two names in the example pages: Ines, and Boston's Savin Hill.
 ines = "ines"

@@ -7,10 +7,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { HtmlLocator } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { versionsListView } from "/runtime/panel/versions-list.js";
+import { playTest } from "./effect-test.mjs";
 import { versionsReading } from "./panel-fixtures.mjs";
 
 const VersionsList = Html.component({
@@ -28,63 +29,99 @@ const VersionsList = Html.component({
 const props = versionsReading(
   [
     { version: 3, name: "v3 (latest)", current: true },
-    { version: 2, note: "Tightened the summary", comparable: true },
+    {
+      version: 2,
+      note: "Tightened the summary",
+      ts: "2026-12-28T23:24:00.000Z",
+      comparable: true,
+    },
     { version: 1, comparable: true },
   ],
   { token: "v3", offered: 2, base: 1 },
 );
 
-/** @template T @param {object} given @param {(s: any) => T} steps */
+/** @param {object} given @param {(s: any) => any} steps */
 const scene = (given, steps) =>
-  Effect.gen(function* () {
-    return steps(yield* HtmlScene.make(VersionsList, given));
-  }).pipe(Effect.scoped, Effect.runSync);
+  playTest(VersionsList, given, (play) => Effect.sync(() => steps(play)));
 
-test("each version says its name and note, the one shown, and the one it opens at", () =>
-  scene(props, (s) => {
-    const shown = HtmlLocator.role("button", { name: "v3 (latest)" });
-    assert.equal(s.get(shown).attrs["aria-current"], "location");
-    s.expect(Locator.text("Showing")).toExist();
-    const noted = s.get(Locator.attr("data-lf-key", "version:2"));
-    assert.equal(Locator.textOf(noted), "v2 Tightened the summary");
-    const opensAt = s.get(Locator.attr("data-lf-at", ""));
-    assert.equal(Locator.textOf(opensAt), "v2 Tightened the summaryCompare");
-  }));
+test("each version says its name, date, and note, the one shown, and the one it opens at", () =>
+  playTest(VersionsList, props, (play) =>
+    Effect.gen(function* () {
+      const shown = play.root.get(HtmlLocator.role("button", { name: "v3 (latest)" }));
+      assert.equal(shown.attrs["aria-current"], "location");
+      yield* play.expect(Locator.text("Showing")).toExist();
+      yield* play
+        .expect(Locator.attr("datetime", "2026-12-28T23:24:00.000Z"))
+        .toExist();
+      const stamp = Locator.textOf(
+        play.root.get(Locator.attr("datetime", "2026-12-28T23:24:00.000Z")),
+      );
+      assert.ok(stamp.length > 0);
+      assert.equal(
+        Locator.textOf(play.root.get(Locator.attr("data-lf-key", "version:2"))),
+        `v2 Tightened the summary ${stamp}`,
+      );
+      assert.equal(
+        Locator.textOf(play.root.get(Locator.attr("data-lf-at", ""))),
+        `v2 Tightened the summary ${stamp}Compare`,
+      );
+    }),
+  ));
 
 test("Compare offers each comparable version, Hide the one the page compares with", () =>
-  scene(props, (s) => {
-    s.expect(HtmlLocator.role("button", { name: "Compare with v2" })).toExist();
-    const hide = s.get(HtmlLocator.role("button", { name: "Hide changes since v1" }));
-    assert.equal(hide.attrs["aria-pressed"], "true");
-    s.expect(HtmlLocator.role("button", { name: /^Compare with v3/ })).toHaveCount(0);
-  }));
+  playTest(VersionsList, props, (play) =>
+    Effect.gen(function* () {
+      yield* play
+        .expect(HtmlLocator.role("button", { name: "Compare with v2" }))
+        .toExist();
+      const hide = play.root.get(
+        HtmlLocator.role("button", { name: "Hide changes since v1" }),
+      );
+      assert.equal(hide.attrs["aria-pressed"], "true");
+      yield* play
+        .expect(HtmlLocator.role("button", { name: /^Compare with v3/ }))
+        .toHaveCount(0);
+    }),
+  ));
 
 test("a press tells the panel which version to show or compare with", () =>
-  scene(props, (s) => {
-    s.click(HtmlLocator.role("button", { name: "v2 Tightened the summary" }));
-    s.emitted({ _tag: "PressedVersion", revision: 2, current: false, active: false });
-    s.click(HtmlLocator.role("button", { name: "Compare with v2" }));
-    s.emitted({ _tag: "PressedCompare", revision: 2 });
-  }));
+  playTest(VersionsList, props, (play) =>
+    Effect.gen(function* () {
+      yield* play
+        .expect(Locator.attr("datetime", "2026-12-28T23:24:00.000Z"))
+        .toExist();
+      const stamp = Locator.textOf(
+        play.root.get(Locator.attr("datetime", "2026-12-28T23:24:00.000Z")),
+      );
+      yield* play.click(
+        HtmlLocator.role("button", { name: `v2 Tightened the summary ${stamp}` }),
+      );
+      yield* play.click(HtmlLocator.role("button", { name: "Compare with v2" }));
+      assert.deepEqual(play.root.emitted, [
+        { _tag: "PressedVersion", revision: 2, current: false, active: false },
+        { _tag: "PressedCompare", revision: 2 },
+      ]);
+    }),
+  ));
 
 test("a failed save says what its check found, and no versions say the one shown", () =>
   scene(
     versionsReading([], {
-      token: "Draft",
+      token: "Unpublished",
       latest: {
         failed: true,
         label: "Latest edit not shown",
         error: "line 3: bad tag",
       },
     }),
-    (s) => {
+    (play) => {
       // The check's words scroll in their own box, marked as a scroll surface.
-      s.expect(Locator.className("lf-fp-failed-error")).toHaveAttribute(
-        "data-lf-scroll",
+      assert.equal(
+        play.root.get(Locator.className("lf-fp-failed-error")).attrs["data-lf-scroll"],
         "",
       );
-      s.expect(Locator.text("Latest edit not shown")).toExist();
-      s.expect(Locator.text("line 3: bad tag")).toExist();
-      s.expect(Locator.text("Showing Draft")).toExist();
+      assert.ok(play.root.get(Locator.text("Latest edit not shown")));
+      assert.ok(play.root.get(Locator.text("line 3: bad tag")));
+      assert.ok(play.root.get(Locator.text("Showing Unpublished")));
     },
   ));

@@ -6,11 +6,11 @@
  * - `SERVICE` (`service.json`): the page's desired serving host, bind, port,
  *   lifetime, runtime provenance, and incarnation `server_id`. It names the page's
  *   directory, so the one in a copy of a page is not the copy's and reads as absent.
- * - `ACCESS` (`access@13.json`, mode `0o600`): the machine-wide access token
+ * - `ACCESS` (`access.json`, mode `0o600`): the machine-wide access token
  *   minted once under `access.lock`.
- * - `PREVIEW` (`preview@13.json`): developer preview chrome metadata.
- * - `pageAccess`, `runningServer`, `restartingService`, `pageOrigin`,
- *   `pageRoot`, `pageUrl`, and `linkCommand`.
+ * - `PREVIEW` (`preview.json`): developer preview chrome metadata.
+ * - `pageAccess`, `runningServer`, `pageOrigin`, `pageRoot`, `pageUrl`, and
+ *   `linkCommand`.
  */
 import {
   Context,
@@ -30,11 +30,12 @@ import { homeDir } from "../platform/fs-ops";
 import {
   isIpAddress,
   isLoopbackIp,
+  providing,
   randomBase64Url,
   readEnv,
   shellQuote,
 } from "../platform/util";
-import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { readMachineSettings, settingsPath } from "../source/layer";
 import { canonicalPath, isAbsentError } from "../storage/files";
@@ -66,7 +67,6 @@ export type ServiceRecord = Omit<typeof ServiceRecordSchema.Type, "page">;
 
 export const SERVICE = defineRecord({
   kind: "service",
-  since: 16,
   schema: ServiceRecordSchema,
 });
 
@@ -76,7 +76,6 @@ const AccessRecordSchema = Schema.Struct({
 
 export const ACCESS = defineRecord({
   kind: "access",
-  since: 13,
   schema: AccessRecordSchema,
   mode: 0o600,
 });
@@ -95,7 +94,6 @@ export type PreviewRecord = typeof PreviewRecordSchema.Type;
 
 export const PREVIEW = defineRecord({
   kind: "preview",
-  since: 13,
   schema: PreviewRecordSchema,
 });
 
@@ -159,14 +157,11 @@ export interface PageServicesService {
   ) => Effect.Effect<MachineSettings, RefusedError | PlatformError.PlatformError>;
   readonly readService: (
     pageDir: string,
-  ) => Effect.Effect<
-    ServiceRecord | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ServiceRecord | undefined, PlatformError.PlatformError>;
   readonly writeService: (
     pageDir: string,
     service: ServiceRecord,
-  ) => Effect.Effect<ServiceRecord, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<ServiceRecord, PlatformError.PlatformError>;
   readonly readHostKey: Effect.Effect<
     string | undefined,
     RecordCorruptError | PlatformError.PlatformError
@@ -177,10 +172,7 @@ export interface PageServicesService {
   >;
   readonly readPreview: (
     pageDir: string,
-  ) => Effect.Effect<
-    PreviewRecord | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<PreviewRecord | undefined, PlatformError.PlatformError>;
   readonly isPreview: (
     pageDir: string,
   ) => Effect.Effect<boolean, PlatformError.PlatformError>;
@@ -190,22 +182,10 @@ export interface PageServicesService {
       readonly host?: string | undefined;
       readonly port?: number | undefined;
     },
-  ) => Effect.Effect<
-    PageAddress,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<PageAddress, RefusedError | PlatformError.PlatformError>;
   readonly runningServer: (
     canonicalPageDir: string,
-  ) => Effect.Effect<
-    ServiceRecord | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
-  readonly restartingService: (
-    canonicalPageDir: string,
-  ) => Effect.Effect<
-    ServiceRecord | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ServiceRecord | undefined, PlatformError.PlatformError>;
   readonly linkCommand: (host: string, port: number) => string;
 }
 
@@ -224,114 +204,75 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
       const fileLock = yield* FileLock;
       const home = yield* StateHome;
 
-      const withFsPath = <A, E>(
-        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-        );
+      const withFsPath = yield* providing(FileSystem.FileSystem, Path.Path);
 
-      const readSettings = Effect.fn("PageServices.readSettings")(function* (
-        explicitPath?: string,
-      ): Effect.fn.Return<MachineSettings, RefusedError | PlatformError.PlatformError> {
-        const raw = yield* withFsPath(readMachineSettings(explicitPath));
+      const readSettings: PageServicesService["readSettings"] = Effect.fn(
+        "PageServices.readSettings",
+      )(function* (explicitPath) {
+        const raw = yield* readMachineSettings(explicitPath);
         return {
           ...(raw.host !== undefined ? { host: raw.host } : {}),
           ...(raw.instructions !== undefined ? { instructions: raw.instructions } : {}),
           ...(raw.full_trace !== undefined ? { fullTrace: raw.full_trace } : {}),
         };
-      });
+      }, withFsPath);
 
-      const readService = Effect.fn("PageServices.readService")(function* (
-        pageDir: string,
-      ): Effect.fn.Return<
-        ServiceRecord | undefined,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
-        const service = yield* withFsPath(
-          SERVICE.read(pathService.join(pageDir, SERVICE_FILE)),
-        );
-        return service?.page === (yield* withFsPath(canonicalPath(pageDir)))
-          ? service
-          : undefined;
-      });
+      const readService: PageServicesService["readService"] = Effect.fn(
+        "PageServices.readService",
+      )(function* (pageDir) {
+        const service = yield* SERVICE.read(pathService.join(pageDir, SERVICE_FILE));
+        return service?.page === (yield* canonicalPath(pageDir)) ? service : undefined;
+      }, withFsPath);
 
-      const writeService = Effect.fn("PageServices.writeService")(function* (
-        pageDir: string,
-        service: ServiceRecord,
-      ): Effect.fn.Return<
-        ServiceRecord,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
-        return yield* withFsPath(
-          SERVICE.write(pathService.join(pageDir, SERVICE_FILE), {
-            ...service,
-            page: yield* withFsPath(canonicalPath(pageDir)),
-          }),
-        );
-      });
+      const writeService: PageServicesService["writeService"] = Effect.fn(
+        "PageServices.writeService",
+      )(function* (pageDir, service) {
+        return yield* SERVICE.write(pathService.join(pageDir, SERVICE_FILE), {
+          ...service,
+          page: yield* canonicalPath(pageDir),
+        });
+      }, withFsPath);
 
-      const readHostKey: Effect.Effect<
-        string | undefined,
-        RecordCorruptError | PlatformError.PlatformError
-      > = withFsPath(ACCESS.read(home.accessPath)).pipe(
+      const readHostKey: PageServicesService["readHostKey"] = ACCESS.readStrict(
+        home.accessPath,
+      ).pipe(
         Effect.map((access) => access?.token),
+        withFsPath,
         Effect.withSpan("PageServices.readHostKey"),
       );
 
-      const hostKey: Effect.Effect<
-        string,
-        | RecordCorruptError
-        | PlatformError.PlatformError
-        | FileLockError
-        | LockTimeoutError
-      > = Effect.gen(function* () {
-        let access = yield* withFsPath(ACCESS.read(home.accessPath));
+      const hostKey: PageServicesService["hostKey"] = Effect.gen(function* () {
+        let access = yield* ACCESS.readStrict(home.accessPath);
         if (access === undefined) {
           access = yield* fileLock.withLock(home.accessLockPath, () =>
             Effect.gen(function* () {
-              const existing = yield* withFsPath(ACCESS.read(home.accessPath));
+              const existing = yield* ACCESS.readStrict(home.accessPath);
               if (existing !== undefined) return existing;
-              return yield* withFsPath(
-                ACCESS.write(home.accessPath, { token: randomBase64Url(16) }),
-              );
+              return yield* ACCESS.write(home.accessPath, {
+                token: randomBase64Url(16),
+              });
             }),
           );
         }
-        yield* holdMode(ACCESS.file(home.accessPath, pathService), 0o600).pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-        );
+        yield* holdMode(home.accessPath, 0o600);
         return access.token;
-      }).pipe(Effect.withSpan("PageServices.hostKey"));
+      }).pipe(withFsPath, Effect.withSpan("PageServices.hostKey"));
 
-      const readPreview = Effect.fn("PageServices.readPreview")(function* (
-        pageDir: string,
-      ): Effect.fn.Return<
-        PreviewRecord | undefined,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
-        return yield* withFsPath(PREVIEW.read(pathService.join(pageDir, PREVIEW_FILE)));
+      const readPreview: PageServicesService["readPreview"] = Effect.fn(
+        "PageServices.readPreview",
+      )(function* (pageDir) {
+        return yield* PREVIEW.read(pathService.join(pageDir, PREVIEW_FILE));
+      }, withFsPath);
+
+      const isPreview: PageServicesService["isPreview"] = Effect.fn(
+        "PageServices.isPreview",
+      )(function* (pageDir) {
+        return yield* fs.exists(pathService.join(pageDir, PREVIEW_FILE));
       });
 
-      const isPreview = Effect.fn("PageServices.isPreview")(function* (
-        pageDir: string,
-      ): Effect.fn.Return<boolean, PlatformError.PlatformError> {
-        return yield* fs.exists(
-          PREVIEW.file(pathService.join(pageDir, PREVIEW_FILE), pathService),
-        );
-      });
-
-      const pageAccess = Effect.fn("PageServices.pageAccess")(function* (
-        pageDir: string,
-        options?: {
-          readonly host?: string | undefined;
-          readonly port?: number | undefined;
-        },
-      ): Effect.fn.Return<
-        PageAddress,
-        RefusedError | RecordCorruptError | PlatformError.PlatformError
-      > {
+      const pageAccess: PageServicesService["pageAccess"] = Effect.fn(
+        "PageServices.pageAccess",
+      )(function* (pageDir, options) {
         const existing = yield* readService(pageDir);
         const requestedHost = options?.host;
         const requestedPort = options?.port;
@@ -352,7 +293,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
           if (!isIpAddress(stated) && !HOSTNAME_RE.test(stated)) {
             const source = requestedHost
               ? `--host ${requestedHost}`
-              : `${yield* withFsPath(settingsPath())}: host ${stated}`;
+              : `${yield* settingsPath()}: host ${stated}`;
             return yield* new RefusedError({
               reason:
                 `${source}: not a hostname or IP address ` +
@@ -379,14 +320,11 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         return requestedPort !== undefined
           ? { ...access, port: requestedPort }
           : access;
-      });
+      }, withFsPath);
 
       const runningServer = Effect.fn("PageServices.runningServer")(function* (
         canonicalPageDir: string,
-      ): Effect.fn.Return<
-        ServiceRecord | undefined,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<ServiceRecord | undefined, PlatformError.PlatformError> {
         const lockPath = pathService.join(canonicalPageDir, SERVER_LOCK);
         if (!(yield* fileLock.probeHeld(lockPath))) {
           return undefined;
@@ -399,27 +337,11 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         ) {
           return undefined;
         }
-        const heldIncarnation = yield* fs
+        const heldServerId = yield* fs
           .readFileString(lockPath)
           .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-        return heldIncarnation === service.serverId ? service : undefined;
+        return heldServerId === service.serverId ? service : undefined;
       });
-
-      const restartingService = Effect.fn("PageServices.restartingService")(function* (
-        canonicalPageDir: string,
-      ): Effect.fn.Return<
-        ServiceRecord | undefined,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
-        const service = yield* readService(canonicalPageDir);
-        if (service === undefined) return undefined;
-        const held = yield* fileLock.probeHeld(
-          pathService.join(canonicalPageDir, SERVING_LOCK),
-        );
-        return held ? service : undefined;
-      });
-
-      const accessFilePath = ACCESS.file(home.accessPath, pathService);
 
       return PageServices.of({
         readSettings,
@@ -431,8 +353,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         isPreview,
         pageAccess,
         runningServer,
-        restartingService,
-        linkCommand: (host, port) => formatLinkCommand(host, port, accessFilePath),
+        linkCommand: (host, port) => formatLinkCommand(host, port, home.accessPath),
       });
     }),
   );

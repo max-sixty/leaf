@@ -551,7 +551,10 @@ for (const count of [8, 20])
       });
       expect(marks!.x + marks!.width, `${width}`).toBeLessThan(next!.x);
       expect(next!.x + next!.width, `${width}`).toBeLessThan(exit!.x);
-      expect(said, `${width}`).toBeGreaterThan(0);
+      // At 360px the marks, Next change in its frame with its key, and Close take the
+      // whole field, so the words before them show from a 402px phone up: the maintainer
+      // chose the key's box over the words' room (#12638).
+      if (width > 360) expect(said, `${width}`).toBeGreaterThan(0);
       await expect(page.locator(".lf-fp-mode")).toBeHidden();
     }
     await page.keyboard.press("t");
@@ -986,7 +989,7 @@ test("a left draft's note is heard as it shows, keyed by its place, and pressed 
     const note = page.getByRole("button", { name: "Draft “Say why not”" });
     await expect(note).toBeVisible();
     const reach = await note.evaluate((button) => {
-      (button as HTMLElement).style.setProperty("--lf-aim-floor", "44px");
+      (button as HTMLElement).style.setProperty("--lf-target-min", "44px");
       const { left, top, height } = button.getBoundingClientRect();
       const middle = top + height / 2;
       return [-21, 21].map((off) =>
@@ -1397,6 +1400,24 @@ test("a comment on removed blocks is about them, not the block beside their gap"
     await expect(thread).toContainText("Not on the page now");
   });
 
+  await test.step("from the Change entry of an edited block whose card is open", async () => {
+    const served = await serve(PAGE);
+    await revise(served, [
+      '<p id="b">Beta reads one way.</p>',
+      '<p id="b">Beta reads another way.</p>',
+    ]);
+    await openPage(page, served.baseUrl);
+    await compareWith(page, 1);
+    await changeEntry(page, "b").click();
+    await expect(page.locator("#lf-change-card")).toBeVisible();
+    await page.keyboard.press("c");
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await expect(page.locator(".lf-anchored-comment-box-draft")).toContainText(
+      "Beta reads another way.",
+    );
+    await page.keyboard.press("Escape");
+  });
+
   await test.step("claims no other copy of the same words", async () => {
     const source = PAGE.replace("Alpha stays", "Gamma stays").replace(' id="c"', "");
     const served = await serve(source);
@@ -1759,9 +1780,7 @@ test("change cards read redlines in order, scroll long diffs, and reset scroll o
     });
     await expect(card).toBeVisible();
     await expect(entry).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator("[data-lf-rest]:not(leaf-floating-panel)")).toHaveCount(
-      0,
-    );
+    await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
     const lines = card.locator(".lf-change-card-block");
     await expect(lines).toHaveCount(4);
     await expect(lines.nth(0).locator("del")).toHaveText("Alpha stays as it was.");

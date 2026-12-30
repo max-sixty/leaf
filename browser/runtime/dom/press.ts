@@ -17,7 +17,7 @@ import { hearInputs } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { renderedParent } from "../lib/shadow-tree.js";
+import { renderedParent } from "../shared/shadow-tree.js";
 import { HOLD } from "../lib/widget-events.js";
 
 type PressEnd = (end: Event, completed: boolean) => (() => void) | void | null;
@@ -130,6 +130,19 @@ export function pressRecords<T>(): PressRecords<T> {
 export const pressHolds = (event: PointerEvent) =>
   pressing()?.start.pointerId === event.pointerId &&
   (event.type !== "pointermove" || !pressing()?.released);
+// GTK's drag threshold, the widest of the desktop platforms', so an unsteady hand still
+// presses.
+const DRAG_THRESHOLD = 8;
+/** Whether the mouse's or pen's press under way stands far enough from its start, at
+ *  `event`, to be a drag. The browser itself judges how far a finger's tap may slide. */
+export const pressDragged = ({ clientX, clientY }: MouseEvent) => {
+  const start = pressing()?.start;
+  return (
+    start !== undefined &&
+    start.pointerType !== "touch" &&
+    Math.hypot(clientX - start.clientX, clientY - start.clientY) > DRAG_THRESHOLD
+  );
+};
 // Takes the click of a press that does nothing (annotations/composing/pointer-claim.js),
 // so it activates nothing under the pointer and its release puts no surface away.
 // Keyboard clicks carry no count and are never claimed.
@@ -169,9 +182,12 @@ const standIns: WeakMap<Element, () => Element | null> = new WeakMap();
 export const standsFor = (control: Element, place: () => Element | null) => {
   standIns.set(control, place);
 };
-const pressedAt = (path: EventTarget[]): EventTarget[] => {
+export const standsForPlace = (path: readonly EventTarget[]) => {
   const control = path.find((node) => node instanceof Element && standIns.has(node));
-  const place = control instanceof Element ? standIns.get(control)?.() : null;
+  return control instanceof Element ? (standIns.get(control)?.() ?? null) : null;
+};
+const pressedAt = (path: EventTarget[]): EventTarget[] => {
+  const place = standsForPlace(path);
   if (!place) return path;
   const at: EventTarget[] = [];
   for (let node = place as Node | null; node; node = renderedParent(node))

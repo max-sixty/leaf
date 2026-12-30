@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import {
   DraftsHostReplacesSchema,
   DraftsStoreSchema,
-} from "../../server/serving/drafts-store";
+} from "../../server/records/drafts-store";
 
 /** Answers once the container's server is listening. */
 export const HEALTH_PATH = "/health";
@@ -171,9 +171,6 @@ export const SiteManifestSchema = Schema.Struct({
    * deploy that keeps both keeps a visitor's page, and one that moves either starts them
    * on the published page. Container replacement keeps the same record. */
   scope: Schema.String,
-  /** The `format` of the drafts record this release's Leaf keeps (`DRAFTS_RECORD` in
-   * `server/serving/drafts.ts`), which keys a page's drafts store (`storage.ts`). */
-  drafts_format: Schema.String,
   routes: PageRoutesSchema,
   /** Keyed by public root: `/` or `/segment(/segment)*`. */
   pages: Schema.Record(Schema.String, SitePageSchema),

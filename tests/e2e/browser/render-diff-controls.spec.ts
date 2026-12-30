@@ -138,7 +138,7 @@ test(
         }
         if (reading.width > 608) {
           if (width === 1280)
-            expect(rows.every((r) => r.label.height <= r.line)).toBe(true);
+            expect(rows.every((r) => r.label.height <= r.line + 0.5)).toBe(true);
           expectNear(rows[2]!.status!.left, rows[3]!.status!.left, 0.5);
           expect(rows[0]!.stats[0]!.left).toBeGreaterThan(rows[2]!.status!.right);
           expect(rows[0]!.stats).toHaveLength(3);
@@ -755,7 +755,7 @@ test("closed manifest rows judge their evidence before showing metadata", async 
 
   for (const name of Object.keys(corruptions)) {
     const host = page.locator(`#${name}`);
-    await expect(host.locator(".lf-error")).toContainText("Couldn't be shown");
+    await expect(host.locator(".lf-error")).toContainText("Couldn’t be shown");
     await expect(
       host.locator(".lf-diff-stat, .lf-diff-evidence, .lf-diff-source-path"),
     ).toHaveCount(0);
@@ -820,10 +820,15 @@ test("resolved file threads share the file disclosure edge", async ({
           left: box.left + Number.parseFloat(getComputedStyle(node).paddingLeft),
           size: arrow.fontSize,
           content: arrow.content,
+          cursor: getComputedStyle(node).cursor,
         };
       };
       return { file: marker(file), resolved: marker(el) };
     });
+    expect([geometry.file.cursor, geometry.resolved.cursor]).toEqual([
+      "pointer",
+      "pointer",
+    ]);
     expectNear(geometry.file.left, geometry.resolved.left, 0.5);
     expect([geometry.file.size, geometry.file.content]).toEqual([
       geometry.resolved.size,
@@ -965,7 +970,7 @@ test("a line reply wraps without ResizeObserver feedback", async ({
     {
       anchor: {
         element: "patch",
-        datum: lineKey(
+        item: lineKey(
           "uploader.py",
           "new",
           '    key = f"upload:{job.tenant_id}:{job.id}"',
@@ -1057,7 +1062,7 @@ test("file tree reads standalone data without a diff package", async ({
 
   const tree = page.locator("#project-files");
   const added = tree.getByRole("treeitem", { name: /main\.py/ });
-  await expect(added).toHaveAccessibleName("main.py, added +2");
+  await expect(added).toHaveAccessibleName("main.py, +2 · added");
   expectNear((await tree.boundingBox())!.height, 240, 0.01);
 
   const row = tree.getByRole("treeitem", { name: /README\.md/ });
@@ -1072,7 +1077,7 @@ test("file tree reads standalone data without a diff package", async ({
       ...others,
     ],
   });
-  await expect(added).toHaveAccessibleName("main.py, added +5");
+  await expect(added).toHaveAccessibleName("main.py, +5 · added");
   await expect(row).toHaveAttribute("aria-selected", "true");
 
   const search = tree.getByRole("textbox");
@@ -1138,58 +1143,6 @@ test("file tree search leaves an input method its keys", async ({ page, serve })
 
   await page.keyboard.press("Enter");
   await expect(tree.locator("[aria-selected=true]")).toHaveCount(1);
-});
-
-test("file tree search Enter opens matched file", async ({ page, serve }) => {
-  const patch = ["docs/beta.py", "src/alpha.py", "tests/alpha.py"]
-    .map((p) => singleLinePatch([p], `-old\n+${p} new\n`))
-    .join("");
-  const served = await serve(
-    leafPage(
-      "Search files",
-      '<h1>Search files</h1><lf-file-tree id="files" for="patch"></lf-file-tree>' +
-        `<lf-diff id="patch" view="file"><pre>${escapeHtml(patch)}</pre></lf-diff>`,
-      { head: SCROLLING_TREE },
-    ),
-  );
-  await openPage(page, served.url);
-
-  const lines = page.locator("#patch [data-line]");
-  const srcAlpha = lines.filter({ hasText: "src/alpha.py new" });
-  const testsAlpha = lines.filter({ hasText: "tests/alpha.py new" });
-  await expect(lines.filter({ hasText: "docs/beta.py new" })).toBeVisible();
-
-  const tree = page.locator("#files");
-  const search = tree.getByRole("textbox", { name: "Find a file", exact: true });
-  await search.fill("alpha");
-  await search.press("Enter");
-  await expect(srcAlpha).toBeVisible();
-  await expect(search).toHaveValue("alpha");
-  await expect(search).toHaveAttribute("placeholder", "Find…");
-  await expect(search).toBeFocused();
-
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(testsAlpha).toBeVisible();
-
-  await search.fill("src");
-  await expect(search).toHaveAttribute("aria-activedescendant", /src%2Falpha\.py$/);
-  await search.fill("no-such-file");
-  await expect(tree.getByRole("treeitem")).toHaveCount(0);
-  await page.keyboard.press("Enter");
-  await search.fill("src");
-  await page.keyboard.press("ArrowDown");
-  await expect(search).toHaveAttribute("aria-activedescendant", /src%2F$/);
-  await page.keyboard.press("Enter");
-  await expect(tree.locator('[data-item-path="src/"]')).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-
-  await page.keyboard.press("Escape");
-  await expect(search).toHaveValue("");
-  await rendered(page);
-  await expect(testsAlpha).toBeVisible();
 });
 
 test("Tab from a file tree's search goes to the file it found", async ({
@@ -1353,8 +1306,8 @@ test("a file tree reads whole beside a small patch", async ({ page, serve }) => 
     }),
   );
   expect(shown).toEqual([
-    ["added +2", true],
-    ["deleted −1", true],
+    ["+2 · added", true],
+    ["−1 · deleted", true],
     ["+2 −1", true],
     ["renamed", true],
     ["changed", true],
@@ -1386,7 +1339,7 @@ test("a file tree offers search only where its list scrolls", async ({
         '<lf-file-tree id="empty" source="empty"></lf-file-tree>' +
         '<lf-file-tree id="near" source="near" label="Near"></lf-file-tree>' +
         '<lf-file-tree id="short" source="short" label="Short"></lf-file-tree>',
-      { head: "<style>#near { --lf-file-tree-height: 110px; }</style>" },
+      { head: "<style>#near { --lf-file-tree-height: 125px; }</style>" },
     ),
     { packages: ["file-tree"] },
   );

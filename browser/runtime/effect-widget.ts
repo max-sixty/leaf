@@ -1,9 +1,9 @@
-/* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
-   `ShowFailure`, `InputReading`, `datumMarks`, `WidgetReveal`, `withKeys`, `Contribute`,
-   `declare`, `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
-   `PageSearch`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
-   (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
-   draws its own `<tag>`. */
+/* Public widget runtime API (`defineWidget`, `renderHost`, `widgetProps`, `Leaf`, `Tell`,
+   `InputReading`, `itemMarks`, `withKeys`, `declare`, `HoldReading`, `viewsOf`,
+   `renderSource`, `Kept`, `Draft`, `Focus`, `ScrollIntoView`, `Clock`, `PageSearch`,
+   `AgentName`, `LivePages`, `PageHistory`, `ShownFocus`, `WalkStop`, and Leaf Command
+   services). Leaf's `WidgetHost` (`host/widget-host.ts`) places each widget component on
+   a Leaf page, and the widget draws its own `<tag>`. */
 import type { View } from "effect/ui";
 import {
   AtomRegistry,
@@ -12,32 +12,30 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
   Renderer,
   Schema,
-  Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { Views } from "./base/views.js";
 import { widgetAt } from "./base/widget-roots.js";
-import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
-import { registerContribution } from "./features/contributions.js";
 import type { LeafServices, PressMark } from "./host/leaf-services.js";
 import {
   FailureBeside,
   failWidget,
-  HostMarks,
-  WidgetPresentation,
+  Leaf,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
 import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
+import { focusDestination } from "./dom/focus.js";
+import { scrollIntoView } from "./readings/landing-scroll.js";
 import type { ThreadCards } from "./threads.js";
 import { describeFailure } from "./lib/exception.js";
-import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { growthMovesReading } from "./records/thread/held-news.js";
+import { growthMovesReading } from "./records/thread/deferred-updates.js";
 import { growthIsSeen, whenChanges } from "./dom/geometry.js";
 import { runtimeAtoms } from "./state/context.js";
 import { viewMembers } from "./records/views.js";
@@ -63,31 +61,35 @@ import type { InputReading as Reading } from "./host/data.js";
 
 export {
   Announce,
+  AnswerQuestion,
   FetchFromConnection,
   Generate,
   Navigate,
   ReadFile,
   RecordAction,
   SaveFile,
-  TakeBack,
+  UndoAction,
   type LeafServices,
 } from "./host/leaf-services.js";
-export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";
-export { WidgetReveal } from "./readings/widget-reveals.js";
+export { renderHost, Leaf, srOnly } from "./readings/widget-primitives.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
-export { Kept } from "./state/tab-store.js";
-export { drawSource, SourceNodes } from "./readings/authored-tree.js";
+export { Kept } from "./state/storage.js";
+export { Draft } from "./records/draft-delivery.js";
+export { AgentName, PageHistory } from "./state/semantic-state.js";
+export { LivePages } from "./host/live-pages.js";
+export { ShownFocus } from "./dom/focus.js";
+export { renderSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
-export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
+export { SourceElementRef } from "./readings/widget-host-feature.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export type { DataOrigin };
 
-export { datumMarks } from "./records/projection/data.js";
+export { itemMarks } from "./records/projection/data.js";
 export { sourceInline, sourceText };
 export type { WidgetState };
 
@@ -102,15 +104,14 @@ const isStringRecord = (value: unknown): value is Readonly<Record<string, string
 const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";
 
-/** Base props every `defineWidget` component receives from `Seat`: `root` is what Leaf
- *  computes for the widget's own `<tag>`, which its view draws with `drawRoot`. */
+/** Base props every `defineWidget` component receives from `WidgetHost`: `root` is what Leaf
+ *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
   attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
   children: Schema.optional(SourceNodes),
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
-  kept: Schema.optional(strictRef<Readonly<Record<string, unknown>>>(isRecord)),
-  exhibit: Schema.optional(Schema.Boolean),
+  readonly: Schema.optional(Schema.Boolean),
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),
@@ -119,7 +120,7 @@ export const widgetProps = {
 
 /** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
  *  input's reading (host/data.js, `InputReading`), whose origin the widget draws on each
- *  item it shows from the value (`datumMarks`). */
+ *  item it shows from the value (`itemMarks`). */
 export type InputReading<T = unknown> = Reading<T>;
 export const InputReading = <T = unknown>() =>
   strictRef(
@@ -129,7 +130,71 @@ export const InputReading = <T = unknown>() =>
 
 export type WidgetOptions = WidgetMeta;
 
-// ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
+// ---------- Focus and ScrollIntoView Commands ----------
+
+const FocusCommand = UiCommand.make(
+  "leaf/Focus",
+  {
+    args: {
+      ref: Renderer.Ref,
+      cause: Schema.Literals(["move", "return", "press"]),
+      selector: Schema.optional(Schema.String),
+    },
+  },
+  ({ ref, cause, selector }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const root = Option.getOrNull(yield* refs.lookup(ref));
+      const target = selector ? root?.querySelector(selector) : root;
+      if (target) focusDestination(target, cause);
+      return Component.noop;
+    }),
+);
+
+/** Place focus on the element `ref` names (or the first descendant matching `selector`),
+ *  naming `cause`: `"move"` for a navigation or step, `"return"` when focus goes back
+ *  (such as to an opener or after a pressed control disappears), or `"press"` for a
+ *  pointer press. Inside a `Mount` or DOM callback holding a live node directly, call
+ *  `Focus.to(node, cause, options?)`. */
+export const Focus = Object.assign(FocusCommand, {
+  to: (
+    destination: Parameters<typeof focusDestination>[0],
+    cause: Parameters<typeof focusDestination>[1],
+    options?: Parameters<typeof focusDestination>[2],
+  ) => focusDestination(destination, cause, options),
+});
+
+const ScrollIntoViewCommand = UiCommand.make(
+  "leaf/ScrollIntoView",
+  {
+    args: {
+      ref: Renderer.Ref,
+      selector: Schema.optional(Schema.String),
+      block: Schema.optional(
+        Schema.NullOr(Schema.Literals(["start", "center", "end", "nearest"])),
+      ),
+    },
+  },
+  ({ ref, selector, block }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const root = Option.getOrNull(yield* refs.lookup(ref));
+      const target = selector ? root?.querySelector(selector) : root;
+      if (!target?.checkVisibility()) return Component.noop;
+      scrollIntoView(target, block !== undefined ? { block } : {});
+      return Component.noop;
+    }),
+);
+
+/** Reveal the element `ref` names (or the first descendant matching `selector`) inside
+ *  this document with Leaf's inset-aware landing scroll, skipping hidden elements.
+ *  Inside a `Mount` or DOM callback holding a live node directly, call
+ *  `ScrollIntoView.to(node, options?)`. */
+export const ScrollIntoView = Object.assign(ScrollIntoViewCommand, {
+  to: scrollIntoView,
+});
+
+// ---------- Declarations, HoldReading, viewsOf ----------
 
 const DECLARED = ["lfParts"] as const;
 
@@ -176,7 +241,7 @@ export function declare(node: Node, declarations: Declarations): () => void {
 }
 
 /** One command of a widget's keys, as the view knows it now (`withKeys`). */
-export type DrawnRow<Msg> = {
+export type RenderedRow<Msg> = {
   /** Its stable dotted id, which `?` and every press name it by. */
   readonly id: string;
   readonly title: Inline;
@@ -214,9 +279,9 @@ export type DrawnRow<Msg> = {
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
  *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its
  *  authored children included, wherever the view draws `withKeys`. */
-export type DrawnKeys<Msg> = {
+export type RenderedKeys<Msg> = {
   readonly title: string | null;
-  readonly rows: readonly DrawnRow<Msg>[];
+  readonly rows: readonly RenderedRow<Msg>[];
   readonly at?: "host" | undefined;
 };
 
@@ -232,34 +297,23 @@ export type WidgetKeys = ScopeKeysParts & {
   readonly field: Readonly<Record<string, string>>;
 };
 
-export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"> & {
-  entries?: readonly (Omit<
-    EntryInput,
-    "activation" | "command" | "keys" | "showsKeys"
-  > & {
-    message?: Msg;
-  })[];
-  readings?: readonly (Omit<
-    NonNullable<ReadingOptions["readings"]>[number],
-    "activate"
-  > & {
-    message?: Msg;
-  })[];
-};
-
 /** Puts the name of a key scope on the widget's element, which Leaf draws with the rest
- *  of its attributes (`HostMarks`). */
+ *  of its attributes (`Leaf`). */
 const HostKeyScope = Component.define({
   name: "HostKeyScope",
   props: Schema.Struct({ keyScope: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    host: { provider: HostMarks, optional: true, report: (_, props) => props },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      report: (_, { keyScope }) => ({ keyScope }),
+    },
   },
 }).logic({ init: () => null, update: {} });
 
-const keyRow = <Msg>(row: DrawnRow<Msg>): KeyRow => {
+const keyRow = <Msg>(row: RenderedRow<Msg>): KeyRow => {
   const description = inlineText(row.description);
   return {
     command: row.id,
@@ -304,7 +358,11 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
 export function withKeys<
   Msg,
   V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>,
->(h: Html.H<Msg>, { title, rows, at }: DrawnKeys<Msg>, view: (keys: WidgetKeys) => V) {
+>(
+  h: Html.H<Msg>,
+  { title, rows, at }: RenderedKeys<Msg>,
+  view: (keys: WidgetKeys) => V,
+) {
   // A view that draws two scopes gives each its own title, which tells them apart.
   const name = `widget:${h.id("keys", title ?? "")}`;
   const pressed = {
@@ -320,12 +378,12 @@ export function withKeys<
   };
   // An answer with no message is one the browser gives itself.
   const answers = rows.filter(({ answer, message }) => answer && message !== undefined);
-  const { id: asking, exhibit } = (h.props ?? {}) as {
+  const { id: asking, readonly } = (h.props ?? {}) as {
     readonly id?: string;
-    readonly exhibit?: boolean;
+    readonly readonly?: boolean;
   };
   const question =
-    answers.length && asking && !exhibit ? questionScope(`widget:${asking}`) : null;
+    answers.length && asking && !readonly ? questionScope(`widget:${asking}`) : null;
   return ScopeKeys(h, {
     key: `keys:${title ?? ""}`,
     // The keys stand around the widget's own drawing, so a failure there is the
@@ -358,189 +416,38 @@ export function withKeys<
   });
 }
 
-let unnamed = 0;
-const margined = new WeakSet<Element>();
-
-/** Any Effect UI element `Renderer.Ref` (`Renderer.Ref` is invariant in its node type). */
-type ElementRef = Renderer.Ref<any>;
-
-/** Whether `value` is an Effect UI element `Renderer.Ref`. */
-const isElementRef = Schema.is(Renderer.Ref) as (value: unknown) => value is ElementRef;
-
-const isPlainObject = (value: object) => {
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-};
-
-/** Works around Effect: `Html.ref(...).at(k)` makes a new, unequal ref on each call.
- *  Whether two drawn contribution values are equal: data by value, `Renderer.Ref`
- *  by `.key` (so `Row.at(id)` stays equal across renders, though each render's call
- *  returns a fresh object that `Equal.equals` finds unequal to the last), and functions
- *  or DOM nodes by identity. Removed by an `at` whose refs for one key are equal, as
- *  one on a shared prototype implementing `Equal` would be (Effect-TS/effect#11759). */
-function sameDrawn(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (isElementRef(a) && isElementRef(b)) return a.key === b.key;
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object")
-    return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => sameDrawn(item, b[index]))
-    );
-  }
-  if (!isPlainObject(a) || !isPlainObject(b)) return false;
-  const x = a as Record<string, unknown>;
-  const y = b as Record<string, unknown>;
-  const keys = Object.keys(x);
-  return (
-    keys.length === Object.keys(y).length &&
-    keys.every((key) => Object.hasOwn(y, key) && sameDrawn(x[key], y[key]))
-  );
-}
-
-const ContributeArgsSchema = Schema.Struct({
-  margin: Schema.optional(Schema.Any),
-}).annotate({
-  toEquivalence: () => (a: Contributed, b: Contributed) =>
-    sameDrawn(a.margin, b.margin),
-});
-type Contributed = { margin?: DrawnContribution<unknown> | undefined };
-
-const ContributeMount = Mount.makeStream(
-  "Contribute",
-  { args: ContributeArgsSchema },
-  (
-    node: Element,
-    _args: Contributed,
-    changes: Stream.Stream<Contributed>,
-  ): Stream.Stream<any, never, Scope.Scope | Renderer.Refs> =>
-    Stream.callback((queue: any) =>
-      Effect.gen(function* () {
-        const element = drawerOf(node);
-        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
-        const margins = !!element && !element.matches("[data-lf-exhibit] *");
-        let drawn: DrawnContribution<unknown> = {};
-        let registration: ReturnType<typeof registerContribution> | null = null;
-        const read = (): ReadingOptions => {
-          const { entries = [], readings = [], ...fields } = drawn;
-          return {
-            ...fields,
-            entries: entries.map(({ message, ...entry }) => {
-              if (message === undefined && entry.behavior !== "status")
-                throw new TypeError(`leaf: margin entry ${entry.key} sends no message`);
-              return entry;
-            }),
-            readings: readings.map(({ message, ...reading }) =>
-              message === undefined
-                ? reading
-                : { ...reading, activate: () => send(message) },
-            ),
-          };
-        };
-        const withdrawMargin = () => {
-          if (!registration) return;
-          margined.delete(element!);
-          registration.unregister();
-          registration = null;
-        };
-        const stateMargin = (contribution: DrawnContribution<unknown> | undefined) => {
-          if (!margins) return;
-          if (!contribution) return withdrawMargin();
-          if (!registration && margined.has(element!)) {
-            reportFailure(
-              element!,
-              new TypeError("leaf: a widget states one margin contribution"),
-            );
-            return;
-          }
-          const standing = drawn;
-          drawn = contribution;
-          try {
-            if (registration) registration.update();
-            else {
-              registration = registerContribution({
-                key: `${element!.localName}#${element!.id || `unnamed-${++unnamed}`}`,
-                target: element!,
-                read,
-                activate: (_, { entry }) => {
-                  const message = drawn.entries?.find(
-                    ({ key }) => key === entry.key,
-                  )?.message;
-                  if (message !== undefined) send(message);
-                },
-              });
-              margined.add(element!);
-            }
-          } catch (error) {
-            drawn = standing;
-            reportFailure(element!, error);
-          }
-        };
-
-        let stated: Contributed = {};
-        yield* Effect.addFinalizer(() => Effect.sync(withdrawMargin));
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
-            stated = next;
-          }),
-        );
-      }),
-    ),
-);
-
-// A view issues `Contribute` with its message type, which checks the margin it declares;
-// a Mount that runs it with `Mount.run` needs its definition too.
-export const Contribute = ContributeMount as unknown as (<Msg>(args?: {
-  readonly margin?: DrawnContribution<Msg> | undefined;
-}) => Mount.Issued<Msg, never, Element>) &
-  Mount.Definition<Contributed, unknown, Element, Renderer.Refs>;
-
-/** Place in a widget's `view` for as long as the widget can't draw what it was given:
- *  Leaf shows the failure's `reason` in an error box after what the view draws, with
- *  `source`, the text it failed on, beneath it, marks the widget failed, and tells the
- *  agent once for as long as the failure stands. The view decides how long that is, so
- *  work that began on an earlier value than the view now draws has no failure to show. */
-export const ShowFailure = Component.define({
-  name: "ShowFailure",
-  props: FailureBeside,
+/** Place in a widget's `view` to report view-derived status to its `Seat` through `Leaf`:
+ *  - `busy`: while true, Leaf draws `aria-busy="true"` on `<tag>`, holds page
+ *    presentation, and waits before marking bound data. Each keyed `Tell` with
+ *    `busy: true` owns its own rendering hold (`id("busy")`), so concurrent work keeps
+ *    separate preparation holds.
+ *  - `failure`: shows the failure's `reason` in an error box after what the view draws
+ *    (with optional `source` text), marks the widget failed, and tells the agent once
+ *    for as long as the failure stands.
+ *  - `outputs`: publishes declared widget outputs from `view` (including values derived
+ *    from `h.reads`). */
+export const Tell = Component.define({
+  name: "leaf/Tell",
+  props: Schema.Struct({
+    busy: Schema.optional(Schema.Boolean),
+    failure: Schema.optional(Schema.NullOr(FailureBeside)),
+    outputs: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    host: {
-      provider: HostMarks,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (_, failure) => ({ failure }),
+      report: (_model, { busy, failure, outputs }, id) => ({
+        busy: busy ? id("busy") : undefined,
+        failure,
+        outputs,
+      }),
     },
   },
 }).logic({
   init: () => null,
-  update: {},
-});
-
-let nextBusy = 0;
-
-/** Place in a widget's `view` while work the view started is still drawing. While any
- *  `Busy` stands, Leaf draws `aria-busy="true"` on `<tag>`, the page waits for the
- *  drawing before it presents, and bound data waits for it before its version is
- *  marked. Each mounted `Busy` is a rendering hold of its own, so a widget whose work
- *  different inputs can begin places one keyed `Busy` per piece of work. */
-export const Busy = Component.define({
-  name: "Busy",
-  model: Schema.Number,
-  message: Schema.Never,
-  reads: {
-    presentation: {
-      provider: WidgetPresentation,
-      optional: true,
-      report: (model) => ({ busy: model }),
-    },
-  },
-}).logic({
-  init: () => ++nextBusy,
   update: {},
 });
 
@@ -700,7 +607,7 @@ type WidgetRequirements =
   | PressMark
   | AtomRegistry.AtomRegistry
   | Component.Shared.Any
-  | View.Requirements<ReturnType<typeof WidgetField>>
+  | Component.Requirements<typeof WidgetField>
   | Component.Requirements<typeof ThreadCards>
   | AuthoredRequirements;
 
@@ -709,7 +616,7 @@ type WidgetRequirements =
 // asked for it, and the agent is told once the drawing that asks is done.
 const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
   const guarded: Record<string, unknown> = { ...options };
-  for (const name of ["word", "says", "datumLabel", "standIn"] as const) {
+  for (const name of ["word", "says", "itemLabel", "standIn"] as const) {
     const says = options[name] as ((...given: unknown[]) => unknown) | undefined;
     if (!says) continue;
     guarded[name] = (...given: unknown[]) => {
@@ -725,17 +632,29 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
   return guarded;
 };
 
-/** Define a Leaf widget component for `tag`: registers `options` (`kept`, `select`, `word`,
- *  `says`, `datumLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
- *  composed registry and that Leaf fills every prop `component` names, and returns
- *  `component` (export the return value as `default`). */
+/** Define a Leaf widget component for `tag`: registers `options` (`select`, `word`,
+ *  `says`, `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
+ *  descriptor table, checks that `tag` is declared in the composed registry, that no
+ *  declared input's `property` collides with `widgetProps`, and that Leaf fills every
+ *  prop `component` names, and returns `component` (export the return value as
+ *  `default`). */
 export function defineWidget<
   C extends Component.Mountable.Members<any, any, WidgetRequirements>,
 >(tag: string, component: C, options: WidgetOptions = {}): C {
   registerWidgetMeta(tag, saying(tag, options));
   const declared = registry[tag];
+  const reserved = Object.keys(widgetProps);
+  const collision = Object.entries<{ property?: string }>(declared?.inputs ?? {}).find(
+    ([, { property }]) => property !== undefined && reserved.includes(property),
+  );
+  if (collision) {
+    const [input, { property }] = collision;
+    throw new Error(
+      `leaf: <${tag}>'s input "${input}" uses reserved widgetProps key "${property}"; rename its property apart from ${reserved.join(", ")}`,
+    );
+  }
   const filled = [
-    ...Object.keys(widgetProps),
+    ...reserved,
     ...(declared?.content === "data" ? ["value"] : []),
     ...Object.values<{ property: string }>(declared?.inputs ?? {}).map(
       ({ property }) => property,

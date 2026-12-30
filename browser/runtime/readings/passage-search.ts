@@ -14,9 +14,9 @@ import {
   renderedParent,
   skipper,
   viewHolder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { textUnits } from "../lib/text-alignment.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import { spanIn, wholePage } from "./passages.js";
 import type { PageReading, Segment } from "./passages.js";
@@ -75,10 +75,10 @@ function foldReading(reading: PageReading) {
 }
 
 // Search counts the words its travel can reveal, but not source data CSS hides. A box
-// that hides itself until travel opens it (lib/shadow-tree.js, `closings`), such as a
+// that hides itself until travel opens it (shared/shadow-tree.js, `closings`), such as a
 // closed popover, a `hidden="until-found"` fold or an unchosen authored view, vetoes no
 // word by the style its closing gives it (`closingStyle`), and a shut details gives
-// what it holds none. A hidden view of a generated view holder (`data-lf-gen`, such as
+// what it holds none. A hidden view of a generated view switcher (`data-lf-gen`, such as
 // a Markdown document's inactive Source or Preview tab) stays closed to search, so `/`
 // and `n` match only the active reading instead of flipping the view. A style the page
 // sets beside a closing still vetoes, as a block its CSS hides in a narrow window does

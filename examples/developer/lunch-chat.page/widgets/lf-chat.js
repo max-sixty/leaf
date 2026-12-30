@@ -1,6 +1,6 @@
 /* lf-chat: every conversation on the page as one chat, beside the page it is about.
  *
- * It is the page's reader (`PrimaryReader`). Leaf keeps the threads, and draws each
+ * It is the page's reader (`PrimaryThreadView`). Leaf keeps the threads, and draws each
  * message and the reply box. The chat lays the messages of all of them out in the order
  * they were sent, and gives the one box at its foot to the thread the user last opened,
  * so a comment on a passage carries on here and its next words go to the same place.
@@ -23,14 +23,15 @@ import {
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
+  ScrollIntoView,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { PrimaryReader, readThreads, ThreadPart } from "/runtime/threads.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { PrimaryThreadView, readThreads, ThreadPart } from "/runtime/threads.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
-import { drawInline, quotedInline } from "/runtime/lib/inline.js";
-import { nameOf, scrollIntoView } from "/runtime/widget-api.js";
+import { renderInline, quotedInline } from "/runtime/lib/inline.js";
+import { nameOf } from "/runtime/widget-api.js";
 
 const Said = Schema.Struct({
   thread: Schema.String,
@@ -54,7 +55,7 @@ const Message = UiSchema.TaggedEnum({
 
 /** A thread's messages, with what the agent said of its progress only while that is the
  *  last thing it said. */
-const spoken = (turns) => turns.filter((turn, at) => !turn.ephemeral || !turns[at + 1]);
+const spoken = (turns) => turns.filter((turn, at) => !turn.progress || !turns[at + 1]);
 /** The element a thread stands on, named by the words quoted there or else as Leaf names
  *  it. */
 const placeOf = (get, anchor) =>
@@ -103,7 +104,7 @@ const ShowNewest = Command.make(
   ({ id }) =>
     Effect.gen(function* () {
       yield* nextDraw;
-      scrollIntoView(stream(id)?.lastElementChild, { block: "end" });
+      ScrollIntoView.to(stream(id)?.lastElementChild, { block: "end" });
       return Component.noop;
     }),
 );
@@ -166,8 +167,8 @@ const Chat = Html.component({
         .key("place")
         .class("place")
         .attr("href", `#${place.id}`)
-        .children(drawInline(h, place.name));
-    const reader = PrimaryReader({
+        .children(renderInline(h, place.name));
+    const reader = PrimaryThreadView({
       ready: model.ready,
       release: model.release,
       keeps: true,
@@ -191,7 +192,7 @@ const Chat = Html.component({
             }),
       ),
     );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div
           .class("chat")
@@ -200,7 +201,7 @@ const Chat = Html.component({
             h.ol
               .key("said")
               .class("stream")
-              .pipe(asReadingRegion({ name: "chat", bound: "end" }))
+              .pipe(asReadingRegion({ name: "chat", scrollable: "end" }))
               .children(
                 said.map((one, at) => {
                   const place =
@@ -238,7 +239,7 @@ const Chat = Html.component({
                 model.unseen
                   ? h.button
                       .key("newest")
-                      .attrs(pressAttributes("word", "newest"))
+                      .attrs(buttonAttributes("word", "newest"))
                       .on("click", Message.WantedNewest())
                       .children("New message below")
                   : null,
@@ -253,9 +254,9 @@ const Chat = Html.component({
                           : h.span
                               .key("name")
                               .class("place")
-                              .children(drawInline(h, h.reads.standing[to].name)),
+                              .children(renderInline(h, h.reads.standing[to].name)),
                         h.button
-                          .attrs(pressAttributes("word", "back"))
+                          .attrs(buttonAttributes("word", "back"))
                           .on("click", Message.Returned())
                           .children("Back to the chat"),
                       )

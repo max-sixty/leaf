@@ -32,6 +32,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
 import { Claims } from "../agents/claims";
 import { Delivery, inlineDelivery } from "../agents/delivery";
+import { serverProcsFor } from "../agents/journeys-test-helpers";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
 import { Presence } from "../agents/presence";
@@ -56,7 +57,8 @@ import { runLeafCommand } from "../platform/cli-presenter";
 import { appendComment, appendEvent } from "../records/test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
-import { KERNEL_PROTOCOL, Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, SERVER_LOCK } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
@@ -364,11 +366,11 @@ describe("integration/live-lifecycle", () => {
             assert.isDefined(yield* pageServices.runningServer(canonDir));
 
             const sse = yield* openSseStream(
-              `${managed.origin}${managed.pageRoot}/api/news?t=${managed.token}`,
+              `${managed.origin}${managed.pageRoot}/api/stream?t=${managed.token}`,
             );
             const initialFrame = yield* sse.nextFrame();
             assert.isNotNull(initialFrame);
-            assert.strictEqual(initialFrame!.event, "news");
+            assert.strictEqual(initialFrame!.event, "freshness");
             const initialReading = (
               JSON.parse(initialFrame!.data) as { readonly reading: string }
             ).reading;
@@ -532,7 +534,7 @@ describe("integration/live-lifecycle", () => {
             let readingBeforeReply = initialReading;
             const postCommentFrame = yield* sse.nextFrame();
             assert.isNotNull(postCommentFrame);
-            if (postCommentFrame!.event === "news") {
+            if (postCommentFrame!.event === "freshness") {
               readingBeforeReply = (
                 JSON.parse(postCommentFrame!.data) as { readonly reading: string }
               ).reading;
@@ -558,7 +560,7 @@ describe("integration/live-lifecycle", () => {
             for (let attempt = 0; attempt < 20; attempt++) {
               const frame = yield* sse.nextFrame();
               assert.isNotNull(frame);
-              if (frame!.event !== "news") continue;
+              if (frame!.event !== "freshness") continue;
               const reading = (JSON.parse(frame!.data) as { readonly reading: string })
                 .reading;
               if (reading === readingBeforeReply) continue;
@@ -618,7 +620,7 @@ describe("integration/live-lifecycle", () => {
             const bySession = stored.filter((event) => event["session"] === sessionId);
             assert.includeMembers(
               bySession.map((event) => event["kind"]),
-              ["comment", "pickup", "reply"],
+              ["comment", "delivery", "reply"],
             );
             for (const { context, kind } of bySession) {
               assert.isTrue(Predicate.isObject(context), String(kind));
@@ -761,7 +763,7 @@ describe("integration/live-lifecycle", () => {
           const reclaimedA = yield* cmdClaim(canonA);
           assert.strictEqual(reclaimedA.session, session1);
 
-          // Claiming an unheld 3rd page C without `--alongside` MUST still refuse.
+          // Claiming an unclaimed 3rd page C without `--alongside` MUST still refuse.
           const refusedC = yield* cmdClaim(canonC).pipe(Effect.flip);
           assert.strictEqual(refusedC._tag, "RefusedError");
           assert.include(refusedC.message, "already holds");
@@ -938,7 +940,7 @@ describe("integration/live-lifecycle", () => {
           yield* sessions.closeTurn("invisible");
           yield* awaitListing((r) => r.activity.presence === "away");
 
-          // External Claude Code terminal dialog file flips the step to "terminal" and back.
+          // External Claude Code terminal dialog file flips the step to "awaiting_user" and back.
           yield* fs.makeDirectory(claudeSessions, { recursive: true });
           const ccRecord = pathService.join(claudeSessions, `${agent.pid}.json`);
           const nowMs = yield* Clock.currentTimeMillis;
@@ -951,7 +953,7 @@ describe("integration/live-lifecycle", () => {
               statusUpdatedAt: nowMs + 1000,
             }),
           );
-          yield* awaitListing((r) => r.activity.step?.kind === "terminal");
+          yield* awaitListing((r) => r.activity.step?.kind === "awaiting_user");
           yield* fs.remove(ccRecord);
           yield* awaitListing((r) => r.activity.presence === "away");
 
@@ -979,7 +981,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unheld listings, and hides stale listings under a successor server.lock",
+    "lists live pages on /api/stream?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unclaimed listings, and keeps a page listed while a successor holds its server.lock",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1184,9 +1186,9 @@ describe("integration/live-lifecycle", () => {
             '{"kind": "version", "author"',
           );
 
-          // Read `asking`'s `/api/news?pages=1` SSE `pages` event.
+          // Read `asking`'s `/api/stream?pages=1` SSE `pages` event.
           const sse = yield* openSseStream(
-            `${askingServer.origin}${askingServer.pageRoot}/api/news?pages=1&t=${askingServer.token}`,
+            `${askingServer.origin}${askingServer.pageRoot}/api/stream?pages=1&t=${askingServer.token}`,
           );
           let pagesRows: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
           for (let i = 0; i < 10; i += 1) {
@@ -1204,7 +1206,13 @@ describe("integration/live-lifecycle", () => {
           const byTitle = new Map(pagesRows!.map((row) => [String(row["title"]), row]));
           assert.deepStrictEqual(
             [...byTitle.keys()],
-            ["A corrupted page", "Nothing to link", "scratch", "The other page"],
+            [
+              "A corrupted page",
+              "Nothing to link",
+              "Reserved",
+              "scratch",
+              "The other page",
+            ],
           );
           assert.strictEqual(
             byTitle.get("A corrupted page")!["url"],
@@ -1237,12 +1245,10 @@ describe("integration/live-lifecycle", () => {
           assert.isTrue(yield* fs.exists(yield* pageListingPath(reserved)));
           assert.isFalse(yield* fs.exists(yield* pageListingPath(dead)));
           assert.isFalse(yield* fs.exists(yield* pageListingPath(deleted)));
-          assert.isTrue(
-            yield* fs.exists(PAGE_CLAIM.file(home.claimPath(deleted), pathService)),
-          );
+          assert.isTrue(yield* fs.exists(home.claimPath(deleted)));
 
           // Stop `scratch` while keeping `enabled: true` (as a crash/restart leaves it), hold
-          // `server.lock` as `"starting-server"` -> not advertised; hook revival -> new serverId at same port!
+          // `server.lock` as `"starting-server"` -> not running, and still listed; hook revival -> new serverId at same port!
           const prevScratch = (yield* pageServices.runningServer(scratch))!;
           yield* cmdStop(scratch);
           yield* pageServices.writeService(scratch, {
@@ -1256,7 +1262,7 @@ describe("integration/live-lifecycle", () => {
             .pipe(Scope.provide(startingScope));
           yield* writeLeaseFd(startingLock.fd, "starting-server");
           assert.isUndefined(yield* pageServices.runningServer(scratch));
-          assert.isFalse(
+          assert.isTrue(
             (yield* presence.otherPages(asking)).some((r) => r["title"] === "scratch"),
           );
           yield* Scope.close(startingScope, Exit.void);
@@ -1292,7 +1298,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "recovers listing publication after claim corruption without restarting and never lets a transaction-blocked listing read block server stop",
+    "recovers listing publication after unreadable claim without restarting and never lets a transaction-blocked listing read block server stop",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1352,21 +1358,23 @@ describe("integration/live-lifecycle", () => {
           );
           const original = (yield* pageServices.runningServer(neighbor))!;
 
-          // Corrupt the page's claim file -> publisher logs `page_listing_publication_failed` while same serverId stays up.
-          const claimFile = PAGE_CLAIM.file(home.claimPath(neighbor), pathService);
+          // Make the page's claim file unreadable -> publisher logs `page_listing_publication_failed` while same serverId stays up.
+          const claimFile = home.claimPath(neighbor);
           yield* fs.makeDirectory(pathService.dirname(claimFile), { recursive: true });
-          yield* fs.writeFileString(claimFile, "{invalid");
-
-          const failed = yield* eventually(
-            readObservations(neighbor, {
-              types: ["page_listing_publication_failed"],
-            }).pipe(Effect.map((obs) => (obs.length > 0 ? obs : undefined))),
-          );
-          assert.strictEqual(failed[0]!["source"], "server");
-          assert.strictEqual(
-            (yield* pageServices.runningServer(neighbor))?.serverId,
-            original.serverId,
-          );
+          yield* fs.writeFileString(claimFile, "{}");
+          yield* fs.chmod(claimFile, 0o000);
+          yield* Effect.gen(function* () {
+            const failed = yield* eventually(
+              readObservations(neighbor, {
+                types: ["page_listing_publication_failed"],
+              }).pipe(Effect.map((obs) => (obs.length > 0 ? obs : undefined))),
+            );
+            assert.strictEqual(failed[0]!["source"], "server");
+            assert.strictEqual(
+              (yield* pageServices.runningServer(neighbor))?.serverId,
+              original.serverId,
+            );
+          }).pipe(Effect.ensuring(fs.chmod(claimFile, 0o600).pipe(Effect.ignore)));
 
           // Repair claim + declare running work -> SAME server incarnation recovers listing publication.
           yield* fs.remove(claimFile);
@@ -1428,7 +1436,6 @@ describe("integration/live-lifecycle", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const rootDir = yield* pluginRoot();
         const leafBin = pathService.join(rootDir, "bin", "leaf");
         const basePath = yield* Config.String("PATH");
@@ -1450,42 +1457,17 @@ describe("integration/live-lifecycle", () => {
           runProcess(leafBin, args, { cwd, env: cliEnv, extendEnv: false });
 
         const serverCwdOf = Effect.fnUntraced(function* (pageDir: string) {
-          if (process.platform === "darwin") {
-            const lockOut = yield* spawner.string(
-              ChildProcess.make("lsof", [
-                "-F",
-                "p",
-                "--",
-                pathService.join(pageDir, SERVER_LOCK),
-              ]),
-            );
-            const pidMatch = /^p(\d+)/m.exec(lockOut);
-            assert.isNotNull(pidMatch, `no holder pid for ${pageDir}: ${lockOut}`);
-            const cwdOut = yield* spawner.string(
-              ChildProcess.make("lsof", [
-                "-a",
-                "-p",
-                pidMatch![1]!,
-                "-d",
-                "cwd",
-                "-Fn",
-              ]),
-            );
-            const cwdMatch = /^n(.+)$/m.exec(cwdOut);
-            assert.isNotNull(cwdMatch, `no cwd for pid ${pidMatch![1]}: ${cwdOut}`);
-            return yield* fs.realPath(cwdMatch![1]!);
-          }
-          const entries = yield* fs.readDirectory("/proc");
-          for (const entry of entries) {
-            if (!/^\d+$/.test(entry)) continue;
-            const raw = yield* fs
-              .readFileString(`/proc/${entry}/cmdline`)
-              .pipe(Effect.orElseSucceed(() => ""));
-            if (raw.includes("_serve") && raw.includes(pageDir)) {
-              return yield* fs.realPath(yield* fs.readLink(`/proc/${entry}/cwd`));
-            }
-          }
-          throw new Error(`no _serve process found for ${pageDir}`);
+          const procs = yield* serverProcsFor(pageDir);
+          assert.strictEqual(
+            procs.length,
+            1,
+            `expected 1 _serve process for ${pageDir}, got ${procs.length}`,
+          );
+          const cwd = yield* ProcessInfo.use((p) => p.processCwd(procs[0]!.pid)).pipe(
+            Effect.provide(ProcessInfo.layer),
+          );
+          assert.isDefined(cwd, `no cwd for pid ${procs[0]!.pid}`);
+          return yield* fs.realPath(cwd!);
         });
 
         const fastCtx = yield* Layer.build(makeRealFastLayer(cliEnv));
@@ -1635,7 +1617,7 @@ describe("integration/live-lifecycle", () => {
           replaced.serverId,
         );
 
-        // 3. Protocol refusal (`newer-layer` with future fields) and re-vendoring (`foreign-layer`).
+        // 3. Protocol refusal (`newer-protocol` with future fields) and re-vendoring (`older-protocol`).
         const pageProto = pathService.join(tmpRoot, "page-proto");
         assert.strictEqual((yield* runBin(["page", "init", pageProto])).exitCode, 0);
         const canonProto = yield* canonicalPath(pageProto);
@@ -1723,93 +1705,5 @@ describe("integration/live-lifecycle", () => {
           "Use a newer Leaf",
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("serializes a concurrent startPage behind cmdStop on serving.lock", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const tmpRoot = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stop-start-race-" }),
-      );
-      const stateHome = yield* Config.String("XDG_STATE_HOME");
-      const configHome = yield* Config.String("XDG_CONFIG_HOME");
-      const env = {
-        XDG_STATE_HOME: stateHome,
-        XDG_CONFIG_HOME: configHome,
-        LEAF_RENDER_PASS: "off",
-      };
-      const fastCtx = yield* Layer.build(makeRealFastLayer(env));
-
-      yield* Effect.gen(function* () {
-        const fileLock = yield* FileLock;
-        const pageServices = yield* PageServices;
-        const leases = yield* Leases;
-        const pageDir = pathService.join(tmpRoot, "page");
-        yield* cmdInit(pageDir, { selected: [] });
-        const canonPage = yield* canonicalPath(pageDir);
-        yield* fs.writeFileString(pathService.join(canonPage, "index.html"), PAGE_HTML);
-        yield* activateSource(canonPage);
-
-        yield* Effect.acquireRelease(
-          startPage(canonPage, { lifetime: "persistent", claim: null }),
-          () => cmdStop(canonPage).pipe(Effect.ignore),
-        );
-
-        const transitioned = yield* Deferred.make<void>();
-        const resumeStop = yield* Deferred.make<void>();
-        const startReachedLock = yield* Deferred.make<boolean>();
-
-        // Pause `cmdStop` right after writing `enabled: false` (while `serving.lock` stays held).
-        const pausedServices = PageServices.of({
-          ...pageServices,
-          writeService: (dir, record) =>
-            pageServices
-              .writeService(dir, record)
-              .pipe(
-                Effect.tap(() =>
-                  !record.enabled
-                    ? Deferred.succeed(transitioned, undefined).pipe(
-                        Effect.andThen(Deferred.await(resumeStop)),
-                      )
-                    : Effect.void,
-                ),
-              ),
-        });
-        const observedLeases = Leases.of({
-          ...leases,
-          acquireServing: (dir, opts) =>
-            fileLock.probeHeld(pathService.join(canonPage, SERVING_LOCK)).pipe(
-              Effect.flatMap((held) => Deferred.succeed(startReachedLock, held)),
-              Effect.andThen(leases.acquireServing(dir, opts)),
-            ),
-        });
-
-        const stopping = yield* cmdStop(canonPage).pipe(
-          Effect.provideService(PageServices, pausedServices),
-          Effect.forkScoped,
-        );
-        yield* Deferred.await(transitioned);
-        // Wait for the stopped server to release `server.lock` while `cmdStop` still holds `serving.lock`.
-        yield* eventually(
-          fileLock
-            .probeHeld(pathService.join(canonPage, SERVER_LOCK))
-            .pipe(Effect.map((held) => (!held ? true : undefined))),
-        );
-
-        const starting = yield* startPage(canonPage, {
-          lifetime: "persistent",
-          claim: null,
-        }).pipe(Effect.provideService(Leases, observedLeases), Effect.forkScoped);
-        const sawServingHeld = yield* Deferred.await(startReachedLock);
-        assert.isTrue(sawServingHeld, "cmdStop must hold serving.lock while stopping");
-
-        yield* Deferred.succeed(resumeStop, undefined);
-        assert.isTrue(yield* Fiber.join(stopping));
-        const restarted = yield* Fiber.join(starting);
-        assert.isTrue(restarted.url.startsWith("http://"));
-        assert.isDefined(yield* pageServices.runningServer(canonPage));
-      }).pipe(Effect.provide(fastCtx));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

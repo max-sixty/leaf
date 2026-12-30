@@ -6,9 +6,9 @@
  * Pure TypeScript functions with zero I/O, zero Effect, and zero global caches.
  */
 import { Equal, Predicate } from "effect";
-import { foldedRecordValue, givesAnswer } from "../../browser/runtime/lib/question";
+import { foldedRecordValue, givesAnswer } from "../../browser/runtime/shared/question";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
-import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
+import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { getOrInsert } from "../platform/util";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
 import type { LfElementRecord, SourceDocument } from "../source/html";
@@ -154,7 +154,7 @@ export interface CanonicalReport {
   readonly seq: number;
   readonly agent: string | null;
   readonly session: string | null;
-  readonly disposition: "effective" | "outranked" | "settled";
+  readonly disposition: "effective" | "replaced" | "settled";
 }
 
 export const canonicalReports = (
@@ -187,7 +187,7 @@ export const canonicalReports = (
       disposition: effective.has(event.id)
         ? "effective"
         : unsettled.has(event.id)
-          ? "outranked"
+          ? "replaced"
           : "settled",
     });
   }
@@ -239,10 +239,7 @@ export const stateProjection = (
       definition =
         spec === null || regEntry === undefined
           ? null
-          : [
-              spec,
-              stateDefinition(rec.tag, regEntry, spec, { attrs: rec.attrs, registry }),
-            ];
+          : [spec, stateDefinition(rec.tag, regEntry, spec)];
       definitions.set(verbKey, definition);
     }
     if (definition === null) continue;
@@ -808,13 +805,13 @@ export const onceAsked = (
   events: ReadonlyArray<EventRecord>,
   revision: number | null = null,
 ): Set<string> => {
-  const restated = retractions(events, revision);
+  const invalidated = retractions(events, revision);
   const out = new Set<string>();
   for (const event of events) {
     if (event.replaced === undefined || event.revision === undefined) continue;
     if (revision !== null && event.revision > revision) continue;
     for (const widget of event.replaced.asked) {
-      if (event.revision > (restated.get(widget) ?? 0)) out.add(widget);
+      if (event.revision > (invalidated.get(widget) ?? 0)) out.add(widget);
     }
   }
   return out;

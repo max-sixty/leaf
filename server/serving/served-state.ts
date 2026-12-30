@@ -1,16 +1,22 @@
 /**
  * Canonical Effect Schema for every JSON payload Leaf's server serves a page's
- * runtime (`/api/state`, `/api/event`, `/api/view`, `/api/events`, `/api/news`,
+ * runtime (`/api/state`, `/api/event`, `/api/view`, `/api/events`, `/api/stream`,
  * `/api/drafts`, `/api/draft`, `/api/samples`, `/api/media`,
- * `/api/files/<binding>`) and publishes for neighbor listings.
+ * `/api/files/<binding>`, `/api/answer`, `/api/pages/<key>/answer`,
+ * `/api/connections/<name>`, `/api/llm`) and publishes for neighbor listings.
  *
- * Leaf alone writes these payloads, so nothing decodes them in flight: server
- * contract tests decode real readings with `{ onExcessProperty: "error" }`, the
- * browser build derives `browser/types/contract.ts` via `servedStateJsonSchema()`
- * (`server/` infers its types from these schemas and never imports that file),
- * and `dev/ts/lib/docs.ts` renders `docs/data-structures.html` from it. It is not
- * part of the page protocol: the serving Leaf supplies the runtime that reads
- * it, so changes need no protocol bump.
+ * A page's own endpoints are written and read by the serving Leaf without
+ * in-flight decoding; cross-page `/api/answer` forwarding (`handOn` in
+ * `server/serving/answers.ts`) crosses a server boundary and decodes the
+ * neighboring page's reply with `ServedAnswerOrRefusal` (mapping a mismatch to
+ * 502), so changing `ServedAnswerResponse` or `ServedRefusal` affects
+ * neighboring pages running another Leaf. Server contract tests decode real
+ * readings with `{ onExcessProperty: "error" }`, the browser build derives
+ * `browser/types/contract.ts` via `servedStateJsonSchema()` (`server/` infers
+ * its types from these schemas and never imports that file), and
+ * `dev/ts/lib/docs.ts` renders `docs/data-structures.html` from it. This schema
+ * is not part of the page protocol: the serving Leaf supplies the runtime that
+ * reads it, so changes need no protocol bump.
  *
  * The definitions that `records/` and `source/` produce, such as a question or a
  * workflow, are in `server/records/served-readings.ts`. Verbs reuse `VerbSpecSchema`
@@ -21,6 +27,7 @@ import { NonNegativeInt } from "../platform/util";
 import {
   NullableInt,
   NullableString,
+  OfferSchema,
   ServedActivity,
   ServedAnchor,
   ServedCompactActivity,
@@ -41,9 +48,10 @@ import {
   logged,
   named,
 } from "../records/served-readings";
+import { FileSnapshotSchema } from "../source/file-bindings";
 import { VerbSpecSchema } from "../source/registry";
 import type { JsonSchemaObject } from "../source/schema";
-import { DraftPartsSchema } from "./drafts-store";
+import { DraftPartsSchema } from "../records/drafts-store";
 
 const AnyObject = Schema.Record(Schema.String, Schema.Unknown);
 const BrowserUrl = Schema.String.pipe(
@@ -67,7 +75,11 @@ const ServedThread = named(
     anchor: ServedAnchor,
     gone_element: doc(
       Schema.NullOr(
-        Schema.Struct({ tag: Schema.String, name: Schema.String, says: Schema.String }),
+        Schema.Struct({
+          tag: Schema.String,
+          name: Schema.String,
+          excerpt: Schema.String,
+        }),
       ),
       "The element the thread is about, where the active revision doesn't hold it, as the message that placed the thread on it recorded it (`activity.goneElement`); else null.",
     ),
@@ -133,7 +145,7 @@ const ServedProjection = named(
               "The record of the action as it stands, which the browser folds rather than the event's own detail: a revision that rewrote a member of the set an `attribute` record holds leaves the set without that member.",
           }),
           scope: Schema.Literals(["page", "thread"]),
-          restated: Strings,
+          invalidated: Strings,
           rank: doc(
             NullableString,
             "The rank a revision since this move's own translated it to (`projection.translatedRanks`), which places its unit in place of its detail's rank; null where none did.",
@@ -217,7 +229,7 @@ const ServedBrowser = named(
         through_seq: Schema.Int,
         key: Schema.optionalKey(Schema.String),
       }),
-      "The log position the reading was taken through, and, in an answer a page server sent, `key`, the reading's name, which a request sends back in `Leaf-Held-Basis` to be answered with only what changed since (`Tail`).",
+      "The log position the reading was taken through, and, in an answer a page server sent, `key`, the reading's name, which a request sends back in `Leaf-State-Key` to be answered with only what changed since (`Delta`).",
     ),
     history: doc(
       Schema.Array(ServedHistoryRow),
@@ -281,13 +293,14 @@ const ServedReading = named(
             Schema.String,
             "The version's address below the page's root, as `/versions/v2.html`.",
           ),
+          ts: doc(Schema.String, "When the version was stamped."),
         }),
       ),
-      "Each stamped version with its revision and address (`revisions.versionDescriptors`).",
+      "Each stamped version with its revision, address, and stamp time (`revisions.versionDescriptors`).",
     ),
     revision_labels: doc(
       Schema.Record(Schema.String, Schema.String),
-      "Each revision's name, `vN` or a draft's, by revision number (`revisions.revisionLabels`).",
+      "Each revision's name, `vN` or an unpublished revision's, by revision number (`revisions.revisionLabels`).",
     ),
     seen: doc(
       Schema.NullOr(ServedRevision),
@@ -299,29 +312,29 @@ const ServedReading = named(
     ),
     source_error: doc(
       NullableString,
-      "Why activating the page's authored source failed once handed over (`activity.sourceHandedOver`), or null while valid or before a live claimant hands the save over.",
+      "Why activating the page's authored source failed once handed over (`activity.sourceHandedOff`), or null while valid or before a live claimant hands the save over.",
     ),
     data: doc(
       Schema.Struct({
         version: Schema.String,
         sources: Schema.optionalKey(Schema.Record(Schema.String, DataSourceEntry)),
       }),
-      "The page's data sources, each with its value (`data.readData`). A whole answer to a tab that names this `version` in `Leaf-Data-Version` leaves out `sources`, which the tab restores from the reading it holds; a `Tail` carries only the sources that changed.",
+      "The page's data sources, each with its value (`data.readData`). A whole answer to a tab that names this `version` in `Leaf-Data-Version` leaves out `sources`, which the tab restores from the reading it holds; a `Delta` carries only the sources that changed.",
     ),
     files: doc(
       Schema.Record(Schema.String, Schema.Struct({ label: Schema.String })),
       "Each bound file, by binding (`page-inputs.boundFiles`): its label, the name the browser shows for it, an unreadable file's included. The file itself is the source under the binding's id in `data`, whose run moves with each write.",
     ),
-    handover: doc(
+    handoff: doc(
       Schema.Struct({
         ts: Schema.optionalKey(
           doc(
             Schema.String,
-            "When the agent last handed the page over; absent before the first `handover`.",
+            "When the agent last handed the page off; absent before the first `handoff`.",
           ),
         ),
       }),
-      "When the agent last handed the page over (`activity.handover`), as `presence.ts` reads it; that module owns the presence fields below.",
+      "When the agent last handed the page off (`activity.handoff`), as `presence.ts` reads it; that module owns the presence fields below.",
     ),
     listening: doc(
       Schema.Boolean,
@@ -338,7 +351,7 @@ const ServedReading = named(
     live_turn: doc(
       Schema.NullOr(
         Schema.Struct({
-          state: Schema.Literals(["busy", "terminal", "idle"]),
+          state: Schema.Literals(["busy", "awaiting_user", "idle"]),
           since: Schema.String,
         }),
       ),
@@ -384,7 +397,7 @@ const ServedReading = named(
     ),
     input_wakes: doc(
       Schema.Boolean,
-      "Whether the nudge the claimant's next input gets would start a turn of its session's (`Harness.input_wakes`).",
+      "Whether the nudge the claimant's next input gets would start a turn of its session's, or a wake is already opening one (`Harness.input_wakes`).",
     ),
     session_cwd: doc(
       NullableString,
@@ -450,7 +463,7 @@ export const ServedState = Schema.Struct({
   ),
   reading: doc(
     Schema.String,
-    "The token of the page's own facts this answer read (`page-inputs.joinReading`), which the `reading` a news answer names is compared with. No other page moves it.",
+    "The token of the page's own facts this answer read (`page-inputs.joinFingerprint`), which the `reading` a freshness event names is compared with. No other page moves it.",
   ),
   release: Schema.optionalKey(
     doc(Schema.String, "The leaf.page release that served the page."),
@@ -459,11 +472,11 @@ export const ServedState = Schema.Struct({
   identifier: "State",
   title: "Served state",
   description:
-    "The response `GET /api/state` serves a page's runtime, which a served document carries as its first answer (`data-lf-first-answer`, `assets.serveDocument`), the POST /api/event response carries as `state`, and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served-page.buildServedReading` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Tail` instead.",
+    "The response `GET /api/state` serves a page's runtime, which a served document carries as its initial state (`data-lf-initial-state`, `assets.serveDocument`), the POST /api/event response carries as `state`, and leaf.page publishes as `/_leaf/state/*.json`: `Reading`, which `served-page.buildServedReading` composes, with what the serving route adds; a request naming a reading the tab holds may be answered with a `Delta` instead.",
 });
 export type ServedState = typeof ServedState.Type;
 
-// --- Tail patches, endpoint responses, drafts, and neighbor listings ---
+// --- Delta patches, endpoint responses, drafts, and neighbor listings ---
 
 type ServedChange =
   | { readonly at: ReadonlyArray<string>; readonly value: unknown }
@@ -509,11 +522,11 @@ const ServedChange: Schema.Codec<ServedChange> = named(
       "The list at `at`, whose items are each named by its `id` (`by` `id`), its event's `id` (`event`) or itself, a string (`self`), changed: `items` holds its new items whole, `changed` pairs the name of each item it held that is now otherwise with the changes from that item to what it is now, `dropped` names those it no longer holds, and `after` pairs each item that is new or moved, in the list's order, with the name of the item now before it, or null for the first. Every other item keeps its place.",
     ),
   ]),
-  "One change a `Tail` makes to the reading it starts from, at `at`, a path of keys through its objects from the root of what it changes: the reading, or for a change inside a list's item, that item (`tail.ts`).",
+  "One change a `Delta` makes to the reading it starts from, at `at`, a path of keys through its objects from the root of what it changes: the reading, or for a change inside a list's item, that item (`delta.ts`).",
 );
 
-export const ServedTail = named(
-  "Tail",
+export const ServedDelta = named(
+  "Delta",
   Schema.Struct({
     since: doc(
       Schema.Struct({ key: Schema.String }),
@@ -528,22 +541,24 @@ export const ServedTail = named(
       "The events a whole answer's `events` holds that were logged after that reading's `through_seq`.",
     ),
   }),
-  "What a page server sends a tab in place of a reading when the tab's request names, in `Leaf-Held-Basis`, the `browser.basis.key` of a reading it holds and the server still remembers that reading (`tail.ts`). The browser applies `patch` to the reading `since` names and completes the whole answer from it (`completeState` in `transport/server-client.js`).",
+  "What a page server sends a tab in place of a reading when the tab's request names, in `Leaf-State-Key`, the `browser.basis.key` of a reading it holds and the server still remembers that reading (`delta.ts`). The browser applies `patch` to the reading `since` names and completes the whole answer from it (`completeState` in `transport/server-client.js`).",
 );
-export type ServedTail = typeof ServedTail.Type;
+export type ServedDelta = typeof ServedDelta.Type;
 
-const ServedFinding = named(
+export const ServedFinding = named(
   "Finding",
   Schema.Struct({
     code: Schema.String,
-    severity: Schema.Literals(["error", "advice"]),
+    severity: Schema.Literals(["error", "warning"]),
     at: Schema.optionalKey(Schema.String),
     values: Schema.optionalKey(AnyObject),
   }),
   "What a refusal refused on (`refusals.findingToJson`, less its words). The browser shows the refusal's `error` instead.",
 );
+export type ServedFinding = typeof ServedFinding.Type;
 
-const StateOrTail = Schema.Union([ServedState, ServedTail]);
+export const ServedStateOrDelta = Schema.Union([ServedState, ServedDelta]);
+export type ServedStateOrDelta = typeof ServedStateOrDelta.Type;
 
 export const ServedEventResponse = named(
   "EventResponse",
@@ -556,7 +571,7 @@ export const ServedEventResponse = named(
           Schema.Boolean,
           "Whether a turn starts for the event: it owes the agent an answer, or its verb asks the agent to act (`event-endpoint.withState`).",
         ),
-        state: StateOrTail,
+        state: ServedStateOrDelta,
       }),
       "Accepted, with the event the log holds for it and the page's state, which holds the event's receipt (`event-endpoint.withState`).",
     ),
@@ -569,7 +584,7 @@ export const ServedEventResponse = named(
         attempt: Schema.optionalKey(Schema.Unknown).annotateKey({
           description: "The posted `attempt`, echoed as it came.",
         }),
-        state: Schema.optionalKey(StateOrTail),
+        state: Schema.optionalKey(ServedStateOrDelta),
       }),
       "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`page-server.ts`) carries none.",
     ),
@@ -586,30 +601,80 @@ export const ServedEventResponse = named(
   ]),
   "The response `POST /api/event` gives once its gates pass (`event_endpoint`).",
 );
+export type ServedEventResponse = typeof ServedEventResponse.Type;
 
-named(
+export const ServedSampleResponse = named(
   "SampleResponse",
   Schema.Struct({ url: Schema.String, page: Schema.String }),
   "The response `POST /api/samples` gives: the new live sample's address, and its interaction page (`samples.ts`).",
 );
+export type ServedSampleResponse = typeof ServedSampleResponse.Type;
 
-named(
+export const ServedSampleReleaseResponse = named(
+  "SampleReleaseResponse",
+  Schema.Struct({ released: Schema.Literal(true) }),
+  "The response `POST /api/samples/<segment>/api/release` gives once the sample is closed (`routes.ts`).",
+);
+export type ServedSampleReleaseResponse = typeof ServedSampleReleaseResponse.Type;
+
+export const ServedMediaResponse = named(
   "MediaResponse",
   Schema.Struct({ path: Schema.String }),
   "The response `POST /api/media` gives: the stored image's page-relative path (`media.storeUploadedMedia`).",
 );
+export type ServedMediaResponse = typeof ServedMediaResponse.Type;
 
-const ServedFileSnapshot = named(
+export const ServedFileSnapshot = named(
   "FileSnapshot",
-  Schema.Struct({ label: Schema.String, text: Schema.String, revision: Schema.String }),
+  FileSnapshotSchema,
   "One bound file as `GET` and a successful `POST /api/files/<binding>` answer it (`file_bindings`): its name, its text with LF line endings, and the revision a save names.",
 );
+export type ServedFileSnapshot = typeof ServedFileSnapshot.Type;
 
-named(
+export const ServedFileResponse = Schema.NullOr(ServedFileSnapshot);
+export type ServedFileResponse = typeof ServedFileResponse.Type;
+
+export const ServedStaleFile = named(
   "StaleFile",
   Schema.Struct({ error: Schema.String, current: ServedFileSnapshot }),
   "A save refused because the file changed since the revision it named, with the file as it is now.",
 );
+export type ServedStaleFile = typeof ServedStaleFile.Type;
+
+export const ServedAnswerResponse = named(
+  "AnswerResponse",
+  Schema.Struct({ ok: Schema.Literal(true) }),
+  "The response `POST /api/answer` and `POST /api/pages/<key>/answer` give once the choice is admitted (`answers.ts`).",
+);
+export type ServedAnswerResponse = typeof ServedAnswerResponse.Type;
+
+export const ServedConnectionResponse = named(
+  "ConnectionResponse",
+  Schema.Struct({
+    status: Schema.Int,
+    headers: Schema.Record(Schema.String, Schema.String),
+    body: Schema.String,
+  }),
+  "The response `POST /api/connections/<name>` gives from a granted HTTPS read (`connections.ts`).",
+);
+export type ServedConnectionResponse = typeof ServedConnectionResponse.Type;
+
+export const ServedLlmResponse = named(
+  "LlmResponse",
+  Schema.Struct({
+    value: Schema.Unknown,
+    model: Schema.String,
+    durationMs: Schema.Finite,
+    apiDurationMs: Schema.optionalKey(Schema.Finite),
+    costUsd: Schema.optionalKey(Schema.Finite),
+    usage: Schema.Struct({
+      inputTokens: NullableInt,
+      outputTokens: NullableInt,
+    }),
+  }),
+  "The response `POST /api/llm` gives from a structured widget inference call (`agents/inference/`).",
+);
+export type ServedLlmResponse = typeof ServedLlmResponse.Type;
 
 const ServedPageListing = named(
   "PageListing",
@@ -637,9 +702,10 @@ const ServedPageListing = named(
           title: NullableString,
           target: NullableString,
           thread: NullableString,
+          offer: Schema.NullOr(OfferSchema),
         }),
       ),
-      "Questions' rows in display order (`listing-publisher.questionRows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
+      "Questions' rows in display order (`listing-publisher.questionRows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one. `offer` holds the answers another page can give it (`records/choices.ts`), or is null where the question is answered only on its page.",
     ),
     threads: doc(
       ThreadsCountSchema,
@@ -663,13 +729,13 @@ const ServedLivePage = named(
   "One of the machine's other live pages, with its published listing, stable key and current address (`presence.otherPages`).",
 );
 
-export const ServedNewsEvent = named(
-  "NewsEvent",
+export const ServedFreshnessEvent = named(
+  "FreshnessEvent",
   Schema.Struct({
     reading: Schema.String,
     drafts: Schema.Struct({ store: Schema.String, version: NonNegativeInt }),
   }),
-  "The data of a `news` event on the stream `GET /api/news` holds open (`sse.ts`), sent as the stream opens and whenever either reading moves: two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.ts`), which a keystroke moves without moving the page's reading.",
+  "The data of a `freshness` event on the stream `GET /api/stream` holds open (`sse.ts`), sent as the stream opens and whenever either reading moves: two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.ts`), which a keystroke moves without moving the page's reading.",
 );
 
 const ServedDraft = named(
@@ -683,10 +749,10 @@ const ServedDraft = named(
     heldAttempt: Schema.optionalKey(Schema.String),
     version: NonNegativeInt,
   }),
-  "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words, which generations it was joined from (`browser/runtime/lib/draft-parts.ts`) and what its send depends on beside them, with the store's version at that write.",
+  "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words, which generations it was joined from (`browser/runtime/shared/draft-parts.ts`) and what its send depends on beside them, with the store's version at that write.",
 );
 
-named(
+export const ServedDraftsResponse = named(
   "DraftsResponse",
   Schema.Struct({
     store: Schema.String,
@@ -695,8 +761,9 @@ named(
   }),
   "The response `GET /api/drafts` gives, and what a served document carries of it (`lf-drafts`): every draft the user is writing on the page, by its context, with the store's identity and version. A sent or put-away draft is absent.",
 );
+export type ServedDraftsResponse = typeof ServedDraftsResponse.Type;
 
-named(
+export const ServedDraftWriteResponse = named(
   "DraftWriteResponse",
   Schema.Struct({
     written: Schema.Boolean,
@@ -707,24 +774,27 @@ named(
   }),
   "The response `POST /api/draft` gives. The record is what the store now holds in the context. `written` says whether it took the write. `settled` says the offered generation was already put away.",
 );
+export type ServedDraftWriteResponse = typeof ServedDraftWriteResponse.Type;
 
-named(
+export const ServedEventsResponse = named(
   "EventsResponse",
   Schema.Array(ServedEvent),
   "The response `GET /api/events` gives: the page's log as logged, for a reader that folds it itself, such as the render check or the agent journey. A tab reads the readings an `/api/state` response makes of it instead.",
 );
+export type ServedEventsResponse = typeof ServedEventsResponse.Type;
 
 export const ServedPagesEvent = named(
   "PagesEvent",
   Schema.Struct({ reading: Schema.String, pages: Schema.Array(ServedLivePage) }),
-  "The data of a `pages` event on the stream `GET /api/news?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesReading`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
+  "The data of a `pages` event on the stream `GET /api/stream?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
 );
 
-named(
+export const ServedRefusal = named(
   "Refusal",
   Schema.Struct({ error: Schema.String }),
   "Any route's refusal of a request (`page-server.ts`): the words the page shows.",
 );
+export type ServedRefusal = typeof ServedRefusal.Type;
 
 // --- JSON Schema projection for build tools and docs ---
 
@@ -764,7 +834,7 @@ const extending = (
 
 /**
  * Compile the served-state schemas into one Draft 2020-12 JSON Schema document
- * (root `ServedState` + `$defs` in reading order) for `build/browser/server-schemas.mjs`
+ * (root `ServedState` + `$defs` in reading order) for `build/browser/server-schemas.ts`
  * and `dev/ts/lib/docs.ts`. Every `#` reference resolves in it, and `withLeafResources`
  * supplies the `leaf:` ones.
  */

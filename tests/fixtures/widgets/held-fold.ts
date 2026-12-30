@@ -1,13 +1,13 @@
 /* `<lf-held-fold>`: a widget that folds its authored children until found and draws
  * what it opens later, as a diff highlights a file it opens. A reveal's `beforematch`
  * opens the fold, and the widget stands busy, drawing a tall stand-in above the
- * children, until the page calls `window.__drawFold()` (effect-widget.js, `Busy`). */
+ * children, until the page calls `window.__drawFold()` (effect-widget.js, `Tell`). */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  Busy,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -37,7 +37,7 @@ const HeldFold = Html.component({
     Drew: () => "drawn",
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .key("fold")
@@ -51,9 +51,9 @@ const HeldFold = Html.component({
                   .style({ blockSize: "2000px" })
                   .onMount(Draw({}).pipe(Mount.map(() => FoldMessage.Drew())))
               : null,
-            drawSource(h, h.props.children ?? []),
+            renderSource(h, h.props.children ?? []),
           ),
-        model === "drawing" ? Busy(h, { key: "drawing" }) : null,
+        model === "drawing" ? Tell(h, { key: "drawing", props: { busy: true } }) : null,
       ),
     ),
 });

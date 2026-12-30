@@ -19,12 +19,12 @@ Give people the thing they came to judge. Let them try a proposed interaction,
 see a change on a real example, or read the exact words in question. A draft of
 a screen that exists holds everything that screen holds, at its real size. A
 plan shows what it changes before it asks anything. Where that is the path a request, a
-record or a person takes, draw today's, with what the plan adds or removes marked on it.
-Then it says the worst it could do, such as what someone would lose or be locked out of,
-whether that can be undone, and what you will do to prevent it.
+record or a person takes, draw the current path, with what the plan adds or removes
+marked on it. Then it says the worst it could do, such as what someone would lose or be
+locked out of, whether that can be undone, and what you will do to prevent it.
 
 Explain through one case, from the first sentence under the title. Start with what a
-person does and what they see today, then the same case after any change, and only then
+person does and what they see now, then the same case after any change, and only then
 how it works and what you measured. A page or section that answers “Why does the upload
 fail?” opens “You drop in a 3 GB video and the bar stops at 99%”, and gives the cause
 after that. The reader doesn't know the names you have been working with.
@@ -39,12 +39,13 @@ effect where they act, and make it clear which action sends you an answer
 
 ## Show what a claim rests on
 
-Let the reader check a claim on the spot. Show the decisive case or source
-lines beside it, in context. Keep the supporting material on the page, a
+Let the reader check a claim on the spot. Show the decisive case beside it, or
+quote the deciding lines from the source itself, in context and with their
+conditions. Keep the rest of the supporting material whole on the page, a
 disclosure away when long. When size or privacy prevents that, say how to
-reach the rest. Quote sources faithfully, distinguish illustrative material
-from observations, and check calculations and units against the inputs.
-Call out conflicts in the evidence.
+reach the rest. Distinguish illustrative material from observations, and
+check calculations and units against the inputs. Call out conflicts in the
+evidence.
 
 ## Reading cost
 
@@ -89,12 +90,13 @@ in the browser's black Times, and a picture shows at its own size however narrow
 Leave about 8px between a table's left and right edges and the words in its first and last
 columns: the user can point at a whole row, and its highlight follows those edges.
 Set `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette through to
-Leaf’s controls. A page with light colours only opens white for someone who keeps their
-browser dark: set `color-scheme: light dark` on `:root` and write each colour as
-`light-dark(<light>, <dark>)`, or, for a palette in one scheme, set `color-scheme` to that
-scheme, so controls, status text and syntax colours match. The font tokens are
-`--lf-serif`, `--lf-sans` and `--lf-mono`, and `$public-styling` in the page reference
-lists the rest.
+Leaf’s controls. Leaf derives `--lf-muted` for secondary text and `--lf-rule` for
+hairlines from `--lf-paper` and `--lf-ink`. A page with light colours only opens white for
+someone who keeps their browser dark: set `color-scheme: light dark` on `:root` and write
+each colour as `light-dark(<light>, <dark>)`, or, for a palette in one scheme, set
+`color-scheme` to that scheme, so controls, status text and syntax colours match. The font
+tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`, and `$public-styling` in the page
+reference lists the rest.
 
 Give your own controls a class and style that (`.card .action`). A bare rule for `button`,
 `details` or `pre` leaves Leaf’s own as they are, but one for `a`, `label` or `code` reaches
@@ -128,3 +130,30 @@ Give one to each section, figure and Leaf element, and to each entry (`<tr>`, `<
 a time. A dense lookup table needs only one, on the whole. A heading gets a link from its
 own id or that of the section it opens. Keep ids stable through revisions, so comments,
 reading position and comparisons follow the work.
+
+## Code reviews on a page
+
+A code review still to be done is two jobs: finding what is wrong, and showing it. Do
+both yourself, and hand over the page with your verdict, only where you can't start a
+subagent or where every case worth testing runs at once from what is already set up:
+reviews done beside a page have missed the cases that take setting up. Otherwise give
+the first to a background subagent without this session's history, in the same turn as
+the request. Decide from what you read, without running the project's tests to find out:
+until you have decided, nobody is reviewing and the user has no page.
+
+The subagent's brief is the user's request in their own words and where the change is,
+leaving out anything about showing it on a Leaf page. It reviews as it would have for
+them in chat. Have it message you each fault as soon as it has shown it, with what shows
+it, before it looks for the next, and its whole review at the end.
+
+Meanwhile put the change itself on the page: what its author says it does, as their
+claim, and its diff with the parts that matter first. You have tested none of it, so say
+that there is no verdict yet and add nothing of your own about how it works. Give the
+verdict and the faults their places from the start, so that they fill in without moving
+what the user is reading. Run `leaf page check`, serve the page, send its URL in one
+short line ("Hand over the page") and open a task for the review. Put each fault on the
+page as it comes. The subagent has done the checking, so say what it says, no more
+widely, and don't review the change again. The user hasn't met it, so write the review
+as yours. When its whole review is in, add the verdict, the small faults in a closed
+list, what it couldn't check, and any decision left to the user. When a question about
+the review needs more than it sent you, ask the same subagent.

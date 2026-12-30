@@ -9,6 +9,7 @@ import { median, sum } from "d3";
 import { Effect } from "effect";
 import type * as Playwright from "playwright-core";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
+import { readStrippedTs } from "../../../../tests/e2e/harness/in-page.ts";
 import { armEntries, type ArmName, type Arms } from "../../lib/arms.ts";
 import { loadPage, openTab, WINDOWS } from "../../lib/browser.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
@@ -21,7 +22,9 @@ import {
   mainThread,
   serveArmSource,
   type ServedPage,
+  STARTUP_SCRIPT,
 } from "../../lib/visits.ts";
+import { startupProfile, startupReading } from "../../lib/website.ts";
 import { type MainThreadClock, openMainThreadClock } from "./clock.ts";
 import { openCounter } from "./counts.ts";
 import {
@@ -58,7 +61,37 @@ const QUIET_TRIES = 20;
 // How many rounds the count pass takes at least.
 const COUNT_ROUNDS = 2;
 
-const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "painted.js");
+const PAINTED_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "painted.ts");
+
+/** The cold load's milestones, and its requests by presentation, from `startup.js`. */
+const readLoad = async (page: Playwright.Page): Promise<Record<string, number>> => {
+  const startup = startupProfile(await startupReading(page)) as Record<
+    string,
+    number | null
+  >;
+  // `startup.js` counts only `resource` entries; add the navigation document itself
+  // and split request queueing (`requestStart`) from server wait.
+  const nav = await page.evaluate(() => {
+    const entry = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    return {
+      requestStart: entry?.requestStart ?? 0,
+      encodedBodySize: entry?.encodedBodySize ?? 0,
+    };
+  });
+  const out: Record<string, number> = {
+    "load queue": nav.requestStart,
+    "load ttfb": startup["htmlFirstByteMs"]! - nav.requestStart,
+    "load upgraded": startup["upgradedMs"]!,
+    "load presented": startup["presentedMs"]!,
+    "load requests": 1 + startup["requestsAtPresentation"]!,
+    "load KB": (nav.encodedBodySize + startup["bytesAtPresentation"]!) / 1000,
+  };
+  const fcp = startup["firstContentfulPaintMs"];
+  if (fcp !== null && fcp !== undefined) out["load fcp"] = fcp;
+  return out;
+};
 
 const eventPostsFn = () =>
   performance
@@ -186,7 +219,7 @@ const onTab = (
           await page.addInitScript(() =>
             performance.setResourceTimingBufferSize(100_000),
           );
-          await page.addInitScript({ path: PAINTED_SCRIPT });
+          await page.addInitScript({ content: readStrippedTs(PAINTED_SCRIPT) });
           const clock = await openMainThreadClock(browser.browserType().name(), page);
           const tab = createTab(page, served, () => waitQuiet(page, clock));
           await tab.leaf(["page", "claim", served.directory]);
@@ -251,12 +284,14 @@ const cpuPass = (pass: Pass) =>
       return result;
     };
 
+    if (isFirefox) await page.addInitScript({ path: STARTUP_SCRIPT });
     let idle = 0;
     const load = await timed("load", null, async () => {
       await loadPage(page, pass.served.address);
       idle = await tab.settled();
     });
     readings["load cpu"] = load.cpu;
+    if (isFirefox) Object.assign(readings, await readLoad(page));
     await clock.confirm?.();
     readings["elements"] = await page.evaluate(
       () => document.querySelectorAll("*").length,
@@ -371,12 +406,14 @@ const paintPass = (pass: Pass, traffic: Traffic) =>
   onTab(pass, async (tab) => {
     const { page } = tab;
     await page.addInitScript({ path: MAIN_THREAD_SCRIPT });
+    await page.addInitScript({ path: STARTUP_SCRIPT });
     const network = await page.context().newCDPSession(page);
     network.on("Network.requestWillBeSent", traffic.started);
     network.on("Network.loadingFinished", traffic.ended);
     network.on("Network.loadingFailed", traffic.ended);
     await network.send("Network.enable");
     await loadPage(page, pass.served.address);
+    Object.assign(pass.record.readings, await readLoad(page));
     await ended(page);
     await traffic.alone();
     const inputs = pass.inputs.filter((name) => INPUTS[name]!.paints);
@@ -408,12 +445,13 @@ const serving = Effect.fn("bench.serving")(function* (
   arm: ArmName,
   scratch: string,
   authored: boolean,
+  traceFile?: string | undefined,
 ) {
   const { directory } = arms[arm]!;
   const served = path.join(scratch, "page");
   if (n === null) {
     const source = yield* armSource(arms, arm, yield* namedSource(name), authored);
-    return yield* serveArmSource(directory, source, served);
+    return yield* serveArmSource(directory, source, served, undefined, { traceFile });
   }
   const collection = COLLECTIONS[name]!;
   const source = path.join(scratch, "source", "page.html");
@@ -437,7 +475,7 @@ const serving = Effect.fn("bench.serving")(function* (
       "utf8",
     );
   });
-  return yield* serveArmSource(directory, source, served, seed);
+  return yield* serveArmSource(directory, source, served, seed, { traceFile });
 });
 
 /** Measure every round of page `name` at `sizes` (or once for an authored page) across `arms`. */
@@ -452,6 +490,7 @@ export const measurePage = Effect.fn("bench.measurePage")(function* (
     readonly rounds: number;
     readonly run: string;
     readonly profile: boolean;
+    readonly trace?: boolean | undefined;
     readonly authored: boolean;
   },
 ) {
@@ -484,8 +523,11 @@ export const measurePage = Effect.fn("bench.measurePage")(function* (
     for (const [read, [times, pass]] of Object.entries(passes)) {
       if (!reads.has(read) || round >= times) continue;
       const scratch = path.join(pageDir, `${read}-${round}`);
+      const traceFile = options.trace
+        ? path.join(pageDir, `${read}-${round}.server.trace.json`)
+        : undefined;
       yield* Effect.scoped(
-        serving(name, size, arms, arm, scratch, options.authored).pipe(
+        serving(name, size, arms, arm, scratch, options.authored, traceFile).pipe(
           Effect.flatMap((served) =>
             pass({ browser, served, inputs, record, profiles }),
           ),

@@ -75,7 +75,7 @@ included, shows as your finished answer.
    sed 's/\\n/\n/g; s/\\"/"/g' data/*.json | grep -n -C 9 '<words>' | cut -c1-300
    ```
 
-   Where the event's `anchor` has a `datum`, that is the item's id in the data. Print the
+   Where the event's `anchor` has an `item`, that is the item's id in the data. Print the
    item as JSON with `bun -e`, since a script may put the words they see together.
 
 2. Change the page there, at their passage, or at the part their words are about where
@@ -150,12 +150,12 @@ On the page and in the reply:
   for what else uses a class, variable or function you change, and add a new one where the
   rest of the page needs it as it was. The page's data is the `value` in each
   `data/*.json`, on one long line.
-- Where one element draws the whole page from its data, add no words or elements to
-  `index.html`, since they push the page out of shape, and leave `data/` alone, since
-  you can't see whether an edit there shows. So where neither an attribute nor a color,
-  size or word under `page/` makes the change, as when they ask you to mark a listing or
-  move a guest, change nothing. Say in the answer what the agent in their own terminal
-  would change, and what the page would then show.
+- Where one element draws the page from its data, add no words or elements to
+  `index.html`, since they push the page out of shape. Change the data instead: write the
+  whole new `value` to a file and store it with
+  `leaf data set . <source> --file <that file>`, where `data/<source>.json` holds the one
+  it has now. Then check that everything you said you would change did, and that the rest
+  of the data still agrees with it.
 - You can't see the page or try it. So apart from what an attribute draws, add no mark,
   label or column to what a script draws, and no checkbox, button or other control
   anywhere. Where they ask for one, say in the reply that the agent in their own

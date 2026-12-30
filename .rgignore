@@ -1,15 +1,7 @@
-# Generated vendor bundles and styles (build/browser/build.mjs).
+# Generated vendor bundles and styles (build/browser/build.ts).
 /browser/vendor/
+/browser/types/public/
 /packages/*/vendor/
 /server/vendor/
 /browser/styles/vendor/
-
-# Compiled sibling TypeScript outputs (build/typescript.mjs).
-/browser/leaf.js
-/browser/widgets/*.js
-/packages/*/widgets/*.js
-/tests/fixtures/widgets/*.js
-/tests/fixtures/packages/*/widgets/*.js
-/browser/runtime/**/*.js
-/tests/in_page/*.js
-/dev/in_page/*.js
+/browser/runtime/shared/syntax-languages.js

@@ -22,7 +22,7 @@
   ) {
     z-index: var(--lf-z-margin-raised);
   }
-  /* The beacon (writing-beacon.js) wears a thread entry's face at the aim floor, with an
+  /* The beacon (writing-beacon.js) wears a thread entry's face at the target minimum, with an
      arrowhead inside it on the side toward the comment box. It stands in the box's
      column, inside the window, and in from the edge it points at by what the page shows
      there: at the head below a page's sticky tab strip, at the foot above what the
@@ -32,11 +32,11 @@
     --lf-beacon-arrow: 4px;
     position: fixed;
     z-index: var(--lf-z-margin-preview);
-    left: clamp(0px, var(--lf-beacon-left), calc(100% - var(--lf-aim-floor)));
-    width: var(--lf-aim-floor);
-    min-width: var(--lf-aim-floor);
-    height: var(--lf-aim-floor);
-    min-height: var(--lf-aim-floor);
+    left: clamp(0px, var(--lf-beacon-left), calc(100% - var(--lf-target-min)));
+    width: var(--lf-target-min);
+    min-width: var(--lf-target-min);
+    height: var(--lf-target-min);
+    min-height: var(--lf-target-min);
     pointer-events: auto;
   }
   .lf-writing-beacon > .lf-margin-entry-symbol {
@@ -125,7 +125,7 @@
     );
     min-width: min(var(--lf-thread-card-min), var(--lf-comment-frame-max-width));
     max-width: var(--lf-comment-frame-max-width);
-    --lf-comment-box-h: calc(var(--lf-line) + 2 * var(--lf-thread-frame));
+    --lf-comment-box-h: calc(var(--lf-control-height) + 2 * var(--lf-thread-frame));
     max-height: var(--lf-float-h, calc(100dvh - var(--lf-head-room) - 16px));
     padding: var(--lf-comment-frame-top) 0 var(--lf-comment-frame-bottom);
     pointer-events: none;
@@ -211,33 +211,6 @@
   .lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-error {
     border-radius: calc(var(--lf-r-l) - 1px);
   }
-  /* The box at rest beside a target (annotations/composing/comment-destination.js, `letBoxRest`) wears the field's
-     face in the field's cell of the same frame, so opening it empty moves nothing; kept
-     words it cuts short wrap once it opens, and its key's room goes. The user
-     doesn't carry it, so it shows no grip. */
-  .lf-anchored-comment-box > .lf-anchored-comment-box-rest {
-    min-height: var(--lf-comment-box-h);
-    justify-content: flex-start;
-    padding-inline: calc(var(--lf-thread-text-inset) - 1px + var(--lf-thread-frame));
-    font: var(--lf-font-message);
-    cursor: text;
-  }
-  /* Its words in the empty field's ink and Leaf's italic, cut short within the box,
-     where its key stays whole. */
-  .lf-anchored-comment-box-rest > .lf-compose-placeholder {
-    min-width: 0;
-    color: var(--lf-muted);
-    font-style: italic;
-  }
-  /* A kept draft's words in their place, in the ink and face the open box writes them
-     in. */
-  .lf-anchored-comment-box-rest > .lf-compose-placeholder[data-lf-words] {
-    color: var(--lf-ink);
-    font-style: normal;
-  }
-  .lf-anchored-comment-box[data-lf-rest] > .lf-surface-grip {
-    display: none;
-  }
   /* Attached images hang off the box on the side away from its passage, outside its
      frame, so attaching neither grows the box nor moves a word and the passage stays in
      view, as the floating panel hangs its shelf over its card (floating-panel.css):
@@ -252,8 +225,10 @@
      which holds their shadows and removal reach (response.css), is taken back by its
      offsets. Only the pictures take presses, so the padding over page text takes
      none. Under the field, the marks on the pictures' top corners face it, so the
-     pictures stand clear of it by the marks' reach too, which a finger's aim floor
-     makes wider than the gap: a tap on the field stays the field's. */
+     pictures stand clear of the box's carry band (`.lf-surface-grip`) below it by the
+     marks' reach, which a finger's target minimum makes wider than the gap. So a press on
+     the band, or a finger's tap at the field's foot that Chromium moves onto it, is the
+     band's, and a press across a mark's reach is the mark's. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
     .lf-compose-media:not([hidden]) {
     position: absolute;
@@ -261,7 +236,8 @@
     grid-area: auto;
     inset-block-start: calc(
       100% - var(--lf-comment-frame-bottom) +
-        max(var(--lf-media-gap), var(--lf-media-room)) - var(--lf-media-room)
+        max(var(--lf-media-gap), var(--lf-media-room) + var(--lf-grip-out)) -
+        var(--lf-media-room)
     );
     inset-inline-start: calc(-1 * var(--lf-media-room));
     max-width: calc(100% + 2 * var(--lf-media-room));
@@ -326,7 +302,7 @@
     box-sizing: border-box;
     min-height: 0;
     padding: var(--lf-thread-pad);
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r-l);
     background: var(--lf-paper) padding-box;
     box-shadow: var(--lf-raise-3);
@@ -373,71 +349,88 @@
     );
   }
   /* A floating comment surface is carried by its edge (surface-grip.js): a band
-     `--lf-grip-out` outside its box and `--lf-grip-in` inside, cut out of a box over
-     the surface by an even-odd clip, which also bounds where it takes a press, so the
-     surface's own controls and words keep theirs. Each surface's band hugs its edge
-     from outside and takes in its border: the inside of the comment box's field is the
-     caret's, and the card's reply box runs to the card's sides and foot. The band
-     paints nothing: the pointer on it takes the grab cursor and, after a beat, the
-     surface's own border takes the accent, so a pointer crossing the band to a control
-     inside flashes nothing. Rejected: tinting the whole band, which on the card lit a
-     frame at every crossing; and the card's band inside its border, its padding, which
-     the reply box covers.
+     `--lf-grip-out` outside its box and `--lf-grip-in` inside, laid out of four edges
+     in a box over the surface that takes no input itself, so the surface's own
+     controls, words and scrolling keep theirs. Rejected: one box cut to the band by an
+     even-odd `clip-path`, since WebKit on macOS picks the box a wheel scrolls without
+     the clip, so the whole box took the wheel and the card's transcript never
+     scrolled. Each surface's band hugs its edge from outside and takes in its border:
+     the inside of the comment box's field is the caret's, and the card's reply box runs
+     to the card's sides and foot. The band paints nothing: the pointer on it takes the
+     grab cursor and, after a beat, the surface's own border takes the accent, so a
+     pointer crossing the band to a control inside flashes nothing. Rejected: tinting
+     the whole band, which on the card lit a frame at every crossing; and the card's
+     band inside its border, its padding, which the reply box covers.
      A focused field's ring already stands in the box's border, so there the cursor
-     alone shows the grip. */
-  .lf-surface-grip {
+     alone shows the grip. The band's reach outside is the surface's, so what the
+     surface hangs beside its edge, as the comment box hangs its pictures, can stand
+     clear of the band. */
+  .lf-anchored-comment-box,
+  .lf-margin-preview {
     --lf-grip-out: 6px;
+  }
+  @media (pointer: coarse) {
+    .lf-anchored-comment-box,
+    .lf-margin-preview {
+      --lf-grip-out: 12px;
+    }
+  }
+  .lf-surface-grip {
     --lf-grip-in: 1px;
     --lf-grip-band: calc(var(--lf-grip-out) + var(--lf-grip-in));
     position: absolute;
     inset: calc(-1 * var(--lf-grip-out));
-    clip-path: polygon(
-      evenodd,
-      0 0,
-      100% 0,
-      100% 100%,
-      0 100%,
-      0 0,
-      var(--lf-grip-band) var(--lf-grip-band),
-      var(--lf-grip-band) calc(100% - var(--lf-grip-band)),
-      calc(100% - var(--lf-grip-band)) calc(100% - var(--lf-grip-band)),
-      calc(100% - var(--lf-grip-band)) var(--lf-grip-band),
-      var(--lf-grip-band) var(--lf-grip-band)
-    );
     cursor: grab;
     touch-action: none;
     user-select: none;
+    pointer-events: none;
+  }
+  .lf-surface-grip > * {
+    position: absolute;
+    inset: 0;
     pointer-events: auto;
-    border-radius: calc(var(--lf-r-l) + var(--lf-grip-out));
   }
-  @media (pointer: coarse) {
-    .lf-surface-grip {
-      --lf-grip-out: 12px;
-    }
+  .lf-surface-grip > :nth-child(1) {
+    bottom: auto;
+    height: var(--lf-grip-band);
   }
-  /* The card's grip stands over its face, so the band's pixel inside the card's edge,
-     the face's border, takes presses for the grip; its clipped centre leaves the
-     messages, controls and reply box free. */
-  .lf-margin-preview > .lf-surface-grip {
+  .lf-surface-grip > :nth-child(2) {
+    top: auto;
+    height: var(--lf-grip-band);
+  }
+  .lf-surface-grip > :nth-child(3) {
+    right: auto;
+    width: var(--lf-grip-band);
+  }
+  .lf-surface-grip > :nth-child(4) {
+    left: auto;
+    width: var(--lf-grip-band);
+  }
+  /* The band stands over its surface, so its pixel inside the surface's edge, the
+     border, takes presses for the grip. Chromium moves a finger's tap at the comment
+     box's field's foot onto the band, the nearest target to it, so the band there
+     carries the box. Its open centre leaves the surface's messages, words and controls
+     free. */
+  .lf-surface-grip {
     z-index: 1;
   }
   .lf-anchored-comment-box[data-lf-carried]
     .lf-compose-field:not(:has(> leaf-text:focus)) {
-    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
     transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
   .lf-margin-preview[data-lf-carried] > .lf-margin-preview-card {
-    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
     transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
   @media (hover: hover) {
     .lf-anchored-comment-box:has(> .lf-surface-grip:hover)
       .lf-compose-field:not(:has(> leaf-text:focus)) {
-      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
       transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
     }
     .lf-margin-preview:has(> .lf-surface-grip:hover) > .lf-margin-preview-card {
-      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
       transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
     }
   }
@@ -457,7 +450,7 @@
   .lf-margin-thread-controls:has(.lf-margin-preview-nav) .lf-next-unread {
     justify-content: center;
     gap: 0;
-    inline-size: var(--lf-aim-floor);
+    inline-size: var(--lf-target-min);
     padding-inline: 0;
     font-size: 0;
     @media (pointer: coarse) {
@@ -625,12 +618,12 @@
      ellipsis. A notice of held news stands first among the presses; the card keeps its
      width while it holds news, so the notice takes its room from the title, and the
      presses after it keep their places. It says one count of all that waits
-     (held-news.js, `NewsNotice`), whole. Rejected: the notice cut to the room the words
+     (deferred-updates.js, `HeldNotice`), whole. Rejected: the notice cut to the room the words
      before it left, which at a card's least width beside Previous and Next read "2 …"
      with blank room before it. The presses end `--lf-margin-symbol-end` inside the line
      (above). */
   .lf-margin-thread-controls {
-    --lf-line: var(--lf-msg-head-height);
+    --lf-control-height: var(--lf-msg-head-height);
     grid-row: 1;
     display: flex;
     align-items: center;

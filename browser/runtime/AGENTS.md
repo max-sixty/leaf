@@ -36,21 +36,23 @@ Checks: `tests/write_watch.js` fails a write that changes nothing, and
 `tests/e2e/journeys/render-check-fixtures.spec.ts` checks every corpus page, its
 `scrollFindings` failing a value a scroll rewrites on every step.
 
-### The library of shared web code
+### The public library
 
-`lib/` holds the web code that packages share with one another or with the runtime, and
-the rules the server shares with the browser ("Facts both runtimes know"):
-code that keeps none of the page's state and calls nothing of Leaf's. A function that
-reads the page's state, the registry or anything else Leaf composes is not library
-code; it stays in its owner behind `widget-api.js`, which gains a name only as
-`../../packages/AGENTS.md`, "A widget's need of Leaf", says.
+`lib/` holds the public library of stateless web utilities that pages and packages can
+build on (`$public-modules` in `kernel-registry.json`): code that keeps none of the
+page's state and calls no runtime owner. `shared/` holds internal pure modules outside
+`$public-modules` that pages and packages cannot import: rules the server shares with the
+browser ("Facts both runtimes know") and runtime-internal stateless helpers. A function
+that reads the page's state, the registry or anything else Leaf composes belongs in its
+owner behind `widget-api.js`, which gains a name only as `../../packages/AGENTS.md`, "A
+widget's need of Leaf", says.
 
-- A library module imports only `/vendor/` bundles and the modules beside it; a
-  stateless runtime helper it needs moves into the library. The runtime imports a
-  library module by relative path and never re-exports one (lint,
-  `../../.config/eslint.config.mjs`).
-- leaf.page compiles the library into one chunk that every page's boot
-  loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
+- A module of either directory imports only `/vendor/` bundles and modules of the two.
+  A stateless helper a runtime owner needs moves into `shared/`, or into `lib/` when
+  packages share it. The runtime imports `lib/` and `shared/` modules by relative path
+  and never re-exports a `lib/` module (lint, `../../.config/eslint.config.mjs`).
+- leaf.page compiles the public library into one chunk that every page's boot
+  loads (the `lib` group in `../../build/runtime-bundle.ts`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does
   (`lib/markdown.js`), and one only some pages need is imported lazily.
 
@@ -67,7 +69,7 @@ writing state, find the fact's authority in `owners.md`.
 
 Widgets draw the complete state, unset and undecided values included, and undo never
 rebuilds a widget or replays authored actions into the DOM. A page widget draws on the
-actions logged up to the version shown, as `restated` leaves them; a widget in a thread
+actions logged up to the version shown, as `invalidated` leaves them; a widget in a thread
 message draws on its whole thread. An unresolved gesture adds only what it decides by
 itself: a thread opened, the user's reply and its wait, whether a widget's own question
 is answered, a refused send's words. It never changes where a workflow stands, even as time passes,
@@ -103,10 +105,11 @@ it to the other as data, as the server sends its state in `/api/state`, whose ty
 build generates from `../../server/serving/served-state.ts`; or the kernel
 registry declares it and both read the serving Leaf's copy (`state/kernel-facts.js`).
 
-A rule both runtimes apply is one pure module in `lib/` that each imports, as
-`lib/rank.ts` and `lib/markdown-dialect.ts` are, with no DOM, `/vendor/`, Node, Bun or
-Effect import. Where the two hold the same material in different forms, the module takes
-a small reader of the form, as `lib/element-title.ts` does. Share a case file
+A rule both runtimes apply is one pure module in `shared/` (or in `lib/` where packages
+also import it, such as `lib/rank.ts`) that each imports, as `shared/markdown-dialect.ts`
+and `shared/question.ts` are, with no DOM, `/vendor/`, Node, Bun or Effect import. Where
+the two hold the same material in different forms, the module takes a small reader of the
+form, as `lib/element-title.ts` does. Share a case file
 (`tests/*_cases.json`) only for what a module can't hold: a reading that depends on the
 live DOM, such as quote search, or one the browser makes of an unsent gesture and the
 server of its log.
@@ -118,9 +121,10 @@ Code outside the page waits on `pageReadiness`, through `waitUntilReady`
 
 ## Working on the runtime
 
-A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how one
-is compiled and served). Checks:
-`pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`), and
-`pnpm run check:browser`, which strictly type-checks every maintained module with no
-file pragma. Declare a new global, event detail or runtime element tag in
-`../types/runtime-globals.ts`.
+A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how it
+is served). Checks:
+`pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`),
+`wt lint` (which strictly type-checks every maintained module with no file pragma), and
+`pnpm run check:browser` for committed bundles and generated outputs. Declare a new
+global, event detail or runtime element tag in `../types/runtime-globals.ts`, or in
+`../types/public-globals.ts` when public modules' types reference it.

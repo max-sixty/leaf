@@ -8,7 +8,7 @@ lf-file-tree {
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
-  margin-block: var(--lf-sp-2);
+  margin: var(--lf-block-gap) 0;
   --lf-holds-height: 1;
   /* Claims the height a question's group has left (layouts.css). */
   --lf-full-height: inherit;
@@ -19,6 +19,9 @@ lf-file-tree {
   --trees-selected-bg-override: var(--lf-accent-tint);
   --trees-selected-fg-override: var(--lf-ink);
   --trees-focus-ring-color-override: var(--lf-ok);
+  /* The search wears the face of Leaf's own (controls.css, `.lf-search-field`). */
+  --trees-search-bg-override: var(--lf-card);
+  --trees-border-color-override: var(--lf-rule);
   --trees-font-family-override: var(--lf-sans);
   --trees-font-size-override: var(--lf-code-size);
   --trees-padding-inline-override: 0px;

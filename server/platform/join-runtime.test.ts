@@ -1,11 +1,16 @@
 /** The joined runtime shares one state instance with native package modules. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { BunServices } from "@effect/platform-bun";
+import { Effect } from "effect";
 import { test } from "vitest";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { ServingRuntime } from "../serving/runtime";
+import { hashKernelInputs } from "./compiled";
 import { OVERLAY, runtimeEntries } from "./runtime-entries";
 
 const script = join(import.meta.dirname, "join-runtime.ts");
@@ -46,7 +51,12 @@ const besideLibrary = (paths: ReadonlyArray<string>) =>
 async function vendor(layer: string, kernel: Map<string, Buffer>, output: string) {
   await cp(layer, output, { recursive: true });
   const record = JSON.parse(kernel.get("kernel.json")!.toString());
-  for (const path of record.replaces) await rm(join(output, path));
+  for (const path of record.replaces) {
+    await rm(join(output, path), { force: true });
+    if (path.endsWith(".js")) {
+      await rm(join(output, `${path.slice(0, -3)}.ts`), { force: true });
+    }
+  }
   for (const [path, bytes] of kernel) {
     if (path === "kernel.json") continue;
     await mkdir(dirname(join(output, path)), { recursive: true });
@@ -168,10 +178,160 @@ test("the kernel preserves native packages and shared state", async () => {
       .map(([, bytes]) => bytes)
       .join("\n");
     // The framework shares the runtime's one state instance and the page's one Effect UI.
-    assert.equal(javascript.split("clicks: 0").length - 1, 1);
-    assert.match(javascript, /from "\/vendor\/effect-ui\.js"/);
+    assert.equal(javascript.match(/clicks:\s*0/g)?.length ?? 0, 1);
+    assert.match(javascript, /from\s*"\/vendor\/effect-ui\.js"/);
     // A lazily imported vendor module stays native.
     assert.match(javascript, /import\("\/vendor\/example\.js"\)/);
+  } finally {
+    await rm(temporary, { recursive: true });
+  }
+});
+
+test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs and ServingRuntime", async () => {
+  const temporary = await mkdtemp(join(tmpdir(), "leaf-install-bundle-ts-"));
+  const root = join(temporary, "copy");
+  const layer = join(root, "browser");
+  const output = join(temporary, "output");
+  const toTs = (jsPath: string) => `${jsPath.slice(0, -3)}.ts`;
+  const plainJs = new Set(["vendor/example.js", "vendor/effect-ui.js"]);
+  const sources: Record<string, string> = {
+    "leaf.ts":
+      'import type { SharedState } from "./runtime/state.js";\nexport type BootState = SharedState;\nexport { state } from "./runtime/state.js";\nexport const annotations = () => import("./runtime/annotations/annotation-overlay/index.js");\nexport const widget = () => import("/widgets/custom.js");\n',
+    "runtime/state.ts":
+      'import { langs } from "./shared/syntax-languages.js";\nexport interface SharedState { clicks: number; annotations: boolean; langs: Record<string, unknown> }\nexport const state: SharedState = { clicks: 0, annotations: false, langs };\n',
+    "runtime/shared/syntax-languages.js": "export const langs = {};\n",
+    "runtime/vendor-bridge.ts": 'export { state } from "./state.js";\n',
+    "runtime/widget-api.ts": 'export { state } from "./state.js";\n',
+    "runtime/check-api.ts": 'export { state } from "./state.js";\n',
+    "runtime/annotations/annotation-overlay/check-api.ts":
+      'export { state } from "../../state.js";\n',
+    "runtime/records/media.ts":
+      'export { state } from "../state.js";\nexport { rendered } from "./framework.js";\n',
+    "runtime/transport/server-client.ts": 'export { state } from "../state.js";\n',
+    "runtime/annotations/annotation-overlay/index.ts":
+      'import { state } from "../../state.js";\nexport { state };\nstate.annotations = true;\nexport const vendor = () => import("/vendor/example.js");\n',
+    "runtime/kernel-registry.json": JSON.stringify(kernelRegistry),
+    "runtime/state/kernel-facts.ts":
+      'import kernel from "../kernel-registry.json" with { type: "json" };\nexport const PROTOCOL: number = kernel.$events.protocol;\n',
+    "runtime/bootstrap.ts":
+      "((w: Record<string, unknown>) => { w.boot = true; })(globalThis as Record<string, unknown>);\n",
+    "runtime/ambient.d.ts": "export declare const ambient: number;\n",
+    "widgets/custom.ts":
+      'import type { SharedState } from "/runtime/state.js";\nimport { state } from "/runtime/widget-api.js";\nconst current: SharedState = state;\ncurrent.clicks += 1;\n',
+    "vendor/example.js": 'export { state } from "/runtime/vendor-bridge.js";\n',
+    "vendor/effect-ui.js": "export const render = (strings) => strings.join('');\n",
+    "runtime/records/framework.ts":
+      'export { rendered } from "./framework/render.js";\n',
+    "runtime/records/framework/render.ts":
+      'import { render } from "/vendor/effect-ui.js";\nimport { state } from "../../state.js";\nexport const rendered = (): string => render([state]);\n',
+    ...Object.fromEntries(
+      library.map((logical) => [
+        plainJs.has(logical) ? logical : toTs(logical),
+        plainJs.has(logical)
+          ? `export const home = ${JSON.stringify(logical)};\n`
+          : `export type Path = string;\nexport const home: Path = ${JSON.stringify(logical)};\n`,
+      ]),
+    ),
+  };
+  try {
+    for (const [rel, source] of Object.entries(sources)) {
+      await mkdir(dirname(join(layer, rel)), { recursive: true });
+      await writeFile(join(layer, rel), source);
+    }
+    // Build `dist/kernel/` in place beside `browser/` and keep it for `ServingRuntime`.
+    execFileSync("bun", [script], { cwd: layer });
+    const kernelDir = join(root, "dist", "kernel");
+    const kernel = new Map<string, Buffer>();
+    for (const entry of await readdir(kernelDir, {
+      recursive: true,
+      withFileTypes: true,
+    })) {
+      if (entry.isFile()) {
+        const file = join(entry.parentPath, entry.name);
+        kernel.set(file.slice(kernelDir.length + 1), await readFile(file));
+      }
+    }
+
+    const record = JSON.parse(kernel.get("kernel.json")!.toString()) as {
+      readonly inputs: Record<string, string>;
+      readonly replaces: Array<string>;
+    };
+    // `kernel.json` keys are logical `.js` paths, hashed from raw `.ts` source bytes
+    // (or `.js` for plain-JS files), matching `hashKernelInputs` exactly and ignoring `.d.ts`.
+    assert.deepEqual(record.inputs, hashKernelInputs(layer));
+    assert.equal(
+      record.inputs["leaf.js"],
+      createHash("sha256").update(sources["leaf.ts"]!).digest("hex"),
+    );
+    assert.equal(
+      record.inputs["runtime/state.js"],
+      createHash("sha256").update(sources["runtime/state.ts"]!).digest("hex"),
+    );
+    assert.equal("runtime/ambient.d.js" in record.inputs, false);
+    assert.equal(
+      record.replaces.some((p) => p.endsWith(".ts")),
+      false,
+    );
+    assert.deepEqual(besideLibrary([...record.replaces].sort()), [
+      "leaf.js",
+      "runtime/annotations/annotation-overlay/check-api.js",
+      "runtime/annotations/annotation-overlay/index.js",
+      "runtime/check-api.js",
+      "runtime/kernel-registry.json",
+      "runtime/records/framework.js",
+      "runtime/records/framework/render.js",
+      "runtime/records/media.js",
+      "runtime/shared/syntax-languages.js",
+      "runtime/state.js",
+      "runtime/transport/server-client.js",
+      "runtime/vendor-bridge.js",
+      "runtime/widget-api.js",
+    ]);
+
+    // ServingRuntime accepts the `.ts`-built kernel while untouched, and invalidates it
+    // as soon as a `.ts` source changes.
+    await mkdir(join(root, "server", "render", "render-probes"), { recursive: true });
+    await writeFile(
+      join(root, "server", "render", "render-probes", "layout.ts"),
+      "export const probe: number = 1;\n",
+    );
+    await mkdir(join(root, "packages"), { recursive: true });
+    const makeRuntime = () =>
+      Effect.runPromise(
+        ServingRuntime.make(root).pipe(Effect.provide(BunServices.layer)),
+      );
+    const current = await makeRuntime();
+    const currentFiles = current.resources(new Map(), new Uint8Array(), new Map());
+    assert(
+      [...currentFiles.keys()].some((k) => k.startsWith("/runtime/bundle-")),
+      "ServingRuntime must select the compiled kernel when raw .ts hashes match",
+    );
+
+    await writeFile(
+      join(layer, "runtime/state.ts"),
+      `${sources["runtime/state.ts"]}// edited\n`,
+    );
+    const stale = await makeRuntime();
+    const staleFiles = stale.resources(new Map(), new Uint8Array(), new Map());
+    assert.equal(
+      [...staleFiles.keys()].some((k) => k.startsWith("/runtime/bundle-")),
+      false,
+    );
+    assert.notEqual(stale.identity, current.identity);
+
+    // Executing the joined bundle preserves shared state across all entries.
+    await vendor(layer, kernel, output);
+    await writeFile(join(output, "package.json"), '{"type":"module"}');
+    const leaf = await import(join(output, "leaf.js"));
+    const api = await import(join(output, "runtime/widget-api.js"));
+    const checks = await import(join(output, "runtime/check-api.js"));
+    const bridge = await import(join(output, "runtime/vendor-bridge.js"));
+    const annotations = await leaf.annotations();
+    assert.equal(checks.state, leaf.state);
+    assert.equal(api.state, leaf.state);
+    assert.equal(bridge.state, leaf.state);
+    assert.equal(annotations.state, leaf.state);
+    assert.equal(leaf.state.annotations, true);
   } finally {
     await rm(temporary, { recursive: true });
   }

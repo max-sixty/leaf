@@ -5,7 +5,7 @@
  * - Direct `appendFdAtomic` rollback on fsync failure AND error propagation when `ftruncate` fails
  * - Refusal of an event id the log holds
  * - `SessionContext` persistence (stripped by `parseEvents`)
- * - `appendAdmitted` refuses an older protocol's (`foreign-layer`) and a newer one's (`newer-layer`) pages
+ * - `appendAdmitted` refuses an older protocol's (`older-protocol`) and a newer one's (`newer-protocol`) pages
  * - Commenting on r2 succeeds when r1's manifest is deleted; attempt retry returns without loading revisions
  * - `appendAdmitted` attempt idempotency & `attempt-conflict`, `appendAllAdmitted` all-or-nothing atomicity
  * - Expired deadline (`<= 0`) immediate `LockTimeoutError`
@@ -513,7 +513,7 @@ describe("withPageTransaction", () => {
         const appended = yield* withPageTransaction(pageDir, {}, (tx) =>
           tx.appendRecords([
             ev({
-              kind: "handover",
+              kind: "handoff",
               id: "h1",
               author: "agent",
               session: "sess-1",
@@ -545,8 +545,8 @@ describe("withPageTransaction", () => {
 
   test("appendAdmitted refuses an older protocol's pages and a newer one's", async () => {
     for (const [protocol, expectedCode] of [
-      [KERNEL_PROTOCOL - 1, "foreign-layer"],
-      [KERNEL_PROTOCOL + 1, "newer-layer"],
+      [KERNEL_PROTOCOL - 1, "older-protocol"],
+      [KERNEL_PROTOCOL + 1, "newer-protocol"],
     ] as const) {
       await withInitializedPage(
         [{ revision: 1, html: "<main><p id='p1'>Hello</p></main>" }],

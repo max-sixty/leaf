@@ -1,11 +1,11 @@
-/* A page's own conversation reader (`PrimaryReader`) that draws each thread whole
+/* A page's own conversation reader (`PrimaryThreadView`) that draws each thread whole
  * (`kind: "thread"`) until its Split button switches it to a part for each message
  * (`kind: "message"`) and one for the reply (`kind: "reply"`), each in a place of its
  * own: `.whole-slot`, `.msg-slot` and `.reply-slot`; its Reply button switches it to the
  * reply part alone. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { PrimaryReader, type PrimaryEvent, ThreadPart } from "/runtime/threads.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { PrimaryThreadView, type PrimaryEvent, ThreadPart } from "/runtime/threads.js";
 
 type Threads = Extract<PrimaryEvent, { _tag: "Threads" }>["threads"];
 const ThreadsSchema = Schema.declare((value): value is Threads => Array.isArray(value));
@@ -30,11 +30,11 @@ const SwitchingReader = Html.component({
     SetMode: ($, { mode }) => ({ ...$.model, mode }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .onMount(
-            PrimaryReader({ ready: model.token }).pipe(
+            PrimaryThreadView({ ready: model.token }).pipe(
               Mount.map((event) =>
                 event._tag === "Open"
                   ? Message.Open({ token: event.token })

@@ -4,7 +4,7 @@
  */
 import { Data, Effect, FileSystem, Path, type PlatformError, type Scope } from "effect";
 import type * as Playwright from "playwright-core";
-import { canonicalPath, isAbsentError } from "../storage/files";
+import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { collectPageErrors, standInOtherPages, unreadyFinding } from "./console";
 import { hasFinding, readProbeFinding, type RenderFinding } from "./findings";
@@ -53,7 +53,7 @@ export interface SavedScreens {
   readonly files: ReadonlyArray<SavedScreen>;
 }
 
-/** Format saved screen entries into Leaf's grouped `browser.screens` JSON shape. */
+/** Format saved screenshot entries into Leaf's grouped `browser.screenshots` JSON shape. */
 export const formatScreensJson = (
   screens: SavedScreens,
   pathService: Path.Path,
@@ -157,7 +157,7 @@ export const pageFilesDir = Effect.fn("render.pageFilesDir")(function* (
   return home.pageFiles(kind, pathService.basename(pageDir), canonical);
 });
 
-const screensDir = (pageDir: string) => pageFilesDir("screens", pageDir);
+const screensDir = (pageDir: string) => pageFilesDir("screenshots", pageDir);
 
 /** Select at most `MOST_ARRANGEMENT_SCREENS` breakpoints spread widest to narrowest. */
 export const selectedArrangements = (
@@ -181,36 +181,27 @@ export const withFreshScreens = <A, E, R>(
   finalDir: string,
   use: (into: string) => Effect.Effect<A, E, R>,
 ) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const parent = pathService.dirname(finalDir);
-    const name = pathService.basename(finalDir);
-    yield* fs.makeDirectory(parent, { recursive: true });
-    const fresh = yield* fs.makeTempDirectory({
-      directory: parent,
-      prefix: `.${name}-`,
-    });
-    let renamed = false;
-    return yield* use(fresh).pipe(
-      Effect.tap(() =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const parent = pathService.dirname(finalDir);
+      const name = pathService.basename(finalDir);
+      yield* fs.makeDirectory(parent, { recursive: true });
+      const fresh = yield* fs.makeTempDirectoryScoped({
+        directory: parent,
+        prefix: `.${name}-`,
+      });
+      const result = yield* use(fresh);
+      yield* Effect.uninterruptible(
         Effect.gen(function* () {
-          yield* fs
-            .remove(finalDir, { recursive: true, force: true })
-            .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
+          yield* fs.remove(finalDir, { recursive: true, force: true });
           yield* fs.rename(fresh, finalDir);
-          renamed = true;
         }),
-      ),
-      Effect.ensuring(
-        Effect.suspend(() =>
-          renamed
-            ? Effect.void
-            : fs.remove(fresh, { recursive: true, force: true }).pipe(Effect.ignore),
-        ),
-      ),
-    );
-  });
+      );
+      return result;
+    }),
+  );
 
 const withOverflowing = (page: Playwright.Page, label: string) =>
   Effect.gen(function* () {
@@ -429,112 +420,128 @@ export const saveScreens = (
 
     const saved = yield* withFreshScreens(finalDir, (into) =>
       Effect.gen(function* () {
-        const shots: Array<SavedScreen> = [];
-        let otherShot: SavedScreen | undefined;
-        let bothSchemes = false;
         const otherLabel =
           `desktop, preferring the ${other} scheme;` +
           ` every other screen prefers ${scheme}`;
 
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const page = yield* open(browser, url, desktop, scheme, "desktop screens", {
-              known,
-              liveOrigins,
-            });
-            const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
-            const schemeSet = new Set(schemes);
-            bothSchemes = schemeSet.has("light") && schemeSet.has("dark");
+        const desktopPass = Effect.gen(function* () {
+          const shots: Array<SavedScreen> = [];
+          let otherShot: SavedScreen | undefined;
+          let bothSchemes = false;
 
-            if (bothSchemes && browser.browserType().name() === "chromium") {
-              yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
-              yield* rendered(page);
-              yield* finishAtTop(page);
-              const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
-              yield* tryPlaywright(() => page.screenshot({ path: shot }));
-              otherShot = { file: shot, label: otherLabel };
-              yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
-              yield* rendered(page);
-              yield* finishAtTop(page);
-            }
-
-            shots.push(...(yield* downThePage(page, into, "desktop")));
-            const afterDesktop = shots.length;
-
-            if (desktop.width < MAX_SWEEP_WIDTH) {
-              const width = MAX_SWEEP_WIDTH;
-              yield* settleAt(page, width, Math.max(desktop.height, WIDEST_MIN_HEIGHT));
-              const shot = pathService.join(into, `widest-${width}px.png`);
-              yield* tryPlaywright(() => page.screenshot({ path: shot }));
-              const widestLabel = yield* withOverflowing(
-                page,
-                "resized desktop, the widest window",
-              );
-              shots.push({ file: shot, label: widestLabel });
-            }
-
-            for (const [width, selector, said] of selectedArrangements(
-              reading.arrangement,
-            )) {
-              yield* settleAt(page, width, desktop.height);
-              yield* tryPlaywright(() => page.evaluate(scrollToSelectorFn, selector));
-              yield* rendered(page);
-              const shot = pathService.join(into, `${width}px-arrangement.png`);
-              yield* tryPlaywright(() => page.screenshot({ path: shot }));
-              shots.push({
-                file: shot,
-                label: `resized desktop, the tightest before ${said}`,
-              });
-            }
-
-            if (reading.hasQuestions) {
-              const current = page.viewportSize();
-              if (
-                current?.width !== desktop.width ||
-                current?.height !== desktop.height
-              ) {
-                yield* settleAt(page, desktop.width, desktop.height);
-              } else {
-                yield* finishAtTop(page);
-              }
-              const { shots: questionShots, more } = yield* walkQuestions(page, into);
-              let questionLabel =
-                "desktop, each press of `q` from the top, at the next open question";
-              if (more) {
-                questionLabel =
-                  `${questionLabel}, the first ${questionShots.length}` +
-                  " of the page's open questions";
-              }
-              const inserted = questionShots.map((file): SavedScreen => ({
-                file,
-                label: questionLabel,
-              }));
-              shots.splice(afterDesktop, 0, ...inserted);
-            }
-          }),
-        );
-
-        if (otherShot !== undefined) {
-          shots.push(otherShot);
-        } else if (bothSchemes) {
           yield* Effect.scoped(
             Effect.gen(function* () {
-              const otherPage = yield* open(
+              const page = yield* open(
                 browser,
                 url,
                 desktop,
-                other,
-                `${other} desktop screen`,
-                { known, liveOrigins },
+                scheme,
+                "desktop screens",
+                {
+                  known,
+                  liveOrigins,
+                },
               );
-              const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
-              yield* tryPlaywright(() => otherPage.screenshot({ path: shot }));
-              shots.push({ file: shot, label: otherLabel });
+              const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
+              const schemeSet = new Set(schemes);
+              bothSchemes = schemeSet.has("light") && schemeSet.has("dark");
+
+              if (bothSchemes && browser.browserType().name() === "chromium") {
+                yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
+                yield* rendered(page);
+                yield* finishAtTop(page);
+                const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
+                yield* tryPlaywright(() => page.screenshot({ path: shot }));
+                otherShot = { file: shot, label: otherLabel };
+                yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
+                yield* rendered(page);
+                yield* finishAtTop(page);
+              }
+
+              shots.push(...(yield* downThePage(page, into, "desktop")));
+              const afterDesktop = shots.length;
+
+              if (desktop.width < MAX_SWEEP_WIDTH) {
+                const width = MAX_SWEEP_WIDTH;
+                yield* settleAt(
+                  page,
+                  width,
+                  Math.max(desktop.height, WIDEST_MIN_HEIGHT),
+                );
+                const shot = pathService.join(into, `widest-${width}px.png`);
+                yield* tryPlaywright(() => page.screenshot({ path: shot }));
+                const widestLabel = yield* withOverflowing(
+                  page,
+                  "resized desktop, the widest window",
+                );
+                shots.push({ file: shot, label: widestLabel });
+              }
+
+              for (const [width, selector, said] of selectedArrangements(
+                reading.arrangement,
+              )) {
+                yield* settleAt(page, width, desktop.height);
+                yield* tryPlaywright(() => page.evaluate(scrollToSelectorFn, selector));
+                yield* rendered(page);
+                const shot = pathService.join(into, `${width}px-arrangement.png`);
+                yield* tryPlaywright(() => page.screenshot({ path: shot }));
+                shots.push({
+                  file: shot,
+                  label: `resized desktop, the tightest before ${said}`,
+                });
+              }
+
+              if (reading.hasQuestions) {
+                const current = page.viewportSize();
+                if (
+                  current?.width !== desktop.width ||
+                  current?.height !== desktop.height
+                ) {
+                  yield* settleAt(page, desktop.width, desktop.height);
+                } else {
+                  yield* finishAtTop(page);
+                }
+                const { shots: questionShots, more } = yield* walkQuestions(page, into);
+                let questionLabel =
+                  "desktop, each press of `q` from the top, at the next open question";
+                if (more) {
+                  questionLabel =
+                    `${questionLabel}, the first ${questionShots.length}` +
+                    " of the page's open questions";
+                }
+                const inserted = questionShots.map((file): SavedScreen => ({
+                  file,
+                  label: questionLabel,
+                }));
+                shots.splice(afterDesktop, 0, ...inserted);
+              }
             }),
           );
-        }
 
-        yield* Effect.scoped(
+          if (otherShot !== undefined) {
+            shots.push(otherShot);
+          } else if (bothSchemes) {
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                const otherPage = yield* open(
+                  browser,
+                  url,
+                  desktop,
+                  other,
+                  `${other} desktop screen`,
+                  { known, liveOrigins },
+                );
+                const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
+                yield* tryPlaywright(() => otherPage.screenshot({ path: shot }));
+                shots.push({ file: shot, label: otherLabel });
+              }),
+            );
+          }
+
+          return shots;
+        });
+
+        const phonePass = Effect.scoped(
           Effect.gen(function* () {
             const phonePage = yield* open(
               browser,
@@ -544,11 +551,14 @@ export const saveScreens = (
               "phone screens",
               { phone: true, known, liveOrigins },
             );
-            shots.push(...(yield* downThePage(phonePage, into, "phone")));
+            return yield* downThePage(phonePage, into, "phone");
           }),
         );
 
-        return shots;
+        const [desktopShots, phoneShots] = yield* Effect.all([desktopPass, phonePass], {
+          concurrency: 2,
+        });
+        return [...desktopShots, ...phoneShots];
       }),
     );
 
@@ -589,55 +599,59 @@ export const saveExampleScreens = (
     if (examples.length === 0) return undefined;
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
-    const finalDir = yield* pageFilesDir("screens", packageRoot);
-    const taken = new Set<string>();
+    const finalDir = yield* pageFilesDir("screenshots", packageRoot);
 
     const saved = yield* withFreshScreens(finalDir, (into) =>
-      Effect.gen(function* () {
-        const entries: Array<{
-          readonly file: string;
-          readonly shown: Array<string>;
-          readonly layout: string;
-        }> = [];
-        for (const { layout, url } of examples) {
-          const which = `screens of the worked examples in the ${layout} layout`;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const page = yield* openScreenPage(
-                browser,
-                url,
-                RENDER_VIEWPORT,
-                "light",
-                which,
-                { liveOrigins },
+      Effect.forEach(
+        Map.groupBy(examples, ({ layout }) => layout),
+        ([layout, group]) =>
+          Effect.gen(function* () {
+            const taken = new Set<string>();
+            const entries: Array<{
+              readonly file: string;
+              readonly shown: Array<string>;
+              readonly layout: string;
+            }> = [];
+            const which = `screens of the worked examples in the ${layout} layout`;
+            for (const { url } of group) {
+              yield* Effect.scoped(
+                Effect.gen(function* () {
+                  const page = yield* openScreenPage(
+                    browser,
+                    url,
+                    RENDER_VIEWPORT,
+                    "light",
+                    which,
+                    { liveOrigins },
+                  );
+                  let last: Buffer | undefined;
+                  for (const tag of tags) {
+                    if (taken.has(tag)) continue;
+                    const scrolled = yield* tryPlaywright(() =>
+                      page.evaluate(scrollToSelectorFn, tag),
+                    );
+                    if (!scrolled) continue;
+                    taken.add(tag);
+                    yield* rendered(page);
+                    const drawn = Buffer.from(
+                      yield* tryPlaywright(() => page.screenshot()),
+                    );
+                    if (last !== undefined && drawn.equals(last)) {
+                      entries[entries.length - 1]!.shown.push(tag);
+                      continue;
+                    }
+                    last = drawn;
+                    const shot = pathService.join(into, `${tag}-${layout}.png`);
+                    yield* fs.writeFile(shot, drawn);
+                    entries.push({ file: shot, shown: [tag], layout });
+                  }
+                }),
               );
-              let last: Buffer | undefined;
-              for (const tag of tags) {
-                const key = `${tag}\0${layout}`;
-                if (taken.has(key)) continue;
-                const scrolled = yield* tryPlaywright(() =>
-                  page.evaluate(scrollToSelectorFn, tag),
-                );
-                if (!scrolled) continue;
-                taken.add(key);
-                yield* rendered(page);
-                const drawn = Buffer.from(
-                  yield* tryPlaywright(() => page.screenshot()),
-                );
-                if (last !== undefined && drawn.equals(last)) {
-                  entries[entries.length - 1]!.shown.push(tag);
-                  continue;
-                }
-                last = drawn;
-                const shot = pathService.join(into, `${tag}-${layout}.png`);
-                yield* fs.writeFile(shot, drawn);
-                entries.push({ file: shot, shown: [tag], layout });
-              }
-            }),
-          );
-        }
-        return entries;
-      }),
+            }
+            return entries;
+          }),
+        { concurrency: 2 },
+      ).pipe(Effect.map((groups) => groups.flat())),
     );
 
     return {

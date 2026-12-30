@@ -1,5 +1,5 @@
 import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import { Window } from "happy-dom";
 import {
   Clock,
@@ -14,7 +14,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
-import { makeRealLiveLayer } from "../agents/journeys-test-helpers";
+import { killServerProcs, makeRealLiveLayer } from "../agents/journeys-test-helpers";
 import { hook, hookContext } from "../agents/test-helpers";
 import { Sessions } from "../agents/sessions";
 import { type EventRecord, readEvents } from "../records/events";
@@ -24,6 +24,7 @@ import { buildThreads, updatesToAnswer } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { FileLock } from "../platform/file-lock";
+import { listProcesses, ProcessInfo } from "../platform/process-info";
 import { SERVICE, SERVICE_FILE } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import {
@@ -69,7 +70,7 @@ const stampedPage = Effect.fnUntraced(function* (
   const pathService = yield* Path.Path;
   yield* leafJson(env, "page", "init", "--no-packages", pageDir);
   yield* fs.writeFileString(pathService.join(pageDir, "index.html"), SERVED_PAGE);
-  yield* leafJson(env, "page", "stamp", pageDir, "--text", "First");
+  yield* leafJson(env, "page", "publish", pageDir, "--text", "First");
   return yield* canonicalPath(pageDir);
 });
 
@@ -93,7 +94,7 @@ const untilAnswers = Effect.fnUntraced(function* (url: string, wanted: boolean) 
 });
 
 const killServer = Effect.fnUntraced(function* (page: string, url: string) {
-  assert.isTrue(Bun.spawnSync(["pkill", "-KILL", "-f", `_serve ${page}`]).success);
+  yield* killServerProcs(page);
   yield* untilAnswers(url, false);
 });
 
@@ -115,10 +116,7 @@ const promptHook = (env: Record<string, string | undefined>, session: string) =>
 const comment = (pageDir: string, text: string) =>
   withPageTransaction(pageDir, {}, (txn) =>
     txn.appendAdmitted({ kind: "comment", author: "user", revision: 1, text }),
-  ).pipe(
-    Effect.map(({ record }) => record),
-    Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
-  );
+  ).pipe(Effect.map(({ record }) => record));
 
 /** A delivery to one session of a comment on each of two pages, recorded as one. */
 const deliveryOverTwo = Effect.fnUntraced(function* (dir: string) {
@@ -205,8 +203,22 @@ const codes = (result: {
   readonly findings?: ReadonlyArray<{ readonly code: string }>;
 }) => (result.findings ?? []).map((finding) => finding.code);
 
-describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
-  it.live("work a reply starts waits on a dialog open in the terminal", () =>
+const AgentsCliLayer = Layer.mergeAll(
+  FileLock.layer,
+  RevisionCache.layer,
+  ProcessInfo.layer,
+).pipe(Layer.provideMerge(BunServices.layer), Layer.orDie);
+
+const withAgentsCli = it.layer(AgentsCliLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+});
+
+const SUITE =
+  "commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)";
+
+withAgentsCli(SUITE, (it) => {
+  it.effect("work a reply starts waits on a dialog open in the terminal", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -264,16 +276,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         }),
       );
       const state = yield* run(["page", "state", pageDir]);
-      assert.strictEqual(state.activity.step?.kind, "terminal");
+      assert.strictEqual(state.activity.step?.kind, "awaiting_user");
       const [task] = state.tasks;
       assert.deepStrictEqual(
         [task.id, task.state, task.reason],
-        [reply.id, "running", "terminal"],
+        [reply.id, "running", "awaiting_user"],
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "executes thread, task, delivery, session, wait, and hook commands end-to-end via server/main.ts",
     () =>
       Effect.gen(function* () {
@@ -398,7 +410,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
 
         // Conflicting reply flags fail cleanly with exit 2.
         const badReply = yield* runMainCli(
-          ["thread", "reply", pageDir, createdRecord.id, "--done", "--ephemeral"],
+          ["thread", "reply", pageDir, createdRecord.id, "--done", "--progress"],
           { env: baseEnv },
         );
         assert.strictEqual(badReply.exitCode, 2);
@@ -600,11 +612,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           { env: baseEnv },
         );
         assert.strictEqual(sessEndHook.exitCode, 0, sessEndHook.stderr);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     300_000,
   );
 
-  it.live(
+  it.effect(
     "enforces CLI flag binding, thread pick/question/refusal rules, and server-down wait guidance via server/main.ts",
     () =>
       Effect.gen(function* () {
@@ -706,7 +718,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
               detail: { value: ["cli-tb"] },
             })
             .pipe(Effect.map((r) => r.record)),
-        ).pipe(Effect.provide(Layer.merge(FileLock.layer, RevisionCache.layer)));
+        );
         const pickActId = pickAct.id;
 
         const pickRef = answerRef(pageDir, pickActId, null);
@@ -768,14 +780,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `message:${askedBareJson.id}`,
         ]);
 
-        // `--ephemeral` holding a widget is refused with `ephemeral-content`.
+        // `--progress` holding a widget is refused with `progress-content`.
         const badEphemeral = yield* runMainCli(
           [
             "thread",
             "reply",
             pageDir,
             widgetThreadId,
-            "--ephemeral",
+            "--progress",
             "--text",
             '<lf-options id="ep-opt"><lf-option id="ep-a">A</lf-option></lf-options>',
           ],
@@ -784,7 +796,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(badEphemeral.exitCode, 1);
         assert.strictEqual(
           JSON.parse(badEphemeral.stdout).findings[0]?.code,
-          "ephemeral-content",
+          "progress-content",
         );
 
         // `thread edit` on a summarized message attaches `edit-under-summary` advice in `findings`.
@@ -886,7 +898,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           findings: ReadonlyArray<Record<string, unknown>>;
         };
         assert.strictEqual(downJson.findings[0]?.["code"], "server-down");
-        assert.strictEqual(downJson.findings[0]?.["severity"], "advice");
+        assert.strictEqual(downJson.findings[0]?.["severity"], "warning");
         assert.include(
           String(downJson.findings[0]?.["text"] ?? ""),
           `restart it with \`leaf server start ${pageDir}\``,
@@ -1024,18 +1036,18 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "claude-code",
         );
         assert.strictEqual(tail[5]!["refused"], refusalText);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     300_000,
   );
 
-  it.live(
+  it.effect(
     "a wait that blocks hands the page over, so its running task reads as waiting",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-handover-",
+          prefix: "leaf-handoff-",
         });
         const env = sessionEnv(pathService.join(dir, "state"), "handing");
         const { page } = yield* servedPage(env, pathService.join(dir, "page"));
@@ -1056,21 +1068,21 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(before.tasks[0].state, "running");
 
         const waiting = yield* Effect.forkChild(runMainCli(["wait"], { env }));
-        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
-          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handover");
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handoff")) {
+          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handoff");
           yield* Effect.sleep(Duration.millis(50));
         }
         const after = yield* leafJson(env, "page", "state", page);
         assert.strictEqual(after.tasks[0].state, "waiting");
-        assert.isString(after.handover.ts);
+        assert.isString(after.handoff.ts);
 
         yield* comment(page, "And at this");
         assert.strictEqual((yield* Fiber.join(waiting)).exitCode, 0);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a wait that finds input starts the page's dead server before it hands the input over",
     () =>
       Effect.gen(function* () {
@@ -1089,11 +1101,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ["server-restarted"],
         );
         yield* untilAnswers(url, true);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "where hooks run, the agent hears of the restart at its next step, not in the delivery",
     () =>
       Effect.gen(function* () {
@@ -1112,23 +1124,23 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.notProperty(delivered, "findings");
         assert.include(
           yield* promptHook(env, "noted"),
-          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
+          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server was down; restarted at ${url}`,
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live("a port past 65535 is refused before anything starts", () =>
+  it.effect("a port past 65535 is refused before anything starts", () =>
     Effect.gen(function* () {
       for (const command of ["start", "run"]) {
         const refused = yield* runMainCli(["server", command, "p", "--port", "65536"]);
         assert.strictEqual(refused.exitCode, 2, refused.stdout);
         assert.include(JSON.parse(refused.stdout).error, "65535");
       }
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a wait prints only its JSON where stderr joins stdout", () =>
+  it.effect("a wait prints only its JSON where stderr joins stdout", () =>
     Effect.gen(function* () {
       const { env, pageDir } = yield* madePage("<p>Thistle</p>");
       const merged = yield* runProcess(
@@ -1140,10 +1152,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         { env: sessionEnv(env.XDG_STATE_HOME, undefined) },
       );
       assert.deepStrictEqual(codes(JSON.parse(merged.stdout)), ["server-down"]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a wait and a refusal print one line, whatever breaks a line in them", () =>
+  it.effect("a wait and a refusal print one line, whatever breaks a line in them", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-line-" });
@@ -1158,10 +1170,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       yield* comment(page, "Now?");
       assert.strictEqual((yield* oneLine("wait", page)).batches[0].page, page);
       assert.include((yield* oneLine("page", "state", `${page}-gone`)).error, page);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "a wait says at once that it started a page's server again",
     () =>
       Effect.gen(function* () {
@@ -1187,19 +1199,19 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             { env, extendEnv: true, stdin: "ignore", stdout: "ignore" },
           ),
         );
-        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
-          assert.isTrue(yield* waiting.isRunning, "the wait ended with no handover");
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handoff")) {
+          assert.isTrue(yield* waiting.isRunning, "the wait ended with no handoff");
           yield* Effect.sleep(Duration.millis(50));
         }
         assert.strictEqual(
           yield* fs.readFileString(said),
-          `${page}: server had died; restarted at ${url}\n`,
+          `${page}: server was down; restarted at ${url}\n`,
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a wait starts the page's server again each time it dies, and says so once",
     () =>
       Effect.gen(function* () {
@@ -1218,11 +1230,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const { exitCode, stdout } = yield* Fiber.join(waiting);
         assert.strictEqual(exitCode, 0, stdout);
         assert.deepStrictEqual(codes(JSON.parse(stdout)), ["server-restarted"]);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a page whose port was taken comes back once it is free, by its watch",
     () =>
       Effect.gen(function* () {
@@ -1265,21 +1277,28 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         }
         yield* Effect.promise(() => blocker.stop(true));
         yield* untilAnswers(url, true);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live("a wait with no session and no page exits 2, saying nothing is watched", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-nothing-" });
-      const ended = yield* runMainCli(["wait"], { env: sessionEnv(dir, undefined) });
-      assert.strictEqual(ended.exitCode, 2, ended.stderr);
-      assert.strictEqual(JSON.parse(ended.stdout).findings[0].code, "nothing-to-watch");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  it.effect(
+    "a wait with no session and no page exits 2, saying nothing is watched",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-nothing-" });
+        const ended = yield* runMainCli(["wait"], {
+          env: sessionEnv(dir, undefined),
+        });
+        assert.strictEqual(ended.exitCode, 2, ended.stderr);
+        assert.strictEqual(
+          JSON.parse(ended.stdout).findings[0].code,
+          "nothing-to-watch",
+        );
+      }),
   );
 
-  it.live(
+  it.effect(
     "a delivery over two pages, one of which has gone, still reads the other",
     () =>
       Effect.gen(function* () {
@@ -1320,10 +1339,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.include(refused.stdout, moved);
           if (args.includes("--no-ack")) assert.include(refused.stdout, kept);
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "reading a delivery names the page that another session has since claimed",
     () =>
       Effect.gen(function* () {
@@ -1339,10 +1358,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.strictEqual(read.findings[0].code, "delivery-partly-acknowledged");
         assert.include(read.findings[0].text, `leaf page claim ${moved}`);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "a Claude Code turn that picks up an earlier turn's delivery is told so",
     () =>
       Effect.gen(function* () {
@@ -1381,16 +1400,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
               `Still unanswered: \`leaf thread reply ${read.batches[0].events[0].answer.ref}\`.`,
           );
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a reply under a choice with no name comes with the words of the message that asks it",
     () =>
       Effect.gen(function* () {
         const { env, leaf, pageDir } = yield* madePage("<p>Some words.</p>");
-        yield* leaf("page", "stamp", pageDir, "--text", "First");
+        yield* leaf("page", "publish", pageDir, "--text", "First");
         yield* leaf("page", "claim", pageDir);
         const text =
           'Which feeder first?\n\n<lf-options id="feeder"><lf-option id="north" label="North">North</lf-option><lf-option id="south" label="South">South</lf-option></lf-options>';
@@ -1412,17 +1431,17 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             revision: 1,
             text: "What does each cost?",
           }),
-        ).pipe(Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)));
+        );
 
         const delivered = yield* leafJson(env, "wait", pageDir);
         const [{ events, questions }] = delivered.batches;
         const question = { id: "widget:feeder", text: "Which feeder first?" };
         assert.deepStrictEqual(events[0].waiting, [question]);
         assert.deepStrictEqual(questions, [question]);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "a session that lost the page is told to claim it before it answers late",
     () =>
       Effect.gen(function* () {
@@ -1458,10 +1477,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           { env: late },
         );
         assert.include(JSON.parse(named.stdout).error, claim);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("a prompt hook that can't record its delivery fails, saying why", () =>
+  it.effect("a prompt hook that can't record its delivery fails, saying why", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -1486,10 +1505,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       );
       assert.strictEqual(hooked.exitCode, 1, hooked.stdout);
       assert.include(JSON.parse(hooked.stderr).error, deliveries);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a wait that can't record a delivery fails, saying why", () =>
+  it.effect("a wait that can't record a delivery fails, saying why", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -1506,10 +1525,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(ended.exitCode, 1, ended.stdout);
         assert.include(JSON.parse(ended.stdout).error, deliveries);
       }
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("refuses a claim for a session whose process has gone", () =>
+  it.effect("refuses a claim for a session whose process has gone", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -1526,7 +1545,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.include(claimed.stdout, "this session has ended, since its process");
       const listed = yield* runMainCli(["page", "list"], { env });
       assert.strictEqual(JSON.parse(listed.stdout).pages?.[0]?.session ?? null, null);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
   /** A page a session holds, with a user's comment waiting on it. */
@@ -1557,7 +1576,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       pathService.join(page, "index.html"),
       `<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1>${body}</main></body></html>`,
     );
-    yield* run("page", "stamp", page, "--text", "First");
+    yield* run("page", "publish", page, "--text", "First");
     yield* run("page", "claim", page);
     const { record } = yield* withPageTransaction(page, {}, (txn) =>
       txn.appendAdmitted({
@@ -1598,11 +1617,8 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     const { stdout } = yield* fork({ basis, text: `=== 1: Sign-off\n${message}` });
     return JSON.parse(stdout).wrote[0].id as string;
   });
-  const pageLayer = Layer.mergeAll(FileLock.layer, RevisionCache.layer).pipe(
-    Layer.provideMerge(BunServices.layer),
-  );
 
-  it.live(
+  it.effect(
     "renews a page left at an earlier protocol before its session acts on it",
     () =>
       Effect.gen(function* () {
@@ -1636,38 +1652,40 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             "",
           ),
         );
-      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+      }),
   );
 
-  it.live("says how to make a page again when this Leaf lacks its earlier files", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const { env, hook, page } = yield* heldPage("cli-remake");
-      yield* fs.writeFileString(
-        `${page}/layer.json`,
-        JSON.stringify({
-          format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
-          packages: [],
-        }),
-      );
-      for (const name of yield* fs.readDirectory(`${page}/revisions`)) {
-        if (name.endsWith(".json")) yield* fs.remove(`${page}/revisions/${name}`);
-      }
-      const told = [yield* hook("UserPromptSubmit", { prompt: "go" })];
-      for (const command of [["page", "state"], ["page", "check"], ["wait"]]) {
-        const { exitCode, stdout } = yield* runMainCli([...command, page], { env });
-        assert.strictEqual(exitCode, 1, command.join(" "));
-        told.push(stdout);
-      }
-      for (const words of told) {
-        assert.include(words, "make it again at the address the user has");
-        // `leaf page init` can't mend the old folder, only make the new page.
-        assert.match(words, /^((?!leaf page init).)*Move .*leaf page init/s);
-      }
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  it.effect(
+    "says how to make a page again when this Leaf lacks its earlier files",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { env, hook, page } = yield* heldPage("cli-remake");
+        yield* fs.writeFileString(
+          `${page}/layer.json`,
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            packages: [],
+          }),
+        );
+        for (const name of yield* fs.readDirectory(`${page}/revisions`)) {
+          if (name.endsWith(".json")) yield* fs.remove(`${page}/revisions/${name}`);
+        }
+        const told = [yield* hook("UserPromptSubmit", { prompt: "go" })];
+        for (const command of [["page", "state"], ["page", "check"], ["wait"]]) {
+          const { exitCode, stdout } = yield* runMainCli([...command, page], { env });
+          assert.strictEqual(exitCode, 1, command.join(" "));
+          told.push(stdout);
+        }
+        for (const words of told) {
+          assert.include(words, "make it again at the address the user has");
+          // `leaf page init` can't mend the old folder, only make the new page.
+          assert.match(words, /^((?!leaf page init).)*Move .*leaf page init/s);
+        }
+      }),
   );
 
-  it.live("refuses a page with no <head> without printing a crash", () =>
+  it.effect("refuses a page with no <head> without printing a crash", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const dir = yield* fs.makeTempDirectoryScoped();
@@ -1684,31 +1702,33 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.strictEqual(exitCode, 1);
       assert.include(stdout, '"head-count"');
       assert.strictEqual(stderr, "");
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
-  it.live("leaves a page alone that its session held before it ended and resumed", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const { hook, page, run } = yield* heldPage("cli-renew-left");
-      const left = `${page}-left`;
-      yield* run("page", "init", left, "--no-packages");
-      yield* run("page", "claim", left, "--alongside");
-      yield* run("session", "end", "cli-renew-left");
-      yield* run("page", "claim", page);
-      const record = JSON.stringify({
-        format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
-        packages: [],
-      });
-      yield* fs.writeFileString(`${left}/layer.json`, record);
-      const told = yield* hook("UserPromptSubmit", { prompt: "go" });
-      assert.include(told, "Is the kettle on?");
-      assert.notInclude(told, left);
-      assert.strictEqual(yield* fs.readFileString(`${left}/layer.json`), record);
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  it.effect(
+    "leaves a page alone that its session held before it ended and resumed",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { hook, page, run } = yield* heldPage("cli-renew-left");
+        const left = `${page}-left`;
+        yield* run("page", "init", left, "--no-packages");
+        yield* run("page", "claim", left, "--alongside");
+        yield* run("session", "end", "cli-renew-left");
+        yield* run("page", "claim", page);
+        const record = JSON.stringify({
+          format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+          packages: [],
+        });
+        yield* fs.writeFileString(`${left}/layer.json`, record);
+        const told = yield* hook("UserPromptSubmit", { prompt: "go" });
+        assert.include(told, "Is the kettle on?");
+        assert.notInclude(told, left);
+        assert.strictEqual(yield* fs.readFileString(`${left}/layer.json`), record);
+      }),
   );
 
-  it.live("tells a prompt what the agent left marked running, and for how long", () =>
+  it.effect("tells a prompt what the agent left marked running, and for how long", () =>
     Effect.gen(function* () {
       const { comment, hook, page, run } = yield* heldPage("cli-running");
       yield* hook("UserPromptSubmit", { prompt: "go" });
@@ -1719,10 +1739,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         "the page shows 1 item you marked running as “On it” until you answer or end it: " +
           `${comment} (“Boiling it”, for 0 min)`,
       );
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "says that a question the turn-end check asked stands on no passage where its words aren't on the page once",
     () =>
       Effect.gen(function* () {
@@ -1747,10 +1767,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
               "on no passage.\nIt is yours",
           );
         }
-      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "names the question under which the turn-end check asks a choice again in words",
     () =>
       Effect.gen(function* () {
@@ -1777,33 +1797,37 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           told,
           `Questions again, as message:${id}, with your message ${id} in its thread`,
         );
-      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+      }),
   );
 
-  it.live("the turn-end check asks afresh for a choice edited out of its message", () =>
-    Effect.gen(function* () {
-      const held = yield* heldPage("cli-ask-gone");
-      yield* held.run("page", "init", held.page, "--package", "default");
-      const choice =
-        'Which?\n\n<lf-options id="who"><lf-option id="ann" label="Ann">Ann</lf-option></lf-options>';
-      const { stdout } = yield* held.run(
-        ...["thread", "create", held.page, "--title", "Sign-off", "--text", choice],
-      );
-      const { id } = JSON.parse(stdout);
-      yield* held.run("thread", "edit", held.page, id, "--text", "Ann signs.");
-      yield* held.hook("UserPromptSubmit", { prompt: "go" });
-      const asked = yield* checkAsks(held, "Who signs?", { again: `message:${id}` });
-      const { events } = yield* withPageTransaction(held.page, {}, (txn) =>
-        Effect.succeed({ events: txn.events }),
-      );
-      assert.include(
-        events.find((event) => event.id === asked),
-        { kind: "comment" },
-      );
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+  it.effect(
+    "the turn-end check asks afresh for a choice edited out of its message",
+    () =>
+      Effect.gen(function* () {
+        const held = yield* heldPage("cli-ask-gone");
+        yield* held.run("page", "init", held.page, "--package", "default");
+        const choice =
+          'Which?\n\n<lf-options id="who"><lf-option id="ann" label="Ann">Ann</lf-option></lf-options>';
+        const { stdout } = yield* held.run(
+          ...["thread", "create", held.page, "--title", "Sign-off", "--text", choice],
+        );
+        const { id } = JSON.parse(stdout);
+        yield* held.run("thread", "edit", held.page, id, "--text", "Ann signs.");
+        yield* held.hook("UserPromptSubmit", { prompt: "go" });
+        const asked = yield* checkAsks(held, "Who signs?", {
+          again: `message:${id}`,
+        });
+        const { events } = yield* withPageTransaction(held.page, {}, (txn) =>
+          Effect.succeed({ events: txn.events }),
+        );
+        assert.include(
+          events.find((event) => event.id === asked),
+          { kind: "comment" },
+        );
+      }),
   );
 
-  it.live("tells the turn-end check who closed a question's thread", () =>
+  it.effect("tells the turn-end check who closed a question's thread", () =>
     Effect.gen(function* () {
       const { fork, page, run } = yield* heldPage("cli-closed-question");
       const ask = ["thread", "create", page, "--question", "--title", "Tea"];
@@ -1817,10 +1841,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ended.do[0].request.prompt,
         `message:${id}, in "Tea", closed by the user: Green or black?`,
       );
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
-  it.live("lists an answer the agent started for the turn-end check", () =>
+  it.effect("lists an answer the agent started for the turn-end check", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { fork, page, run } = yield* heldPage("cli-started-answer");
@@ -1831,7 +1855,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           '<lf-group id="ask" label="Which drink?"><lf-options id="drink"><lf-option id="tea" label="Tea">Tea</lf-option></lf-options></lf-group>' +
           "</main></body></html>",
       );
-      const stamped = yield* run("page", "stamp", page, "--text", "Second");
+      const stamped = yield* run("page", "publish", page, "--text", "Second");
       const { record } = yield* withPageTransaction(page, {}, (txn) =>
         txn.appendAdmitted({
           kind: "action",
@@ -1848,10 +1872,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ended.do[0].request.prompt,
         `- ${record.id}, the user's answer on widget drink: "Boiling it"`,
       );
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
-  it.live("names the package to add for a widget the page lacks in a message", () =>
+  it.effect("names the package to add for a widget the page lacks in a message", () =>
     Effect.gen(function* () {
       const { comment, env, page } = yield* heldPage("cli-unknown-widget");
       const refused = yield* runMainCliWithStdin(
@@ -1864,10 +1888,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         refused.stdout + refused.stderr,
         "run `leaf page init <page>` with `--package diagram`",
       );
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
-  it.live("says what a change of packages leaves out and leaves broken", () =>
+  it.effect("says what a change of packages leaves out and leaves broken", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { page, run } = yield* heldPage("cli-dropped-package");
@@ -1884,10 +1908,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         ["dropped-packages", "unready-reinit"],
       );
       assert.include(findings[1].text, "will not activate until `leaf page check`");
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
-  it.live("says whose message an edit can't change", () =>
+  it.effect("says whose message an edit can't change", () =>
     Effect.gen(function* () {
       const { comment, env, page } = yield* heldPage("cli-foreign-edit");
       for (const [message, code, says] of [
@@ -1903,7 +1927,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
         assert.include(error, says);
       }
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
   /** The report of a repair fork that began at `page`'s first revision. */
@@ -1917,24 +1941,28 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
     },
   });
 
-  it.live(
+  it.effect(
     "names the file to compare the page with where a repair's report failed",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const { fork, hook, page } = yield* heldPage("cli-repair-failed");
         const authored = yield* fs.readFileString(`${page}/index.html`);
-        yield* fork({ ...repairReport(page), failed: "timed out", step_failed: true });
+        yield* fork({
+          ...repairReport(page),
+          failed: "timed out",
+          step_failed: true,
+        });
         const told = yield* hook("PostToolBatch");
         const file = /compare index\.html with (\S+) before you build on it\./.exec(
           told,
         );
         assert.isNotNull(file, told);
         assert.strictEqual(yield* fs.readFileString(file![1]!), authored);
-      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "fails a repair's report that Leaf can't compare with the page it began from",
     () =>
       Effect.gen(function* () {
@@ -1948,13 +1976,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           `${page}/index.html`,
           html.replace("T</h1>", "U</h1>"),
         );
-        const ran = yield* fork({ ...repairReport(page), answer: '{"undone": null}' });
+        const ran = yield* fork({
+          ...repairReport(page),
+          answer: '{"undone": null}',
+        });
         assert.notStrictEqual(ran.exitCode, 0, ran.stdout);
         assert.include(ran.stderr, "lacks the files of r1-");
-      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "sends the agent back to the skill at a path it can open after a compaction",
     () =>
       Effect.gen(function* () {
@@ -1964,10 +1995,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const skill = /reread (\S+SKILL\.md)/.exec(told)?.[1] ?? "";
         assert.isTrue(skill.startsWith("/"), told);
         assert.isTrue(yield* fs.exists(skill), told);
-      }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+      }),
   );
 
-  it.live("notes on the page when a watch started and that it woke the session", () =>
+  it.effect("notes on the page when a watch started and that it woke the session", () =>
     Effect.gen(function* () {
       const { env, hook, page } = yield* heldPage("cli-watch");
       yield* hook("Stop");
@@ -1986,10 +2017,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const lasted = Date.parse(String(ts)) - Date.parse(String(started));
       assert.isAtLeast(lasted, 0);
       assert.isBelow(lasted, 600_000);
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
-  it.live("names no update as owed before the agent has been shown it", () =>
+  it.effect("names no update as owed before the agent has been shown it", () =>
     Effect.gen(function* () {
       const { hook } = yield* heldPage("cli-unshown");
       yield* hook("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
@@ -1998,53 +2029,58 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         prompt_id: "p1",
       });
       assert.notInclude(typed, "no answer");
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+    }),
   );
 
-  it.live("names an update as owed unless a start came after it was handed over", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const { hook, page, run, comment } = yield* heldPage("cli-early-start");
-      const transcript_path = `${page}/../transcript.jsonl`;
-      yield* fs.writeFileString(transcript_path, "");
-      /** Run a hook and enter what it says in the transcript, as Claude Code does. */
-      const hear = (event: string, payload: Record<string, unknown> = {}) =>
-        hook(event, { transcript_path, ...payload }).pipe(
-          Effect.tap((told) => {
-            const attachment = {
-              type: "hook_additional_context",
-              content: [told],
-              hookName: event,
-            };
-            const row = JSON.stringify({ type: "attachment", attachment });
-            return fs.writeFileString(transcript_path, `${row}\n`, { flag: "a" });
+  it.effect(
+    "names an update as owed unless a start came after it was handed over",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { hook, page, run, comment } = yield* heldPage("cli-early-start");
+        const transcript_path = `${page}/../transcript.jsonl`;
+        yield* fs.writeFileString(transcript_path, "");
+        /** Run a hook and enter what it says in the transcript, as Claude Code does. */
+        const hear = (event: string, payload: Record<string, unknown> = {}) =>
+          hook(event, { transcript_path, ...payload }).pipe(
+            Effect.tap((told) => {
+              const attachment = {
+                type: "hook_additional_context",
+                content: [told],
+                hookName: event,
+              };
+              const row = JSON.stringify({ type: "attachment", attachment });
+              return fs.writeFileString(transcript_path, `${row}\n`, { flag: "a" });
+            }),
+          );
+        const start = (id: string) =>
+          run("task", "status", page, id, "running", "--text=looking it up");
+        yield* hear("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
+        yield* start(comment);
+        const { record } = yield* withPageTransaction(page, {}, (txn) =>
+          txn.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Which hinge?",
           }),
         );
-      const start = (id: string) =>
-        run("task", "status", page, id, "running", "--text=looking it up");
-      yield* hear("UserPromptSubmit", { prompt: "go", prompt_id: "p1" });
-      yield* start(comment);
-      const { record } = yield* withPageTransaction(page, {}, (txn) =>
-        txn.appendAdmitted({
-          kind: "comment",
-          author: "user",
-          revision: 1,
-          text: "Which hinge?",
-        }),
-      );
-      yield* start(record.id);
-      assert.include(yield* hear("PostToolBatch"), "Which hinge?");
-      yield* hear("Stop");
-      const told = yield* hear("UserPromptSubmit", { prompt: "go", prompt_id: "p2" });
-      assert.include(
-        told,
-        `1 acknowledged user update with no answer (\`leaf thread reply ${record.id}:`,
-      );
-      assert.include(told, `end it: ${comment} `);
-    }).pipe(Effect.scoped, Effect.provide(pageLayer)),
+        yield* start(record.id);
+        assert.include(yield* hear("PostToolBatch"), "Which hinge?");
+        yield* hear("Stop");
+        const told = yield* hear("UserPromptSubmit", {
+          prompt: "go",
+          prompt_id: "p2",
+        });
+        assert.include(
+          told,
+          `1 acknowledged user update with no answer (\`leaf thread reply ${record.id}:`,
+        );
+        assert.include(told, `end it: ${comment} `);
+      }),
   );
 
-  it.live(
+  it.effect(
     "a message whose diagram doesn't draw is refused before it posts",
     () =>
       Effect.gen(function* () {
@@ -2085,11 +2121,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           { env: { ...env, LEAF_BROWSER_EXECUTABLE: `${pageDir}/not-a-browser` } },
         );
         assert.strictEqual(unrun.exitCode, 0, unrun.stdout);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a thread goes on a part only where its picture drew it",
     () =>
       Effect.gen(function* () {
@@ -2119,11 +2155,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const wrong = yield* on("node:Nope");
         assert.deepStrictEqual([wrong.exitCode, codes(wrong)], [1, ["unanchorable"]]);
         assert.include(wrong.error, "it drew node:Seed, node:Hopper");
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a comment on a chart's point doesn't fail the page's render check",
     () =>
       Effect.gen(function* () {
@@ -2137,11 +2173,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(exitCode, 0);
         const report = yield* leaf("page", "check", "--render", pageDir);
         assert.notInclude(codes(report), "undrawn-part");
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a message whose HTML doesn't validate shows the HTML its Markdown drew",
     () =>
       Effect.gen(function* () {
@@ -2159,10 +2195,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "the HTML in the comment doesn't validate. Its Markdown draws this HTML, where the findings count lines:",
         );
         assert.include(refused.error, '   2  <p><lf-diagram id="d"><pre>');
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("a refused message or summary says how to give its text", () =>
+  it.effect("a refused message or summary says how to give its text", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
       const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
@@ -2197,15 +2233,15 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       }
       const folded = yield* leaf("thread", "summarize", pageDir, ...run, "--text=");
       assert.strictEqual(folded.exitCode, 0, folded.error);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a message can't take an id that an earlier version of the page held", () =>
+  it.effect("a message can't take an id that an earlier version of the page held", () =>
     Effect.gen(function* () {
       const { leaf, pageDir, write } = yield* madePage('<p id="gone">Hello</p>');
-      yield* leaf("page", "stamp", pageDir, "--text=First");
+      yield* leaf("page", "publish", pageDir, "--text=First");
       yield* write('<p id="kept">Hello</p>');
-      yield* leaf("page", "stamp", pageDir, "--text=Second");
+      yield* leaf("page", "publish", pageDir, "--text=Second");
       const refused = yield* leaf(
         ...["thread", "create", pageDir, "--title=T"],
         '--text=<b id="gone">x</b>',
@@ -2216,10 +2252,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         '--text=<b id="new">x</b>',
       );
       assert.strictEqual(fresh.exitCode, 0, fresh.error);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a quote of a file the page shows is found in the file", () =>
+  it.effect("a quote of a file the page shows is found in the file", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { leaf, pageDir } = yield* madePage(
@@ -2242,10 +2278,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         twice.findings?.map(({ code, values }) => [code, values["found"]]),
         [["unplaced-quote", 2]],
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a reply that starts a task names its turn, and an edit its revision", () =>
+  it.effect("a reply that starts a task names its turn, and an edit its revision", () =>
     Effect.gen(function* () {
       const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
       const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
@@ -2266,7 +2302,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       assert.isString(reply.turn, reply.error);
       const logged = yield* withPageTransaction(pageDir, {}, ({ events }) =>
         Effect.succeed(events.find((event) => event.id === reply.id)),
-      ).pipe(Effect.provide(FileLock.layer));
+      );
       assert.strictEqual(logged?.kind, "reply");
       assert.strictEqual(logged?.turn, reply.turn);
       assert.deepStrictEqual(logged?.task, {
@@ -2277,10 +2313,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
 
       const edit = yield* leaf("thread", "edit", pageDir, id, "--text=<b>y</b>");
       assert.strictEqual(edit.records?.[0]?.revision, 1);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a message may hold a table inside another element on one line", () =>
+  it.effect("a message may hold a table inside another element on one line", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
       const posted = yield* leaf(
@@ -2288,10 +2324,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         "--text=Results: <span><table><tr><td>1</td></tr></table></span>",
       );
       assert.strictEqual(posted.exitCode, 0, posted.error);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a thread on a page with no revision yet is told to write one", () =>
+  it.effect("a thread on a page with no revision yet is told to write one", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<lf-nothing></lf-nothing>");
       const refused = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
@@ -2303,10 +2339,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             `which \`leaf page state ${pageDir}\` prints as \`source.error\``,
         ],
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("an edit from outside a session is told the field it lacks", () =>
+  it.effect("an edit from outside a session is told the field it lacks", () =>
     Effect.gen(function* () {
       const { env, leaf, pageDir } = yield* madePage("<p>Hello</p>");
       const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
@@ -2319,10 +2355,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         JSON.parse(stdout).error,
         'Instance does not have required property "agent"; or /author "agent" does not match "user"',
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a write that admission refuses answers with its finding", () =>
+  it.effect("a write that admission refuses answers with its finding", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage('<p id="intro">Hello</p>');
       const { id } = yield* leaf("thread", "create", pageDir, "--title=T", "--text=x");
@@ -2333,10 +2369,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       yield* leaf("task", "status", pageDir, task.id, "done");
       const reopened = yield* leaf("task", "status", pageDir, task.id, "later");
       assert.deepStrictEqual([reopened.exitCode, codes(reopened)], [1, ["ended-task"]]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "a wait says why a page's server wouldn't start again, naming the page",
     () =>
       Effect.gen(function* () {
@@ -2347,7 +2383,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
         const handedOver = (pageDir: string, waiting: Fiber.Fiber<unknown, unknown>) =>
           Effect.gen(function* () {
-            while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handover")) {
+            while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handoff")) {
               assert.isUndefined(waiting.pollUnsafe(), "the wait ended early");
               yield* Effect.sleep(Duration.millis(50));
             }
@@ -2362,10 +2398,12 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         // The wait stands still while its page's server dies and loses the address.
         const later = yield* Effect.forkChild(runMainProcess(["wait", page], { env }));
         yield* handedOver(page, later);
-        const signal = (name: string, pattern: string) =>
-          assert.isTrue(Bun.spawnSync(["pkill", `-${name}`, "-f", pattern]).success);
-        signal("STOP", ` wait ${page}`);
-        signal("KILL", `_serve.*${page}`);
+        const [waitProc] = (yield* listProcesses).filter(
+          ({ argv }) => argv.includes("wait") && argv.some((a) => a.endsWith(page)),
+        );
+        assert.isDefined(waitProc);
+        process.kill(waitProc!.pid, "SIGSTOP");
+        yield* killServer(page, url);
         yield* Effect.acquireRelease(
           Effect.try(() =>
             Bun.serve({
@@ -2376,7 +2414,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           ).pipe(Effect.retry(Schedule.spaced("20 millis"))),
           (other) => Effect.promise(() => other.stop(true)),
         );
-        signal("CONT", ` wait ${page}`);
+        process.kill(waitProc!.pid, "SIGCONT");
         const ended = yield* Fiber.join(later);
         assert.strictEqual(ended.exitCode, 2, ended.stderr);
         assert.deepStrictEqual(codes(JSON.parse(ended.stdout).findings), down);
@@ -2400,11 +2438,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const delivered = yield* Fiber.join(both);
         assert.strictEqual(delivered.batches[0].page, other);
         assert.deepStrictEqual(codes(delivered.findings), down.slice(0, 1));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a page the next Leaf can't serve stays up, and the prompt says why",
     () =>
       Effect.gen(function* () {
@@ -2453,11 +2491,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.include(prompted, reason);
           yield* serves;
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a page whose package broke is named to the agent, never read without it",
     () =>
       Effect.gen(function* () {
@@ -2493,11 +2531,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           assert.strictEqual(refused.exitCode, 1, refused.stdout);
           assert.include(refused.stderr, "Leaf can't read the page");
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a start leaves a page with the live session it was given to",
     () =>
       Effect.gen(function* () {
@@ -2513,9 +2551,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "claim",
           yield* stampedPage(maker, `${dir}/other`),
         );
-        const service = fs.readFileString(
-          SERVICE.file(`${page}/${SERVICE_FILE}`, yield* Path.Path),
-        );
+        const service = fs.readFileString(`${page}/${SERVICE_FILE}`);
         const before = yield* service;
 
         const again = yield* runMainCli(["server", "start", page], { env: maker });
@@ -2527,16 +2563,18 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.strictEqual(state.claim_session, "taker");
         assert.strictEqual(yield* service, before);
         yield* untilAnswers(url, true);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "a start takes and serves a page whose holder has ended",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-start-ended-" });
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-start-ended-",
+        });
         const maker = sessionEnv(`${dir}/state`, "maker");
         const successor = sessionEnv(`${dir}/state`, "successor");
         const { page, url } = yield* servedPage(maker, `${dir}/page`);
@@ -2547,11 +2585,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const state = yield* leafJson(successor, "page", "state", page);
         assert.strictEqual(state.claim_session, "successor");
         yield* untilAnswers(url, true);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "the site shows how to list what leaf runs",
     () =>
       Effect.gen(function* () {
@@ -2597,11 +2635,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           listed.some((line) => line.includes("grep")),
           listed.join("\n"),
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "guides thread reply selection, owed-answer refusals, idempotent answers, and emoji resolution",
     () =>
       Effect.gen(function* () {
@@ -2757,19 +2795,16 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             revision: 1,
             emoji: "👍",
           }),
-        ).pipe(
-          Effect.map(({ record }) => record),
-          Effect.provide(Layer.mergeAll(FileLock.layer, RevisionCache.layer)),
-        );
+        ).pipe(Effect.map(({ record }) => record));
         const resolved = yield* leafJson(env, "thread", "resolve", page, reaction.id);
         assert.strictEqual(resolved.kind, "resolve");
         assert.strictEqual(resolved.thread, reaction.id);
         assert.deepStrictEqual(yield* nextHookNotes(), []);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "every write prints the exact logged record, rejects retired flags & blank titles cleanly, collapses multiline titles, and resolves any message in a thread",
     () =>
       Effect.gen(function* () {
@@ -2795,7 +2830,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const stamped = yield* leafJson(
           env,
           "page",
-          "stamp",
+          "publish",
           page,
           "--text",
           "first cut",
@@ -2807,13 +2842,13 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         );
 
         const duplicateStamp = yield* runMainCli(
-          ["page", "stamp", page, "--text", "again"],
+          ["page", "publish", page, "--text", "again"],
           { env },
         );
         assert.strictEqual(duplicateStamp.exitCode, 1);
         assert.include(
           JSON.parse(duplicateStamp.stdout).error,
-          "already stamped as v1",
+          "already published as v1",
         );
 
         const claimed = yield* leafJson(env, "page", "claim", page);
@@ -2963,10 +2998,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
 
         const closed = yield* leafJson(env, "thread", "resolve", page, laterId);
         assert.deepStrictEqual([closed.kind, closed.thread], ["resolve", rootId]);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "harness commands report usage errors cleanly on stderr and accept options in any order",
     () =>
       Effect.gen(function* () {
@@ -2999,10 +3034,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         const help = yield* runMainCli(["hook", "--help"], { env });
         assert.strictEqual(help.exitCode, 0, help.stderr);
         assert.include(help.stdout, "--harness");
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("refuses a message only where it holds nothing at all", () =>
+  it.effect("refuses a message only where it holds nothing at all", () =>
     Effect.gen(function* () {
       const { leaf, pageDir } = yield* madePage("<p>Hello</p>");
       const create = (text: string) =>
@@ -3014,10 +3049,10 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         (yield* readEvents(pageDir)).filter((e) => "text" in e).map((e) => e["text"]),
         [" ", " "],
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "takes a reply's words from --file, from stdin, or from neither for a title",
     () =>
       Effect.gen(function* () {
@@ -3058,13 +3093,13 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           (renamed.records as ReadonlyArray<EventRecord>).map(({ kind }) => kind),
           ["thread_title"],
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("answers an update with one emoji, and with nothing beside it", () =>
+  it.effect("answers an update with one emoji, and with nothing beside it", () =>
     Effect.gen(function* () {
       const { env, pageDir, leaf } = yield* madePage("<p>Hello</p>");
-      yield* leaf("page", "stamp", pageDir, "--text=v1");
+      yield* leaf("page", "publish", pageDir, "--text=v1");
       const thanks = yield* comment(pageDir, "Thanks!");
       const reply = ["thread", "reply", answerRef(pageDir, thanks.id, null), "--done"];
       const both = yield* leaf(...reply, "--emoji=👍", "--text=Glad.");
@@ -3077,6 +3112,6 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       );
       const threads = buildThreads(yield* readEvents(pageDir), { within: new Map() });
       assert.deepStrictEqual(updatesToAnswer(threads.get(thanks.id)!), []);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 });

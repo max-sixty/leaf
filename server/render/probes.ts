@@ -5,7 +5,7 @@
  */
 import { Data, Effect, Predicate, type Scope } from "effect";
 import type * as Playwright from "playwright-core";
-import { renderProbePath } from "../platform/render-host";
+import { readRenderProbe } from "../platform/render-host";
 import type { OutputReading } from "./findings";
 import * as readiness from "./readiness";
 import {
@@ -190,7 +190,7 @@ export const observeOutputs = (page: Playwright.Page) =>
         };
         collected.push(entry);
       });
-      await page.addInitScript({ path: renderProbePath("outputs.js") });
+      await page.addInitScript(readRenderProbe("outputs.ts"));
     });
   });
 
@@ -265,13 +265,35 @@ const isLeafFrameFn = (): boolean =>
 const leafFrame = (frame: Playwright.Frame) =>
   tryPlaywright(() => frame.evaluate(isLeafFrameFn));
 
-const holdingFrames = (frame: Playwright.Frame) =>
-  tryPlaywright(async () => {
+const scopedFrameElement = (
+  frame: Playwright.Frame,
+): Effect.Effect<Playwright.ElementHandle, PlaywrightOpError, Scope.Scope> =>
+  Effect.acquireRelease(
+    tryPlaywright(() => frame.frameElement()),
+    (el) => closeWithin(() => el.dispose()),
+  );
+
+const evalFrameElement = <A>(
+  frame: Playwright.Frame,
+  fn: (el: unknown) => A,
+): Effect.Effect<A, PlaywrightOpError> =>
+  Effect.scoped(
+    scopedFrameElement(frame).pipe(
+      Effect.flatMap((el) => tryPlaywright(() => el.evaluate(fn))),
+    ),
+  );
+
+const holdingFrames = (
+  frame: Playwright.Frame,
+): Effect.Effect<Array<Playwright.ElementHandle>, PlaywrightOpError, Scope.Scope> =>
+  Effect.gen(function* () {
     const elements: Array<Playwright.ElementHandle> = [];
-    let current: Playwright.Frame | null = frame;
-    while (current !== null && current.parentFrame() !== null) {
-      elements.push(await current.frameElement());
-      current = current.parentFrame();
+    for (
+      let current: Playwright.Frame | null = frame;
+      current !== null && current.parentFrame() !== null;
+      current = current.parentFrame()
+    ) {
+      elements.push(yield* scopedFrameElement(current));
     }
     return elements;
   });
@@ -282,79 +304,62 @@ const showFrame = (
   state: HeldServerState | null | undefined,
   readyOptions: ReadinessOptions,
 ) =>
-  Effect.gen(function* () {
-    const elements = yield* holdingFrames(frame);
-    const allShown = yield* tryPlaywright(async () => {
+  Effect.scoped(
+    Effect.gen(function* () {
+      const elements = yield* holdingFrames(frame);
       for (const el of elements) {
-        if (!(await el.evaluate(showsFn))) return false;
+        if (!(yield* tryPlaywright(() => el.evaluate(showsFn)))) return;
       }
-      return true;
-    });
-    if (!allShown) return;
-
-    const held = yield* tryPlaywright(async () => {
-      const list: Array<Playwright.JSHandle> = [];
       for (const el of elements) {
-        list.push(await el.evaluateHandle(holdersFn));
+        yield* Effect.acquireRelease(
+          tryPlaywright(() => el.evaluateHandle(holdersFn)),
+          (boxes) =>
+            closeWithin(async () => {
+              await boxes.evaluate(putBackFn).catch(() => undefined);
+              await boxes.dispose();
+            }),
+        );
       }
-      return list;
-    });
-
-    const holder = yield* tryPlaywright(() => elements[0]!.ownerFrame());
-    yield* Effect.gen(function* () {
-      let scrolledAll = true;
-      for (const el of [...elements].reverse()) {
-        const owner = yield* tryPlaywright(() => el.ownerFrame());
-        if (owner !== null && owner.parentFrame() !== null) {
-          const renderedOk = yield* tryPlaywright(() =>
-            owner.evaluate(renderedFrameFn),
-          );
-          if (!renderedOk) {
-            scrolledAll = false;
-            break;
+      const holder = yield* tryPlaywright(() => elements[0]!.ownerFrame());
+      yield* Effect.gen(function* () {
+        for (const el of [...elements].reverse()) {
+          const owner = yield* tryPlaywright(() => el.ownerFrame());
+          if (
+            owner !== null &&
+            owner.parentFrame() !== null &&
+            !(yield* tryPlaywright(() => owner.evaluate(renderedFrameFn)))
+          ) {
+            return;
+          }
+          yield* tryPlaywright(() => el.scrollIntoViewIfNeeded());
+        }
+        if (holder !== null) {
+          yield* tryPlaywright(() => holder.evaluate(renderedFrameFn));
+          if (yield* tryPlaywright(() => elements[0]!.evaluate(seenFn))) {
+            if (holder.parentFrame() === null) {
+              yield* waitUntilReady(page, state, readyOptions);
+            } else {
+              yield* waitUntilReady(holder, undefined, {
+                timeoutMs: readyOptions.timeoutMs,
+              });
+            }
           }
         }
-        yield* tryPlaywright(() => el.scrollIntoViewIfNeeded());
-      }
-      if (scrolledAll && holder !== null) {
-        yield* tryPlaywright(() => holder.evaluate(renderedFrameFn));
-        const seen = yield* tryPlaywright(() => elements[0]!.evaluate(seenFn));
-        if (seen) {
-          if (holder.parentFrame() === null) {
-            yield* waitUntilReady(page, state, readyOptions);
-          } else {
-            yield* waitUntilReady(holder, undefined, {
-              timeoutMs: readyOptions.timeoutMs,
-            });
-          }
-        }
-      }
-    }).pipe(
-      Effect.catchIf(
-        (err): err is PlaywrightOpError =>
-          err._tag === "PlaywrightOpError" && err.isTimeout,
-        () => Effect.void,
-      ),
-      Effect.ensuring(
-        tryPlaywright(async () => {
-          for (const boxes of held) {
-            await boxes.evaluate(putBackFn).catch(() => undefined);
-            await boxes.dispose().catch(() => undefined);
-          }
-          for (const el of elements) {
-            await el.dispose().catch(() => undefined);
-          }
-        }).pipe(Effect.ignore),
-      ),
-    );
-  });
+      }).pipe(
+        Effect.catchIf(
+          (err): err is PlaywrightOpError =>
+            err._tag === "PlaywrightOpError" && err.isTimeout,
+          () => Effect.void,
+        ),
+      );
+    }),
+  );
 
 const awaitUnshown = (frame: Playwright.Frame) =>
-  Effect.gen(function* () {
-    const element = yield* tryPlaywright(() => frame.frameElement());
-    yield* Effect.gen(function* () {
-      const seen = yield* tryPlaywright(() => element.evaluate(seenFn));
-      if (seen) return;
+  Effect.scoped(
+    Effect.gen(function* () {
+      const element = yield* scopedFrameElement(frame);
+      if (yield* tryPlaywright(() => element.evaluate(seenFn))) return;
       const ready = yield* waitUntilReady(frame, undefined, {
         timeoutMs: UNSHOWN_STALL_MS,
       }).pipe(Effect.result);
@@ -370,10 +375,8 @@ const awaitUnshown = (frame: Playwright.Frame) =>
           "the sample's host never heard it arrive",
         );
       }
-    }).pipe(
-      Effect.ensuring(Effect.promise(() => element.dispose().catch(() => undefined))),
-    );
-  });
+    }),
+  );
 
 export const startNearWork = (
   target: ProbeTarget,
@@ -394,28 +397,17 @@ export const startNearWork = (
         tried.add(frame);
         yield* Effect.gen(function* () {
           const holder = frame.parentFrame();
-          if (holder !== null && holder.parentFrame() !== null) {
-            const holderEl = yield* tryPlaywright(() => holder.frameElement());
-            const holderSeen = yield* tryPlaywright(() =>
-              holderEl.evaluate(seenFn),
-            ).pipe(
-              Effect.ensuring(
-                Effect.promise(() => holderEl.dispose().catch(() => undefined)),
-              ),
-            );
-            if (holderSeen && (yield* leafFrame(holder))) {
-              yield* waitUntilReady(holder, undefined, {
-                timeoutMs: readyOptions.timeoutMs,
-              });
-            }
+          if (
+            holder !== null &&
+            holder.parentFrame() !== null &&
+            (yield* evalFrameElement(holder, seenFn)) &&
+            (yield* leafFrame(holder))
+          ) {
+            yield* waitUntilReady(holder, undefined, {
+              timeoutMs: readyOptions.timeoutMs,
+            });
           }
-          const frameEl = yield* tryPlaywright(() => frame.frameElement());
-          const unseen = yield* tryPlaywright(() => frameEl.evaluate(unseenFn)).pipe(
-            Effect.ensuring(
-              Effect.promise(() => frameEl.dispose().catch(() => undefined)),
-            ),
-          );
-          if (unseen) {
+          if (yield* evalFrameElement(frame, unseenFn)) {
             yield* showFrame(frame, page, state, readyOptions);
             yield* awaitUnshown(frame);
           }
@@ -449,6 +441,6 @@ export const installWindowErrors = (
           resizeLoop: Boolean(raw["resizeLoop"]),
         });
       });
-      await page.addInitScript({ path: renderProbePath("init.js") });
+      await page.addInitScript(readRenderProbe("init.ts"));
     });
   });

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Search rollout — Open items</title>
+    <meta
+      name="description"
+      content="Interactive Open items ledger combining Decisions, Recommended actions, In progress tasks, reversible Calls, optional Proposals, and Done outcomes."
+    />
+    <style>
+      #oi-page {
+        --lf-block-frame: 1;
+      }
+
+      #oi-details {
+        margin-block-start: var(--lf-sp-5);
+        padding-block-start: var(--lf-sp-4);
+        border-block-start: 1px solid var(--lf-rule);
+      }
+
+      #oi-details lf-group {
+        margin-block-start: var(--lf-sp-4);
+      }
+    </style>
+  </head>
+  <body>
+    <main id="oi-page" class="layout-column">
+      <header id="oi-header">
+        <h1>Search rollout</h1>
+        <p class="lf-lede">
+          Everything waiting on you, what the agent has in hand, calls you can reverse,
+          optional proposals, and finished outcomes in one place.
+        </p>
+      </header>
+
+      <lf-open-items id="open-items">
+        <lf-open-item
+          id="oi-two-pass"
+          kind="call"
+          label="Kept two-pass variance for numerical accuracy"
+          for="oi-variance"
+        >
+          <p>
+            Multi-dimensional inputs run 1.6x slower; reverse to switch to a shifted
+            single pass.
+          </p>
+        </lf-open-item>
+        <lf-open-item
+          id="oi-retry-order"
+          kind="call"
+          label="Kept existing retry backoff order"
+        >
+          <p>
+            Matched the previous release so alerts stay comparable during the rollout.
+          </p>
+          <details>
+            <summary>Why keep it for now</summary>
+            <p>
+              Changing jitter and index rollout in the same release would make latency
+              regressions harder to attribute.
+            </p>
+          </details>
+        </lf-open-item>
+        <lf-open-item
+          id="oi-stop-btn"
+          kind="proposal"
+          label="Add a Stop button on active runs"
+        >
+          <p>
+            Halt a running task directly from this page instead of switching to the
+            terminal.
+          </p>
+        </lf-open-item>
+        <lf-open-item
+          id="oi-focus-flake"
+          kind="proposal"
+          label="Convert focus regression test to block script loading"
+        >
+          <p>
+            Today it only catches the race on Linux CI; holding the module makes it fail
+            deterministically everywhere.
+          </p>
+        </lf-open-item>
+        <lf-open-item
+          id="oi-merged-412"
+          kind="done"
+          label="Merged #412, the cache warm-up fix"
+        >
+          <p>Landed on main after CI passed; branch deleted.</p>
+        </lf-open-item>
+        <lf-open-item
+          id="oi-docs-note"
+          kind="done"
+          label="Updated runbook with rollback command"
+        ></lf-open-item>
+      </lf-open-items>
+
+      <section id="oi-details">
+        <h2>Questions &amp; evidence</h2>
+
+        <lf-group id="oi-pilot-group" label="Who gets the new search index first?">
+          <h3>Who gets the new search index first?</h3>
+          <p>
+            In a replay of 10,000 queries, p95 latency fell from 460 ms to 180 ms on the
+            new index.
+          </p>
+          <lf-options id="oi-pilot">
+            <lf-option id="oi-staff" label="Staff only">
+              <strong class="lf-recommended">Staff only</strong>
+              <p>Catch permission edge cases before customers can see them.</p>
+            </lf-option>
+            <lf-option id="oi-beta" label="All beta teams">
+              <strong>All beta teams</strong>
+              <p>Exercises large workspaces sooner, with higher blast radius.</p>
+            </lf-option>
+          </lf-options>
+        </lf-group>
+
+        <lf-group id="oi-rollback-group" label="When should we roll back?">
+          <h3>When should we roll back?</h3>
+          <p>
+            Switching back to the old index takes under a minute. A short spike can also
+            clear on its own.
+          </p>
+          <lf-options id="oi-rollback">
+            <lf-option id="oi-1m">After 1 minute above 460 ms</lf-option>
+            <lf-option id="oi-5m">After 5 minutes above 460 ms</lf-option>
+          </lf-options>
+        </lf-group>
+
+        <lf-group id="oi-alert-group" label="Enable noisy-shard paging for the pilot?">
+          <h3>Enable noisy-shard paging for the pilot?</h3>
+          <p>
+            Paging wakes the on-call engineer on a single slow shard during business
+            hours.
+          </p>
+          <lf-options id="oi-alert" no-other>
+            <lf-option id="oi-alert-off" label="Keep digest only">
+              <strong class="lf-recommended">Keep digest only</strong>
+              <p>Avoids false pages while the shard rebalancer settles.</p>
+            </lf-option>
+            <lf-option id="oi-alert-on" label="Enable paging">
+              <strong>Enable paging</strong>
+              <p>Catches stuck shards within two minutes.</p>
+            </lf-option>
+          </lf-options>
+        </lf-group>
+
+        <section id="oi-variance">
+          <h3>Variance computation</h3>
+          <p>
+            Two-pass variance avoids catastrophic cancellation when values cluster far
+            from zero, at 1.6x runtime on wide multi-dimensional arrays.
+          </p>
+        </section>
+
+        <section id="oi-release-notes">
+          <h3>Release notes</h3>
+          <p>
+            Draft includes the rollback steps and awaits an after-hours contact before
+            sending to beta teams.
+          </p>
+        </section>
+
+        <details id="oi-earlier">
+          <summary>Earlier settled decision</summary>
+          <lf-group id="oi-metric-group" label="Which latency triggers a rollback?">
+            <h3>Which latency triggers a rollback?</h3>
+            <lf-options id="oi-metric" settled across>
+              <lf-option id="oi-median">Median</lf-option>
+              <lf-option id="oi-p95">95th percentile</lf-option>
+            </lf-options>
+          </lf-group>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>

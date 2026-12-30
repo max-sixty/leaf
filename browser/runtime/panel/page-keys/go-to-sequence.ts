@@ -28,16 +28,16 @@ import { Margin } from "../../annotations/overlay.js";
 import { objectIds } from "../../base/ids.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import type { AtomRead } from "../../base/state-atom.js";
-import { letGo } from "../../readings/let-go.js";
+import { blurToReading } from "../../readings/focus-return.js";
 import { takesLetters } from "../../dom/focus-targets.js";
-import { documentHoldsKeysAtom, focused, onCurrentLocation } from "../../dom/focus.js";
+import { documentHoldsKeysAtom, focused, onLocationChange } from "../../dom/focus.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { keyReading, reachOf, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
-import { counted } from "../../lib/words.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
+import { counted } from "../../lib/text-format.js";
 import {
   createHintSession,
   HINT_KEYS,
@@ -47,7 +47,7 @@ import {
 import type { ChipFace, HintMeasure } from "../../readings/key-badges/hints.js";
 import { focusedThreadTarget } from "../../records/thread/focus.js";
 import { Notifications } from "../../transport/notifications.js";
-import { PageMapDoor } from "../page-map-dialog.js";
+import { PageMapDoor } from "../../features/annotation-inventory.js";
 import { placeThreadEdge } from "../reading-steps.js";
 import { edgeRow, jumpsAtom, PAGE_EDGES, stepToEdge } from "./go-to-jumps.js";
 import {
@@ -399,7 +399,7 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
       switch (command) {
         case "navigation.page.focus":
           rest();
-          letGo();
+          blurToReading();
           return;
         case "navigation.target":
           if (binding !== null) hints.type(spell(binding), say);
@@ -431,7 +431,7 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
       if (read(goToAtom) && when()) rest();
     };
     yield* registered(() =>
-      onCurrentLocation(restIf(() => takesLetters(focused(read)))),
+      onLocationChange(restIf(() => takesLetters(focused(read)))),
     );
     yield* registered(() =>
       registry.subscribe(

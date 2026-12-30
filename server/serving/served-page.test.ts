@@ -286,7 +286,7 @@ describe("server/serving/served-page", () => {
           verb: "pick",
           detail: { value: "a" },
           attempt: "attempt-000000000001",
-          says: "Picked “a”",
+          summary: "Picked “a”",
         },
         {
           kind: "comment",
@@ -320,7 +320,7 @@ describe("server/serving/served-page", () => {
       name: "r1-0123456789abcdef",
       activatedAt: NOW,
       htmlRelPath: "revisions/r1.html",
-      executable: "r1-exec",
+      reloadDigest: "r1-exec",
       artifact: {
         html: new TextEncoder().encode(html),
         resources: new Map(),
@@ -361,7 +361,7 @@ describe("server/serving/served-page", () => {
     expect(r1View.undo[0]?.newest).toBe(true);
     expect(r1View.undo[0]?.event.id).toBe("c1");
     expect(r1View.undo.find((u) => u.event.id === "a1")?.event).toMatchObject({
-      says: "Picked “a”",
+      summary: "Picked “a”",
     });
 
     // History includes comment + action (newest first), excluding activation + seen.
@@ -392,7 +392,7 @@ describe("server/serving/served-page", () => {
         parseSourceDocument(
           `<main><lf-options id="roof"><lf-option id="felt"${felt}>Felt</lf-option><lf-option id="cedar">Cedar</lf-option><lf-option id="steel"${steel}>Steel</lf-option></lf-options></main>`,
         );
-      const documents = [roof(), roof(" restated", " selected")];
+      const documents = [roof(), roof(" invalidated", " selected")];
       const view = createMemoryPageView({
         revisions: new Map(
           documents.map((document, at) => [
@@ -411,7 +411,7 @@ describe("server/serving/served-page", () => {
         attention: false,
         revision,
         activation: `r${revision}-0123456789abcdef`,
-        ...(revision === 2 ? { restated: ["felt"] } : {}),
+        ...(revision === 2 ? { invalidated: ["felt"] } : {}),
       });
       const log: Array<EventRecord> = [activation(1, 1)];
       const user = (event: Readonly<Record<string, unknown>>) => {
@@ -576,7 +576,7 @@ describe("server/serving/served-page", () => {
     ]);
   });
 
-  it("offers each revision view only the gestures it paints (including restated groups, excluding dropped widgets)", () => {
+  it("offers each revision view only the gestures it paints (including invalidated groups, excluding dropped widgets)", () => {
     const registry = composeDefaultLayer();
     const oldHtml =
       '<main><section id="plan">' +
@@ -626,7 +626,7 @@ describe("server/serving/served-page", () => {
         },
         {
           kind: "action",
-          id: "restated-ev",
+          id: "invalidated-ev",
           author: "user",
           revision: 1,
           widget: "picks",
@@ -650,7 +650,7 @@ describe("server/serving/served-page", () => {
           version: 2,
           revision: 2,
           text: "Rewrote the plan choice.",
-          restated: ["picks"],
+          invalidated: ["picks"],
         },
         4,
       ),
@@ -664,12 +664,12 @@ describe("server/serving/served-page", () => {
       work,
     ).views;
     expect(views["1"]!.undo.map((item) => item.event.id)).toEqual([
-      "restated-ev",
+      "invalidated-ev",
       "gone-ev",
       "kept-ev",
     ]);
     expect(views["2"]!.undo.map((item) => item.event.id)).toEqual([
-      "restated-ev",
+      "invalidated-ev",
       "kept-ev",
     ]);
   });
@@ -680,7 +680,7 @@ const FLAG =
 const FLAG_FIRST = {
   tag: "lf-option",
   name: "Flag first",
-  says: "effort: low Flag first Ship dark.",
+  excerpt: "effort: low Flag first Ship dark.",
 };
 const planPage = (flag: string) =>
   `<!doctype html><html lang="en"><head><title>t</title></head><body><main>

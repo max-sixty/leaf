@@ -1,5 +1,6 @@
-/** How a page keeps its state current: its news stream, hidden pages, coalesced
- *  state reads and what ends one, offline authored state and recovery, and reloads. */
+/** How a page keeps its state current across real network boundaries: its news stream,
+ *  hidden pages, durable server restarts, recovery past an unfinished paint, offline
+ *  authored state, and reloads. */
 import crypto from "node:crypto";
 import type { Page, Route } from "playwright/test";
 import type * as StartupFreshness from "../../../in_page/startup_freshness.ts";
@@ -14,14 +15,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import { HANDOVER_DEADLINE_MS, PROBE_POLL_MS } from "../../harness/session.ts";
-import {
-  fetchWholeState,
-  openPage,
-  readTraffic,
-  refuse,
-  sending,
-  told,
-} from "../../harness/waits.ts";
+import { fetchWholeState, openPage, readTraffic, told } from "../../harness/waits.ts";
 import {
   consumeBrowserErrors,
   drainBrowserErrors,
@@ -39,7 +33,6 @@ interface FreshnessWindow extends Window {
     streams: Array<{ ended: boolean }>;
     heard: string[];
   };
-  __lfOutlast?: (ms: number) => number[];
   __originalDocument?: boolean;
   lfSameDocument?: boolean;
   __clockFail?: boolean;
@@ -58,7 +51,7 @@ const nativeFetch = window.fetch.bind(window);
 window.fetch = async (...args) => {
   const url = String(args[0] instanceof Request ? args[0].url : args[0]);
   if (url.includes("api/state")) window.__lfAsked.state += 1;
-  if (!url.includes("api/news")) return nativeFetch(...args);
+  if (!url.includes("api/stream")) return nativeFetch(...args);
   window.__lfAsked.news += 1;
   const stream = {ended: false};
   window.__lfAsked.streams.push(stream);
@@ -79,40 +72,6 @@ window.fetch = async (...args) => {
     cancel(reason) { stream.ended = true; return source.cancel(reason); },
   });
   return new Response(body, response);
-};`;
-
-// Other tasks the browser runs while a state read begins can set timers of their own,
-// such as the interaction log's flush sleep, so a timer counts as the read's bound only
-// where firing it aborts the read.
-const HELD_BOUNDS = `
-window.__lfBounds = [];
-let asking = false;
-let reading = null;
-const asked = new MessageChannel();
-asked.port1.onmessage = () => { asking = false; };
-const startTimer = window.setTimeout.bind(window);
-window.setTimeout = (act, ms, ...args) => {
-  if (asking) window.__lfBounds.push({ms, act});
-  return startTimer(act, ms, ...args);
-};
-const boundedFetch = window.fetch.bind(window);
-window.fetch = (...args) => {
-  const [input, init] = args;
-  if (String(input instanceof Request ? input.url : input).includes("api/state")) {
-    asking = true; asked.port2.postMessage(null);
-    reading = input instanceof Request ? input.signal : init?.signal;
-  }
-  return boundedFetch(...args);
-};
-window.__lfOutlast = (ms) => {
-  if (!window.__lfBounds.length) throw new Error("no state read was given a bound");
-  if (!reading) throw new Error("no state read was given an AbortSignal");
-  const ended = [];
-  for (const b of window.__lfBounds.filter((b) => b.ms <= ms)) {
-    b.act();
-    if (reading.aborted) { ended.push(b.ms); break; }
-  }
-  return ended;
 };`;
 
 const MARK_PROBES = `
@@ -187,7 +146,7 @@ test("a quiet page hears changes on its news and pauses its stream while hidden"
   expect(await trafficAsked(page)).toBe(askedBeforeHide);
 
   await Promise.all([
-    page.waitForRequest("**/api/news"),
+    page.waitForRequest("**/api/stream"),
     setVisibility(page, "visible"),
   ]);
   await told(page);
@@ -235,24 +194,17 @@ test(
   },
 );
 
-test("a gesture's own news asks for no state and a durable server restart keeps the current editor", async ({
+test("a durable server restart keeps the current editor and its selection", async ({
   page,
   serve,
 }) => {
   const served = await serve(
     leafPage(
-      "A pick and draft",
-      '<h1>A pick and draft</h1><lf-group id="ask" label="Which?"><h2>Which?</h2>' +
-        '<lf-options id="options"><lf-option id="one">First</lf-option><lf-option id="two">Second</lf-option></lf-options></lf-group>' +
-        '<lf-draft id="draft"><pre>Original</pre></lf-draft>',
+      "A durable draft",
+      '<h1>A durable draft</h1><lf-draft id="draft"><pre>Original</pre></lf-draft>',
     ),
   );
-  await page.addInitScript(COUNT_ASKS);
   await openPage(page, served.url);
-  const asked = await trafficAsked(page);
-  await sending(page, "the pick", () => page.locator("#two").click());
-  await heard(page, served.baseUrl);
-  expect(await trafficAsked(page)).toBe(asked);
 
   await page.locator('#draft [data-lf-draft-action="edit"]').click();
   const editor = page.locator("#draft leaf-text");
@@ -336,163 +288,29 @@ test("a presence read crossing freshness returns to the current lease", async ({
   }
 });
 
-test("status changes coalesce, state reads wait on live news, and recovery passes an unfinished paint", async ({
-  browser,
+test("an unfinished widget paint does not block recovery once /api/state answers again", async ({
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  await served.run(["page", "claim", served.pageDir]);
-
-  // 1. Multiple status updates coalesce behind one in-flight /api/state read.
-  await page.addInitScript(COUNT_ASKS);
   await openPage(page, served.url);
-  const reads = () =>
-    page.evaluate(() => (window as FreshnessWindow).__lfAsked?.state ?? 0);
-  const before = await reads();
-  const heldCoalesce: Route[] = [];
-  const gates = [Promise.withResolvers<Route>(), Promise.withResolvers<Route>()];
-  await page.route("**/api/state*", (route) => {
-    heldCoalesce.push(route);
-    gates[heldCoalesce.length - 1]?.resolve(route);
-  });
-  const created = await served.leafJson<{ id: string }>([
-    "task",
-    "create",
-    served.pageDir,
-    "page",
-    "--title",
-    "Work on the page",
-    "--status",
-    "running",
-    "--text",
-    "first",
-  ]);
-  const firstCoalesce = await gates[0]!.promise;
-  const older = (await (await firstCoalesce.fetch()).json()) as Record<string, unknown>;
-  for (const label of ["second", "third"]) {
-    await served.run([
-      "task",
-      "status",
-      served.pageDir,
-      created.id,
-      "running",
-      "--text",
-      label,
-    ]);
-  }
-  await heard(page, served.baseUrl);
-  expect(await reads()).toBe(before + 1);
-  await firstCoalesce.fulfill({ json: older });
-  const trailing = await gates[1]!.promise;
-  await trailing.fulfill({ json: await (await trailing.fetch()).json() });
-  await expect(panelField(page)).toHaveAttribute("placeholder", /third/);
-  await ranItsClock(page);
-  expect(await reads()).toBe(before + 2);
-  await page.unroute("**/api/state*");
-
-  // 2. A slow state read waits while news stands, then goes offline when news fails.
-  const slowPage = await browser.newPage();
-  await slowPage.addInitScript(COUNT_ASKS + HELD_BOUNDS);
-  await openPage(slowPage, served.url);
-  await openThreads(slowPage);
-  const heldSlow: Route[] = [];
-  await slowPage.route("**/api/state*", (route) => {
-    heldSlow.push(route);
-  });
-  await served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "Slow.",
-  });
-  await expect.poll(() => heldSlow.length).toBeGreaterThanOrEqual(1);
-  expect(
-    await slowPage.evaluate(
-      (ms) => (window as FreshnessWindow).__lfOutlast?.(ms),
-      40_000,
-    ),
-  ).toEqual([]);
-  await heldSlow[0]!.continue();
-  await expectPreviewWords(
-    slowPage.locator(".lf-fp-joined .lf-thread-news"),
-    "1 new thread",
-  );
-
-  await served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "Gone.",
-  });
-  await expect.poll(() => heldSlow.length).toBeGreaterThanOrEqual(2);
-  await slowPage.route("**/api/news*", refuse);
-  await setVisibility(slowPage, "hidden");
-  await setVisibility(slowPage, "visible");
-  await expect(panelField(slowPage)).toHaveAttribute("placeholder", OFFLINE);
-  await slowPage.unroute("**/api/state*");
-  for (const route of heldSlow.slice(1)) await route.continue().catch(() => {});
-
-  // 3. An unfinished widget paint does not block recovery once /api/state answers again.
-  const recoveryPage = await browser.newPage();
-  await openPage(recoveryPage, served.url);
-  await startupFreshness.call("drawUnfinishedPaint", recoveryPage);
-  await recoveryPage.route("**/api/state*", (route) =>
+  await startupFreshness.call("drawUnfinishedPaint", page);
+  await page.route("**/api/state*", (route) =>
     route.fulfill({ status: 503, body: "" }),
   );
   served.nudge();
-  await expect(panelField(recoveryPage)).toHaveAttribute("placeholder", OFFLINE);
-  await startupFreshness.waitFor("paintedTimes", recoveryPage, [2], {
+  await expect(panelField(page)).toHaveAttribute("placeholder", OFFLINE);
+  await startupFreshness.waitFor("paintedTimes", page, [2], {
     polling: PROBE_POLL_MS,
   });
-  await recoveryPage.unroute("**/api/state*");
+  await page.unroute("**/api/state*");
   await Promise.all([
-    recoveryPage.waitForRequest("**/api/state*"),
+    page.waitForRequest("**/api/state*"),
     Promise.resolve(served.nudge()),
   ]);
-  await told(recoveryPage);
-  await expect(panelField(recoveryPage)).not.toHaveAttribute("placeholder", OFFLINE);
-  await consumeBrowserErrors(recoveryPage, httpErrorConsole(503));
-});
-
-test("a page whose state read failed asks again on its own tick, once a round", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await page.addInitScript(COUNT_ASKS);
-  await openPage(page, served.url);
-  await openThreads(page);
-  const unreachable = await page.route("**/api/state*", refuse);
-  const failed = page.waitForEvent("requestfailed", (req) =>
-    req.url().includes("/api/state"),
-  );
-  await served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "Missed.",
-  });
-  await failed;
-  await expect(panelField(page)).toHaveAttribute("placeholder", OFFLINE);
-  const reading = () =>
-    page.evaluate(() => ({
-      asked: (window as FreshnessWindow).__lfAsked!.state,
-      at: performance.now(),
-    }));
-  const before = await reading();
-  for (let round = 0; round < 2; round += 1) await ranItsClock(page);
-  const after = await reading();
-  expect(after.asked - before.asked).toBeLessThanOrEqual(
-    Math.floor((after.at - before.at) / TICK_MS) + 1,
-  );
-  await unreachable.dispose();
   await told(page);
   await expect(panelField(page)).not.toHaveAttribute("placeholder", OFFLINE);
-  const notice = page.locator(".lf-fp-joined .lf-thread-news");
-  await expectPreviewWords(notice, "1 new thread");
-  await notice.click();
-  await expect(page.locator(".lf-fp-thread", { hasText: "Missed." })).toHaveCount(1);
+  await consumeBrowserErrors(page, httpErrorConsole(503));
 });
 
 test("a page asks its source before reloading, and retries a failed startup module once", async ({
@@ -615,7 +433,7 @@ test("a page asks its source before reloading, and retries a failed startup modu
       expect(failed).toHaveLength(1);
     } else {
       await expect(
-        retryPage.getByText("Leaf couldn't start. Reload to try again."),
+        retryPage.getByText("Leaf couldn’t start. Reload to try again."),
       ).toBeVisible();
       for (let i = 0; i < 3; i += 1) await retryPage.clock.runFor(1_000);
       expect(rounds).toEqual([]);

@@ -20,13 +20,9 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { retryDelaySeconds } from "../platform/util";
+import { providing, retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
-import {
-  type RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { type RefusedError, errorMessage } from "../platform/refusals";
 import {
   type ServedAnswer,
   dueOwnTasks,
@@ -42,7 +38,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { noteServerFault } from "../serving/lifetime";
-import type { RevisionCache } from "../source/revisions";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -56,7 +52,6 @@ import {
 } from "./page-ops";
 import { Presence, turnEnding } from "./presence";
 import {
-  DELIVERY,
   type LiveTurn,
   type NudgeBackoff,
   type ResolvedClaim,
@@ -225,7 +220,6 @@ const deliveryWakeLine = (
 
 type WakeInfraError =
   | RefusedError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -233,30 +227,23 @@ type WakeInfraError =
 export interface WakeService {
   readonly wakeRetryAt: (
     resolved: ResolvedClaim | null | undefined,
-  ) => Effect.Effect<number | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<number | null, PlatformError.PlatformError>;
   readonly leftOwed: (
     txn: PageTransactionHandle,
     reading?: PageWorkReading,
-  ) => Effect.Effect<
-    LeftOwed | null,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<LeftOwed | null, RefusedError | PlatformError.PlatformError>;
   readonly recordReminder: (
     txn: PageTransactionHandle,
     left: LeftOwed,
   ) => Effect.Effect<
     void,
-    | RefusedError
-    | RecordCorruptError
-    | PlatformError.PlatformError
-    | FileLockError
-    | LockTimeoutError
+    RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError
   >;
   readonly inputLine: (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
     inputs: ReadonlyArray<EventRecord>,
-  ) => Effect.Effect<string, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<string, PlatformError.PlatformError>;
   readonly wakePage: (
     txn: PageTransactionHandle,
     left?: LeftOwed | null,
@@ -328,7 +315,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
     Wake,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -337,10 +323,11 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       const presence = yield* Presence;
       const delivery = yield* Delivery;
 
-      const withFsPathLock = Effect.provideContext(
-        yield* Effect.context<
-          FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
-        >(),
+      const withFsPathLock = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        FileLock,
+        RevisionCache,
       );
       const lastUnavailable = new Map<string, string | null>();
 
@@ -348,38 +335,40 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         function* (resolved) {
           if (resolved === null || resolved === undefined) return null;
           if (!(yield* claims.isActive(resolved))) return null;
-          const canonical = yield* withFsPathLock(canonicalPath(resolved.claim.page));
+          const canonical = yield* canonicalPath(resolved.claim.page);
           const pageKey = pageKeyOfCanonical(canonical);
           const state = yield* sessions.readState(resolved.claim.id);
           return wakeRetryAtFromState(state, pageKey, turnEnding(resolved.session));
         },
+        withFsPathLock,
       );
 
-      const leftOwed: WakeService["leftOwed"] = Effect.fn("Wake.leftOwed")(
-        function* (txn, providedReading) {
-          const holder = yield* claims.holder(txn.pageDir);
-          if (holder === null || !isTurnClosed(holder.session)) return null;
-          const refusal = yield* withFsPathLock(writeRefusal(txn.pageDir)).pipe(
-            Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-          );
-          if (refusal !== null) return null;
+      const leftOwed: WakeService["leftOwed"] = Effect.fn("Wake.leftOwed")(function* (
+        txn,
+        providedReading,
+      ) {
+        const holder = yield* claims.holder(txn.pageDir);
+        if (holder === null || !isTurnClosed(holder.session)) return null;
+        const refusal = yield* writeRefusal(txn.pageDir).pipe(
+          Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+        );
+        if (refusal !== null) return null;
 
-          const reading =
-            providedReading ?? (yield* presence.readWork(txn.pageDir, txn.events));
-          const work = reading.work;
-          const sessionId = holder.claim.id;
-          const updates = turnAnswers(work).filter(
-            (item) =>
-              item.answer.ref !== undefined &&
-              !reminded(txn.events, itemIdsFor(item), sessionId),
-          );
-          const ownTasks = dueOwnTasks(work).filter(
-            (task) => !reminded(txn.events, itemIdsFor(task), sessionId),
-          );
-          if (updates.length === 0 && ownTasks.length === 0) return null;
-          return { updates, ownTasks };
-        },
-      );
+        const reading =
+          providedReading ?? (yield* presence.readWork(txn.pageDir, txn.events));
+        const work = reading.work;
+        const sessionId = holder.claim.id;
+        const updates = turnAnswers(work).filter(
+          (item) =>
+            item.answer.ref !== undefined &&
+            !reminded(txn.events, itemIdsFor(item), sessionId),
+        );
+        const ownTasks = dueOwnTasks(work).filter(
+          (task) => !reminded(txn.events, itemIdsFor(task), sessionId),
+        );
+        if (updates.length === 0 && ownTasks.length === 0) return null;
+        return { updates, ownTasks };
+      }, withFsPathLock);
 
       const recordReminder: WakeService["recordReminder"] = Effect.fn(
         "Wake.recordReminder",
@@ -468,7 +457,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           })
           .pipe(Effect.ignore);
 
-      const recordWakeFailure = (
+      const recordWakeFailure = Effect.fnUntraced(function* (
         pageDir: string,
         pageKey: string,
         sessionId: string,
@@ -476,270 +465,273 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         harnessName: string,
         code: number,
         detail: string,
-      ): Effect.Effect<void> =>
-        Effect.gen(function* () {
-          yield* withFsPathLock(
-            noteObservation(
-              pageDir,
-              {
-                type: "wake_failed",
-                harness: harnessName,
-                returncode: code,
-                detail,
+      ) {
+        yield* noteObservation(
+          pageDir,
+          {
+            type: "wake_failed",
+            harness: harnessName,
+            returncode: code,
+            detail,
+          },
+          { source: "server" },
+        );
+        const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
+        yield* sessions
+          .updateState(sessionId, (state) => {
+            const failed = markFailed(state.nudgeBackoff?.[pageKey], ending, {
+              nowSeconds,
+            });
+            if (failed === undefined) {
+              return Effect.succeed([undefined, undefined] as const);
+            }
+            let next = withUpdatedBackoff(state, pageKey, failed);
+            if (next.lastWake?.ending === ending) {
+              next = { ...next, lastWake: undefined };
+            }
+            return Effect.succeed([next, undefined] as const);
+          })
+          .pipe(Effect.ignore);
+      }, withFsPathLock);
+
+      /** The page's holder, and whether a process has its session open. One that died
+       *  without ending its session ends it here. */
+      const holderNow = Effect.fn("Wake.holderNow")(function* (pageDir: string) {
+        const holder = yield* claims.holder(pageDir);
+        if (holder === null) return null;
+        const harness = harnesses.fromClaim(holder.claim, holder.session);
+        const open = harness === null || (yield* harnesses.sessionOpen(harness));
+        if (open || isTurnClosed(holder.session)) return { ...holder, open };
+        yield* sessions.endHarnessInstance(holder.claim.id);
+        const ended = yield* claims.holder(pageDir);
+        return ended === null ? null : { ...ended, open };
+      });
+
+      const wakePage: WakeService["wakePage"] = Effect.fn("Wake.wakePage")(function* (
+        txn,
+        left,
+      ) {
+        const holder = yield* holderNow(txn.pageDir);
+        if (holder === null) return false;
+        const sessionId = holder.claim.id;
+        const pageKey = pageKeyOfCanonical(txn.pageDir);
+        const mark = turnEnding(holder.session);
+        const nowInstant = yield* DateTime.now;
+        const nowSeconds = DateTime.toEpochMillis(nowInstant) / 1000;
+
+        if (yield* leases.leaseSpeaksHere(home.sessionLeasePath(sessionId, "wait"))) {
+          yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+          return false;
+        }
+
+        const [present, turn] = yield* presence.claimantReading(
+          txn.pageDir,
+          txn.events,
+        );
+        if (!nudgeDue(present, turn)) {
+          yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+          return false;
+        }
+
+        const harness = harnesses.fromClaim(holder.claim, holder.session);
+        if (harness === null) return false;
+
+        // Precompute what the nudge needs outside the session lock.
+        const inputs = yield* unwatchedInput(txn);
+        // The user may have closed the terminal to stop what it left owed, so only
+        // something they have done since starts the session again.
+        if (!holder.open && !inputs.some((event) => event.author === "user")) {
+          yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+          return false;
+        }
+        const hookless = harnesses.specFor(harness.name).deliveryAck === "none";
+        if (hookless && (left === null || left === undefined) && inputs.length === 0) {
+          return false;
+        }
+        const live = yield* harnesses.liveTurn(harness);
+        const recordsDelivery =
+          hookless &&
+          (left === null || left === undefined) &&
+          inputs.length > 0 &&
+          (yield* harnesses.inputWakes(harness));
+        const deliveryBatch = recordsDelivery
+          ? yield* delivery.batchData(txn.pageDir, txn, inputs)
+          : undefined;
+        const fallbackMessage =
+          deliveryBatch !== undefined
+            ? undefined
+            : left !== null && left !== undefined
+              ? NUDGE_OPENING + leftLine(txn.pageDir, txn.events, left)
+              : NUDGE_OPENING + (yield* inputLine(txn.pageDir, txn.events, inputs));
+        const newestInputId =
+          inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
+
+        let unavailable:
+          | { readonly reason: string; readonly detail: string }
+          | undefined;
+        const nudged = yield* sessions.updateState(sessionId, (state) =>
+          Effect.gen(function* () {
+            const current = yield* claims.holder(txn.pageDir);
+            if (current === null || turnEnding(current.session) !== mark) {
+              return [undefined, false] as const;
+            }
+            const at = yield* DateTime.now;
+            const tSeconds = DateTime.toEpochMillis(at) / 1000;
+            const currentBackoff = state.nudgeBackoff?.[pageKey];
+
+            const wakeWasUnanswered =
+              current.session !== null &&
+              unansweredWake(current.session, state, live) !== undefined &&
+              newestInputId !== undefined &&
+              inputWakes(state, txn.pageDir, newestInputId) === 0;
+
+            const alreadyWoken =
+              state.lastWake?.ending === mark ||
+              wakeOpening(current.session, state, at);
+            if (
+              !wakeWasUnanswered &&
+              (alreadyWoken || !wakeDue(currentBackoff, mark, tSeconds))
+            ) {
+              if (dueBackoff(currentBackoff, mark, tSeconds)) {
+                return [withUpdatedBackoff(state, pageKey, undefined), false] as const;
+              }
+              return [undefined, false] as const;
+            }
+
+            let messageText: string;
+            let recordedDeliveryId: string | undefined;
+            if (deliveryBatch !== undefined) {
+              const recorded = yield* delivery.recordDelivery([deliveryBatch]);
+              recordedDeliveryId = recorded.id;
+              messageText =
+                NUDGE_OPENING +
+                deliveryWakeLine(txn.pageDir, txn.events, inputs, recorded.id);
+            } else {
+              messageText = fallbackMessage!;
+            }
+
+            const sent = yield* harnesses.nudge(harness, () => messageText, {
+              title: left ? "Leaf: reminder" : "Leaf: new input",
+              onFailure: (code, detail) =>
+                recordWakeFailure(
+                  txn.pageDir,
+                  pageKey,
+                  sessionId,
+                  mark,
+                  harness.name,
+                  code,
+                  detail,
+                ),
+              onUnavailable: (reason, detail) => {
+                unavailable = { reason, detail };
               },
-              { source: "server" },
+            });
+
+            if (!sent) {
+              if (recordedDeliveryId !== undefined) {
+                yield* fs
+                  .remove(home.deliveryPath(recordedDeliveryId), { force: true })
+                  .pipe(Effect.ignore);
+              }
+              if (backoffFor(currentBackoff, mark) !== undefined) {
+                const failed = markFailed(currentBackoff, mark, {
+                  nowSeconds: tSeconds,
+                  allowBackoff: true,
+                });
+                return [withUpdatedBackoff(state, pageKey, failed), false] as const;
+              }
+              return [undefined, false] as const;
+            }
+
+            let next = withUpdatedBackoff(
+              state,
+              pageKey,
+              markNudged(currentBackoff, mark),
+            );
+            next = { ...next, lastWake: { at, ending: mark } };
+            if (newestInputId !== undefined) {
+              next = withCountedInputWake(next, txn.pageDir, newestInputId);
+            }
+            return [next, true] as const;
+          }),
+        );
+
+        if (nudged) {
+          lastUnavailable.delete(txn.pageDir);
+        } else if (unavailable !== undefined) {
+          lastUnavailable.set(
+            txn.pageDir,
+            yield* noteServerFault(
+              txn.pageDir,
+              "wake_failed",
+              unavailable.detail,
+              lastUnavailable.get(txn.pageDir) ?? null,
+              { harness: harness.name, error: unavailable.reason },
             ),
           );
-          const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
-          yield* sessions
-            .updateState(sessionId, (state) => {
-              const failed = markFailed(state.nudgeBackoff?.[pageKey], ending, {
-                nowSeconds,
-              });
-              if (failed === undefined) {
-                return Effect.succeed([undefined, undefined] as const);
-              }
-              let next = withUpdatedBackoff(state, pageKey, failed);
-              if (next.lastWake?.ending === ending) {
-                next = { ...next, lastWake: undefined };
-              }
-              return Effect.succeed([next, undefined] as const);
-            })
-            .pipe(Effect.ignore);
-        });
+        }
 
-      const wakePage: WakeService["wakePage"] = Effect.fn("Wake.wakePage")(
-        function* (txn, left) {
-          const holder = yield* claims.holder(txn.pageDir);
-          if (holder === null) return false;
-          const sessionId = holder.claim.id;
-          const pageKey = pageKeyOfCanonical(txn.pageDir);
-          const mark = turnEnding(holder.session);
-          const nowInstant = yield* DateTime.now;
-          const nowSeconds = DateTime.toEpochMillis(nowInstant) / 1000;
-
-          if (yield* leases.leaseSpeaksHere(home.sessionLeasePath(sessionId, "wait"))) {
-            yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
-            return false;
-          }
-
-          const [present, turn] = yield* presence.claimantReading(
-            txn.pageDir,
-            txn.events,
-          );
-          if (!nudgeDue(present, turn)) {
-            yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
-            return false;
-          }
-
-          const harness = harnesses.fromClaim(holder.claim, holder.session);
-          if (harness === null) return false;
-
-          // Precompute what the nudge needs outside the session lock.
-          const inputs = yield* unwatchedInput(txn);
-          const hookless = harnesses.specFor(harness.name).deliveryAck === "none";
-          if (
-            hookless &&
-            (left === null || left === undefined) &&
-            inputs.length === 0
-          ) {
-            return false;
-          }
-          const live = yield* harnesses.liveTurn(harness);
-          const recordsDelivery =
-            hookless &&
-            (left === null || left === undefined) &&
-            inputs.length > 0 &&
-            (yield* harnesses.inputWakes(harness));
-          const deliveryBatch = recordsDelivery
-            ? yield* delivery.batchData(txn.pageDir, txn, inputs)
-            : undefined;
-          const fallbackMessage =
-            deliveryBatch !== undefined
-              ? undefined
-              : left !== null && left !== undefined
-                ? NUDGE_OPENING + leftLine(txn.pageDir, txn.events, left)
-                : NUDGE_OPENING + (yield* inputLine(txn.pageDir, txn.events, inputs));
-          const newestInputId =
-            inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
-
-          let unavailable:
-            | { readonly reason: string; readonly detail: string }
-            | undefined;
-          const nudged = yield* sessions.updateState(sessionId, (state) =>
-            Effect.gen(function* () {
-              const current = yield* claims.holder(txn.pageDir);
-              if (current === null || turnEnding(current.session) !== mark) {
-                return [undefined, false] as const;
-              }
-              const at = yield* DateTime.now;
-              const tSeconds = DateTime.toEpochMillis(at) / 1000;
-              const currentBackoff = state.nudgeBackoff?.[pageKey];
-
-              const wakeWasUnanswered =
-                current.session !== null &&
-                unansweredWake(current.session, state, live) !== undefined &&
-                newestInputId !== undefined &&
-                inputWakes(state, txn.pageDir, newestInputId) === 0;
-
-              const alreadyWoken =
-                state.lastWake?.ending === mark ||
-                wakeOpening(current.session, state, at);
-              if (
-                !wakeWasUnanswered &&
-                (alreadyWoken || !wakeDue(currentBackoff, mark, tSeconds))
-              ) {
-                if (dueBackoff(currentBackoff, mark, tSeconds)) {
-                  return [
-                    withUpdatedBackoff(state, pageKey, undefined),
-                    false,
-                  ] as const;
-                }
-                return [undefined, false] as const;
-              }
-
-              let messageText: string;
-              let recordedDeliveryId: string | undefined;
-              if (deliveryBatch !== undefined) {
-                const recorded = yield* delivery.recordDelivery([deliveryBatch]);
-                recordedDeliveryId = recorded.id;
-                messageText =
-                  NUDGE_OPENING +
-                  deliveryWakeLine(txn.pageDir, txn.events, inputs, recorded.id);
-              } else {
-                messageText = fallbackMessage!;
-              }
-
-              const sent = yield* harnesses.nudge(harness, () => messageText, {
-                title: left ? "Leaf: reminder" : "Leaf: new input",
-                onFailure: (code, detail) =>
-                  recordWakeFailure(
-                    txn.pageDir,
-                    pageKey,
-                    sessionId,
-                    mark,
-                    harness.name,
-                    code,
-                    detail,
-                  ),
-                onUnavailable: (reason, detail) => {
-                  unavailable = { reason, detail };
-                },
-              });
-
-              if (!sent) {
-                if (recordedDeliveryId !== undefined) {
-                  yield* fs
-                    .remove(
-                      DELIVERY.file(home.deliveryPath(recordedDeliveryId), pathService),
-                      { force: true },
-                    )
-                    .pipe(Effect.ignore);
-                }
-                if (backoffFor(currentBackoff, mark) !== undefined) {
-                  const failed = markFailed(currentBackoff, mark, {
-                    nowSeconds: tSeconds,
-                    allowBackoff: true,
-                  });
-                  return [withUpdatedBackoff(state, pageKey, failed), false] as const;
-                }
-                return [undefined, false] as const;
-              }
-
-              let next = withUpdatedBackoff(
-                state,
-                pageKey,
-                markNudged(currentBackoff, mark),
-              );
-              next = { ...next, lastWake: { at, ending: mark } };
-              if (newestInputId !== undefined) {
-                next = withCountedInputWake(next, txn.pageDir, newestInputId);
-              }
-              return [next, true] as const;
-            }),
-          );
-
-          if (nudged) {
-            lastUnavailable.delete(txn.pageDir);
-          } else if (unavailable !== undefined) {
-            lastUnavailable.set(
-              txn.pageDir,
-              yield* withFsPathLock(
-                noteServerFault(
-                  txn.pageDir,
-                  "wake_failed",
-                  unavailable.detail,
-                  lastUnavailable.get(txn.pageDir) ?? null,
-                  { harness: harness.name, error: unavailable.reason },
-                ),
-              ),
-            );
-          }
-
-          return nudged;
-        },
-      );
+        return nudged;
+      }, withFsPathLock);
 
       const wakePendingPage: WakeService["wakePendingPage"] = Effect.fn(
         "Wake.wakePendingPage",
       )(function* (pageDir, options) {
         const onlyInterrupted = options?.onlyInterrupted ?? false;
         yield* presence.readAhead(pageDir);
-        return yield* withFsPathLock(
-          withPageTransaction(pageDir, {}, (txn) =>
-            Effect.gen(function* () {
-              const holder = yield* claims.holder(txn.pageDir);
-              if (holder === null) return false;
-              const sessionId = holder.claim.id;
-              const pageKey = pageKeyOfCanonical(txn.pageDir);
-              const mark = turnEnding(holder.session);
-              const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
+        return yield* withPageTransaction(pageDir, {}, (txn) =>
+          Effect.gen(function* () {
+            const holder = yield* holderNow(txn.pageDir);
+            if (holder === null) return false;
+            const sessionId = holder.claim.id;
+            const pageKey = pageKeyOfCanonical(txn.pageDir);
+            const mark = turnEnding(holder.session);
+            const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
 
-              const harness = harnesses.fromClaim(holder.claim, holder.session);
-              const resumed = turnIdOf(holder.session) === null;
-              const live = harness !== null ? yield* harnesses.liveTurn(harness) : null;
-              if (resumed && live !== null && live.state === "busy") {
+            const harness = harnesses.fromClaim(holder.claim, holder.session);
+            const resumed = turnIdOf(holder.session) === null;
+            const live = harness !== null ? yield* harnesses.liveTurn(harness) : null;
+            if (resumed && live !== null && live.state === "busy") {
+              yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+              return false;
+            }
+
+            const reading = yield* presence.readWork(txn.pageDir, txn.events);
+            const batch = yield* delivery.deliverable(txn, { reading });
+            const inputs = wakeInputs(batch, reading.work);
+
+            if (
+              onlyInterrupted &&
+              isTurnClosed(holder.session) &&
+              !resumed &&
+              (harness === null || (yield* harnesses.watchesBetweenTurns(harness)))
+            ) {
+              const state = yield* sessions.readState(sessionId);
+              const newestId =
+                inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
+              const wakeWasUnanswered =
+                holder.session !== null &&
+                unansweredWake(holder.session, state, live) !== undefined &&
+                newestId !== undefined &&
+                inputWakes(state, txn.pageDir, newestId) === 0;
+              if (!wakeWasUnanswered) {
                 yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
                 return false;
               }
+            }
 
-              const reading = yield* presence.readWork(txn.pageDir, txn.events);
-              const batch = yield* delivery.deliverable(txn, { reading });
-              const inputs = wakeInputs(batch, reading.work);
-
-              if (
-                onlyInterrupted &&
-                isTurnClosed(holder.session) &&
-                !resumed &&
-                (harness === null || (yield* harnesses.watchesBetweenTurns(harness)))
-              ) {
-                const state = yield* sessions.readState(sessionId);
-                const newestId =
-                  inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
-                const wakeWasUnanswered =
-                  holder.session !== null &&
-                  unansweredWake(holder.session, state, live) !== undefined &&
-                  newestId !== undefined &&
-                  inputWakes(state, txn.pageDir, newestId) === 0;
-                if (!wakeWasUnanswered) {
-                  yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
-                  return false;
-                }
-              }
-
-              if (inputs.length > 0) {
-                return yield* wakePage(txn);
-              }
-              const left = resumed ? null : yield* leftOwed(txn, reading);
-              if (left !== null) {
-                return yield* wakePage(txn, left);
-              }
-              yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
-              return false;
-            }),
-          ),
+            if (inputs.length > 0) {
+              return yield* wakePage(txn);
+            }
+            const left = resumed ? null : yield* leftOwed(txn, reading);
+            if (left !== null) {
+              return yield* wakePage(txn, left);
+            }
+            yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+            return false;
+          }),
         );
-      });
+      }, withFsPathLock);
 
       const wakeSession: WakeService["wakeSession"] = Effect.fn("Wake.wakeSession")(
         function* (sessionId) {
@@ -748,17 +740,16 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             yield* wakePendingPage(resolved.claim.page).pipe(
               Effect.catchIf(isAbsentError, () => Effect.void),
               Effect.catch((err) =>
-                withFsPathLock(
-                  noteObservation(
-                    resolved.claim.page,
-                    { type: "wake_failed", detail: errorMessage(err) },
-                    { source: "server" },
-                  ),
+                noteObservation(
+                  resolved.claim.page,
+                  { type: "wake_failed", detail: errorMessage(err) },
+                  { source: "server" },
                 ),
               ),
             );
           }
         },
+        withFsPathLock,
       );
 
       const wakeInterrupted: WakeService["wakeInterrupted"] = Effect.fn(

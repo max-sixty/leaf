@@ -29,7 +29,7 @@ const {
   focused,
   inputInFrame,
   lastPlace,
-  onCurrentLocation,
+  onLocationChange,
   pressedAt,
   pressLed,
   shownFocus,
@@ -38,7 +38,8 @@ const {
 const { focusBox, ringBox } = await import("/runtime/dom/focus-box.js");
 const { takesLetters, typesText } = await import("/runtime/dom/focus-targets.js");
 const { holdFocus } = await import("/runtime/dom/focus-holds.js");
-const { handBack, landAtReading } = await import("/runtime/readings/let-go.js");
+const { returnFocus, landAtReading } =
+  await import("/runtime/readings/focus-return.js");
 const { onPress, pressing, pressLayer, pressRecords } =
   await import("/runtime/dom/press.js");
 const { advertisesKeys } = await import("/runtime/dom/keyboard/bindings.js");
@@ -56,7 +57,7 @@ provideDocumentLayer(document, coreServicesLayer);
 let stopInputs = provideDocumentLayer(document, userInputsLayer);
 
 const heard = [];
-onCurrentLocation((node, cause) => heard.push([node, cause]));
+onLocationChange((node, cause) => heard.push([node, cause]));
 
 // A reading through `get`, kept mounted as a key's predicate is: it answers what a
 // one-shot read answers at every step, or it has missed a move.
@@ -114,7 +115,7 @@ const click = (target) =>
     ),
   );
 // The readers hear a script's last move once the script ends (dom/focus.js,
-// `onCurrentLocation`), at the microtask checkpoint after it.
+// `onLocationChange`), at the microtask checkpoint after it.
 const readersHeard = () => Promise.resolve();
 // Focus that a frame's own document takes, which reaches this one as no event.
 const unheard = (move) => {
@@ -191,7 +192,7 @@ test("a hand-back waiting a frame for its place is no landing on the page", asyn
   try {
     focusDestination(first, "move");
     first.hidden = second.hidden = true;
-    handBack(second);
+    returnFocus(second);
     second.hidden = false;
     await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
   } finally {
@@ -291,7 +292,7 @@ test("a placement on the control the user is on is a newer word than a waiting h
   first.focus();
   await readersHeard();
   heard.length = 0;
-  handBack(first);
+  returnFocus(first);
   const fresh = document.createElement("button");
   box.append(fresh);
   assert.equal(restore(fresh), false);
@@ -303,7 +304,7 @@ test("a placement on the control the user is on is a newer word than a waiting h
 test("a hand-back whose arrival moves the user on lands them nowhere else", async () => {
   const { first, second, other } = scene();
   first.addEventListener("focus", () => other.focus(), { once: true });
-  handBack(first, second);
+  returnFocus(first, second);
   await settled();
   assert.equal(focused(readAtom), other);
 });
@@ -354,7 +355,7 @@ test("a Tab or a placement into a frame keeps its cause where the browser names 
 test("a departing package releases its current location reader", async () => {
   const { first, second } = scene();
   const places = [];
-  const stop = onCurrentLocation((node) => places.push(node));
+  const stop = onLocationChange((node) => places.push(node));
   focusDestination(first, "move");
   await readersHeard();
   stop();
@@ -645,7 +646,7 @@ test("a placement on an element that draws no box stands the user on the first i
   assert.deepEqual(heard, [[first, "move"]]);
   // A layer closing on such an element, as the comment box on it does, hands back there.
   focusDestination(other, "move");
-  handBack(box);
+  returnFocus(box);
   assert.equal(document.activeElement, first);
 });
 
@@ -1049,6 +1050,61 @@ test("a frame shows its focus while a key, not a press, is the user's latest inp
   assert.equal(shownFocus(readAtom), null);
   inputInFrame(frame, "keydown");
   assert.equal(shownFocus(readAtom), frame);
+  // A press that arrives on the frame itself leaves it unseen until a key inside it.
+  frame.blur();
+  await settled();
+  pointer("pointerdown", frame, "mouse");
+  frame.focus();
+  await settled();
+  assert.equal(shownFocus(readAtom), null);
+  inputInFrame(frame, "keydown");
+  assert.equal(shownFocus(readAtom), frame);
+});
+
+test("unseen press focus stays hidden through Chromium's synchronous keydown flip until a key leaves it ringed", async () => {
+  const { other } = scene();
+  let focusVisible = false;
+  other.matches = (selector) =>
+    selector.includes(":focus-visible")
+      ? focusVisible
+      : Element.prototype.matches.call(other, selector);
+  // Pointer press focuses the button without `:focus-visible`.
+  pointer("pointerdown", other, "mouse");
+  other.focus();
+  pointer("pointerup", other, "mouse");
+  click(other);
+  await settled();
+  assert.equal(focused(readAtom), other);
+  assert.equal(shownFocus(readAtom), null);
+
+  // A bare modifier leaves `:focus-visible` false, so `unseenFocus` must stay held.
+  key(other, "Meta");
+  await settled();
+  assert.equal(shownFocus(readAtom), null);
+
+  // Fresh pointer press without reading `shownFocus` beforehand so `shownFocusAtom`
+  // must evaluate fresh during `keydown` (not return a value cached before the flip).
+  other.blur();
+  await settled();
+  pointer("pointerdown", other, "mouse");
+  other.focus();
+  pointer("pointerup", other, "mouse");
+  click(other);
+  await settled();
+
+  // Chromium flips `:focus-visible` synchronously before dispatching `keydown`:
+  // during keydown itself `shownFocus` still reports what was ringed before the key,
+  // and once the task finishes with the ring still on the button, `shownFocus` sees it.
+  focusVisible = true;
+  let duringKeydown = undefined;
+  const readDuring = () => {
+    duringKeydown = shownFocus(readAtom);
+  };
+  other.addEventListener("keydown", readDuring, { once: true });
+  key(other, "c");
+  assert.equal(duringKeydown, null);
+  await settled();
+  assert.equal(shownFocus(readAtom), other);
 });
 
 test("a user going back into a frame a change hid stands in the frame again", async () => {
@@ -1200,7 +1256,7 @@ test("a hand-back waiting a frame for its place yields to a key pressed meanwhil
     focusDestination(first, "move");
     box.style.display = "none";
     other.style.display = "none";
-    handBack(other);
+    returnFocus(other);
     if (pressed) key(document.body);
     other.style.display = "";
     await new Promise(requestAnimationFrame);
@@ -1737,7 +1793,7 @@ test("landAtReading tells the readers the user is at nothing, as a move, and voi
   await readersHeard();
   const restore = holdFocus(box);
   const seen = [];
-  const stop = onCurrentLocation((node, cause, left) => {
+  const stop = onLocationChange((node, cause, left) => {
     seen.push({ node, cause, left });
   });
   try {

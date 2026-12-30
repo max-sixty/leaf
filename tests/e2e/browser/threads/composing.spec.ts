@@ -1,7 +1,7 @@
 /** Writing and sending a comment or reply: the draft box as it grows and shrinks,
  *  the Send press, where a sent message lands, and its delivery receipt. */
 import type { Locator, Page, Request } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
+import type * as PanelStatus from "../../../../dev/in_page/panel_status.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import {
   appendComment,
@@ -40,6 +40,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { landingInPage } from "../anchors/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
 import {
   byEvent,
   cardAtRest,
@@ -53,7 +54,7 @@ import {
 test.use({ watchShifts: false });
 
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
-const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelStatus>("dev/in_page/panel_status.js");
 
 const LEAD = Array.from(
   { length: 30 },
@@ -174,7 +175,7 @@ async function prepareSurface(page: Page, surface: Surface, root?: string) {
   } else if (surface === "anchored-comment-box-widget") {
     await page
       .locator(
-        'lf-diff [data-line-type="change-addition"][data-lf-datum-label="app.py · new line 1"]',
+        'lf-diff [data-line-type="change-addition"][data-lf-item-label="app.py · new line 1"]',
       )
       .hover();
     await page
@@ -238,7 +239,7 @@ async function openSurface(page: Page, serve: ServeFixture, surface: Surface) {
       root = await appendComment(served, "Keep this check beside the changed line.", {
         anchor: {
           element: "patch",
-          datum: JSON.stringify(["app.py", "new", 'return "new"']),
+          item: JSON.stringify(["app.py", "new", 'return "new"']),
           source: "review-patch",
         },
       });
@@ -498,11 +499,12 @@ test("refused page comments and replies respect reading input and keep drafts wh
 });
 
 test("a new sent message does not hide work on an earlier message", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  await served.run(["page", "claim", served.pageDir]);
+  await claimPage(served, isolatedSession.env);
   const root = await appendComment(served, "Check the capacity.", {
     anchor: { element: "how-cap" },
   });
@@ -947,8 +949,8 @@ test("seated boxes at the window foot and in bounded blocks stay in view on send
       const served = await serve(
         leafPage(
           "bounded seat",
-          `<h1 id="h">Three jobs</h1>${FILLER}<lf-test-plan id="hub" label="Before the frost" data-bound="${bound}">${tasks}<lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> Mounts came down.</lf-test-task></lf-test-plan>${FILLER}`,
-          { head: "<style>#hub { --lf-bound: 18rem; }</style>" },
+          `<h1 id="h">Three jobs</h1>${FILLER}<lf-test-plan id="hub" label="Before the frost" data-scrollable="${bound}">${tasks}<lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> Mounts came down.</lf-test-task></lf-test-plan>${FILLER}`,
+          { head: "<style>#hub { --lf-scroll-height: 18rem; }</style>" },
         ),
       );
       const page = await openPage(await browser.newPage(), served.url);

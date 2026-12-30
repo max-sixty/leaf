@@ -6,8 +6,11 @@
  * such boxes, is `position: fixed` and anchored to an element every scroll around its
  * target moves with it: what the innermost scroller's scroll carries beside the target
  * (`carriedAnchor`), or the target's own box where a sticky, fixed or absolute box stands
- * between the two (`scrollsWith`). The browser then moves it in the frame that scrolls
- * the target, and no script answers the scroll. Where the box must be cut at a scroller's
+ * between the two (`scrollsWith`). The browser then moves it with the target, and no
+ * script answers the scroll. WebKit moves it a frame or more late
+ * (browser/browser-support.md, "A fixed box anchored to what scrolls, in WebKit"), so what
+ * the page's scroll alone carries stands in the document instead: the margin's root lane
+ * (margin-carriers.js) and paint inside the page (target-paint-geometry.js, `onPage`). Where the box must be cut at a scroller's
  * edge it stands in one frame per such scroller (`cutFrameStyle`), outermost first, each
  * `position: fixed`, anchored to its scroller, which the scrolls around that scroller
  * carry and its own does not, and cut to the scroller's band with `clip-path`. A clip
@@ -48,17 +51,17 @@
  * A source keeps one name across those uses. */
 import { headerCuts, scrollContainer, scrollsContent, shownParts } from "./geometry.js";
 import type { ClipCache } from "./geometry.js";
+import { hostIn } from "../lib/composed-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
   isElement,
   isHTML,
   isText,
   nativeLayerHolding,
-  hostIn,
   renderedParent,
-  shadowHost,
-} from "../lib/shadow-tree.js";
-import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
+} from "../shared/shadow-tree.js";
+import { inlineStyle, setAttrIfChanged, layoutPx } from "../lib/dom-diff.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import type { Box } from "../base/box.js";
 
@@ -247,6 +250,15 @@ export function scrollsWith(node: Node, box: Node) {
   return true;
 }
 
+// Whether a sticky or fixed box holds `node`, or is it, so that the page's scroll alone
+// does not say where it stands. An absolute box rides that scroll with everything else.
+export const stuckOrFixed = (node: Node) => {
+  let at: Node | null = isText(node) ? renderedParent(node) : node;
+  for (; isElement(at); at = renderedParent(at))
+    if (/^(sticky|fixed)$/.test(getComputedStyle(at).position)) return true;
+  return false;
+};
+
 // What `scroller`'s own scroll carries as it carries what the scroller holds, for a box
 // anchored to it to move with that scroll in the frame that scrolls: a child with a box
 // of its own, in flow, where that scroll moves it, the one nearest `near`, one of the
@@ -360,7 +372,7 @@ function contentStart(scroller: Element) {
     holdName(handle.name, handle);
   }
   const { name } = handle;
-  if (scroller.getRootNode() === document) keeps(scroller, START, name);
+  if (scroller.getRootNode() === document) setAttrIfChanged(scroller, START, name);
   else namePart(scroller, name, "::before");
   return handle;
 }
@@ -514,7 +526,7 @@ export function anchorStyle(
   at: Box | null = anchor && anchorBox(anchor),
   visibility = "always",
 ) {
-  // Unframed chips (`visibility !== "always"`, `.lf-chip-seat` with `pointer-events: none`)
+  // Unframed chips (`visibility !== "always"`, `.lf-badge-slot` with `pointer-events: none`)
   // fall back to their last seated coordinates so a revision replacing their anchor does
   // not produce a 1-frame -9999px jump before the next paint removes the seat.
   const from = (side: "left" | "top", length: number) =>

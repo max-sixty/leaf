@@ -1,6 +1,5 @@
 /** The `leaf` command `server/main.ts` runs, with what it does as a command ends. */
-import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer } from "effect";
+import { Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { CommandObservationSummary } from "../platform/cli-presenter";
 import { HARNESS_SESSION_ENV_VARS } from "../platform/env";
@@ -25,7 +24,7 @@ const noteRan = (command: string) =>
     if (ran === undefined || OWN_RUNS.has(command)) return;
     const fs = yield* FileSystem.FileSystem;
     yield* fs.writeFileString(ran, ".", { flag: "a" });
-  }).pipe(Effect.ignore, Effect.provide(BunServices.layer));
+  }).pipe(Effect.ignore);
 
 const options = {
   forPerson: Effect.gen(function* () {
@@ -37,12 +36,8 @@ const options = {
       : Effect.promise(() =>
           Promise.all([import("../agents/live-layer"), import("../agents/page-ops")]),
         ).pipe(
-          Effect.flatMap(([{ LiveAgentsLayer }, { recordCommandObservation }]) =>
-            recordCommandObservation(summary).pipe(
-              Effect.provide(
-                LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer)),
-              ),
-            ),
+          Effect.flatMap(([{ HarnessLayer }, { recordCommandObservation }]) =>
+            recordCommandObservation(summary).pipe(Effect.provide(HarnessLayer)),
           ),
           Effect.ignore,
           Effect.andThen(noteRan(summary.command)),
@@ -62,7 +57,7 @@ export const leafCli = async (first: string | undefined) => {
       Flag.withDefault(false),
     ),
     root: Flag.Boolean("root").pipe(
-      Flag.withDescription("Print the payload directory this leaf runs from."),
+      Flag.withDescription("Print the install directory this leaf runs from."),
       Flag.withDefault(false),
     ),
   }).pipe(

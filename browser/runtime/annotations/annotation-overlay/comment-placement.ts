@@ -9,7 +9,7 @@
 
    A comment stands by what it is about. `clear` is the box it keeps
    clear of, as the page shows it: the paragraph holding a passage, the element, or the
-   row a pointing gesture named in it (readings/pointed-place.js). A part of a drawing,
+   row a pointing gesture named in it (readings/anchor-line.js). A part of a drawing,
    such as a chart's point or a diagram's box, is such a row of the drawing, so beside it
    a surface leaves in view what the part is compared with. `extent` is that box whole,
    however much of it a scroll has clipped, which is what the room around it is measured
@@ -57,7 +57,7 @@
    stylesheet's to say (readings/reading-regions.js). Rejected: the
    block that scrolls the row, which capped a card on a log row at the log's height and,
    once a short log filled, moved its card from the rail into the log; and unwrapping
-   only `data-bound` blocks, which trapped cards inside short widget scrollers such as a
+   only `data-scrollable` blocks, which trapped cards inside short widget scrollers such as a
    playground's sticky toolbar or a trace's metadata box. Also rejected:
    the innermost reading region around the row, whether or not it scrolled, which
    stopped a card on words in a pane the page scrolls at that pane's foot while the
@@ -203,7 +203,7 @@
    The maintainer approved the user-visible placement behavior this module shares with
    `margin-card.js`: the comment box's unpainted card-sized frame, typing-width growth
    and slim-to-wide card widening (`size-width`), split growth around the reply box
-   (`under`, `stood`, `rises`), inner `data-bound` block clipping (`room-block`), and
+   (`under`, `stood`, `rises`), inner `data-scrollable` block clipping (`room-block`), and
    under/over height capping when at least `LEAST_CAPPED_HEIGHT` clears the subject with
    right-edge alignment otherwise (`place-under-or-over`, `size-grows-away`). That approval
    covers the user-visible outcome, not the implementation; a simpler design that
@@ -240,7 +240,7 @@ import {
 import { inputCount } from "../../dom/user-inputs.js";
 import { enclosingScroller, scrollersOf } from "../../readings/scroll-containers.js";
 import { windowHoldsCard } from "../../readings/content-layout.js";
-import { pointBand } from "../../readings/pointed-place.js";
+import { pointBand } from "../../readings/anchor-line.js";
 import { flowOf, marginSpot } from "./margin-layout.js";
 import { floatingUi as ui, positioningScale } from "./floating.js";
 import type {

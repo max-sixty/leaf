@@ -33,10 +33,10 @@ lf-card > :has(+ .lf-board-destinations) {
 }
 /* Where the board stacks its columns on a phone (board.css), another column is a long
    drag away, so the card offers each column it can go to as a button under its words.
-   Each button's reach stands `--lf-reach-room` past its face (surfaces.css), so
-   wrapped rows stand two reaches apart. Where a card's words end above the grip's
-   foot, the row starts right under the grip, so the room above the row covers the
-   grip's reach as well as the row's own. */
+   Each button's reach stands past its face under a finger (surfaces.css), so wrapped
+   rows stand two reaches apart. Where a card's words end above the grip's foot, the
+   row starts right under the grip, so the room above the row covers the grip's reach
+   as well as the row's own. */
 lf-card > .lf-board-destinations {
   display: none;
 }
@@ -46,11 +46,12 @@ lf-card > .lf-board-destinations {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
+      gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
+        var(--lf-sp-1);
       padding-top: max(
         var(--lf-sp-2),
-        (var(--lf-symbol-action-hit) - var(--lf-symbol-action-face)) / 2 +
-          var(--lf-reach-room)
+        (var(--lf-target-min) - var(--lf-grip-block)) / 2 +
+          (var(--lf-target-min) - var(--lf-control-height)) / 2
       );
       clear: right;
     }

@@ -30,7 +30,7 @@
         display: block;
         overflow: hidden;
         aspect-ratio: 8 / 5;
-        border: 1px solid var(--lf-border);
+        border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
         background: var(--lf-card);
         box-shadow: 0 14px 34px color-mix(in srgb, var(--lf-ink) 10%, transparent);
@@ -53,26 +53,26 @@
       .example-index {
         margin-bottom: 5px;
         color: var(--lf-muted);
-        font: 600 var(--lf-t-6) / 1.4 var(--lf-sans);
+        font: 600 var(--lf-text-xs) / 1.4 var(--lf-sans);
         letter-spacing: 0.07em;
         text-transform: uppercase;
       }
       .example-title {
         color: var(--lf-ink);
-        font: 600 var(--lf-t-3) / 1.25 var(--lf-serif);
+        font: 600 var(--lf-text-lg) / 1.25 var(--lf-serif);
         letter-spacing: -0.008em;
       }
       .example-description {
         max-width: 46ch;
         margin-top: 7px;
-        color: var(--lf-ink-2);
-        font-size: var(--lf-t-5);
+        color: var(--lf-ink);
+        font-size: var(--lf-text-sm);
         line-height: 1.55;
       }
       .example-packages {
         margin-top: 7px;
         color: var(--lf-muted);
-        font: var(--lf-t-6) / 1.4 var(--lf-mono);
+        font: var(--lf-text-xs) / 1.4 var(--lf-mono);
       }
       .example-packages:empty {
         display: none;
@@ -81,7 +81,7 @@
         width: max-content;
         margin-top: 11px;
         color: var(--lf-accent);
-        font: 600 var(--lf-t-6) / 1.4 var(--lf-sans);
+        font: 600 var(--lf-text-xs) / 1.4 var(--lf-sans);
         letter-spacing: 0.035em;
         text-transform: uppercase;
       }
@@ -91,7 +91,7 @@
         transition: transform 160ms ease;
       }
       .example-link:is(:hover, :focus) .example-preview {
-        border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+        border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
         box-shadow: 0 18px 42px color-mix(in srgb, var(--lf-ink) 15%, transparent);
         transform: translateY(-3px);
       }
@@ -148,66 +148,9 @@
         <h2 id="pages-title">Everyday work</h2>
         <ul class="example-catalog" data-width="wide">
           <li>
-            <a class="example-link" href="/examples/flat-hunt/">
-              <span class="example-preview">
-                <img alt="" fetchpriority="high" />
-              </span>
-              <span class="example-caption">
-                <span class="example-index">Apartment hunt</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >Find where you could both live</span
-                >
-                <span class="example-description"></span>
-                <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-
-          <li>
-            <a class="example-link" href="/examples/letters/">
-              <span class="example-preview">
-                <img alt="" loading="lazy" />
-              </span>
-              <span class="example-caption">
-                <span class="example-index">Morning mail</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >Answer letters with their history</span
-                >
-                <span class="example-description"></span>
-                <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-
-          <li>
-            <a class="example-link" href="/examples/seating/">
-              <span class="example-preview">
-                <img alt="" loading="lazy" />
-              </span>
-              <span class="example-caption">
-                <span class="example-index">Wedding</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >Seat your guests</span
-                >
-                <span class="example-description"></span>
-                <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-
-          <li>
             <a class="example-link" href="/examples/data-explorer/">
               <span class="example-preview">
-                <img alt="" loading="lazy" />
+                <img alt="" fetchpriority="high" />
               </span>
               <span class="example-caption">
                 <span class="example-index">Planet catalog</span>
@@ -251,44 +194,6 @@
                 <span class="example-index">Implementation planning</span>
                 <span class="example-title" role="heading" aria-level="3"
                   >Review a plan</span
-                >
-                <span class="example-description"></span>
-                <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-
-          <li>
-            <a class="example-link" href="/examples/medicines/">
-              <span class="example-preview">
-                <img alt="" loading="lazy" />
-              </span>
-              <span class="example-caption">
-                <span class="example-index">Home from the hospital</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >Sort out a week of medicines</span
-                >
-                <span class="example-description"></span>
-                <span class="example-packages"></span>
-                <span class="example-open"
-                  >Open full page <span aria-hidden="true">↗</span></span
-                >
-              </span>
-            </a>
-          </li>
-
-          <li>
-            <a class="example-link" href="/examples/rehearsal/">
-              <span class="example-preview">
-                <img alt="" loading="lazy" />
-              </span>
-              <span class="example-caption">
-                <span class="example-index">Choir practice</span>
-                <span class="example-title" role="heading" aria-level="3"
-                  >Plan a rehearsal</span
                 >
                 <span class="example-description"></span>
                 <span class="example-packages"></span>
@@ -507,6 +412,7 @@
               </span>
             </a>
           </li>
+
           <li>
             <a class="example-link" href="/examples/notification-playground/">
               <span class="example-preview">
@@ -525,6 +431,7 @@
               </span>
             </a>
           </li>
+
           <li>
             <a class="example-link" href="/examples/motion-playground/">
               <span class="example-preview"><img alt="" loading="lazy" /></span>
@@ -541,6 +448,24 @@
               </span>
             </a>
           </li>
+
+          <li>
+            <a class="example-link" href="/examples/logo-motion/">
+              <span class="example-preview"><img alt="" loading="lazy" /></span>
+              <span class="example-caption">
+                <span class="example-index">Logo motion</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Animate the parts of a logo</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
           <li>
             <a class="example-link" href="/examples/shadow-scale/">
               <span class="example-preview"><img alt="" loading="lazy" /></span>
@@ -548,6 +473,101 @@
                 <span class="example-index">Design tokens</span>
                 <span class="example-title" role="heading" aria-level="3"
                   >Tune a shadow scale</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/flat-hunt/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Apartment hunt</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Find where you could both live</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/letters/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Morning mail</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Answer letters with their history</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/seating/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Wedding</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Seat your guests</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/medicines/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Home from the hospital</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Sort out a week of medicines</span
+                >
+                <span class="example-description"></span>
+                <span class="example-packages"></span>
+                <span class="example-open"
+                  >Open full page <span aria-hidden="true">↗</span></span
+                >
+              </span>
+            </a>
+          </li>
+
+          <li>
+            <a class="example-link" href="/examples/rehearsal/">
+              <span class="example-preview">
+                <img alt="" loading="lazy" />
+              </span>
+              <span class="example-caption">
+                <span class="example-index">Choir practice</span>
+                <span class="example-title" role="heading" aria-level="3"
+                  >Plan a rehearsal</span
                 >
                 <span class="example-description"></span>
                 <span class="example-packages"></span>

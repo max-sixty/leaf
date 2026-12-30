@@ -1,12 +1,9 @@
 /* Placement for threads: the page's order, which the walks and the marks share, and
    the part of the page a thing stands in (`partOver`).
 
-   Questions groups every item under the part its subject stands in (`partOver` of the
-   element it is about): questions, conversations and tasks alike. A link's preview
-   names a place by its own name, else by the part it stands in. So for a thread on a
-   whole section, the preview names the section and Questions says where that section
-   stands: the preview says what a place is, Questions where it is, and they agree wherever
-   a place has no name of its own. */
+   A question's line in Questions that would say nothing more names the part its question
+   stands in (`partOver`), and a link's preview names a place by its own name, else by
+   that part. */
 import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
   addressableLabel,
@@ -36,7 +33,8 @@ import { readPageSourceIndex } from "../../state/widget-output.js";
 import type { SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
+import { under, upFrom } from "../../lib/composed-tree.js";
+import { builtIn, composedParentNode } from "../../shared/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
 import {
   alreadyShown,
@@ -52,7 +50,7 @@ import {
   targetSegments,
 } from "../../readings/resolved-target.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
-import { livePoint } from "../../readings/pointed-place.js";
+import { livePoint } from "../../readings/anchor-line.js";
 import {
   landingNode,
   type LandingTarget,
@@ -71,7 +69,7 @@ import {
   savedDraftPlace,
   type Thread,
 } from "./anchor-placement.js";
-export type { Placement, ResolvedTarget, Thread } from "./anchor-placement.js";
+export type { Placement, Thread } from "./anchor-placement.js";
 // ---------- where a thread stands in the page's order ----------
 // The `t` walk steps through threads in the page's order, not the log's. A page is a
 // document with a beginning and an end, and the user walks the threads the way they
@@ -102,7 +100,7 @@ export type { Placement, ResolvedTarget, Thread } from "./anchor-placement.js";
 // Where a thread stands, for every reading of the page's order of threads: both walks'
 // steps (`resolveThreadPlace`) and the order of Threads' drafts. A passage a
 // widget renders into a declared shadow root is placed inside that root, and the page's
-// order is read across those trees (`renderedOrder`, lib/shadow-tree.js), so threads
+// order is read across those trees (`renderedOrder`, shared/shadow-tree.js), so threads
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a revision activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.
@@ -137,7 +135,7 @@ function threadSubject(id: string) {
 
 // Travel reads the passage or semantic element from canonical placement, independently of
 // whether the selected presentation paints a mark. A thread pointed into its target is
-// travelled to at the row its own margin row stands by (readings/pointed-place.js), which a
+// travelled to at the row its own margin row stands by (readings/anchor-line.js), which a
 // target taller than the window would otherwise leave off screen. A landing takes all of a
 // passage where its height and width both fit, and otherwise its first line, as it does for
 // a passage running into a shadow tree, whose range is collapsed.
@@ -421,7 +419,7 @@ export function headingAfter(heading: Element) {
 // What names the part of the page, or of a message's markup, a node stands in: the
 // heading over it, else the nearest element holding it that the authoring contract
 // names (readings/addressable-names.js, `ownNaming`), or null where none does. Questions'
-// bands and a link's preview read it as the header says, and a question's arrival
+// lines and a link's preview read it as the header says, and a question's arrival
 // (features/question-view.js, `arrivalRegion`) lands on it.
 //
 // From the node's innermost container out, the nearest part wins: in each, the last
@@ -440,7 +438,7 @@ export function headingAfter(heading: Element) {
 // in its header heads the page's sections. The container is what "the heading over
 // this" means: a question's own heading stands inside the question, so it heads neither
 // the question, which it follows, nor the next question, which its container does not
-// hold. The question stands in the part around it, which is where Questions groups it;
+// hold. The question stands in the part around it, which its line in Questions names;
 // what a heading counts as its own also takes in the element it titles
 // (`conversationsAbout`). A heading the reader cannot see, as in a tab not selected,
 // still heads its part, so a part's name does not change as the page shows or hides it;

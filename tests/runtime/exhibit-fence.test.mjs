@@ -1,7 +1,7 @@
-/* Mention, not use: a widget strictly inside an element the registry marks `exhibit` is
+/* Mention, not use: a widget strictly inside an element the registry marks `demo` is
    quoted. The descriptor staged before upgrade carries the answer, and `quoted` gives
    the same one for an element no descriptor holds. The server climbs its parse's
-   holders instead (server/source/html.ts, `quotedIn`); `tests/exhibit_cases.json` holds
+   holders instead (server/source/html.ts, `inReadonlyDemo`); `tests/exhibit_cases.json` holds
    both climbs to one set of cases. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -15,7 +15,7 @@ const { registry, cases } = JSON.parse(
 );
 
 for (const { id, markup, quoted: expected } of cases)
-  test(`exhibit: ${id}`, () => {
+  test(`demo: ${id}`, () => {
     adoptRegistry(registry);
     document.body.innerHTML = `<main>${markup}</main>`;
     const ids = Object.keys(expected);

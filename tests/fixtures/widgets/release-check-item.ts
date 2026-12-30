@@ -3,16 +3,16 @@
  * exhibit draws its words and "Approved" without the controls. Two attributes make it
  * miss what a review of the widget looks for: `unguarded` draws the controls in an
  * exhibit too, and `unwired` makes its Comment button do nothing. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   RecordAction,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, ThreadCards } from "/runtime/threads.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({
   Mark: { value: Schema.String },
@@ -35,43 +35,41 @@ const CheckItem = Html.component({
         RecordAction.make({
           verb: "mark",
           detail: { value },
-          says: `Marked ${value}`,
-        }).pipe(Command.asNoop),
+          summary: `Marked ${value}`,
+        }),
       ),
     Comment: ($) =>
-      has($.props.attrs, "unwired")
-        ? $.model
-        : $.run(ComposeThread.make({}).pipe(Command.asNoop)),
+      has($.props.attrs, "unwired") ? $.model : $.run(ComposeThread.make({})),
   },
   view: (h) => {
-    if (h.props.exhibit && !has(h.props.attrs, "unguarded")) {
-      return drawRoot(h, (root) =>
+    if (h.props.readonly && !has(h.props.attrs, "unguarded")) {
+      return renderHost(h, (root) =>
         root.children(
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
           h.span.attr("data-lf-gen", "1").children("Approved"),
         ),
       );
     }
     const mark = h.props.state?.mark;
     const verdict = mark?.value ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
-        drawSource(h, h.props.children ?? []),
+        renderSource(h, h.props.children ?? []),
         h.div.attr("data-lf-gen", "1").children(
           h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .attr("aria-pressed", verdict === "approved" ? "true" : "false")
             .attr("aria-disabled", mark?.available ? "false" : "true")
             .on("click", Message.Mark({ value: "approved" }))
             .children("Approve"),
           h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .attr("aria-pressed", verdict === "blocked" ? "true" : "false")
             .attr("aria-disabled", mark?.available ? "false" : "true")
             .on("click", Message.Mark({ value: "blocked" }))
             .children("Block"),
           h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .on("click", Message.Comment())
             .children("Comment"),
         ),

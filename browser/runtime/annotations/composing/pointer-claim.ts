@@ -1,6 +1,8 @@
 /* The presses Leaf takes from the page. At each press the claim asks, in order, for what
  * takes it: Draw mode or Capture area, Design mode, the armed aim (aim.js), and page
- * search's marked match (page-search.js). A press none of them takes is the page's.
+ * search's marked match (page-search.js). A press none of them takes is the page's. A press
+ * of the aim's that drags (dom/press.js, `pressDragged`) draws from where it began in place
+ * of its click.
  *
  * What takes a press takes all of it, whatever mode ends meanwhile, so the page under the
  * pointer never acts on part of one: its pointer events, the mouse events its release
@@ -31,15 +33,21 @@ import { invalidate } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
-import { pageModeStands } from "../../dom/page-modes.js";
-import { claimReleaseClick, onPress, pressHolds, pressing } from "../../dom/press.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
+import {
+  claimReleaseClick,
+  onPress,
+  pressDragged,
+  pressHolds,
+  pressing,
+} from "../../dom/press.js";
 import { hearInputs } from "../../dom/user-inputs.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
 import { DocumentConfig } from "../../state/context.js";
 import { setRuntimeRootAttribute } from "../../state/root-state.js";
-import { designStands } from "../design-mode.js";
+import { isDesignModeActive } from "../design-mode.js";
 import { Aim, pointerMoved } from "./aim.js";
 import { box, CommentBox } from "./box.js";
 import { Draw } from "./drawing.js";
@@ -59,10 +67,12 @@ export class PointerClaim extends Context.Service<
 >()("leaf/PointerClaim") {}
 
 // What takes a press: a drag, which hears each of its pointer events until the press ends
-// or the browser takes it away, or a click, which acts as the press ends.
+// or the browser takes it away, or a click, which acts as the press ends unless it `draws`
+// and has dragged by then.
+type Click = Readonly<{ act: () => void; draws?: boolean }>;
 type Claim =
   | Readonly<{ drags: true; hear: (event: PointerEvent) => void; cancel: () => void }>
-  | Readonly<{ drags: false; act: () => void }>;
+  | (Readonly<{ drags: false }> & Click);
 
 const ROOT_MARK = {
   "capture-area": "data-lf-capture-area",
@@ -70,9 +80,9 @@ const ROOT_MARK = {
 } as const;
 type PointerMode = keyof typeof ROOT_MARK;
 const pointerMode = Atom.make((get): PointerMode | null =>
-  pageModeStands(get, "capture-area")
+  isPageModeActive(get, "capture-area")
     ? "capture-area"
-    : pageModeStands(get, "draw")
+    : isPageModeActive(get, "draw")
       ? "draw"
       : null,
 );
@@ -109,7 +119,7 @@ const placeOf = (event: Event) => {
 const toggles = (on: Element | string) =>
   on instanceof Element &&
   on.matches("[aria-pressed]:not([popovertarget]), [aria-checked]");
-// A control its first press drew afresh is the same one by its key (records/carry.js), so
+// A control its first press drew afresh is the same one by its key (records/form-preservation.js), so
 // a second press on Next steps again. One that runs a command, as Resolve does, would
 // act on the thread that came into its place.
 const CARRY = "data-lf-carry";
@@ -147,7 +157,7 @@ export const pointerClaimLayer = Layer.effect(
       const end = "value" in field ? String(field.value).length : 0;
       focusDestination(field, "press", { caret: [end, end] });
     };
-    const drags: Record<PointerMode, Claim> = {
+    const drags = {
       draw: {
         drags: true,
         hear: (event) => draw.hear(event, write),
@@ -159,9 +169,9 @@ export const pointerClaimLayer = Layer.effect(
           tellArea({ type: type as AreaPointer["type"], x, y }),
         cancel: () => tellArea({ type: "pointercancel", x: 0, y: 0 }),
       },
-    };
-    const clicks = (act: (() => void) | null): Claim | null =>
-      act && !config.offlineInteractive ? { drags: false, act } : null;
+    } satisfies Record<PointerMode, Claim>;
+    const clicks = (click: Click | null): Claim | null =>
+      click && !config.offlineInteractive ? { drags: false, ...click } : null;
 
     // What takes a press, asked as it begins.
     const taking = (event: MouseEvent, standing: PointerMode | null): Claim | null =>
@@ -169,7 +179,9 @@ export const pointerClaimLayer = Layer.effect(
         ? event.button === 0 && outside(event)
           ? drags[standing]
           : null
-        : clicks(aim.press(event) ?? (onMarkedMatch(event) ? finder.choose : null));
+        : clicks(
+            aim.press(event) ?? (onMarkedMatch(event) ? { act: finder.choose } : null),
+          );
     // The press under way and what took it. Only the mouse events tell of a press with no
     // primary `pointer`, as Safari calls a finger's while it holds back the last one's
     // release. Such a press is forgotten as the next begins.
@@ -205,6 +217,12 @@ export const pointerClaimLayer = Layer.effect(
       return (current = { claim, pointer, done: false });
     };
 
+    // The browser shows the cursor of the element that holds the pointer.
+    const hold = ({ clientX, clientY, pointerId }: PointerEvent) =>
+      (
+        elementFromPointAcross(clientX, clientY) ?? document.documentElement
+      ).setPointerCapture(pointerId);
+
     const pointer = (event: PointerEvent) => {
       const standing = mode();
       if (event.type === "pointerdown") {
@@ -217,15 +235,21 @@ export const pointerClaimLayer = Layer.effect(
           return;
         }
         const { claim } = begin(event, standing);
-        // The browser shows the cursor of the element that holds the pointer.
-        if (claim?.drags)
-          (
-            elementFromPointAcross(event.clientX, event.clientY) ??
-            document.documentElement
-          ).setPointerCapture(event.pointerId);
+        if (claim?.drags) hold(event);
       }
-      const claim = current?.pointer && pressHolds(event) ? current.claim : null;
+      let claim = current?.pointer && pressHolds(event) ? current.claim : null;
       if (claim) {
+        if (
+          !claim.drags &&
+          claim.draws &&
+          event.type !== "pointercancel" &&
+          pressDragged(event)
+        ) {
+          const { start } = pressing()!;
+          claim = current!.claim = drags.draw;
+          hold(start);
+          claim.hear(start);
+        }
         if (claim.drags) {
           take(event);
           if (event.type !== "pointercancel") claim.hear(event);
@@ -256,7 +280,7 @@ export const pointerClaimLayer = Layer.effect(
       if (event.type === "mousedown" && !again) first = on;
       // Design mode leaves a press on words to the browser, and Safari gives a link the
       // click of a tap on the words beside it.
-      if (!claim && !standing && event.type === "click" && designStands())
+      if (!claim && !standing && event.type === "click" && isDesignModeActive())
         claim = clicks(aim.press(event));
       if (
         press &&

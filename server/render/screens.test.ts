@@ -12,7 +12,13 @@ import {
 import { StateHome } from "../storage/state-home";
 import { runBrowserPageCheck } from "./check";
 import { makeFinding } from "./findings";
-import { saveScreens, selectedArrangements, withFreshScreens } from "./screens";
+import { startNearWork } from "./probes";
+import {
+  saveExampleScreens,
+  saveScreens,
+  selectedArrangements,
+  withFreshScreens,
+} from "./screens";
 
 describe("render/screens & browser-check gating", () => {
   it("selects up to three spread arrangement breakpoints", () => {
@@ -84,8 +90,107 @@ describe("render/screens & browser-check gating", () => {
           yield* fs.readDirectory(pathService.join(tmp, "screens")),
           ["page-123"],
         );
+
+        // Interrupting mid-swap (during `fs.remove(finalDir)`) must still finish
+        // `fs.rename(fresh, finalDir)` so `finalDir` is never left absent.
+        const removeEntered = yield* Deferred.make<void>();
+        const releaseRemove = yield* Deferred.make<void>();
+        const swapFs = yield* FileSystem.FileSystem;
+        const slowSwapLayer = Layer.succeed(
+          FileSystem.FileSystem,
+          FileSystem.make({
+            ...swapFs,
+            remove: (target, opts) =>
+              target === finalDir
+                ? Deferred.succeed(removeEntered, undefined).pipe(
+                    Effect.andThen(Deferred.await(releaseRemove)),
+                    Effect.andThen(swapFs.remove(target, opts)),
+                  )
+                : swapFs.remove(target, opts),
+          }),
+        );
+        const swapping = yield* Effect.forkChild(
+          withFreshScreens(finalDir, (into) =>
+            fs.writeFileString(pathService.join(into, "d.png"), "swapped"),
+          ).pipe(Effect.provide(slowSwapLayer)),
+        );
+        yield* Deferred.await(removeEntered);
+        const interruptFiber = yield* Effect.forkChild(Fiber.interrupt(swapping));
+        yield* Effect.yieldNow;
+        yield* Deferred.succeed(releaseRemove, undefined);
+        yield* Fiber.join(interruptFiber);
+        assert.strictEqual(
+          yield* fs.readFileString(pathService.join(finalDir, "d.png")),
+          "swapped",
+        );
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(pathService.join(tmp, "screens")),
+          ["page-123"],
+        );
       }),
     ).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "disposes Playwright ElementHandles on early return (!allShown) in startNearWork",
+    () =>
+      Effect.gen(function* () {
+        let acquired = 0;
+        let disposed = 0;
+        const makeHandle = () => {
+          acquired += 1;
+          return {
+            evaluate: async (fn: (el: unknown) => unknown) => {
+              const src = fn.toString();
+              if (src.includes("data-lf-unseen")) return true;
+              if (src.includes("checkVisibility")) return false;
+              return false;
+            },
+            evaluateHandle: async () => {
+              throw new Error("should not reach holdersFn when hidden");
+            },
+            ownerFrame: async () => null,
+            dispose: async () => {
+              disposed += 1;
+            },
+          };
+        };
+
+        const mainFrame = {
+          parentFrame: () => null,
+          isDetached: () => false,
+        };
+        const hiddenChild = {
+          parentFrame: () => mainFrame,
+          frameElement: async () => makeHandle(),
+          isDetached: () => false,
+          evaluate: async () => false,
+          waitForFunction: async () => ({
+            jsonValue: async () => "ready",
+            dispose: async () => undefined,
+          }),
+        };
+        const fakePage = {
+          mainFrame: () => mainFrame,
+          frames: () => [mainFrame, hiddenChild],
+          evaluate: async (script: string | ((...args: Array<never>) => unknown)) => {
+            const src = typeof script === "function" ? script.toString() : script;
+            if (src.includes("data-lf-startup-error")) return null;
+            if (src.includes(".load(")) return true;
+            if (src.includes(".call(")) return undefined;
+            if (src.includes("requestFrame")) return 1;
+            return false;
+          },
+          waitForFunction: async () => ({
+            jsonValue: async () => "ready",
+            dispose: async () => undefined,
+          }),
+        };
+
+        yield* startNearWork(fakePage as never);
+        assert.isAbove(acquired, 0);
+        assert.strictEqual(disposed, acquired);
+      }),
   );
 
   it.live(
@@ -304,6 +409,11 @@ describe("render/screens & browser-check gating", () => {
           const fakeBrowser = (name: string) =>
             ({ browserType: () => ({ name: () => name }) }) as never;
 
+          const sortedOpened = () =>
+            [...opened].sort(([s1, w1], [s2, w2]) =>
+              `${s1}:${w1}`.localeCompare(`${s2}:${w2}`),
+            );
+
           // 1. Single scheme, no questions on Chromium
           const first = yield* saveScreens(
             fakeBrowser("chromium"),
@@ -315,7 +425,7 @@ describe("render/screens & browser-check gating", () => {
             { hooks: { open: fakeOpen as never, questions: fakeQuestions as never } },
           ).pipe(Effect.provide(stateLayer));
 
-          assert.deepStrictEqual(opened, [
+          assert.deepStrictEqual(sortedOpened(), [
             ["light", "desktop screens", false],
             ["light", "phone screens", true],
           ]);
@@ -339,7 +449,7 @@ describe("render/screens & browser-check gating", () => {
             { hooks: { open: fakeOpen as never, questions: fakeQuestions as never } },
           ).pipe(Effect.provide(stateLayer));
 
-          assert.deepStrictEqual(opened, [
+          assert.deepStrictEqual(sortedOpened(), [
             ["light", "desktop screens", false],
             ["light", "phone screens", true],
           ]);
@@ -369,9 +479,9 @@ describe("render/screens & browser-check gating", () => {
             { hooks: { open: fakeOpen as never, questions: fakeQuestions as never } },
           ).pipe(Effect.provide(stateLayer));
 
-          assert.deepStrictEqual(opened, [
-            ["light", "desktop screens", false],
+          assert.deepStrictEqual(sortedOpened(), [
             ["dark", "dark desktop screen", false],
+            ["light", "desktop screens", false],
             ["light", "phone screens", true],
           ]);
           assert.deepStrictEqual(emulated, []);
@@ -383,6 +493,113 @@ describe("render/screens & browser-check gating", () => {
               "dark-1280px.png",
               "phone-390px-1.png",
             ],
+          );
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "captures saveExampleScreens layouts in parallel while keeping same-layout deduplication ordered",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const tmp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-example-screens-",
+          });
+          const stateRoot = pathService.join(tmp, "state");
+          const pkgRoot = pathService.join(tmp, "pkg");
+          yield* fs.makeDirectory(pkgRoot, { recursive: true });
+          const stateLayer = StateHome.layer.pipe(
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({ XDG_STATE_HOME: stateRoot }),
+              ),
+            ),
+          );
+
+          const tagsByUrl: Readonly<Record<string, ReadonlyArray<string>>> = {
+            "http://example/prose-1": ["lf-a"],
+            "http://example/prose-2": ["lf-a", "lf-b"],
+            "http://example/wide-1": ["lf-a", "lf-b"],
+          };
+          const fakeBrowser = {
+            newContext: async () => ({
+              setDefaultTimeout: () => undefined,
+              close: async () => undefined,
+              newPage: async () => {
+                let currentUrl = "";
+                let lastTag = "";
+                return {
+                  mainFrame: () => null,
+                  context: () => ({ setDefaultTimeout: () => undefined }),
+                  on: () => undefined,
+                  off: () => undefined,
+                  route: async () => undefined,
+                  unrouteAll: async () => undefined,
+                  close: async () => undefined,
+                  goto: async (url: string) => {
+                    currentUrl = url.replace(/[?&]_leaf-recovered$/, "");
+                    return { status: () => 200 };
+                  },
+                  evaluate: async (
+                    script: string | ((...args: Array<never>) => unknown),
+                    arg?: unknown,
+                  ) => {
+                    const src =
+                      typeof script === "function" ? script.toString() : script;
+                    if (src.includes("data-lf-startup-error")) return null;
+                    if (src.includes(".load(")) return true;
+                    if (src.includes(".call(")) return undefined;
+                    if (src.includes("requestFrame")) return 1;
+                    if (src.includes("scrollIntoView")) {
+                      const tag = String(arg);
+                      const has = (tagsByUrl[currentUrl] ?? []).includes(tag);
+                      if (has) lastTag = tag;
+                      return has;
+                    }
+                    return false;
+                  },
+                  waitForFunction: async () => ({
+                    jsonValue: async () => "ready",
+                    dispose: async () => undefined,
+                  }),
+                  frames: () => [],
+                  screenshot: async () => Buffer.from(`${currentUrl}:${lastTag}`),
+                };
+              },
+            }),
+          } as never;
+
+          const saved = yield* saveExampleScreens(
+            fakeBrowser,
+            pkgRoot,
+            ["lf-a", "lf-b"],
+            [
+              { layout: "prose", url: "http://example/prose-1" },
+              { layout: "prose", url: "http://example/prose-2" },
+              { layout: "wide", url: "http://example/wide-1" },
+            ],
+          ).pipe(Effect.provide(stateLayer));
+
+          assert.isDefined(saved);
+          assert.deepStrictEqual(
+            saved!.files.map((f) => pathService.basename(f.file)),
+            ["lf-a-prose.png", "lf-b-prose.png", "lf-a-wide.png", "lf-b-wide.png"],
+          );
+          // First prose example wins `lf-a` (not overwritten by prose-2).
+          assert.strictEqual(
+            yield* fs.readFileString(
+              pathService.join(saved!.directory, "lf-a-prose.png"),
+            ),
+            "http://example/prose-1:lf-a",
+          );
+          assert.strictEqual(
+            yield* fs.readFileString(
+              pathService.join(saved!.directory, "lf-b-prose.png"),
+            ),
+            "http://example/prose-2:lf-b",
           );
         }),
       ).pipe(Effect.provide(BunServices.layer)),

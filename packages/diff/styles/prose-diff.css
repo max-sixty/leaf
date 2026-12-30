@@ -6,11 +6,11 @@
 lf-prose-diff {
   --lf-block-frame: 1;
   display: block;
-  margin: var(--lf-sp-3) 0;
-  border: 1px solid var(--lf-border);
+  margin: var(--lf-block-gap) 0;
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  --lf-ground: var(--lf-card);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-card);
+  background: var(--lf-surface);
   color: var(--lf-ink);
 }
 
@@ -30,9 +30,10 @@ lf-prose-diff {
   gap: var(--lf-sp-2);
   padding: var(--lf-sp-2) var(--lf-sp-3);
   border-bottom: 1px solid var(--lf-rule);
-  background: var(--lf-field);
-  border-start-start-radius: var(--lf-r-in);
-  border-start-end-radius: var(--lf-r-in);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
+  border-start-start-radius: calc(var(--lf-r) - 1px);
+  border-start-end-radius: calc(var(--lf-r) - 1px);
   font: var(--lf-font-ui);
 }
 
@@ -46,7 +47,9 @@ lf-prose-diff {
 }
 
 .lf-prose-diff-name {
+  font: var(--lf-font-small);
   font-weight: 600;
+  font-family: var(--lf-mono);
   overflow-wrap: anywhere;
 }
 
@@ -81,14 +84,23 @@ lf-prose-diff > .lf-rows-empty {
 }
 
 /* A change marks the words it drops or adds the same way however many there are, so a
- * block only one text holds has every word marked (prose-diff.ts, `wrapWholeBlock`).
- * The marks are the redline's (`.lf-redline`, browser/elements.css), and each line one
- * wraps across takes its own rounded ends. */
+ * block only one text holds has every word marked (prose-diff.ts, `wrapWholeBlock`),
+ * and each line one wraps across takes its own rounded ends. */
 .lf-prose-diff-body :is(del, ins) {
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
   padding-inline: 0.1em;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+.lf-prose-diff-body del {
+  background: var(--lf-danger-tint);
+  color: var(--lf-ink);
+  text-decoration: line-through var(--lf-danger);
+}
+.lf-prose-diff-body ins {
+  background: var(--lf-ok-tint);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--lf-ok) 60%, transparent);
 }
 
 /* A display formula or a rule can hold no mark (prose-diff.ts, `markBlock`), so a
@@ -104,8 +116,8 @@ lf-prose-diff > .lf-rows-empty {
 
 .lf-prose-diff-attr {
   background: color-mix(in srgb, var(--lf-warn) 18%, transparent);
-  border-bottom: 1.5px dotted color-mix(in srgb, var(--lf-warn) 75%, transparent);
-  border-radius: var(--lf-r-s);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--lf-warn) 75%, transparent);
+  border-radius: calc(var(--lf-r) / 2);
   padding-inline: 0.12em;
 }
 
@@ -113,13 +125,13 @@ lf-prose-diff > .lf-rows-empty {
   display: inline-block;
   box-sizing: border-box;
   max-width: 100%;
-  padding: var(--lf-clear);
-  margin-block: var(--lf-clear);
+  padding: 4px;
+  margin-block: 4px;
   vertical-align: middle;
 }
 
 .lf-prose-diff-body del.lf-prose-diff-media {
-  margin-inline-end: var(--lf-clear);
+  margin-inline-end: 4px;
 }
 
 .lf-prose-diff-body :is(del, ins, .lf-prose-diff-attr) button {
@@ -140,7 +152,7 @@ lf-prose-diff > .lf-rows-empty {
 
 .lf-prose-diff-attr img {
   box-sizing: border-box;
-  border: 2px dotted color-mix(in srgb, var(--lf-warn) 75%, transparent);
+  border: 2px solid color-mix(in srgb, var(--lf-warn) 75%, transparent);
 }
 
 .lf-prose-diff-body pre :is(del, ins) {
@@ -169,14 +181,13 @@ lf-prose-diff > .lf-rows-empty {
   padding: var(--lf-sp-1) var(--lf-sp-2);
   color: var(--lf-muted);
   font: var(--lf-font-small);
-  cursor: pointer;
 }
 
 .lf-prose-diff-fold-body {
   padding: var(--lf-sp-2) var(--lf-sp-3);
   border-top: 1px solid var(--lf-rule);
-  --lf-ground: var(--lf-card);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-card);
+  background: var(--lf-surface);
 }
 
 .lf-prose-diff-fold-body > :first-child {
@@ -198,6 +209,16 @@ lf-prose-diff > .lf-rows-empty {
   }
 }
 
+/* A forced palette drops the tints and draws every line in one colour, so dots tell a
+ * changed link or format from an insertion. */
+@media (forced-colors: active) {
+  .lf-prose-diff-attr {
+    border-bottom-style: dotted;
+  }
+  .lf-prose-diff-attr img {
+    border-style: dotted;
+  }
+}
 /* Where the tint drops, as on paper or under forced colours, a frame and a sign mark a
  * whole formula or rule, which carries no strike-through. */
 @media print, (forced-colors: active) {

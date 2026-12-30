@@ -90,7 +90,8 @@
       }
 
       .treatment > label {
-        font: var(--lf-font-title);
+        font: var(--lf-font-ui);
+        font-weight: 600;
       }
 
       .treatment-settings {
@@ -119,7 +120,7 @@
 
       .reader-treatment-title {
         margin: 0 0 var(--lf-sp-1);
-        font: 650 var(--lf-t-5) / 1.3 var(--lf-sans);
+        font: 650 var(--lf-text-sm) / 1.3 var(--lf-sans);
       }
 
       .code-candidate lf-code {
@@ -151,8 +152,8 @@
 
       .code-measurement {
         margin: 0 0 var(--lf-sp-2);
-        color: var(--lf-ink-2);
-        font: var(--lf-t-6) / 1.3 var(--lf-sans);
+        color: var(--lf-ink);
+        font: var(--lf-text-xs) / 1.3 var(--lf-sans);
       }
 
       @media (width <= 44rem) {
@@ -233,7 +234,7 @@
                         id="compact-code-candidate"
                       >
                         <p class="code-measurement" aria-live="polite">Measuring…</p>
-                        <lf-code id="compact-built-code" hi="2-4">
+                        <lf-code id="compact-built-code" highlight="2-4">
                           <pre><code class="language-javascript">export function releaseLabel(service, checks) {
   const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
   const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
@@ -278,7 +279,7 @@ export function releaseLabels(releases) {
                         id="wrapped-code-candidate"
                       >
                         <p class="code-measurement" aria-live="polite">Measuring…</p>
-                        <lf-code id="wrapped-built-code" hi="2-4">
+                        <lf-code id="wrapped-built-code" highlight="2-4">
                           <pre><code class="language-javascript">export function releaseLabel(service, checks) {
   const detail = `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;
   const state = checks.failed > 0 ? "blocked" : checks.pending > 0 ? "rolling" : "ready";
@@ -350,7 +351,7 @@ export function releaseLabels(releases) {
                 <h3 id="target-reader-heading" class="reader-treatment-title">
                   Code sample
                 </h3>
-                <lf-code id="target-built-code" hi="2">
+                <lf-code id="target-built-code" highlight="2">
                   <pre><code class="language-javascript">export const summarize = checks =>
   `${checks.passed} passed · ${checks.pending} pending · ${checks.failed} failed`;</code></pre>
                 </lf-code>

@@ -10,6 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Console, Effect, FileSystem } from "effect";
+import { TRACE_FILE_ENV } from "../../../../server/serving/tracer.ts";
 import type { BenchPlan } from "../../lib/bench-server.ts";
 import { armEnvironment } from "../../lib/arms.ts";
 import { asUserError, tryUser } from "../../lib/cli.ts";
@@ -40,18 +41,22 @@ export const SERVER_AXES = [
   "events",
   "revisions",
   "batch",
+  "neighbors",
 ] as const;
 
 // The page size a server path is held to its budget at.
 export const REFERENCE = 512;
 const SERVER_PATHS = [
   "state",
+  "listing",
   "append",
+  "draft",
   "delivery",
   "agent",
   "cold",
   "thread",
   "activate",
+  "neighbors",
 ] as const;
 // A click's paths: admitting its event and computing the reading the server answers with.
 const CLICK = ["append", "state"] as const;
@@ -62,7 +67,11 @@ export type ServerRow = Record<string, number> & {
   readonly events: number;
 };
 
-const runTsMode = <T>(mode: "--cpu" | "--count", plan: BenchPlan) =>
+const runTsMode = <T>(
+  mode: "--cpu" | "--count",
+  plan: BenchPlan,
+  traceFile?: string | undefined,
+) =>
   runChecked(
     process.execPath,
     [
@@ -76,6 +85,7 @@ const runTsMode = <T>(mode: "--cpu" | "--count", plan: BenchPlan) =>
       env: armEnvironment({
         XDG_STATE_HOME: path.join(plan.directory, "state"),
         XDG_CONFIG_HOME: path.join(plan.directory, "config"),
+        [TRACE_FILE_ENV]: traceFile,
       }),
       extendEnv: false,
       stdin: JSON.stringify(plan),
@@ -111,6 +121,7 @@ const benchPlan = (
         bindings: isDir(editableDir) ? fileBindings(authored) : {},
         data: collection.data(size),
         commands: collection.log(size),
+        ...(name === "neighbors" ? { listings: size } : {}),
       };
     }),
   };
@@ -154,6 +165,7 @@ export const benchServer = Effect.fn("bench.benchServer")(function* (
   pages: ReadonlyArray<string>,
   sizes: ReadonlyArray<number>,
   rounds = 3,
+  traceDir?: string | undefined,
 ) {
   yield* Console.log(
     `Bun server paths of this checkout, least CPU of ${rounds} rounds\n`,
@@ -169,7 +181,11 @@ export const benchServer = Effect.fn("bench.benchServer")(function* (
         const plan = yield* tryUser(() =>
           benchPlan(name, sizes, path.join(root, name), rounds),
         );
-        const timed = yield* runTsMode<Array<ServerRow>>("--cpu", plan);
+        const traceFile =
+          traceDir !== undefined
+            ? path.join(traceDir, `${name}-server.trace.json`)
+            : undefined;
+        const timed = yield* runTsMode<Array<ServerRow>>("--cpu", plan, traceFile);
         const counted = yield* runTsMode<{
           readonly blocks: Readonly<Record<string, Readonly<Record<string, number>>>>;
           readonly functions: Readonly<Record<string, SpanFunctions>>;

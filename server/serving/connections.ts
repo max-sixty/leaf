@@ -1,7 +1,7 @@
 /**
  * Host-granted authenticated HTTPS reads for page-authored integrations.
  *
- * Grants live under `<state-home>/http-connections/<page-key>@19.json` (`0600`),
+ * Grants live under `<state-home>/http-connections/<page-key>.json` (`0600`),
  * outside page files, revisions, exports, and the event log. Allowance is
  * debited under a cross-process lock before I/O, redirects are refused,
  * responses are capped at 1 MiB, and a request ends once its upstream sends nothing for 15 seconds.
@@ -9,10 +9,12 @@
 import { BunHttpClient } from "@effect/platform-bun";
 import {
   Bytes,
+  Context,
   Data,
   Duration,
   Effect,
   FileSystem,
+  Layer,
   Path,
   type PlatformError,
   Result,
@@ -27,10 +29,11 @@ import {
 } from "../platform/file-lock";
 import { readEnv } from "../platform/util";
 import { decodeUtf8Strict } from "../source/urls";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import type { RecordCorruptError } from "../platform/refusals";
 import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
+import type { ServedConnectionResponse } from "./served-state";
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 /** How long an upstream may send nothing; a slow answer that keeps arriving is read whole. */
@@ -74,8 +77,8 @@ type ConnectionsRecord = typeof ConnectionsRecordSchema.Type;
 
 const CONNECTIONS_RECORD = defineRecord({
   kind: "http-connections",
-  since: 19,
   schema: ConnectionsRecordSchema,
+  mode: 0o600,
 });
 
 export class ConnectionError extends Data.TaggedError("ConnectionError")<{
@@ -141,18 +144,15 @@ const validateOrigin = (origin: string): Effect.Effect<string, ConnectionError> 
   return Effect.succeed(`https://${parsed.host}`);
 };
 
-const recordPaths = Effect.fnUntraced(function* (pageDir: string) {
-  const fs = yield* FileSystem.FileSystem;
+const connectionPaths = Effect.fnUntraced(function* (pageDir: string) {
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);
   const dir = pathService.join(yield* stateHomeRoot(), "http-connections");
-  yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
-  yield* fs.chmod(dir, 0o700).pipe(Effect.ignore);
   const key = pageKeyOfCanonical(canonicalDir);
   return {
     canonicalDir,
     recordPath: pathService.join(dir, `${key}.json`),
-    lockPath: pathService.join(dir, `${key}.lock`),
+    eventsPath: pathService.join(canonicalDir, EVENTS_FILE),
   };
 });
 
@@ -164,7 +164,7 @@ const readConnections = Effect.fnUntraced(function* (
   RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const stored = yield* CONNECTIONS_RECORD.read(recordPath);
+  const stored = yield* CONNECTIONS_RECORD.readStrict(recordPath);
   if (stored === undefined) {
     return { page: canonicalDir, connections: {} };
   }
@@ -254,19 +254,22 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
     prefix,
     remaining: maxRequests,
   };
-  const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
+  const { canonicalDir, recordPath, eventsPath } = yield* connectionPaths(pageDir);
   const fileLock = yield* FileLock;
-  yield* fileLock.withLock(lockPath, () =>
-    Effect.gen(function* () {
-      const stored = yield* readConnections(canonicalDir, recordPath);
-      stored.connections[name] = grant;
-      yield* CONNECTIONS_RECORD.write(recordPath, stored, { mode: 0o600 });
-    }),
+  yield* fileLock.withLock(
+    eventsPath,
+    () =>
+      Effect.gen(function* () {
+        const stored = yield* readConnections(canonicalDir, recordPath);
+        stored.connections[name] = grant;
+        yield* CONNECTIONS_RECORD.write(recordPath, stored);
+      }),
+    { openExisting: true },
   );
   return { name, origin, header, prefix, remaining: maxRequests };
 });
 
-/** Withdraw a grant across all record shapes. */
+/** Withdraw a grant. */
 export const unbindConnection = Effect.fn("connections.unbindConnection")(function* (
   pageDir: string,
   name: string,
@@ -280,19 +283,17 @@ export const unbindConnection = Effect.fn("connections.unbindConnection")(functi
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateName(name);
-  const fs = yield* FileSystem.FileSystem;
   const fileLock = yield* FileLock;
-  const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
-  yield* fileLock.withLock(lockPath, () =>
-    Effect.gen(function* () {
-      const stored = yield* readConnections(canonicalDir, recordPath);
-      delete stored.connections[name];
-      yield* CONNECTIONS_RECORD.write(recordPath, stored, { mode: 0o600 });
-      const others = yield* CONNECTIONS_RECORD.others(recordPath);
-      for (const other of others) {
-        yield* fs.remove(other, { force: true });
-      }
-    }),
+  const { canonicalDir, recordPath, eventsPath } = yield* connectionPaths(pageDir);
+  yield* fileLock.withLock(
+    eventsPath,
+    () =>
+      Effect.gen(function* () {
+        const stored = yield* readConnections(canonicalDir, recordPath);
+        delete stored.connections[name];
+        yield* CONNECTIONS_RECORD.write(recordPath, stored);
+      }),
+    { openExisting: true },
   );
   return { name, bound: false };
 });
@@ -302,29 +303,17 @@ export const clearConnections = Effect.fn("connections.clearConnections")(functi
   pageDir: string,
 ): Effect.fn.Return<
   void,
-  FileLockError | LockTimeoutError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
 > {
-  const fileLock = yield* FileLock;
-  const { recordPath, lockPath } = yield* recordPaths(pageDir);
-  yield* fileLock.withLock(lockPath, () => CONNECTIONS_RECORD.removeAll(recordPath));
+  const { recordPath } = yield* connectionPaths(pageDir);
+  yield* CONNECTIONS_RECORD.remove(recordPath);
 });
 
-export interface ConnectionFetchResult {
-  readonly status: number;
-  readonly headers: Readonly<Record<string, string>>;
-  readonly body: string;
-}
+export type ConnectionFetchResult = ServedConnectionResponse;
 
 const readFailed = () =>
   new ConnectionError({ reason: "The upstream HTTPS read failed.", status: 502 });
-
-const ConnectionRequestSchema = Schema.Struct({
-  path: Schema.Unknown,
-});
-const decodeConnectionRequest = Schema.decodeUnknownResult(ConnectionRequestSchema, {
-  onExcessProperty: "error",
-});
 
 const ConnectionPathSchema = Schema.String.check(
   Schema.makeFilter(
@@ -336,7 +325,11 @@ const ConnectionPathSchema = Schema.String.check(
       !hasControlOrWhitespace(relative),
   ),
 );
-const decodeConnectionPath = Schema.decodeUnknownResult(ConnectionPathSchema);
+
+export const ConnectionRequestSchema = Schema.Struct({
+  path: ConnectionPathSchema,
+});
+export type ConnectionRequest = typeof ConnectionRequestSchema.Type;
 
 /** The body's bytes, failing past the size limit or once the upstream goes silent. */
 const readBody = (
@@ -371,9 +364,16 @@ const readBody = (
     Effect.map(({ chunks }) => Bytes.concat(chunks)),
   );
 
-const ConnectionHttpClientLayer = BunHttpClient.layerOptions({
-  redirect: "manual",
-});
+/** Outgoing `HttpClient` for page-authored HTTPS connections (`redirect: "manual"`). */
+export class ConnectionHttpClient extends Context.Service<
+  ConnectionHttpClient,
+  HttpClient.HttpClient
+>()("leaf/server/serving/ConnectionHttpClient") {
+  static readonly layer: Layer.Layer<ConnectionHttpClient> = Layer.effect(
+    ConnectionHttpClient,
+    HttpClient.HttpClient,
+  ).pipe(Layer.provide(BunHttpClient.layerOptions({ redirect: "manual" })));
+}
 
 /**
  * Perform one granted authenticated HTTPS GET.
@@ -383,7 +383,7 @@ const ConnectionHttpClientLayer = BunHttpClient.layerOptions({
 export const fetchConnection = Effect.fn("connections.fetchConnection")(function* (
   pageDir: string,
   name: string,
-  posted: Readonly<Record<string, unknown>>,
+  posted: ConnectionRequest,
 ): Effect.fn.Return<
   ConnectionFetchResult,
   | ConnectionError
@@ -391,51 +391,39 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  FileSystem.FileSystem | Path.Path | FileLock | ConnectionHttpClient
 > {
   yield* validateName(name);
-  const parsed = decodeConnectionRequest(posted);
-  if (Result.isFailure(parsed)) {
-    return yield* new ConnectionError({
-      reason: "Connection requests accept only path.",
-      status: 400,
-    });
-  }
-  const relative = decodeConnectionPath(parsed.success.path);
-  if (Result.isFailure(relative)) {
-    return yield* new ConnectionError({
-      reason: "Request path must start with / and stay on the granted origin.",
-      status: 400,
-    });
-  }
+  const relative = posted.path;
 
   const fileLock = yield* FileLock;
-  const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
-  const grant = yield* fileLock.withLock(lockPath, () =>
-    Effect.gen(function* () {
-      const stored = yield* readConnections(canonicalDir, recordPath);
-      const entry = stored.connections[name];
-      if (entry === undefined) {
-        return yield* new ConnectionError({
-          reason: "This page has no connection with that name.",
-          status: 403,
-        });
-      }
-      if (entry.remaining === 0) {
-        return yield* new ConnectionError({
-          reason: "Connection request allowance exhausted; bind it again to renew.",
-          status: 429,
-        });
-      }
-      stored.connections[name] = { ...entry, remaining: entry.remaining - 1 };
-      yield* CONNECTIONS_RECORD.write(recordPath, stored as ConnectionsRecord, {
-        mode: 0o600,
-      });
-      return entry;
-    }),
+  const { canonicalDir, recordPath, eventsPath } = yield* connectionPaths(pageDir);
+  const grant = yield* fileLock.withLock(
+    eventsPath,
+    () =>
+      Effect.gen(function* () {
+        const stored = yield* readConnections(canonicalDir, recordPath);
+        const entry = stored.connections[name];
+        if (entry === undefined) {
+          return yield* new ConnectionError({
+            reason: "This page has no connection with that name.",
+            status: 403,
+          });
+        }
+        if (entry.remaining === 0) {
+          return yield* new ConnectionError({
+            reason: "Connection request allowance exhausted; bind it again to renew.",
+            status: 429,
+          });
+        }
+        stored.connections[name] = { ...entry, remaining: entry.remaining - 1 };
+        yield* CONNECTIONS_RECORD.write(recordPath, stored as ConnectionsRecord);
+        return entry;
+      }),
+    { openExisting: true },
   );
 
-  const request = HttpClientRequest.get(`${grant.origin}${relative.success}`).pipe(
+  const request = HttpClientRequest.get(`${grant.origin}${relative}`).pipe(
     HttpClientRequest.setHeaders({
       [grant.header]: `${grant.prefix}${grant.credential}`,
       Accept: "application/json",
@@ -444,7 +432,7 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
-      const client = (yield* HttpClient.HttpClient).pipe(HttpClient.withScope);
+      const client = (yield* ConnectionHttpClient).pipe(HttpClient.withScope);
       const upstream = yield* client.execute(request).pipe(
         Effect.provideService(HttpClient.TracerPropagationEnabled, false),
         Effect.mapError(readFailed),
@@ -482,5 +470,5 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
         body: decoded.success,
       };
     }),
-  ).pipe(Effect.provide(ConnectionHttpClientLayer));
+  );
 });

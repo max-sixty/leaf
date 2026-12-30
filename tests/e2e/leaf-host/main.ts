@@ -69,6 +69,7 @@ import { randomHex, readEnv, STDIN_PIPED_ENV } from "../../../server/platform/ut
 import {
   endLastLine,
   initialTailState,
+  readLockedLog,
   readTail,
 } from "../../../server/records/events.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
@@ -238,7 +239,8 @@ const answer = (
             eventsPath,
             (lock) =>
               Effect.gen(function* () {
-                const end = yield* endLastLine(resolvedPageDir, lock.fd);
+                const log = yield* readLockedLog(resolvedPageDir);
+                const end = yield* endLastLine(lock.fd, log);
                 yield* appendFdAtomic(lock.fd, payload, end);
               }),
             { openExisting: true },
@@ -407,7 +409,7 @@ const answer = (
         );
         yield* withPageTransaction(request.pageDir, {}, (txn) =>
           txn.appendAdmitted(
-            { kind: "handover", author: "agent" },
+            { kind: "handoff", author: "agent" },
             { voice: { agent: "Codex", session: "codex-thread" } },
           ),
         );

@@ -11,9 +11,9 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, ThreadCards } from "/runtime/threads.js";
@@ -55,13 +55,13 @@ const MoveSeat = Html.component({
   init: () => ({ side: "a" }),
   update: {
     SetSide: (_$, { side }) => ({ side }),
-    Compose: ($) => $.run(ComposeThread.make({ datum: "row" })),
+    Compose: ($) => $.run(ComposeThread.make({ item: "row" })),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.section
-          .attrs(datumMarks("row", null))
+          .attrs(itemMarks("row", null))
           .style({ display: "block", height: "360px", overflow: "auto" })
           .onMount(MoveSeatControl({}))
           .children(
@@ -77,7 +77,7 @@ const MoveSeat = Html.component({
                 .attr("data-seat", name)
                 .children(
                   model.side === name
-                    ? ThreadCards(h, { key: `cards-${name}`, props: { datum: "row" } })
+                    ? ThreadCards(h, { key: `cards-${name}`, props: { item: "row" } })
                     : null,
                 ),
             ),

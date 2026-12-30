@@ -26,6 +26,7 @@ import { jsonlLine } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { accountHomeDir, appendFdAtomic, fstatFd } from "../platform/fs-ops";
 import { localNowIso } from "../platform/refusals";
+import { parseRfc3339Micros } from "../platform/rfc3339";
 import { randomHex } from "../platform/util";
 import { readMachineSettings, settingsPath } from "../source/layer";
 import {
@@ -83,36 +84,11 @@ export interface ReadObservationsOptions {
   readonly types?: ReadonlyArray<string> | undefined;
 }
 
-const RFC3339_DATE_TIME_RE =
-  /^(\d{4}-\d{2}-\d{2})[Tt](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(?:[Zz]|([+-]\d{2}:\d{2}))$/;
-
 const invalidTimeError = (value: string): InvalidObservationTimeError =>
   new InvalidObservationTimeError({
     value,
     message: `'${value}' is not an RFC 3339 time with its timezone offset`,
   });
-
-/**
- * Pure RFC 3339 timestamp parser: requires an explicit
- * timezone offset (`Z`, `z`, or `±HH:MM`), rejects rolled-over calendar dates
- * and out-of-range hours via `DateTime.formatIsoZoned` round-trip, and keeps
- * microsecond resolution.
- */
-export const parseAwareInstant = (value: string): Option.Option<ObservationInstant> => {
-  const match = RFC3339_DATE_TIME_RE.exec(value);
-  if (match === null) return Option.none();
-  const [, date, time, fraction, offset] = match;
-  const zoned = DateTime.makeZonedFromString(`${date}T${time}${offset ?? "+00:00"}`);
-  if (
-    Option.isNone(zoned) ||
-    !DateTime.formatIsoZoned(zoned.value).startsWith(`${date}T${time}`)
-  ) {
-    return Option.none();
-  }
-  const micros =
-    fraction === undefined ? 0 : Number(fraction.slice(0, 6).padEnd(6, "0"));
-  return Option.some(BigInt(zoned.value.epochMilliseconds) * 1_000n + BigInt(micros));
-};
 
 /**
  * Parse a timestamp in Leaf's RFC 3339 date-time format (`observation_time`),
@@ -122,7 +98,7 @@ export const parseAwareInstant = (value: string): Option.Option<ObservationInsta
 export const observationTime = (
   value: string,
 ): Effect.Effect<ObservationInstant, InvalidObservationTimeError> =>
-  Effect.fromOption(parseAwareInstant(value), () => invalidTimeError(value));
+  Effect.fromOption(parseRfc3339Micros(value), () => invalidTimeError(value));
 
 const buildTypePattern = (types: ReadonlyArray<string>): RegExp | undefined => {
   if (types.length === 0) return undefined;

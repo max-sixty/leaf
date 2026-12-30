@@ -1,5 +1,6 @@
 /** What a harness session's own records say of it, kept beside what it writes. */
 import { Effect, Layer } from "effect";
+import { providing } from "../platform/util";
 import { SessionContext } from "../records/transaction";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -28,12 +29,12 @@ export const SessionContextLayer = Layer.effect(
   SessionContext,
   Effect.gen(function* () {
     const claims = yield* Claims;
-    const services = yield* Effect.context<Harnesses | Sessions>();
+    const provide = yield* providing(Harnesses, Sessions);
     return (pageDir: string, session: string) =>
       claims.read(pageDir).pipe(
         Effect.orElseSucceed(() => null),
         Effect.flatMap((held) => sessionContext(session, held?.claim ?? null)),
-        Effect.provideContext(services),
+        provide,
       );
   }),
 );

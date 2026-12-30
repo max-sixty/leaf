@@ -17,7 +17,7 @@
 // page applies no revision, doesn't reload for an updated Leaf, and ⌘Z waits
 // (dom/press.js, `dragHeld`), so nothing the user can't see coming replaces the nodes
 // under their hand. A press that names what it takes back, as a widget's own Undo does
-// (`TakeBack`), still acts at once.
+// (`UndoAction`), still acts at once.
 export const HOLD = "lf-hold";
 
 // Starts a hold on `host` (`HOLD`) and returns what ends it.

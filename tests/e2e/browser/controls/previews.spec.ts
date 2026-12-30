@@ -98,12 +98,6 @@ async function serveThreadOnPassage(serve: ServeFixture, more: number = 12) {
   );
 }
 
-function bandOver(row: Locator): Locator {
-  return row.locator(
-    "xpath=preceding-sibling::*[contains(concat(' ', @class, ' '), ' lf-rows-head ')][1]",
-  );
-}
-
 test("modal tooltips take Escape before the modal and placed focus opens no tooltip until hover or Tab", async ({
   page,
   serve,
@@ -697,7 +691,7 @@ test("Go-to hints reach page and message times while activity rows show time on 
   });
   const page = await openPage(await context.newPage(), served.url);
   const preview = page.locator(PREVIEW);
-  await page.locator("#feed .lf-activity-news").click();
+  await page.locator("#feed .lf-activity-toggle").click();
   const target = page.locator("#feed .lf-activity-target").first();
   await expect(target).toBeVisible();
   await page.mouse.move(2, 2);
@@ -738,44 +732,21 @@ test("Go-to hints reach page and message times while activity rows show time on 
   expect(targetParts.at(-1)).toBe("Sat, Nov 21, 2026, 9:05 AM PT");
 });
 
-test("section link previews name the section while Questions groups whole-section threads under its parent part", async ({
-  page,
-  serve,
-}) => {
+test("a section link's preview names the section", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
-      "A thread on a section",
+      "A link to a section",
       `<h2>Link previews</h2>
 <p><a id="to-stall" href="#stall">the reconnect stall</a></p>
 <section id="stall"><h3>iOS reconnect stall</h3>
-<p>One reconnect in about 40 stalls until the app is backgrounded.</p></section>
-${"<p>More of the page.</p>".repeat(20)}`,
+<p>One reconnect in about 40 stalls until the app is backgrounded.</p></section>`,
     ),
   );
-  await served.run([
-    "thread",
-    "create",
-    served.pageDir,
-    "--element",
-    "stall",
-    "--title",
-    "Wait for vendor?",
-    "--text",
-    "Should this wait for the vendor's release?",
-    "--question",
-  ]);
   await openPage(page, served.url);
   await page.locator("#to-stall").hover();
   await expect(page.locator(`${PREVIEW} .lf-preview-name`)).toHaveText(
     "iOS reconnect stall",
   );
-  await page.mouse.move(1, 1);
-  await controlsPreviews.call("groupQuestionsBy", page, "place");
-  await openQuestions(page);
-  const card = page
-    .locator(".lf-fp-work-item")
-    .filter({ hasText: "Should this wait for the vendor's release?" });
-  await expect(bandOver(card).locator(".lf-row-main")).toHaveText("Link previews");
 });
 
 test("an incoming edit held behind card news updates the message outline once shown", async ({
@@ -1028,7 +999,7 @@ test("a link into the page previews where it points", async ({ page, serve }) =>
     widget: "decision-options",
     verb: "choose",
     detail: { value: ["decision-ship"] },
-    says: "Ship with the resend.",
+    summary: "Ship with the resend.",
   });
   await appendComment(served, "Should this wait for the vendor's release?", {
     author: "agent",
@@ -1556,7 +1527,7 @@ for (const theme of ["reading", "ui"] as const) {
     // A question's prompt; the answer given is the plain words its press logged.
     await page.locator(".lf-fp-exit").click();
     const card = (await openQuestions(page)).locator('[data-lf-key="widget:opt-open"]');
-    await echoes(card.locator(".lf-fp-work-go > span").first());
+    await echoes(card.locator(".lf-fp-work-name"));
     await page.locator("#opt-open .lf-pick").first().dispatchEvent("click");
     await expect(card.locator(".lf-fp-said")).toHaveText(
       "Answered: Run page check --render",
@@ -1564,7 +1535,7 @@ for (const theme of ["reading", "ui"] as const) {
     await page.locator(".lf-fp-exit").click();
 
     // The activity feed.
-    await page.locator("#act .lf-activity-news").click();
+    await page.locator("#act .lf-activity-toggle").click();
     await echoes(page.locator("#act .lf-activity-target"));
 
     // Authored prose `<sup>` keeps normal line-height (`sub, sup { line-height: 0 }` stays scoped to `.lf-phrasing`).

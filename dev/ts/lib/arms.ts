@@ -6,15 +6,15 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { Duration, Effect, FileSystem, Option, type Scope, Stream } from "effect";
+import { Duration, Effect, Option, type Scope, Stream } from "effect";
 import { type CliError, Flag } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { ensureTypescriptOutputs } from "../../../build/typescript.mjs";
 import { ServerRunLineSchema } from "../../../server/commands/server.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
+import { TRACE_FILE_ENV } from "../../../server/serving/tracer.ts";
 import distributionPayload from "../../distribution-payload.json" with { type: "json" };
-import { asUserError, decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
+import { decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
 import type { LeafRunner } from "./fixtures.ts";
 import { armEnvironment, scrubApiKeys } from "./harnesses/environment.ts";
 import {
@@ -24,7 +24,7 @@ import {
   MODELS,
   priceUsage,
 } from "./harnesses/models.ts";
-import { mergeBase, runChecked, runProcess } from "./process.ts";
+import { mergeBase, runChecked, runCheckedBytes, runProcess } from "./process.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export {
@@ -156,6 +156,7 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
   armDir: string,
   stateDir: string,
   pageDir: string,
+  options?: { readonly traceFile?: string | undefined },
 ): Effect.fn.Return<
   string,
   CliError.UserError,
@@ -169,7 +170,10 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
         ["server", "run", "--lifetime", "temporary", pageDir],
         {
           cwd: REPO_ROOT,
-          env: armEnvironment({ XDG_STATE_HOME: stateDir }),
+          env: armEnvironment({
+            XDG_STATE_HOME: stateDir,
+            [TRACE_FILE_ENV]: options?.traceFile,
+          }),
           extendEnv: false,
           stdin: "ignore",
           stderr: "ignore",
@@ -286,7 +290,7 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
 ): Effect.fn.Return<
   string,
   CliError.UserError,
-  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
+  ChildProcessSpawner.ChildProcessSpawner
 > {
   const armsDir = path.join(scratch, "arms");
   const dest = yield* tryUser(() => {
@@ -309,45 +313,25 @@ export const extractCommittedArm = Effect.fn("arms.extractCommittedArm")(functio
   ]))
     .split("\0")
     .filter(Boolean);
-  const fileSystem = yield* FileSystem.FileSystem;
   // Run `--worktree-attributes` with the empty `dest` as cwd so `.gitattributes`'s
   // `export-ignore` on `/dev/**` does not strip the arm's developer tooling.
-  yield* Effect.scoped(
-    Effect.gen(function* () {
-      const tarDir = yield* fileSystem
-        .makeTempDirectoryScoped({ directory: scratch, prefix: ".tar-" })
-        .pipe(Effect.mapError(asUserError));
-      const archive = path.join(tarDir, "arm.tar");
-      yield* runChecked(
-        "git",
-        [
-          `--git-dir=${gitDir}`,
-          "archive",
-          "--worktree-attributes",
-          `--output=${archive}`,
-          ref,
-          ...present,
-        ],
-        { cwd: dest },
-      );
-      yield* runChecked("tar", ["-xf", archive, "-C", dest], { cwd: dest });
-    }),
+  const archive = yield* runCheckedBytes(
+    "git",
+    [`--git-dir=${gitDir}`, "archive", "--worktree-attributes", ref, ...present],
+    { cwd: dest },
   );
+  yield* tryAsync(() => new Bun.Archive(archive).extract(dest));
   return dest;
 });
 
-/** Build `head` (snapshot of this working tree with fresh compiled TS) and optional `base`
- *  under `scratch/arms/`, fixing both commits up front and verifying each arm's launcher.
- *  Each arm is a whole tree, or `paths` alone, as `PAYLOAD` for an eval's child agents. */
+/** Build `head` (snapshot of this working tree) and optional `base` under `scratch/arms/`,
+ *  fixing both commits up front and verifying each arm's launcher. Each arm is a whole
+ *  tree, or `paths` alone, as `PAYLOAD` for an eval's child agents. */
 export const chooseArms = Effect.fn("arms.chooseArms")(function* (
   base: string | undefined,
   scratch: string,
   { paths = ["."] }: { readonly paths?: ReadonlyArray<string> } = {},
-): Effect.fn.Return<
-  Arms,
-  CliError.UserError,
-  FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner
-> {
+): Effect.fn.Return<Arms, CliError.UserError, ChildProcessSpawner.ChildProcessSpawner> {
   // Fix both commits before either copy starts so concurrent commits never relabel an arm.
   const headCommit = yield* armCommit(null);
   const baseCommit = yield* resolveBaseCommit(base);
@@ -358,7 +342,6 @@ export const chooseArms = Effect.fn("arms.chooseArms")(function* (
     return fs.mkdtempSync(path.join(armsDir, "arm-"));
   });
   yield* copyWorkingTree(headDir, paths);
-  yield* tryAsync(() => ensureTypescriptOutputs(headDir));
   yield* runArmLeaf(headDir, path.join(scratch, "check-head"), ["--root"]);
   const head: Arm = { directory: headDir, commit: headCommit };
   if (baseCommit === undefined) return { head };

@@ -1,10 +1,10 @@
 lf-motion {
   display: block;
+  margin: var(--lf-block-gap) 0;
   min-width: 0;
   container-type: inline-size;
   --lf-motion-top: var(--lf-top);
-  --lf-motion-control-height: var(--lf-line);
-  --lf-motion-toolbar-height: calc(var(--lf-motion-control-height) + 16px);
+  --lf-motion-toolbar-height: calc(var(--lf-control-height) + 16px);
 }
 
 /* What sticks among the previews sticks beneath the transport, and each preview owns its
@@ -30,19 +30,20 @@ lf-motion {
     margin-block-end: var(--lf-sp-3);
     box-sizing: border-box;
     block-size: var(--lf-motion-toolbar-height);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     --lf-head-inset: 8px;
     font: var(--lf-font-small);
   }
   :scope [part~="time"] {
     min-inline-size: 80px;
-    min-block-size: var(--lf-line);
+    min-block-size: var(--lf-control-height);
     accent-color: var(--lf-accent);
   }
   :scope [part~="clock"] {
     min-inline-size: 9ch;
     white-space: nowrap;
     text-align: end;
+    font: inherit;
     font-variant-numeric: tabular-nums;
     color: var(--lf-muted);
   }
@@ -51,12 +52,15 @@ lf-motion {
     align-items: center;
     gap: 6px;
     white-space: nowrap;
+    font: inherit;
+    color: var(--lf-muted);
   }
   :scope [part~="speed-select"] {
-    min-block-size: var(--lf-line);
+    min-block-size: var(--lf-control-height);
+    font: inherit;
   }
   :scope [part~="play"] {
-    --lf-symbol-action-face: var(--lf-motion-control-height);
+    --lf-symbol-action-face: var(--lf-control-height);
   }
   @container (width <= 30rem) {
     :scope > [part~="controls"] {
@@ -79,6 +83,6 @@ lf-motion {
 
 @container (width <= 30rem) {
   :where(lf-motion) > :where(:not([data-lf-gen]), [part~="controls"]) {
-    --lf-motion-toolbar-height: calc(2 * var(--lf-motion-control-height) + 24px);
+    --lf-motion-toolbar-height: calc(2 * var(--lf-control-height) + 24px);
   }
 }

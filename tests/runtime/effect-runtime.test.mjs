@@ -2,7 +2,7 @@
    `AtomRegistry` wired into `mountChrome` (`UiAtom.share`). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { setImmediate } from "node:timers/promises";
+import * as TestClock from "effect/testing/TestClock";
 import {
   Atom,
   AtomRegistry,
@@ -32,11 +32,7 @@ import {
   readingReturn,
 } from "/runtime/base/reading-continuity.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
-import {
-  PAGE_CONTROL_RANK,
-  readPageControls,
-  registerPageControl,
-} from "/runtime/base/page-controls.js";
+import { readPageControls, registerPageControl } from "/runtime/base/page-controls.js";
 import { clearedAtom } from "/runtime/panel/icon-gestures.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
@@ -45,6 +41,9 @@ import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
+import { mountTree } from "./mount-tree.mjs";
+import { effectTest, provideDocumentTestLayer, storyTest } from "./effect-test.mjs";
+import { handsBusy, userInputsLayer } from "/runtime/dom/user-inputs.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
@@ -59,7 +58,7 @@ import { ServerClock } from "/runtime/state/clock.js";
 import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
 import { servedState, servedThread } from "../served.mjs";
 import { settled } from "./timing.mjs";
-import { closeRoutes, pushRoute } from "/runtime/panel/panel-state.js";
+import { PanelStore } from "/runtime/panel/panel-state.js";
 import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 
@@ -319,10 +318,8 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   const liveCount = createStateAtom("initial-row-value");
   registerPageControl({
     key: "test:dynamic-atom-row",
-    rank: PAGE_CONTROL_RANK.commands,
     label: "Dynamic atom row",
     value: (get) => get(liveCount.atom),
-    group: "page",
     press: () => {},
   });
 
@@ -382,40 +379,25 @@ test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onw
   assert.equal(notifications, 0);
 });
 
-test("readPageControls gates group evaluation and exitOnly filtering", () => {
-  let groupReads = 0;
+test("readPageControls reads no row's fields but an exit's under exitOnly", () => {
   let valueReads = 0;
   registerPageControl({
     key: "test:gated-control",
-    rank: PAGE_CONTROL_RANK.commands,
     label: "Gated control",
     value: () => {
       valueReads += 1;
       return "v";
     },
-    group: () => {
-      groupReads += 1;
-      return "page";
-    },
     press: () => {},
   });
 
-  const derivedExit = Atom.make((get) => readPageControls(get, { exitOnly: true }));
-  documentRuntime.registry.get(derivedExit);
-  assert.equal(groupReads, 0);
+  const exits = Atom.make((get) => readPageControls(get, { exitOnly: true }));
+  documentRuntime.registry.get(exits);
   assert.equal(valueReads, 0);
 
-  const derivedNoGroup = Atom.make((get) => readPageControls(get));
-  documentRuntime.registry.get(derivedNoGroup);
-  assert.equal(groupReads, 0);
+  const every = Atom.make((get) => readPageControls(get));
+  documentRuntime.registry.get(every);
   assert.equal(valueReads, 1);
-
-  const derivedWithGroup = Atom.make((get) =>
-    readPageControls(get, { includeGroup: true }),
-  );
-  documentRuntime.registry.get(derivedWithGroup);
-  assert.equal(groupReads, 1);
-  assert.equal(valueReads, 2);
 });
 
 // A preference the user arranges, under its own key so no other test's write reaches it.
@@ -504,6 +486,7 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
   const doc = document.implementation.createHTMLDocument("schedulers");
   class ProbeService extends Context.Service()("test/ProbeService") {}
   const events = [];
+  const serviceRan = Promise.withResolvers();
   let serviceMode = "";
   const probeLayer = Layer.effect(
     ProbeService,
@@ -514,7 +497,12 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
         run: () =>
           runFork(
             Effect.yieldNow.pipe(
-              Effect.andThen(Effect.sync(() => events.push("service"))),
+              Effect.andThen(
+                Effect.sync(() => {
+                  events.push("service");
+                  serviceRan.resolve();
+                }),
+              ),
             ),
           ),
       };
@@ -526,7 +514,7 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
   await Promise.resolve();
   assert.equal(serviceMode, "async");
   assert.deepEqual(events, []);
-  await setImmediate();
+  await serviceRan.promise;
   assert.deepEqual(events, ["service"]);
 
   let uiMode = "";
@@ -566,94 +554,202 @@ test("background service layers use MixedScheduler('async') while mountRoot keep
   assert.deepEqual(events, ["service", "ui"]);
 });
 
-test("sinceSeenLayer ignores a window blur into a same-page frame before the next task", async (t) => {
-  completeReadingReturn(readingReturn());
-  let windowFocused = true;
-  const priorHasFocus = Object.getOwnPropertyDescriptor(document, "hasFocus");
-  document.hasFocus = () => windowFocused;
-  const handedOn = tabValue("lf-seen-handoff");
-  documentRuntime.registry.set(handedOn, undefined);
-  t.after(() => {
-    documentRuntime.registry.set(handedOn, undefined);
-    if (priorHasFocus) Object.defineProperty(document, "hasFocus", priorHasFocus);
-    else delete (/** @type {any} */ (document).hasFocus);
-  });
+effectTest(
+  "sinceSeenLayer ignores a window blur into a same-page frame before the next task",
+  (t) =>
+    Effect.gen(function* () {
+      completeReadingReturn(readingReturn());
+      let windowFocused = true;
+      const priorHasFocus = Object.getOwnPropertyDescriptor(document, "hasFocus");
+      document.hasFocus = () => windowFocused;
+      const handedOn = tabValue("lf-seen-handoff");
+      documentRuntime.registry.set(handedOn, undefined);
+      t.after(() => {
+        documentRuntime.registry.set(handedOn, undefined);
+        if (priorHasFocus) Object.defineProperty(document, "hasFocus", priorHasFocus);
+        else delete (/** @type {any} */ (document).hasFocus);
+      });
 
-  const seenMarks = [];
-  t.after(
-    provideDocumentLayer(
-      document,
-      sinceSeenLayer({
-        markSeen: (rev) => seenMarks.push(rev),
-        versionsShown: () => false,
-        sayLeftDraft: Effect.void,
-      }).pipe(
-        Layer.provide(
-          Layer.succeed(DocumentConfig, {
-            ...readDocumentConfig(document),
-            liveRoot: true,
-          }),
+      const seenMarks = [];
+      yield* provideDocumentTestLayer(
+        sinceSeenLayer({
+          markSeen: (rev) => seenMarks.push(rev),
+          versionsShown: () => false,
+          announceSavedDraft: Effect.void,
+        }).pipe(
+          Layer.provide(
+            Layer.succeed(DocumentConfig, {
+              ...readDocumentConfig(document),
+              liveRoot: true,
+            }),
+          ),
         ),
-      ),
-    ),
-  );
-  applicationState.identify(1);
-  applicationState.captureDocument({
-    ...applicationState.peek().document,
-    revision: 1,
-    registry: {},
-    authored: new Map(),
-    descriptors: new Map(),
-  });
-  applicationState.adopt(servedState({ taken: 1 }));
+      );
+      applicationState.identify(1);
+      applicationState.captureDocument({
+        ...applicationState.peek().document,
+        revision: 1,
+        registry: {},
+        authored: new Map(),
+        descriptors: new Map(),
+      });
+      applicationState.adopt(servedState({ taken: 1 }));
 
-  // Blurring into an in-page frame leaves focus on this window after the blur microtask;
-  // `runBlur` must yield a full task rather than calling `leave()` on a microtask.
-  windowFocused = false;
-  window.dispatchEvent(new window.Event("blur"));
-  queueMicrotask(() => {
-    windowFocused = true;
-  });
-  await Promise.resolve();
-  await Promise.resolve();
-  await setImmediate();
-  assert.deepEqual(seenMarks, []);
-  assert.equal(documentRuntime.registry.get(handedOn), undefined);
+      // Blurring into an in-page frame leaves focus on this window after the blur microtask;
+      // `runBlur` must yield a full task rather than calling `leave()` on a microtask.
+      windowFocused = false;
+      window.dispatchEvent(new window.Event("blur"));
+      queueMicrotask(() => {
+        windowFocused = true;
+      });
+      yield* Effect.yieldNow;
+      assert.deepEqual(seenMarks, []);
+      assert.equal(documentRuntime.registry.get(handedOn), undefined);
 
-  // A blur whose focus stays outside the page records `leave()` after the yield.
-  windowFocused = false;
-  window.dispatchEvent(new window.Event("blur"));
-  await setImmediate();
-  assert.deepEqual(seenMarks, [1]);
-  assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
-});
+      // A blur whose focus stays outside the page records `leave()` after the yield.
+      windowFocused = false;
+      window.dispatchEvent(new window.Event("blur"));
+      yield* Effect.yieldNow;
+      assert.deepEqual(seenMarks, [1]);
+      assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
+    }),
+);
 
 // The icon confirms that Questions emptied for its own time: a moment that says
 // nothing of Questions neither ends that nor starts it over, and something new for the
 // user ends it.
-test("the check for an emptied Questions stands its own time through other moments", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const say = getService(Notifications);
-  const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
-  t.after(stop);
-  const cleared = () => readAtom(clearedAtom);
-  assert.equal(cleared(), false);
-  say.gesture("questions-empty");
-  assert.equal(cleared(), true);
-  t.mock.timers.tick(1000);
-  say.gesture("reply");
-  assert.equal(cleared(), true);
-  t.mock.timers.tick(200);
-  assert.equal(cleared(), false);
-  say.gesture("walk");
-  assert.equal(cleared(), false);
-  say.gesture("questions-empty");
-  t.mock.timers.tick(1000);
-  say.gesture("questions-empty");
-  t.mock.timers.tick(1000);
-  assert.equal(cleared(), true);
-  say.gesture("new-question");
-  assert.equal(cleared(), false);
+effectTest(
+  "the check for an emptied Questions stands its own time through other moments",
+  (t) =>
+    Effect.gen(function* () {
+      yield* provideDocumentTestLayer();
+      const say = getService(Notifications);
+      const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
+      t.after(stop);
+      const cleared = () => readAtom(clearedAtom);
+      assert.equal(cleared(), false);
+      say.gesture("questions-empty");
+      assert.equal(cleared(), true);
+      yield* TestClock.adjust(1000);
+      say.gesture("reply");
+      assert.equal(cleared(), true);
+      yield* TestClock.adjust(200);
+      assert.equal(cleared(), false);
+      say.gesture("walk");
+      assert.equal(cleared(), false);
+      say.gesture("questions-empty");
+      yield* TestClock.adjust(1000);
+      say.gesture("questions-empty");
+      yield* TestClock.adjust(1000);
+      assert.equal(cleared(), true);
+      say.gesture("new-question");
+      assert.equal(cleared(), false);
+    }),
+);
+
+effectTest(
+  "handsBusy clears on Effect TestClock after 2.5 seconds of quiet and on teardown",
+  () =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const busy = Atom.make(handsBusy);
+      const stop = registry.mount(busy);
+      yield* Effect.addFinalizer(() => Effect.sync(stop));
+      const field = document.createElement("leaf-text");
+      document.body.append(field);
+      yield* Effect.addFinalizer(() => Effect.sync(() => field.remove()));
+      const scope = yield* Scope.make();
+      yield* Layer.buildWithScope(userInputsLayer, scope);
+      assert.equal(registry.get(busy), false);
+      field.dispatchEvent(new window.Event("input", { bubbles: true, composed: true }));
+      assert.equal(registry.get(busy), true);
+      yield* TestClock.adjust(2499);
+      assert.equal(registry.get(busy), true);
+      yield* TestClock.adjust(1);
+      assert.equal(registry.get(busy), false);
+
+      // Closing within 2.5 s of an input clears `handsBusy` so a remount starts quiet.
+      field.dispatchEvent(new window.Event("input", { bubbles: true, composed: true }));
+      assert.equal(registry.get(busy), true);
+      yield* Scope.close(scope, Exit.void);
+      assert.equal(registry.get(busy), false);
+    }).pipe(Effect.provide(AtomRegistry.layer)),
+);
+
+test("storyTest refuses an unrun Effect or Promise body", () => {
+  const Empty = Html.component({
+    name: "Empty",
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => h.span,
+  });
+  assert.throws(() => storyTest(Empty, {}, () => Effect.void), /must be synchronous/);
+  assert.throws(() => storyTest(Empty, {}, async () => {}), /must be synchronous/);
+});
+
+test("mountChrome and mountTree accept an optional layer merged over the document context", async (t) => {
+  class LabelService extends Context.Service()("test/LabelService") {}
+  const ReadLabel = Command.make("ReadLabel", {}, () =>
+    Effect.gen(function* () {
+      const { label } = yield* LabelService;
+      return Msg.Got({ label });
+    }),
+  );
+  const Msg = UiSchema.TaggedEnum({ Load: {}, Got: { label: Schema.String } });
+  const LabelView = Html.component({
+    name: "LabelView",
+    props: Schema.Struct({}),
+    model: Schema.Struct({ label: Schema.String }),
+    message: Msg,
+  }).make({
+    init: () => ({ label: "" }),
+    update: {
+      Load: ($) => $.run(ReadLabel.make({})),
+      Got: ($, { label }) => $.set({ label }),
+    },
+    view: (h, model) => h.span.children(model.label),
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const chrome = mountChrome(LabelView, host, Atom.make({}), {
+    layer: Layer.succeed(LabelService, { label: "from-layer" }),
+  });
+  t.after(() => {
+    chrome.close();
+    host.remove();
+  });
+  await chrome.send(Msg.Load());
+  await settled();
+  assert.equal(host.textContent, "from-layer");
+
+  // mountTree accepts `{ layer }`, uses its registry for `revise`, and closes it on `close`.
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
+  let layerClosed = false;
+  const treeLayer = Layer.merge(
+    Layer.succeed(AtomRegistry.AtomRegistry, registry),
+    Layer.effectDiscard(
+      Effect.addFinalizer(() => Effect.sync(() => (layerClosed = true))),
+    ),
+  );
+  const treeHost = document.createElement("div");
+  document.body.append(treeHost);
+  const tree = mountTree(treeHost, [], { layer: treeLayer });
+  t.after(() => {
+    tree.close();
+    treeHost.remove();
+  });
+  tree.revise(["from-tree-layer"]);
+  await settled();
+  assert.equal(treeHost.textContent, "from-tree-layer");
+  assert.equal(layerClosed, false);
+  tree.close();
+  await settled();
+  assert.equal(layerClosed, true);
 });
 
 // Threads holds back the rows news brings while it stands, and says so. A press of that
@@ -684,12 +780,12 @@ test("each press of Threads' notice, as threads keep arriving, settles the list 
   document.body.append(container);
   const view = mountChrome(panelRoot(floatingPanel()), container, Atom.make({}));
   t.after(() => {
-    closeRoutes();
+    getService(PanelStore).closeRoutes();
     view.close();
     container.remove();
     applicationState.adopt(servedState());
   });
-  pushRoute({ view: "threads" });
+  getService(PanelStore).pushRoute({ view: "threads" });
   await view.committed();
   const notice = () => container.querySelector(".lf-fp-joined .lf-thread-news");
   const row = (key) => container.querySelector(`[data-lf-walk-key="${key}"]`);

@@ -1,9 +1,9 @@
 /* A seating plan with one state for the whole widget: each press moves a guest to the far
  * table, beside those the widget shows there already. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -30,12 +30,12 @@ const Seats = Html.component({
         RecordAction.make({
           verb: "seat",
           detail: { far: [...farGuests($.props.state), guest].sort() },
-          says: `Moved ${guest}`,
-        }).pipe(Command.asNoop),
+          summary: `Moved ${guest}`,
+        }),
       ),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.p.children(`Far table: ${farGuests(h.props.state).join(", ")}`),
         ["Ada", "Ben", "Cy"].map((guest) =>

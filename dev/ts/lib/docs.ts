@@ -23,10 +23,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { Effect, Equal, type FileSystem, type Path, Predicate, Schema } from "effect";
 import type { CliError } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
+import { readServerSchemas } from "../../../build/browser/server-schemas.ts";
 import type { FileLock } from "../../../server/platform/file-lock.ts";
 import { interactionBatch } from "../../../server/records/interaction-batch.ts";
 import { spliceText } from "../../../server/serving/delivery.ts";
@@ -66,12 +66,6 @@ const INTERACTION_BATCH_SOURCE = path.join(
   "server",
   "records",
   "interaction-batch.ts",
-);
-const SERVER_SCHEMAS_MODULE = path.join(
-  REPO_ROOT,
-  "build",
-  "browser",
-  "server-schemas.mjs",
 );
 
 const EVENTS_REFERENCE =
@@ -668,25 +662,11 @@ const schemaEntry = (
   return `<section class="${classes}" id="${entryId}">${parts.join("")}</section>`;
 };
 
-interface ServerSchemasModule {
-  readonly readServerSchemas: () => Promise<{
-    readonly served: JsonObject;
-    readonly records: Readonly<
-      Record<string, { readonly since: number; readonly schema: JsonObject }>
-    >;
-  }>;
-}
+const loadServerSchemas = tryAsync(() => readServerSchemas());
 
-const loadServerSchemas = tryAsync(async () => {
-  const mod = (await import(
-    pathToFileURL(SERVER_SCHEMAS_MODULE).href
-  )) as ServerSchemasModule;
-  return mod.readServerSchemas();
-});
-
-/** Every numbered `@<since>` record declared across `server/`, from `build/browser/server-schemas.mjs`. */
+/** Every persisted record declared across `server/`, from `build/browser/server-schemas.ts`. */
 export const declaredRecordSchemas: Effect.Effect<
-  ReadonlyMap<string, { readonly since: number; readonly schema: JsonObject }>,
+  ReadonlyMap<string, JsonObject>,
   CliError.UserError
 > = Effect.map(loadServerSchemas, ({ records }) => new Map(Object.entries(records)));
 
@@ -775,22 +755,24 @@ const eventEntries = (): Array<string> => {
 const recordEntries: Effect.Effect<Array<string>, CliError.UserError> = Effect.gen(
   function* () {
     const draft = (kernelRegistry()["$events"] as JsonObject)["draft"] as {
-      readonly since: number;
       readonly description: string;
       readonly schema: JsonObject;
     };
     const records = new Map(yield* declaredRecordSchemas);
-    records.set("draft", {
-      since: draft.since,
-      schema: { description: draft.description, ...draft.schema },
-    });
+    records.set("draft", { description: draft.description, ...draft.schema });
     return [...records.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([kind, { since, schema }]) =>
-        schemaEntry(`record-${kind}`, `<code>${kind}</code>`, schema, [
-          `Stored with <code>format</code> <code>leaf-${kind}/${since}</code>.`,
-        ]),
-      );
+      .map(([kind, schema]) => {
+        const notes =
+          kind === "layer"
+            ? [
+                "Stored with <code>format</code> <code>leaf-layer/&lt;protocol&gt;</code>.",
+              ]
+            : kind === "draft"
+              ? ["Stored with <code>format</code> <code>leaf-draft</code>."]
+              : [];
+        return schemaEntry(`record-${kind}`, `<code>${kind}</code>`, schema, notes);
+      });
   },
 );
 

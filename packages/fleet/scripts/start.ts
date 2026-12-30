@@ -7,9 +7,8 @@
  * URL) with an `agent` field added, and exits nonzero where the server or the agent
  * didn't start.
  *
- * Fleet always has an agent behind it, which answers what the user does there, such as a
- * launch from its New session dialog, so a Fleet no live session holds is a fault the
- * page shows. Once the page serves, a live session holding it is left as it is, and
+ * Fleet always has an agent behind it, which answers what the user does there, such as
+ * asking it to end a session, so a Fleet no live session holds is a fault the page shows. Once the page serves, a live session holding it is left as it is, and
  * where none does, `launch.ts` starts a session of `--harness` to claim it: Claude Code
  * by default, the one harness that starts a session in the background without taking
  * over an app's window. It starts in this command's working directory, one the user

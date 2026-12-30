@@ -25,10 +25,11 @@
  * own start holds still; a row that rewraps as the count widens moves the whole tally.
  * The chip sizes to its words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { agentName, readWork, sourceById } from "/runtime/widget-api.js";
+import { readWork, sourceById } from "/runtime/widget-api.js";
 import {
+  AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   type SourceElement,
   widgetProps,
@@ -41,8 +42,8 @@ export type TallyReadingValue = Readonly<{
   region: string | null;
   ready: boolean;
   words: string;
-  onUser: number;
-  onAgent: number;
+  awaitingUser: number;
+  awaitingAgent: number;
 }>;
 
 /** The region a tally counts: the id its `for` names, in its scope; none for the page. */
@@ -63,9 +64,9 @@ export const TallyReading = UiAtom.family(
       return {
         region: target ? address : null,
         ready,
-        words: tallyWords(count, agentName(get)),
-        onUser: count.onUser,
-        onAgent: count.onAgent,
+        words: tallyWords(count, get(AgentName.atom)),
+        awaitingUser: count.awaitingUser,
+        awaitingAgent: count.awaitingAgent,
       };
     }),
   ),
@@ -101,21 +102,23 @@ export const Tally = Html.component({
   },
   view: (h) => {
     const next = Object.hasOwn(h.props.attrs ?? {}, "next");
-    const { ready, words, onUser, onAgent } = h.reads.reading;
-    const tone = onUser ? "ok" : onAgent ? "accent" : undefined;
-    return drawRoot(h, (root) =>
+    const { ready, words, awaitingUser, awaitingAgent } = h.reads.reading;
+    const tone = awaitingUser ? "ok" : awaitingAgent ? "accent" : undefined;
+    return renderHost(h, (root) =>
       root.children(
         ready
           ? [
-              next && onUser > 0
+              next && awaitingUser > 0
                 ? actionPress(
                     h,
-                    "word",
+                    "inline",
                     "lf-tally-next",
                     undefined,
                     { key: "lf-tally-next" },
                     (press) =>
                       press
+                        .attr("data-lf-control", "")
+                        .attr("data-lf-tone", "user")
                         .on("mousedown", () => undefined, keepsFocus)
                         .on("click", TallyMessage.ClickedNext())
                         .children("Next question"),

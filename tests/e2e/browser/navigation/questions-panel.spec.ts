@@ -1,5 +1,6 @@
 /** What waits on the user: the `q` walk, the panel's Questions count and tabbed view,
  *  section placement updates, `<lf-tally>`, and icon gestures. */
+import { openLine } from "../../harness/panel.ts";
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
@@ -7,7 +8,7 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openQuestions,
   saveSource,
-  showDone,
+  showTasks,
   userComment,
   writeField,
 } from "../../harness/actions.ts";
@@ -15,6 +16,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   expectPanelSays,
   holdMatching,
@@ -24,6 +26,7 @@ import {
   panelSettled,
   panelView,
   PREVIEW,
+  readTraffic,
   rendered,
   resized,
   roundTrip,
@@ -47,6 +50,10 @@ interface QuestionsWindow extends Window {
   focusAtFirstFrame?: string;
   __lfLeaf?: string[];
   __lfSpoken?: string[];
+  lfWatchPlatform?: {
+    frame: (callback: FrameRequestCallback) => number;
+    later: (callback: () => void) => number;
+  };
 }
 
 const QUEUE_PAGE = leafPage(
@@ -83,7 +90,7 @@ const UNDER_PANEL_PAGE = leafPage(
 
 const BOUNDED_FOOT_PAGE = leafPage(
   "A choice in a bounded block",
-  `<h1 id="h">Release</h1>${FILLER}${FILLER}<section id="bounded" data-bound="start" style="height: 220px">` +
+  `<h1 id="h">Release</h1>${FILLER}${FILLER}<section id="bounded" data-scrollable="start" style="height: 220px">` +
     Array.from(
       { length: 12 },
       (_, i) => `<p>Log line ${i} of the bounded block.</p>`,
@@ -105,12 +112,9 @@ const ONE_DECISION_PAGE = leafPage(
 const NO_DECISIONS_PAGE = leafPage("No decisions", "<h1>No decisions remain</h1>");
 
 const LEAF_MOTIONS: Readonly<Record<string, string>> = {
-  "rotate(-12deg) scale(1.15)": "nod",
-  "translateX(-3px) rotate(-5deg)": "shake",
-  "translateY(-3px) scale(1.14)": "perk",
-  "rotate(10deg)": "sway",
-  "rotate(180deg) scale(1.15)": "twirl",
-  "rotate(14deg) translateX(1px)": "beckon",
+  "rotate(-6.2deg)": "notice",
+  "rotate(2.8deg)": "walk",
+  "rotate(-10deg) scale(1.08)": "questions-empty",
 };
 
 const askedThread = (
@@ -145,6 +149,8 @@ async function openQuestionsByKeys(page: Page): Promise<void> {
   await panelSettled(page, true, "work-list");
 }
 
+// Pause the page's timers before the event's reading applies, so the cleared pulse it
+// starts stands until the test runs the clock on.
 async function pauseAfterEvent(page: Page, act: () => Promise<void>): Promise<void> {
   await holdRoutes(page, "**/api/event", async (held) => {
     await act();
@@ -152,7 +158,23 @@ async function pauseAfterEvent(page: Page, act: () => Promise<void>): Promise<vo
     await rendered(page);
     await page.clock.pauseAt(new Date(Date.now() + 1_000));
   });
-  await roundTrip(page);
+  // A reading that arrives while a frame is owed applies from a zero-delay timer queued
+  // once that frame paints (base/rendering.ts, `afterOwedFrame`), which the paused clock
+  // holds. Let each native frame paint, then run the timers due now, until the round trip
+  // ends; the pulse's timers wait longer and stay held.
+  const deadline = Date.now() + SERVED_TIMEOUT_MS;
+  while (!(await readTraffic(page)).heardBack) {
+    if (Date.now() > deadline)
+      throw new Error("the page never applied the event's reading");
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const native = (window as QuestionsWindow).lfWatchPlatform!;
+          native.frame(() => native.later(done));
+        }),
+    );
+    await page.clock.runFor(0);
+  }
 }
 
 test("q keeps its position at a chrome stop without a page target", async ({
@@ -467,11 +489,11 @@ test("Resolve goes on in the question walk from a card's Show, and by its tick o
   const strip = page.locator(".lf-fp-field .lf-stops");
   await expectQuestions(page, 6);
   await openQuestions(page);
-  await page
-    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Fix this cue?" })
-    .first()
-    .locator(".lf-fp-show")
-    .click();
+  const cue = page
+    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Look here." })
+    .first();
+  await openLine(cue);
+  await cue.locator(".lf-fp-show").click();
   await expect(strip).toHaveAttribute("aria-label", /^Question \d of 6$/);
   await sending(page, "the resolve", () => page.keyboard.press("r"));
   await expect(strip).toHaveAttribute("aria-label", /^Question \d of 5$/);
@@ -590,7 +612,8 @@ test("the field's end offers a walk's press while it would move the user", async
   await press.click();
   await expect(page.locator("#channel-ask")).toBeFocused();
   await page.mouse.move(0, 0);
-  await expect(press).toHaveCount(0);
+  // The walk rings the question it lands on, which `c` comments on.
+  await expectPress("Comment on group…", "c");
 
   await sending(page, "the pick", () => page.locator("#beta").click());
   await expectQuestions(page, 0);
@@ -820,7 +843,7 @@ for (const [label, html, walked, phone] of [
         }
         await scrollSettled(page);
       } else {
-        await items.last().locator(".lf-fp-work-go").press("Enter");
+        await items.last().locator(".lf-fp-work-line").press("Enter");
         await expect(page.locator("#foot-ask")).toBeFocused();
       }
       // The last question's third answer is its field for other words.
@@ -925,7 +948,7 @@ test("a tally counts its region's questions and walks them", async ({
   const [userColor, agentColor, settledColor] = await Promise.all([
     tokenColour(page, "--lf-ok-ink"),
     tokenColour(page, "--lf-accent"),
-    tokenColour(page, "--lf-ink-2"),
+    tokenColour(page, "--lf-ink"),
   ]);
   await expect(count).toHaveCSS("color", userColor);
 
@@ -1306,7 +1329,7 @@ test("going to a question by name says its place in Questions", async ({
   await expectWalkPosition(page, null);
 });
 
-test("Show on an answered question leaves the walk standing", async ({
+test("going to an answered question from Tasks leaves the walk standing", async ({
   page,
   serve,
 }) => {
@@ -1328,11 +1351,11 @@ test("Show on an answered question leaves the walk standing", async ({
   await expect(page.locator("#ask-2")).toBeFocused();
   await expectWalkPosition(page, "Question 1 of 2");
 
-  const view = await openQuestions(page);
-  await showDone(page);
-  const done = view.locator('.lf-fp-work-item[data-lf-list="done"]');
-  await done.locator("button").first().click();
-  await done.locator(".lf-fp-show").click();
+  await openQuestions(page);
+  await showTasks(page);
+  await page
+    .locator('.lf-fp-work-item[data-lf-key="widget:pick-1"] .lf-fp-work-line')
+    .click();
   await expect(page.locator("#ask-1")).toBeFocused();
   await expectWalkPosition(page, "2 questions");
 });
@@ -1418,7 +1441,10 @@ test("the Leaf answers each moment with its gesture", async ({
     (window as QuestionsWindow).__lfLeaf = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (keyframes, options) {
-      if (this.matches(".lf-fp-icon > svg") && Array.isArray(keyframes)) {
+      if (
+        this.matches('.lf-fp-icon > svg [data-lf-part="leaf"]') &&
+        Array.isArray(keyframes)
+      ) {
         const t = (keyframes[1] as Keyframe | undefined)?.transform;
         if (typeof t === "string") (window as QuestionsWindow).__lfLeaf!.push(t);
       }
@@ -1437,9 +1463,9 @@ test("the Leaf answers each moment with its gesture", async ({
 
   await page.keyboard.press("q");
   await expect(page.locator("#only-decision")).toBeFocused();
-  expect(await gestures(1)).toEqual(["nod"]);
+  expect(await gestures(1)).toEqual(["walk"]);
   await page.keyboard.press("q");
-  expect(await gestures(2)).toEqual(["nod", "nod"]);
+  expect(await gestures(2)).toEqual(["walk", "walk"]);
 
   await page.keyboard.press("Tab");
   await expect(page.locator("#only .lf-pick").first()).toBeFocused();
@@ -1450,7 +1476,7 @@ test("the Leaf answers each moment with its gesture", async ({
   await expect(
     page.locator('.lf-fp-badge > svg[data-lf-symbol="check"]'),
   ).toBeVisible();
-  expect(await gestures(3)).toEqual(["nod", "nod", "twirl"]);
+  expect(await gestures(3)).toEqual(["walk", "walk", "questions-empty"]);
   await page.clock.runFor(1_200);
   await expect(page.locator(".lf-fp-icon")).not.toHaveAttribute("data-lf-cleared", "");
   await expect(page.locator(".lf-fp-badge")).toBeHidden();
@@ -1464,7 +1490,7 @@ test("the Leaf answers each moment with its gesture", async ({
 
   await page.keyboard.press("q");
   await expectPanelSays(page, "No questions");
-  expect(await gestures(4)).toEqual(["nod", "nod", "twirl", "nod"]);
+  expect(await gestures(4)).toEqual(["walk", "walk", "questions-empty", "notice"]);
 
   await page.locator("h1").selectText();
   await expectPanelSays(page, "One decision");
@@ -1476,7 +1502,7 @@ test("the Leaf answers each moment with its gesture", async ({
         requestAnimationFrame(() => requestAnimationFrame(() => r())),
       ),
   );
-  expect(await gestures(4)).toEqual(["nod", "nod", "twirl", "nod"]);
+  expect(await gestures(4)).toEqual(["walk", "walk", "questions-empty", "notice"]);
 });
 
 test("emptying Questions pulses seated Leaf without peek and clears on undo", async ({
@@ -1487,7 +1513,7 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
     leafPage(
       "Seated icon",
       '<header><lf-icon id="seat"></lf-icon></header><lf-group id="only-decision" label="Pick one">' +
-        '<h2 id="only-decision-h">Pick one</h2><lf-options id="only" closed><lf-option id="first">First</lf-option>' +
+        '<h2 id="only-decision-h">Pick one</h2><lf-options id="only" no-other><lf-option id="first">First</lf-option>' +
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     ),
   );
@@ -1495,7 +1521,7 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
     await watchedBrowser.newPage({ nativeFrames: true }),
     served.url,
   );
-  const icon = page.locator("#seat .lf-fp-icon[data-lf-seated]");
+  const icon = page.locator("#seat .lf-fp-icon[data-lf-anchored]");
   await expect(icon.locator(".lf-fp-badge")).toHaveText("1");
   await page.evaluate(() => {
     (window as QuestionsWindow).__lfSpoken = [];

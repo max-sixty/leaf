@@ -30,14 +30,16 @@ something the user relies on, such as an admitted event or a stored decision.
 
 Leaf has no users, deployment, database or persisted state that constrains new code.
 Prefer the simpler interface even when it is incompatible, and spend no code or test
-complexity on compatibility with earlier runtimes. Claims, logs and pages that
-earlier runtimes wrote are disposable, and so are old records in the state home,
-which every worktree and session on the machine shares: regenerate or delete them.
-Add no migration, compatibility shim, validator for old records, fallback read or
-promise to remove any of these later, and leave old state and recovery instructions
-out of the handoff. The one check of old records is renewal's refusal of a log holding
-an event kind this Leaf doesn't know, which every reading would otherwise skip without
-a word (`server/source/layer-registry.md`, "Page protocol").
+complexity on compatibility with earlier runtimes. Moving `$events.protocol` or
+`worker/src/store-format.json`, or changing a stored record's shape, is routine, so it
+is no reason to leave work out, defer it, or batch it with other changes. Claims, logs
+and pages that earlier runtimes wrote are disposable, and so are old records in the
+state home, which every worktree and session on the machine shares: regenerate or delete
+them. Add no migration, compatibility shim, validator for old records, fallback read or
+promise to remove any of these later, and leave old state and recovery instructions out
+of the handoff. Renewal's refusal of a page whose log holds an unknown event kind, lacks
+a named revision's files, or holds an unreadable `drafts.json` is the one check of old
+records (`server/source/layer-registry.md`, "Page protocol").
 
 Tests should protect behavior a user depends on. Rewriting or deleting a test is
 ordinary: check which behavior its assertion protects, change the test where doing
@@ -113,6 +115,10 @@ say what adopting it would change.
   special case handled in several of them, a queue with its own ordering rules, or a
   parent/child or sibling relationship between pages. A fix within the code's existing
   design, or a change that leaves the core simpler, is yours to weigh.
+- **Adding a version number.** A new versioned record, schema version or version space
+  needs the maintainer. Leaf has two: `$events.protocol`, for events, `layer.json` and
+  `drafts.json`, and `worker/src/store-format.json`, for `leaf.page`'s SQLite tables and
+  drafts store. Moving one of them when its contract requires it needs no approval.
 
 ## Responsiveness
 
@@ -139,11 +145,11 @@ targets for one keystroke and one wheel step.
 
 A page records only its authored content, its log and its package selection; the
 serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-decides which Leaf can read a page: the build refuses any change to a logged event's
-schema until it moves, and bump it also when a logged value takes a new meaning
-(`server/source/layer-registry.md`, "Page protocol", which also says how each record Leaf
-keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
-public package APIs—keep the number.
+decides which Leaf can read a page: the build refuses any change to a logged event's,
+`layer.json`'s, or `drafts.json`'s schema until it moves, and bump it also when a logged
+value takes a new meaning (`server/source/layer-registry.md`, "Page protocol", which also
+covers how records outside the log evolve without version numbers). Changes to what the serving Leaf
+supplies—and, while Leaf is in alpha, public package APIs—keep the number.
 
 ## Fix the underlying issue
 
@@ -205,8 +211,9 @@ the other guides is for.
 `notes/` holds research, and plans for designs under way. Open work, parked designs
 included, lives in GitHub issues. Keep tool config under `.config/` unless a tool
 requires a root file. Commit no binary or large file apart from generated `vendor/`
-bundles; publish images to `max-sixty/leaf-assets` as part of the change, without
-separate approval (`dev/ts/lib/leaf-assets.ts`).
+bundles and `browser/types/public/` declarations; publish images to
+`max-sixty/leaf-assets` as part of the change, without separate approval
+(`dev/ts/lib/leaf-assets.ts`).
 
 ### Where instructions live
 
@@ -270,7 +277,7 @@ starts from live markup and applies standing events, so never add another source
 truth, such as a database, a replay list or a DOM attribute that code reads back. Where
 current state needs a fact from a replaced version, Leaf records the fact on the log
 when it learns it, so no reading of current state parses an earlier version. User
-decisions survive revisions unless the changed element is marked `restated`; `undo`
+decisions survive revisions unless the changed element is marked `invalidated`; `undo`
 names the withdrawn update and deletes nothing.
 
 ### Validate once and share readings
@@ -302,20 +309,24 @@ declared fact, and name a package's widget only as an example. Packages, tests a
 ### Keep the package interface small
 
 Bundled packages use only the public package interface (`packages/AGENTS.md`, "The
-package interface"); `browser/runtime/lib/` is shared web code outside the interface, so
-adding a module there needs no approval. The interface sprawls through additions that
-each look reasonable alone. Prioritize parsimony of the interface; keep its cardinality
-low. Adding one name with which Leaf does some work itself can leave authors less to
-learn than a rule that every widget needing the work must follow. Meet each widget need
-with the smallest interface possible (`packages/AGENTS.md`, "A widget's need of Leaf");
-a smaller interface is worth a small visible difference.
+package interface"). The interface sprawls through additions that each look reasonable
+alone. Prioritize parsimony of the interface; keep its cardinality low. Adding one name
+with which Leaf does some work itself can leave authors less to learn than a rule that
+every widget needing the work must follow. Meet each widget need with the smallest
+interface possible (`packages/AGENTS.md`, "A widget's need of Leaf"); a smaller
+interface is worth a small visible difference.
 
 ### Wait for the event that ends the work
 
 Code waits for the event that ends the work (a response, process exit, lease release or
-socket close), so a slow machine only makes the wait longer. Set a deadline only to cap
-a cost, or where an outside party imposes one. Make it at least 10× the work on a loaded
-machine, shared across steps, and when it expires take a slower path rather than fail.
+socket close), so a slow machine only makes the wait longer. A lock over a short critical
+section on a record waits in the kernel queue with no default deadline; a wait on another
+process's startup or shutdown — a page server, a Codex adapter or a sandbox bridge — uses
+a finite budget (`server/agents/session-lifetime.md`, "Starting a server") and refuses
+with an inspection hint rather than hanging behind a stuck process. Elsewhere, set a
+deadline only to cap a cost or where an outside party imposes one; make it at least 10×
+the work on a loaded machine, shared across steps, and when it expires take a slower path
+rather than fail.
 
 ## Weigh what a change adds
 

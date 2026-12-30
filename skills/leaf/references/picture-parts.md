@@ -72,8 +72,9 @@ Then, in the page:
 </script>
 ```
 
-The user comments on a part with an Alt-click, by picking it in Select mode (`s`, or on a
-phone Menu, then Annotations), or with `c` while the keys are on it.
+The user comments on a part with an Alt-click, by holding a finger on it and then tapping
+Leaf's panel, by picking it in Select mode (`s`, or on a phone Menu, then Select), or
+with `c` while the keys are on it.
 
 Leaf calls `at` as the user aims a comment, with the board itself when it has focus. It
 calls `find` for each comment it shows and each part the keys rest on, and `focus` to put

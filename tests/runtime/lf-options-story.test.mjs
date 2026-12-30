@@ -1,25 +1,34 @@
-/* The options group's update as a story (`Story`, effect/ui/testing): what a pick,
-   an asked pick and Done ask of Leaf, and the fold the settled disclosure holds, with
-   no page, element or Leaf behind them. The drawing on a page is the browser suite's. */
+/* The options group's update and state rendering (`Story`, `HtmlPlay`, effect/ui/testing):
+   what a pick, an asked pick, own words, and Done ask of Leaf, the fold the settled
+   disclosure holds, Done's pressed state, and single-vs-multiple choice output. Layout,
+   focus, and browser gestures live in the browser suite. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept, RecordAction, TakeBack } from "/runtime/effect-widget.js";
+import { Locator, Story, TestHost } from "effect/ui/testing";
+import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
+import {
+  Draft,
+  Focus,
+  Leaf,
+  RecordAction,
+  ScrollIntoView,
+  UndoAction,
+} from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
   Options,
-  ReachField,
-  StandOnQuestion,
-  ReadUnsent,
+  OptionsKept,
+  OptionsRoot,
   StandOnPick,
+  WriteCell,
 } from "../../packages/default/widgets/lf-options.js";
+import { playTest } from "./effect-test.mjs";
 
-/** @param {string} id @param {string} label @param {string} [value] */
-const optionNode = (id, label, value) => ({
+/** @param {string} id @param {string} label @param {string} [value] @param {Record<string, string>} [extra] */
+const optionNode = (id, label, value, extra = {}) => ({
   tag: "lf-option",
   key: id,
-  attrs: { id, ...(value !== undefined ? { value } : {}) },
+  attrs: { id, ...(value !== undefined ? { value } : {}), ...extra },
   children: [label],
 });
 
@@ -51,7 +60,7 @@ const defaultChildren = [
   optionNode("hold", "Hold it", "wait"),
 ];
 
-/** @param {{ multiple?: boolean, settled?: boolean, exhibit?: boolean, state?: any, kept?: any }} given */
+/** @param {{ multiple?: boolean, settled?: boolean, readonly?: boolean, state?: any }} given */
 const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
   id: "ship-or-hold",
   attrs: {
@@ -65,36 +74,50 @@ const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
   ...rest,
 });
 
-/** @param {object} given @param {(s: any) => void} story */
+/** @param {object} given @param {(s: any, props: any) => void} story */
 const tell = (given, story) =>
   Effect.gen(function* () {
-    const { asking = false, ...rest } = /** @type {any} */ (given);
-    const s = yield* Story.make(Options, makeProps(rest));
+    const {
+      asking = false,
+      unsent = null,
+      settledOpen = false,
+      ...rest
+    } = /** @type {any} */ (given);
+    const props = makeProps(rest);
+    const s = yield* Story.make(Options, props);
     s.shared(GroupPageFacts, {
       asking,
       changes: 0,
       refs: {},
       labels: { ship: "Ship it", hold: "Hold it" },
     });
-    story(s);
+    s.shared(Draft, unsent);
+    s.shared(OptionsKept, settledOpen);
+    story(s, props);
   }).pipe(Effect.scoped, Effect.runSync);
+
+const reachField = [
+  Focus.make({ ref: WriteCell, selector: "leaf-text", cause: "move" }),
+  ScrollIntoView.make({ ref: WriteCell, selector: "leaf-text", block: "nearest" }),
+];
+const standOnQuestion = Focus.make({ ref: OptionsRoot, cause: "return" });
 
 /** @param {string} verb */
 const records =
   (verb) =>
-  /** @param {string[] | null} value @param {string} says @param {string[]} [words]
+  /** @param {string[] | null} value @param {string} summary @param {string[]} [words]
    * @param {string} [attempt] */
-  (value, says, words, attempt) =>
+  (value, summary, words, attempt) =>
     RecordAction.make({
       verb,
       detail: { value, ...(words && { words }) },
-      says,
+      summary,
       ...(attempt && { attempt }),
     });
-// An answer says itself, as Questions then shows it, and a mark what it changed.
+// An answer summarizes itself, as Questions then shows it, and a mark what it changed.
 const chose = records("choose");
 const marks = records("mark");
-const cleared = (says = "Cleared selection") => chose(null, says);
+const cleared = (summary = "Cleared selection") => chose(null, summary);
 
 test("a pick in a group taking one replaces the pick in force", () =>
   tell({ state: reading(["ship"]) }, (s) => {
@@ -135,18 +158,21 @@ test("dropping one of several names the option dropped", () =>
       .resolve(RecordAction, Component.noop),
   ));
 
-const GROUP = "ship-or-hold";
-
 test("words sent on a question taking one answer replace the pick, and a pick replaces the words", () => {
-  tell({ state: reading(["ship"], {}, ["Neither"]) }, (s) =>
-    s
-      .send({ _tag: "Sent", text: "Ship half", attempt: "a".repeat(32) })
-      .expectExact(
-        chose([], "Ship half", ["Ship half"], "a".repeat(32)),
-        StandOnQuestion.make(),
-      )
-      .resolve(RecordAction, Component.noop)
-      .resolve(StandOnQuestion, Component.noop),
+  tell(
+    {
+      state: reading(["ship"], {}, ["Neither"]),
+      unsent: { text: "Ship half", attempt: "a".repeat(32) },
+    },
+    (s) =>
+      s
+        .send({ _tag: "Sent" })
+        .expectExact(
+          chose([], "Ship half", ["Ship half"], "a".repeat(32)),
+          standOnQuestion,
+        )
+        .resolve(RecordAction, Component.noop)
+        .resolve(Focus, Component.noop),
   );
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
@@ -158,32 +184,36 @@ test("words sent on a question taking one answer replace the pick, and a pick re
 });
 
 test("a press on the circle beside the field answers with the words in it, or reaches the empty field", () => {
-  tell({}, (s) =>
+  tell({ unsent: { text: "Ship half" } }, (s) =>
     s
-      .send({ _tag: "Sent", text: "Ship half" })
-      .expectExact(chose([], "Ship half", ["Ship half"]), StandOnQuestion.make())
+      .send({ _tag: "Sent" })
+      .expectExact(chose([], "Ship half", ["Ship half"]), standOnQuestion)
       .resolve(RecordAction, Component.noop)
-      .resolve(StandOnQuestion, Component.noop),
+      .resolve(Focus, Component.noop),
   );
   tell({}, (s) =>
     s
-      .send({ _tag: "Sent", text: "" })
-      .expectExact(ReachField.make())
-      .resolve(ReachField, Component.noop),
+      .send({ _tag: "Sent" })
+      .expectExact(...reachField)
+      .resolve(Focus, Component.noop)
+      .resolve(ScrollIntoView, Component.noop),
   );
 });
 
 test("words sent on a question taking several stand beside its picks and earlier words", () => {
   const state = marked(["ship"], ["Ask Ana", "Ask Ben"]);
-  tell({ multiple: true, state }, (s) =>
-    s
-      .send({ _tag: "Sent", text: "Ask Ana", attempt: "a".repeat(32) })
-      .expectExact(
-        marks(["ship"], "Added “Ask Ana”", ["Ask Ben", "Ask Ana"], "a".repeat(32)),
-        ReachField.make(),
-      )
-      .resolve(RecordAction, Component.noop)
-      .resolve(ReachField, Component.noop),
+  tell(
+    { multiple: true, state, unsent: { text: "Ask Ana", attempt: "a".repeat(32) } },
+    (s) =>
+      s
+        .send({ _tag: "Sent" })
+        .expectExact(
+          marks(["ship"], "Added “Ask Ana”", ["Ask Ben", "Ask Ana"], "a".repeat(32)),
+          ...reachField,
+        )
+        .resolve(RecordAction, Component.noop)
+        .resolve(Focus, Component.noop)
+        .resolve(ScrollIntoView, Component.noop),
   );
   tell({ multiple: true, state }, (s) =>
     s
@@ -197,21 +227,20 @@ test("a press on the user's own words takes them out of the answer", () =>
   tell({ multiple: true, state: marked(["ship"], ["Ask Ana", "Ask Ben"]) }, (s) =>
     s
       .send({ _tag: "PressedOwn", index: 0 })
-      .expectExact(
-        marks(["ship"], "Took back “Ask Ana”", ["Ask Ben"]),
-        ReachField.make(),
-      )
+      .expectExact(marks(["ship"], "Took back “Ask Ana”", ["Ask Ben"]), ...reachField)
       .resolve(RecordAction, Component.noop)
-      .resolve(ReachField, Component.noop),
+      .resolve(Focus, Component.noop)
+      .resolve(ScrollIntoView, Component.noop),
   ));
 
 test("a press on the user's own words that answer a question clears the answer", () =>
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
       .send({ _tag: "PressedOwn", index: 0 })
-      .expectExact(cleared("Took back “Ship half”"), ReachField.make())
+      .expectExact(cleared("Took back “Ship half”"), ...reachField)
       .resolve(RecordAction, Component.noop)
-      .resolve(ReachField, Component.noop),
+      .resolve(Focus, Component.noop)
+      .resolve(ScrollIntoView, Component.noop),
   ));
 
 // What the press logs is what Questions shows as the answer (`questionEnding`): the
@@ -224,7 +253,7 @@ test("an answer says its picks in the group's order, then the user's words as th
     },
     (s) =>
       s
-        .send({ _tag: "Finished", text: "" })
+        .send({ _tag: "PressedDone" })
         .expectExact(
           chose(["hold", "ship"], "Ship it, Hold it, or never, ---", [
             "or **never**",
@@ -244,7 +273,7 @@ test("a press on the user's own words while the question is asked again answers 
   ));
 
 test("a group that takes no pick now asks nothing", () => {
-  tell({ exhibit: true }, (s) => s.send({ _tag: "Picked", id: "ship" }).expectNone());
+  tell({ readonly: true }, (s) => s.send({ _tag: "Picked", id: "ship" }).expectNone());
   tell({ state: { ...reading([]), choose: { available: false } } }, (s) =>
     s.send({ _tag: "Picked", id: "ship" }).expectNone(),
   );
@@ -270,16 +299,21 @@ test("an asked pick answers with the option holding its value, and an empty one 
       .expectExact(chose(["hold"], "Hold it"))
       .resolve(RecordAction, Component.noop),
   );
+  // A value two options share does not say which to pick, so `--choose` ignores it.
+  tell(
+    {
+      children: [optionNode("now", "Now", "next"), optionNode("soon", "Soon", "next")],
+    },
+    (s) => s.send({ _tag: "Asked", value: "next", words: "Next" }).expectNone(),
+  );
 });
 
-const read = ReadUnsent.make({ group: GROUP, verb: "mark" });
 /** Presses Done, with `text` left in the field, and tells what it records.
  * @param {any} s @param {string} [text] */
-const finish = (s, text = "") =>
-  s
-    .send({ _tag: "PressedDone" })
-    .expectExact(read)
-    .resolve(ReadUnsent, { _tag: "Finished", text });
+const finish = (s, text = "") => {
+  s.shared(Draft, text ? { text, attempt: "a1", payload: undefined } : null);
+  return s.send({ _tag: "PressedDone" });
+};
 
 test("Done answers with every pick marked, and with the words left in the field", () => {
   // An empty set is an answer too.
@@ -291,7 +325,7 @@ test("Done answers with every pick marked, and with the words left in the field"
   tell({ multiple: true, state: marked(["ship"], ["Ask Ana"]) }, (s) =>
     finish(s, "Ask Ben")
       .expectExact(
-        marks(["ship"], "Added “Ask Ben”", ["Ask Ana", "Ask Ben"]),
+        marks(["ship"], "Added “Ask Ben”", ["Ask Ana", "Ask Ben"], "a1"),
         chose(["ship"], "Ship it, Ask Ana, Ask Ben", ["Ask Ana", "Ask Ben"]),
       )
       .resolve(RecordAction, Component.noop)
@@ -318,7 +352,7 @@ test("a second press on Done leaves the answer while the picks are what it sent"
     finish(s, "Ask Ben")
       .expectExact(
         cleared("Took back the answer"),
-        marks(["ship"], "Added “Ask Ben”", ["Ask Ben"]),
+        marks(["ship"], "Added “Ask Ben”", ["Ask Ben"], "a1"),
         chose(["ship"], "Ship it, Ask Ben", ["Ask Ben"]),
       )
       .resolve(RecordAction, Component.noop)
@@ -338,9 +372,12 @@ test("a pick changed after Done takes the answer back, once", () => {
       .resolve(RecordAction, Component.noop);
     // The double-click that pick began was for a word, so its answer stands again.
     s.send({ _tag: "ReachedForWords" })
-      .expectExact(TakeBack.make({ verb: "mark" }), TakeBack.make({ verb: "choose" }))
-      .resolve(TakeBack, Component.noop)
-      .resolve(TakeBack, Component.noop);
+      .expectExact(
+        UndoAction.make({ verb: "mark" }),
+        UndoAction.make({ verb: "choose" }),
+      )
+      .resolve(UndoAction, Component.noop)
+      .resolve(UndoAction, Component.noop);
   });
   tell({ multiple: true, state: marked(["ship", "hold"], [], takenBack) }, (s) =>
     s
@@ -357,29 +394,20 @@ test("Done answers again with the picks the user left when a revision asks the q
       .resolve(RecordAction, Component.noop),
   ));
 
-// The tab keeps `settledOpen` via `Kept.set`.
+// The tab keeps `settledOpen` via `OptionsKept`.
 test("the settled disclosure opens from where this tab left it, and holds each fold", () => {
-  tell({ settled: true, kept: { settledOpen: true } }, (s) => {
-    assert.equal(s.model.open, true);
-    const keepClosed = Kept.set(
-      { id: "ship-or-hold", name: "settledOpen", scope: undefined },
-      false,
-    );
+  tell({ settled: true, settledOpen: true }, (s, props) => {
+    const keepClosed = OptionsKept.set(props, false);
     s.send({ _tag: "ToggledSettled" })
       .expectExact(keepClosed)
       .resolve(keepClosed, Component.noop);
-    assert.equal(s.model.open, false);
   });
-  tell({ settled: true }, (s) => {
-    assert.equal(s.model.open, false);
-    const keepOpen = Kept.set(
-      { id: "ship-or-hold", name: "settledOpen", scope: undefined },
-      true,
-    );
+  tell({ settled: true }, (s, props) => {
+    const keepOpen = OptionsKept.set(props, true);
     s.send({ _tag: "Revealed" })
       .expectExact(keepOpen)
       .resolve(keepOpen, Component.noop);
-    assert.equal(s.model.open, true);
+    s.shared(OptionsKept, true);
     // A reveal inside an open group leaves it as it stands.
     s.send({ _tag: "Revealed" }).expectNone();
   });
@@ -388,6 +416,149 @@ test("the settled disclosure opens from where this tab left it, and holds each f
 test("the field's key puts the user in it", () =>
   tell({}, (s) => {
     s.send({ _tag: "ReachedField" })
-      .expectExact(ReachField.make())
-      .resolve(ReachField, Component.noop);
+      .expectExact(...reachField)
+      .resolve(Focus, Component.noop)
+      .resolve(ScrollIntoView, Component.noop);
   }));
+
+test("Options draws Done pressed state and reports one choice or none", () => {
+  const LeafScope = Html.component({
+    name: "OptionsLeafScope",
+    model: Schema.Null,
+    message: Schema.Struct({
+      _tag: Schema.Literal("Collected"),
+      reports: Schema.Array(Schema.Any),
+    }),
+    events: Schema.Struct({
+      _tag: Schema.Literal("Collected"),
+      reports: Schema.Array(Schema.Any),
+    }),
+    shares: {
+      key: Leaf,
+      schema: Schema.Any,
+      value: () => null,
+      collects: {
+        schema: Schema.Any,
+        onChange: (reports) => ({ _tag: "Collected", reports }),
+      },
+    },
+  }).make({
+    init: () => null,
+    update: ($, msg) => $.emit(msg),
+    parts: () => ({}),
+  });
+
+  const Harness = Html.component({
+    name: "OptionsHarness",
+    props: Schema.Struct({
+      attrs: Schema.Record(Schema.String, Schema.String),
+      state: Schema.Any,
+    }),
+    model: Schema.Struct({
+      attrs: Schema.Record(Schema.String, Schema.String),
+      state: Schema.Any,
+      choice: Schema.Any,
+    }),
+    message: Schema.Union([
+      Schema.Struct({ _tag: Schema.Literal("Got"), choice: Schema.Any }),
+      Schema.Struct({
+        _tag: Schema.Literal("Set"),
+        attrs: Schema.Record(Schema.String, Schema.String),
+        state: Schema.Any,
+      }),
+    ]),
+  }).make({
+    init: ({ props }) => ({ attrs: props.attrs, state: props.state, choice: null }),
+    update: ($, msg) =>
+      msg._tag === "Got"
+        ? $.evolve({ choice: () => msg.choice })
+        : $.evolve({ attrs: () => msg.attrs, state: () => msg.state }),
+    view: (h, model) =>
+      LeafScope(h, {
+        key: "scope",
+        onEmit: ({ reports }) => ({
+          _tag: "Got",
+          choice:
+            reports.find((report) => report.outputs && "choice" in report.outputs)
+              ?.outputs.choice ?? null,
+        }),
+        view: () =>
+          Options(h, {
+            key: "opts",
+            props: makeProps({
+              attrs: model.attrs,
+              children: [
+                optionNode("ship", "Ship it", "next"),
+                optionNode("hold", "Hold it", "later"),
+              ],
+              state: model.state,
+            }),
+          }),
+      }),
+  });
+
+  return playTest(
+    Harness,
+    {
+      attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+      state: marked(["ship"]),
+    },
+    (play) =>
+      Effect.gen(function* () {
+        yield* TestHost.settle;
+        // Done aria-pressed tracks whether the sent answer matches the marked picks,
+        // and choice output carries the unique value when one option is picked.
+        const done = Locator.attr("class", /\blf-done\b/);
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "false");
+        assert.equal(play.root.model().choice?.value, "next");
+
+        play.root.send({
+          _tag: "Set",
+          attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+          state: marked(["ship"], [], sent(["ship"])),
+        });
+        yield* TestHost.settle;
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "true");
+
+        // Picking a second option with a different value clears the sent answer and
+        // reports "" as the choice value (placing any bound board card in undecided).
+        play.root.send({
+          _tag: "Set",
+          attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+          state: marked(["ship", "hold"], [], takenBack),
+        });
+        yield* TestHost.settle;
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "false");
+        assert.equal(play.root.model().choice?.value, "");
+      }),
+  );
+});
+
+test("a settled group names its authored selected option when prior picks are invalidated and withholds options until opened", () =>
+  playTest(
+    Options,
+    makeProps({
+      attrs: { id: "ship-or-hold", settled: "", "no-other": "" },
+      children: [
+        optionNode("c-pg", "Postgres", undefined, { label: "Postgres", selected: "" }),
+        optionNode("c-redis", "Redis", undefined, { label: "Redis", invalidated: "" }),
+      ],
+      state: reading([]),
+    }),
+    (play) =>
+      Effect.gen(function* () {
+        yield* TestHost.settle;
+        const row = Locator.className("lf-settled");
+        yield* play.expect(row).toHaveText("Settled: Postgres");
+        yield* play.expect(row).toHaveAttribute("aria-expanded", "false");
+        yield* play
+          .expect(Locator.attr("id", "c-pg"))
+          .toHaveAttribute("hidden", "until-found");
+        yield* play.expect(Locator.attr("id", "c-pg")).toHaveAttribute("selected", "");
+
+        yield* play.click(row);
+        yield* TestHost.settle;
+        yield* play.expect(row).toHaveAttribute("aria-expanded", "true");
+        yield* play.expect(Locator.attr("id", "c-pg")).toHaveAttribute("hidden", false);
+      }),
+  ));

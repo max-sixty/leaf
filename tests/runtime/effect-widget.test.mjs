@@ -1,15 +1,17 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
-   runtime/host/widget-seat.js): seated mounts, WidgetState and data
-   updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
-   `drawSource` / `data-lf-authored`, `withKeys`, `Contribute` (margin entries), `HtmlCommand`,
-   `Busy`, `ShowFailure`, `drawRoot`, `declare()`, `Kept` tab storage, and
-   `widgetProps.exhibit`. */
+   runtime/host/widget-host.js): seated mounts, WidgetState and data
+   updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `Leaf`,
+   `renderSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
+   `Tell`, `renderHost`, `declare()`, `Kept` tab storage, and
+   `widgetProps.readonly`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { settled } from "./timing.mjs";
 import {
   Atom,
+  AtomRegistry,
   BrowserHost,
+  Cause,
   Command,
   Component,
   Context,
@@ -31,17 +33,17 @@ import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
-  Contribute,
-  Busy,
+  Draft,
+  Focus,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
-  ShowFailure,
-  WidgetOutput,
-  WidgetReveal,
+  ScrollIntoView,
+  Tell,
   declare,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   viewsOf,
   widgetProps,
   withKeys,
@@ -56,11 +58,7 @@ import {
   documentContextFor,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import {
-  draft,
-  keepRefusedWords,
-  settleSent,
-} from "/runtime/records/draft-delivery.js";
+import { keepRefusedWords, settleSent } from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
@@ -76,24 +74,21 @@ import {
   whenApplicationRegionsPresented,
 } from "/runtime/state/semantic-state.js";
 import { observePreparations } from "/runtime/base/rendering.js";
-import { tabValue } from "/runtime/state/storage.js";
-import { readKeptMembers } from "/runtime/state/tab-store.js";
 import { visualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { authorWrote, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
+import { isAuthoredNode, drawnFrom, isWidgetTag } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
-import { onCurrentLocation } from "/runtime/dom/focus.js";
+import { onLocationChange } from "/runtime/dom/focus.js";
 import {
   authored,
   pageText,
   quoteFrom,
   textNodesUnder,
 } from "/runtime/readings/passages.js";
-import { contributionEntries } from "/runtime/features/contributions.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
@@ -109,7 +104,7 @@ const registrySnapshot = {
   $layer: { identity: "effect-widget" },
   $modules: /** @type {Record<string, string>} */ ({}),
   $states: /** @type {Record<string, unknown>} */ ({}),
-  "lf-sample": { exhibit: true },
+  "lf-sample": { demo: true },
 };
 const authoredWidgets = new Map();
 const DECIDE_SPEC = { unit: "widget", record: { kind: "value" } };
@@ -205,7 +200,7 @@ function pushWidgetState(updates, questions = []) {
                   spec: DECIDE_SPEC,
                   scope: "page",
                   value,
-                  restated: [],
+                  invalidated: [],
                   rank: null,
                   in_force: latestByWidget.get(widget) === event.id,
                 })),
@@ -240,7 +235,7 @@ function mountMarkup(html, { onError, keys = false } = {}) {
     t.innerHTML = markup;
     return walkSource(t.content, { keyOf: (el) => el.id || freshKey() });
   };
-  const tree = mountTree(host, walk(html), keys);
+  const tree = mountTree(host, walk(html), { keys });
   return {
     host,
     revise: (nextHtml) => tree.revise(walk(nextHtml)),
@@ -269,12 +264,12 @@ const Verdict = Html.component({
         RecordAction.make({
           verb: "decide",
           detail: { value: "ship" },
-          says: "Chose Ship",
-        }).pipe(Command.map(() => Component.noop)),
+          summary: "Chose Ship",
+        }),
       ),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.output.children(
@@ -284,7 +279,7 @@ const Verdict = Html.component({
           h.span
             .attr("data-lf-authored", "")
             .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
+            .children(renderSource(h, h.props.children ?? [])),
         ),
       ),
     ),
@@ -398,7 +393,7 @@ test("a RecordAction Command calls recordWidgetAction with scoped widget identit
     assert.deepEqual(actions[0].detail, {
       verb: "decide",
       detail: { value: "ship" },
-      says: "Chose Ship",
+      summary: "Chose Ship",
     });
   } finally {
     mountedTree.close();
@@ -464,12 +459,14 @@ const Held = Html.component({
   model: Schema.Struct({ at: Schema.Number }),
   message: HeldMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
       report: ({ at }, props) => ({
-        decision: /** @type {any} */ (props.state)?.decide?.value ?? null,
-        count: at,
+        outputs: {
+          decision: /** @type {any} */ (props.state)?.decide?.value ?? null,
+          count: at,
+        },
       }),
     },
   },
@@ -481,7 +478,7 @@ const Held = Html.component({
   },
   view: (h, model) => {
     const state = /** @type {any} */ (h.props.state)?.decide?.value;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.children(
           (state?.swapped ? h.b : h.span).attr("hidden", ""),
@@ -493,7 +490,7 @@ const Held = Html.component({
   },
 });
 
-test("WidgetOutput publishes outputs on mount, updates on prop or Model changes, and releases on unmount", async () => {
+test("Leaf publishes outputs on mount, updates on prop or Model changes, and releases on unmount", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Held, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
@@ -535,7 +532,7 @@ test("WidgetOutput publishes outputs on mount, updates on prop or Model changes,
   }
 });
 
-test("WidgetOutput deduplicates equal outputs across redraws, preserves object identity, and coalesces one task's updates", async () => {
+test("Leaf deduplicates equal outputs across redraws, preserves object identity, and coalesces one task's updates", async () => {
   const big = "x".repeat(20_000);
   const tag = registerWidget(`lf-effect-${++tags}`, Held, {
     decl: {
@@ -617,17 +614,17 @@ const Bumped = Html.component({
   model: Schema.Struct({ n: Schema.Number }),
   message: BumpMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: ({ n }) => ({ n }),
+      report: ({ n }) => ({ outputs: { n } }),
     },
   },
 }).make({
   init: () => ({ n: 0 }),
   update: { Bumped: ($) => $.evolve({ n: $.model.n + 1 }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .onMount(Paint({}))
@@ -644,18 +641,18 @@ test("a producer a decision took off the page publishes nothing until the decisi
     model: Schema.Null,
     message: Schema.Never,
     reads: {
-      output: {
-        provider: WidgetOutput,
+      leaf: {
+        provider: Leaf,
         optional: true,
-        report: () => ({ decision: "held" }),
+        report: () => ({ outputs: { decision: "held" } }),
       },
     },
   }).make({
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
-        root.children(h.div.children(drawSource(h, h.props.children ?? []))),
+      renderHost(h, (root) =>
+        root.children(h.div.children(renderSource(h, h.props.children ?? []))),
       ),
   });
   const decides = { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } };
@@ -708,7 +705,7 @@ test("a producer a decision took off the page publishes nothing until the decisi
   }
 });
 
-test("WidgetOutput publishes updates triggered by a Mount on the first draw", async () => {
+test("Leaf publishes updates triggered by a Mount on the first draw", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Bumped, {
     decl: { outputs: { n: { contract: "count/v1" } } },
   });
@@ -753,11 +750,11 @@ const FaultyUpdate = Html.component({
     },
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button.on("click", FaultyMsg.Crash()).children("Crash"),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -902,9 +899,9 @@ const BrokenReading = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
-        h.div.children(String(h.reads.facts), drawSource(h, h.props.children ?? [])),
+        h.div.children(String(h.reads.facts), renderSource(h, h.props.children ?? [])),
       ),
     ),
 });
@@ -954,7 +951,7 @@ test("a Mount that moves an atom a widget reads during first draw updates the on
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.onMount(Notify()).children(h.span.class("note").children(h.reads.note)),
         ),
@@ -1050,17 +1047,17 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const plain = at(host, `#plain-${tags}`);
       assert.equal(drawnFrom(plain), section);
-      assert.equal(isWidgetHost(plain), false);
+      assert.equal(isWidgetTag(plain), false);
       assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
       // Words are drawn from no element of their own.
       assert.equal(drawnFrom(at(plain, "p").firstChild), null);
       const tag = at(host, loading);
       assert.equal(tag.hasAttribute("inert"), true);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       const failed = at(host, `${failing}[data-lf-failed]`);
       assert.equal(drawnFrom(failed), broken);
-      assert.equal(isWidgetHost(failed), true);
+      assert.equal(isWidgetTag(failed), true);
     }
     assert.notEqual(
       at(drawings[0], `#plain-${tags}`),
@@ -1073,7 +1070,7 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const tag = at(host, `${loading}[data-lf-rendered]`);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       // What the widget's view draws comes from no Source of the page's.
       assert.equal(drawnFrom(at(tag, "output")), null);
     }
@@ -1119,7 +1116,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     const outerTag = /** @type {Element} */ (host.querySelector(outer));
     const innerTag = /** @type {Element} */ (host.querySelector(inner));
     assert.equal(drawnFrom(outerTag), first[0]);
-    assert.equal(isWidgetHost(innerTag), true);
+    assert.equal(isWidgetTag(innerTag), true);
     assert.equal(drawingWidget(innerTag), outerTag);
     assert.equal(
       drawingWidget(/** @type {Element} */ (innerTag.querySelector("span[data-k]"))),
@@ -1132,7 +1129,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     await settled();
     assert.equal(host.querySelector(outer), outerTag, "the revision keeps the widget");
     assert.equal(drawnFrom(outerTag), next[0]);
-    assert.equal(isWidgetHost(outerTag), true);
+    assert.equal(isWidgetTag(outerTag), true);
     assert.equal(host.querySelector(inner), innerTag);
     assert.equal(drawnFrom(innerTag), sourceAt(next, 0, 1));
     assert.equal(drawingWidget(innerTag), outerTag);
@@ -1158,17 +1155,17 @@ const NoteProducer = Html.component({
   model: Schema.Struct({ val: Schema.Unknown }),
   message: Produce,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model) => ({ note: model.val }),
+      report: (model) => ({ outputs: { note: model.val } }),
     },
   },
 }).make({
   init: () => ({ val: produced.value }),
   update: { Apply: () => ({ val: produced.value }) },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button.class("set-prod").on("click", Produce.Apply()).children("producer"),
       ),
@@ -1208,7 +1205,7 @@ const Jotting = Html.component({
   init: () => "",
   update: { Jotted: (_$, { words }) => words },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.span.class("note").children(h.props.note?.value ?? ""),
@@ -1216,7 +1213,7 @@ const Jotting = Html.component({
             .class("jot")
             .prop("value", model)
             .on("input", ({ value }) => JotMessage.Jotted({ words: value })),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -1317,7 +1314,7 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.output
             .onMount(Drop())
@@ -1419,11 +1416,12 @@ const Shelf = Html.component({
   }),
   message: TripMsg,
   reads: {
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? TripMsg.Asked(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? TripMsg.Asked({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -1441,7 +1439,7 @@ const Shelf = Html.component({
   },
   view: (h, { broken }) => {
     if (broken) throw new Error("cannot draw the shelf");
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button.class("answer").on("click", TripMsg.Answered()).children("Answer"),
@@ -1541,11 +1539,11 @@ test("a widget whose input fails while it first draws is rendered once its last 
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.span.class("note").children(h.props.note?.value ?? ""),
-            h.reads.drawing ? Busy(h, {}) : null,
+            h.reads.drawing ? Tell(h, { props: { busy: true } }) : null,
           ),
         ),
       ),
@@ -1641,14 +1639,16 @@ const Failing = Html.component({
   update: { Failed: ($, failed) => $.evolve({ failed: () => failed }) },
   view: (h, { failed }) => {
     const value = h.props.value?.value ?? "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.onMount(Drawing({ value })).children(
           h.output.children(value),
           h.input.attr("type", "text"),
           failed?.value === value &&
-            ShowFailure(h, {
-              props: { reason: failed.reason, source: `row: ${value}` },
+            Tell(h, {
+              props: {
+                failure: { reason: failed.reason, source: `row: ${value}` },
+              },
             }),
         ),
       ),
@@ -1762,7 +1762,7 @@ const Picky = Html.component({
   update: {},
   view: (h) => {
     if (h.props.value?.value === "bad") throw CANNOT_DRAW;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(h.output.children(h.props.value?.value ?? "")),
     );
   },
@@ -1885,7 +1885,7 @@ test("a widget whose first draw throws null reports one failure", async () => {
   }
 });
 
-test("a view that gives drawRoot what stands in the root, not the root, is told what to return", async () => {
+test("a view that gives renderHost what stands in the root, not the root, is told what to return", async () => {
   const Keyed = Html.component({
     name: "Keyed",
     props: Schema.Struct(widgetProps),
@@ -1895,7 +1895,7 @@ test("a view that gives drawRoot what stands in the root, not the root, is told 
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(
+      renderHost(
         h,
         /** @type {any} */ (
           () => withKeys(h, { title: "Keyed", rows: [] }, () => h.div.children("drawn"))
@@ -1914,7 +1914,175 @@ test("a view that gives drawRoot what stands in the root, not the root, is told 
   try {
     await whenApplicationPresented();
     assert.equal(errors.length, 1);
-    assert.match(errors[0], /drawRoot's callback returns the root it is given/);
+    assert.match(errors[0], /renderHost's callback returns the root it is given/);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("a widget that omits renderHost or returns another Html.Element fails into WidgetHostFailure and recovers when it draws its root", async () => {
+  const OmitRoot = Html.component({
+    name: "OmitRoot",
+    props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      const mode = /** @type {any} */ (h.props.data?.value);
+      if (mode === "ok")
+        return renderHost(h, (root) => root.children(h.output.children("ok")));
+      if (mode === "impostor") return renderHost(h, () => h.div.children("impostor"));
+      if (mode === "discard") {
+        renderHost(h, (root) => root);
+        return h.div.children("discarded");
+      }
+      return h.div.children("missing root");
+    },
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, OmitRoot, {
+    decl: {
+      inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
+    },
+  });
+  const id = `omit-${tags}`;
+  await pushData({ [id]: "omit" });
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${tag} id="${id}" source="${id}"><p>authored</p></${tag}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(/** @type {ErrorEvent} */ (event).error.message);
+        event.stopPropagation();
+      },
+    },
+  );
+  try {
+    await whenApplicationPresented();
+    const el = mountedTree.host.querySelector(tag);
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], new RegExp(`<${tag}>.*renderHost`));
+
+    // Returning a different Html.Element from renderHost's callback also fails into WidgetHostFailure.
+    await pushData({ [id]: "impostor" });
+    await whenApplicationPresented();
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.hasAttribute("data-lf-failed"),
+      true,
+    );
+    assert.equal(errors.length, 2);
+    assert.match(errors[1], new RegExp(`<${tag}>.*renderHost`));
+
+    // Calling renderHost and discarding its return value also fails into WidgetHostFailure.
+    await pushData({ [id]: "discard" });
+    await whenApplicationPresented();
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.hasAttribute("data-lf-failed"),
+      true,
+    );
+    assert.equal(errors.length, 3);
+
+    // Updating props so the widget draws its root (with root.children(...)) recovers cleanly.
+    await pushData({ [id]: "ok" });
+    await whenApplicationPresented();
+    const recovered = mountedTree.host.querySelector(tag);
+    assert.ok(recovered);
+    assert.equal(recovered.hasAttribute("data-lf-failed"), false);
+    assert.equal(recovered.hasAttribute("data-lf-rendered"), true);
+    assert.equal(shown(recovered), "ok");
+
+    // Dropping renderHost on a later update transitions back into WidgetHostFailure.
+    await pushData({ [id]: "omit" });
+    await whenApplicationPresented();
+    const failedAgain = mountedTree.host.querySelector(tag);
+    assert.ok(failedAgain);
+    assert.equal(failedAgain.hasAttribute("data-lf-failed"), true);
+    assert.equal(failedAgain.hasAttribute("data-lf-rendered"), false);
+    assert.equal(errors.length, 4);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("a nested component whose fallback rethrows surfaces its real error instead of Rooted's renderHost message", async () => {
+  const Inner = Html.component({
+    name: "InnerFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: () => {
+      throw new Error("cannot draw inner");
+    },
+  });
+  const Wrapped = Html.component({
+    name: "WrappedFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      Inner(h, {
+        key: "inner",
+        props: h.props,
+        fallback: ({ cause }) => {
+          throw Cause.squash(cause);
+        },
+      }),
+  });
+  const KeyedFail = Html.component({
+    name: "KeyedFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      withKeys(h, { title: "Keys", rows: [] }, () => {
+        throw new Error("cannot draw keys");
+      }),
+  });
+  const wrappedTag = registerWidget(`lf-effect-${++tags}`, Wrapped);
+  const keyedTag = registerWidget(`lf-effect-${++tags}`, KeyedFail);
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${wrappedTag} id="wrap-${tags}"></${wrappedTag}><${keyedTag} id="keys-${tags}"></${keyedTag}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(/** @type {ErrorEvent} */ (event).error.message);
+        event.stopPropagation();
+      },
+    },
+  );
+  try {
+    await whenApplicationPresented();
+    const wrapEl = mountedTree.host.querySelector(wrappedTag);
+    const keyEl = mountedTree.host.querySelector(keyedTag);
+    assert.ok(wrapEl?.hasAttribute("data-lf-failed"));
+    assert.ok(keyEl?.hasAttribute("data-lf-failed"));
+    assert.match(
+      wrapEl?.querySelector(".lf-error")?.textContent ?? "",
+      /cannot draw inner/,
+    );
+    assert.match(
+      keyEl?.querySelector(".lf-error")?.textContent ?? "",
+      /cannot draw keys/,
+    );
+    assert.ok(errors.some((m) => m.includes("cannot draw inner")));
+    assert.ok(errors.some((m) => m.includes("cannot draw keys")));
+    assert.ok(!errors.some((m) => m.includes("must draw renderHost")));
   } finally {
     mountedTree.close();
   }
@@ -1945,7 +2113,7 @@ const Unstartable = Html.component({
     throw new Error("cannot start");
   },
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.output.children("started"))),
+  view: (h) => renderHost(h, (root) => root.children(h.output.children("started"))),
 });
 
 test("a failed shadow sheet leaves a widget's words readable and its neighbour working", async (t) => {
@@ -2084,11 +2252,14 @@ const Marked = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
-        Busy(h, { key: "hold" }),
+        Tell(h, { key: "hold", props: { busy: true } }),
         h.props.value?.value === "bad" &&
-          ShowFailure(h, { key: "failure", props: { reason: "cannot show bad" } }),
+          Tell(h, {
+            key: "failure",
+            props: { failure: { reason: "cannot show bad" } },
+          }),
         h.output.children(h.props.value?.value ?? ""),
       ),
     ),
@@ -2144,11 +2315,14 @@ const KeepWords = Mount.make(
   { args: { id: Schema.String } },
   (/** @type {HTMLTextAreaElement} */ box, { id }) =>
     Effect.gen(function* () {
-      const words = draft(id, "say");
-      box.value = words.read()?.text ?? "";
-      const typed = () => words.save(box.value);
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const key = { id, verb: "say" };
+      const atom = Draft.family(key);
+      box.value = registry.get(atom)?.text ?? "";
+      const typed = () => registry.set(atom, box.value);
       box.addEventListener("input", typed);
-      const stop = words.watch((value) => (box.value = value ?? ""), { input: box });
+      yield* Draft.register(key, { input: box });
+      const stop = registry.subscribe(atom, (value) => (box.value = value?.text ?? ""));
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           box.removeEventListener("input", typed);
@@ -2172,7 +2346,7 @@ const Sayer = Html.component({
   update: {},
   view: (h) => {
     if (h.props.value?.value?.startsWith("bad")) throw new Error("cannot draw bad");
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }))),
     );
   },
@@ -2196,7 +2370,7 @@ test("a widget whose view throws while the user types in it shows their draft in
       event.stopPropagation();
     },
   });
-  const words = draft(id, "say");
+  const words = Draft.family({ id, verb: "say" });
   const widget = () => mountedTree.host.querySelector(tag);
   try {
     await whenApplicationPresented();
@@ -2205,7 +2379,10 @@ test("a widget whose view throws while the user types in it shows their draft in
     box.focus();
     box.value = "Unsent words";
     box.dispatchEvent(new Event("input", { bubbles: true }));
-    draft(id, "say", "row 2").save("Unsent words on a row");
+    documentRuntime.registry.set(
+      Draft.family({ id, verb: "say", unit: "row 2" }),
+      "Unsent words on a row",
+    );
 
     // The view throws while the user's words stand in its box, which goes with it.
     await pushData({ [id]: "bad" });
@@ -2216,7 +2393,7 @@ test("a widget whose view throws while the user types in it shows their draft in
     assert.equal(errors.length, 1);
     // The words wait in the widget's draft, and the failure view shows them where the
     // user can read, select and copy them.
-    assert.equal(words.read()?.text, "Unsent words");
+    assert.equal(documentRuntime.registry.get(words)?.text, "Unsent words");
     const shown = () => widget().querySelector(".lf-error pre.lf-unsent");
     assert.deepEqual(
       [...widget().querySelectorAll(".lf-error pre.lf-unsent")].map(
@@ -2248,7 +2425,11 @@ test("a widget whose view throws while the user types in it shows their draft in
     assert.equal(widget().hasAttribute("data-lf-rendered"), true);
     assert.equal(widget().querySelector("textarea")?.value, "Unsent words");
   } finally {
-    words.clear();
+    documentRuntime.registry.set(words, null);
+    documentRuntime.registry.set(
+      Draft.family({ id, verb: "say", unit: "row 2" }),
+      null,
+    );
     mountedTree.close();
   }
 });
@@ -2289,7 +2470,7 @@ const Pinger = Html.component({
   },
   view: (h) => {
     if (h.props.value?.value === "bad") throw new Error("cannot ping bad");
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(PingerRoot)
         .children(h.button.on("click", PingMessage.Pressed()).children("Ping")),
@@ -2420,10 +2601,10 @@ test("the author's children stand directly in the widget's element, so a child s
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span.attr("data-lf-gen", "1").children("Drawn."),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
   });
@@ -2482,7 +2663,7 @@ test("authored(el) treats widget-drawn nodes inside a mounted host as generated 
   }
 });
 
-test("bare text drawn directly into a mounted widget host reads as generated while drawSource text stays authored, even when words match or sit adjacent", async () => {
+test("bare text drawn directly into a mounted widget host reads as generated while renderSource text stays authored, even when words match or sit adjacent", async () => {
   const Repeated = Html.component({
     name: "RepeatedBareText",
     props: Schema.Struct({ ...widgetProps }),
@@ -2492,11 +2673,11 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           "Draft",
           h.span.children("mid"),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
   });
@@ -2509,8 +2690,8 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
-        root.children("Note: ", drawSource(h, h.props.children ?? [])),
+      renderHost(h, (root) =>
+        root.children("Note: ", renderSource(h, h.props.children ?? [])),
       ),
   });
   const repeatedTag = registerWidget(`lf-bare-repeat-${++tags}`, Repeated);
@@ -2532,9 +2713,9 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     const repAuth = repEl.querySelector('[data-lf-authored="text"]')?.firstChild;
     assert.ok(repGen && repAuth);
     assert.equal(authored(repEl)(repGen), false);
-    assert.equal(authorWrote(repGen), false);
+    assert.equal(isAuthoredNode(repGen), false);
     assert.equal(authored(repEl)(repAuth), true);
-    assert.equal(authorWrote(repAuth), true);
+    assert.equal(isAuthoredNode(repAuth), true);
     assert.equal(quoteFrom(textNodesUnder(repEl, "wrote")), "Draft");
 
     // Adjacent widget prefix directly before authored text: does not coalesce, and only
@@ -2545,9 +2726,9 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     const adjAuth = adjEl.querySelector('[data-lf-authored="text"]')?.firstChild;
     assert.ok(adjGen && adjAuth);
     assert.equal(authored(adjEl)(adjGen), false);
-    assert.equal(authorWrote(adjGen), false);
+    assert.equal(isAuthoredNode(adjGen), false);
     assert.equal(authored(adjEl)(adjAuth), true);
-    assert.equal(authorWrote(adjAuth), true);
+    assert.equal(isAuthoredNode(adjAuth), true);
     assert.equal(quoteFrom(textNodesUnder(adjEl, "wrote")), "Draft");
 
     const reading = pageText(mountedTree.host);
@@ -2579,7 +2760,7 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           withKeys(
             h,
@@ -2598,7 +2779,7 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
             },
             (keys) => keys.scope(h.button).class("offered-control").children("ctrl"),
           ),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
   });
@@ -2634,7 +2815,7 @@ const Asking = Html.component({
   init: () => ["no"],
   update: { Picked: ($, { id }) => [...$.model, id] },
   view: (h, picked) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,
@@ -2730,7 +2911,7 @@ const Listed = Html.component({
   init: () => null,
   update: { Picked: ($) => $.model },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,
@@ -2861,7 +3042,7 @@ test("a key pressed away from a page's questions and with no tooltip standing re
 const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
 
 const PlacedMessage = UiSchema.TaggedEnum({ Hid: {} });
-// A view that draws words beside `drawSource` placements, which a message takes away,
+// A view that draws words beside `renderSource` placements, which a message takes away,
 // placing later authored elements before the first.
 const Placed = Html.component({
   name: "Placed",
@@ -2876,12 +3057,12 @@ const Placed = Html.component({
       (node) => typeof node !== "string",
     );
     const [first, ...rest] = elements;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.children(
           isShown ? h.p.children("drawn") : null,
-          h.div.class("rest").children(drawSource(h, rest)),
-          h.div.class("first").children(first ? drawSource(h, [first]) : null),
+          h.div.class("rest").children(renderSource(h, rest)),
+          h.div.class("first").children(first ? renderSource(h, [first]) : null),
           h.button.on("click", PlacedMessage.Hid()).children("hide"),
         ),
       ),
@@ -2889,7 +3070,7 @@ const Placed = Html.component({
   },
 });
 
-test("drawSource keeps the author's nodes and their typed values as the view's own drawing changes, and draws them again on remount", async () => {
+test("renderSource keeps the author's nodes and their typed values as the view's own drawing changes, and draws them again on remount", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Placed);
   const markup = `<${tag} id="placed-${tags}"><aside id="a"><input id="typed"></aside><p id="b">B</p></${tag}>`;
   const mountedTree = mountMarkup(markup);
@@ -2935,7 +3116,7 @@ const Holding = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.p.class("before").children("before"),
@@ -2945,10 +3126,10 @@ const Holding = Html.component({
             .children(
               (h.props.children ?? []).map((child) =>
                 typeof child !== "string" && child.attrs.id === "a"
-                  ? drawSource(h, child, { attrs: { "data-marked": "" } })
+                  ? renderSource(h, child, { attrs: { "data-marked": "" } })
                   : typeof child !== "string" && child.attrs.id === "code"
-                    ? drawSource(h, child, { children: h.code.children("drawn = 2") })
-                    : drawSource(h, child),
+                    ? renderSource(h, child, { children: h.code.children("drawn = 2") })
+                    : renderSource(h, child),
               ),
             ),
           h.p.class("after").children("after"),
@@ -2957,7 +3138,7 @@ const Holding = Html.component({
     ),
 });
 
-test("data-lf-authored / drawSource shows the author's children in order between drawn siblings and marks named children", async () => {
+test("data-lf-authored / renderSource shows the author's children in order between drawn siblings and marks named children", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Holding);
   const mountedTree = mountMarkup(
     `<${tag} id="hold-${tags}"><aside id="a"><input id="typed"></aside><p id="b">B</p>` +
@@ -3023,7 +3204,7 @@ const ShelfItem = Html.component({
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) => h.input.attr("data-lf-datum", h.props.name),
+  view: (h) => h.input.attr("data-lf-item", h.props.name),
 });
 const Shelves = Html.component({
   name: "Shelves",
@@ -3055,8 +3236,8 @@ const Shelves = Html.component({
     const items = (/** @type {string[]} */ list) =>
       isKept
         ? list.map((name) => h.children.items(name))
-        : list.map((name) => h.input.key(name).attr("data-lf-datum", name));
-    return drawRoot(h, (root) =>
+        : list.map((name) => h.input.key(name).attr("data-lf-item", name));
+    return renderHost(h, (root) =>
       root.children(
         h.div.children(
           lists.map((list, shelf) =>
@@ -3084,7 +3265,7 @@ async function shelves(/** @type {{shelves: string[][], kept?: boolean}} */ init
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
     /** @type {HTMLInputElement | null} */ (
-      el.querySelector(`[data-lf-datum="${name}"]`)
+      el.querySelector(`[data-lf-item="${name}"]`)
     );
   const setState = async (next) => {
     await pushData({ [src]: next });
@@ -3124,13 +3305,13 @@ test("a bound row a nested widget moves keeps the user while the widget around i
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.p.children(
               /** @type {{label?: string}} */ (h.props.data?.value)?.label ?? "",
             ),
-            drawSource(h, h.props.children ?? []),
+            renderSource(h, h.props.children ?? []),
           ),
         ),
       ),
@@ -3157,7 +3338,7 @@ test("a bound row a nested widget moves keeps the user while the widget around i
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(outerTag);
     const row = /** @type {HTMLInputElement} */ (
-      el.querySelector('[data-lf-datum="b"]')
+      el.querySelector('[data-lf-item="b"]')
     );
     row.focus();
     // In one task, the nested widget moves the row and the widget around it redraws.
@@ -3166,7 +3347,7 @@ test("a bound row a nested widget moves keeps the user while the widget around i
       [outerSrc]: { label: "after" },
     });
     await whenApplicationPresented();
-    assert.equal(el.querySelector('[data-lf-datum="b"]'), row);
+    assert.equal(el.querySelector('[data-lf-item="b"]'), row);
     assert.equal(document.activeElement, row);
   } finally {
     mountedTree.close();
@@ -3208,13 +3389,13 @@ const Tally = Html.component({
   init: () => ({ presses: 0 }),
   update: { Pressed: ($) => ({ presses: $.model.presses + 1 }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
           /** @type {{items: string[]}} */ (
             h.props.data?.value ?? { items: [] }
-          ).items.map((name) => h.input.key(name).attr("data-lf-datum", name)),
+          ).items.map((name) => h.input.key(name).attr("data-lf-item", name)),
         ),
       ),
     ),
@@ -3235,10 +3416,10 @@ async function tally(/** @type {string[]} */ items) {
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
     /** @type {HTMLInputElement | null} */ (
-      el.querySelector(`[data-lf-datum="${name}"]`)
+      el.querySelector(`[data-lf-item="${name}"]`)
     );
   const drawn = () =>
-    [...el.querySelectorAll("input")].map((input) => input.dataset.lfDatum).join();
+    [...el.querySelectorAll("input")].map((input) => input.dataset.lfItem).join();
   const setItems = (next) => pushData({ [src]: { items: next } });
   return { el, item, drawn, setItems, close: mountedTree.close };
 }
@@ -3282,7 +3463,7 @@ test("a live revision that rebinds a widget's source keeps the user on a bound r
     await whenApplicationPresented();
     const item = (/** @type {string} */ name) =>
       /** @type {HTMLInputElement | null} */ (
-        tree.host.querySelector(`${tag} [data-lf-datum="${name}"]`)
+        tree.host.querySelector(`${tag} [data-lf-item="${name}"]`)
       );
     item("moved")?.focus();
     tree.revise(`<${tag} id="${id}" source="${id}-2"></${tag}>`);
@@ -3295,179 +3476,6 @@ test("a live revision that rebinds a widget's source keeps the user on a bound r
     assert.equal(document.activeElement, item("moved"));
   } finally {
     tree.close();
-  }
-});
-
-const Shown = UiSchema.TaggedEnum({ PressedShow: {} });
-
-// A widget whose margin offers Show while its note is hidden and Hide once it shows,
-// both pressing PressedShow, which the drawn note answers.
-const Noting = Html.component({
-  name: "Noting",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({ shown: Schema.Boolean }),
-  message: Shown,
-}).make({
-  init: () => ({ shown: false }),
-  update: { PressedShow: ($) => ({ shown: !$.model.shown }) },
-  view: (h, model) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.div
-          .onMount(
-            Contribute({
-              margin: {
-                subject: "Note",
-                entries: [
-                  {
-                    key: "show",
-                    symbol: "inbox",
-                    label: model.shown ? "Hide" : "Show",
-                    behavior: "disclosure",
-                    message: Shown.PressedShow(),
-                  },
-                ],
-              },
-            }),
-          )
-          .children(h.output.children(model.shown ? "shown" : "hidden")),
-      ),
-    ),
-});
-
-test("a view's margin entries stand beside its element, a press sends their message, and they leave with its root", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Noting);
-  const mountedTree = mountMarkup(`<${tag} id="noted-${tags}"></${tag}>`);
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = mountedTree.host.querySelector(tag);
-    const offered = () =>
-      [...contributionEntries()].filter((source) => source.target() === el);
-    const label = () => offered()[0]?.reading.entries[0]?.label;
-    assert.equal(offered().length, 1);
-    assert.equal(label(), "Show");
-    // A press reaches the update of the instance that drew the entry, and its draw
-    // states the entry again.
-    assert.equal(offered()[0]?.registration.activate("show"), true);
-    await settled();
-    assert.equal(el.querySelector("output")?.textContent, "shown");
-    assert.equal(label(), "Hide");
-    mountedTree.close();
-    await settled();
-    assert.deepEqual(offered(), []);
-  } finally {
-    mountedTree.close();
-  }
-});
-
-// A widget that states a second contribution beside its first, and once pressed draws
-// an entry whose press would do nothing.
-const Twice = Html.component({
-  name: "Twice",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({ shown: Schema.Boolean }),
-  message: Shown,
-}).make({
-  init: () => ({ shown: false }),
-  update: { PressedShow: ($) => ({ shown: true }) },
-  view: (h, model) => {
-    const entry = { key: "show", symbol: "inbox", label: "Show" };
-    return drawRoot(h, (root) =>
-      root.children(
-        h.div.children(
-          h.span.onMount(
-            Contribute({
-              margin: {
-                entries: [
-                  model.shown ? entry : { ...entry, message: Shown.PressedShow() },
-                ],
-              },
-            }),
-          ),
-          h.span.onMount(Contribute({ margin: {} })),
-        ),
-      ),
-    );
-  },
-});
-
-test("a widget's second margin contribution and an entry that sends nothing are refused on its element, and its first contribution stands", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Twice);
-  /** @type {string[]} */
-  const refused = [];
-  const onError = (/** @type {Event} */ event) => {
-    refused.push(/** @type {ErrorEvent} */ (event).message);
-    event.stopPropagation();
-  };
-  const mountedTree = mountMarkup(`<${tag} id="twice-${tags}"></${tag}>`, {
-    onError,
-  });
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = mountedTree.host.querySelector(tag);
-    const offered = () =>
-      [...contributionEntries()].filter((source) => source.target() === el);
-    assert.equal(offered().length, 1);
-    assert.match(refused.join("\n"), /one margin contribution/);
-    offered()[0]?.registration.activate("show");
-    await settled();
-    assert.match(refused.join("\n"), /sends no message/);
-    assert.equal(offered().length, 1);
-    assert.equal(offered()[0]?.reading.entries[0]?.key, "show");
-  } finally {
-    mountedTree.close();
-  }
-});
-
-// A widget whose node states its margin entry, and a step on leaves it out.
-const Both = Html.component({
-  name: "Both",
-  props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({ step: Schema.Number }),
-  message: Shown,
-}).make({
-  init: () => ({ step: 0 }),
-  update: { PressedShow: ($) => ({ step: $.model.step + 1 }) },
-  view: (h, model) =>
-    drawRoot(h, (root) =>
-      root.children(
-        h.div.onMount(
-          Contribute({
-            ...(model.step < 1 && {
-              margin: {
-                entries: [
-                  {
-                    key: "step",
-                    symbol: "inbox",
-                    label: "Step",
-                    message: Shown.PressedShow(),
-                  },
-                ],
-              },
-            }),
-          }),
-        ),
-      ),
-    ),
-});
-
-test("a draw that leaves a widget's margin entries out withdraws them", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Both);
-  const mountedTree = mountMarkup(`<${tag} id="both-${tags}"></${tag}>`);
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const el = mountedTree.host.querySelector(tag);
-    const offered = () =>
-      [...contributionEntries()].filter((source) => source.target() === el);
-    assert.equal(offered().length, 1);
-    offered()[0]?.registration.activate("step");
-    await settled();
-    assert.deepEqual(offered(), []);
-  } finally {
-    mountedTree.close();
   }
 });
 
@@ -3506,7 +3514,7 @@ const Rows = Html.component({
       $.run(HtmlCommand.scrollIntoView(Row.at(name), silent, { block: "nearest" })),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.section.children(
@@ -3549,7 +3557,7 @@ test("a row its own message takes away leaves the user where its update's HtmlCo
   const { row, close } = await mountRows();
   /** @type {[Element | null, string][]} */
   const heard = [];
-  const stop = onCurrentLocation((node, cause) => heard.push([node, cause]));
+  const stop = onLocationChange((node, cause) => heard.push([node, cause]));
   const { focus } = HTMLElement.prototype;
   /** @type {[HTMLElement, FocusOptions | undefined][]} */
   const asked = [];
@@ -3625,17 +3633,17 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     model: Schema.Struct({}),
     message: Schema.Never,
     reads: {
-      output: {
-        provider: WidgetOutput,
+      leaf: {
+        provider: Leaf,
         optional: true,
-        report: (_model, { note }) => ({ note: note?.value ?? "" }),
+        report: (_model, { note }) => ({ outputs: { note: note?.value ?? "" } }),
       },
     },
   }).make({
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.button.attr("type", "button").children(h.props.note?.value ?? ""),
@@ -3698,7 +3706,7 @@ const Viewer = Html.component({
   init: () => ({ hid: false }),
   update: { Hid: ($) => $.evolve({ hid: true }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.output.children(String(h.props.activeView ?? "none")),
@@ -3707,7 +3715,7 @@ const Viewer = Html.component({
             .attr("inert", model.hid ? "" : undefined)
             .on("click", ViewerMessage.Hid())
             .children("Hide"),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -3753,7 +3761,7 @@ test("a views widget's activeView names no member until one is shown, and keeps 
 test("a page's views widget that shows another member once a revision takes its own away adds no step for Back", async () => {
   const { el, id, close } = await viewer();
   const before = location.href;
-  el.setAttribute("data-lf-page-views", "");
+  el.setAttribute("data-lf-top-level-views", "");
   const [a, b] = el.querySelectorAll("section");
   try {
     Effect.runSync(viewsOf(el).show(b));
@@ -3812,7 +3820,7 @@ test("a views widget's own redraw after it shows the view it opened on never len
 
 const GeneratedMessage = UiSchema.TaggedEnum({ Bumped: {} });
 
-// A widget that draws a view holder of its own (`data-lf-gen`, `data-lf-views`) with no
+// A widget that draws a view switcher of its own (`data-lf-gen`, `data-lf-views`) with no
 // `id`, and a button that draws it again.
 const GeneratedViews = Html.component({
   name: "GeneratedViews",
@@ -3823,7 +3831,7 @@ const GeneratedViews = Html.component({
   init: () => ({ draws: 0 }),
   update: { Bumped: ($) => $.evolve({ draws: $.model.draws + 1 }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .attr("data-lf-gen", "1")
@@ -3841,7 +3849,7 @@ const GeneratedViews = Html.component({
     ),
 });
 
-test("a view holder a widget draws with no id shows the member asked for, reveals one travel reaches, and keeps it through a redraw", async () => {
+test("a view switcher a widget draws with no id shows the member asked for, reveals one travel reaches, and keeps it through a redraw", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, GeneratedViews);
   const id = `generated-${tags}`;
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
@@ -3911,12 +3919,12 @@ const FlowViews = Html.component({
   init: () => ({}),
   update: { Asked: ($, { steps }) => $.run(ShowSteps.make({ steps })) },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.ref(FlowRoot).children(
         (h.props.children ?? []).map((child, index) =>
           typeof child === "string"
             ? child
-            : drawSource(h, child, {
+            : renderSource(h, child, {
                 attrs: {
                   hidden:
                     (h.props.activeView ?? (index === 0 ? child.attrs.id : null)) ===
@@ -3974,7 +3982,7 @@ test("a page-flow switch a later one supersedes before the set draws restores no
   }
 });
 
-test("Busy holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
+test("Tell busy holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
   const HoldWidget = Html.component({
     name: "HoldWidget",
     props: Schema.Struct({
@@ -3987,17 +3995,19 @@ test("Busy holds presentation per key and releases when its key disappears or th
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.output.children((h.props.keys?.value ?? []).join(",")),
-            (h.props.keys?.value ?? []).map((key) => Busy(h, { key })),
+            (h.props.keys?.value ?? []).map((key) =>
+              Tell(h, { key, props: { busy: true } }),
+            ),
           ),
         ),
       ),
   });
 
-  // Through Seat, Busy holds `whenApplicationPresented()` until all keys
+  // Through Seat, Tell busy holds `whenApplicationPresented()` until all keys
   // clear or the Seat unmounts.
   const tag = registerWidget(`lf-effect-${++tags}`, HoldWidget, {
     decl: {
@@ -4008,6 +4018,12 @@ test("Busy holds presentation per key and releases when its key disappears or th
   });
   const src = `hold-${tags}`;
   await pushData({ [src]: ["a", "b"] });
+  /** @type {Set<object>} */
+  const openHolds = new Set();
+  const stopObserving = observePreparations((phase, identity) => {
+    if (phase === "begin") openHolds.add(identity);
+    else openHolds.delete(identity);
+  });
   const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     let presented = false;
@@ -4016,13 +4032,24 @@ test("Busy holds presentation per key and releases when its key disappears or th
     });
     await settled();
     assert.equal(presented, false);
-    void pushData({ [src]: ["b"] });
+    // Two keyed busy Tells own two distinct rendering holds once the module draw finishes.
+    const bothOpen = new Set(openHolds);
+    assert.equal(bothOpen.size, 2);
+
+    // Removing key "a" ends only its hold; adding "c" starts a fresh distinct hold.
+    void pushData({ [src]: ["b", "c"] });
     await settled();
     assert.equal(presented, false);
+    assert.equal(openHolds.size, 2);
+    const kept = [...bothOpen].filter((id) => openHolds.has(id));
+    assert.equal(kept.length, 1);
+
     mountedTree.close();
     await wait;
     assert.equal(presented, true);
+    assert.equal(openHolds.size, 0);
   } finally {
+    stopObserving();
     mountedTree.close();
   }
 });
@@ -4082,7 +4109,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(h.div.onMount(Install({ label: h.reads.label }))),
       ),
   });
@@ -4130,66 +4157,56 @@ const keptDraftInput = createStateAtom(
     null
   ),
 );
+const KeeperWrap = Kept.atom({
+  key: "wrap",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+const KeeperAtRest = Kept.atom({
+  key: "atRest",
+  schema: Schema.UndefinedOr(Schema.Boolean),
+  defaultValue: () => undefined,
+});
+const KeeperDrafts = Kept.atom({
+  key: "drafts",
+  schema: Schema.Record(Schema.String, Schema.String),
+  defaultValue: () => ({}),
+});
 // A widget that keeps a boolean choice, a clearable value, and a per-file record in
-// `Kept`, starting from `props.kept` on mount.
+// `Kept.atom`s without duplicating them in Model.
 const Keeper = Html.component({
   name: "Keeper",
   props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({
-    wrap: Schema.Boolean,
-    drafts: Schema.Record(Schema.String, Schema.String),
-  }),
+  model: Schema.Null,
   message: KeptMessage,
+  reads: {
+    wrap: { provider: KeeperWrap, select: (_model, props) => props },
+    atRest: { provider: KeeperAtRest, select: (_model, props) => props },
+    drafts: { provider: KeeperDrafts, select: (_model, props) => props },
+  },
 }).make({
-  init: ({ props }) => ({
-    wrap: props.kept?.wrap === true,
-    drafts: /** @type {Record<string, string>} */ ({
-      ...(props.kept?.drafts ?? {}),
-    }),
-  }),
+  init: () => null,
   update: {
     Toggled: ($) => {
-      const wrap = !$.model.wrap;
-      const id = $.props.id ?? "";
-      return $.evolve({ wrap }).run(
-        Kept.set({ id, name: "wrap", scope: $.props.scope }, wrap),
-        Kept.set({ id, name: "atRest", scope: $.props.scope }, wrap),
-      );
+      const wrap = !$.reads.wrap;
+      return $.run(KeeperWrap.set($.props, wrap), KeeperAtRest.set($.props, wrap));
     },
-    ClearedAtRest: ($) =>
-      $.run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "atRest", scope: $.props.scope },
-          undefined,
-        ),
-      ),
-    Typed: ($, { file, text }) => {
-      const drafts = { ...$.model.drafts, [file]: text };
-      return $.evolve({ drafts }).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "drafts", scope: $.props.scope },
-          drafts,
-        ),
-      );
-    },
+    ClearedAtRest: ($) => $.run(KeeperAtRest.set($.props, undefined)),
+    Typed: ($, { file, text }) =>
+      $.run(KeeperDrafts.set($.props, { ...$.reads.drafts, [file]: text })),
     Closed: ($, { file }) => {
-      const { [file]: _closed, ...drafts } = $.model.drafts;
-      return $.evolve({ drafts }).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "drafts", scope: $.props.scope },
-          drafts,
-        ),
-      );
+      const { [file]: _closed, ...drafts } = $.reads.drafts;
+      return $.run(KeeperDrafts.set($.props, drafts));
     },
   },
-  view: (h, model) =>
-    drawRoot(h, (root) =>
+  view: (h) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button
             .class("toggle")
             .on("click", KeptMessage.Toggled())
-            .children(model.wrap ? "wrapped" : "plain"),
+            .children(h.reads.wrap ? "wrapped" : "plain"),
           h.button
             .class("clear-rest")
             .on("click", KeptMessage.ClearedAtRest())
@@ -4208,25 +4225,20 @@ const Keeper = Html.component({
       ),
     ),
 });
-const keptNames = ["wrap", "atRest", "drafts"];
-const keeperTag = registerWidget(`lf-effect-${++tags}`, Keeper, {
-  options: { kept: keptNames },
-});
+const keeperTag = registerWidget(`lf-effect-${++tags}`, Keeper);
 
 /** Mount a `Keeper` under `id`, recording the names under which the tab's entries for
  *  `id` change, as they change. */
 async function mountKeeper(/** @type {string} */ id) {
   /** @type {string[][]} */
   const written = [];
-  const watched = keptNames.flatMap((name) => [
-    [name],
-    ...(name === "drafts" ? ["a.md", "b.md", "c.md"].map((file) => [name, file]) : []),
-  ]);
-  const stops = watched.map((names) =>
-    documentRuntime.registry.subscribe(
-      tabValue(JSON.stringify([id, "kept", ...names])),
-      () => written.push(["kept", ...names]),
-    ),
+  const watched = [
+    ["wrap", KeeperWrap.family({ id })],
+    ["atRest", KeeperAtRest.family({ id })],
+    ["drafts", KeeperDrafts.family({ id })],
+  ];
+  const stops = watched.map(([name, atom]) =>
+    documentRuntime.registry.subscribe(atom, () => written.push(["kept", name])),
   );
   let mountedTree = mountMarkup(`<${keeperTag} id="${id}"></${keeperTag}>`);
   await whenApplicationPresented();
@@ -4247,23 +4259,18 @@ async function mountKeeper(/** @type {string} */ id) {
   return { el, written, remount, close: () => mountedTree.close(), restore };
 }
 
-test("Kept writes on update (never on start), restores props.kept on next mount without re-writing, and does not disturb focus", async () => {
+test("Kept.atom writes on update (never on start), restores on next mount without re-writing, and does not disturb focus", async () => {
   const { el, written, remount, restore } = await mountKeeper("keeps");
   try {
-    const readKept = (
-      /** @type {Element} */ element,
-      /** @type {readonly string[]} */ names,
-    ) => readKeptMembers(readAtom, element.id, names);
     assert.deepEqual(written, []);
-    assert.deepEqual(readKept(el(), keptNames), {});
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), false);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), undefined);
     const toggle = /** @type {HTMLButtonElement} */ (el().querySelector(".toggle"));
     toggle.focus();
     toggle.click();
     await settled();
-    assert.deepEqual(readKept(el(), keptNames), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), true);
     assert.equal(document.activeElement, toggle);
 
     written.length = 0;
@@ -4276,20 +4283,17 @@ test("Kept writes on update (never on start), restores props.kept on next mount 
   }
 });
 
-test("Kept.set with undefined clears that key while leaving other kept keys intact", async () => {
+test("Kept.atom set with undefined clears that key while leaving other kept keys intact", async () => {
   const { el, restore } = await mountKeeper("rests");
   try {
     /** @type {HTMLButtonElement} */ (el().querySelector(".toggle")).click();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["wrap", "atRest"]), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), true);
     /** @type {HTMLButtonElement} */ (el().querySelector(".clear-rest")).click();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["wrap", "atRest"]), {
-      wrap: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), undefined);
   } finally {
     restore();
   }
@@ -4304,7 +4308,7 @@ test("a kept record is written whole under one key and read back by the next mou
     await settled();
     return [...written];
   };
-  const kept = () => readKeptMembers(readAtom, el().id, ["drafts"]);
+  const kept = () => readAtom(KeeperDrafts.family({ id: el().id }));
   const typed = (/** @type {string} */ file, /** @type {string} */ text) =>
     applied({ op: "typed", file, text });
   const write = ["kept", "drafts"];
@@ -4312,26 +4316,31 @@ test("a kept record is written whole under one key and read back by the next mou
     assert.deepEqual(await typed("a.md", "one"), [write]);
     assert.deepEqual(await typed("b.md", "two more"), [write]);
     assert.deepEqual(await applied({ op: "closed", file: "a.md" }), [write]);
-    assert.deepEqual(kept(), { drafts: { "b.md": "two more" } });
+    assert.deepEqual(kept(), { "b.md": "two more" });
 
     await remount();
     assert.deepEqual(await typed("c.md", "three"), [write]);
-    assert.deepEqual(kept(), { drafts: { "b.md": "two more", "c.md": "three" } });
+    assert.deepEqual(kept(), { "b.md": "two more", "c.md": "three" });
   } finally {
     restore();
   }
 });
 
-test("an element with no id keeps nothing", async () => {
+test("an element with no id responds in memory without writing to storage or sharing with another", async () => {
   const before = sessionStorage.length;
-  const mountedTree = mountMarkup(`<${keeperTag}></${keeperTag}>`);
+  const mountedTree = mountMarkup(
+    `<${keeperTag}></${keeperTag}><${keeperTag}></${keeperTag}>`,
+  );
   try {
     await whenApplicationPresented();
     await settled();
-    /** @type {HTMLButtonElement} */ (
-      mountedTree.host.querySelector(".toggle")
-    ).click();
+    const toggles = /** @type {NodeListOf<HTMLButtonElement>} */ (
+      mountedTree.host.querySelectorAll(".toggle")
+    );
+    toggles[0].click();
     await settled();
+    assert.equal(toggles[0].textContent, "wrapped");
+    assert.equal(toggles[1].textContent, "plain");
     assert.equal(sessionStorage.length, before);
   } finally {
     mountedTree.close();
@@ -4345,10 +4354,8 @@ test("a kept change made in the task that unmounts the widget is persisted", asy
     /** @type {HTMLButtonElement} */ (element.querySelector(".toggle")).click();
     close();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, element.id, keptNames), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: element.id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: element.id })), true);
   } finally {
     restore();
   }
@@ -4361,7 +4368,10 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   /** @type {Array<Record<string, unknown>>} */
   const actions = [];
   let nextOutcome = true;
-  const plan = draft("plan", "write");
+  const plan = Draft.family({ id: "plan", verb: "write" });
+  const readPlan = () => documentRuntime.registry.get(plan);
+  const savePlan = (/** @type {string | null} */ text) =>
+    documentRuntime.registry.set(plan, text);
 
   const runRecord = (args) =>
     Effect.runPromise(
@@ -4389,46 +4399,46 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
     // An admitted send records the generation's attempt and settles the draft. The
     // claim is made in the task that runs the command, so the generation has left the
     // draft's reading by the time it returns.
-    plan.save("New words");
-    const attempt = plan.read()?.attempt;
+    savePlan("New words");
+    const attempt = readPlan()?.attempt;
     assert.ok(attempt);
     const admitted = runRecord({
       verb: "write",
       detail: { value: "New words" },
-      says: "Wrote plan",
+      summary: "Wrote plan",
       attempt,
     });
-    assert.equal(plan.read(), null);
+    assert.equal(readPlan(), null);
     assert.equal(await admitted, "admitted");
     assert.deepEqual(actions, [
       {
         verb: "write",
         detail: { value: "New words" },
-        says: "Wrote plan",
+        summary: "Wrote plan",
         attempt,
         // What its undo gives back.
         wrote: { ctx: "widget:write:plan", text: "New words" },
       },
     ]);
-    assert.equal(plan.read(), null);
+    assert.equal(readPlan(), null);
 
     // A refusal gives the words back to the draft.
-    plan.save("Newer words");
+    savePlan("Newer words");
     nextOutcome = false;
     assert.equal(
       await runRecord({
         verb: "write",
         detail: { value: "Newer words" },
-        attempt: plan.read()?.attempt,
+        attempt: readPlan()?.attempt,
       }),
       "refused",
     );
     assert.equal(actions.length, 2);
-    assert.equal(plan.read()?.text, "Newer words");
+    assert.equal(readPlan()?.text, "Newer words");
 
     // Words written since the widget read the generation are not sent under it.
-    const stale = plan.read()?.attempt;
-    plan.save("Words written since");
+    const stale = readPlan()?.attempt;
+    savePlan("Words written since");
     assert.equal(
       await runRecord({
         verb: "write",
@@ -4438,16 +4448,16 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       "unrecorded",
     );
     assert.equal(actions.length, 2);
-    assert.equal(plan.read()?.text, "Words written since");
+    assert.equal(readPlan()?.text, "Words written since");
   } finally {
-    plan.clear();
+    savePlan(null);
     el.remove();
     restore();
   }
 });
 
-test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate from the widget's identity", async () => {
-  const { leafServicesLayer, Navigate, TakeBack, ThreadAction } =
+test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Navigate from the widget's identity", async () => {
+  const { leafServicesLayer, Navigate, UndoAction, ThreadAction } =
     await import("/runtime/host/leaf-services.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
@@ -4524,7 +4534,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     assert.equal(
       await Effect.runPromise(
         Effect.provide(
-          Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" })),
+          Effect.flatMap(UndoAction, (invoke) => invoke({ verb: "choose" })),
           serviceLayer,
         ),
       ),
@@ -4562,7 +4572,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
         Effect.flatMap(Navigate, (invoke) =>
           invoke({
             to: {
-              datum: "row:1",
+              item: "row:1",
               reference: "for",
               success: "Found",
               missing: "Missing",
@@ -4599,7 +4609,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ComposeThread,
     Navigate,
     OpenThread,
-    TakeBack,
+    UndoAction,
     ThreadAction,
   } = await import("/runtime/host/leaf-services.js");
   const { DocumentConfig } = await import("/runtime/state/context.js");
@@ -4666,14 +4676,14 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       yield* Effect.flatMap(OpenThread, (invoke) =>
         invoke({ thread: "t-open", part: "reply" }),
       );
-      yield* Effect.flatMap(ComposeThread, (invoke) => invoke({ datum: "row:2" }));
+      yield* Effect.flatMap(ComposeThread, (invoke) => invoke({ item: "row:2" }));
       yield* Effect.flatMap(ThreadAction, (invoke) =>
         invoke({ action: { kind: "reply", thread: "t1", text: "ok" } }),
       );
       yield* Effect.flatMap(RecordAction, (invoke) =>
         invoke({ verb: "choose", detail: { value: "a" } }),
       );
-      yield* Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" }));
+      yield* Effect.flatMap(UndoAction, (invoke) => invoke({ verb: "choose" }));
       yield* Effect.flatMap(Navigate, (invoke) => invoke({ to: { work: "work-2" } }));
     }).pipe(Effect.provide(serviceLayer)),
   );
@@ -4687,7 +4697,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   ]);
 });
 
-test("Seat supplies widgetProps.exhibit and updates it when a revision moves a widget across an exhibit boundary", async () => {
+test("Seat supplies widgetProps.readonly and updates it when a revision moves a widget across an exhibit boundary", async () => {
   const Probe = Html.component({
     name: "ExhibitProbe",
     props: Schema.Struct({ ...widgetProps }),
@@ -4697,9 +4707,9 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
-          h.span.class("probe").children(h.props.exhibit ? "quoted" : "live"),
+          h.span.class("probe").children(h.props.readonly ? "quoted" : "live"),
         ),
       ),
   });
@@ -4715,7 +4725,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     assert.equal(live()?.querySelector(".probe")?.textContent, "live");
     assert.equal(quoted()?.querySelector(".probe")?.textContent, "quoted");
 
-    // Moving `#live` into `<lf-sample>` (`exhibit: true`) updates `widgetProps.exhibit`.
+    // Moving `#live` into `<lf-sample>` (`demo: true`) updates `widgetProps.readonly`.
     mountedTree.revise(
       `<lf-sample id="ex"><${tag} id="quoted"></${tag}><${tag} id="live"></${tag}></lf-sample>`,
     );
@@ -4723,7 +4733,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     await settled();
     assert.equal(live()?.querySelector(".probe")?.textContent, "quoted");
 
-    // Moving `#live` back out restores `exhibit: false`.
+    // Moving `#live` back out restores `readonly: false`.
     mountedTree.revise(
       `<${tag} id="live"></${tag}><lf-sample id="ex"><${tag} id="quoted"></${tag}></lf-sample>`,
     );
@@ -4748,11 +4758,11 @@ const heldReader = (/** @type {string} */ name, holding) =>
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.output.children(h.props.value?.value ?? ""),
-            h.reads.holding ? Busy(h, {}) : null,
+            h.reads.holding ? Tell(h, { props: { busy: true } }) : null,
           ),
         ),
       ),
@@ -4827,7 +4837,7 @@ test("a widget that goes while it holds the page gives its work up, and one whos
   }
 });
 
-test("a revision that redraws a data-bound widget as another tag at its id holds the page until the new widget has drawn", async () => {
+test("a revision that redraws a data-scrollable widget as another tag at its id holds the page until the new widget has drawn", async () => {
   const holding = createStateAtom(false);
   const inputs = {
     decl: {
@@ -4877,13 +4887,13 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .class("face")
             .children(
               Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-                ? Busy(h, { key: "still-loading" })
+                ? Tell(h, { key: "still-loading", props: { busy: true } })
                 : null,
               h.props.id,
             ),
@@ -4930,7 +4940,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
       false,
     );
 
-    // Rebuilding from an open hold to an unheld Seat presents without inheriting the
+    // Rebuilding from an open hold to an unclaimed Seat presents without inheriting the
     // discarded layer's hold.
     tree.revise([makeNode("held-next", true)]);
     await settled();
@@ -4968,7 +4978,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
 
 test("the render check's replay draws every widget's state again and waits for what they draw", async () => {
   const { replayStates, replayDrawn, relativeReplays } =
-    await import("../../server/render/render-probes/replay.js");
+    await import("../../server/render/render-probes/replay.ts");
   // Draws its state anew each time it is handed one, holding the page meanwhile.
   /** @type {PromiseWithResolvers<void>[]} */
   const drawings = [];
@@ -4995,11 +5005,14 @@ test("the render check's replay draws every widget's state again and waits for w
     init: () => ({ drawn: null }),
     update: { Drew: ($, { state }) => $.evolve({ drawn: () => state }) },
     view: (h, { drawn }) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.output
             .onMount(DrawState({ state: h.props.state }))
-            .children("drawn", drawn !== h.props.state ? Busy(h, {}) : null),
+            .children(
+              "drawn",
+              drawn !== h.props.state ? Tell(h, { props: { busy: true } }) : null,
+            ),
         ),
       ),
   });
@@ -5028,15 +5041,15 @@ test("the render check's replay draws every widget's state again and waits for w
 });
 
 // Effect UI starts a hundred Commands in one step and the rest a step later, so among
-// many widgets a seat can hear of a `Busy` a step after the flush that placed it.
+// many widgets a seat can hear of a busy `Tell` a step after the flush that placed it.
 for (const count of [1, 60])
   test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
     const { replayStates, replayDrawn } =
-      await import("../../server/render/render-probes/replay.js");
+      await import("../../server/render/render-probes/replay.ts");
     /** @type {PromiseWithResolvers<void>[]} */
     const drawings = [];
     const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });
-    // Its update answers a new copy with a Command, whose answer places the `Busy` in the
+    // Its update answers a new copy with a Command, whose answer places the busy `Tell` in the
     // next flush.
     const Start = Command.make(`test/StartCopy-${count}`, {}, () =>
       Effect.succeed(Copy.Started()),
@@ -5073,8 +5086,13 @@ for (const count of [1, 60])
         Drew: ($) => $.evolve({ drawing: false }),
       },
       view: (h, { drawing }) =>
-        drawRoot(h, (root) =>
-          root.children(h.output.children("drawn", drawing ? Busy(h, {}) : null)),
+        renderHost(h, (root) =>
+          root.children(
+            h.output.children(
+              "drawn",
+              drawing ? Tell(h, { props: { busy: true } }) : null,
+            ),
+          ),
         ),
     });
     const tag = registerWidget(`lf-effect-${++tags}`, Late, {
@@ -5110,13 +5128,13 @@ test("removing a held Seat and remounting the same identity without a hold rende
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .class("face")
             .children(
               Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-                ? Busy(h, { key: "still-loading" })
+                ? Tell(h, { key: "still-loading", props: { busy: true } })
                 : null,
               h.props.id,
             ),
@@ -5163,7 +5181,7 @@ test("removing a held Seat and remounting the same identity without a hold rende
   }
 });
 
-test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
+test("Tell busy runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
   class DelayedService extends Context.Service()("DelayedService") {}
   const ready = Promise.withResolvers();
   const Inner = Html.component({
@@ -5175,12 +5193,14 @@ test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer"
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .class("face")
             .children(
-              Object.hasOwn(h.props.attrs ?? {}, "data-hold") ? Busy(h, {}) : null,
+              Object.hasOwn(h.props.attrs ?? {}, "data-hold")
+                ? Tell(h, { props: { busy: true } })
+                : null,
               h.props.id,
             ),
         ),
@@ -5236,7 +5256,7 @@ test("PendingTaskEvent from a descendant holds whenApplicationPresented() withou
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.class("child").onMount(
             Mount.make("DispatchTask", { args: {} }, (el) =>
@@ -5284,7 +5304,7 @@ test("a widget writes its own marks and style on its element, where the author's
       init: () => ({ active: true }),
       update: { Toggle: ($) => $.evolve({ active: !$.model.active }) },
       view: (h, model) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root
             .attr(
               `data-${tag}-kind`,
@@ -5302,7 +5322,7 @@ test("a widget writes its own marks and style on its element, where the author's
             )
             .children(
               h.button.class("toggle").on("click", MarkMsg.Toggle()).children("Toggle"),
-              drawSource(h, h.props.children ?? []),
+              renderSource(h, h.props.children ?? []),
             ),
         ),
     });
@@ -5352,7 +5372,7 @@ test("a widget writes its own marks and style on its element, where the author's
   }
 });
 
-test("reveal waits for a seated widget's Busy mounted on beforematch and leaves authored details synchronous", async () => {
+test("reveal waits for a seated widget's Tell busy mounted on beforematch and leaves authored details synchronous", async () => {
   const finish = Promise.withResolvers();
   const RevealMsg = UiSchema.TaggedEnum({ Matched: {}, Done: {} });
   const Finish = Command.make("RevealBusy.finish", {}, () =>
@@ -5375,16 +5395,16 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
       Done: ($) => $.evolve({ busy: false }),
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root
           .onMount(OnMatch({}))
           .children(
-            model.busy ? Busy(h, {}) : null,
+            model.busy ? Tell(h, { props: { busy: true } }) : null,
             h.div
               .id("folded-box")
               .attr("hidden", "until-found")
               .children(h.p.id("folded-target").children("Hidden note")),
-            drawSource(h, h.props.children ?? []),
+            renderSource(h, h.props.children ?? []),
           ),
       ),
   });
@@ -5405,8 +5425,8 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
     assert.equal(authoredReveal.pending, false);
     assert.equal(mounted.host.querySelector("#authored-fold")?.open, true);
 
-    // A `beforematch` that mounts `Busy` in a widget without `outputs` holds
-    // `reveal().ready` until `Busy` clears.
+    // A `beforematch` that mounts a busy `Tell` in a widget without `outputs` holds
+    // `reveal().ready` until it clears.
     const matchReveal = reveal(
       mounted.host.querySelector("#folded-target"),
       () => true,
@@ -5427,6 +5447,371 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
     assert.equal(hostEl?.hasAttribute("aria-busy"), false);
   } finally {
     finish.resolve(undefined);
+    mounted.close();
+  }
+});
+
+test("Draft UiAtom family reads, sets, clears, discards, and registers scoped editors reactively", async () => {
+  const { captureDraftEditing } = await import("/runtime/records/draft-editors.js");
+  const { keepDiscardsWith } = await import("/runtime/records/draft-delivery.js");
+  /** @type {Array<{ ctx: string, text: string, payload: unknown }>} */
+  const discarded = [];
+  keepDiscardsWith((entry) => discarded.push(entry));
+  const Msg = UiSchema.TaggedEnum({
+    Save: { text: Schema.String },
+    SavePayload: { text: Schema.String, tag: Schema.String },
+    Clear: {},
+    Discard: {},
+  });
+  const RegisterInput = Mount.make(
+    "DraftTest.register",
+    { args: { id: Schema.String } },
+    (input, { id }) =>
+      Draft.register({ id, verb: "note" }, { input }).pipe(Effect.as(Component.noop)),
+  );
+  const DraftWidget = Html.component({
+    name: "DraftTestWidget",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Msg,
+    reads: {
+      saved: {
+        provider: Draft,
+        select: (_model, props) => ({ id: props.id ?? "", verb: "note" }),
+      },
+    },
+  }).make({
+    init: () => null,
+    update: {
+      Save: ($, { text }) =>
+        $.run(Draft.set({ id: $.props.id ?? "", verb: "note" }, text)),
+      SavePayload: ($, { text, tag }) =>
+        $.run(
+          Draft.set({ id: $.props.id ?? "", verb: "note" }, { text, payload: { tag } }),
+        ),
+      Clear: ($) => $.run(Draft.set({ id: $.props.id ?? "", verb: "note" }, null)),
+      Discard: ($) => $.run(Draft.discard({ id: $.props.id ?? "", verb: "note" })),
+    },
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          h.p.class("shown").children(h.reads.saved?.text ?? ""),
+          h.p.class("tag").children(String(h.reads.saved?.payload?.tag ?? "")),
+          h.textarea.class("editor").onMount(RegisterInput({ id: h.props.id ?? "" })),
+          h.button.class("save").on("click", Msg.Save({ text: "hello" })),
+          h.button
+            .class("save-payload")
+            .on("click", Msg.SavePayload({ text: "with meta", tag: "v1" })),
+          h.button.class("clear").on("click", Msg.Clear()),
+          h.button.class("discard").on("click", Msg.Discard()),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-draft-atom-${++tags}`, DraftWidget, {
+    decl: { verbs: { note: { record: { kind: "body" } } } },
+  });
+  const id = `draft-atom-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  const key = { id, verb: "note" };
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = () => mounted.host.querySelector(tag);
+    const editor = /** @type {HTMLTextAreaElement} */ (el().querySelector(".editor"));
+    assert.equal(captureDraftEditing(editor)?.context, `widget:note:${id}`);
+
+    // Saving words via Draft.set updates the component reactively.
+    el().querySelector(".save").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "hello");
+
+    // Saving structured payload preserves payload alongside words.
+    el().querySelector(".save-payload").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "with meta");
+    assert.equal(el().querySelector(".tag")?.textContent, "v1");
+
+    // Draft.discard hands the words to Undo (unlike clear via null).
+    el().querySelector(".discard").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "");
+    assert.deepEqual(
+      discarded.map(({ ctx, text, payload }) => ({ ctx, text, payload })),
+      [{ ctx: `widget:note:${id}`, text: "with meta", payload: { tag: "v1" } }],
+    );
+
+    // Clearing via Draft.set(..., null) removes it without handing to Undo.
+    el().querySelector(".save").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "hello");
+    el().querySelector(".clear").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "");
+    assert.equal(discarded.length, 1);
+
+    // Unmounting releases Draft.register's scoped registration.
+    mounted.close();
+    assert.equal(captureDraftEditing(editor), null);
+  } finally {
+    keepDiscardsWith(() => {});
+    documentRuntime.registry.set(Draft.family(key), null);
+    mounted.close();
+  }
+});
+
+test("Focus and ScrollIntoView commands place focus by ref or selector and honor cause", async () => {
+  const { onLocationChange } = await import("/runtime/dom/focus.js");
+  const Box = Html.ref("FocusTest.box", "div");
+  const Target = Html.ref("FocusTest.target", "button");
+  const Msg = UiSchema.TaggedEnum({ MoveDirect: {}, ReturnSelector: {} });
+  const FocusWidget = Html.component({
+    name: "FocusTestWidget",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Msg,
+  }).make({
+    init: () => null,
+    update: {
+      MoveDirect: ($) =>
+        $.run(
+          Focus.make({ ref: Target, cause: "move" }),
+          ScrollIntoView.make({ ref: Target, block: "nearest" }),
+        ),
+      ReturnSelector: ($) =>
+        $.run(Focus.make({ ref: Box, selector: ".inner", cause: "return" })),
+    },
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          h.div
+            .ref(Box)
+            .children(
+              h.button.class("inner").attr("type", "button").children("Inner"),
+              h.button
+                .ref(Target)
+                .class("target")
+                .attr("type", "button")
+                .children("Target"),
+              h.button.class("go-move").on("click", Msg.MoveDirect()),
+              h.button.class("go-return").on("click", Msg.ReturnSelector()),
+            ),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-focus-cmd-${++tags}`, FocusWidget);
+  const mounted = mountMarkup(`<${tag} id="focus-cmd-${tags}"></${tag}>`);
+  /** @type {Array<{ node: Element | null, cause: string }>} */
+  const moves = [];
+  const stop = onLocationChange((node, cause) => moves.push({ node, cause }));
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mounted.host.querySelector(tag);
+    el.querySelector(".go-move").click();
+    await settled();
+    assert.equal(document.activeElement, el.querySelector(".target"));
+    assert.equal(moves.at(-1)?.cause, "move");
+
+    el.querySelector(".go-return").click();
+    await settled();
+    assert.equal(document.activeElement, el.querySelector(".inner"));
+    assert.equal(moves.at(-1)?.cause, "return");
+  } finally {
+    stop();
+    mounted.close();
+  }
+});
+
+test("Leaf delivers commandfor Invoke events on repeated clicks without replaying across Show trips", async () => {
+  const CmdMsg = UiSchema.TaggedEnum({
+    Invoked: {
+      id: Schema.Number,
+      command: Schema.String,
+      value: Schema.String,
+      label: Schema.String,
+    },
+    Asked: { id: Schema.Number, key: Schema.String },
+    Answered: {},
+  });
+  /** @type {Array<{ id: number, command: string, value: string, label: string }>} */
+  const received = [];
+  const Invoker = Html.component({
+    name: "LeafInvoker",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({
+      pending: Schema.NullOr(Schema.Struct({ id: Schema.Number, key: Schema.String })),
+      shown: Schema.NullOr(
+        Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+      ),
+    }),
+    message: CmdMsg,
+    reads: {
+      leaf: {
+        provider: Leaf,
+        optional: true,
+        onChange: (ask) => {
+          if (ask?._tag === "Invoke")
+            return CmdMsg.Invoked({
+              id: ask.id,
+              command: ask.command,
+              value: ask.value,
+              label: ask.label,
+            });
+          if (ask?._tag === "Show") return CmdMsg.Asked({ id: ask.id, key: ask.key });
+          return undefined;
+        },
+        report: (model) => ({ shown: model.shown }),
+      },
+    },
+  }).make({
+    init: () => ({ pending: null, shown: null }),
+    update: {
+      Invoked: ($, msg) => {
+        received.push({
+          id: msg.id,
+          command: msg.command,
+          value: msg.value,
+          label: msg.label,
+        });
+        return $;
+      },
+      Asked: ($, { id, key }) => $.evolve({ pending: () => ({ id, key }) }),
+      Answered: ($) => {
+        const pending = $.model.pending;
+        if (!pending) return $;
+        return $.evolve({
+          pending: () => null,
+          shown: () => ({ id: pending.id, at: pending.key }),
+        });
+      },
+    },
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          h.button.class("answer").on("click", CmdMsg.Answered()).children("Answer"),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, Invoker);
+  const id = `invoker-${tags}`;
+  const mounted = mountMarkup(
+    `<${tag} id="${id}"></${tag}>` +
+      `<button id="btn-${tags}" type="button" commandfor="${id}" command="--toggle" value="ada">  Ada Lovelace  </button>` +
+      `<span id="src-${tags}" value="raw">  Raw label  </span>`,
+  );
+  const dispatchCommand = (
+    /** @type {Element} */ target,
+    /** @type {string} */ command,
+    /** @type {Element | null} */ source,
+  ) => {
+    target.dispatchEvent(Object.assign(new Event("command"), { command, source }));
+  };
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const host = /** @type {HTMLElement} */ (mounted.host.querySelector(tag));
+    const button = /** @type {HTMLButtonElement} */ (
+      mounted.host.querySelector(`#btn-${tags}`)
+    );
+    const span = /** @type {HTMLElement} */ (
+      mounted.host.querySelector(`#src-${tags}`)
+    );
+
+    // Repeated invocations in the same task and across tasks both deliver in order.
+    dispatchCommand(host, "--toggle", button);
+    dispatchCommand(host, "--toggle", button);
+    await settled();
+    assert.equal(received.length, 2);
+    assert.deepEqual(
+      received.map(({ command, value, label }) => ({ command, value, label })),
+      [
+        { command: "--toggle", value: "ada", label: "Ada Lovelace" },
+        { command: "--toggle", value: "ada", label: "Ada Lovelace" },
+      ],
+    );
+    assert.ok(received[1].id > received[0].id);
+
+    // Non-button source reads its `value` attribute.
+    dispatchCommand(host, "--pick", span);
+    await settled();
+    assert.equal(received.length, 3);
+    assert.deepEqual(
+      {
+        command: received[2].command,
+        value: received[2].value,
+        label: received[2].label,
+      },
+      { command: "--pick", value: "raw", label: "Raw label" },
+    );
+
+    // A command sent while a Show trip is open waits and delivers once the trip settles,
+    // without replaying earlier invocations.
+    const trip = askWidget({ id, scope: PAGE_OUTPUT_SCOPE }, "row-1");
+    await settled();
+    dispatchCommand(host, "--toggle", button);
+    await settled();
+    assert.equal(received.length, 3);
+    /** @type {HTMLButtonElement} */ (host.querySelector(".answer")).click();
+    assert.equal(await trip, "row-1");
+    await settled();
+    assert.equal(received.length, 4);
+    assert.ok(received[3].id > received[2].id);
+  } finally {
+    mounted.close();
+  }
+});
+
+test("Tell reports view-derived outputs from view", async () => {
+  const derived = createStateAtom("alpha");
+  const ViewTeller = Html.component({
+    name: "ViewTeller",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: {
+      derived: shared(derived, "tell-view-derived"),
+    },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          Tell(h, {
+            key: "status",
+            props: { outputs: { note: h.reads.derived } },
+          }),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, ViewTeller, {
+    decl: { outputs: { note: { contract: "note/v1" } } },
+  });
+  const id = `view-teller-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(
+      readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id)?.outputs.note,
+      "alpha",
+    );
+
+    derived.set("beta");
+    await settled();
+    assert.equal(
+      readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id)?.outputs.note,
+      "beta",
+    );
+
+    mounted.close();
+    await settled();
+    assert.equal(readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id), null);
+  } finally {
     mounted.close();
   }
 });

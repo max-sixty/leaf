@@ -11,6 +11,7 @@
     "exactOptionalPropertyTypes": true,
     "allowImportingTsExtensions": true,
     "noEmit": true,
+    "incremental": true,
     "skipLibCheck": true,
     "types": ["node"],
     "noImplicitReturns": true,

@@ -7,14 +7,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, Kept, Navigate } from "/runtime/effect-widget.js";
+import { Announce, Navigate } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
+import {
+  CallDiff,
+  CallDiffClosed,
+  CallDiffMessage,
+} from "../../packages/diff/widgets/lf-call-diff.js";
 
 /** @param {string} label @param {number} line */
 const root = (label, line) => ({
@@ -27,16 +31,17 @@ const value = {
   to: "feature",
   trees: [root("first()", 1), root("second()", 2)],
 };
+const storyProps = {
+  id: "calls",
+  attrs: { diff: "patch" },
+  value: { value, origin: null },
+};
 /** @param {(s: any) => void} body */
 const story = (body) =>
   Effect.gen(function* () {
-    body(
-      yield* Story.make(CallDiff, {
-        id: "calls",
-        attrs: { diff: "patch" },
-        value: { value, origin: null },
-      }),
-    );
+    const s = yield* Story.make(CallDiff, storyProps);
+    s.shared(CallDiffClosed, []);
+    body(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 let dataSeq = 0;
@@ -88,15 +93,14 @@ const mountCallDiff = (id, source) => {
 
 test("the fold Expand all or Collapse all made is announced and kept", () => {
   story((s) => {
-    const allClosed = Kept.set(
-      { id: "calls", name: "closed", scope: undefined },
-      s.model.capture.groups.map(({ root }) => root.key),
-    );
-    const allOpen = Kept.set({ id: "calls", name: "closed", scope: undefined }, []);
+    const roots = s.model.capture.groups.map(({ root }) => root.key);
+    const allClosed = CallDiffClosed.set(storyProps, roots);
+    const allOpen = CallDiffClosed.set(storyProps, []);
     s.send(CallDiffMessage.ClickedToggleAll())
       .expectExact(Announce.make({ words: "Collapsed all call trees" }), allClosed)
       .resolve(Announce, Component.noop)
       .resolve(allClosed, Component.noop);
+    s.shared(CallDiffClosed, roots);
     s.send(CallDiffMessage.ClickedToggleAll())
       .expectExact(Announce.make({ words: "Expanded all call trees" }), allOpen)
       .resolve(Announce, Component.noop)
@@ -112,7 +116,7 @@ test("a location's press travels to its line in the linked diff, taking focus th
         Navigate.make({
           to: {
             reference: "for",
-            datum: key,
+            item: key,
             success: "Opened app.py:2.",
             missing: "app.py:2 is not in the patch.",
             focus: true,
@@ -284,8 +288,8 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
       "1 call tree +1 −1",
     );
     assert.deepEqual(
-      [...mounted.element().querySelectorAll("[data-lf-datum-label]")].map((row) =>
-        row.getAttribute("data-lf-datum-label"),
+      [...mounted.element().querySelectorAll("[data-lf-item-label]")].map((row) =>
+        row.getAttribute("data-lf-item-label"),
       ),
       [
         "Call diff: main → feature",
@@ -343,7 +347,7 @@ test("full commit SHAs shorten in meta display while keeping full SHAs in title 
     assert.equal(metaBody?.textContent, "Call diff: d4de46b → 9ca8f78");
     assert.equal(metaBody?.getAttribute("title"), `${fromSha} → ${toSha}`);
     assert.equal(
-      meta?.getAttribute("data-lf-datum-label"),
+      meta?.getAttribute("data-lf-item-label"),
       `Call diff: ${fromSha} → ${toSha}`,
     );
     assert.equal(meta?.querySelector(".lf-call-marker"), null);
@@ -371,7 +375,7 @@ test("full commit SHAs shorten in meta display while keeping full SHAs in title 
     await drawSettled();
     const missing = mounted.element().querySelector(".lf-call-missing");
     assert.equal(missing?.textContent, "No data yet.");
-    assert.equal(missing?.getAttribute("data-lf-datum-label"), "No data yet");
+    assert.equal(missing?.getAttribute("data-lf-item-label"), "No data yet");
   } finally {
     mounted.tree.close();
     mounted.host.remove();

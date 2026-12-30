@@ -28,7 +28,7 @@
    the draw that owns it, which asks it to place every anchor again (`placeAgain`): a
    package's reader once it has drawn its parts (records/thread/primary-reader.js), since
    what a reader draws can hold an element an anchor names; a revision's draw
-   (features/version.js); a widget's seat turning rendered (host/widget-seat.js); a
+   (features/version.js); a widget's seat turning rendered (host/widget-host.js); a
    widget's data changing (records/projection/data.js); a travel that has a widget draw
    the part a thread is on (features/anchor-travel.js); and authored content saying its
    layout changed (`lf-layout`, `asksToPlaceAgain`), which can show or hide what an
@@ -101,7 +101,7 @@ import {
 import { rangeOf, segmentBounds } from "../../readings/passage-geometry.js";
 import { afterScript } from "../../base/rendering.js";
 import { getService } from "../../base/document-context.js";
-import { placePoints } from "../../readings/pointed-place.js";
+import { placePoints } from "../../readings/anchor-line.js";
 import { threadKey, threadNames } from "../../state/thread/model.js";
 import { messageHolding } from "./selectors.js";
 import { threadList, threadNamed, threadStateAtom } from "./state.js";
@@ -119,7 +119,7 @@ import type { Segment } from "../../readings/passages.js";
 /** Where anchor placement puts a thread, a saved draft or the comment being composed, as
  * the readers it serves read it. */
 export type Thread = ReturnType<typeof threadList>[number];
-export type ResolvedTarget = CompleteUnion<
+type ResolvedTarget = CompleteUnion<
   import("../../readings/resolved-target.js").ResolvedTarget & { message?: string }
 >;
 export type Placement = ResolvedTarget & {

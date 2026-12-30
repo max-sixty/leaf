@@ -28,7 +28,8 @@
    instead (controls.css, `.lf-rows-head`), whose author's capitals these would mangle. */
 .lf-label,
 :where([data-lf-reading-role="pane"]) > header > :is(h2, h3, h4, h5, h6) {
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lf-muted);
@@ -61,19 +62,19 @@ lf-new {
   border-radius: var(--lf-r-s);
   padding: 0 3px;
 }
-/* The words an edit drops and adds, wherever Leaf shows one: in a suggestion's slots, and
- * in the `del` and `ins` of a box that wears `.lf-redline`, such as a prose diff's. As in
- * a word processor's tracked changes, the dropped words are struck and the added ones
+/* The words an edit drops and adds, wherever Leaf's core shows one: in a suggestion's
+ * slots, and in the `del` and `ins` of a box that wears `.lf-redline`. As in a word
+ * processor's tracked changes, the dropped words are struck and the added ones
  * underlined, which still tells them apart where paper or a forced palette drops the
  * tint. The underline is a border, so it also runs under a formula or an inline widget.
  *
- * --lf-ink-2, not --lf-muted: the strike and the tint already say retired, and muted on
+ * --lf-ink, not --lf-muted: the strike and the tint already say retired, and muted on
  * the danger tint reads 4.8:1 in light, close to the 4.5:1 the contrast sweep holds
  * every user-facing word to. */
 lf-old,
 .lf-redline del {
   background: var(--lf-danger-tint);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   text-decoration: line-through var(--lf-danger);
 }
 lf-new,
@@ -117,7 +118,7 @@ lf-new *::highlight(lf-sug-ins) {
  * The platform half is HTML's phrasing-content set quoted whole, `link` and `meta`
  * included, which no slot will ever hold and which render nothing if one does. CSS
  * cannot derive the category, so the selector keeps the literal, and
- * `build/registry.test.mjs` holds it to the kernel's `$passages.phrasing`, which the
+ * `build/registry.test.ts` holds it to the kernel's `$passages.phrasing`, which the
  * runtime reads for the same question about where a line of words runs. The browser
  * tests exercise the marker half through an inline Gloss in a suggestion slot.
  *
@@ -395,14 +396,15 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
 :where([data-lf-reading-role="pane"]) {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
   overflow: clip;
 }
 :where([data-lf-reading-role="pane"]) > header {
   padding: var(--lf-pane-bar-pad);
   border-bottom: 1px solid var(--lf-rule);
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
   --lf-block-frame: 1;
 }
 /* A pane is a region of a workspace, so its name takes the label font (`.lf-label`):
@@ -428,7 +430,7 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
  * a board in a pane scrolls its columns inside the pane instead of running out of it. A
  * framed box contains its own exhibits, so being a container changes only what a
  * widget measures against itself. The default package makes its card a container for
- * the same reason, and a boxed view holder's panel; a page tab's panel is the page's own
+ * the same reason, and a boxed view switcher's panel; a page tab's panel is the page's own
  * flow, which an exhibit breaks out through, so it is not one. A container takes no
  * width from what it holds, so a framed box placed where its width would come from its
  * content (an auto flex basis, a `fit-content` track) is only as wide as its other

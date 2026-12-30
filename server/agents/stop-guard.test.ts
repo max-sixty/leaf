@@ -522,7 +522,10 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     env,
   });
   assert.strictEqual(draftRefused.exitCode, 1);
-  assert.strictEqual(JSON.parse(draftRefused.stdout).findings[0].code, "unowed-update");
+  assert.strictEqual(
+    JSON.parse(draftRefused.stdout).findings[0].code,
+    "not-pending-update",
+  );
   yield* taskDone(p3, accepted.id, "Applied suggestion in prose");
 
   // 4. Handed-back page action & undo after two settled picks restore earlier pick as owed.
@@ -537,7 +540,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   });
   assert.isTrue(
     (yield* stateOf(p4)).workflows.some(
-      (w) => w["input"] === first.id && w["reason"] === "handed_back",
+      (w) => w["input"] === first.id && w["reason"] === "delivery_failed",
     ),
   );
   yield* taskDone(p4, first.id);
@@ -640,7 +643,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
 
 describe("agents/stop-guard", () => {
   it.live(
-    "foreign bare leases, watcher rules, multi-page dedup, previews, broken layers, and restated picks",
+    "foreign bare leases, watcher rules, multi-page dedup, previews, broken layers, and invalidated picks",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -751,7 +754,7 @@ describe("agents/stop-guard", () => {
             input: { source: "triage-board", authored: "leaf" },
           });
           assert.strictEqual(yield* hook("codex", "Stop", "s-prev"), "");
-          yield* fs.writeFileString(PREVIEW.file(previewBase, path), "{not json");
+          yield* fs.writeFileString(previewBase, "{not json");
           assert.strictEqual(yield* hook("codex", "Stop", "s-prev"), "");
 
           yield* claimSession(p, { id: "s-prev", harness: "pi" });
@@ -837,7 +840,7 @@ describe("agents/stop-guard", () => {
               revision: 3,
               text: rewritten ? "rewrote the first option" : "tidied prose",
               attention: false,
-              ...(rewritten ? { restated: ["flag-first"] } : {}),
+              ...(rewritten ? { invalidated: ["flag-first"] } : {}),
             });
             yield* receiveLatest(page, sid);
 
@@ -1023,8 +1026,10 @@ describe("agents/stop-guard", () => {
             const pCx = yield* initPage(path.join(dir, `cx-${history}`), BASE_PAGE);
             yield* claimSession(pCx, { id: sid, harness: "codex" });
             yield* sessions.promptTurn(sid, "active");
-            const waitL = yield* holdLease(home.sessionLeasePath(sid, "wait"));
-            const adapterL = yield* holdLease(home.sessionLeasePath(sid, "adapter"));
+            const waitL = yield* holdLease(home.sessionLeasePath(sid, "wait"), {
+              path: "/leaf",
+              protocol: KERNEL_PROTOCOL,
+            });
 
             let latest = yield* appendComment(pCx, "why here?");
             if (history === "newest-in-thread")
@@ -1093,7 +1098,6 @@ describe("agents/stop-guard", () => {
               yield* hook("codex", "Stop", sid, { turn_id: "active" }),
               "",
             );
-            yield* adapterL.release;
             yield* waitL.release;
           }).pipe(Effect.provide(makeAgentTestLayer(envFor("codex", stateHome, sid))));
         }

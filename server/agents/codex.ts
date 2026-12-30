@@ -15,7 +15,6 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { isAbsentError } from "../storage/files";
-import type { RecordCorruptError } from "../platform/refusals";
 import { Claims } from "./claims";
 import {
   Delivery,
@@ -52,7 +51,7 @@ export const waitingDelivery = Effect.fn("codex.waitingDelivery")(function* (
   sessionId: string,
 ): Effect.fn.Return<
   DeliveryPayload | null,
-  RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+  PlatformError.PlatformError | FileLockError | LockTimeoutError,
   FileSystem.FileSystem | Path.Path | FileLock | Claims | Presence | Delivery
 > {
   const claims = yield* Claims;
@@ -104,7 +103,7 @@ export const recordTaken = Effect.fn("codex.recordTaken")(function* (
   turn: string | null,
 ): Effect.fn.Return<
   ReadonlyArray<string>,
-  RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+  PlatformError.PlatformError | FileLockError | LockTimeoutError,
   FileSystem.FileSystem | Path.Path | FileLock | Delivery
 > {
   const delivery = yield* Delivery;

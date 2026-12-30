@@ -15,22 +15,15 @@ import {
   Predicate,
 } from "effect";
 import type { HttpServerError } from "effect/http";
-import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../platform/file-lock";
+import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import { capturePicture } from "../render/picture";
-import { startPageServer } from "../serving/page-server";
+import { type PageRouteServices, startPageServer } from "../serving/page-server";
 import type { ServingRuntime } from "../serving/runtime";
-import type { PageServices } from "../serving/service-record";
-import type { WakeNotifier } from "../serving/services";
-import { type RevisionCache, loadRevision } from "../source/revisions";
+import { loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { capturePageSnapshot } from "./snapshot";
@@ -125,25 +118,13 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
 ): Effect.fn.Return<
   PictureResult,
   | RefusedError
-  | RecordCorruptError
   | FileLockError
   | LockTimeoutError
   | HttpServerError.ServeError
   | PlatformError.PlatformError,
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | RevisionCache
-  | ServingRuntime
-  | Presence
-  | WakeNotifier
-  | Inference
-  | StateHome
-  | PageServices
-  | PictureBrowser
+  PageRouteServices | ServingRuntime | Presence | StateHome | PictureBrowser
 > {
   const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
   const browser = yield* PictureBrowser;
   const canonicalDir = yield* canonicalPath(pageDir);
 
@@ -167,23 +148,16 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
       ? comment.anchor.element
       : undefined;
 
-  const snapshot = yield* fileLock.withLock(
+  const loaded = yield* loadRevision(canonicalDir, revision, events);
+  const snapshot = yield* capturePageSnapshot(
     canonicalDir,
-    () =>
-      Effect.gen(function* () {
-        const loaded = yield* loadRevision(canonicalDir, revision, events);
-        return yield* capturePageSnapshot(
-          canonicalDir,
-          loaded.reading.document,
-          revision,
-          {
-            url: "/",
-            log: events.filter((ev) => ev.seq <= comment.seq),
-            events,
-          },
-        );
-      }),
-    { directory: true },
+    loaded.reading.document,
+    revision,
+    {
+      url: "/",
+      log: events.filter((ev) => ev.seq <= comment.seq),
+      events,
+    },
   );
 
   const file = yield* Effect.scoped(

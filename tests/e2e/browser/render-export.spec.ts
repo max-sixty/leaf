@@ -1093,7 +1093,7 @@ test("an interactive export reads each source offline", async ({
   for (const name of ["app.py", "lib.py"]) {
     await page.locator("lf-diff summary", { hasText: name }).click();
     await expect(
-      page.locator(`lf-diff [data-lf-datum-label='${name} · new line 1']`),
+      page.locator(`lf-diff [data-lf-item-label='${name} · new line 1']`),
     ).toContainText(`${name} new`);
   }
   await expect(page.locator("#sample-code code")).toHaveAttribute(
@@ -1302,7 +1302,7 @@ test("an export draws the widgets its markup names and brings no others", async 
     leafPage(
       "Reachable modules",
       '<h1>Reachable</h1><lf-chart id="c"><pre>{ariaLabel: "one bar of 3", marks: [Plot.barY([3])]}</pre></lf-chart>' +
-        '<lf-code id="m" hi="1"><pre><code class="language-python">ship()</code></pre></lf-code>',
+        '<lf-code id="m" highlight="1"><pre><code class="language-python">ship()</code></pre></lf-code>',
     ),
   );
   const root = await served.appendEvent({
@@ -1520,7 +1520,7 @@ for (const resolved of [false, true]) {
       text: `Keep this check beside the changed line.\n\n![Review evidence](${evidenceUrl})`,
       anchor: {
         element: "patch",
-        datum: JSON.stringify(["app.py", "new", 'return "new"']),
+        item: JSON.stringify(["app.py", "new", 'return "new"']),
         source: "review-patch",
       },
     });
@@ -1723,7 +1723,7 @@ test("an interactive export gates thread actions and comment affordances", async
     missingBrowser: true,
   });
   await expect(
-    page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']"),
+    page.locator("lf-diff [data-lf-item-label='app.py · new line 1']"),
   ).toBeVisible();
   await expect(page.locator("lf-diff button[aria-label^='Comment on']")).toHaveCount(0);
 

@@ -43,6 +43,13 @@
                 chart, and type.
               </td>
             </tr>
+            <tr id="basics-place">
+              <th scope="row">Mark a place in a picture</th>
+              <td>
+                Hold <kbd>⌥</kbd> (<kbd>Alt</kbd>), draw a ring or an arrow on it, and
+                type.
+              </td>
+            </tr>
             <tr id="basics-page">
               <th scope="row">Comment on the whole page</th>
               <td>Press <kbd>g</kbd> then <kbd>C</kbd>, and type.</td>
@@ -54,8 +61,8 @@
             <tr id="basics-waiting">
               <th scope="row">See what is waiting for you</th>
               <td>
-                Press <kbd>q</kbd>, or click the icon at the foot of the window and then
-                <strong>Questions</strong>.
+                Press <kbd>q</kbd>, or click the icon at the bottom of the window and
+                then <strong>Questions</strong>.
               </td>
             </tr>
             <tr id="basics-undo">
@@ -130,7 +137,7 @@
             </lf-chart>
             <lf-group id="backup-ask">
               <h2>Where should the second copy go?</h2>
-              <lf-options id="backup-copy" closed across>
+              <lf-options id="backup-copy" no-other across>
                 <lf-option id="backup-region">Another region</lf-option>
                 <lf-option id="backup-provider">Another provider</lf-option>
               </lf-options>
@@ -183,6 +190,11 @@
         <p id="status-lede">The label or the comment field says why:</p>
         <ul id="status-list">
           <li>
+            <em>Saved — ask in Claude</em>: Leaf saved your comment, and the agent is
+            away so the comment won’t wake it. Ask the agent in its own window to read
+            your comments.
+          </li>
+          <li>
             <em>Still queued for Claude</em>: two minutes on, the agent hasn’t picked up
             your comment. Send it any message in its own window.
           </li>
@@ -191,9 +203,9 @@
             prompt open in its own window. Answer it there.
           </li>
           <li>
-            <em>Away</em> or <em>Not answering — comment again or ask in Claude</em>:
-            the agent is idle and your comment couldn’t wake it. Send another comment,
-            or ask the agent in its own window to read your comments.
+            <em>Away</em> or <em>Won't wake Claude — ask in Claude</em>: the agent is
+            idle and new comments won’t wake it. Ask the agent in its own window to read
+            your comments.
           </li>
           <li>
             <em>Stopped</em>: the agent’s turn ended before it answered. Look in its own
@@ -251,7 +263,7 @@
         <p id="thread-find">
           A marker beside the text shows where each thread is, with a dot while it holds
           a reply you haven’t read. Click the marker to open the thread and reply.
-          <strong>Resolve</strong>, the tick on a thread, puts away one you have
+          <strong>Resolve</strong>, the checkmark on a thread, puts away one you have
           finished with.
         </p>
         <p id="thread-list">
@@ -330,11 +342,12 @@
       <section id="phone">
         <h2>On a phone</h2>
         <p id="phone-what">
-          Select some words, press <em>Comment on “…”</em> in the bar at the foot, type,
-          and press the arrow to send. To comment on a chart or table, press the icon,
-          then <strong>Menu</strong>, <strong>Annotations</strong> and
-          <strong>Select mode</strong>, and then the chart. <strong>Undo</strong> is in
-          the menu too.
+          Select some words, press <em>Comment on “…”</em> in the bar at the bottom,
+          type, and press the arrow to send. For a picture, a chart or one of its bars,
+          hold it until Leaf marks it, and press the bar at the bottom in the same way.
+          For a table or a whole paragraph, press the icon, then <strong>Menu</strong>,
+          <strong>Annotations</strong> and <strong>Select mode</strong>, and then press
+          it. <strong>Undo</strong> is in the menu too.
         </p>
       </section>
       <section id="opening">
@@ -363,9 +376,10 @@
           You can close the tab and open the same link again while the agent’s session
           is open. When you quit the agent, the link stops loading. A chat in the Claude
           or Codex desktop app, or a thread in T3 Code, keeps it loading until you
-          archive or delete it. The page stays on your machine with your comments and
-          picks, and the link works again once you resume the session. In Codex, Pi and
-          Antigravity, send it a message too.
+          archive or delete it. Claude Code in a terminal and Antigravity’s app keep it
+          loading while a tab has the page open. The page stays on your machine with
+          your comments and picks, and the link works again once you resume the session.
+          In Codex, Pi and Antigravity, send it a message too.
         </p>
         <p id="sending">
           A page has one user, so every comment made on it counts as yours and none
@@ -465,7 +479,7 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p>
             One <a href="/how-it-works/#access">key</a> opens every page on your
             machine. To replace it, stop the servers and delete
-            <code>access@*.json</code> in <code>~/.local/state/leaf</code>. The next
+            <code>access.json</code> in <code>~/.local/state/leaf</code>. The next
             server makes a new key, and links you were given before stop working.
           </p>
         </details>

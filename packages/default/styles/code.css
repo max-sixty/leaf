@@ -1,4 +1,4 @@
-/* lf-code rendered form: numbered lines, hi ranges, elided rows, notes docked at their
+/* lf-code rendered form: numbered lines, highlight ranges, elided rows, notes docked at their
    line. The gutter is as wide as the block's widest number (--lf-code-digits, which the
    module sets), and never narrower than two digits' worth. Registered as a length so it
    resolves in the code's face on the source and a note inherits that width, not its own
@@ -10,8 +10,8 @@
 
    The rendered source and its docked notes share the light DOM. */
 lf-code {
-  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
-  border: 1px solid var(--lf-code-border);
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-code-scheme */
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   contain: inline-size;
   --lf-code-gap: 8px;
@@ -41,7 +41,7 @@ lf-code {
    it in two. The lines paint the same ground in their own gutter cells, over a
    line's words as they scroll past. Each line hangs its wrapped rows from its own indent
    (below). It scrolls only sideways, `hidden` down, as a code block does, and suppresses
-   the start-edge scroll fade (`--lf-more-fade-start: 0px`) so sticky line numbers stay
+   the start-edge scroll fade (`data-lf-scroll-fade="end"`) so sticky line numbers stay
    crisp in scroll mode while the trailing edge fades. */
 .lf-code-source {
   display: block;
@@ -49,19 +49,20 @@ lf-code {
   padding: var(--lf-code-inset-block) 0;
   border-radius: inherit;
   overflow: auto hidden;
-  background-color: var(--lf-pre-bg);
-  color: var(--lf-code-ink);
+  background-color: var(--lf-card);
+  color: var(--lf-ink);
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
   text-indent: 0;
   --lf-block-frame: 1;
+  --lf-surface: var(--lf-paper);
   --lf-code-gutter: max(38px, calc(var(--lf-code-digits, 2) * 1ch + 16px));
   --lf-code-ch: 1ch;
   background-image: linear-gradient(
     to right,
-    var(--lf-code-chrome) var(--lf-code-gutter),
+    var(--lf-surface) var(--lf-code-gutter),
     transparent var(--lf-code-gutter)
   );
   background-attachment: local;
@@ -73,7 +74,7 @@ lf-code[inert][aria-busy] > pre {
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
   border-radius: inherit;
-  background: var(--lf-pre-bg);
+  background: var(--lf-card);
   &::after {
     content: none;
   }
@@ -83,7 +84,7 @@ lf-code[inert][aria-busy] > pre {
    line says what happened; a reader in a narrow window or on a phone saw the start of
    every line and nothing to say more was there. The gutter stands the full height of a
    wrapped line with the number on its first row, and the rows after it hang two
-   characters past the line's own indent, up to 24 (`--lf-code-hang`, which the module
+   characters past the line's own indent, up to 24 (`--lf-code-line-hang`, which the module
    sets from the line), so they read as the same line and keep its place in the code's
    structure. The hang is at most half the line's width, so a deep line in a narrow
    frame keeps room for its words. A line that fits keeps its columns.
@@ -95,7 +96,7 @@ lf-code[inert][aria-busy] > pre {
   padding-block: 0;
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
-  text-indent: min(calc(var(--lf-code-hang) * 1ch), 50%) hanging;
+  text-indent: min(calc(var(--lf-code-line-hang) * 1ch), 50%) hanging;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -107,9 +108,9 @@ lf-code[inert][aria-busy] > pre {
   margin-inline-end: var(--lf-code-gap);
   padding-inline-end: 10px;
   box-sizing: border-box;
-  background: var(--lf-code-chrome);
+  background: var(--lf-surface);
   text-align: end;
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
 /* A press on the number reaches the line, whose text a drag from there selects: Firefox
@@ -132,7 +133,7 @@ lf-code[inert][aria-busy] > pre {
   contain: inline-size;
   padding-block: 0;
   padding-inline: 0 var(--lf-code-inset-inline);
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   user-select: none;
 }
 .lf-code-elided::before {
@@ -161,33 +162,34 @@ lf-code[inert][aria-busy] > pre {
   content: "—\00a0";
 }
 /* The lines the widget a block follows is at (`playhead`): the number reversed out of an
-   accent cell, so they read apart from an hi line by more than hue, and an accent wash
-   that an hi line's own tint keeps. */
+   accent cell, so they read apart from a highlighted line by more than hue, and an accent wash
+   that a highlighted line's own tint keeps. */
 :is(.lf-code-line, .lf-code-elided)[data-lf-at] {
   background: var(--lf-accent-tint);
 }
-:is(.lf-code-line, .lf-code-elided)[data-lf-hi] {
+:is(.lf-code-line, .lf-code-elided)[data-lf-highlighted] {
   &,
   &::before {
-    background: var(--lf-hi-tint);
+    background: var(--lf-warn-tint);
   }
   &::before {
-    color: var(--lf-code-ink);
+    color: var(--lf-ink);
     font-weight: 600;
   }
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
   background: var(--lf-accent);
-  color: var(--lf-pre-bg);
+  color: var(--lf-card);
   font-weight: 600;
 }
-/* A docked note wears the shared `.lf-code-note` card (controls.css), placed here
-   under the annotated line's first character (`--lf-code-hang`, stopping where a
-   wrapped line's hang does so a deep note in a narrow frame keeps room for its words).
-   A note at the block's foot has no line above it and takes the unindented hang, 2. */
+/* A docked note is a small card (controls.css, `.lf-code-note`) placed here under the
+   annotated line's first character (`--lf-code-line-hang`, stopping where a wrapped line's
+   hang does so a deep note in a narrow frame keeps room for its words), with a caret
+   pointing up at the line's first character. A note at the block's foot has no line above
+   it and takes the unindented hang, 2. */
 .lf-code-source > .lf-code-note {
   --lf-code-note-start: calc(
-    var(--lf-code-gutter) + var(--lf-code-gap) + (var(--lf-code-hang, 2) - 2) *
+    var(--lf-code-gutter) + var(--lf-code-gap) + (var(--lf-code-line-hang, 2) - 2) *
       var(--lf-code-ch)
   );
   margin-inline-start: var(--lf-code-note-start);
@@ -200,7 +202,7 @@ lf-code[inert][aria-busy] > lf-note {
   max-inline-size: calc(var(--lf-code-note-start) + 38px + 66ch);
   padding: 13px calc(var(--lf-code-inset-inline) + 12px) 17px
     calc(var(--lf-code-note-start) + 12px);
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font: var(--lf-font-small);
 }
 /* A caption's authored note is a block too (Firefox ends a native selection's text with
@@ -213,8 +215,8 @@ lf-code[inert][aria-busy] > lf-note {
   direction: rtl;
 }
 .lf-code-caption code {
-  background: var(--lf-pre-bg);
-  color: var(--lf-code-ink);
+  background: var(--lf-card);
+  color: var(--lf-ink);
 }
 /* A block draws Copy, and its notes mark where it has notes, on one corner-seated
    toolbar (corner-bar.css; integration.css, `.lf-mark-bar`), inset past the 1px frame
@@ -255,7 +257,6 @@ lf-code[inert][aria-busy] > lf-note {
     grid-template-columns: minmax(max-content, 1fr);
     container-type: inline-size;
     contain-intrinsic-inline-size: var(--lf-wide);
-    --lf-more-fade-start: 0px;
     background-attachment: scroll;
   }
   .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-line {

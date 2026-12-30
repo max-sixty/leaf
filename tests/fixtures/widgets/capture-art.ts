@@ -1,7 +1,7 @@
 /* A widget that paints a blue rectangle, as SVG, in its declared shadow tree. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -17,7 +17,7 @@ const StageArt = Mount.make("test/CaptureArtStage", { args: {} }, (node: HTMLEle
     rect.setAttribute("height", "100");
     rect.setAttribute("fill", "rgb(30,80,240)");
     svg.append(rect);
-    shadowStage(host, [svg]);
+    mountShadowRoot(host, [svg]);
     return Component.noop;
   }),
 );
@@ -30,7 +30,7 @@ const CaptureArt = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageArt({})))),
+  view: (h) => renderHost(h, (root) => root.children(h.div.onMount(StageArt({})))),
 });
 
 export default defineWidget("lf-capture-art", CaptureArt);

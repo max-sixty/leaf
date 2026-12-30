@@ -45,13 +45,30 @@ const PLAYWRIGHT = ["exec", "playwright"] as const;
 const SYSTEM_PACKAGES = ["fonts-dejavu", "bubblewrap"] as const;
 const IMAGE = "https://mcr.microsoft.com/v2/playwright";
 
+/** Parse `VERSION_CODENAME` from `os-release(5)`, stripping optional surrounding quotes. */
+export const parseOsReleaseCodename = (osRelease: string): string | undefined =>
+  /^VERSION_CODENAME=(.*)$/m
+    .exec(osRelease)?.[1]
+    ?.trim()
+    .replace(/^(['"])(.*)\1$/, "$2") || undefined;
+
 /** Run `command` where the user sees it and its output, returning its exit status. */
 const status = Effect.fn("setup.status")(function* (
   command: string,
-  ...args: ReadonlyArray<string>
+  args: ReadonlyArray<string>,
+  options?: { readonly env?: Readonly<Record<string, string | undefined>> },
 ) {
-  yield* Console.log(`$ ${[command, ...args].map(shellQuote).join(" ")}`);
-  return yield* runInherited(command, args).pipe(
+  const envPrefix = Object.entries(options?.env ?? {}).map(
+    ([key, value]) => `${key}=${value ? shellQuote(value) : ""}`,
+  );
+  yield* Console.log(
+    `$ ${[...envPrefix, ...[command, ...args].map(shellQuote)].join(" ")}`,
+  );
+  return yield* runInherited(
+    command,
+    args,
+    options?.env === undefined ? undefined : { env: options.env, extendEnv: true },
+  ).pipe(
     Effect.as(0),
     Effect.catchTag("ExitStatusError", ({ exitCode }) => Effect.succeed(exitCode)),
   );
@@ -62,7 +79,7 @@ const run = Effect.fn("setup.run")(function* (
   command: string,
   ...args: ReadonlyArray<string>
 ) {
-  const code = yield* status(command, ...args);
+  const code = yield* status(command, args);
   if (code !== 0)
     return yield* userError(
       `${[command, ...args].map(shellQuote).join(" ")} exited with status ${code}`,
@@ -83,7 +100,7 @@ const installSystemPackages = Effect.gen(function* () {
   // sudo and the network, so setup installs them only where one is missing. The dry run
   // asks apt without either.
   const deps = [...PLAYWRIGHT, "install-deps"];
-  if ((yield* status("pnpm", ...deps, "--dry-run", ...BROWSERS)) !== 0)
+  if ((yield* status("pnpm", [...deps, "--dry-run", ...BROWSERS])) !== 0)
     yield* run("pnpm", ...deps, ...BROWSERS);
   // Playwright installs browser libraries, but not the complete DejaVu faces the suite's
   // fixed fontconfig requires, or the sandbox eval authors run in
@@ -141,9 +158,8 @@ const installBrowsersFromImage = Effect.gen(function* () {
     .trim()
     .split(/\s+/)
     .at(-1);
-  const release = yield* tryUser(
-    () =>
-      /^VERSION_CODENAME=(.*)$/m.exec(fs.readFileSync("/etc/os-release", "utf8"))?.[1],
+  const release = yield* tryUser(() =>
+    parseOsReleaseCodename(fs.readFileSync("/etc/os-release", "utf8")),
   );
   const machine = process.arch === "x64" ? "amd64" : process.arch;
   const tag = `v${version}-${release}-${machine}`;
@@ -169,6 +185,8 @@ const installBrowsersFromImage = Effect.gen(function* () {
         Effect.gen(function* () {
           const archive = path.join(raw, "layer.tar.gz");
           yield* tryUser(() => fs.writeFileSync(archive, blob));
+          // Keep `tar` for upstream OCI layers: Bun 1.5.0 `Bun.Archive.extract` silently
+          // drops tar hardlinks (typeflag `'1'`) and absolute symlinks.
           yield* runChecked("tar", ["-xzf", archive, "--no-same-owner", "-C", raw]);
           yield* tryUser(() => {
             const browsers = path.join(raw, "ms-playwright");
@@ -184,32 +202,37 @@ const installBrowsersFromImage = Effect.gen(function* () {
   }
 });
 
-/** Install the browsers Playwright drives, and return those it couldn't. */
+/** Install the browsers Playwright drives, falling back to its container image on Linux. */
 const installBrowsers = Effect.gen(function* () {
-  // Playwright stops at the first browser it can't install, so each takes a run of its
-  // own.
-  //
   // Unless told `--no-remove`, Playwright first reads every checkout's Playwright on the
   // machine to remove the browsers none of them uses, and every setup behind this one
   // would wait for that too. A plain `playwright install` reclaims that space.
   //
   // Where CI is set, Playwright reinstalls Chrome on every run, on Linux through apt.
-  // Otherwise it installs Chrome only where the host has none.
-  const install = ["CI=", "pnpm", ...PLAYWRIGHT, "install", "--no-remove"];
-  const missing = Effect.filter([...BROWSERS, "chrome"], (browser) =>
-    status("env", ...install, browser).pipe(Effect.map((code) => code !== 0)),
+  // Otherwise it installs Chrome only where the host has none, and exits early if Chrome
+  // is already present — so `"chrome"` must stay last after `BROWSERS`.
+  const install = status(
+    "pnpm",
+    [...PLAYWRIGHT, "install", "--no-remove", ...BROWSERS, "chrome"],
+    { env: { CI: "" } },
   );
 
-  const refused = yield* missing;
-  if (process.platform !== "linux" || !BROWSERS.some((b) => refused.includes(b)))
-    return refused;
-  return yield* installBrowsersFromImage.pipe(
-    Effect.andThen(missing),
-    Effect.catch((error) =>
-      Console.log(
-        `Playwright's container image didn't serve: ${errorMessage(error)}`,
-      ).pipe(Effect.as(refused)),
-    ),
+  const code = yield* install;
+  if (code === 0) return;
+  if (process.platform === "linux") {
+    const recovered = yield* installBrowsersFromImage.pipe(
+      Effect.andThen(install),
+      Effect.catch((error) =>
+        Console.log(
+          `Playwright's container image didn't serve: ${errorMessage(error)}`,
+        ).pipe(Effect.as(code)),
+      ),
+    );
+    if (recovered === 0) return;
+  }
+  return yield* userError(
+    "Playwright could not install every browser. Its output above names the host " +
+      "a download failed from. The rest of setup finished.",
   );
 });
 
@@ -222,17 +245,12 @@ const setup = Effect.gen(function* () {
     run("pnpm", "install", "--frozen-lockfile"),
   );
   yield* Console.log(`✓ ${yield* pinnedAssets()}`);
-  const missing = yield* locked(
+  yield* locked(
     path.join(stateHome, "browsers.lock"),
     process.platform === "linux"
       ? Effect.andThen(installSystemPackages, installBrowsers)
       : installBrowsers,
   );
-  if (missing.length > 0)
-    return yield* userError(
-      `Playwright could not install ${missing.join(", ")}. Its output above names the ` +
-        "host each download failed from. The rest of setup finished.",
-    );
 }).pipe(
   Effect.provide(Layer.merge(FileLock.layer, StateHome.layer)),
   Effect.mapError(asUserError),

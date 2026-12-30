@@ -1,10 +1,10 @@
-/* A primary reader that draws one message of the first thread rather than the whole
+/* A primary thread view that draws one message of the first thread rather than the whole
  * thread: the message the reader was last asked to open, else the thread's root. It
  * registers as the reader from its own `<tag>`, which says which message it was asked to
  * open. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { type PrimaryEvent, PrimaryReader, ThreadPart } from "/runtime/threads.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { type PrimaryEvent, PrimaryThreadView, ThreadPart } from "/runtime/threads.js";
 
 type Threads = Extract<PrimaryEvent, { _tag: "Threads" }>["threads"];
 const Threads = Schema.declare((value): value is Threads => Array.isArray(value));
@@ -34,11 +34,11 @@ const MessageReader = Html.component({
     const chosen = thread?.turns.find(
       (turn) => turn.key === (model.message ?? thread.root.key),
     );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attr("data-message", model.message ?? "")
         .onMount(
-          PrimaryReader({ ready: model.token }).pipe(
+          PrimaryThreadView({ ready: model.token }).pipe(
             Mount.map((event) =>
               event._tag === "Open"
                 ? Message.Open({ token: event.token, message: event.message })

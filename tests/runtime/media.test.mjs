@@ -85,7 +85,7 @@ test("an image link pressed before the viewer has a home keeps its own destinati
   assert.equal(opened(), null);
 });
 
-test("standalone authored /media/ images are zoomable and non-standalone or decorative ones are not", async () => {
+test("authored non-decorative images are zoomable regardless of path and interactive or decorative ones are not", async () => {
   const host = document.createElement("div");
   host.innerHTML = `
     <img id="standalone" src="/media/051bee487bfb5d13.png" alt="Chart screenshot">
@@ -104,12 +104,13 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     <div class="lf-ui"><img id="in-ui" src="/media/051bee487bfb5d13.png" alt="Chrome"></div>
     <img id="page-asset" src="/page/logo.png" alt="Page asset">
     <img id="external" src="https://example.com/media/051bee487bfb5d13.png" alt="External">
+    <img id="data-url" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>" alt="Inline SVG">
   `;
   document.body.append(host);
   const stopHearing = await hearPresses();
   try {
-    assert.equal(isZoomableImage(host.querySelector("#standalone")), true);
-    assert.equal(isZoomableImage(host.querySelector("#in-outlet")), true);
+    for (const id of ["standalone", "in-outlet", "page-asset", "external", "data-url"])
+      assert.equal(isZoomableImage(host.querySelector(`#${id}`)), true, id);
     for (const id of [
       "decorative",
       "whitespace-alt",
@@ -123,13 +124,10 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
       "in-label",
       "in-gen",
       "in-ui",
-      "page-asset",
-      "external",
     ])
       assert.equal(isZoomableImage(host.querySelector(`#${id}`)), false, id);
 
-    // Clicking the standalone /media/ image opens the viewer on it; clicking decorative
-    // does not.
+    // Clicking a zoomable image opens the viewer on it; clicking decorative does not.
     const decorativeClick = new MouseEvent("click", {
       bubbles: true,
       cancelable: true,
@@ -147,7 +145,8 @@ test("standalone authored /media/ images are zoomable and non-standalone or deco
     host.querySelector("#standalone").dispatchEvent(standaloneClick);
     assert.equal(standaloneClick.defaultPrevented, true);
     await setImmediate();
-    assert.equal(opened()?.image.from, host.querySelector("#standalone"));
+    assert.equal(opened()?.image.url, host.querySelector("#standalone").src);
+    assert.equal(opened()?.image.alt, "Chart screenshot");
   } finally {
     documentRuntime.registry.set(viewerOpening, null);
     stopHearing();

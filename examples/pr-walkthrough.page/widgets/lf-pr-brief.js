@@ -11,15 +11,15 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Busy,
-  datumMarks,
+  itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
-import { dressCode, pageLinks } from "/runtime/widget-api.js";
+import { highlightCode, pageLinks } from "/runtime/widget-api.js";
 
 const PullRequest = Schema.Struct({
   repository: Schema.String,
@@ -64,7 +64,7 @@ const Dress = Mount.makeStream(
     let release = () => {};
     return changes.pipe(
       Stream.mapEffect(({ value }) =>
-        Effect.promise(() => dressCode(node)).pipe(
+        Effect.promise(() => highlightCode(node)).pipe(
           Effect.map((next) => {
             release = next;
             return Message.Dressed({ value });
@@ -91,19 +91,19 @@ const PrBrief = Html.component({
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
     if (!value)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root
           .onMount(Dress({ value }))
           .children(
             h.p
-              .attrs(datumMarks("unavailable", null))
+              .attrs(itemMarks("unavailable", null))
               .children("Waiting for pull request data."),
           ),
       );
 
     const identity = `${value.repository}#${value.number}`;
     const checks = Object.entries(value.checks).sort(([a], [b]) => a.localeCompare(b));
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(Dress({ value })).children(
         h.article
           .key(identity)
@@ -112,9 +112,9 @@ const PrBrief = Html.component({
             "aria-label",
             `${value.repository} pull request ${value.number}: ${value.title}`,
           )
-          .attrs(datumMarks(identity, origin, { identity }))
+          .attrs(itemMarks(identity, origin, { identity }))
           .children(
-            dressed !== value && Busy(h, {}),
+            dressed !== value && Tell(h, { props: { busy: true } }),
             h.header.children(
               h.p.children(
                 `${value.repository} · PR #${value.number} · ${value.status}`,

@@ -10,7 +10,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
@@ -68,7 +68,7 @@ function foldFigure(h, alternative, time, width) {
             .attr("fill", "var(--lf-paper)")
             .attr("height", String(outlineH))
             .attr("rx", "12")
-            .attr("stroke", "var(--lf-border)")
+            .attr("stroke", "var(--lf-rule)")
             .attr("width", String(outlineW))
             .attr("x", String(outlineX))
             .attr("y", "32"),
@@ -178,7 +178,7 @@ function arrivalFigure(h, alternative, time, width) {
             .attr("data-part", "pin")
             .attr("fill", pinFill)
             .attr("r", "16")
-            .attr("stroke", "var(--lf-border)"),
+            .attr("stroke", "var(--lf-rule)"),
           h.g
             .attr("fill", "none")
             .attr("stroke", "var(--lf-accent)")
@@ -245,7 +245,7 @@ const MotionStudy = Html.component({
     const study = h.props.attrs?.study ?? "fold";
     const time = (h.reads.clock?.time ?? 0) - 250;
     const draw = study === "arrival" ? arrivalFigure : foldFigure;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .class("study-pair")
         .onMount(MeasurePair())

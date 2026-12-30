@@ -1,6 +1,6 @@
 /**
  * Served-reading fold contracts: summaries, message/reply/rewrite/reaction
- * withdrawals, ephemeral progress completions, resolve targets, default
+ * withdrawals, progress completions, resolve targets, default
  * "Agent" naming, non-holding board moves, multi-revision gesture sequences
  * & draft labels, thread/widget questions, and served-state tail diffing /
  * per-page memory isolation.
@@ -9,8 +9,8 @@ import { Effect, Result } from "effect";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { PagePresence } from "../agents/presence";
 import { buildServedReading } from "../serving/served-page";
-import type { ServedReading, ServedTail, ServedThread } from "../serving/served-state";
-import { REMEMBERED, type TailPatchOp, makeTailStore } from "../serving/tail";
+import type { ServedReading, ServedDelta, ServedThread } from "../serving/served-state";
+import { REMEMBERED, type DeltaPatchOp, makeDeltaStore } from "../serving/delta";
 import { type StoredData, dataVersion, valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
@@ -25,7 +25,7 @@ import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord, withdrawnIds } from "./events";
 import type { RefusedError } from "../platform/refusals";
 import { pageReading, replaced } from "./projection";
-import { answered } from "./standing";
+import { answered } from "./work-status";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
 
 type Cmd = Record<string, unknown>;
@@ -220,7 +220,7 @@ const foldResult = (
         name: `r${n}-${"0".repeat(16)}`,
         activatedAt: NOW,
         htmlRelPath: `revisions/r${n}.html`,
-        executable: "0".repeat(64),
+        reloadDigest: "0".repeat(64),
         artifact: {
           html: enc.encode(docMap[n]!),
           resources: new Map(),
@@ -398,14 +398,14 @@ describe("summaries, withdrawals, and settled turns", () => {
   });
 });
 
-describe("ephemeral progress completions and unread tracking", () => {
+describe("progress completions and unread tracking", () => {
   test("user reply holds prior step open until agent answers; completions survive edits and summaries", () => {
     const id = { ...CODEX, turn: "turn-1" };
     const log = [
       c("Check."),
-      r("e1", "Mounts.", { ...id, ephemeral: true }),
+      r("e1", "Mounts.", { ...id, progress: true }),
       r("e1", "Camera?"),
-      r("e1", "Checking camera.", { ...id, ephemeral: true }),
+      r("e1", "Checking camera.", { ...id, progress: true }),
     ];
     const pending = threadsOf(fold(HUB, log, { presence: CLAIMED }))["e1"]!;
     expect(progressOf(pending)).toEqual({});
@@ -426,8 +426,8 @@ describe("ephemeral progress completions and unread tracking", () => {
 
     const seq = [
       c("Check."),
-      r("e1", "Mounts.", { ...CODEX, ephemeral: true }),
-      r("e1", "Camera.", { ...CODEX, ephemeral: true }),
+      r("e1", "Mounts.", { ...CODEX, progress: true }),
+      r("e1", "Camera.", { ...CODEX, progress: true }),
       r("e1", "Both fit.", CODEX),
     ];
     const edited = threadsOf(fold(HUB, [...seq, ed("e2", "Mounts checked.", CODEX)]))[
@@ -458,7 +458,7 @@ describe("ephemeral progress completions and unread tracking", () => {
     const step = [
       c("Which fork?"),
       cl("e1", "Its own.", { responds: "e1" }),
-      cl("e1", "Recording.", { ephemeral: true, turn: "turn-1" }),
+      cl("e1", "Recording.", { progress: true, turn: "turn-1" }),
     ];
     expect(ends(step, gen)).toEqual({});
     expect(ends(step, { ...gen, turn_closed: NOW })).toEqual({});
@@ -469,7 +469,7 @@ describe("ephemeral progress completions and unread tracking", () => {
         [
           ...step,
           r("e1", "Title?"),
-          cl("e4", "Checking.", { ephemeral: true, turn: "turn-1" }),
+          cl("e4", "Checking.", { progress: true, turn: "turn-1" }),
         ],
         ended,
       ),
@@ -480,7 +480,7 @@ describe("ephemeral progress completions and unread tracking", () => {
     const todo = [
       c("Migrate."),
       cl("e1", "Will do.", { responds: "e1", task: { title: "Migrate" } }),
-      cl("e2", "Running.", { ephemeral: true, start: { item: "e2" }, turn: "turn-1" }),
+      cl("e2", "Running.", { progress: true, start: { item: "e2" }, turn: "turn-1" }),
     ];
     expect(ends(todo, { ...gen, turn_closed: NOW })).toEqual({});
     expect(
@@ -499,7 +499,7 @@ describe("ephemeral progress completions and unread tracking", () => {
       c(ROUTES_MSG, CLAUDE),
       act("routes", "choose", { value: ["route-a"] }),
       cl("e1", "Recording.", {
-        ephemeral: true,
+        progress: true,
         start: { item: "e2" },
         turn: "turn-1",
       }),
@@ -513,10 +513,10 @@ describe("ephemeral progress completions and unread tracking", () => {
 
     const emojiLog: Array<Cmd> = [
       c("Schedule?"),
-      r("e1", "Mounts.", { ...CODEX, ephemeral: true }),
+      r("e1", "Mounts.", { ...CODEX, progress: true }),
       { kind: "reply", ...CODEX, parent: "e1", emoji: "👍" },
       r("e1", "Failed.", { ...CODEX, failure: "unavailable", responds: "e1" }),
-      r("e1", "Retrying.", { ...CODEX, ephemeral: true }),
+      r("e1", "Retrying.", { ...CODEX, progress: true }),
       c("Separate?"),
       r("e6", "Separate answer.", CODEX),
     ];
@@ -609,7 +609,7 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
       1: leafPage("G", '<lf-draft id="draft-ops"><pre>Authored.</pre></lf-draft>'),
       2: leafPage(
         "G",
-        '<lf-draft id="draft-ops" restated><pre>Rewritten.</pre></lf-draft>',
+        '<lf-draft id="draft-ops" invalidated><pre>Rewritten.</pre></lf-draft>',
       ),
       3: leafPage("G", '<lf-draft id="draft-ops"><pre>Rewritten.</pre></lf-draft>'),
     };
@@ -626,7 +626,7 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
         text: "R",
         version: 1,
         revision: 2,
-        restated: ["draft-ops"],
+        invalidated: ["draft-ops"],
       },
       { kind: "version", author: "agent", text: "R", version: 2, revision: 3 },
     ];
@@ -641,9 +641,13 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     expect(Result.isFailure(dup) && dup.failure.findings?.[0]?.code).toBe(
       "withdrawn-event",
     );
-    expect(states[4]!.revision_labels).toEqual({ "1": "Draft" });
-    expect(states[5]!.revision_labels).toEqual({ "1": "Draft", "2": "v1" });
-    expect(states[6]!.revision_labels).toEqual({ "1": "Draft", "2": "v1", "3": "v2" });
+    expect(states[4]!.revision_labels).toEqual({ "1": "Unpublished" });
+    expect(states[5]!.revision_labels).toEqual({ "1": "Unpublished", "2": "v1" });
+    expect(states[6]!.revision_labels).toEqual({
+      "1": "Unpublished",
+      "2": "v1",
+      "3": "v2",
+    });
 
     const projs = states.map(
       (s, i) => viewOf(s, i === 7 ? 1 : s.active!.revision).document.projection,
@@ -691,12 +695,12 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
         [1, 2, 3, 4, 5, 6],
       ),
     ).toEqual({
-      1: "Draft",
+      1: "Unpublished",
       2: "v1",
-      3: "Draft after v1",
-      4: "Draft after v1",
+      3: "Unpublished after v1",
+      4: "Unpublished after v1",
       5: "v2",
-      6: "Draft after v2",
+      6: "Unpublished after v2",
     });
   });
 
@@ -706,7 +710,7 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
 
     step(c("Route?", { id: "first", author: "agent", question: true }));
     step(r("first", "Checking.", { id: "chk", author: "agent" }));
-    step(r("first", "Still.", { id: "prog", author: "agent", ephemeral: true }));
+    step(r("first", "Still.", { id: "prog", author: "agent", progress: true }));
     let s = step(r("first", "Hue?", { id: "second", author: "agent", question: true }));
     expect(ownTasks(s)).toEqual([]);
     expect(userQs(s).map((q) => q.id)).toEqual(["message:first", "message:second"]);
@@ -771,11 +775,11 @@ describe("served-state tail patches and per-page memory isolation", () => {
     (d["browser"] as { readonly basis: { readonly key: string } }).basis.key;
   const tailBetween = (before: ServedReading, after: ServedReading) =>
     Effect.gen(function* () {
-      const store = makeTailStore();
-      const heldBasis = keyOf(store.formatDelivery(before as unknown as Cmd));
+      const store = makeDeltaStore();
+      const stateKey = keyOf(store.formatDelivery(before as unknown as Cmd));
       return store.formatDelivery(after as unknown as Cmd, {
-        heldBasis,
-      }) as unknown as ServedTail;
+        stateKey,
+      }) as unknown as ServedDelta;
     });
 
   test("widget pick, thread reply, and per-source data write send only what changed regardless of size", () =>
@@ -867,7 +871,7 @@ describe("served-state tail patches and per-page memory isolation", () => {
             ),
             (tail) =>
               new Map(
-                (tail.patch as ReadonlyArray<TailPatchOp>).map((op) => [
+                (tail.patch as ReadonlyArray<DeltaPatchOp>).map((op) => [
                   op.at.join("."),
                   "value" in op ? op.value : undefined,
                 ]),
@@ -902,8 +906,8 @@ describe("served-state tail patches and per-page memory isolation", () => {
           c("Why?", { attempt: "why-was-this-asked" }),
           c("And?"),
         ]) as unknown as Cmd;
-        const pageStore = makeTailStore();
-        const sampleStore = makeTailStore();
+        const pageStore = makeDeltaStore();
+        const sampleStore = makeDeltaStore();
         const held = keyOf(pageStore.formatDelivery(first));
 
         for (let i = 0; i < REMEMBERED + 2; i++) {
@@ -911,21 +915,21 @@ describe("served-state tail patches and per-page memory isolation", () => {
             fold(plain, [c(`Sample ${i}?`)]) as unknown as Cmd,
           );
         }
-        expect("since" in pageStore.formatDelivery(later, { heldBasis: held })).toBe(
+        expect("since" in pageStore.formatDelivery(later, { stateKey: held })).toBe(
           true,
         );
 
-        const freshStore = makeTailStore();
-        const whole = freshStore.formatDelivery(first, { heldBasis: held });
+        const freshStore = makeDeltaStore();
+        const whole = freshStore.formatDelivery(first, { stateKey: held });
         expect("since" in whole).toBe(false);
         expect(
           (whole["events"] as ReadonlyArray<{ id: string }>).map((e) => e.id),
         ).toEqual(["e1"]);
         expect(
-          "since" in freshStore.formatDelivery(later, { heldBasis: keyOf(whole) }),
+          "since" in freshStore.formatDelivery(later, { stateKey: keyOf(whole) }),
         ).toBe(true);
         expect(
-          "since" in pageStore.formatDelivery(first, { heldBasis: "not a key" }),
+          "since" in pageStore.formatDelivery(first, { stateKey: "not a key" }),
         ).toBe(false);
       }),
     ));

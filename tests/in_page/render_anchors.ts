@@ -18,8 +18,9 @@ import {
   ThreadActions,
   whenApplicationPresented,
 } from "/runtime/check-api.js";
+import { Focus } from "/runtime/effect-widget.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import { dressCode, focusDestination, shadowStage } from "/runtime/widget-api.js";
+import { highlightCode, mountShadowRoot } from "/runtime/widget-api.js";
 import { reading, type AnchorReading } from "./anchors.js";
 import { layoutChanged } from "../../dev/in_page/layout_passes.js";
 import { threadRow } from "./thread_reading.js";
@@ -48,7 +49,7 @@ const highlightsIn = (code: Element) => {
   return ranges;
 };
 
-/** Colour `code` again in another language (`dressCode`), twice, and say what that
+/** Colour `code` again in another language (`highlightCode`), twice, and say what that
  *  kept: its nodes and their text, the language it now names, and highlights that are
  *  new, then the same over the repeat. */
 export async function redressAs(code: HTMLElement, language: string) {
@@ -57,9 +58,9 @@ export async function redressAs(code: HTMLElement, language: string) {
   const markText = mark?.firstChild;
   const previous = highlightsIn(code);
   code.className = `language-${language}`;
-  await dressCode(code);
+  await highlightCode(code);
   const repainted = highlightsIn(code);
-  await dressCode(code);
+  await highlightCode(code);
   const again = highlightsIn(code);
   return {
     nodesKept:
@@ -85,9 +86,9 @@ export async function dressWhileRewritten(after: Element): Promise<string> {
   const pre = Object.assign(document.createElement("pre"), { id: "rewritten" });
   after.after(pre);
   pre.append(code);
-  const first = dressCode(code);
+  const first = highlightCode(code);
   code.textContent = "new = 2";
-  await Promise.all([first, dressCode(code)]);
+  await Promise.all([first, highlightCode(code)]);
   return code.textContent;
 }
 
@@ -106,7 +107,7 @@ export function wordsDrawn(
     }));
 }
 
-/** Stage `host` twice (`shadowStage`), the second time keeping a container holding a
+/** Stage `host` twice (`mountShadowRoot`), the second time keeping a container holding a
  *  field the user is in, with words and a selection in it, and say what stands after:
  *  the paragraphs and comments its stage holds, the container's label as painted after
  *  the restaging, and the field's focus, words and selection. */
@@ -119,12 +120,12 @@ export function restage(host: Element) {
   label.textContent = "Before restaging";
   const old = document.createElement("p");
   old.textContent = "old reading";
-  shadowStage(host, [old, document.createComment("old stage"), container]);
+  mountShadowRoot(host, [old, document.createComment("old stage"), container]);
   input.focus();
   input.setSelectionRange(2, 5);
   const next = document.createElement("p");
   next.textContent = "new reading";
-  shadowStage(host, [next, container]);
+  mountShadowRoot(host, [next, container]);
   label.textContent = "After restaging";
   const staged = [...(host.shadowRoot?.childNodes ?? [])];
   return {
@@ -146,7 +147,7 @@ export function stagedPassage(host: Element): AnchorReading {
   first.textContent = "first";
   const last = document.createElement("p");
   last.textContent = "last";
-  shadowStage(host, [first, last]);
+  mountShadowRoot(host, [first, last]);
   const [start, end] = [first.firstChild, last.firstChild];
   if (!start || !end) throw new Error("a staged paragraph holds no text");
   const range = document.createRange();
@@ -193,7 +194,7 @@ export function enterForwarding(arrival: "native" | "return"): void {
   one.addEventListener("focus", () => root.getElementById("two")?.focus(), {
     once: true,
   });
-  if (arrival === "return") focusDestination(one, "return");
+  if (arrival === "return") Focus.to(one, "return");
   else one.focus();
 }
 
@@ -208,7 +209,7 @@ export function foreignHostQuery() {
   const host = foreign.createElement("lf-framed-stage");
   document.body.append(host);
   const words = document.createElement("p");
-  shadowStage(host, [words]);
+  mountShadowRoot(host, [words]);
   const found = (root: Element) => queryAllUnder(root, "p").includes(words);
   return {
     foreign: !(host instanceof Element),
@@ -238,12 +239,12 @@ export async function marksBuiltOver(times: number): Promise<number> {
 }
 
 /** Put a host of `host`'s tag in its place, its light DOM `markup` staged alike through
- *  `shadowStage` while it stands apart, a frame or two before the swap, so nothing the
+ *  `mountShadowRoot` while it stands apart, a frame or two before the swap, so nothing the
  *  staging did reads the page after it. */
 export async function stageAgain(host: Element, markup: string): Promise<void> {
   const next = document.createElement(host.localName);
   next.innerHTML = markup;
-  shadowStage(next, [...next.childNodes]);
+  mountShadowRoot(next, [...next.childNodes]);
   await frame();
   await frame();
   next.id = host.id;

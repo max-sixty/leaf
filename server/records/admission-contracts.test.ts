@@ -1,5 +1,5 @@
 /**
- * Contract tests for event admission, instance contracts, served history/undo
+ * Contract tests for event admission, custom detail schemas, served history/undo
  * wording, HTTP undo & concurrent double-undo serialization, reactions, and
  * recorded dependencies.
  */
@@ -26,9 +26,8 @@ import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { UNCLAIMED, leafPage } from "./test-helpers";
 import { type EventRecord, readEvents, toEventRecord } from "./events";
 import type { RefusedError } from "../platform/refusals";
-import { markupFindings } from "./markup-checks";
 import { pageReading, retirementOutcomes } from "./projection";
-import { contents, coordinateKey, restatedUnder } from "./threads";
+import { contents, coordinateKey, invalidatedUnder } from "./threads";
 import { withPageTransaction } from "./transaction";
 
 const NOW = "2026-09-19T12:00:00+00:00";
@@ -149,52 +148,36 @@ const servedReading = (
   };
 };
 
-const makeInstanceInputRegistry = (): ComposedRegistry =>
+const makeCustomInputRegistry = (maximum = 9): ComposedRegistry =>
   composeDefaultLayer(
     [
       {
         "lf-input-box": {
-          description: "Generic custom payload with instance-selected schemas.",
+          description: "Generic custom payload with a declared detail schema.",
           verbatim: true,
           attributes: {
             type: "object",
-            properties: { restated: { type: "boolean" }, shape: { type: "string" } },
+            properties: { invalidated: { type: "boolean" } },
             additionalProperties: false,
           },
           verbs: {
             submit: {
               unit: "widget",
-              contract: { field: "payload", attribute: "shape" },
               detail: {
                 type: "object",
-                properties: { payload: { type: "object" } },
+                properties: {
+                  payload: {
+                    type: "object",
+                    properties: { count: { type: "integer", maximum } },
+                    required: ["count"],
+                    additionalProperties: false,
+                  },
+                },
                 required: ["payload"],
                 additionalProperties: false,
               },
             },
           },
-        },
-        $data: {
-          contracts: Object.fromEntries(
-            (
-              [
-                ["small", 2],
-                ["large", 9],
-              ] as const
-            ).map(([name, maximum]) => [
-              name,
-              {
-                description: `A count no larger than ${maximum}.`,
-                schema: {
-                  $defs: { count: { type: "integer", maximum } },
-                  type: "object",
-                  properties: { count: { $ref: "#/$defs/count" } },
-                  required: ["count"],
-                  additionalProperties: false,
-                },
-              },
-            ]),
-          ),
         },
       },
     ],
@@ -212,7 +195,7 @@ describe("Event admission contracts", () => {
           verbatim: true,
           attributes: {
             type: "object",
-            properties: { restated: { type: "boolean" } },
+            properties: { invalidated: { type: "boolean" } },
             additionalProperties: false,
           },
           verbs: {
@@ -305,29 +288,22 @@ describe("Event admission contracts", () => {
     expect(retirementOutcomes(new Map([[decision, cleared]])).size).toBe(0);
   });
 
-  it("validates instance contracts at admission, rechecks across revisions, and follows thread markup", () => {
-    const registry = makeInstanceInputRegistry();
-    const doc = parseSourceDocument(
-      '<lf-input-box id="small" shape="small"></lf-input-box><lf-input-box id="large" shape="large"></lf-input-box><lf-input-box id="open"></lf-input-box>',
-    );
-    const view = createMemoryPageView({ document: doc, registry });
-    const submit = (widget: string, payload: unknown) =>
-      admit(view, [], {
+  it("validates custom detail schemas at admission, allows answer clears across schema changes, and follows thread markup", () => {
+    const smallRegistry = makeCustomInputRegistry(2);
+    const largeRegistry = makeCustomInputRegistry(9);
+    const doc = parseSourceDocument('<lf-input-box id="input"></lf-input-box>');
+    const smallView = createMemoryPageView({ document: doc, registry: smallRegistry });
+    const submit = (payload: unknown) =>
+      admit(smallView, [], {
         kind: "action",
         revision: 1,
-        widget,
+        widget: "input",
         verb: "submit",
         detail: { payload },
       });
 
-    expect(ok(submit("small", { count: 2 }))["detail"]).toEqual({
+    expect(ok(submit({ count: 2 }))["detail"]).toEqual({
       payload: { count: 2 },
-    });
-    expect(ok(submit("large", { count: 7 }))["detail"]).toEqual({
-      payload: { count: 7 },
-    });
-    expect(ok(submit("open", { unconstrained: true }))["detail"]).toEqual({
-      payload: { unconstrained: true },
     });
 
     for (const [payload, field] of [
@@ -336,27 +312,13 @@ describe("Event admission contracts", () => {
       [{}, "/payload"],
       [{ count: 2, extra: true }, "/payload"],
     ] as const) {
-      const f = refused(submit("small", payload));
+      const f = refused(submit(payload));
       expect([f.code, f.values["field"]]).toEqual(["invalid-detail", field]);
     }
 
-    const unknownDoc = parseSourceDocument(
-      '<lf-input-box id="unknown" shape="missing"></lf-input-box>',
-    );
-    expect(
-      markupFindings(unknownDoc, registry).find((f) => f.code === "instance-contract")
-        ?.values["contract"],
-    ).toBe("missing");
-
-    // Multi-revision domain change: r1=large -> r2=small -> r3=large.
-    const large = createSourceReading(
-      parseSourceDocument('<lf-input-box id="input" shape="large"></lf-input-box>'),
-      registry,
-    );
-    const small = createSourceReading(
-      parseSourceDocument('<lf-input-box id="input" shape="small"></lf-input-box>'),
-      registry,
-    );
+    // Multi-revision schema change: r1=large -> r2=small -> r3=large.
+    const large = createSourceReading(doc, largeRegistry);
+    const small = createSourceReading(doc, smallRegistry);
     const multiView = createMemoryPageView({
       revisions: new Map([
         [1, large],
@@ -397,20 +359,16 @@ describe("Event admission contracts", () => {
 
     // The user clears an answer whatever the verb's own schema asks for, and a revision
     // that changes the schema keeps the clear.
-    const asking = {
-      ...registry,
-      "lf-input-box": {
-        ...(registry["lf-input-box"] as RegistryObject),
-        question: "submit",
-      },
-    } as ComposedRegistry;
-    const asked = (["large", "small"] as const).map((shape) =>
-      createSourceReading(
-        parseSourceDocument(
-          `<lf-input-box id="input" shape="${shape}"></lf-input-box>`,
-        ),
-        asking,
-      ),
+    const withQuestion = (reg: ComposedRegistry): ComposedRegistry =>
+      ({
+        ...reg,
+        "lf-input-box": {
+          ...(reg["lf-input-box"] as RegistryObject),
+          question: "submit",
+        },
+      }) as ComposedRegistry;
+    const asked = [largeRegistry, smallRegistry].map((reg) =>
+      createSourceReading(doc, withQuestion(reg)),
     );
     const askingView = createMemoryPageView({
       revisions: new Map([
@@ -434,7 +392,7 @@ describe("Event admission contracts", () => {
       "invalid-detail",
     );
 
-    // Thread reply markup instance contract.
+    // Thread reply markup custom detail schema.
     const threadBase = [
       { kind: "comment", text: "Choose a count." },
       {
@@ -442,7 +400,7 @@ describe("Event admission contracts", () => {
         author: "agent",
         parent: "e1",
         revision: 1,
-        text: 'Choose here:\n\n<lf-input-box id="thread-input" shape="large"></lf-input-box>',
+        text: 'Choose here:\n\n<lf-input-box id="thread-input"></lf-input-box>',
       },
     ];
     const threadAction = servedReading(
@@ -456,7 +414,7 @@ describe("Event admission contracts", () => {
           detail: { payload: { count: 7 } },
         },
       ],
-      registry,
+      largeRegistry,
     ).events.at(-1)!;
     expect(
       threadAction.kind === "action" && [
@@ -476,7 +434,7 @@ describe("Event admission contracts", () => {
             detail: { payload: { count: 10 } },
           },
         ],
-        registry,
+        largeRegistry,
       ),
     ).toThrow(/invalid-detail/);
   });
@@ -922,7 +880,7 @@ describe("Event admission contracts", () => {
               )).kind,
             ).toBe("reply");
 
-            // 4. Dependencies, attention override, retry idempotency, restatedUnder, and appendAllAdmitted chaining.
+            // 4. Dependencies, attention override, retry idempotency, invalidatedUnder, and appendAllAdmitted chaining.
             const pickCmd = {
               kind: "action",
               revision: 1,
@@ -945,12 +903,20 @@ describe("Event admission contracts", () => {
               );
               const within = enclosingIds(parseSourceDocument(BASIC_PAGE));
               expect(
-                restatedUnder(accepted, new Map([["flag-first", 2]]), contents(within)),
+                invalidatedUnder(
+                  accepted,
+                  new Map([["flag-first", 2]]),
+                  contents(within),
+                ),
               ).toEqual(["flag-first"]);
               const moved = new Map(within);
               moved.set("flag-first", ["elsewhere", "flag-first"]);
               expect(
-                restatedUnder(accepted, new Map([["flag-first", 2]]), contents(moved)),
+                invalidatedUnder(
+                  accepted,
+                  new Map([["flag-first", 2]]),
+                  contents(moved),
+                ),
               ).toEqual([]);
             }
 

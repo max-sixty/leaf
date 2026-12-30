@@ -276,7 +276,7 @@ type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: str
 // The color the word Leaf wears for where the agent's side of a page stands
 // (server/records/activity.ts), in Claude Code's theme. The band stands in the session's
 // own window, which shows whether the session works, so it says of each page only where
-// the page's own work stands: at work on it, warning when the agent is away or updates wait on an unheld
+// the page's own work stands: at work on it, warning when the agent is away or updates wait on an unclaimed
 // page (`reclaim`), and muted otherwise where no session holds the page.
 function toneOf({ presence, state, intervention }: Leaf["activity"]) {
   if (state === "running") return "suggestion";
@@ -581,7 +581,7 @@ async function payloadOf($: EngineInterface, event: string, during = turnOf($)) 
   };
 }
 
-// The last handover begun. They run one at a time, since Leaf reads what waits before
+// The last handoff begun. They run one at a time, since Leaf reads what waits before
 // it records what it handed over, so two at once would hand over the same input, and
 // in the order of their events, since a turn's Stop run after the next turn's prompt
 // would close that next turn.
@@ -945,8 +945,8 @@ async function turnEnded($: EngineInterface, session: string) {
 }
 
 /** Fork the conversation lightly with Leaf's `request`, as Leaf wrote it
- * (`instructions.light_fork`), and what Leaf notes of the fork: its `answer`, or why it
- * gave none (`failed`), with its usage.
+ * (`light-fork` in `server/agents/instructions.ts`), and what Leaf notes of the fork:
+ * its `answer`, or why it gave none (`failed`), with its usage.
  * `$.model.fork` resends the conversation with the main thread's model, system prompt
  * and tools, so the cache serves the conversation, and denies the
  * fork every tool call; it takes no answer schema, so Leaf checks the answer against

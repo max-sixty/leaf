@@ -69,7 +69,7 @@ both comments cleanly and save it.
         display: block;
         inline-size: 100%;
         block-size: auto;
-        border: 1px solid var(--lf-border);
+        border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
       }
     </style>

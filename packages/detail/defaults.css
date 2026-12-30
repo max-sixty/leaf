@@ -2,66 +2,72 @@
    turned wherever the reader is. */
 lf-dial {
   display: block;
+  --lf-dial-top: var(--lf-top);
+  --lf-dial-bar-h: calc(var(--lf-control-height) + 6px + 2 * var(--lf-sp-1));
+}
+/* The bar is a sticky header, so what it governs sticks below it, such as a table's
+   column names. */
+lf-dial > :not(.lf-dial-bar) {
+  --lf-top: calc(var(--lf-dial-top) + var(--lf-dial-bar-h));
 }
 /* Reserve the bar's row while the dial's code loads so its arrival does not shift. */
 html[data-lf-interactive] lf-dial[inert]::before {
   content: "";
   display: block;
-  min-block-size: calc(var(--lf-line) + var(--lf-sp-2));
-  margin-block: var(--lf-sp-3);
+  min-block-size: var(--lf-dial-bar-h);
+  margin: calc(var(--lf-block-gap) - var(--lf-sp-1)) 0;
 }
 .lf-dial-bar {
   position: sticky;
-  top: var(--lf-top, 0px);
+  top: var(--lf-top);
+  --lf-head-inset: var(--lf-sp-1);
   z-index: 2;
-  display: block;
+  margin-block: calc(var(--lf-block-gap) - var(--lf-sp-1));
+  padding-block: var(--lf-sp-1);
+  /* The Layout widens the dial's own box round the blocks that break out of the column,
+     by a negative margin and an equal padding (layouts.css, `data-lf-reach`). The same
+     two here take the bar's ground across all of them. */
+  margin-inline: inherit;
+  padding-inline: inherit;
+  background: var(--lf-surface);
+}
+/* The depths and the sheets that hang from them, at the column's end. */
+.lf-dial-control {
+  position: relative;
   inline-size: fit-content;
   max-inline-size: 100%;
-  margin-block: var(--lf-sp-3);
   margin-inline-start: auto;
-  min-block-size: calc(var(--lf-line) + var(--lf-sp-2));
   anchor-scope: --lf-dial-skim, --lf-dial-read, --lf-dial-all;
 }
-/* 88rem is where the bar clears the comment rail beside a column of the default
-   `--lf-col`. An export shows every tab at once, so docked bars would stack.
-   `data-rail="none"` gives the margin to the page's own content. */
+/* Where the page leaves the margin empty, the bar stands in it instead and covers
+   nothing. 88rem is where it clears the comment rail beside a column of the default
+   `--lf-col`. A block that may run past the column takes the margin for itself: one with
+   a `space`, or a flow's own code block or table (layouts.css). So does a page with
+   `data-rail="none"`. An export shows every tab at once, so docked bars would stack. */
 @media screen and (pointer: fine) {
   @container (width >= 88rem) {
     @container style(--lf-allocates-space: 1) {
-      html[data-lf-interactive] body:not([data-rail="none"]) {
-        & lf-dial[inert]::before {
+      html[data-lf-interactive]
+        body:not([data-rail="none"])
+        lf-dial:not(:has([data-lf-space], [data-lf-flow] > :is(pre, table))) {
+        --lf-dial-bar-h: 0px;
+        &[inert]::before {
           display: none;
         }
-        & .lf-dial-bar {
+        & > .lf-dial-bar {
           position: fixed;
           top: calc(var(--lf-top) + var(--lf-sp-4));
           inset-inline-end: var(--lf-sp-4);
           margin: 0;
+          padding: 0;
+          background: none;
         }
       }
     }
   }
 }
-/* Under a finger the bar spans the column, since a phone's is little wider than the bar
-   and would show the first letters of each line passing beside it. */
-@media (pointer: coarse) {
-  .lf-dial-bar,
-  .lf-dial-depths {
-    inline-size: auto;
-  }
-}
-/* The three depths are one width, the widest one's, so the row reads as one control
-   and what stands under each depth lines up with it. In a column too narrow for that,
-   each keeps its words whole and the others share what is left. */
-.lf-dial-depths {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(max-content, 1fr);
-  font: var(--lf-font-compact);
-}
 .lf-dial-depth {
-  justify-content: center;
-  text-align: center;
+  padding-inline: min(1em, 2.5vw);
 }
 .lf-dial-depth[data-lf-dial="skim"] {
   anchor-name: --lf-dial-skim;
@@ -93,34 +99,26 @@ html[data-lf-interactive] lf-dial[inert]::before {
   margin-block-end: calc(-1 * var(--lf-sp-3));
 }
 
-/* Each depth's time on a line of its own under its word, a step quieter (dial.js).
-   The two lines fit a one-line control's height, so the dial stands no taller than a
-   row of words and its first paint holds its room; larger type grows the control.
-   The time is quieter by its smaller face alone: it wears its word's colour, since an
-   unchosen depth's word is already --lf-muted, the dimmest text that holds 4.5:1. */
-.lf-dial-depth {
-  min-block-size: var(--lf-line);
-  padding-block: 0;
-  padding-inline: min(1em, 2.5vw);
-}
+/* Each depth's time, a step quieter than its word. */
 .lf-dial-time {
-  display: block;
-  font: var(--lf-font-fine);
-  color: inherit;
+  font: var(--lf-font-small);
   font-variant-numeric: tabular-nums;
+}
+.lf-dial-depth[aria-checked="false"] > .lf-dial-time {
+  color: var(--lf-muted);
 }
 
 /* Pointing at a depth, on the page: what turning to it would hide fades, and where it
-   would open more wears a dashed ring, the mark of a state not yet taken. */
+   would open more wears a ring. */
 [data-lf-dial-ghost="goes"] {
   opacity: 0.22;
   transition: opacity var(--lf-motion-disclosure) ease;
 }
 details:not([open])[data-lf-dial-ghost="comes"] > summary,
 .lf-dial-more[data-lf-dial-ghost="comes"] {
-  outline: 1.5px dashed var(--lf-accent);
+  outline: 1.5px solid var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
 }
 
 /* Pointing at a depth hangs each depth's page under its button as a sheet of its own,
@@ -143,13 +141,13 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
 /* The sheets and the frame arrive as one, a short drop and a fade as quick as a
    disclosure, so the frame stands round its sheet from the first frame, as a ring
    stands round the place a walk lands on. Each sheet and the accent frame anchor
-   directly to its `.lf-dial-depth` radio button via `.lf-dial-bar` as their shared
-   containing block, keeping alignment even when a narrow column makes the three radio
-   tracks unequal or `controls.css` changes its inset. The `::before` layer bridges the
-   pointer across the gap above and between the sheets so leaving one sheet for another
-   never leaves `.lf-dial-bar`. */
+   directly to its `.lf-dial-depth` radio button via `.lf-dial-control` as their shared
+   containing block, and all are one width, so their lengths compare. The `::before`
+   layer bridges the pointer across the gap above and between the sheets so leaving one
+   sheet for another never leaves `.lf-dial-control`. */
 .lf-dial-hang {
   display: contents;
+  --lf-dial-sheet: 72px;
 }
 .lf-dial-hang::before {
   content: "";
@@ -161,15 +159,11 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
 .lf-dial-hang-column {
   position: absolute;
   inset-block-start: calc(100% + 5px);
-  inset-inline-start: anchor(start);
-  inline-size: anchor-size(width);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  padding-inline: 3px;
+  inset-inline-start: calc(anchor(center) - var(--lf-dial-sheet) / 2);
+  inline-size: var(--lf-dial-sheet);
   transition:
-    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
-    opacity var(--lf-motion-disclosure) var(--lf-motion-ease);
+    translate var(--lf-motion-disclosure) ease-out,
+    opacity var(--lf-motion-disclosure) ease-out;
   @starting-style {
     translate: 0 -4px;
     opacity: 0;
@@ -185,14 +179,14 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   position-anchor: --lf-dial-all;
 }
 .lf-dial-hang-page {
-  --lf-ground: var(--lf-card);
+  --lf-surface: var(--lf-card);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   padding: 4px 7px;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   box-shadow: var(--lf-raise-1);
   transition: box-shadow var(--lf-motion-disclosure) ease;
 }
@@ -215,7 +209,7 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
 .lf-dial-hang-bars > span {
   flex: none;
   box-sizing: border-box;
-  border-block-end: 1px solid var(--lf-ground);
+  border-block-end: 1px solid var(--lf-surface);
 }
 .lf-dial-hang-text {
   background: repeating-linear-gradient(
@@ -229,25 +223,24 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   background: currentColor;
 }
 .lf-dial-hang-picture {
-  background: color-mix(in srgb, var(--lf-series-1) 55%, var(--lf-ground));
+  background: color-mix(in srgb, var(--lf-series-1) 55%, var(--lf-surface));
 }
 .lf-dial-hang-frame {
   position: absolute;
   inset-block-start: calc(100% + 2px);
-  inset-inline-start: anchor(start);
-  inline-size: anchor-size(width);
+  inset-inline-start: calc(anchor(center) - var(--lf-dial-sheet) / 2 - 3px);
+  inline-size: calc(var(--lf-dial-sheet) + 6px);
   box-sizing: border-box;
   block-size: calc(var(--sheet) + 6px);
   border: 1.5px solid var(--lf-accent);
-  border-radius: calc(var(--lf-r) + var(--lf-r-s));
+  border-radius: calc(var(--lf-r) * 1.5);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-accent) 14%, transparent);
   pointer-events: none;
   transition:
-    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
-    opacity var(--lf-motion-disclosure) var(--lf-motion-ease),
-    inset-inline-start var(--lf-motion-fold) var(--lf-motion-ease),
-    inline-size var(--lf-motion-fold) var(--lf-motion-ease),
-    block-size var(--lf-motion-fold) var(--lf-motion-ease);
+    translate var(--lf-motion-disclosure) ease-out,
+    opacity var(--lf-motion-disclosure) ease-out,
+    inset-inline-start var(--lf-motion-fold) ease-out,
+    block-size var(--lf-motion-fold) ease-out;
   @starting-style {
     translate: 0 -4px;
     opacity: 0;

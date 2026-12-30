@@ -585,12 +585,7 @@ test("a control a widget built is told from a label it wrote", async ({
       };
       const presses = [
         ...document.querySelectorAll<HTMLElement>("[data-lf-offer]"),
-      ].filter(
-        (el) =>
-          el.dataset["lfOffer"] !== "" &&
-          !el.matches(".lf-anchored-comment-box-rest") &&
-          !el.hidden,
-      );
+      ].filter((el) => el.dataset["lfOffer"] !== "" && !el.hidden);
       const said = [
         document.querySelector<HTMLElement>("#intro > .lf-tag")!,
         document.querySelector<HTMLElement>("#owner-fact > .lf-tag")!,

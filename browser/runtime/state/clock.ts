@@ -1,7 +1,7 @@
 // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
-import { Atom, Context, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import type { ServedState } from "../../types/contract.js";
 
@@ -23,12 +23,15 @@ export type ServerClockService = Readonly<{
   activityTransitionDue: (state: ServedState | null) => boolean;
 }>;
 
-function createServerClock(): ServerClockService {
+function createServerClock(effectClock: {
+  readonly currentTimeMillisUnsafe: () => number;
+}): ServerClockService {
   let skew = 0;
   let hasSkew = false;
   // The skew the clock was last set against.
   let notifiedSkew = 0;
-  const wallNow = () => Date.now() + skew;
+  const nowMillis = () => effectClock.currentTimeMillisUnsafe();
+  const wallNow = () => nowMillis() + skew;
   clock.set(wallNow());
   return {
     // When a gesture was made, on the clock every other reading of a message uses. A
@@ -46,7 +49,7 @@ function createServerClock(): ServerClockService {
       if (!now) return;
       const parsed = Date.parse(now);
       if (Number.isNaN(parsed)) return;
-      const next = parsed - Date.now();
+      const next = parsed - nowMillis();
       const first = !hasSkew;
       hasSkew = true;
       // Every reading carries the server's time to the millisecond, so the measured skew
@@ -70,7 +73,10 @@ function createServerClock(): ServerClockService {
 export class ServerClock extends Context.Service<ServerClock, ServerClockService>()(
   "leaf/ServerClock",
 ) {
-  static readonly layer = Layer.sync(ServerClock, createServerClock);
+  static readonly layer = Layer.effect(
+    ServerClock,
+    Effect.clockWith((effectClock) => Effect.succeed(createServerClock(effectClock))),
+  );
 }
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
@@ -175,8 +181,8 @@ export const namesMoment = (ts: string | null | undefined): ts is string =>
 // `namesMoment` accepts. Within the hour it says an age, which follows the clock
 // (`recent`); past it, its time and day, which follow only the day, so a tick, or a
 // calibration that puts the moment back within the hour, formats a time of day only
-// where the words change. A drawn message reads its own
-// (records/thread/transcript.js, `SaidTime`), so a tick redraws the time of each message
+// where the words change. A drawn timestamp reads its own
+// (state/clock-tooltip.js, `SaidTime`), so a tick redraws only each moment
 // whose words it changes, and nothing else.
 export const Said = UiAtom.family(
   Atom.family((ts: string) => {

@@ -6,18 +6,10 @@
     "example": "<lf-conversation-workspace id=\"reader-example\"></lf-conversation-workspace>"
   },
   "lf-thread-inbox": {
-    "description": "A headless conversation inbox reading and acting on Leaf threads through /runtime/threads.js without registering a PrimaryReader or ThreadCards.",
+    "description": "A headless conversation inbox reading and acting on Leaf threads through /runtime/threads.js without registering a PrimaryThreadView or ThreadCards.",
     "attributes": { "required": ["id"] },
     "content": "empty",
     "example": "<lf-thread-inbox id=\"inbox-example\"></lf-thread-inbox>"
-  },
-  "lf-margin-entry-gallery": {
-    "description": "A developer exhibit of one live page-edge control, drawn beside it and as a labeled Page Map row.",
-    "attributes": { "required": ["id"] },
-    "content": "empty",
-    "exhibit": true,
-    "instructions": "Use this only in the feature gallery. Ordinary pages demonstrate controls through the live widgets that own them.",
-    "example": "<lf-margin-entry-gallery id=\"margin-entry-gallery\"></lf-margin-entry-gallery>"
   },
   "lf-document-gallery": {
     "description": "A gallery producer whose changing Markdown is read by a text document.",
@@ -28,21 +20,21 @@
         "contract": "text-document"
       }
     },
-    "exhibit": true,
+    "demo": true,
     "example": "<lf-document-gallery id=\"document-producer\"></lf-document-gallery>"
   },
   "lf-connection-read": {
     "description": "A gallery control that reads /items through the host's example connection and says what came back.",
     "attributes": { "required": ["id"] },
     "content": "empty",
-    "exhibit": true,
+    "demo": true,
     "example": "<lf-connection-read id=\"connection-read\"></lf-connection-read>"
   },
   "lf-headline-generation": {
     "description": "A gallery control that asks the host's model for a five-word headline and shows it with the model's name.",
     "attributes": { "required": ["id"] },
     "content": "empty",
-    "exhibit": true,
+    "demo": true,
     "example": "<lf-headline-generation id=\"headline-generation\"></lf-headline-generation>"
   },
   "lf-shortcut-note": {
@@ -57,7 +49,7 @@
       "required": ["id"]
     },
     "content": "empty",
-    "exhibit": true,
+    "demo": true,
     "example": "<lf-shortcut-note id=\"local-shortcuts\" tabindex=\"0\"></lf-shortcut-note>"
   }
 }

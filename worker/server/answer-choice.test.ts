@@ -90,7 +90,7 @@ const openPage = Effect.fnUntraced(function* (
     fail: (...presses: ReadonlyArray<string>) =>
       withPageTransaction(pageDir, {}, (tx) =>
         tx.appendAdmitted({
-          kind: "pickup",
+          kind: "delivery",
           author: "page",
           phase: "failed",
           session: "demo",

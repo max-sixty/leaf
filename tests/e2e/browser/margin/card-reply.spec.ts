@@ -183,7 +183,7 @@ async function agentSays(
     parent?: string;
     responds?: string;
     question?: boolean;
-    ephemeral?: boolean;
+    progress?: boolean;
   }>,
 ) {
   const { parent = LONG_THREAD_ROOT.id, ...rest } = extra ?? {};
@@ -839,7 +839,7 @@ test("a margin card rings as one frame and keeps its reply ring over an error", 
     const reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text");
     await reply.focus();
     await expect(reply).toBeFocused();
-    await marginCardInPage.call("failDraft", reply, "Draft kept; can't be edited here");
+    await marginCardInPage.call("failDraft", reply, "Draft kept; can’t be edited here");
     await expect(page.locator(".lf-margin-preview .lf-compose-error")).toBeVisible();
     await rendered(page);
     const drawn = await ringsDrawn(page);
@@ -1028,6 +1028,47 @@ test("replies after Next question follow the card's end", async ({ page, serve }
   expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height + 1);
 });
 
+test("a card over its words shows the reply to an answer the user picked", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LOW_PASSAGE_PAGE, {
+    events: [LONG_THREAD_ROOT, ASKING_REPLY],
+  });
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await resized(page, 1000, 900);
+  await page
+    .locator("#open")
+    .evaluate((el) =>
+      scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.85),
+    );
+  await rendered(page);
+  await page.keyboard.press("q");
+  const card = page.locator(".lf-margin-preview");
+  await expect(card.locator("lf-options#first")).toBeFocused();
+  await expect(card).toHaveAttribute("data-lf-thread-placement", "above");
+  await cardAtRest(page);
+  const news = card.locator(".lf-thread-news");
+  const menu = card.locator("#first-menu");
+
+  // While the user chooses, the answers stay where they aim.
+  const stood = (await menu.boundingBox())!;
+  await agentSays(page, served, "Take your time.");
+  await expect(news).toHaveText("1 new");
+  expectNearObject((await menu.boundingBox())!, stood, 0.5);
+
+  await sending(page, "the pick", () => menu.click());
+  await agentSays(page, served, "The menu goes first, then.");
+  await expect(card.locator(".lf-msg", { hasText: "goes first, then" })).toBeVisible();
+  await expect(news).toHaveCount(0);
+
+  // A message the user clicks into stays where they read it.
+  await card.getByText("goes first, then").click();
+  await agentSays(page, served, "The dialog follows it.");
+  await expect(news).toHaveText("1 new");
+});
+
 test("Next question brings options in a card's answer into view", async ({
   page,
   serve,
@@ -1189,7 +1230,7 @@ test("the answer to a comment sent low in the window shows whole", async ({
     page,
     served,
     "Checking how the sizes were estimated and where the page says so.",
-    { parent: root, ephemeral: true },
+    { parent: root, progress: true },
   );
   await expectShowsWhole("Checking how the sizes");
 
@@ -3430,7 +3471,7 @@ test("a card keeps the message above each later reply", async ({ browser, serve 
       await agentSays(page, served, "Tracing each one first.");
       if (withWorking) {
         await agentSays(page, served, "Reading how each layer closes. ".repeat(14), {
-          ephemeral: true,
+          progress: true,
         });
         await rendered(page);
         expect(await overflowOf(transcript)).toBeGreaterThan(10);
@@ -3599,7 +3640,7 @@ test("agent work leaves a transcript where the user scrolled it", async ({
     await expect(preview).toContainText("On it");
     await rendered(page);
     expectNear(await read(transcript), place, 1);
-    await served.appendEvent({ kind: "handover", author: "agent" });
+    await served.appendEvent({ kind: "handoff", author: "agent" });
     await told(page);
     await rendered(page);
     expectNear(await read(transcript), place, 1);
@@ -3818,7 +3859,7 @@ test("an answer a card followed stays with the turn as its picture outgrows it",
       await sendTurn(page, preview, "And the capture?");
       if (thread === "after progress") {
         await agentSays(page, served, "Checking the release capture. ".repeat(20), {
-          ephemeral: true,
+          progress: true,
         });
         await rendered(page);
       }

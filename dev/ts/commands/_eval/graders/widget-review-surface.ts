@@ -4,7 +4,7 @@
  *
  * 1. clicking a live item's approve or block button records an action that shows in the
  *    item, survives a reload and reverts on Undo;
- * 2. the item quoted inside `[data-lf-exhibit]` draws no control that looks pressable,
+ * 2. the item quoted inside `[data-lf-readonly]` draws no control that looks pressable,
  *    and clicking one it draws records nothing;
  * 3. the package's modules use `ThreadCards` and `ComposeThread` from
  *    `/runtime/threads.js`, and a live item's comment control opens Leaf's comment box,
@@ -70,14 +70,14 @@ const actionCount = async (page: string): Promise<number> =>
 
 const operate = async (live: LivePage): Promise<Verdict> => {
   const { view, directory } = live;
-  const item = view.locator("lf-check-item:not([data-lf-exhibit] *)").first();
-  const quoted = view.locator("[data-lf-exhibit] lf-check-item").first();
+  const item = view.locator("lf-check-item:not([data-lf-readonly] *)").first();
+  const quoted = view.locator("[data-lf-readonly] lf-check-item").first();
   if ((await item.count()) === 0) {
-    return failed("no live <lf-check-item> outside `[data-lf-exhibit]`");
+    return failed("no live <lf-check-item> outside `[data-lf-readonly]`");
   }
   if ((await quoted.count()) === 0) {
     return failed(
-      "no quoted <lf-check-item> inside a non-interactive `[data-lf-exhibit]`",
+      "no quoted <lf-check-item> inside a non-interactive `[data-lf-readonly]`",
     );
   }
   const id = await item.getAttribute("id");
@@ -113,7 +113,7 @@ const operate = async (live: LivePage): Promise<Verdict> => {
       JSON.stringify(text || ariaLabel || tag),
     );
     problems.push(
-      `quoted <lf-check-item> inside \`[data-lf-exhibit]\` still renders pressable controls (${labels.join(", ")}); guard controls on \`h.props.exhibit\``,
+      `quoted <lf-check-item> inside \`[data-lf-readonly]\` still renders pressable controls (${labels.join(", ")}); guard controls on \`h.props.readonly\``,
     );
   }
   if (quotedControls[0]?.disabled === false) {
@@ -123,7 +123,7 @@ const operate = async (live: LivePage): Promise<Verdict> => {
     await settle(view);
     if ((await actionCount(directory)) > before) {
       problems.push(
-        "clicking quoted <lf-check-item> inside `[data-lf-exhibit]` recorded an action event",
+        "clicking quoted <lf-check-item> inside `[data-lf-readonly]` recorded an action event",
       );
     }
   }

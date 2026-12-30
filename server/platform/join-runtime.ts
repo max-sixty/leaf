@@ -11,10 +11,11 @@
  * instance of each module with the rest. Vendor modules and widgets are served as they
  * are, since a layer may replace them.
  */
-import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { hashKernelInputs, KERNEL_REGISTRY, kernelInputs } from "./compiled";
 import { OVERLAY, runtimeEntries } from "./runtime-entries";
+import { tsToJsName } from "./ts-names";
 
 // What a page starts from, and what only Leaf's own checks import.
 const roots = [
@@ -26,8 +27,6 @@ const roots = [
 
 // What the runtime's other entries export, in one file.
 const EXPORTS = "runtime/exports.js";
-
-const REGISTRY = "runtime/kernel-registry.json";
 
 /** JavaScript for a value `runtime/state/kernel-facts.js` exports, which puts the few
  * facts the browser reads in the joined copy rather than the whole kernel registry. */
@@ -49,29 +48,32 @@ const literal = (value: unknown) => {
  * so the result is the same wherever Leaf is installed.
  */
 export const joinRuntime = async (to: string) => {
-  const modules = ["runtime", "vendor", "widgets"].flatMap((folder) =>
-    fs
-      .readdirSync(folder, { encoding: "utf8", recursive: true })
-      .filter((name) => name.endsWith(".js"))
-      .map((name) => `${folder}/${name}`),
-  );
+  const browserDir = process.cwd();
+  const sources = kernelInputs(browserDir);
+  const sourceOf = (logical: string): string => {
+    const found = sources.get(logical);
+    if (found === undefined) {
+      throw new Error(`joinRuntime: missing source module for ${logical}`);
+    }
+    return found;
+  };
   // Read before the build, so an edit during it leaves the joined copy unused.
-  const inputs = Object.fromEntries(
-    ["leaf.js", REGISTRY, ...modules].map((file) => [
-      file,
-      createHash("sha256").update(fs.readFileSync(file)).digest("hex"),
-    ]),
-  );
-  const scanner = new Bun.Transpiler({ loader: "js" });
-  const nativeImports = modules
-    .filter((file) => !file.startsWith("runtime/"))
-    .flatMap((file) =>
-      scanner
-        .scanImports(fs.readFileSync(file))
-        .map((each) => path.resolve("/", path.dirname(file), each.path).slice(1)),
+  const inputs = hashKernelInputs(browserDir, sources);
+  const jsScanner = new Bun.Transpiler({ loader: "js" });
+  const tsScanner = new Bun.Transpiler({ loader: "ts" });
+  const scannerFor = (file: string) => (file.endsWith(".ts") ? tsScanner : jsScanner);
+
+  const nativeImports = [...sources.entries()]
+    .filter(
+      ([logical]) => logical.startsWith("vendor/") || logical.startsWith("widgets/"),
+    )
+    .flatMap(([logical, source]) =>
+      scannerFor(source)
+        .scanImports(fs.readFileSync(source))
+        .map((each) => path.resolve("/", path.dirname(logical), each.path).slice(1)),
     )
     .filter((file) => file.startsWith("runtime/"));
-  const factsFile = "runtime/state/kernel-facts.js";
+  const factsFile = sourceOf("runtime/state/kernel-facts.js");
   const facts = Object.entries(
     (await import(path.resolve(factsFile))) as Record<string, unknown>,
   ).map(([name, value]) => `export const ${name} = ${literal(value)};`);
@@ -81,20 +83,25 @@ export const joinRuntime = async (to: string) => {
   const addresses = [...new Set([...runtimeEntries, ...nativeImports])]
     .filter((file) => !roots.includes(file))
     .map((file, at) => {
-      const { exports } = scanner.scan(fs.readFileSync(file));
+      const source = sourceOf(file);
+      const { exports } = scannerFor(source).scan(fs.readFileSync(source));
       const from = path.relative(path.dirname(file), EXPORTS);
       return {
         file,
-        shared: `export { ${exports.map((name) => `${name} as ${name}_${at}`)} } from "${path.resolve(file)}";`,
+        shared: `export { ${exports.map((name) => `${name} as ${name}_${at}`)} } from "${path.resolve(source)}";`,
         own: `export { ${exports.map((name) => `${name}_${at} as ${name}`)} } from "./${from}";`,
       };
     });
   const { metafile, outputs } = await Bun.build({
-    entrypoints: [...roots, EXPORTS].map((file) => path.resolve(file)),
+    entrypoints: [
+      ...roots.map((file) => path.resolve(sourceOf(file))),
+      path.resolve(EXPORTS),
+    ],
     files: { [path.resolve(EXPORTS)]: addresses.map(({ shared }) => shared).join("") },
     root: ".",
     target: "browser",
     splitting: true,
+    minify: true,
     // Bun's preloading adds elements to the page's head.
     modulePreload: false,
     external: ["/vendor/*", "/widgets/*"],
@@ -104,14 +111,18 @@ export const joinRuntime = async (to: string) => {
       {
         name: "kernel-facts",
         setup: (build) =>
-          void build.onLoad({ filter: /\/kernel-facts\.js$/ }, () => ({
+          void build.onLoad({ filter: /\/kernel-facts\.(?:js|ts)$/ }, () => ({
             contents: facts.join("\n"),
+            loader: "js",
           })),
       },
     ],
   });
+  const bundled = new Set(
+    Object.keys(metafile!.inputs).map((file) => tsToJsName(file) ?? file),
+  );
   const replaces = Object.keys(inputs).filter(
-    (file) => file === REGISTRY || file in metafile!.inputs,
+    (file) => file === KERNEL_REGISTRY || bundled.has(file),
   );
   const files = [
     ...outputs.map((output) => [output.path, output] as const),

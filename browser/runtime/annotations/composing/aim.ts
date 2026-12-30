@@ -5,7 +5,9 @@
  * (annotations/design.js); while Draw mode or Capture area stands, the page shows a
  * crosshair instead. All of it is one reading, `pointed`, and `press` answers from the
  * same tests, so the box can't promise what the press doesn't do. The pointer claim
- * (pointer-claim.js) takes the press from the page.
+ * (pointer-claim.js) takes the press from the page. A press with ⌥ held that drags draws
+ * instead (drawing.js), and until it ends the box stays on the item it began on, which the
+ * drawing goes to.
  *
  * What is armed is the page rather than its items: a press where nothing can be commented
  * on does nothing, so the user never has to read the box to find out whether a press would
@@ -32,35 +34,39 @@ import {
 import { inChrome } from "../../base/ui-marks.js";
 import { WORKS } from "../../dom/control-selectors.js";
 import { spell } from "../../dom/keyboard/bindings.js";
-import { pageCommand } from "../../dom/keyboard/key-scopes.js";
-import { pageModeStands } from "../../dom/page-modes.js";
-import { pressHeld } from "../../dom/press.js";
+import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
+import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
+import { pressHeld, pressing } from "../../dom/press.js";
 import { declaredRoot } from "../../dom/shadow.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { keepsOnOne } from "../../lib/keeps.js";
+import { trackSingleAttr } from "../../lib/dom-diff.js";
 import { watchModifier } from "../../lib/keys.js";
-import { closestAcross, innermostAt, under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
+import { closestAcross, innermostAt } from "../../shared/shadow-tree.js";
 import { aimTargetAt, captured } from "../../readings/anchor-resolution.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
-import { pointInto } from "../../readings/pointed-place.js";
+import { pointInto } from "../../readings/anchor-line.js";
 import {
   type AimPlacement,
   aimPlacement,
   paintAim,
 } from "../../readings/target-paint.js";
 import { DocumentConfig } from "../../state/context.js";
-import { designStands, designTarget, takesDesignPress } from "../design-mode.js";
+import { isDesignModeActive, designTarget, takesDesignPress } from "../design-mode.js";
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { capturing, CommentBox } from "./box.js";
+import { pressDraws } from "./drawing.js";
+import { longPressTarget } from "./long-press.js";
 import { choosingTarget, pointsAtTarget, SelectMode } from "./select-mode.js";
 
 /** Whether Draw mode or Capture area stands, which take every press on the page. */
 export const pointerModeStands = (get: AtomRead) =>
-  pageModeStands(get, "draw") || pageModeStands(get, "capture-area");
+  isPageModeActive(get, "draw") || isPageModeActive(get, "capture-area");
 /** Whether a press on the page marks it, with no key held. */
 export const pressesMarkPage = (get: AtomRead) =>
-  pointerModeStands(get) || designStands(get) || choosingTarget(get);
+  pointerModeStands(get) || isDesignModeActive(get) || choosingTarget(get);
 
 const AIM_MODIFIER = "Alt";
 const modifierHeld = createStateAtom(false);
@@ -70,7 +76,7 @@ export const pointerMoved = invalidation();
 const pointerLeft = eventInvalidation(document, "pointerout");
 // Whether ⌥ aims: not in Design mode, whose own presses comment, except under Select mode.
 const aims = (get: AtomRead) =>
-  !pointerModeStands(get) && (!designStands(get) || choosingTarget(get));
+  !pointerModeStands(get) && (!isDesignModeActive(get) || choosingTarget(get));
 const showsAim = (get: AtomRead) =>
   aims(get) && (get(modifierHeld.atom) || pointsAtTarget(get));
 
@@ -104,9 +110,9 @@ function pageElementAt(
 
 type AimService = Readonly<{
   pointed: Atom.Atom<Pointed>;
-  /** What a press beginning with `event` does as it ends, or null where the press is the
-   *  page's. */
-  press: (event: MouseEvent) => (() => void) | null;
+  /** What a press beginning with `event` does as it ends, and whether it draws instead
+   *  once it drags, or null where the press is the page's. */
+  press: (event: MouseEvent) => Readonly<{ act: () => void; draws: boolean }> | null;
 }>;
 export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
   static readonly layer = Layer.effect(
@@ -132,9 +138,9 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
       // page rather than the press, since the two can answer differently on an edge two
       // boxes share, and the user presses on what the box marks.
       const armedTarget = (get: AtomRead, hit: Element | null) => {
-        const at = designStands(get) ? hit : onPage(hit);
+        const at = isDesignModeActive(get) ? hit : onPage(hit);
         const target =
-          at && (designStands(get) ? designTarget(at, margin) : aimTargetAt(at));
+          at && (isDesignModeActive(get) ? designTarget(at, margin) : aimTargetAt(at));
         return target ? { target, at } : null;
       };
 
@@ -142,8 +148,25 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         for (const move of [pageMoved, pointerMoved, pointerLeft]) get<unknown>(move);
         const { x, y } = pointerAt();
         const pointerMode = pointerModeStands(get);
-        const design = designStands(get);
+        const design = isDesignModeActive(get);
         const shows = showsAim(get);
+        const held = get(longPressTarget);
+        if (held)
+          return {
+            ...NOTHING,
+            target: held,
+            placed: aimPlacement(held.element, held.surface),
+          };
+        const start = !pointerMode && pressDraws(get) && pressing()?.start;
+        if (start) {
+          const stood = Option.getOrElse(get.self<Pointed>(), () => NOTHING);
+          if (stood.crosshair) return stood;
+          // The pointer can have left the item before the press is a drag.
+          const crosshair = elementFromPointAcross(start.clientX, start.clientY);
+          const target = armedTarget(get, crosshair)?.target ?? null;
+          const placed = target && aimPlacement(target.element, target.surface);
+          return { target, placed, hand: null, crosshair };
+        }
         if (x < 0 || !(pointerMode || design || shows)) return NOTHING;
         if (pointerMode) {
           // A press shows the cursor of the element it began on, which holds the pointer
@@ -171,8 +194,8 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
         };
       }).pipe(Atom.withEquality(Equal.equals));
 
-      const paintHand = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.overItem);
-      const paintCrosshair = keepsOnOne(RUNTIME_PAINT_ATTRIBUTE.crosshair);
+      const paintHand = trackSingleAttr(RUNTIME_PAINT_ATTRIBUTE.overItem);
+      const paintCrosshair = trackSingleAttr(RUNTIME_PAINT_ATTRIBUTE.crosshair);
       yield* registered(() =>
         registry.subscribe(
           pointed,
@@ -206,9 +229,9 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
           const choosing = choosingTarget(readAtom);
           if (!choosing && takesDesignPress(source, margin)) {
             const target = captured(designTarget(source, margin));
-            return () => target && commentOn(target);
+            return { act: () => target && commentOn(target), draws: false };
           }
-          const on = designStands()
+          const on = isDesignModeActive()
             ? designTarget(source, margin)
             : onPage(event.target instanceof Element ? event.target : null);
           const takes = choosing || event.getModifierState(AIM_MODIFIER);
@@ -216,12 +239,13 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
           const { x, y } = pointerAt();
           const found = armedTarget(readAtom, elementFromPointAcross(x, y));
           const target = found && captured(found.target);
-          if (!target) return () => {};
+          const draws = !choosing && event.button === 0 && !leafSurface(source);
+          if (!target) return { act: () => {}, draws };
           // The row pressed inside a target taller than the window, where its comment
           // stands. A drawing's part already names where on the picture it is.
           const point = target.anchor.part ? null : pointInto(target.element, found.at);
           const pressed = { ...target, point };
-          return () => (choosing ? choose(pressed) : commentOn(pressed));
+          return { act: () => (choosing ? choose : commentOn)(pressed), draws };
         },
       });
     }),
@@ -235,15 +259,22 @@ const holdModifier = registered(() =>
     modifierHeld.set,
   ),
 );
-/** The aim's row among the keys. It binds no key: the browser's click answers it. */
-export const AimKeys = pageCommand(
+/** The aim's rows among the keys. They bind no key: the pointer's press answers them. */
+export const AimKeys = reportedKeys(
   "AimKeys",
-  (get) => ({
-    command: "aim.comment",
-    title: "Comment under the pointer",
-    keys: [],
-    label: `${spell(AIM_MODIFIER)} click`,
-    does: aims(get) ? "browser" : "unavailable",
-  }),
+  Atom.make((get): readonly KeyScope[] => {
+    const press = (command: string, title: string, how: string): KeyRow => ({
+      command,
+      title,
+      keys: [],
+      label: `${spell(AIM_MODIFIER)} ${how}`,
+      does: aims(get) ? "browser" : "unavailable",
+    });
+    const rows = [
+      press("aim.comment", "Comment under the pointer", "click"),
+      press("aim.draw", "Draw on the page", "drag"),
+    ];
+    return [{ scope: "page", stands: "page", title: null, rows }];
+  }).pipe(Atom.withEquality(Equal.equals)),
   () => null,
 );

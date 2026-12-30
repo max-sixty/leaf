@@ -8,7 +8,7 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Path } from "effect";
 import type * as Playwright from "playwright-core";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { DATA_SOURCE_RECORD, sourceFilePath } from "../../../../server/source/data.ts";
+import { sourceFilePath } from "../../../../server/source/data.ts";
 import { blurActive } from "../../../in_page/browser_probes.ts";
 import type * as LayoutPassesMod from "../../../in_page/layout_passes.ts";
 import type * as RaisedErrorsMod from "../../../in_page/raised_errors.ts";
@@ -493,7 +493,7 @@ const chipsHalfway =
     await until(
       tab.page,
       (sel: string) =>
-        [...document.querySelectorAll(`${sel} .lf-chip-seat`)].some((seat) =>
+        [...document.querySelectorAll(`${sel} .lf-badge-slot`)].some((seat) =>
           seat.checkVisibility(),
         ),
       `${layer} never drew a chip`,
@@ -610,18 +610,12 @@ const leaveAnchoredCommentBox = async (tab: Tab): Promise<void> => {
   await escape(tab);
 };
 
-const openAnnotations = async (tab: Tab): Promise<void> => {
+const aimAtCapture = async (tab: Tab): Promise<void> => {
   await halfway(tab);
   if (!(await tab.page.locator(".lf-fp-field").first().isVisible())) {
     await tab.page.keyboard.press(".");
   }
-  for (const door of [
-    ".lf-fp-icon",
-    ".lf-fp-controls .lf-fp-filters > button:first-child",
-    '.lf-fp-item[data-lf-row="group:annotate"]',
-  ]) {
-    await tab.page.locator(door).first().click();
-  }
+  await openMenu(tab.page);
   const row = '.lf-fp-item[data-lf-row="command:capture.area.open"]';
   tab.target.centres = [await centreOf(tab.page.locator(row).first())];
   await tab.settled();
@@ -889,7 +883,7 @@ const agentRevision = async (tab: Tab): Promise<number> => {
 
 const agentStamp = async (tab: Tab): Promise<number> => {
   const saved = await agentRevision(tab);
-  await tab.leaf(["page", "stamp", tab.directory, "--text", tab.words]);
+  await tab.leaf(["page", "publish", tab.directory, "--text", tab.words]);
   return saved;
 };
 
@@ -960,10 +954,7 @@ const nameChange = async (tab: Tab): Promise<Goals> => {
 const agentData = ({ directory, target, written }: Tab): Promise<number> =>
   written(
     ["data", "set", directory, target.source, "--file", target.value],
-    DATA_SOURCE_RECORD.file(
-      sourceFilePath(directory, target.source, effectPath),
-      effectPath,
-    ),
+    sourceFilePath(directory, target.source, effectPath),
   );
 
 const searchingFn = (): boolean => window.__leafBench.met("searching");
@@ -1014,6 +1005,12 @@ const enterReference = async (tab: Tab): Promise<void> => {
   await tab.page.locator(".lf-command-reference-search input").focus();
   await clearField(tab);
   await tab.settled();
+};
+
+// Escape clears the search's words before it closes the reference.
+const leaveReference = async (tab: Tab): Promise<void> => {
+  await clearField(tab);
+  await putAway(REFERENCE)(tab);
 };
 
 const putAwayPanel = async (tab: Tab): Promise<void> => {
@@ -1285,7 +1282,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   }),
   capture: makeInput(captureToggle, {
     count: 2,
-    ready: openAnnotations,
+    ready: aimAtCapture,
     each: false,
     after: 400,
   }),
@@ -1341,7 +1338,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   "reference-key": makeInput(typeLetter, {
     count: 16,
     ready: enterReference,
-    leave: putAway(REFERENCE),
+    leave: leaveReference,
     after: 60,
   }),
   errors: makeInput(press, {

@@ -154,7 +154,7 @@ describe("packages/fleet/scripts/order.ts", () => {
   );
 
   inTempDir(
-    "groups a session's pages into one row to rank and skips unheld pages",
+    "groups a session's pages into one row to rank and skips unclaimed pages",
     function* ({ path, dir }) {
       const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
       const ago = yield* anHourAgoIso;
@@ -521,7 +521,7 @@ setData(${JSON.stringify(pageDir)}, "fleet-order", ${JSON.stringify(JSON.stringi
   );
 
   inTempDir(
-    "wakes no one for an unheld page until a session holds it again",
+    "wakes no one for an unclaimed page until a session holds it again",
     function* ({ path, dir }) {
       const fleet = yield* makeFleetPage(path.join(dir, "fleet"));
       const ago = yield* anHourAgoIso;

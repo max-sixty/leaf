@@ -1,7 +1,7 @@
 /* The page's commands a finger reaches, as rows of the page's controls
  * (base/page-controls.ts), read from the keyboard's reading: each row an owner reports
- * with `touch` (dom/keyboard/key-reading.ts) is a row of the menu, in the part of the
- * menu it names, and stands in the floating panel's menu. The innermost mode the
+ * with `touch` (dom/keyboard/key-reading.ts) is a control of the floating panel's menu,
+ * which places it (panel/menu.ts). The innermost mode the
  * reading names, such as page search or Draw mode, is the panel's way out of it, drawn as
  * Close's ✕, and the panel names it beside the ✕ by its words
  * (dom/keyboard/shown-keys.ts, `modeSays`).
@@ -13,9 +13,9 @@
  * reads it, so a row says what its owner reports now.
  */
 import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
-import { capitalized } from "../../lib/words.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
-import { returnPlace } from "../../records/history.js";
+import { capitalized } from "../../lib/text-format.js";
+import { registerPageControl } from "../../base/page-controls.js";
+import { History, type HistoryService } from "../../records/history.js";
 import { quickShortcutsAtom, spell } from "../../dom/keyboard/bindings.js";
 import {
   readKeys,
@@ -74,21 +74,22 @@ export const addressOf = (get: AtomRead, id: string): KeyAddress | null => {
 
 const touchRow = (get: AtomRead, command: string) =>
   keyReading(get).reading.touch.find(({ at }) => at.command === command) ?? null;
-function place(command: string) {
+function place(command: string, returnPlace: HistoryService["returnPlace"]) {
   return registerPageControl({
     key: `command:${command}`,
-    rank: PAGE_CONTROL_RANK.commands,
     command,
     // The row's tooltip says no description: its words say what pressing it does, and
     // the command reference explains the command. The user chose that over the rows for
     // Select mode and Design mode explaining the mode over the page on every hover.
     label: (get) => touchRow(get, command)?.words ?? "",
-    group: (get) => touchRow(get, command)?.group ?? "page",
     offered: (get) => Boolean(touchRow(get, command)),
     disabled: (get) => !touchRow(get, command)?.runs,
     // A command that acts on where the reader stood gets that place back before it runs,
     // and is asked for with the key that pressed the row, if any.
-    press: (held: Parameters<typeof returnPlace>[0] | null, binding = null) => {
+    press: (
+      held: Parameters<HistoryService["returnPlace"]>[0] | null,
+      binding = null,
+    ) => {
       const row = touchRow(readAtom, command);
       if (!row?.runs) return;
       if (row.retains && held) returnPlace(held);
@@ -103,11 +104,9 @@ const MODE_EXIT = "mode:exit";
 function placeModeExit() {
   return registerPageControl({
     key: MODE_EXIT,
-    rank: PAGE_CONTROL_RANK.exit,
     exit: true,
     label: (get) => capitalized(mode(get)?.title ?? ""),
     action: "close",
-    group: "page",
     offered: (get) => Boolean(mode(get)),
     disabled: (get) => !mode(get)?.runs,
     press: () => {
@@ -126,6 +125,7 @@ const touchCommands = Atom.make((get) =>
  *  the root's scope closes. */
 export const touchControlsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
+    const history = yield* History;
     const placed = new Map<string, () => void>();
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -139,7 +139,8 @@ export const touchControlsLayer = Layer.effectDiscard(
           Atom.batch(() => {
             if (!placed.has(MODE_EXIT)) placed.set(MODE_EXIT, placeModeExit());
             for (const command of commands)
-              if (!placed.has(command)) placed.set(command, place(command));
+              if (!placed.has(command))
+                placed.set(command, place(command, history.returnPlace));
           });
         }),
       ),

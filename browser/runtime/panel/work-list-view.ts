@@ -1,209 +1,46 @@
-/* Questions and Tasks, the floating panel's Work-list views (`panel/panel.js`):
-   Questions' open question cards grouped by place, kind or plan with Done folded at the
-   foot; Tasks' plan cards, state-grouped work lines (expandable into cards), and
-   Summary mode.
+/* Questions and Tasks, the floating panel's Work-list views (`panel/panel.js`): a line for
+   each question, task and goal. In Tasks its mark says where it stands
+   (lib/status-mark.ts), as a plan on the page draws it, and the mark of a goal that
+   waits on a question is the way there. A line opens in place: a goal to the lines of
+   its steps, any other to its own words and controls. A widget's question is answered at
+   the widget, which its line goes to: a line with answer buttons of its own would need
+   the widget to describe each answer to Leaf.
 
    A stateless Effect UI view (`workListView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
-   in `work-lists.ts` (relative ages computed there, so clock ticks stay subscribed and
-   folded groups skip row derivation). A question an agent's
-   message asks draws as that message (`askedMessage`), a part of its thread
-   (records/thread/message-part.js, `MessagePart`), whose news the list measures once
-   for each thread across every part it draws (`MeasureParts`), the first part of a
-   thread saying what the thread's parts hold.
-
-   Product decisions this view embodies:
-   - Show and Reply placement: on a card, Show stands at the end of the card's first line,
-     beside what it shows and stationary when an answer changes; on a message question
-     card, Reply stands beside it as a symbol button so long messages do not push Reply
-     below the scroll fade. On a line opened into its card, Show stands at the end of its
-     answers. Chosen over the end of a card's answers, where under a long message both
-     stood far from the question.
-   - A widget's question is answered at the widget, which its row goes to: a press on the
-     row's words, Enter on the row, or Show. A card with answer buttons of its own would
-     need the widget to describe each answer to Leaf.
-   - The question leads. A recorded answer stays in place with the delivery
-     status of the update that exact answer created, while it is owed. On the row of a
-     question on the page they stand at the end of its first line, where its place stood,
-     and the question keeps to one line beside them, so an answer pushes no row down.
-     Rejected: keeping room for them before the answer, which wrapped many questions that
-     would fit on one line.
-   - Running line on agent rows: an agent line shows its running step under its name (one
-     line per step, wrapping with the text). Chosen over showing name and stage alone, which hid
-     the work until opened and showed only the newest running item in page status.
-   - Band for every group: every group renders its band (`BandedGroups`), including a
-     group with one card, so the list keeps one shape regardless of group size. Chosen
-     over a heading only for groups of two or more with a lone card naming its group over
-     its place.
-   - The latest outcome is visible until history opens. The plan can be inspected
-     across owners without taking the place of the list. */
+   in `work-lists.ts` (relative ages computed there, so clock ticks stay subscribed). A
+   question an agent's message asks draws as that message (`askedMessage`), a part of its
+   thread (records/thread/message-part.js, `MessagePart`), whose news the list measures
+   once for each thread across every part it draws (`MeasureParts`), the first part of a
+   thread saying what the thread's parts hold. */
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import type { createWorkLists } from "./work-lists.js";
+import type { createWorkLists, WorkLine } from "./work-lists.js";
 import { PanelEvents } from "./panel-events.js";
-import {
-  MeasureParts,
-  MessagePart,
-  type PartCommands,
-} from "../records/thread/message-part.js";
+import { MeasureParts, MessagePart } from "../records/thread/message-part.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
 import type { View } from "effect/ui";
-import { type Atom, Component, Effect, type Html, Mount } from "/vendor/effect-ui.js";
-import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
-import { actionPress, pressAttributes } from "../lib/controls.js";
-import { drawInline, type Inline } from "../lib/inline.js";
-import { tooltip } from "../lib/tooltip.js";
-import { standingSvg, type StandingMark } from "../lib/standing-mark.js";
-import { capitalized } from "../lib/words.js";
-import { threadHeadingNodes } from "../records/thread/messages.js";
 import {
-  AgeProps,
-  BandedGroups,
-  PanelAge,
-  PanelRowRef,
-  walkRow,
-  PanelRowCardRef,
-  VoiceWord,
-} from "./panel-helpers.js";
+  type Atom,
+  Component,
+  Effect,
+  Equal,
+  type Html,
+  Mount,
+  type Scope,
+} from "/vendor/effect-ui.js";
+import { voicedNodes } from "../base/voice.js";
+import { actionPress, buttonAttributes } from "../lib/controls.js";
+import { renderInline, inlineText } from "../lib/inline.js";
+import { clockTime } from "../lib/clock-time.js";
+import { tooltip } from "../lib/tooltip.js";
+import { statusSvg } from "../lib/status-mark.js";
+import { threadHeadingNodes } from "../records/thread/messages.js";
+import { BandedGroups, PanelAge, PanelRowRef, walkRow } from "./panel-helpers.js";
 
-/** A step of the agent's plan as it is drawn, with the steps under it. */
-export interface PlanStepProps {
-  readonly key: string;
-  readonly standing: StandingMark;
-  readonly word: string;
-  readonly title: Inline;
-  readonly runningAge: AgeProps | null;
-  readonly runningText: string | null;
-  readonly detail: readonly VoiceWord[] | null;
-  readonly steps: readonly PlanStepProps[];
-}
 type WorkListReading = Atom.Type<Effect.Success<typeof createWorkLists>["list"]>;
-type Listed = Extract<WorkListReading, { kind: "list" }>;
-type WorkListItem = ReturnType<Effect.Success<typeof createWorkLists>["item"]>;
-type AnsweredWords = Extract<WorkListItem["answers"], { kind: "answered" }>["ending"];
-type PlanCard = Exclude<Listed["groups"][number]["items"][number], WorkListItem>;
-type WorkSummary = Extract<WorkListReading, { kind: "summary" }>["summary"];
 
-const planStepView = <Msg>(
-  h: Html.H<Msg | PanelEvents>,
-  step: PlanStepProps,
-): View.Content<Msg | PanelEvents> =>
-  h.li
-    .key(step.key)
-    .class("lf-fp-plan-step")
-    .attr("data-lf-state", step.standing)
-    .children(
-      h.span
-        .class("lf-fp-plan-mark")
-        .attr("role", "img")
-        .attr("aria-label", step.word)
-        .children(standingSvg(h, step.standing)),
-      h.span.class("lf-fp-plan-title").children(drawInline(h, step.title)),
-      step.standing === "user"
-        ? actionPress(
-            h,
-            "inline",
-            "lf-fp-plan-tag",
-            undefined,
-            { key: `plan:${step.key}` },
-            (press) =>
-              press
-                .on("click", PanelEvents.TurnedTab({ tab: "user" }))
-                .children("Question"),
-          )
-        : step.runningAge
-          ? PanelAge(h, step.runningAge, {
-              key: `plan:${step.key}`,
-              face: "lf-fp-plan-time",
-            })
-          : null,
-      step.runningText !== null
-        ? h.span
-            .class("lf-fp-running")
-            .children(voicedNodes(h, agentSays(step.runningText)))
-        : step.detail !== null
-          ? h.span.class("lf-fp-plan-detail").children(voicedNodes(h, step.detail))
-          : null,
-      step.steps.length
-        ? h.ol
-            .class("lf-fp-plan-steps")
-            .children(step.steps.map((child) => planStepView(h, child)))
-        : null,
-    );
-
-const planCardView = <Msg>(h: Html.H<Msg | PanelEvents>, goal: PlanCard) =>
-  h.div
-    .key(goal.key)
-    .class("lf-fp-plan")
-    .children(
-      h.h3
-        .class("lf-fp-plan-goal")
-        .children(
-          h.span.children(drawInline(h, goal.title)),
-          h.span.class("lf-fp-plan-count").children(`${goal.done} of ${goal.total}`),
-        ),
-      h.ol
-        .class("lf-fp-plan-steps")
-        .children(goal.steps.map((step) => planStepView(h, step))),
-    );
-
-const latestView = <Msg>(h: Html.H<Msg>, result: NonNullable<Listed["latest"]>) =>
-  h.div
-    .key("latest")
-    .class("lf-fp-latest")
-    .children(
-      h.div
-        .class("lf-fp-result-head")
-        .children(
-          voicedNodes(h, result.outcome),
-          result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
-        ),
-      h.div.class("lf-fp-result-title").children(drawInline(h, result.title)),
-      result.detail
-        ? h.div.class("lf-fp-result-detail").children(drawInline(h, result.detail))
-        : null,
-    );
-
-const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummary) => {
-  const first: View.Children<Msg, never> = summary.inHandCount
-    ? [
-        ...voicedNodes(
-          h,
-          leafSays(
-            `Working on ${summary.inHandCount}${summary.longest ? ", the longest for " : ""}`,
-          ),
-        ),
-        ...(summary.longest
-          ? [PanelAge(h, summary.longest, { key: "longest", spoken: true })]
-          : []),
-        ...voicedNodes(h, leafSays(summary.owed ? `; ${summary.owed}.` : ".")),
-      ]
-    : voicedNodes(
-        h,
-        leafSays(summary.owed ? `${capitalized(summary.owed)}.` : "Nothing to do."),
-      );
-  return h.div
-    .class("lf-fp-work-summary")
-    .children(
-      h.p.children(
-        first,
-        summary.now
-          ? voicedNodes(h, [leafSays(" Now: "), summary.now, leafSays(".")])
-          : [],
-      ),
-      summary.progress
-        ? h.p.children(
-            voicedNodes(
-              h,
-              leafSays(`Plan: ${summary.progress.done} of ${summary.progress.total}.`),
-            ),
-          )
-        : null,
-      summary.lastDone ? latestView(h, summary.lastDone) : null,
-    );
-};
-
-// A press of an item's, by its symbol (`action`), or by its words.
+// A press of a line's, by its symbol (`action`), or by its words.
 const itemPress = <Msg>(
   h: Html.H<Msg>,
   face: string,
@@ -215,56 +52,73 @@ const itemPress = <Msg>(
     words ? press.on("click", event).children(words) : press.on("click", event),
   );
 
-// How the item was answered or ended, and the presses that follow from that
-// (work-lists.js, `CardAnswers`).
-const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: WorkListItem) => {
-  const { key, answers } = item;
-  const said = (words: AnsweredWords, ended: AgeProps | null = null) =>
-    h.span
-      .key("said")
-      .class("lf-fp-said")
-      .children(
-        voicedNodes(h, words),
-        ended && [" ", PanelAge(h, ended, { key: `ended:${key}`, face: null })],
-      );
-  switch (answers.kind) {
-    case "none":
-    case "reply":
-      return { words: [] };
-    case "ending":
-      return { words: [said(answers.outcome, answers.ended)] };
-    case "answered": {
-      const { ending, handoff, canUndo, waitingThread } = answers;
-      return {
-        words: [
-          said(ending),
-          handoff &&
-            h.span
-              .key("handoff")
-              .class("lf-fp-handoff")
-              .children("→ ", voicedNodes(h, handoff)),
-        ],
-        undo:
-          canUndo &&
-          itemPress(
-            h,
-            "",
-            { action: "undo", key: `undo:${key}` },
-            PanelEvents.PressedUndo({ key }),
-          ),
-        reply:
-          waitingThread &&
-          itemPress(
-            h,
-            "lf-fp-reply",
-            { key: `reply:${key}` },
-            PanelEvents.PressedReply({ key: waitingThread }),
-            "Reply",
-          ),
-      };
-    }
-  }
-};
+const undoPress = <Msg>(h: Html.H<Msg | PanelEvents>, { key, answers }: WorkLine) =>
+  answers.kind === "answered" &&
+  answers.canUndo &&
+  itemPress(
+    h,
+    "",
+    { action: "undo", key: `undo:${key}` },
+    PanelEvents.PressedUndo({ key }),
+  );
+const commentPress = <Msg>(
+  h: Html.H<Msg | PanelEvents>,
+  { key, commentTarget }: WorkLine,
+) =>
+  commentTarget &&
+  itemPress(
+    h,
+    "lf-fp-comment",
+    { action: "comment", key: `comment:${key}` },
+    PanelEvents.PressedComment({ key, target: commentTarget }),
+  );
+
+// What an answered question was answered with, and what became of the answer, but where
+// the line's mark says that (`marked`).
+const answeredWords = <Msg>(
+  h: Html.H<Msg | PanelEvents>,
+  { answers, said }: WorkLine,
+  marked = false,
+) =>
+  answers.kind === "answered"
+    ? [
+        h.span.key("said").class("lf-fp-said").children(voicedNodes(h, said)),
+        !marked &&
+          answers.handoff &&
+          h.span
+            .key("handoff")
+            .class("lf-fp-handoff")
+            .children("→ ", voicedNodes(h, answers.handoff)),
+      ]
+    : [];
+
+// What was last said of a line, in the room of what it said as it was shown: on one line
+// where that was something else, over those words unseen.
+const saidInRoom = <Msg>(h: Html.H<Msg | PanelEvents>, { said, held }: WorkLine) =>
+  held === null || Equal.equals(said, held)
+    ? voicedNodes(h, said)
+    : h.span
+        .class("lf-fp-work-room")
+        .children(
+          h.span.attr("aria-hidden", "true").children(voicedNodes(h, held)),
+          h.span.children(voicedNodes(h, said)),
+        );
+
+// How the line's question was answered, and the presses that follow from that
+// (work-lists.js, `Answers`).
+const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: WorkLine) => [
+  ...answeredWords(h, item),
+  undoPress(h, item),
+  item.answers.kind === "answered" &&
+    item.answers.waitingThread &&
+    itemPress(
+      h,
+      "lf-fp-reply",
+      { key: `reply:${item.key}` },
+      PanelEvents.PressedReply({ key: item.answers.waitingThread }),
+      "Reply",
+    ),
+];
 
 // Brings the card of the stop the `q` walk reached into sight in the list.
 export const WalkedCard = Mount.make(
@@ -279,9 +133,9 @@ export const WalkedCard = Mount.make(
     }),
 );
 
-// The message parts the list draws, as it draws them: what they act by, and each
-// thread's messages by key in the order they stand.
-type Parts = Readonly<{ commands: PartCommands; drawn: Map<string, string[]> }>;
+// The message parts the list draws, as it draws them: each thread's messages by key in
+// the order they stand.
+type Parts = Map<string, string[]>;
 // The question a message asks, drawn as that message, a part of its thread
 // (records/thread/message-part.js), in a box the list's measure of its thread's news
 // finds it by (`data-lf-part-of`), keyed `${keyed}:` thread and message. A message
@@ -291,260 +145,232 @@ const askedMessage = <Msg>(
   h: Html.H<Msg>,
   threadKey: string,
   messageKey: string,
-  parts: Parts | null,
+  parts: Parts,
   keyed = "asked",
 ) => {
-  const drawn = parts?.drawn.get(threadKey);
+  const drawn = parts.get(threadKey);
   if (drawn?.includes(messageKey)) return null;
-  parts?.drawn.set(threadKey, [...(drawn ?? []), messageKey]);
+  parts.set(threadKey, [...(drawn ?? []), messageKey]);
   return h.div
     .key(`${keyed}:${threadKey}:${messageKey}`)
     .class("lf-fp-asked")
     .attr("data-lf-part-of", threadKey)
     .attr("data-lf-message", messageKey)
     .children(
-      parts &&
-        MessagePart(h, {
-          key: messageKey,
-          props: {
-            thread: threadKey,
-            message: messageKey,
-            notice: !drawn,
-            replies: false,
-            commands: parts.commands,
-            name: h.id(`asked:${threadKey}:${messageKey}`),
-          },
-        }),
+      MessagePart(h, {
+        key: messageKey,
+        props: {
+          thread: threadKey,
+          message: messageKey,
+          notice: !drawn,
+          replies: false,
+          name: h.id(`asked:${threadKey}:${messageKey}`),
+        },
+      }),
     );
 };
 
-const workListItemView = <Msg>(
+// What a line that is no goal opens to: its words whole, then what answers it, with the
+// ways to its thread and its place at the end.
+const bodyView = <Msg>(h: Html.H<Msg | PanelEvents>, line: WorkLine, parts: Parts) => {
+  const { key, message, answers, discussThread } = line;
+  const words = (text: string | ReturnType<typeof saidInRoom<Msg>>, at: string) =>
+    h.p.key(at).class("lf-fp-work-words").children(text);
+  return h.div
+    .key("body")
+    .class("lf-fp-work-body")
+    .children(
+      message
+        ? askedMessage(h, message.threadKey, message.messageKey, parts)
+        : answers.kind !== "answered" &&
+            line.questionId !== null &&
+            line.said.length > 0 &&
+            words(voicedNodes(h, line.said), "prompt"),
+      line.carried.map(({ threadKey, messageKey, text }, index) =>
+        text === null
+          ? askedMessage(h, threadKey, messageKey, parts, "carried")
+          : words(text, `carried:${index}`),
+      ),
+      h.div
+        .key("answers")
+        .class("lf-fp-answers")
+        .children(
+          line.questionId === null
+            ? words(saidInRoom(h, line), "said")
+            : answersNodes(h, line),
+          discussThread &&
+            itemPress(
+              h,
+              "lf-fp-discuss",
+              { key: `discuss:${discussThread}` },
+              PanelEvents.PressedThread({ key: discussThread }),
+              "Discuss",
+            ),
+          h.span
+            .key("ways")
+            .class("lf-fp-work-ways")
+            .children(
+              commentPress(h, line),
+              answers.kind === "reply" &&
+                itemPress(
+                  h,
+                  "lf-fp-reply",
+                  { action: "reply", key: `reply:${key}` },
+                  PanelEvents.PressedReply({ key: answers.thread }),
+                ),
+              line.canShow &&
+                itemPress(
+                  h,
+                  "lf-fp-show",
+                  { action: "show", key: `show:${key}` },
+                  PanelEvents.PressedShow({ key }),
+                ),
+            ),
+        ),
+    );
+};
+
+const lineView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
-  item: WorkListItem,
-  drawn: Parts | null,
+  line: WorkLine,
+  parts: Parts,
   stop: string | null,
-) => {
-  const { key, message, answers: offered, discussThread, commentTarget } = item;
-  const answered = offered.kind === "answered";
-  const { words: said, undo = null, reply = null } = answersNodes(h, item);
-  const discuss =
-    discussThread &&
-    itemPress(
-      h,
-      "lf-fp-discuss",
-      { key: `discuss:${discussThread}` },
-      PanelEvents.PressedThread({ key: discussThread }),
-      "Discuss",
-    );
-  const show =
-    item.canShow &&
-    itemPress(
-      h,
-      "lf-fp-show",
-      { action: "show", key: `show:${key}` },
-      PanelEvents.PressedShow({ key }),
-    );
-  const prompt =
-    item.prompt && h.p.key("prompt").class("lf-fp-prompt").children(item.prompt);
-  const asked = () =>
-    message && askedMessage(h, message.threadKey, message.messageKey, drawn);
-  const place = h.div
+): View.Content<
+  Msg | PanelEvents,
+  Scope.Scope | View.Requirements<ReturnType<typeof bodyView<Msg>>>
+> => {
+  const { key, opened, goes, questionId, word, said, count, age, under, waits, steps } =
+    line;
+  const named = () => threadHeadingNodes(h, line.name);
+  const isCard = opened && count === null;
+  const end = age ? PanelAge(h, age) : count;
+  const main = h.span.class("lf-row-main lf-fp-work-main").children(
+    h.span.class("lf-fp-work-name").children(named()),
+    !opened && said.length
+      ? h.span
+          .class("lf-fp-work-said")
+          .children(
+            line.answers.kind === "answered"
+              ? answeredWords(h, line, word !== null && line.standing !== "stalled")
+              : line.whole
+                ? saidInRoom(h, line)
+                : voicedNodes(h, said),
+          )
+      : null,
+    // An answer takes the place of the goal, so the line stays as tall.
+    under &&
+      (opened || line.answers.kind !== "answered") &&
+      h.span.class("lf-fp-work-under").children(renderInline(h, under)),
+  );
+  return h.div
     .key(key)
     .class("lf-fp-work-item")
     .attrs({
-      // The digits of a question asked in a thread answer it from the item, which draws its
-      // options (state/work/source.ts, `questionScope`). A widget on the page is answered
-      // there, where the user sees what they pick.
+      // The digits of a question asked in a thread answer it from its open line, which
+      // draws its options (state/work/source.ts, `questionScope`).
       [KEY_SCOPE]:
-        item.questionId === null || item.onPage
-          ? undefined
-          : questionScope(item.questionId),
-      "data-lf-list": item.list,
+        isCard && questionId !== null ? questionScope(questionId) : undefined,
+      "data-lf-list": line.list,
       "data-lf-key": key,
-      "data-lf-question-id": item.questionId ?? undefined,
-      "data-lf-walked": item.walked ? "" : undefined,
-    });
-  if (item.card) {
-    // Its head holds what leads the card, its title or, with none over a message, the
-    // message itself, beside the item's place and presses.
-    const words = threadHeadingNodes(h, item.heading);
-    const title = h.h3.key("title").class("lf-fp-work-title").children(words);
-    const body = message ? asked() : prompt;
-    const alone = h.p.key("prompt").class("lf-fp-prompt").children(words);
-    // A question on the page is one press, which goes to it: its words, and at the line's
-    // end its place, or once answered the answer.
-    const end = said.length ? said : item.where && drawInline(h, item.where);
-    const press =
-      item.onPage &&
-      h.h3
-        .key("title")
-        .class("lf-fp-work-title")
-        .children(
-          h.button
-            .ref(PanelRowRef.at(`card:${key}`))
-            .attrs(pressAttributes("row", "lf-fp-work-go"))
-            .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
-            .attr("aria-disabled", item.canShow ? undefined : "true")
-            .on("click", PanelEvents.PressedShow({ key }))
-            .children(
-              h.span.children(words),
-              end && [" ", h.span.class("lf-fp-work-place").children(end)],
-            ),
-        );
-    const [first, rest] = press
-      ? [press, body]
-      : !body
-        ? [alone, null]
-        : item.titled || !message
-          ? [title, body]
-          : [body, null];
-    const head = h.div
-      .key("head")
-      .class("lf-fp-work-head")
-      .children(
-        first,
-        !item.onPage &&
-          item.where &&
-          h.span.class("lf-fp-work-place").children(drawInline(h, item.where)),
-        commentTarget &&
-          itemPress(
-            h,
-            "lf-fp-comment",
-            { action: "comment", key: `comment:${key}` },
-            PanelEvents.PressedComment({ key, target: commentTarget }),
-          ),
-        offered.kind === "reply" &&
-          itemPress(
-            h,
-            "lf-fp-reply",
-            { action: "reply", key: `reply:${key}` },
-            PanelEvents.PressedReply({ key: offered.thread }),
-          ),
-        item.onPage && undo,
-        show,
-      );
-    const answers = [...(item.onPage ? [] : [...said, undo]), reply, discuss].filter(
-      Boolean,
-    );
-    return (
-      item.onPage
-        ? place
-        : place
-            .ref(PanelRowCardRef.at(`card:${key}`))
-            .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
-    )
-      .attrs({
-        "data-lf-card": "",
-        "data-lf-answered": answered ? "" : undefined,
-      })
-      .children(
-        item.walked ? head.onMount(WalkedCard()) : head,
-        rest,
-        item.carried.map(({ threadKey, messageKey, text }, index) =>
-          text === null
-            ? askedMessage(h, threadKey, messageKey, drawn, "carried")
-            : h.p.key(`carried-prompt:${index}`).class("lf-fp-prompt").children(text),
-        ),
-        answers.length
-          ? h.div.key("answers").class("lf-fp-answers").children(answers)
-          : null,
-      );
-  }
-  const { end, previewAt } = item;
-  const answers = [...said, undo, reply, discuss].filter(Boolean);
-  const carded =
-    item.opened && Boolean(message || item.prompt || answers.length || show);
-  // The line's tooltip says its name whole, and when its status began or ended, which the
-  // line gives only as an age.
-  const lineWords = previewAt &&
-    end && {
-      name: h.span.children(threadHeadingNodes(h, item.name)),
-      detail: [h.span.children(voicedNodes(h, [...end.words, ` ${previewAt}`]))],
-    };
-  const says = h.span
-    .class("lf-fp-work-says lf-row-main")
-    .children(
-      h.span.class("lf-fp-label").children(threadHeadingNodes(h, item.name)),
-      end &&
-        h.span
-          .class("lf-fp-value")
-          .children(voicedNodes(h, end.words), end.age && [" ", PanelAge(h, end.age)]),
-    );
-  const section = place
-    .attrs({
-      "data-lf-state": item.state,
-      "data-lf-open": item.opened ? "" : undefined,
+      "data-lf-question-id": questionId ?? undefined,
+      "data-lf-walked": line.walked ? "" : undefined,
+      "data-lf-open": opened ? "" : undefined,
+      "data-lf-state": line.standing,
+      "data-lf-answered": line.answers.kind === "answered" ? "" : undefined,
+      "data-lf-whole": line.whole ? "" : undefined,
     })
     .children(
       tooltip(
         h,
         h.button
-          .ref(PanelRowRef.at(`line:${item.key}`))
-          .attrs(pressAttributes("row", "lf-fp-item lf-fp-work-line"))
-          .attrs(walkRow(`line:${item.key}`, stop === `line:${item.key}`))
-          .attr("aria-expanded", item.opened ? "true" : "false")
-          .attr(
-            "data-lf-resolved",
-            !item.opened && (item.list === "done" || answered) ? "" : undefined,
+          .ref(PanelRowRef.at(`line:${key}`))
+          .attrs(buttonAttributes("row", "lf-fp-work-line"))
+          .attrs(walkRow(`line:${key}`, stop === `line:${key}`))
+          // A line that goes to the page is heard as a link, one that opens as expandable.
+          .attr("role", goes ? "link" : undefined)
+          .attr("aria-expanded", goes ? undefined : opened ? "true" : "false")
+          .attr("aria-disabled", goes && !line.canShow ? "true" : undefined)
+          .on(
+            "click",
+            (goes ? PanelEvents.PressedShow : PanelEvents.ToggledItem)({ key }),
           )
-          .on("click", PanelEvents.ToggledItem({ key: item.key }))
           .children(
-            h.span.class("lf-fp-value lf-fp-work-noun lf-row-lead").children(item.kind),
-            item.walked ? says.onMount(WalkedCard()) : says,
-            item.result
-              ? h.span.class("lf-fp-result-detail").children(drawInline(h, item.result))
-              : null,
-            item.runningLine
-              ? h.span.class("lf-fp-running").children(voicedNodes(h, item.runningLine))
-              : null,
+            word === null
+              ? null
+              : h.span
+                  .class("lf-row-lead lf-fp-work-mark")
+                  .attr("role", "img")
+                  .attr("aria-label", word)
+                  .children(statusSvg(h, line.standing)),
+            line.walked ? main.onMount(WalkedCard()) : main,
+            end ? h.span.class("lf-row-end").children(end) : null,
           ),
-        { key: `line:${item.key}`, side: "inline-end", ...(lineWords || {}) },
+        {
+          key: `line:${key}`,
+          side: "inline-end",
+          name: h.span.children(named()),
+          detail: [
+            !opened && said.length ? h.span.children(voicedNodes(h, said)) : null,
+            line.answers.kind === "answered" &&
+              line.answers.handoff &&
+              h.span.children(voicedNodes(h, line.answers.handoff)),
+            age && clockTime(age.datetime),
+          ].filter((part) => part),
+        },
       ),
-      carded
+      waits &&
+        actionPress(
+          h,
+          "symbol",
+          "lf-fp-work-waits",
+          `Question: ${inlineText(waits.title)}`,
+          { action: "question", key: `waits:${key}` },
+          (press) => press.on("click", PanelEvents.PressedShow({ key: waits.key })),
+        ),
+      steps.length
         ? h.div
-            .key("body")
-            .class("lf-fp-work-body")
-            .children(
-              message ? asked() : prompt,
-              h.div.key("answers").class("lf-fp-answers").children(answers, show),
-            )
+            .key("steps")
+            .class("lf-fp-work-steps")
+            .children(steps.map((step) => lineView(h, step, parts, stop)))
         : null,
+      isCard ? bodyView(h, line, parts) : null,
+      goes &&
+        h.span
+          .key("ways")
+          .class("lf-fp-work-ways")
+          .children(undoPress(h, line), commentPress(h, line)),
     );
-  return section;
 };
 
-export const questionWalkStops = (props: WorkListReading): string[] => {
-  if (props.kind === "summary") return [];
-  const stops: string[] = [];
-  for (const group of props.groups) {
-    if (group.folds) stops.push(`group:${group.key}`);
-    if (!group.folds || group.open) {
-      for (const item of group.items) {
-        if ("card" in item) stops.push(`${item.card ? "card" : "line"}:${item.key}`);
-      }
-    }
-  }
-  return stops;
+const linesIn = (lines: readonly WorkLine[]): WorkLine[] =>
+  lines.flatMap((line) => [line, ...linesIn(line.steps)]);
+export const questionWalkStops = ({ lines, done }: WorkListReading): string[] => {
+  const stops = (of: readonly WorkLine[]) =>
+    linesIn(of).map(({ key }) => `line:${key}`);
+  return [
+    ...stops(lines),
+    ...(done ? [`group:${done.key}`, ...stops(done.items)] : []),
+  ];
 };
 
 export const workListView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
-  props: WorkListReading,
-  commands: PartCommands | null,
+  { empty, lines, done }: WorkListReading,
   stop: string | null = null,
 ) => {
-  if (props.kind === "summary") return workSummaryView(h, props.summary);
-  const { empty, groups, latest } = props;
-  const parts: Parts | null = commands && { commands, drawn: new Map() };
-  const rows = BandedGroups(
-    h,
-    groups,
-    (item) =>
-      "steps" in item ? planCardView(h, item) : workListItemView(h, item, parts, stop),
-    (key) => PanelEvents.ToggledGroup({ key }),
-    { stop },
-  );
-  const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
+  const parts: Parts = new Map();
+  const row = (line: WorkLine) => lineView(h, line, parts, stop);
+  const rows = [
+    ...lines.map(row),
+    ...BandedGroups(
+      h,
+      done ? [done] : [],
+      row,
+      (key) => PanelEvents.ToggledGroup({ key }),
+      { stop },
+    ),
+  ];
+  const threads = [...parts].map(([thread, messages]) => ({
     thread,
     messages,
   }));
@@ -556,6 +382,5 @@ export const workListView = <Msg>(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,
       // The list measures the news of the threads it draws parts of, while it draws any.
       (threads.length ? list.onMount(MeasureParts({ threads })) : list).children(rows),
-      latest ? latestView(h, latest) : null,
     );
 };

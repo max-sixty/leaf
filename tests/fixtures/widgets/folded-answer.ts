@@ -1,63 +1,42 @@
 /* A widget whose field stands only once its button is pressed. With `opens="kept"` it
  * starts open where its draft holds words. Discard shuts it. */
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { WidgetField } from "/runtime/widget-api.js";
 import {
-  Command,
-  Component,
-  Effect,
-  Html,
-  Schema,
-  UiSchema,
-} from "/vendor/effect-ui.js";
-import { draft, WidgetField } from "/runtime/widget-api.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+  defineWidget,
+  Draft,
+  renderHost,
+  widgetProps,
+} from "/runtime/effect-widget.js";
 
 const Message = UiSchema.TaggedEnum({
   Toggled: {},
-  Edited: { value: Schema.String },
   Sent: {},
   Discarded: {},
 });
-const SaveWords = Command.make(
-  "test/SaveAnswer",
-  { args: { id: Schema.String, text: Schema.String } },
-  ({ id, text }) =>
-    Effect.sync(() => {
-      draft(id, "answer").save(text);
-      return Component.noop;
-    }),
-);
 
-const DiscardWords = Command.make(
-  "test/DiscardAnswer",
-  { args: { id: Schema.String } },
-  ({ id }) =>
-    Effect.sync(() => {
-      draft(id, "answer").discard();
-      return Component.noop;
-    }),
-);
-
-const FoldedAnswer = Html.component({
-  name: "FoldedAnswer",
-  props: Schema.Struct(widgetProps),
+const FoldedAnswerBody = Html.component({
+  name: "FoldedAnswerBody",
+  props: Schema.Struct({
+    ...widgetProps,
+    hasDraft: Schema.Boolean,
+  }),
   model: Schema.Struct({ open: Schema.Boolean }),
   message: Message,
 }).make({
   init: ($) => ({
-    open:
-      $.props.attrs?.["opens"] === "kept" &&
-      Boolean(draft($.props.id ?? "", "answer").read()?.text),
+    open: $.props.attrs?.["opens"] === "kept" && $.props.hasDraft,
   }),
   update: {
     Toggled: ($) => $.evolve({ open: (open) => !open }),
-    Edited: ($, { value }) =>
-      $.run(SaveWords.make({ id: $.props.id ?? "", text: value })),
     Sent: ($) => $.model,
     Discarded: ($) =>
-      $.evolve({ open: false }).run(DiscardWords.make({ id: $.props.id ?? "" })),
+      $.evolve({ open: false }).run(
+        Draft.discard({ id: $.props.id ?? "", verb: "answer" }),
+      ),
   },
   view: (h, { open }) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button
           .attrs({ type: "button", "aria-expanded": open ? "true" : "false" })
@@ -75,7 +54,6 @@ const FoldedAnswer = Html.component({
                 sends: "send",
               },
               onEmit: {
-                Edited: ({ value }) => Message.Edited({ value }),
                 RequestedSend: () => Message.Sent(),
               },
             })
@@ -88,6 +66,27 @@ const FoldedAnswer = Html.component({
           : null,
       ),
     ),
+});
+
+const FoldedAnswer = Html.component({
+  name: "FoldedAnswer",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    draft: {
+      provider: Draft,
+      select: (_model, props) => ({ id: props.id ?? "", verb: "answer" }),
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    FoldedAnswerBody(h, {
+      key: "body",
+      props: { ...h.props, hasDraft: Boolean(h.reads.draft?.text) },
+    }),
 });
 
 export default defineWidget("lf-folded", FoldedAnswer);

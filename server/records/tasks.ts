@@ -5,7 +5,7 @@
  * mutation of shared readings.
  */
 import type { Types } from "effect";
-import { ended, on } from "../../browser/runtime/lib/work-standing";
+import { ended, on } from "../../browser/runtime/shared/work-status";
 import { quotePath } from "../source/urls";
 import { sessionKey } from "../storage/state-home";
 import type { EventMap, EventRecord } from "./events";
@@ -16,7 +16,7 @@ import type {
   ServedSubject,
   ServedUpdateTaskSource,
 } from "./served-readings";
-import { type Actor, type WorkRecord, eventReference, isOpen } from "./standing";
+import { type Actor, type WorkRecord, eventReference, isOpen } from "./work-status";
 import { threadNames } from "./threads";
 
 export type TaskSubject = ServedSubject;
@@ -38,7 +38,7 @@ export interface OwnTaskRecord extends WorkRecord {
   readonly answer: null;
   readonly end: TaskEnd | null;
   readonly detail: string | null;
-  readonly gates: ReadonlyArray<string>;
+  readonly blocks: ReadonlyArray<string>;
   readonly start: ServedStart | null;
   readonly seq: number;
   readonly ts: string;
@@ -58,7 +58,7 @@ export interface UpdateTaskRecord extends WorkRecord {
     readonly event: ServedEventReference | null;
   } | null;
   readonly end: TaskEnd | null;
-  readonly taken_in: boolean;
+  readonly delivered: boolean;
   readonly workflow: string | null;
 }
 
@@ -95,7 +95,7 @@ const ownTaskReading = (
     ...(event.session !== undefined ? { session: event.session } : {}),
     ...(task.state !== undefined ? { state: task.state } : {}),
     ...(task.detail !== undefined ? { detail: task.detail } : {}),
-    ...(task.gates !== undefined ? { gates: task.gates } : {}),
+    ...(task.blocks !== undefined ? { blocks: task.blocks } : {}),
     ...(event.parent_task !== undefined ? { parent_task: event.parent_task } : {}),
   };
 };
@@ -142,7 +142,7 @@ const itemStarts = (events: ReadonlyArray<EventRecord>): Map<string, ServedStart
       starts.set(start.item, start);
     } else if (event.kind === "task_status") {
       starts.delete(event.item);
-    } else if (event.kind === "handover") {
+    } else if (event.kind === "handoff") {
       starts.clear();
     }
   }
@@ -172,7 +172,7 @@ export const updateTask = (
     readonly nextActor: Actor;
     readonly answer?: EventRecord | null;
     /** What the press that gave the work says, by which the user knows it. */
-    readonly says?: string | undefined;
+    readonly summary?: string | undefined;
   },
 ): UpdateTaskRecord => {
   const answer = options.answer ?? null;
@@ -182,11 +182,11 @@ export const updateTask = (
     source: { kind: "update", id: source, subject },
     thread,
     message,
-    prompt: { text: options.says ?? null, target },
+    prompt: { text: options.summary ?? null, target },
     answer: answer !== null ? { value: null, event: eventReference(answer) } : null,
     end: null,
     ...(answer !== null ? ended("done") : on(options.nextActor)),
-    taken_in: answer !== null,
+    delivered: answer !== null,
     workflow: null,
   };
 };
@@ -273,7 +273,7 @@ export class TaskReading {
           ...on("agent"),
           state: opened.state === "running" ? "waiting" : (opened.state ?? "waiting"),
           detail: opened.state === "running" ? null : (opened.detail ?? null),
-          gates: opened.gates !== undefined ? [...opened.gates] : [],
+          blocks: opened.blocks !== undefined ? [...opened.blocks] : [],
           start: start ?? null,
           seq: opened.seq,
           ts: opened.ts,
@@ -309,8 +309,8 @@ export class TaskReading {
           } else {
             task.state = event.state === "running" ? "waiting" : event.state;
             task.detail = event.state === "running" ? null : (event.detail ?? null);
-            if (Object.hasOwn(event, "gates") && event.gates !== undefined) {
-              task.gates = [...event.gates];
+            if (Object.hasOwn(event, "blocks") && event.blocks !== undefined) {
+              task.blocks = [...event.blocks];
             }
           }
         }

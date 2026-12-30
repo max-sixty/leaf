@@ -58,7 +58,7 @@ test("a reading of the layers through get reads a modal once the task that opene
 });
 
 // A layer stays in the tree it opens in, so a shadow root that hears its layers, as
-// every stage Leaf builds does (shadow-stage.js), hears its own, and one no one hears,
+// every stage Leaf builds does (shadow-root.js), hears its own, and one no one hears,
 // as a web component's own, is heard by nobody. A layer taken out of the page, which
 // closes with no event, is let go of as it leaves.
 test("a reading of the layers hears a modal in a staged root, and none in a root no one stages", async (t) => {

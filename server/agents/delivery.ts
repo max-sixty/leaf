@@ -3,7 +3,7 @@
  * harness.
  *
  * A delivery records `(id, batches[{ page, events[{ id, seq }] }])` under
- * `deliveries/<id>@83.json` (`DELIVERY`). Reading or acknowledging loads the
+ * `deliveries/<id>.json` (`DELIVERY`). Reading or acknowledging loads the
  * live page log under `withPageTransaction`, records pickup transport evidence
  * (`recordPickup`) before advancing the ack cursor (`recordAck`), and supports
  * transcript-confirmed acks (`confirmEntered`, `awaitingAck`).
@@ -20,16 +20,12 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { turnMessage } from "../../browser/runtime/lib/thread-readings";
+import { turnMessage } from "../../browser/runtime/shared/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { getOrInsert, randomHex } from "../platform/util";
+import { getOrInsert, providing, randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import {
-  RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
@@ -56,7 +52,7 @@ import {
   namedQuestion,
   threadTopics,
 } from "../records/questions";
-import { answered, isOpen } from "../records/standing";
+import { answered, isOpen } from "../records/work-status";
 import { answerRef, startedItem } from "../records/tasks";
 import { agentInputs } from "../records/workflows";
 import {
@@ -77,9 +73,9 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { asksAgent } from "../source/registry";
-import type { RevisionCache } from "../source/revisions";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import { type LockedRecordError, pageStands } from "../storage/records";
+import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import type { DeliveryBatch } from "./delivery-types";
@@ -277,9 +273,9 @@ export const selectPickups = (
     readonly phase: "queued" | "opened" | null;
     readonly inputId?: string | undefined;
   },
-): ReadonlyArray<EventMap["pickup"]> =>
-  events.filter((event): event is EventMap["pickup"] => {
-    if (event.kind !== "pickup") return false;
+): ReadonlyArray<EventMap["delivery"]> =>
+  events.filter((event): event is EventMap["delivery"] => {
+    if (event.kind !== "delivery") return false;
     if (options.phase !== null && event.phase !== options.phase) return false;
     if (options.inputId !== undefined && !event.events.includes(options.inputId)) {
       return false;
@@ -316,7 +312,7 @@ export const reminded = (
   let running = false;
   for (const event of events) {
     const started = startedItem(event);
-    if (event.kind === "pickup") {
+    if (event.kind === "delivery") {
       if (event.phase === "opened") {
         if (event.events.some((id) => items.has(id))) {
           if (!event.reminder) {
@@ -337,7 +333,7 @@ export const reminded = (
         moved = event.seq;
         running = false;
       }
-    } else if (event.kind === "handover") {
+    } else if (event.kind === "handoff") {
       running = false;
     }
   }
@@ -402,10 +398,10 @@ export const quotedInput = (
       } else {
         const summary = actionSummary(acted);
         if ("chosen" in summary && summary.chosen.length > 0) {
-          const says = acted.facts?.says
-            ? Object.values(acted.facts.says)
+          const excerpts = acted.facts?.excerpts
+            ? Object.values(acted.facts.excerpts)
             : summary.chosen;
-          if (says.length > 0) parts.push(["chose", formatQuotedWords(says)]);
+          if (excerpts.length > 0) parts.push(["chose", formatQuotedWords(excerpts)]);
           const own = ownWords(acted);
           if (own.length > 0) parts.push(["wrote", formatQuotedWords(own)]);
         } else {
@@ -414,7 +410,8 @@ export const quotedInput = (
             verb: acted.verb,
             detail: acted.detail,
           };
-          if (acted.facts?.says !== undefined) act["says"] = acted.facts.says;
+          if (acted.facts?.excerpts !== undefined)
+            act["excerpts"] = acted.facts.excerpts;
           parts.push(["sent", JSON.stringify(act)]);
         }
       }
@@ -453,7 +450,7 @@ export const wakeInputs = (
  * Read what stands in place of `named` events in `events` right now, keyed by
  * `eventCoordinate` / `InForce` for actions and `turnMessage` for thread messages.
  */
-const asTheyStand = (
+const currentState = (
   events: ReadonlyArray<EventRecord>,
   work: WorkState,
   named: ReadonlyArray<EventRecord>,
@@ -565,7 +562,7 @@ const MESSAGE_FIELDS = [
   "agent",
   "text",
   "anchor",
-  "ephemeral",
+  "progress",
   "emoji",
   "drawing",
   "suggestion",
@@ -609,7 +606,7 @@ export const summaryHint = (
   for (const s of summaries) {
     for (const mid of s.covers) owner.set(mid, s.id);
   }
-  const turns = spokenMessages(thread).filter((m) => !m.ephemeral);
+  const turns = spokenMessages(thread).filter((m) => !m.progress);
   const head = turns.slice(0, Math.max(0, turns.length - 2));
   let adjacent: string | undefined;
   let i = 0;
@@ -934,37 +931,22 @@ export interface DeliveryService {
       readonly besideLine?: boolean | undefined;
       readonly ownerSession?: string | null | undefined;
     },
-  ) => Effect.Effect<
-    DeliveryBatch,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryBatch, RefusedError | PlatformError.PlatformError>;
   readonly recordDelivery: (
     batches: ReadonlyArray<DeliveryBatch>,
-  ) => Effect.Effect<DeliveryPayload, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<DeliveryPayload, PlatformError.PlatformError>;
   readonly recordedDelivery: (
     deliveryId: string,
-  ) => Effect.Effect<
-    DeliveryRecord,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryRecord, RefusedError | PlatformError.PlatformError>;
   readonly pointedDelivery: (
     text: string,
-  ) => Effect.Effect<
-    DeliveryRecord | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
-  readonly retireGoneDeliveries: Effect.Effect<
-    number,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryRecord | null, PlatformError.PlatformError>;
+  readonly retireGoneDeliveries: Effect.Effect<number, PlatformError.PlatformError>;
   readonly readBatch: (
     txn: PageTransactionHandle,
     named: ReadonlyArray<EventRecord>,
     options?: { readonly ownerSession?: string | null | undefined },
-  ) => Effect.Effect<
-    DeliveryBatch,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryBatch, RefusedError | PlatformError.PlatformError>;
   readonly readDelivery: (
     deliveryId: string,
   ) => Effect.Effect<DeliveryPayload, RefusedError | LockedRecordError>;
@@ -991,10 +973,7 @@ export interface DeliveryService {
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
     cursor: number,
-  ) => Effect.Effect<
-    ReadonlySet<string>,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ReadonlySet<string>, PlatformError.PlatformError>;
   readonly deliverable: (
     log: PageLog,
     options?: {
@@ -1005,7 +984,7 @@ export interface DeliveryService {
     },
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
+    RefusedError | PlatformError.PlatformError
   >;
   readonly enteredBatches: (
     harness: HarnessInstance,
@@ -1023,7 +1002,6 @@ export interface DeliveryService {
     sessionId: string | null,
     confirm: boolean,
     body: (events: ReadonlyArray<EventRecord>) => Effect.Effect<A, E, R>,
-    options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<A, E | DeliveryRefusedError | DeliveryWriteError, R>;
   readonly receiveOne: (
     txn: PageTransactionHandle,
@@ -1034,7 +1012,6 @@ export interface DeliveryService {
       readonly confirm?: boolean | undefined;
       readonly unseen?: boolean | undefined;
       readonly reads?: boolean | undefined;
-      readonly deadline?: Duration.Input | undefined;
     },
   ) => Effect.Effect<
     DeliveryBatch | DeliveryBatchRecord,
@@ -1109,8 +1086,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
   > = Layer.effect(
     Delivery,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const fileLock = yield* FileLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -1118,15 +1093,16 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       const claims = yield* Claims;
       const presence = yield* Presence;
 
-      const withFsPathLock = Effect.provideContext(
-        yield* Effect.context<
-          FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
-        >(),
+      const withFsPathLock = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        FileLock,
+        RevisionCache,
       );
 
       const batchData: DeliveryService["batchData"] = Effect.fn("Delivery.batchData")(
         function* (pageDir, log, batch, options) {
-          const canonical = yield* withFsPathLock(canonicalPath(pageDir));
+          const canonical = yield* canonicalPath(pageDir);
           const reading =
             options?.reading ?? (yield* presence.readWork(canonical, log.events));
           const work = reading.work;
@@ -1162,12 +1138,12 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             const tids = Array.isArray(known["threads"])
               ? (known["threads"] as ReadonlyArray<string>)
               : [];
-            // An action's `says` names it for Undo; the agent's is the words of each
+            // An action's `summary` names it for Undo; the agent's is the words of each
             // element the action names (`eventFacts`).
             const entry: Record<string, unknown> = { ...event };
             delete entry["attempt"];
             delete entry["facts"];
-            delete entry["says"];
+            delete entry["summary"];
             Object.assign(entry, known);
 
             if (asksAgent(registry, event)) commandIds.add(event.id);
@@ -1248,6 +1224,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
           };
         },
+        withFsPathLock,
       );
 
       const recordDelivery: DeliveryService["recordDelivery"] = Effect.fn(
@@ -1264,11 +1241,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             )
             .map((e) => ({ id: e.id, seq: e.seq })),
         }));
-        yield* withFsPathLock(
-          DELIVERY.write(home.deliveryPath(id), { id, batches: named }),
-        );
+        yield* DELIVERY.write(home.deliveryPath(id), { id, batches: named });
         return { id, batches: list };
-      });
+      }, withFsPathLock);
 
       const recordedDelivery: DeliveryService["recordedDelivery"] = Effect.fn(
         "Delivery.recordedDelivery",
@@ -1278,9 +1253,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             reason: `invalid delivery id ${JSON.stringify(deliveryId)}`,
           });
         }
-        const record = yield* withFsPathLock(
-          DELIVERY.read(home.deliveryPath(deliveryId)),
-        );
+        const record = yield* DELIVERY.read(home.deliveryPath(deliveryId));
         if (record === undefined) {
           return yield* new RefusedError({
             reason:
@@ -1292,45 +1265,41 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           yield* actingOn(batch.page);
         }
         return record;
-      });
+      }, withFsPathLock);
 
       const pointedDelivery: DeliveryService["pointedDelivery"] = Effect.fn(
         "Delivery.pointedDelivery",
       )(function* (text) {
         const id = pointedDeliveryId(text);
         if (id === undefined) return null;
-        const found = yield* withFsPathLock(DELIVERY.read(home.deliveryPath(id)));
+        const found = yield* DELIVERY.read(home.deliveryPath(id));
         return found ?? null;
-      });
+      }, withFsPathLock);
 
       const retireGoneDeliveries: DeliveryService["retireGoneDeliveries"] = Effect.gen(
         function* () {
-          const files = yield* withFsPathLock(DELIVERY.glob(home.deliveriesDir));
+          const files = yield* DELIVERY.glob(home.deliveriesDir);
           let retired = 0;
           for (const file of files) {
-            const record = yield* withFsPathLock(DELIVERY.read(file)).pipe(
+            const record = yield* DELIVERY.read(file).pipe(
               Effect.orElseSucceed(() => undefined),
             );
             if (record === undefined) continue;
-            let anyStands = false;
+            let anyExists = false;
             for (const batch of record.batches) {
-              if (
-                yield* pageStands(batch.page).pipe(
-                  Effect.provideService(FileSystem.FileSystem, fs),
-                )
-              ) {
-                anyStands = true;
+              if (yield* pageExists(batch.page)) {
+                anyExists = true;
                 break;
               }
             }
-            if (!anyStands) {
-              yield* withFsPathLock(DELIVERY.remove(file));
+            if (!anyExists) {
+              yield* DELIVERY.remove(file);
               retired += 1;
             }
           }
           return retired;
         },
-      );
+      ).pipe(withFsPathLock);
 
       const readBatch: DeliveryService["readBatch"] = Effect.fn("Delivery.readBatch")(
         function* (txn, named, options) {
@@ -1339,7 +1308,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           for (const ev of goesAlong(txn.events, reading.work, txn.cursor)) {
             merged.set(ev.id, ev);
           }
-          for (const ev of asTheyStand(txn.events, reading.work, named)) {
+          for (const ev of currentState(txn.events, reading.work, named)) {
             merged.set(ev.id, ev);
           }
           const replaced = named.filter((e) => !merged.has(e.id)).map((e) => e.id);
@@ -1360,18 +1329,16 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         for (const batch of record.batches) {
           const namedIds = new Set(batch.events.map((e) => e.id));
           yield* presence.readAhead(batch.page);
-          const readOne = yield* withFsPathLock(
-            withPageTransaction(batch.page, {}, (txn) =>
-              Effect.gen(function* () {
-                const events = txn.events.filter((e) => namedIds.has(e.id));
-                if (events.length === 0) {
-                  return yield* new DeliveryRefusedError({
-                    reason: "its log has been replaced",
-                  });
-                }
-                return yield* readBatch(txn, events);
-              }),
-            ),
+          const readOne = yield* withPageTransaction(batch.page, {}, (txn) =>
+            Effect.gen(function* () {
+              const events = txn.events.filter((e) => namedIds.has(e.id));
+              if (events.length === 0) {
+                return yield* new DeliveryRefusedError({
+                  reason: "its log has been replaced",
+                });
+              }
+              return yield* readBatch(txn, events);
+            }),
           ).pipe(
             Effect.catchTag(["DeliveryRefusedError", "RefusedError"], (err) =>
               noteFindings(
@@ -1392,7 +1359,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           });
         }
         return { id: deliveryId, batches };
-      });
+      }, withFsPathLock);
 
       const recordPickup: DeliveryService["recordPickup"] = Effect.fn(
         "Delivery.recordPickup",
@@ -1415,7 +1382,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         const newest = new Map<string, readonly [unknown, unknown]>();
         for (const ev of txn.events) {
-          if (ev.kind === "pickup") {
+          if (ev.kind === "delivery") {
             for (const id of ev.events) {
               newest.set(`${id}:${ev.phase}`, [ev.session, ev.turn]);
             }
@@ -1437,32 +1404,29 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         }
 
         if (fresh.length === 0) return null;
-        const { record } = yield* withFsPathLock(
-          txn.appendAdmitted({
-            kind: "pickup",
-            author: "page",
-            events: fresh,
-            phase,
-            session,
-            turn,
-            ...(options?.failure !== undefined ? { failure: options.failure } : {}),
-            ...(options?.reminder ? { reminder: true } : {}),
-          }),
-        );
+        const { record } = yield* txn.appendAdmitted({
+          kind: "delivery",
+          author: "page",
+          events: fresh,
+          phase,
+          session,
+          turn,
+          ...(options?.failure !== undefined ? { failure: options.failure } : {}),
+          ...(options?.reminder ? { reminder: true } : {}),
+        });
         return record;
-      });
+      }, withFsPathLock);
 
       const recordAck: DeliveryService["recordAck"] = Effect.fn("Delivery.recordAck")(
         function* (txn, through) {
           if (through <= txn.cursor) return;
-          yield* withFsPathLock(
-            txn.appendAdmitted({
-              kind: "ack",
-              author: "page",
-              through,
-            }),
-          );
+          yield* txn.appendAdmitted({
+            kind: "ack",
+            author: "page",
+            through,
+          });
         },
+        withFsPathLock,
       );
 
       const receivePassed: DeliveryService["receivePassed"] = Effect.fn(
@@ -1507,7 +1471,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       const awaitingAck: DeliveryService["awaitingAck"] = Effect.fn(
         "Delivery.awaitingAck",
       )(function* (pageDir, events, cursor) {
-        const canonical = yield* withFsPathLock(canonicalPath(pageDir));
+        const canonical = yield* canonicalPath(pageDir);
         const holder = yield* claims.holder(canonical);
         if (holder === null) return new Set<string>();
 
@@ -1558,7 +1522,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
         }
         return confirmed;
-      });
+      }, withFsPathLock);
 
       const deliverable: DeliveryService["deliverable"] = Effect.fn(
         "Delivery.deliverable",
@@ -1590,7 +1554,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         }
 
         if (pending.length === 0 && owed.length === 0 && !options?.along) return [];
-        const refusal = yield* withFsPathLock(writeRefusal(log.pageDir)).pipe(
+        const refusal = yield* writeRefusal(log.pageDir).pipe(
           Effect.catchTag("RefusedError", () => Effect.succeed(null)),
         );
         if (refusal !== null) return [];
@@ -1606,7 +1570,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           merged.set(ev.id, ev);
         }
         return [...merged.values()].sort((a, b) => a.seq - b.seq);
-      });
+      }, withFsPathLock);
 
       const confirmEntered: DeliveryService["confirmEntered"] = Effect.fn(
         "Delivery.confirmEntered",
@@ -1616,7 +1580,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         const held = yield* claims.list(harness.session);
         for (const resolved of held) {
-          const canonical = yield* withFsPathLock(canonicalPath(resolved.claim.page));
+          const canonical = yield* canonicalPath(resolved.claim.page);
           const entered = new Set<string>();
           for (const b of shown) {
             if (b["page"] !== canonical) continue;
@@ -1629,30 +1593,26 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
           if (entered.size === 0) continue;
 
-          yield* withFsPathLock(
-            withPageTransaction(canonical, {}, (txn) =>
-              fileLock.withLock(home.sessionLockPath(harness.session), () =>
-                Effect.gen(function* () {
-                  const current = yield* claims.read(canonical);
-                  if (current === null) return;
-                  if (!(yield* claims.namesSession(current.claim, harness.session))) {
-                    return;
-                  }
-                  const handed = new Set<string>();
-                  for (const pickup of selectPickups(txn.events, { phase: "opened" })) {
-                    if (pickup.session !== harness.session) continue;
-                    for (const id of pickup.events) handed.add(id);
-                  }
-                  const unhanded = txn.events.filter(
-                    (e) => e.seq > txn.cursor && entered.has(e.id) && !handed.has(e.id),
-                  );
-                  if (unhanded.length > 0) {
-                    yield* recordPickup(txn, unhanded, { session: harness.session });
-                  }
-                  yield* receivePassed(txn, entered);
-                }),
-              ),
-            ),
+          yield* withPageTransaction(canonical, {}, (txn) =>
+            Effect.gen(function* () {
+              const current = yield* claims.read(canonical);
+              if (current === null) return;
+              if (!(yield* claims.namesSession(current.claim, harness.session))) {
+                return;
+              }
+              const handed = new Set<string>();
+              for (const pickup of selectPickups(txn.events, { phase: "opened" })) {
+                if (pickup.session !== harness.session) continue;
+                for (const id of pickup.events) handed.add(id);
+              }
+              const unhanded = txn.events.filter(
+                (e) => e.seq > txn.cursor && entered.has(e.id) && !handed.has(e.id),
+              );
+              if (unhanded.length > 0) {
+                yield* recordPickup(txn, unhanded, { session: harness.session });
+              }
+              yield* receivePassed(txn, entered);
+            }),
           ).pipe(
             Effect.catchTags({
               RefusedError: () => Effect.void,
@@ -1660,7 +1620,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             Effect.catchIf(isAbsentError, () => Effect.void),
           );
         }
-      });
+      }, withFsPathLock);
 
       const receiveBatch: DeliveryService["receiveBatch"] = (
         txn,
@@ -1668,9 +1628,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         sessionId,
         confirm,
         body,
-        options,
-      ) => {
-        const inner = Effect.gen(function* () {
+      ) =>
+        Effect.gen(function* () {
           const allowed = yield* claims.mayReceive(txn.pageDir, sessionId);
           if (!allowed) {
             return yield* new DeliveryRefusedError({
@@ -1718,13 +1677,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
           return result;
         });
-
-        return sessionId !== null
-          ? fileLock.withLock(home.sessionLockPath(sessionId), () => inner, {
-              deadline: options?.deadline,
-            })
-          : inner;
-      };
 
       const receiveOne: DeliveryService["receiveOne"] = Effect.fn(
         "Delivery.receiveOne",
@@ -1794,7 +1746,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               const ids = new Set(eventsToPickup.map((e) => e.id));
               return [outBatch, ids] as const;
             }),
-          { deadline: options?.deadline },
         );
 
         if (reads) {
@@ -1824,7 +1775,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         if (turns.size === 0) return [turns, []] as const;
         const { work } = yield* presence.readWork(txn.pageDir, txn.events);
         const standingIds = new Set(
-          asTheyStand(txn.events, work, named).map((e) => e.id),
+          currentState(txn.events, work, named).map((e) => e.id),
         );
         const commands = work.answers
           .filter((a) => standingIds.has(a.input))
@@ -1841,26 +1792,24 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
           for (const batch of payload.batches) {
             if (options?.reads) yield* presence.readAhead(batch.page);
-            const outcome = yield* withFsPathLock(
-              withPageTransaction(batch.page, {}, (txn) =>
-                Effect.gen(function* () {
-                  const received = yield* receiveOne(txn, batch, sessionId, {
-                    unseen: options?.unseen,
-                    reads: options?.reads,
-                  });
-                  if (sessionId !== null) {
-                    const ids = new Set(batch.events.map((e) => e["id"]));
-                    const [earlier, owed] = yield* earlierPickup(
-                      txn,
-                      txn.events.filter((e) => ids.has(e.id)),
-                      sessionId,
-                    );
-                    for (const turn of earlier) turns.add(turn);
-                    answers.push(...owed);
-                  }
-                  return received;
-                }),
-              ),
+            const outcome = yield* withPageTransaction(batch.page, {}, (txn) =>
+              Effect.gen(function* () {
+                const received = yield* receiveOne(txn, batch, sessionId, {
+                  unseen: options?.unseen,
+                  reads: options?.reads,
+                });
+                if (sessionId !== null) {
+                  const ids = new Set(batch.events.map((e) => e["id"]));
+                  const [earlier, owed] = yield* earlierPickup(
+                    txn,
+                    txn.events.filter((e) => ids.has(e.id)),
+                    sessionId,
+                  );
+                  for (const turn of earlier) turns.add(turn);
+                  answers.push(...owed);
+                }
+                return received;
+              }),
             ).pipe(
               Effect.map((ok) => ({ ok: true as const, value: ok })),
               Effect.catchTags({
@@ -1896,6 +1845,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
           return batches;
         },
+        withFsPathLock,
       );
 
       const receiveHeld: DeliveryService["receiveHeld"] = Effect.fn(
@@ -1904,14 +1854,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const recorded: Array<DeliveryBatch> = [];
         for (const batch of payload.batches) {
           const deadline = yield* options?.remaining ?? Effect.undefined;
-          const ok = yield* withFsPathLock(
-            withPageTransaction(batch.page, { deadline }, (txn) =>
-              receiveOne(txn, batch, sessionId, {
-                expected,
-                confirm: options?.confirm ?? true,
-                deadline,
-              }),
-            ),
+          const ok = yield* withPageTransaction(batch.page, { deadline }, (txn) =>
+            receiveOne(txn, batch, sessionId, {
+              expected,
+              confirm: options?.confirm ?? true,
+            }),
           ).pipe(
             Effect.as(true),
             Effect.orElseSucceed(() => false),
@@ -1919,7 +1866,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           if (ok) recorded.push(batch);
         }
         return recorded;
-      });
+      }, withFsPathLock);
 
       const receiveDelivery: DeliveryService["receiveDelivery"] = Effect.fn(
         "Delivery.receiveDelivery",

@@ -13,7 +13,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { FileLock } from "./file-lock";
-import { Leases, ServerChangingError, WAITER_LOCK } from "./leases";
+import { KERNEL_PROTOCOL, Leases, WAITER_LOCK, readAdapterLeaf } from "./leases";
 
 const TestLayer = Leases.layer.pipe(
   Layer.provideMerge(FileLock.layer),
@@ -86,20 +86,28 @@ await Effect.runPromise(
         // While child holds the wait lease, parent sees it held, speaking current protocol, and cannot takeLease.
         assert.isTrue(yield* locks.probeHeld(leasePath));
         assert.isTrue(yield* leases.leaseSpeaksHere(leasePath));
-        assert.isFalse(yield* leases.leaseSpeaksHere(leasePath, 999_999));
         const contended = yield* leases.takeLease(leasePath).pipe(Effect.scoped);
         assert.isTrue(Option.isNone(contended));
 
         // Supersede replaces the lease atomically with a new inode & protocol.
+        // Exact protocol match: neither a lower nor a higher protocol speaks KERNEL_PROTOCOL.
+        for (const foreign of [KERNEL_PROTOCOL - 1, KERNEL_PROTOCOL + 1]) {
+          const foreignScope = yield* Scope.make();
+          const superseded = yield* leases
+            .supersede(leasePath, String(foreign))
+            .pipe(Scope.provide(foreignScope));
+          assert.isTrue(yield* superseded.stillNamed);
+          assert.isFalse(yield* leases.leaseSpeaksHere(leasePath));
+          yield* Scope.close(foreignScope, Exit.void);
+        }
+
         const superScope = yield* Scope.make();
         const superseded = yield* leases
-          .takeLease(leasePath, { supersede: true, content: "999999" })
+          .supersede(leasePath, String(KERNEL_PROTOCOL))
           .pipe(Scope.provide(superScope));
-        assert.isTrue(Option.isSome(superseded));
-        if (Option.isSome(superseded)) {
-          assert.isTrue(yield* superseded.value.stillNamed);
-        }
-        assert.isTrue(yield* leases.leaseSpeaksHere(leasePath, 999_999));
+        assert.isTrue(yield* superseded.stillNamed);
+        assert.isTrue(yield* leases.leaseSpeaksHere(leasePath));
+        assert.isUndefined(yield* readAdapterLeaf(leasePath));
 
         // Let old holder exit cleanly; superseded lease remains held until its scope closes.
         yield* Deferred.succeed(releaseChild, undefined);
@@ -113,45 +121,49 @@ await Effect.runPromise(
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it.live(
-    "supports acquireServing (with ServerChangingError) and adapter lease provenance",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const leases = yield* Leases;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lease-ops-" });
-        const pageDir = pathService.join(dir, "page");
-        yield* fs.makeDirectory(pageDir);
+  it.live("supports adapter lease provenance and protocol checks", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const leases = yield* Leases;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lease-ops-" });
 
-        // acquireServing holds serving.lock as a StartLock and maps timeout to ServerChangingError.
-        const serveScope = yield* Scope.make();
-        const startLock = yield* leases
-          .acquireServing(pageDir)
-          .pipe(Scope.provide(serveScope));
-        assert.strictEqual(startLock._tag, "StartLock");
-        const err = yield* leases
-          .acquireServing(pageDir, { deadline: "30 millis" })
-          .pipe(Effect.scoped, Effect.flip);
-        assert.instanceOf(err, ServerChangingError);
-        assert.include(err.message, pageDir);
-        yield* Scope.close(serveScope, Exit.void);
-
-        // Adapter lease writes JSON provenance while held and hides it once released.
-        const adapterPath = pathService.join(dir, "sess.adapter");
-        const adapterScope = yield* Scope.make();
-        const heldAdapter = yield* leases
-          .takeLease(adapterPath, {
-            content: { commit: "abc123", root: "/leaf" },
-          })
-          .pipe(Scope.provide(adapterScope));
-        assert.isTrue(Option.isSome(heldAdapter));
-        assert.deepStrictEqual(yield* leases.readAdapterLeaf(adapterPath), {
+      // Adapter provenance stored on the `.wait` lease speaks KERNEL_PROTOCOL and exposes provenance;
+      // a foreign protocol keeps provenance readable while failing `leaseSpeaksHere`.
+      const waitPath = pathService.join(dir, "sess.wait");
+      const adapterScope = yield* Scope.make();
+      yield* leases
+        .supersede(waitPath, {
           commit: "abc123",
           root: "/leaf",
-        });
-        yield* Scope.close(adapterScope, Exit.void);
-        assert.isUndefined(yield* leases.readAdapterLeaf(adapterPath));
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+          protocol: KERNEL_PROTOCOL,
+        })
+        .pipe(Scope.provide(adapterScope));
+      assert.isTrue(yield* leases.leaseSpeaksHere(waitPath));
+      assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+        commit: "abc123",
+        root: "/leaf",
+        protocol: KERNEL_PROTOCOL,
+      });
+      yield* Scope.close(adapterScope, Exit.void);
+      assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
+      assert.isUndefined(yield* readAdapterLeaf(waitPath));
+
+      const foreignScope = yield* Scope.make();
+      yield* leases
+        .supersede(waitPath, {
+          commit: "old123",
+          root: "/old",
+          protocol: KERNEL_PROTOCOL - 1,
+        })
+        .pipe(Scope.provide(foreignScope));
+      assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
+      assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+        commit: "old123",
+        root: "/old",
+        protocol: KERNEL_PROTOCOL - 1,
+      });
+      yield* Scope.close(foreignScope, Exit.void);
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

@@ -32,7 +32,7 @@ const PAGE = leafPage(
 <lf-diff id="wrapped-diff" overflow="wrap"><script type="text/plain">
 ${PATCH}</script><lf-diff-note id="diff-wrapped-note" file="orders/service.py" side="new" at="48">Keep the signature in view when landing on this remark.</lf-diff-note></lf-diff>
 <lf-code id="wrapped-code"><pre>${lines((n) => (n === 42 ? LONG_SIGNATURE : `step_${n} = ${n}`))}</pre><lf-note id="code-wrapped-note" at="42">Keep the wrapped code line above this note visible on fragment landing.</lf-note></lf-code>
-<div id="bounded-region" data-bound="start" style="height: 420px"><lf-diff id="bounded-diff"><script type="text/plain">
+<div id="bounded-region" data-scrollable="start" style="height: 420px"><lf-diff id="bounded-diff"><script type="text/plain">
 ${PATCH}</script><lf-diff-note id="bounded-note" file="orders/service.py" side="new" at="48">${"Keep both the signature and this remark inside the viewport. ".repeat(6)}</lf-diff-note></lf-diff></div>
 <p id="tail" style="margin-block-start: 60vh">End of document.</p>`,
 );

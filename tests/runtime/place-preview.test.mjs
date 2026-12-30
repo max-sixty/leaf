@@ -27,7 +27,7 @@ import { addressableLabel } from "/runtime/readings/addressable-names.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 import { pageText } from "/runtime/readings/passages.js";
 import { servedState, servedThread } from "../served.mjs";
 
@@ -284,7 +284,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   const sections = document.createElement("template");
   sections.innerHTML = `<section><h2 id="it">First section</h2><p>First paragraph.</p>
     </section><section><h2>Second section</h2><p>Second paragraph.</p></section>`;
-  shadowStage(document.getElementById("widget"), [...sections.content.childNodes]);
+  mountShadowRoot(document.getElementById("widget"), [...sections.content.childNodes]);
   const staged = document.getElementById("widget").shadowRoot.getElementById("it");
   const read = placePreview(staged);
   const tip = drawLines(read.detail);
@@ -315,7 +315,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   const slots = document.createElement("template");
   slots.innerHTML = `<div><slot name="a"></slot><slot name="b"></slot></div>`;
   const host = document.getElementById("slotted");
-  shadowStage(host, [...slots.content.childNodes]);
+  mountShadowRoot(host, [...slots.content.childNodes]);
   // The stage clears light children, so what the slots take arrives after it.
   host.innerHTML = `<p slot="b">Drawn second.</p><p slot="a">Drawn first.</p>`;
   const lead = placePreview(document.getElementById("it"));
@@ -330,7 +330,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   const around = document.createElement("template");
   around.innerHTML = `<section><h2>Outer section</h2><slot></slot></section>`;
   const topic = document.getElementById("slotted-topic");
-  shadowStage(topic, [...around.content.childNodes]);
+  mountShadowRoot(topic, [...around.content.childNodes]);
   topic.innerHTML = `<h3>Slotted topic</h3><p id="slotted-words">Its words.</p>`;
   assert.equal(
     partOver(readAtom, document.getElementById("slotted-words"))?.textContent,
@@ -347,7 +347,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   const wrapper = document.createElement("template");
   wrapper.innerHTML = `<div><slot></slot></div>`;
   const titled = document.getElementById("titled-host");
-  shadowStage(titled, [...wrapper.content.childNodes]);
+  mountShadowRoot(titled, [...wrapper.content.childNodes]);
   titled.innerHTML = `<p>Body words.</p>`;
   const card = placePreview(titled);
   const shown = drawLines(card.detail);
@@ -360,7 +360,7 @@ test("a heading's section is walked through declared shadow trees and their slot
   fallback.innerHTML = `<h2 id="it">First</h2><slot><h3>Fallback heading</h3></slot>
     <h2>Next</h2><p>Next words.</p>`;
   const holder = document.getElementById("fallback");
-  shadowStage(holder, [...fallback.content.childNodes]);
+  mountShadowRoot(holder, [...fallback.content.childNodes]);
   holder.innerHTML = "<p>Assigned body.</p>";
   const first = placePreview(holder.shadowRoot.getElementById("it"));
   const body = drawLines(first.detail);
@@ -381,7 +381,7 @@ test("a preview reads an empty slot's fallback as the page's reading does", () =
     </lf-staged></main>`;
   const tree = document.createElement("template");
   tree.innerHTML = `<div><slot><p>Fallback words.</p></slot></div>`;
-  shadowStage(document.getElementById("unfilled"), [...tree.content.childNodes]);
+  mountShadowRoot(document.getElementById("unfilled"), [...tree.content.childNodes]);
   const lead = placePreview(document.getElementById("it"));
   const lines = drawLines(lead.detail);
   assert.deepEqual(
@@ -423,9 +423,9 @@ test("a node's trail names every part over it, outermost first", () => {
   );
 });
 
-test("a place with no name of its own is named by the part it stands in, as Questions groups it", () => {
-  // The name of each place below is the card's, and the part `partOver` gives, which
-  // Questions' "By place" bands are titled by, is the element that name comes from.
+test("a place with no name of its own is named by the part it stands in", () => {
+  // The name of each place below is the card's, and the part `partOver` gives is the
+  // element that name comes from.
   /** @param {string} markup @param {string} name @param {string} part */
   const named = (markup, name, part) => {
     assert.equal(previewed(markup).parts[0]?.join(":"), `name:${name}`);
@@ -568,7 +568,7 @@ test("a slotted section reads its slot's run once, and only as far as its previe
   const slot = document.createElement("template");
   slot.innerHTML = "<div><slot></slot></div>";
   const host = document.getElementById("host");
-  shadowStage(host, [...slot.content.childNodes]);
+  mountShadowRoot(host, [...slot.content.childNodes]);
   host.innerHTML = `<h2 id="it">Long</h2>${Array.from(
     { length: 400 },
     (_, at) => `<p>Paragraph ${at}.</p>`,
@@ -628,7 +628,7 @@ test("a datum projected from bound data previews its words, as the page says the
     previewed(`<h2>Slow queries</h2><div id="it" ${attributes}>
       <span data-lf-gen="1">Drawn by a widget</span>
       <span>09:13:31</span><span>s5 replica</span><span>31.0 s</span></div>`).parts;
-  assert.deepEqual(datum(`data-lf-projection="" data-lf-datum="q-1990"`), [
+  assert.deepEqual(datum(`data-lf-projection="" data-lf-item="q-1990"`), [
     ["name", "Slow queries"],
     ["text", "09:13:31"],
     ["text", "s5 replica"],
@@ -636,7 +636,7 @@ test("a datum projected from bound data previews its words, as the page says the
   // A section holding a datum reads it among its parts.
   assert.deepEqual(
     previewed(`<section id="it"><h2>Log</h2>
-      <div data-lf-projection="" data-lf-datum="q"><p>The slowest query.</p></div>
+      <div data-lf-projection="" data-lf-item="q"><p>The slowest query.</p></div>
       </section>`).parts,
     [
       ["name", "Log"],

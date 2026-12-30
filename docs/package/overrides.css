@@ -19,7 +19,7 @@ body.site-page nav.sitenav {
   margin: 0 auto 40px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--lf-rule);
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
 }
 
 body.site-page nav.sitenav .brand {
@@ -60,7 +60,7 @@ body.site-page footer.site-footer {
   padding-top: 16px;
   border-top: 1px solid var(--lf-rule);
   color: var(--lf-muted);
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
   --lf-block-frame: 1;
 }
 
@@ -85,7 +85,7 @@ body.site-page footer.site-footer p + p {
   margin-block: var(--lf-sp-3) var(--lf-sp-5);
 }
 .topic-outline nav {
-  font: var(--lf-t-5) / 1.5 var(--lf-sans);
+  font: var(--lf-text-sm) / 1.5 var(--lf-sans);
 }
 .topic-outline ul {
   margin-block: var(--lf-sp-2);
@@ -145,7 +145,7 @@ body.site-page footer.site-footer p + p {
   text-align: start;
   padding-block: 16px 6px;
   color: var(--lf-muted);
-  font-size: var(--lf-t-6);
+  font-size: var(--lf-text-xs);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -155,7 +155,7 @@ body.site-page footer.site-footer p + p {
 }
 @media (hover: hover) {
   :is(.site-matrix, .site-compact) tbody tr:not(.site-group-row):hover :is(th, td) {
-    background: color-mix(in srgb, var(--lf-rule) 30%, var(--lf-ground));
+    background: color-mix(in srgb, var(--lf-rule) 30%, var(--lf-surface));
   }
 }
 .site-compact :is(th, td) {
@@ -205,7 +205,7 @@ body.site-page footer.site-footer p + p {
 .site-matrix .m-val {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
   color: var(--lf-ink);
 }
 
@@ -227,8 +227,8 @@ body.site-page footer.site-footer p + p {
     cursor: pointer;
     vertical-align: middle;
     transition:
-      border-color var(--lf-motion-disclosure) var(--lf-motion-ease),
-      background-color var(--lf-motion-disclosure) var(--lf-motion-ease);
+      border-color var(--lf-motion-disclosure) ease-out,
+      background-color var(--lf-motion-disclosure) ease-out;
   }
   html[data-lf-interactive]
     body.site-page
@@ -246,7 +246,7 @@ body.site-page footer.site-footer p + p {
     background: var(--lf-muted);
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='none' stroke='black' stroke-width='1.4'/%3E%3Ccircle cx='8' cy='5.2' r='0.95' fill='black'/%3E%3Cpath d='M8 7.5v3.6' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E")
       center / contain no-repeat;
-    transition: background-color var(--lf-motion-disclosure) var(--lf-motion-ease);
+    transition: background-color var(--lf-motion-disclosure) ease-out;
   }
   html[data-lf-interactive] body.site-page .site-matrix lf-gloss:has(> .m-yes) {
     padding: 1px 6px 1px 2px;

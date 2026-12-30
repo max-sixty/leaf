@@ -12,8 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isDependencyBundleOutput } from "../../build/dependency-outputs.mjs";
-import { styleEntries } from "../../build/styles.mjs";
+import {
+  isDependencyBundleOutput,
+  PAGE_CONTROLS,
+} from "../../build/dependency-outputs.mjs";
 import { capture, publish } from "./dependency-bundles.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -23,8 +25,9 @@ const serverAlias = "server/vendor/effect-Schema.cjs";
 const serverLicenses = "server/vendor/effect.LICENSES.txt";
 const serverTsconfig = "server/vendor/tsconfig.json";
 const sheet = "browser/styles/vendor/page-controls.css";
-const syntaxLanguages = "browser/runtime/lib/syntax-languages.js";
+const syntaxLanguages = "browser/runtime/shared/syntax-languages.js";
 const compilerPaths = "browser/types/tsconfig.paths.json";
+const publicType = "browser/types/public/vendor/effect-ui.d.ts";
 const head = "original-head";
 const repo = "owner/leaf";
 const run = {
@@ -43,6 +46,7 @@ const artifact = {
     { path: sheet, content: "new sheet" },
     { path: syntaxLanguages, content: "export const syntaxLanguages = {};\n" },
     { path: compilerPaths, content: '{"compilerOptions":{"paths":{}}}\n' },
+    { path: publicType, content: "export {};\n" },
   ],
 };
 
@@ -54,7 +58,6 @@ test("the trusted publisher loads its build declaration without installed depend
     for (const name of [
       ".github/scripts/dependency-bundles.mjs",
       "build/dependency-outputs.mjs",
-      "build/styles.mjs",
     ])
       copyFileSync(new URL(`../../${name}`, import.meta.url), join(directory, name));
     execFileSync(process.execPath, [
@@ -76,6 +79,7 @@ test("every tracked dependency bundle output is accepted and source files are re
       ":(glob)packages/*/vendor/**",
       "server/vendor",
       "browser/styles/vendor",
+      "browser/types/public",
       syntaxLanguages,
       compilerPaths,
     ],
@@ -94,7 +98,7 @@ test("every tracked dependency bundle output is accepted and source files are re
     serverTsconfig,
     syntaxLanguages,
     compilerPaths,
-    ...styleEntries.map(([, output]) => output),
+    PAGE_CONTROLS,
   ])
     assert.ok(tracked.includes(required), `missing tracked output ${required}`);
   assert.deepEqual(
@@ -106,8 +110,14 @@ test("every tracked dependency bundle output is accepted and source files are re
     "browser/leaf.js",
     ".github/workflows/ci.yaml",
     "browser/types/tsconfig.json",
+    "browser/types/tsconfig.package.json",
+    "browser/types/public-globals.ts",
     "browser/types/kernel.ts",
     "browser/types/contract.ts",
+    "browser/types/public/../tsconfig.json",
+    "browser/types/public/.hidden.d.ts",
+    "packages/default/vendor/evil.d.ts",
+    "server/vendor/evil.d.ts",
     "build/browser/protocol-baseline.json",
   ])
     assert.equal(isDependencyBundleOutput(source), false, source);
@@ -122,7 +132,7 @@ test("capture includes changed, new and deleted generated files, but rejects sou
     git("init", "-q");
     mkdirSync("browser/vendor", { recursive: true });
     mkdirSync("browser/styles/vendor", { recursive: true });
-    mkdirSync("browser/runtime/lib", { recursive: true });
+    mkdirSync("browser/runtime/shared", { recursive: true });
     mkdirSync("browser/types", { recursive: true });
     mkdirSync("server/vendor", { recursive: true });
     writeFileSync(path, "old");
@@ -198,11 +208,16 @@ function endpoint({
           },
         },
       ];
-    if (route.includes("/files?"))
-      return [
+    if (route.includes("/files?")) {
+      const page = Number(
+        new URL(`https://api.test${route}`).searchParams.get("page") ?? 1,
+      );
+      const all = [
         ...(lock ? [{ filename: lock }] : []),
         ...extra.map((filename) => ({ filename })),
       ];
+      return all.slice((page - 1) * 100, page * 100);
+    }
     if (method === "GET") return { tree: { sha: "old-tree" } };
     if (route.endsWith("/trees")) return { sha: "new-tree" };
     if (route.endsWith("/commits")) return { sha: "generated-commit" };
@@ -251,6 +266,12 @@ test("publisher changes only bundles on the exact Dependabot branch and preserve
       mode: "100644",
       type: "blob",
       content: '{"compilerOptions":{"paths":{}}}\n',
+    },
+    {
+      path: publicType,
+      mode: "100644",
+      type: "blob",
+      content: "export {};\n",
     },
   ]);
   assert.deepEqual(
@@ -301,7 +322,7 @@ test("publisher refuses untrusted paths, foreign builds and non-dependency sourc
     assert.equal(calls.length, 0);
   }
   for (const options of [
-    { extra: ["build/vendor.mjs"] },
+    { extra: ["build/vendor.ts"] },
     { lock: "package-lock.json" },
     { lock: null, extra: ["package.json", "pnpm-workspace.yaml"] },
   ]) {
@@ -309,6 +330,20 @@ test("publisher refuses untrusted paths, foreign builds and non-dependency sourc
     await assert.rejects(publish(api, repo, run, artifact), /non-bundle source/);
     assert.ok(calls.every((c) => c.method === "GET"));
   }
+});
+
+test("publisher paginates PR files past 100 entries when checking dependency outputs", async () => {
+  const extra = Array.from(
+    { length: 120 },
+    (_, i) => `browser/types/public/deps/effect/dist/mod-${i}.d.ts`,
+  );
+  const { api, calls } = endpoint({ extra });
+  assert.equal(await publish(api, repo, run, artifact), "generated-commit");
+  const filePages = calls.filter((c) => c.route.includes("/files?"));
+  assert.equal(filePages.length, 2);
+
+  const { api: badApi } = endpoint({ extra: [...extra, "build/vendor.ts"] });
+  await assert.rejects(publish(badApi, repo, run, artifact), /non-bundle source/);
 });
 
 test("superseded heads and other authors cannot publish; a race refuses the final write", async () => {

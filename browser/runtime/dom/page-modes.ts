@@ -22,7 +22,7 @@
  *
  * Every transition runs whole in its caller's task, in this order:
  * 1. The modes that give way end, innermost first, each out of the reading
- *    (`pageModeStands`) before its `ended` runs.
+ *    (`isPageModeActive`) before its `ended` runs.
  * 2. The new mode is in the reading, so a surface giving way draws a row that already
  *    shows it.
  * 3. Open views give way, then floating comment boxes, through the one listener the
@@ -52,14 +52,14 @@ export type PageMode = Readonly<{
   ended?: () => void;
 }>;
 
-type Standing = Readonly<{
+type ActiveMode = Readonly<{
   mode: PageMode;
   // The control the user was on as the mode was asked for.
   opener: Element | null;
 }>;
 
-// The modes standing, outermost first.
-const standing = createStateAtom<readonly Standing[]>([]);
+// Active page modes, outermost first.
+const activeModes = createStateAtom<readonly ActiveMode[]>([]);
 // Where the last mode the user backed out of hands them, until a view takes it, or a mode
 // or another surface takes the user.
 const owed = createStateAtom<Readonly<{
@@ -68,11 +68,11 @@ const owed = createStateAtom<Readonly<{
   after: (() => void) | null;
 }> | null>(null);
 
-/** Whether mode `id` stands. */
-export const pageModeStands = (get: AtomRead, id: PageModeId) =>
-  get(standing.atom).some(({ mode }) => mode.id === id);
-/** Whether any page mode stands. */
-export const pageModesStand = (get: AtomRead) => get(standing.atom).length > 0;
+/** Whether mode `id` is active. */
+export const isPageModeActive = (get: AtomRead, id: PageModeId) =>
+  get(activeModes.atom).some(({ mode }) => mode.id === id);
+/** Whether any page mode is active. */
+export const hasActivePageModes = (get: AtomRead) => get(activeModes.atom).length > 0;
 /** The hand-back a view owes the user once it has drawn the mode gone. */
 export const pageModeHandBack = owed.atom;
 /** Takes the hand-back, so that the next mode left, with others standing under it, is owed
@@ -103,34 +103,34 @@ export class PageModes extends Context.Service<PageModes, PageModesService>()(
 ) {
   static readonly layer = Layer.sync(PageModes, () => {
     let yields: ((gives: { views: boolean }) => void) | null = null;
-    const end = (ended: Standing) => {
-      standing.set(standing.peek().filter((one) => one !== ended));
+    const end = (ended: ActiveMode) => {
+      activeModes.set(activeModes.peek().filter((one) => one !== ended));
       ended.mode.ended?.();
     };
     return PageModes.of({
       enter: (mode) => {
-        if (standing.peek().at(-1)?.mode.id === mode.id) return;
+        if (activeModes.peek().at(-1)?.mode.id === mode.id) return;
         owed.set(null);
         const at = focused(readAtom);
-        const givesWay = ({ mode: { id } }: Standing) =>
+        const givesWay = ({ mode: { id } }: ActiveMode) =>
           id !== mode.id && !mode.nestsIn?.includes(id);
-        for (let last; (last = standing.peek().findLast(givesWay));) end(last);
-        if (!pageModeStands(readAtom, mode.id))
-          standing.set([
-            ...standing.peek(),
+        for (let last; (last = activeModes.peek().findLast(givesWay));) end(last);
+        if (!isPageModeActive(readAtom, mode.id))
+          activeModes.set([
+            ...activeModes.peek(),
             { mode, opener: at === document.body ? null : at },
           ]);
         yields?.({ views: !mode.keepsView });
       },
       leave: (id, { back = false, after = null } = {}) => {
-        const ended = standing.peek().find(({ mode }) => mode.id === id);
+        const ended = activeModes.peek().find(({ mode }) => mode.id === id);
         if (!ended) return;
         end(ended);
         if (back) owed.set({ opener: ended.opener, intent: retainUserIntent(), after });
       },
       leaveAll: () => {
         owed.set(null);
-        for (let last; (last = standing.peek().at(-1));) end(last);
+        for (let last; (last = activeModes.peek().at(-1));) end(last);
         yields?.({ views: false });
       },
       onYield: (hear) => {

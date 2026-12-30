@@ -436,7 +436,7 @@ describe("pages/packages (init, install, list, and run)", () => {
         yield* fs.makeDirectory(pathService.join(source, "styles"));
         yield* fs.writeFileString(
           pathService.join(source, "styles", "part.css"),
-          "lf-callout { border: 1px solid var(--lf-border); }\n",
+          "lf-callout { border: 1px solid var(--lf-rule); }\n",
         );
         yield* fs.writeFileString(
           pathService.join(source, "theme.css"),
@@ -467,12 +467,27 @@ describe("pages/packages (init, install, list, and run)", () => {
           pathService.join(source, "vendor", "lib", "x.js"),
           "export const x = 1;\n",
         );
-        // Non-contract files and .ts sources must NOT enter snapshot.
-        yield* fs.writeFileString(pathService.join(source, "README.md"), "Ignore.\n");
+        // Replace starter .js with erasable .ts + .ts helper; non-contract files and .d.ts must NOT enter snapshot.
+        const starterJs = yield* fs.readFileString(
+          pathService.join(source, "widgets", "lf-callout.js"),
+        );
+        yield* fs.remove(pathService.join(source, "widgets", "lf-callout.js"));
+        yield* fs.writeFileString(
+          pathService.join(source, "widgets", "helper.ts"),
+          "export const tagLabel = (name: string): string => name;\n",
+        );
         yield* fs.writeFileString(
           pathService.join(source, "widgets", "lf-callout.ts"),
-          "export const tsOnly = true;\n",
+          `import { tagLabel } from "./helper.js";\nconst kind: string = tagLabel("callout");\nvoid kind;\n${starterJs}`,
         );
+        yield* fs.writeFileString(
+          pathService.join(source, "widgets", "types.d.ts"),
+          "export type CalloutKind = string;\n",
+        );
+        yield* fs.writeFileString(pathService.join(source, "README.md"), "Ignore.\n");
+
+        const tsCheck = yield* cmdPackageCheck(source);
+        assert.strictEqual(tsCheck.status, 0, JSON.stringify(tsCheck.findings));
 
         const first = yield* cmdPackageInstall(source).pipe(Effect.provide(envLayer));
         assert.isTrue(
@@ -496,6 +511,51 @@ describe("pages/packages (init, install, list, and run)", () => {
         assert.isFalse(
           yield* fs.exists(pathService.join(first.package, "widgets", "lf-callout.ts")),
         );
+        assert.isFalse(
+          yield* fs.exists(pathService.join(first.package, "widgets", "types.d.ts")),
+        );
+        const installedHelper = yield* fs.readFileString(
+          pathService.join(first.package, "widgets", "helper.js"),
+        );
+        assert.include(installedHelper, "export const tagLabel = (name");
+        assert.notInclude(installedHelper, ": string");
+
+        // Non-erasable TypeScript (`enum`), `.ts` import specifiers, and lint findings
+        // report the physical `.ts` source path.
+        const helperPath = pathService.join(source, "widgets", "helper.ts");
+        const helperText = yield* fs.readFileString(helperPath);
+        yield* fs.writeFileString(
+          helperPath,
+          'window.addEventListener("keydown", (_e: KeyboardEvent) => {});\nexport const tagLabel = (name: string): string => `[${name}]`;\n',
+        );
+        const lintTsCheck = yield* cmdPackageCheck(source);
+        assert.strictEqual(lintTsCheck.status, 0);
+        const keyFinding = lintTsCheck.findings.find(
+          (f) => f.code === "js-widget-keyboard",
+        );
+        assert.isDefined(keyFinding);
+        assert.include(keyFinding!.text, "helper.ts:");
+
+        yield* fs.writeFileString(
+          helperPath,
+          "const ok = 1;\nenum Mode { Fast = 1 }\nexport const tagLabel = () => String(ok + Mode.Fast);\n",
+        );
+        const enumCheck = yield* cmdPackageCheck(source);
+        assert.strictEqual(enumCheck.status, 1);
+        assert.strictEqual(enumCheck.findings[0]?.code, "js-syntax");
+        assert.include(enumCheck.findings[0]!.text, "helper.ts:2:");
+        assert.include(enumCheck.findings[0]!.text, "enum");
+
+        yield* fs.writeFileString(
+          helperPath,
+          'import { x } from "./other.ts";\nexport const tagLabel = () => String(x);\n',
+        );
+        const tsImportCheck = yield* cmdPackageCheck(source);
+        assert.strictEqual(tsImportCheck.status, 1);
+        assert.strictEqual(tsImportCheck.findings[0]?.code, "module-type");
+        assert.include(tsImportCheck.findings[0]!.text, "helper.ts");
+        assert.include(tsImportCheck.findings[0]!.text, "`.js`");
+        yield* fs.writeFileString(helperPath, helperText);
 
         // Symlink is relative: ../snapshots/<hex>/callout
         const linkTarget = yield* fs.readLink(

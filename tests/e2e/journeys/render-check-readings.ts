@@ -15,6 +15,7 @@ import {
   type Page,
 } from "playwright/test";
 import type * as FocusRings from "../../../dev/in_page/focus_rings.ts";
+import { readRenderProbe } from "../../../server/platform/render-host.ts";
 import type * as Aims from "../../in_page/aims.ts";
 import type * as Focus from "../../in_page/focus.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
@@ -75,13 +76,6 @@ const threadReadingInPage = inPage<typeof ThreadReading>(
 const widgetAudit = inPage<typeof WidgetAudit>("tests/in_page/widget_audit.js");
 
 const RENDER_VIEWPORT = { width: 1280, height: 720 };
-const WINDOW_ERRORS_SOURCE = path.join(
-  REPO_ROOT,
-  "server",
-  "render",
-  "render-probes",
-  "init.js",
-);
 
 /** From the widest window the corpus is read at down to a phone's, crossing every
  *  breakpoint between them. */
@@ -1096,7 +1090,7 @@ export async function adoptedSheetFindings(page: Page): Promise<string[]> {
   ];
 }
 
-/** Read the layer's canonical aim-floor selector list from the live page's stylesheets. */
+/** Read the layer's canonical target-minimum selector list from the live page's stylesheets. */
 async function aimSelectors(page: Page): Promise<string> {
   const matched = await page.evaluate(() => {
     const selectors = new Set<string>();
@@ -1106,8 +1100,8 @@ async function aimSelectors(page: Page): Promise<string> {
         if (
           rule instanceof CSSStyleRule &&
           rule.style.length === 2 &&
-          norm(rule.style.minWidth) === "var(--lf-aim-floor)" &&
-          norm(rule.style.minHeight) === "var(--lf-face-floor, var(--lf-aim-floor))"
+          norm(rule.style.minWidth) === "var(--lf-target-min)" &&
+          norm(rule.style.minHeight) === "var(--lf-face-floor, var(--lf-target-min))"
         ) {
           selectors.add(rule.selectorText);
         }
@@ -1123,7 +1117,7 @@ async function aimSelectors(page: Page): Promise<string> {
     }
     return [...selectors];
   });
-  expect(matched, `${matched.length} rules state the aim floor`).toHaveLength(1);
+  expect(matched, `${matched.length} rules state the target minimum`).toHaveLength(1);
   return matched[0]!;
 }
 
@@ -1418,7 +1412,7 @@ export async function arrivalFindings(
         else errors.push(error.text);
       },
     );
-    await page.addInitScript({ path: WINDOW_ERRORS_SOURCE });
+    await page.addInitScript(readRenderProbe("init.ts"));
 
     try {
       await page.goto(url, { waitUntil: "load" });

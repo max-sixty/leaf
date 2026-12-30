@@ -95,10 +95,10 @@ import {
 } from "/vendor/effect-ui.js";
 import { type AtomRead, firstReading, readAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
-import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
-import { focusedBy, focusKey, type FocusKey } from "../records/carry.js";
+import { focusedBy, focusKey, type FocusKey } from "../records/form-preservation.js";
 import { drawn as drawnNode } from "../dom/focus-targets.js";
 import { presented } from "../dom/geometry.js";
 import {
@@ -115,12 +115,13 @@ import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
-import { prepareNavigationStep } from "../records/history.js";
+import type { HistoryService } from "../records/history.js";
 import { openingPart, threadIn } from "../records/thread/focus.js";
 import { chooseThreadsInPanel } from "../records/thread/threads-in-panel.js";
-import { showHeld } from "../records/thread/held-news.js";
+import { showHeld } from "../records/thread/deferred-updates.js";
 import { openRewriteAt } from "../records/thread/message-edit.js";
-import { seatedThreadsAtom, type SeatOffer } from "../records/thread/outlets.js";
+import { returnTurnIn } from "../records/thread/reply-landing.js";
+import { outletThreadsAtom, type CardsOffer } from "../records/thread/outlets.js";
 import {
   replyControlDestination,
   replyIsEditing,
@@ -138,6 +139,7 @@ import {
   handOn,
   marginCardNow,
   openingMoves,
+  packageReads,
   primaryNow,
   primaryOwner,
   primaryTakes,
@@ -156,6 +158,7 @@ import type {
   ThreadReader,
 } from "../records/thread/destination.js";
 import type { ThreadDestinations } from "../records/app-services.js";
+import type { NotificationsService } from "../transport/notifications.js";
 
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 type Opening = ThreadDestinations["Service"];
@@ -189,12 +192,23 @@ export type TravelSteps = {
     },
   ) => Effect.Effect<boolean>;
   revealThread: (id: string, intent: UserIntent) => Effect.Effect<boolean>;
+  prepareNavigationStep: HistoryService["prepareNavigationStep"];
+  notifications: NotificationsService;
   scope: Scope.Scope;
 };
 
 export function createThreadRoutes(
   opening: Opening,
-  { navigate, travellingTo, arrive, scrollToThread, revealThread, scope }: TravelSteps,
+  {
+    navigate,
+    travellingTo,
+    arrive,
+    scrollToThread,
+    revealThread,
+    prepareNavigationStep,
+    notifications,
+    scope,
+  }: TravelSteps,
 ) {
   // The id a route to `name`, any name of a thread, travels to.
   const threadId = (name: string) =>
@@ -226,17 +240,21 @@ export function createThreadRoutes(
       return route(id, { ...options, intent, reader: asked });
     });
   // Lands the user on the part `find` gives, brought into view where it `shows`, with
-  // focus on the control in it that `focusIn` names, or on the part.
+  // focus on the control in it that `focusIn` names, or on the part. A thread the route
+  // opens shows the turn the user comes back for (`returns`), as the panel's view of one
+  // does, with its reply box in reach at the view's foot.
   const landOn = <T extends LandingTarget & FocusDestination>(
     find: () => T | null,
     {
       shows,
       part = null,
+      returns = () => null,
       focusIn = (landed) => landed,
       focusVisible = false,
       intent,
     }: {
       shows: boolean;
+      returns?: (landed: T) => Element | null;
       part?: ThreadPart;
       focusIn?: (landed: T) => FocusDestination;
       focusVisible?: boolean;
@@ -246,14 +264,18 @@ export function createThreadRoutes(
     arrive(
       () => {
         const at = find();
-        return (
-          at && {
-            where: at,
-            focus: focusIn(at),
-            focusVisible,
-            scroll: shows ? [partLanding(at, part)] : [],
-          }
-        );
+        if (!at) return null;
+        const turn = returns(at);
+        return {
+          where: at,
+          focus: focusIn(at),
+          focusVisible,
+          scroll: turn
+            ? [{ at: turn, block: "start" }]
+            : shows
+              ? [partLanding(at, part)]
+              : [],
+        };
       },
       { intent },
     );
@@ -321,11 +343,11 @@ export function createThreadRoutes(
         const placement = opening.placedAt(readAtom, id);
         return Boolean(
           placement &&
-          (anchor?.datum || anchor?.part) &&
+          (anchor?.item || anchor?.part) &&
           (awaitsDrawing(anchor, placement) || !opening.placeDrawn(readAtom, id)),
         );
       };
-      // The registered primary reader, which the opening now puts the thread in: the
+      // The registered primary thread view, which the opening now puts the thread in: the
       // route records it, so the primary draws it, and lands the user there. The open
       // ends once the route ends, as a newer navigation interrupting it does, or once
       // the reader gives up its place, which ends the route's waits on it too.
@@ -356,6 +378,12 @@ export function createThreadRoutes(
             const request = { ...opening.addressedPart(thread, id, part), signal };
             const arriving = restrictUserIntent(intent, mayPresent);
             if (primaryNow() !== selected) return null;
+            // The floating panel lands its own view (panel/thread.ts, `showReturnTurn`).
+            const opens =
+              scroll &&
+              packageReads() &&
+              part !== "message" &&
+              drawnNow()?.key !== thread.key;
             record(id, reader);
             const result = selected.open(thread.key, request);
             // A route that travels brings the passage into view after the reader's view
@@ -408,6 +436,10 @@ export function createThreadRoutes(
               landOn(() => selected.reader.destination(thread, request), {
                 shows: navigationStep,
                 part,
+                returns: (landed) => {
+                  const held = opens && landed instanceof Element && threadIn(landed);
+                  return held ? returnTurnIn(held, thread) : null;
+                },
                 focusIn,
                 focusVisible: focus === "visible",
                 intent: arriving,
@@ -502,7 +534,7 @@ export function createThreadRoutes(
         // drawn target, after departure is planned. A thread opened where the user is
         // reveals it here, opening the tab or disclosure that holds it, unless the caller
         // keeps every scroller still, since a tab switch scrolls its strip. A passage that
-        // stays hidden leaves the thread to the primary reader.
+        // stays hidden leaves the thread to the primary thread view.
         if (
           preview &&
           navigationStep &&
@@ -677,12 +709,12 @@ export function createThreadRoutes(
   // whether a seat takes the thread `id` and hasn't drawn it (`seatUndrawn`), and the
   // wait while that holds (`seatDraws`).
   const seatUndrawn = (get: AtomRead, id: string, part: Standing["part"]) =>
-    get(seatedThreadsAtom).has(id) && surfaceFocusTarget(get, id, { part }) === null;
+    get(outletThreadsAtom).has(id) && surfaceFocusTarget(get, id, { part }) === null;
   const seatDraws = (id: string, part: Standing["part"]) =>
     firstReading((get) => (seatUndrawn(get, id, part) ? null : true));
   // Where in the drawing of the thread `landed` stands in a user who stood on a message
   // or a control of it goes back to: the same place, by the key history names it by
-  // (records/carry.js), else the thread.
+  // (records/form-preservation.js), else the thread.
   const samePlace = (on: Standing, landed: Element | null) =>
     on.part === "thread" && on.key?.thread && landed
       ? focusedBy(on.key, () => closestAcross(landed, THREAD))
@@ -819,9 +851,9 @@ export function createThreadRoutes(
   // opens, which takes no focus. A travel
   // to the thread lands the user itself (`travellingTo`), and a user who has gone on to
   // another drawn node since stays there.
-  type Seats = ReadonlyMap<string, SeatOffer>;
-  const sameSeat = (a: SeatOffer | undefined, b: SeatOffer | undefined) =>
-    a?.outlet === b?.outlet && a?.datum === b?.datum;
+  type Seats = ReadonlyMap<string, CardsOffer>;
+  const sameSeat = (a: CardsOffer | undefined, b: CardsOffer | undefined) =>
+    a?.outlet === b?.outlet && a?.item === b?.item;
   type Work = Effect.Effect<void, never, AtomRegistry.AtomRegistry>;
   const goOn = (thread: ThreadRecord, on: UserOn, seated: boolean): Work =>
     Effect.gen(function* () {
@@ -900,7 +932,7 @@ export function createThreadRoutes(
   // started doesn't change, so that answer moves it nowhere.
   const seatsByThread = (seats: Seats) => {
     const threads = readAtom(threadStateAtom);
-    const held = new Map<string, { thread: ThreadRecord; offer: SeatOffer }>();
+    const held = new Map<string, { thread: ThreadRecord; offer: CardsOffer }>();
     for (const [id, offer] of seats) {
       const thread = threadNamed(id, threads);
       if (thread) held.set(thread.key, { thread, offer });
@@ -927,13 +959,12 @@ export function createThreadRoutes(
 
   // A change of the opening's reading (destination.js, `moves`) under the same request
   // is a move Leaf makes (`leafMove`), which `carry` follows: into or out of the primary
-  // or into a seat; into another primary reader, as a revision replacing the owner of a
-  // package's reader hands its threads to the reader it draws in its place; and into
-  // any reader once none drew the thread, as the panel once a package's reader has left
-  // with none in its place. A press that chooses where threads open, as the card's Open
-  // in panel, moves its thread by a route of its own (threads-in-panel.js). A seat
-  // taking or letting go of another thread, or of the open thread beside where it is
-  // drawn, is followed by `seatWork`.
+  // or into a seat; into another primary thread view, as a revision replacing the owner of a
+  // package's reader hands its threads to the reader it draws in its place, or to the
+  // panel where it draws none; and into any reader once none drew the thread. A press
+  // that chooses where threads open, as the card's Open in panel, moves its thread by a
+  // route of its own (threads-in-panel.js). A seat taking or letting go of another
+  // thread, or of the open thread beside where it is drawn, is followed by `seatWork`.
   type Reading = OpeningReading;
   const leafMove = (before: Reading, now: Reading) => {
     const { drawn } = now;
@@ -1056,7 +1087,9 @@ export function createThreadRoutes(
         travel,
         reader: "standing",
       });
-    const landed = await openPageThread(name, {
+    const message = thread.msgs.find(({ key }) => key === name);
+    if (!message) return null;
+    const landed = await openPageThread(message.id, {
       part: "message",
       intent,
       travel,
@@ -1072,7 +1105,7 @@ export function createThreadRoutes(
     const route = threadDraft(context);
     const thread = route ? draftThread(route, readAtom(threadStateAtom)) : null;
     if (!thread || route?.part !== "rewrite") return thread;
-    const message = thread.msgs.find(({ id }) => id === route.name);
+    const message = thread.msgs.find(({ key }) => key === route.name);
     return message && editable(message) && !deleted(message) ? thread : null;
   }
 
@@ -1102,13 +1135,13 @@ export function createThreadRoutes(
     const intent = retainUserIntent();
     if (to === "panel") {
       Atom.batch(() => {
-        chooseThreadsInPanel(true, () => moveThread(key, "page"));
+        chooseThreadsInPanel(true, () => moveThread(key, "page"), notifications);
         record(key, "primary");
       });
       void openPageThread(thread.id, { part, travel: false, intent });
       return;
     }
-    chooseThreadsInPanel(false, () => moveThread(key, "panel"));
+    chooseThreadsInPanel(false, () => moveThread(key, "panel"), notifications);
     const place = opening.placedAt(readAtom, thread.id)?.place;
     if (place) reveal(place, intent);
     void openPageThread(thread.id, { part, intent, reader: "page" });

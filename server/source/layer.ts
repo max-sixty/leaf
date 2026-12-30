@@ -20,8 +20,11 @@ import {
   Schema,
 } from "effect";
 import { Toml } from "effect/encoding";
+import type { ChildProcessSpawner } from "effect/process";
+import { runCommandCapture } from "../platform/detached";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
+import { tsToJsName } from "../platform/ts-names";
 import { getOrInsert, readEnv, shellQuote } from "../platform/util";
 import {
   atomicReplaceFiles,
@@ -56,7 +59,7 @@ export const INSTRUCTIONS_DIR = "instructions";
 
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
 const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
-const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;
+const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.(?:js|ts)$/;
 
 export const LAYER_RECORD_SCHEMA = Schema.Struct({
   packages: Schema.UniqueArray(Schema.NonEmptyString),
@@ -73,6 +76,7 @@ export interface PackageSnapshot {
   readonly root: string;
   readonly name: string;
   readonly files: ReadonlyArray<string>;
+  readonly sources?: ReadonlyMap<string, string> | undefined;
   readonly registryText: string | undefined;
   readonly instructions: ReadonlyArray<readonly [audience: string, text: string]>;
   readonly bytes?: ReadonlyMap<string, Uint8Array>;
@@ -139,7 +143,7 @@ const parseLayerFormat = (formatValue: unknown): number | null => {
  * Read `<pageDir>/layer.json`.
  *
  * Returns `null` when absent or carrying no `leaf-layer/<protocol>` format.
- * Checks protocol before any other field (`newer-layer` / `foreign-layer`), and
+ * Checks protocol before any other field (`newer-protocol` / `older-protocol`), and
  * refuses corrupt JSON or non-unique / malformed `packages` with `layer-unavailable`.
  */
 export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
@@ -179,12 +183,12 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
     const root = yield* pluginRoot();
     const finding =
       recorded > KERNEL_PROTOCOL
-        ? registryFinding("newer-layer", {
+        ? registryFinding("newer-protocol", {
             page: pageDir,
             leaf: root,
             protocol: KERNEL_PROTOCOL,
           })
-        : registryFinding("foreign-layer", {
+        : registryFinding("older-protocol", {
             page: pageDir,
             leaf: root,
             protocol: KERNEL_PROTOCOL,
@@ -290,39 +294,51 @@ const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
 const runGitStdout = (
   root: string,
   args: ReadonlyArray<string>,
-): Effect.Effect<{ readonly ok: boolean; readonly stdout: string }> =>
-  Effect.tryPromise(async (signal) => {
-    const proc = Bun.spawn(
-      ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args],
-      { stdout: "pipe", stderr: "ignore", signal },
-    );
-    const stdout = await new Response(proc.stdout).text();
-    const exitCode = await proc.exited;
-    return { ok: exitCode === 0, stdout };
-  }).pipe(Effect.orElseSucceed(() => ({ ok: false, stdout: "" })));
+): Effect.Effect<
+  { readonly ok: boolean; readonly stdout: string },
+  never,
+  ChildProcessSpawner.ChildProcessSpawner
+> =>
+  runCommandCapture("git", [
+    "--no-optional-locks",
+    "-c",
+    "core.fsmonitor=false",
+    "-C",
+    root,
+    ...args,
+  ]).pipe(
+    Effect.map(({ exitCode, stdout }) => ({ ok: exitCode === 0, stdout })),
+    Effect.orElseSucceed(() => ({ ok: false, stdout: "" })),
+  );
+
+const resolvePayloadRoot = Effect.fnUntraced(function* (explicitRoot?: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  return explicitRoot !== undefined
+    ? yield* fs
+        .realPath(explicitRoot)
+        .pipe(Effect.orElseSucceed(() => pathService.resolve(explicitRoot)))
+    : yield* pluginRoot();
+});
 
 /**
  * Describe the Leaf payload running this command (`leaf-distribution.json`,
  * `archived.txt` / install timestamp for non-git installs, or Git metadata for
  * checkouts).
  */
-export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
+export const installProvenance = Effect.fn("layer.installProvenance")(
   function* (options?: {
     readonly includePath?: boolean | undefined;
     readonly root?: string | undefined;
+    readonly identityOnly?: boolean | undefined;
   }): Effect.fn.Return<
     PayloadProvenance,
     PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
   > {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
-    const root =
-      options?.root !== undefined
-        ? yield* fs
-            .realPath(options.root)
-            .pipe(Effect.orElseSucceed(() => pathService.resolve(options.root!)))
-        : yield* pluginRoot();
+    const root = yield* resolvePayloadRoot(options?.root);
     const out: {
       path?: string;
       commit?: string;
@@ -407,6 +423,7 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
     if (toplevel !== canonRoot) return out;
 
     out.commit = lines[1]!;
+    if (options?.identityOnly) return out;
     const codexMarker = yield* statIfExists(
       pathService.join(root, ".codex-marketplace-install.json"),
     );
@@ -496,14 +513,15 @@ export const isRunningLeaf = Effect.fn("layer.isRunningLeaf")(function* (
 ): Effect.fn.Return<
   boolean,
   PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > {
-  const {
-    commit,
-    installed,
-    path: root,
-  } = yield* payloadProvenance({ includePath: true, root: payloadRoot });
-  if (root === undefined || recorded.path !== root) return false;
+  if (typeof recorded.path !== "string") return false;
+  const root = yield* resolvePayloadRoot(payloadRoot);
+  if (recorded.path !== root) return false;
+  const { commit, installed } = yield* installProvenance({
+    root,
+    identityOnly: true,
+  });
   const before = recorded.commit ?? undefined;
   if (before !== commit) {
     return (
@@ -607,6 +625,30 @@ const sortByName = <T extends { readonly name: string }>(
 ): Array<T> =>
   [...items].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
+/** Map relative filenames to their served paths (`.ts` -> `.js`, skipping `.d.ts`),
+ *  returning `served -> disk` and refusing any `.js` / `.ts` sibling clash under `root`. */
+export const servedModules = (
+  root: string,
+  files: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyMap<string, string>, RefusedError> => {
+  const resolved = new Map<string, string>();
+  for (const file of files) {
+    const served = file.endsWith(".ts") ? tsToJsName(file) : file;
+    if (served === undefined) continue;
+    const existing = resolved.get(served);
+    if (existing !== undefined && existing !== file) {
+      const ts = file.endsWith(".ts") ? file : existing;
+      return Effect.fail(
+        new RefusedError({
+          reason: `${root}/${served} and ${root}/${ts} both exist; keep one`,
+        }),
+      );
+    }
+    resolved.set(served, file);
+  }
+  return Effect.succeed(resolved);
+};
+
 const readPackageDir = Effect.fnUntraced(function* (
   root: string,
   relDir: string,
@@ -614,6 +656,7 @@ const readPackageDir = Effect.fnUntraced(function* (
 ): Effect.fn.Return<
   {
     readonly files: ReadonlyArray<string>;
+    readonly sources: ReadonlyMap<string, string>;
     readonly instructions: ReadonlyArray<readonly [string, string]>;
   },
   RefusedError | PlatformError.PlatformError,
@@ -625,8 +668,10 @@ const readPackageDir = Effect.fnUntraced(function* (
   const rawEntries = yield* fs
     .readDirectoryEntries(dirPath)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
+  const allowTs = !flat && relDir !== "vendor" && !relDir.startsWith("vendor/");
 
   const files: Array<string> = [];
+  const sources = new Map<string, string>();
   const instructions: Array<readonly [string, string]> = [];
 
   for (const entry of sortByName(rawEntries)) {
@@ -649,7 +694,7 @@ const readPackageDir = Effect.fnUntraced(function* (
         if (text.length > 0) {
           instructions.push([entry.name.slice(0, -3), `${text}\n`]);
         }
-      } else if (!entry.name.endsWith(".ts")) {
+      } else if (allowTs || !entry.name.endsWith(".ts")) {
         files.push(relPath);
       }
       continue;
@@ -662,6 +707,7 @@ const readPackageDir = Effect.fnUntraced(function* (
     if (entry.type === "Directory") {
       const nested = yield* readPackageDir(root, relPath, false);
       files.push(...nested.files);
+      for (const [served, disk] of nested.sources) sources.set(served, disk);
       continue;
     }
 
@@ -670,32 +716,41 @@ const readPackageDir = Effect.fnUntraced(function* (
     });
   }
 
-  return { files, instructions };
+  if (!allowTs) return { files, sources, instructions };
+  const mapped = yield* servedModules(root, files);
+  for (const [served, disk] of mapped) {
+    if (disk !== served) sources.set(served, disk);
+  }
+  return { files: [...mapped.keys()], sources, instructions };
 });
 
-/**
- * Validate and list selected files and subdirectories inside one package root
- * without reading file contents (skips `.ts` sources beside `.js` modules).
- * Used by `layer-sheets.ts` to validate and discover stylesheets, `icon.svg`,
- * and `vendor/` only for commands that assemble served layer files.
- */
-export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
+const readPackageFilesWithSources = Effect.fnUntraced(function* (
   root: string,
   names: ReadonlyArray<string>,
   directories: ReadonlyArray<string>,
 ): Effect.fn.Return<
-  ReadonlyArray<string>,
+  {
+    readonly files: ReadonlyArray<string>;
+    readonly sources: ReadonlyMap<string, string>;
+  },
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
   const files: Array<string> = [];
+  const sources = new Map<string, string>();
 
   for (const name of names) {
     const fullPath = pathService.join(root, name);
-    const info = yield* inspectEntry(fullPath);
+    let info = yield* inspectEntry(fullPath);
+    let diskName = name;
+    if (!info.stands && name.endsWith(".js")) {
+      diskName = `${name.slice(0, -3)}.ts`;
+      info = yield* inspectEntry(pathService.join(root, diskName));
+    }
     if (info.type === "File") {
       files.push(name);
+      if (diskName !== name) sources.set(name, diskName);
     } else if (info.stands) {
       return yield* new RefusedError({ reason: `${fullPath} must be a file` });
     }
@@ -710,17 +765,37 @@ export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
     if (info.type === "Directory") {
       const sub = yield* readPackageDir(root, dirName, false);
       files.push(...sub.files);
+      for (const [served, disk] of sub.sources) sources.set(served, disk);
     }
   }
 
-  return files;
+  return { files, sources };
+});
+
+/**
+ * Validate and list selected files and subdirectories inside one package root
+ * without reading file contents (mapping `.ts` widget and runtime sources to
+ * served `.js` paths, ignoring `.d.ts`, and leaving `vendor/` plain JS/assets).
+ * Used by `layer-sheets.ts` to validate and discover stylesheets, `icon.svg`,
+ * and `vendor/` only for commands that assemble served layer files.
+ */
+export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
+  root: string,
+  names: ReadonlyArray<string>,
+  directories: ReadonlyArray<string>,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  return (yield* readPackageFilesWithSources(root, names, directories)).files;
 });
 
 /**
  * Validate and inventory one package's vocabulary inputs (`registry.json`,
  * `widgets/`, and `instructions/*.md`) into an ordered `PackageSnapshot`.
- * Skips `.ts` sources beside `.js` modules and leaves stylesheets and `vendor/`
- * untouched so `leaf page reference` never checks unrelated asset files.
+ * Leaves stylesheets and `vendor/` untouched so `leaf page reference` never
+ * checks unrelated asset files.
  */
 export const readPackage = Effect.fn("layer.readPackage")(function* (
   root: string,
@@ -735,7 +810,8 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
     return yield* new RefusedError({ reason: `${root} must be a directory` });
   }
 
-  const files = [...(yield* readPackageFiles(root, ["registry.json"], ["widgets"]))];
+  const base = yield* readPackageFilesWithSources(root, ["registry.json"], ["widgets"]);
+  const files = [...base.files];
   const registryText = files.includes("registry.json")
     ? yield* readUtf8File(pathService.join(root, "registry.json"))
     : undefined;
@@ -756,6 +832,7 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
     root,
     name: pathService.basename(root),
     files,
+    ...(base.sources.size > 0 ? { sources: base.sources } : {}),
     registryText,
     instructions,
   };
@@ -1081,7 +1158,7 @@ const readPageWidgetPaths = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<
   ReadonlyArray<string>,
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
@@ -1090,7 +1167,7 @@ const readPageWidgetPaths = Effect.fnUntraced(function* (
   const entries = yield* fs
     .readDirectoryEntries(widgetsDir)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  const found: Array<string> = [];
+  const raw: Array<string> = [];
   for (const entry of entries) {
     if (!PAGE_WIDGET_ENTRY_RE.test(entry.name)) {
       continue;
@@ -1101,10 +1178,12 @@ const readPageWidgetPaths = Effect.fnUntraced(function* (
         (yield* statIfExists(pathService.join(widgetsDir, entry.name)))?.type ===
           "File");
     if (isFile) {
-      found.push(`page/widgets/${entry.name}`);
+      raw.push(entry.name);
     }
   }
-  return found.sort();
+  return [...(yield* servedModules(widgetsDir, raw)).keys()]
+    .map((name) => `page/widgets/${name}`)
+    .sort();
 });
 
 export const parsePackageDeclarations = (
@@ -1181,7 +1260,7 @@ export const composePageFromSnapshots = (options: {
 /**
  * Read the page's live candidate vocabulary, its own declarations, and its
  * layer instructions from one resolved snapshot, enforcing the candidate-only
- * `unnamed-module` check on `page/widgets/lf-*.js`.
+ * `unnamed-module` check on `page/widgets/lf-*.{js,ts}`.
  */
 export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* (
   pageDir: string,

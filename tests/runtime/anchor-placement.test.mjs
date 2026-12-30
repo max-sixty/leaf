@@ -30,7 +30,7 @@ import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
 import { neighbourhood } from "/runtime/readings/segment-text.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { registry } from "/runtime/state/registry.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 
 import { random } from "./seeded.mjs";
 import { settled as told } from "./timing.mjs";
@@ -78,7 +78,7 @@ const loadPage = (page = PAGE) => {
   stage(/** @type {Element} */ (document.querySelector("lf-staged")));
 };
 /** @param {Element} host */
-const stage = (host) => shadowStage(host, [...host.childNodes]);
+const stage = (host) => mountShadowRoot(host, [...host.childNodes]);
 /** A placement of the test's own over the page's walk, as the page's is built
  *  (`AnchorPlacement`), and how to let it go. */
 const placementOver = (placed = () => {}) => {
@@ -640,7 +640,7 @@ test("placing many threads on one widget reads its data and a datum's words once
   });
   const rows = 32;
   const datum = (key, inner) =>
-    `<div data-lf-projection data-lf-datum="${key}">${inner}</div>`;
+    `<div data-lf-projection data-lf-item="${key}">${inner}</div>`;
   /** The widget's data searches and reads of the document's words as placement places
    *  `n` threads on rows and `n` on lines of the document a second time.
    *  @param {number} n */
@@ -657,14 +657,12 @@ test("placing many threads on one widget reads its data and a datum's words once
       "</lf-w></main>";
     seatWidgets(document.querySelectorAll("lf-w"));
     pageScriptsRan.set(true);
-    const doc = /** @type {Element} */ (
-      document.querySelector('[data-lf-datum="doc"]')
-    );
+    const doc = /** @type {Element} */ (document.querySelector('[data-lf-item="doc"]'));
     const threads = [
-      ...Array.from({ length: n }, (_, i) => ({ element: "w", datum: `r${i}` })),
+      ...Array.from({ length: n }, (_, i) => ({ element: "w", item: `r${i}` })),
       ...Array.from({ length: n }, (_, i) => ({
         element: "w",
-        datum: "doc",
+        item: "doc",
         quote: `Line ${i} of the notes`,
       })),
     ].map((anchor, at) => ({
@@ -741,14 +739,14 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
   });
   document.body.innerHTML =
     '<main><p id="prose">Prose the other thread names.</p><lf-w id="w">' +
-    '<div data-lf-projection data-lf-datum="doc">' +
+    '<div data-lf-projection data-lf-item="doc">' +
     Array.from({ length: 50 }, (_, i) => `<p>Paragraph ${i} of the notes</p>`).join(
       "",
     ) +
     "</div></lf-w></main>";
   seatWidgets(document.querySelectorAll("lf-w"));
   pageScriptsRan.set(true);
-  const doc = /** @type {Element} */ (document.querySelector('[data-lf-datum="doc"]'));
+  const doc = /** @type {Element} */ (document.querySelector('[data-lf-item="doc"]'));
   const thread = (id, anchor) => ({
     id,
     key: id,
@@ -760,7 +758,7 @@ test("a datum no thread quotes any longer is read by no later placement", () => 
   const onProse = thread("prose", { element: "prose", quote: "the other thread" });
   const onDoc = thread("doc", {
     element: "w",
-    datum: "doc",
+    item: "doc",
     quote: "Paragraph 7 of the notes",
   });
   const { placement, close } = placementOver();
@@ -817,7 +815,7 @@ test("a change places again only the threads under the quote it moved, and reads
   ).join("");
   document.body.innerHTML =
     `<main>${sections}<lf-w id="w">` +
-    '<div data-lf-projection data-lf-datum="doc"><p>Line one of the notes</p>' +
+    '<div data-lf-projection data-lf-item="doc"><p>Line one of the notes</p>' +
     "<p>Line two of the notes</p></div></lf-w></main>";
   seatWidgets(document.querySelectorAll("lf-w"));
   pageScriptsRan.set(true);
@@ -833,7 +831,7 @@ test("a change places again only the threads under the quote it moved, and reads
     thread("q1", { element: "s1", quote: "quote 1 here" }),
     thread("q2", { element: "s2", quote: "quote 2 here" }),
     thread("q3", { element: "s3", quote: "quote 3 here" }),
-    thread("doc", { element: "w", datum: "doc", quote: "Line two of the notes" }),
+    thread("doc", { element: "w", item: "doc", quote: "Line two of the notes" }),
   ];
   const { placement, close } = placementOver();
   const { heard: told, stop } = following(
@@ -845,7 +843,7 @@ test("a change places again only the threads under the quote it moved, and reads
     pending: null,
     saved: [],
   });
-  const doc = /** @type {Element} */ (document.querySelector('[data-lf-datum="doc"]'));
+  const doc = /** @type {Element} */ (document.querySelector('[data-lf-item="doc"]'));
   const placements = () => threads.map(({ id }) => placement.placedAt(readAtom, id));
   // The reads of text a change makes, inside `near` and elsewhere, once the walk has
   // told it and placement has told what it placed again.
@@ -936,9 +934,9 @@ for (const [what, markup, anchoring, change] of [
   ],
   [
     "words put between a datum's quoted words",
-    '<lf-w id="w"><div data-lf-projection data-lf-datum="d">start alpha ' +
+    '<lf-w id="w"><div data-lf-projection data-lf-item="d">start alpha ' +
       '<span id="gap"></span>beta end</div></lf-w>',
-    { element: "w", datum: "d", quote: "alpha beta" },
+    { element: "w", item: "d", quote: "alpha beta" },
     () => document.getElementById("gap")?.append("middle "),
   ],
   [
@@ -971,7 +969,7 @@ for (const [what, markup, anchoring, change] of [
     () => {
       const datum = document.createElement("p");
       datum.setAttribute("data-lf-projection", "");
-      datum.dataset.lfDatum = "d";
+      datum.dataset.lfItem = "d";
       datum.append("middle");
       document.getElementById("gap")?.replaceWith(datum);
     },
@@ -1200,7 +1198,7 @@ for (const [what, change] of [
     staged.id = "s4";
     staged.innerHTML =
       'Zero <slot name="a"></slot>alpha <slot name="b"></slot>beta end.';
-    shadowStage(host, [staged]);
+    mountShadowRoot(host, [staged]);
     // The stage clears the host's light children, so what a slot shows arrives after.
     host.insertAdjacentHTML("beforeend", '<span slot="b">gamma </span>');
     pageScriptsRan.set(true);
@@ -1235,7 +1233,7 @@ for (const [what, change] of [
 // learns that id only at its next read. (Last in the file: the answer it adopts leaves
 // the document admitted, which no test after it could capture again.) Until then the thread stands where its pending
 // name stood, found by the key the answer keeps, so a seat drawing it by its placement
-// (records/thread/outlets.js, `seatedIn`) holds it through the answer.
+// (records/thread/outlets.js, `outletForThread`) holds it through the answer.
 test("a thread the log answers stands where it stood under its pending name until placement reads it again", () => {
   document.body.innerHTML =
     '<main><p id="a">The nightly export keeps one file per tenant.</p></main>';

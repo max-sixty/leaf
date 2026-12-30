@@ -2,7 +2,7 @@
  * Page-bound external data publications, data contracts, JMESPath resource
  * extraction, bound-file sources, and `dataVersion`.
  *
- * Pure per-call readings with zero process-global caches.
+ * Pure per-call readings, apart from the verdict kept on each stored value.
  */
 import { type JSONValue, search as jmespathEval } from "@jmespath-community/jmespath";
 import {
@@ -20,10 +20,11 @@ import {
   formatQuoted,
   localNowIso,
 } from "../platform/refusals";
+import { getOrInsert } from "../platform/util";
 import { DATA_DIR } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
-import { FILE_CONTRACT, boundPaths, labels, readBound } from "./file-bindings";
+import { FILE_CONTRACT, boundPaths, labels, readShown } from "./file-bindings";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -56,7 +57,6 @@ export type DataSourcePublication = typeof DataSourceSchema.Type;
 
 export const DATA_SOURCE_RECORD = defineRecord<DataSourcePublication>({
   kind: "data-source",
-  since: 16,
   schema: DataSourceSchema,
 });
 
@@ -251,7 +251,7 @@ export const payloadError = (
   return null;
 };
 
-interface DataBindingSeat {
+interface DataBindingSite {
   readonly ordinal: number;
   readonly record: Pick<LfElementRecord, "tag" | "line" | "attrs">;
   readonly input: string;
@@ -262,7 +262,7 @@ interface DataBindingSeat {
 export function* dataBindings(
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
   registry: ComposedRegistry,
-): Generator<DataBindingSeat> {
+): Generator<DataBindingSite> {
   for (let ordinal = 0; ordinal < lfElements.length; ordinal++) {
     const rec = lfElements[ordinal]!;
     const inputs = elementDeclaration(registry, rec.tag)?.inputs;
@@ -277,7 +277,7 @@ export function* dataBindings(
   }
 }
 
-export interface DataBindingConflictSeat {
+export interface DataBindingConflictSite {
   readonly contract: string;
   readonly document?: string;
   readonly tag: string;
@@ -288,8 +288,8 @@ export interface DataBindingConflictSeat {
 
 export interface DataBindingConflict {
   readonly source: string;
-  readonly first: DataBindingConflictSeat;
-  readonly then: DataBindingConflictSeat;
+  readonly first: DataBindingConflictSite;
+  readonly then: DataBindingConflictSite;
 }
 
 /**
@@ -305,7 +305,7 @@ export const declaredDataBindings = (
   readonly conflicts: ReadonlyArray<DataBindingConflict>;
 } => {
   const bindings = new Map<string, string>();
-  const seats = new Map<string, DataBindingConflictSeat>();
+  const seats = new Map<string, DataBindingConflictSite>();
   const conflicts: Array<DataBindingConflict> = [];
   const seenConflicts = new Set<string>();
 
@@ -314,7 +314,7 @@ export const declaredDataBindings = (
     registry,
   )) {
     const contract = spec.contract;
-    const seat: DataBindingConflictSeat = {
+    const seat: DataBindingConflictSite = {
       contract,
       ...(document !== undefined ? { document } : {}),
       tag: rec.tag,
@@ -426,6 +426,9 @@ export const sourceFilePath = (
   pathService: Path.Path,
 ): string => pathService.join(pageDir, DATA_DIR, `${source}.json`);
 
+/** `payloadError` of each stored value, which stays one object until its file changes. */
+const verdicts = new WeakMap<ComposedRegistry, WeakMap<object, string | null>>();
+
 export const judgeDataReading = <
   T extends {
     readonly contract: string;
@@ -439,12 +442,18 @@ export const judgeDataReading = <
   registry: ComposedRegistry,
 ): T => {
   if (!Object.hasOwn(reading, "value")) return reading;
-  const err = payloadError(
-    `source ${formatQuoted(sourceName)}`,
-    reading.contract,
-    reading.value,
-    registry,
-  );
+  const { value } = reading;
+  const kept = getOrInsert(verdicts, registry, () => new WeakMap());
+  let err = Predicate.isObject(value) ? kept.get(value) : undefined;
+  if (err === undefined) {
+    err = payloadError(
+      `source ${formatQuoted(sourceName)}`,
+      reading.contract,
+      value,
+      registry,
+    );
+    if (Predicate.isObject(value)) kept.set(value, err);
+  }
   if (err === null) return reading;
   const { value: _v, ...rest } = reading;
   return { ...rest, error: err } as T;
@@ -476,7 +485,7 @@ const readFileAsSource = Effect.fnUntraced(function* (
   label: string,
   nowIso: string,
 ): Effect.fn.Return<DataSourceEntry, never, FileSystem.FileSystem | Path.Path> {
-  const read = yield* Effect.result(readBound(pageDir, filePath, label));
+  const read = yield* Effect.result(readShown(pageDir, filePath, label));
   if (Result.isFailure(read)) {
     const errText = read.failure.message;
     return {
@@ -527,7 +536,7 @@ export const rawSourceReading = Effect.fn("data.rawSourceReading")(function* (
   const pathService = yield* Path.Path;
   const pub = yield* DATA_SOURCE_RECORD.read(
     sourceFilePath(pageDir, source, pathService),
-  ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
+  );
   if (pub === undefined) return null;
   return {
     contract: pub.contract,
@@ -572,7 +581,7 @@ export const drawnReadings = Effect.fn("data.drawnReadings")(function* (
 
 /**
  * Digest of all current sources' contracts, revisions, runs, error presence,
- * and validity used to key `render-reading@58` and `drawn-visuals@75` caches.
+ * and validity used to key `render-reading` and `drawn-visuals` caches.
  * Valid sources hash `null` in the error slot;
  * errored sources hash `"error"` rather than runtime-specific prose.
  */

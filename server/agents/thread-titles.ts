@@ -13,11 +13,13 @@ import {
   Path,
   Predicate,
   Ref,
+  Schedule,
   type Scope,
 } from "effect";
-import { excerptWords } from "../../browser/runtime/lib/words";
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
+import { providing } from "../platform/util";
 import { type EventRecord, readEvents, readPageLog } from "../records/events";
 import { noteObservation } from "../records/observations";
 import { type FoldedThread, spokenMessages } from "../records/threads";
@@ -26,7 +28,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { collapse } from "../source/passages";
-import type { RevisionCache } from "../source/revisions";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -224,10 +226,11 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
   > = Layer.effect(
     ThreadTitles,
     Effect.gen(function* () {
-      const withFsPathLock = Effect.provideContext(
-        yield* Effect.context<
-          FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
-        >(),
+      const withFsPathLock = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        FileLock,
+        RevisionCache,
       );
       const leases = yield* Leases;
       const home = yield* StateHome;
@@ -246,59 +249,57 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           .pipe(Effect.orElseSucceed(() => undefined));
         const thread = reading?.work.durable.threads.get(threadId);
         if (thread === undefined || thread.title !== null) return null;
-        const appended = yield* withFsPathLock(
-          txn.appendAdmitted(titleEvent(threadId, title, identity)),
+        const appended = yield* txn.appendAdmitted(
+          titleEvent(threadId, title, identity),
         );
         return appended.record;
-      });
+      }, withFsPathLock);
 
       const titleRequest: ThreadTitlesService["titleRequest"] = Effect.fn(
         "ThreadTitles.titleRequest",
-      )(function* (pageDir, messageId) {
-        return yield* withFsPathLock(
-          Effect.gen(function* () {
-            const log = yield* readPageLog(pageDir);
-            if (log === undefined) return null;
-            const { work, active } = yield* presence.readWork(log.pageDir, log.events);
-            const threadIds = work.durable.memberships.get(messageId) ?? [];
-            const threadId =
-              threadIds[0] ??
-              (work.durable.threads.has(messageId) ? messageId : undefined);
-            if (threadId === undefined) return null;
-            const thread = work.durable.threads.get(threadId);
-            if (thread === undefined || thread.title !== null) return null;
-            const quote =
-              thread.anchor !== null && typeof thread.anchor["quote"] === "string"
-                ? thread.anchor["quote"]
-                : null;
-            const page = quote ? "" : (active?.reading.document.title ?? "");
-            return [threadId, titleText(quote, firstWords(thread), page)] as const;
-          }),
-        ).pipe(Effect.orElseSucceed(() => null));
-      });
+      )(
+        function* (pageDir, messageId) {
+          const log = yield* readPageLog(pageDir);
+          if (log === undefined) return null;
+          const { work, active } = yield* presence.readWork(log.pageDir, log.events);
+          const threadIds = work.durable.memberships.get(messageId) ?? [];
+          const threadId =
+            threadIds[0] ??
+            (work.durable.threads.has(messageId) ? messageId : undefined);
+          if (threadId === undefined) return null;
+          const thread = work.durable.threads.get(threadId);
+          if (thread === undefined || thread.title !== null) return null;
+          const quote =
+            thread.anchor !== null && typeof thread.anchor["quote"] === "string"
+              ? thread.anchor["quote"]
+              : null;
+          const page = quote ? "" : (active?.reading.document.title ?? "");
+          return [threadId, titleText(quote, firstWords(thread), page)] as const;
+        },
+        Effect.orElseSucceed(() => null),
+        withFsPathLock,
+      );
 
       const writeTitle: ThreadTitlesService["writeTitle"] = Effect.fn(
         "ThreadTitles.writeTitle",
       )(function* (pageDir, threadId, title, sessionId) {
         yield* presence.readAhead(pageDir);
-        return yield* withFsPathLock(
-          withPageTransaction(pageDir, {}, (txn) =>
-            Effect.gen(function* () {
-              const holder = yield* claims.holder(txn.pageDir);
-              if (holder === null || holder.claim.id !== sessionId) return false;
-              const written = yield* nameUntitled(txn, threadId, collapse(title), {
-                agent: holder.claim.agent,
-                session: holder.claim.id,
-              });
-              return written !== null;
-            }),
-          ),
+        return yield* withPageTransaction(pageDir, {}, (txn) =>
+          Effect.gen(function* () {
+            const holder = yield* claims.holder(txn.pageDir);
+            if (holder === null || holder.claim.id !== sessionId) return false;
+            const written = yield* nameUntitled(txn, threadId, collapse(title), {
+              agent: holder.claim.agent,
+              session: holder.claim.id,
+            });
+            return written !== null;
+          }),
         );
-      });
+      }, withFsPathLock);
 
-      const safeFallback = (pageDir: string, threadId: string, sessionId: string) =>
-        withFsPathLock(
-          withPageTransaction(pageDir, {}, (txn) =>
+      const safeFallback = Effect.fnUntraced(
+        function* (pageDir: string, threadId: string, sessionId: string) {
+          yield* withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
               const holder = yield* claims.holder(txn.pageDir);
               if (holder === null || holder.claim.id !== sessionId) return;
@@ -313,22 +314,23 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
               }
               const fallback = fallbackTitle(thread);
               if (fallback === null) return;
-              yield* withFsPathLock(
-                txn.appendAdmitted(
-                  titleEvent(threadId, fallback, {
-                    agent: holder.claim.agent,
-                    session: holder.claim.id,
-                  }),
-                ),
+              yield* txn.appendAdmitted(
+                titleEvent(threadId, fallback, {
+                  agent: holder.claim.agent,
+                  session: holder.claim.id,
+                }),
               );
             }),
-          ),
-        ).pipe(Effect.ignore);
+          );
+        },
+        (eff) => Effect.ignore(eff),
+        withFsPathLock,
+      );
 
       const runTitleTask: ThreadTitlesService["runTitleTask"] = Effect.fn(
         "ThreadTitles.runTitleTask",
       )(function* (generate, pageDir, messageId, sessionId, record) {
-        const canonical = yield* withFsPathLock(canonicalPath(pageDir)).pipe(
+        const canonical = yield* canonicalPath(pageDir).pipe(
           Effect.orElseSucceed(() => pageDir),
         );
         const firstAskedMs = yield* Clock.currentTimeMillis;
@@ -349,87 +351,78 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           });
         });
 
-        yield* Effect.ensuring(
-          Effect.gen(function* () {
-            while (true) {
-              const asked = yield* titleRequest(canonical, messageId);
-              if (asked === null) {
-                if (refusals > 0) {
-                  yield* record("thread_title_skipped", {
-                    thread: threadId,
-                    refusals,
-                  });
-                }
-                return;
-              }
-              const [foundThread, request] = asked;
-              threadId = foundThread;
+        const attempt = Effect.gen(function* () {
+          const asked = yield* titleRequest(canonical, messageId);
+          if (asked === null) {
+            if (refusals > 0) {
+              yield* record("thread_title_skipped", {
+                thread: threadId,
+                refusals,
+              });
+            }
+            return;
+          }
+          const [foundThread, request] = asked;
+          threadId = foundThread;
 
-              if (key === undefined) {
-                const candidate = `${canonical}:${threadId}`;
-                const claimed = yield* Ref.modify(inFlight, (set) => {
-                  if (set.has(candidate)) return [false, set] as const;
-                  const next = new Set(set);
-                  next.add(candidate);
-                  return [true, next] as const;
-                });
-                if (!claimed) return;
-                key = candidate;
-              }
+          if (key === undefined) {
+            const candidate = `${canonical}:${threadId}`;
+            const claimed = yield* Ref.modify(inFlight, (set) => {
+              if (set.has(candidate)) return [false, set] as const;
+              const next = new Set(set);
+              next.add(candidate);
+              return [true, next] as const;
+            });
+            if (!claimed) return;
+            key = candidate;
+          }
 
-              if (request.length === 0) {
-                yield* record("thread_title_skipped", {
-                  thread: threadId,
-                  refusals,
-                });
-                return;
-              }
+          if (request.length === 0) {
+            yield* record("thread_title_skipped", {
+              thread: threadId,
+              refusals,
+            });
+            return;
+          }
 
-              const askingMs = yield* Clock.currentTimeMillis;
-              const outcome = yield* generate(request, canonical).pipe(
-                Effect.flatMap(({ title, ...meta }) =>
-                  writeTitle(canonical, threadId, title, sessionId).pipe(
-                    Effect.map((written) => ({ ok: true as const, written, meta })),
-                  ),
-                ),
-                Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
-              );
+          const askingMs = yield* Clock.currentTimeMillis;
+          const { title, ...meta } = yield* generate(request, canonical);
+          const written = yield* writeTitle(canonical, threadId, title, sessionId);
+          yield* record("thread_title_generated", {
+            thread: threadId,
+            written,
+            refusals,
+            refusedMs: Math.round(askingMs - firstAskedMs),
+            ...meta,
+          });
+        });
 
-              if (outcome.ok) {
-                yield* record("thread_title_generated", {
-                  thread: threadId,
-                  written: outcome.written,
-                  refusals,
-                  refusedMs: Math.round(askingMs - firstAskedMs),
-                  ...outcome.meta,
-                });
-                return;
-              }
-
-              if (outcome.error._tag === "RateLimitedError") {
+        yield* attempt.pipe(
+          Effect.retry(($) =>
+            $(Schedule.spaced(TITLE_RETRY_INTERVAL)).pipe(
+              Schedule.while((meta) => {
+                if (meta.input._tag !== "RateLimitedError") return false;
                 refusals += 1;
-                const nowMs = yield* Clock.currentTimeMillis;
-                if (nowMs + retryIntervalMs <= firstAskedMs + retryForMs) {
-                  yield* Effect.sleep(TITLE_RETRY_INTERVAL);
-                  continue;
-                }
-              }
-
+                return meta.now + retryIntervalMs <= firstAskedMs + retryForMs;
+              }),
+            ),
+          ),
+          Effect.catch((error) =>
+            Effect.gen(function* () {
               yield* safeFallback(canonical, threadId, sessionId);
               yield* record("thread_title_failed", {
                 thread: threadId,
-                error: outcome.error._tag,
-                ...(outcome.error._tag === "RefusedError" && outcome.error.findings?.[0]
-                  ? { code: outcome.error.findings[0].code }
-                  : { detail: outcome.error.message.slice(-500) }),
+                error: error._tag,
+                ...(error._tag === "RefusedError" && error.findings?.[0]
+                  ? { code: error.findings[0].code }
+                  : { detail: error.message.slice(-500) }),
                 refusals,
               });
-              return;
-            }
-          }),
-          releaseKey,
+            }),
+          ),
+          Effect.ensuring(releaseKey),
         );
-      });
+      }, withFsPathLock);
 
       const generatorForHarness: ThreadTitlesService["generatorForHarness"] = (
         harness,
@@ -490,10 +483,8 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
           );
         });
 
-      const titleUntitledThreads: ThreadTitlesService["titleUntitledThreads"] = (
-        pageDir,
-      ) =>
-        Effect.gen(function* () {
+      const titleUntitledThreads: ThreadTitlesService["titleUntitledThreads"] =
+        Effect.fnUntraced(function* (pageDir) {
           const holder = yield* claims
             .holder(pageDir)
             .pipe(Effect.orElseSucceed(() => null));
@@ -503,7 +494,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
             return false;
           }
 
-          const events = yield* withFsPathLock(readEvents(pageDir)).pipe(
+          const events = yield* readEvents(pageDir).pipe(
             Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
           );
           const reading = yield* presence
@@ -528,7 +519,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
             }
           }
           return true;
-        });
+        }, withFsPathLock);
 
       return ThreadTitles.of({
         nameUntitled,

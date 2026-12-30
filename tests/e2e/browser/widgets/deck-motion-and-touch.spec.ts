@@ -747,18 +747,23 @@ test("chrome reseats cleanly after a deck card slides", async ({ page, serve }) 
   await page.keyboard.press("q");
   await expect(page.locator("#store-ask")).toBeFocused();
   const seated = page.locator(".lf-anchored-comment-box[data-lf-placement]");
+  await page.keyboard.press("c");
   const boxX = Math.round((await boxOf(seated)).x);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#store-ask")).toBeFocused();
+  await expect(seated).toHaveCount(0);
 
   await holdDeckTransitions(page);
   await page.keyboard.press("ArrowRight");
   await openCard(page, "beta-ask");
   await waitForFlying(page);
+  await page.keyboard.press("c");
   await finishDeckTransitions(page);
   await waitForLanded(page);
-  // The box first seats against the arriving card's start-of-slide transform, and
-  // the `lf-layout` the landing sends seats it again a frame later, at the same
-  // anchor. So the read waits for the resting seat rather than for the anchor, which
-  // the first seat already names.
+  // The box opened mid-slide first seats against the arriving card's start-of-slide
+  // transform, and the `lf-layout` the landing sends seats it again a frame later, at
+  // the same anchor. So the read waits for the landed seat rather than for the anchor,
+  // which the first seat already names.
   await page.waitForFunction((expectedX) => {
     const box = document.querySelector(".lf-anchored-comment-box")!;
     const betaAnchor = getComputedStyle(

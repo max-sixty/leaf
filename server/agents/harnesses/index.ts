@@ -22,7 +22,7 @@ import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
-import type { RefusedError, RecordCorruptError } from "../../platform/refusals";
+import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { StateHome } from "../../storage/state-home";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
@@ -97,7 +97,6 @@ const HarnessArgumentSchema = Schema.fromJsonString(
     ]),
     session: Schema.NonEmptyString,
     agent: Schema.String,
-    job: Schema.optionalKey(Schema.String),
     appServerPid: Schema.optionalKey(Schema.Int),
   }),
 );
@@ -145,7 +144,7 @@ export interface HarnessesService {
   ) => Effect.Effect<string | null>;
   readonly liveTurn: (
     harness: HarnessInstance,
-  ) => Effect.Effect<LiveTurn | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
   readonly nudge: (
     harness: HarnessInstance,
     line: () => string,
@@ -162,13 +161,14 @@ export interface HarnessesService {
     harness: HarnessInstance,
   ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly sessionOpen: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly messageIdentity: Effect.Effect<
     { readonly agent: string; readonly session: string } | undefined
   >;
   readonly normalizeHookPayload: (
     name: HookHarnessName,
     payload: HookPayload,
-  ) => Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<HookPayload, PlatformError.PlatformError>;
   readonly formatHookContext: (
     name: HarnessName,
     event: string,
@@ -186,10 +186,7 @@ export interface HarnessesService {
   ) => Effect.Effect<ReadonlyArray<string>>;
   readonly transcriptPath: (
     harness: HarnessInstance,
-  ) => Effect.Effect<
-    string | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
@@ -415,6 +412,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             return yield* proc.pidAlive(sessionOwner.pid);
           case "job":
             return yield* claude.jobLives(sessionOwner.dir);
+          case "conversation":
+            return yield* claude.conversationLives(session, sessionOwner.pid);
           case "app":
             return yield* claude.appLives(sessionId, sessionOwner.recordPath);
           case "codex-chat":
@@ -480,6 +479,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           runtimes[harness.name].watchesBetweenTurns?.() ?? Effect.succeed(false),
         movedFrom: (harness) =>
           runtimes[harness.name].movedFrom?.(harness) ?? Effect.succeed(null),
+        sessionOpen: (harness) =>
+          runtimes[harness.name].sessionOpen?.(harness) ?? Effect.succeed(true),
         inputWakes: (harness) =>
           runtimes[harness.name].inputWakes?.(harness) ?? Effect.succeed(false),
         messageIdentity,

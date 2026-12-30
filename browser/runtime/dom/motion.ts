@@ -136,7 +136,7 @@ export function playMotion(
 export function backgroundFlash(el: Element) {
   const ms = motionTime("--lf-motion-flash");
   const tint = (box: Element) =>
-    playMotion(box, [{ backgroundColor: "var(--lf-hi-tint)", offset: 0 }], {
+    playMotion(box, [{ backgroundColor: "var(--lf-warn-tint)", offset: 0 }], {
       duration: ms,
       easing: "ease",
     });
@@ -282,7 +282,7 @@ export interface HeightTransition {
 }
 
 // Container `height` transition for a box whose natural height is `auto`
-// (panel fold/expand, More room, view switches, panel sends, and reply-row shrinks).
+// (panel collapse/expand, Widen panel, view switches, panel sends, and reply-row shrinks).
 // Leaves `height` unset at rest (zero inline `style` writes) so typing grows and shrinks
 // in one frame with no lag. Rapid interruptions read the live mid-animation height and
 // retarget smoothly; reduced motion and pre-presentation skip animation via `motionPlays()`.

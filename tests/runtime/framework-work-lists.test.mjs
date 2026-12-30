@@ -50,30 +50,30 @@ const listed = ({ workflow: _workflow, record: _record, ...row }) => row;
 
 test("the browser publishes the work lists the server selected", () => {
   const { app, served, records } = adopted("work lists on both sides");
-  const { questions: onUser, tasks: onAgent, done } = published(app);
-  assert.deepEqual(onUser.map(listed), served.questions);
+  const { questions, tasks, done } = published(app);
+  assert.deepEqual(questions.map(listed), served.questions);
   // The server names each row's record by id, an own task's too, and this tab joins the
   // row to it.
-  for (const row of [...onUser, ...onAgent, ...done])
+  for (const row of [...questions, ...tasks, ...done])
     assert.deepEqual(
       row.record,
       records.find(({ id }) => id === row.id),
     );
-  assert.deepEqual(onAgent.map(listed), served.tasks);
+  assert.deepEqual(tasks.map(listed), served.tasks);
   assert.deepEqual(done.map(listed), served.done);
   // Something of every kind on each list, so each placement below has an item to move.
   // On the user stand questions and updates handed back; on the agent only tasks.
-  assert.deepEqual([...new Set(onUser.map(({ kind }) => kind))].sort(), [
+  assert.deepEqual([...new Set(questions.map(({ kind }) => kind))].sort(), [
     "question",
     "task",
   ]);
-  assert.deepEqual([...new Set(onUser.map(source))].sort(), [
+  assert.deepEqual([...new Set(questions.map(source))].sort(), [
     "message",
     "update",
     "widget",
   ]);
-  assert.deepEqual([...new Set(onAgent.map(({ kind }) => kind))], ["task"]);
-  assert.deepEqual([...new Set(onAgent.map(source))].sort(), ["task", "update"]);
+  assert.deepEqual([...new Set(tasks.map(({ kind }) => kind))], ["task"]);
+  assert.deepEqual([...new Set(tasks.map(source))].sort(), ["task", "update"]);
 });
 
 test("a start gone quiet holds nothing, so its task reads Claude went quiet, not On it", () => {
@@ -203,13 +203,14 @@ const chose = (widget, value, attempt) => ({
 
 test("a widget's gesture moves its question from Questions to Done, and a refusal returns it", () => {
   const { app } = adopted("work lists on both sides");
-  const onUser = () => published(app).questions.some(({ id }) => id === "widget:pick");
-  assert.ok(onUser());
+  const hasPickQuestion = () =>
+    published(app).questions.some(({ id }) => id === "widget:pick");
+  assert.ok(hasPickQuestion());
   app.enqueue(chose("pick", ["one"], "a2"), "now");
-  assert.ok(!onUser());
+  assert.ok(!hasPickQuestion());
   assert.ok(published(app).done.some(({ id }) => id === "widget:pick"));
   app.refuse("a2");
-  assert.ok(onUser());
+  assert.ok(hasPickQuestion());
   assert.equal(record(app, "widget:pick").state, "waiting");
 });
 

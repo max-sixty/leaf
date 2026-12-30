@@ -133,6 +133,9 @@ describe("preview CLI validation", () => {
       [["triage-board", "--devtools", "--export"], "--devtools"],
       [["triage-board", "--devtools", "--base"], "--devtools"],
       [["triage-board", "--devtools-port", "4775", "--user"], "--devtools"],
+      [["triage-board", "--trace", "--user"], "--trace"],
+      [["triage-board", "--trace", "--export"], "--trace"],
+      [["triage-board", "--trace", "--base"], "--trace"],
       [["--source", path.join(tmp, "missing.html")], "no authored source"],
       [["--runtime", tmp], "no bin/leaf launcher"],
     ];
@@ -177,7 +180,7 @@ describe("preview CLI validation", () => {
       },
     );
     expect(res.status).toBe(1);
-    expect(res.stdout).toContain("refusing to stamp index.html:");
+    expect(res.stdout).toContain("refusing to publish index.html:");
     expect(`${res.stdout}${res.stderr}`).not.toContain("exited");
     expect(`${res.stdout}${res.stderr}`).not.toContain("Traceback");
   });
@@ -186,8 +189,8 @@ describe("preview CLI validation", () => {
 describe("preview fixtures, media, data, and export", () => {
   it("exports a page directory source using its held package copy", async () => {
     const tmp = makeTemp();
-    const pkgCopy = path.join(tmp, "page-src", "package-copies", "table");
-    cpSync(path.join(REPO_ROOT, "packages", "table"), pkgCopy, {
+    const pkgCopy = path.join(tmp, "page-src", "package-copies", "verdict");
+    cpSync(path.join(REPO_ROOT, "tests", "fixtures", "packages", "verdict"), pkgCopy, {
       recursive: true,
     });
     const source = write(
@@ -196,7 +199,7 @@ describe("preview fixtures, media, data, and export", () => {
     );
     write(
       path.join(tmp, "page-src", "layer.json"),
-      JSON.stringify({ packages: ["./package-copies/table"] }),
+      JSON.stringify({ packages: ["./package-copies/verdict"] }),
     );
 
     const pkgs = await runLive(sourcePackages(source, REPO_ROOT));
@@ -414,7 +417,7 @@ describe("PreviewService and --user lifecycle", () => {
     const pageDir = path.join(tmp, "slot-a");
     await runLive(leafRunner(["page", "init", "--no-packages", pageDir]), env);
     write(path.join(pageDir, "index.html"), doc("<main><p>hi</p></main>"));
-    await runLive(leafRunner(["page", "stamp", pageDir, "--text", "init"]), env);
+    await runLive(leafRunner(["page", "publish", pageDir, "--text", "init"]), env);
 
     await runLive(
       Effect.gen(function* () {
@@ -746,5 +749,43 @@ describe("servePreview scripted watch loop and slot leasing", () => {
     expect(reported.has(first)).toBe(true);
     expect(reported.has(second)).toBe(true);
     expect(reported.has(addedCapture)).toBe(false);
+  });
+
+  it("flushes server Effect spans on scope exit only when makeTemporaryPreview enables tracing", async () => {
+    const tmp = makeTemp();
+    const source = write(
+      path.join(tmp, "traced.html"),
+      doc('<main><p id="p1">Trace preview</p></main>'),
+    );
+    const pageDir = path.join(tmp, "page");
+    const traceFile = path.join(tmp, "preview.trace.json");
+    const fixture = await runLive(
+      readFixture(source, { runtime: REPO_ROOT, runLeaf: leafRunner }),
+    );
+    await runLive(preparePage(pageDir, fixture, leafRunner));
+
+    await runLive(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const svc = yield* makeTemporaryPreview(pageDir, undefined, traceFile);
+          const url = yield* svc.start;
+          const docRes = yield* Effect.promise(() => fetch(url));
+          expect(docRes.status).toBe(200);
+          yield* Effect.promise(() => docRes.text());
+        }),
+      ),
+    );
+
+    expect(existsSync(traceFile)).toBe(true);
+    const trace = JSON.parse(readFileSync(traceFile, "utf8")) as {
+      readonly traceEvents: ReadonlyArray<{
+        readonly name: string;
+        readonly cat: string;
+        readonly args: { readonly attributes?: Readonly<Record<string, unknown>> };
+      }>;
+    };
+    const httpSpans = trace.traceEvents.filter((e) => e.cat === "server");
+    expect(httpSpans.some((e) => e.args.attributes?.["http.route"] === "/")).toBe(true);
+    expect(trace.traceEvents.some((e) => e.name === "Presence.presence")).toBe(true);
   });
 });

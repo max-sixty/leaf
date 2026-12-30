@@ -1,6 +1,6 @@
 /* A served workspace's regions, as the runtime's reading-region inventory
    (readings/reading-regions.js) holds them, and the region each Tab press puts focus
-   in, which pane_readings.py measures for a live judge. */
+   in, which dev/ts/commands/_eval/pane-readings.ts measures for a live judge. */
 import {
   readingRegionFor,
   readingRegions,

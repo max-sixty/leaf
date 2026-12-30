@@ -3,11 +3,22 @@
  * (`render/readiness.ts`), so that Node test workers and `leaf-dev` can run it too.
  */
 import * as fs from "node:fs";
+import * as nodeModule from "node:module";
 import * as path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import type * as Amaro from "amaro";
 import { findPluginRootSync } from "./fast-entry";
 
-export const renderProbePath = (name: string): string => {
+/** Strip TypeScript types from `source` with 1:1 line numbers and preserved comments,
+ *  using `node:module`'s `stripTypeScriptTypes` in Node and lazy vendored `amaro`
+ *  (`mode: "strip-only"`) in Bun. */
+export const stripTypeScript = (source: string): string =>
+  typeof nodeModule.stripTypeScriptTypes === "function"
+    ? nodeModule.stripTypeScriptTypes(source, { mode: "strip" })
+    : (require("amaro") as typeof Amaro).transformSync(source, { mode: "strip-only" })
+        .code;
+
+const renderProbePath = (name: string): string => {
   // Walked up to, since a bundle of this module stands in another folder.
   const root = findPluginRootSync(import.meta.dirname);
   if (root === undefined) throw new Error("Could not locate Leaf's plugin root");
@@ -15,7 +26,7 @@ export const renderProbePath = (name: string): string => {
 };
 
 export const readRenderProbe = (name: string): string =>
-  fs.readFileSync(renderProbePath(name), "utf8");
+  stripTypeScript(fs.readFileSync(renderProbePath(name), "utf8"));
 
 /** What `run` answers, or a rejection with `expired()` once `ms` have passed. */
 export const within = <A>(

@@ -1,8 +1,8 @@
 /* A widget whose declared shadow tree holds a button that adds a link leaving the page
  * to that tree when pressed. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const MountShadowLink = Mount.make(
   "test/ShadowLink",
@@ -20,7 +20,7 @@ const MountShadowLink = Mount.make(
         link.textContent = "shadow destination";
         host.shadowRoot?.append(link);
       };
-      shadowStage(host, [button]);
+      mountShadowRoot(host, [button]);
       return Component.noop;
     }),
 );
@@ -33,7 +33,8 @@ const ShadowLink = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(MountShadowLink({})))),
+  view: (h) =>
+    renderHost(h, (root) => root.children(h.div.onMount(MountShadowLink({})))),
 });
 
 export default defineWidget("lf-shadow-link", ShadowLink);

@@ -39,7 +39,7 @@ import { withActivatedPage } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { readRenderReading, writeRenderReading } from "../records/render-reading";
 import { bindConnection } from "../serving/connections";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 import { appendComment } from "../records/test-helpers";
 import { Claims } from "./claims";
@@ -384,22 +384,21 @@ describe("agents/claims contracts", () => {
     "waits out momentary shared locks on takeLease, releases crashed lease keeping inode, and isolates wait leases across claims",
     "leaf-lease-c-",
     function* ({ dir, st, fs, p }) {
-      // 1. Momentary LOCK_SH does not reject takeLease (prepared false & true).
+      // 1. Momentary LOCK_SH does not reject takeLease (with or without content).
       yield* Effect.gen(function* () {
         const locks = yield* FileLock;
         const posix = yield* Posix;
-        for (const prepared of [false, true]) {
-          const lp = p.join(dir, `q-${String(prepared)}.lock`);
+        for (const content of [undefined, "45"] as const) {
+          const lp = p.join(dir, `q-${String(content !== undefined)}.lock`);
           yield* fs.writeFileString(lp, "");
           yield* Effect.scoped(
             Effect.gen(function* () {
               const fd = yield* openFileDescriptor(lp, "read");
               assert.strictEqual(posix.flock(fd, LOCK_SH), 0);
               assert.isFalse(yield* locks.probeHeld(lp));
-              const opts = prepared ? { prepare: () => Effect.void } : undefined;
               const taking = yield* Effect.forkChild(
                 Effect.scoped(
-                  locks.takeLease(lp, opts).pipe(Effect.map(Option.isSome)),
+                  locks.takeLease(lp, content).pipe(Effect.map(Option.isSome)),
                 ),
               );
               yield* Effect.yieldNow;
@@ -654,6 +653,7 @@ describe("agents/claims contracts", () => {
 
       // 1. Background job nudge resumes via `claude --bg --resume` ONLY when worker is dead.
       const spawned: Array<ReadonlyArray<string>> = [];
+      let spawnedIn: string | undefined;
       const stubSpawner = Layer.succeed(
         ChildProcessSpawner.ChildProcessSpawner,
         ChildProcessSpawner.make((cmd) =>
@@ -663,6 +663,7 @@ describe("agents/claims contracts", () => {
                 typeof a === "string" ? a : Redacted.value(a),
               );
               spawned.push([cmd.command, ...args]);
+              spawnedIn = cmd.options.cwd;
             }
             return {
               unref: Effect.void,
@@ -675,7 +676,7 @@ describe("agents/claims contracts", () => {
         name: "claude-code",
         session: "s9",
         agent: "Claude",
-        job: p.join(dir, "job"),
+        saved: { kind: "job", dir: p.join(dir, "job"), cwd: dir },
       };
       const spEnv = { XDG_STATE_HOME: st, CLAUDE_CONFIG_DIR: claudeCfg };
 
@@ -717,6 +718,46 @@ describe("agents/claims contracts", () => {
         { spawner: stubSpawner },
       );
       assert.deepStrictEqual(spawned, []);
+
+      // A terminal's conversation reopens where it ran, once no process has it open.
+      const conversationH = (pid?: number): HarnessInstance => ({
+        name: "claude-code",
+        session: "s9",
+        agent: "Claude",
+        saved: { kind: "conversation", cwd: dir, pid },
+      });
+      yield* inEnv(
+        spEnv,
+        function* () {
+          const hs = yield* Harnesses;
+          const reopens = (h: HarnessInstance) =>
+            Effect.all([hs.inputWakes(h), hs.nudge(h, () => line, { title: "Leaf" })]);
+          assert.deepStrictEqual(yield* reopens(conversationH()), [false, false]);
+          yield* fs.remove(p.join(claudeCfg, "sessions", "999999999.json"));
+          assert.deepStrictEqual(yield* reopens(conversationH(process.pid)), [
+            false,
+            false,
+          ]);
+          assert.deepStrictEqual(spawned, []);
+          assert.deepStrictEqual(yield* reopens(conversationH()), [true, true]);
+        },
+        { spawner: stubSpawner },
+      );
+      assert.deepStrictEqual(spawned, [["claude", "--bg", "--resume", "s9", line]]);
+      assert.strictEqual(spawnedIn, dir);
+      const removed = {
+        ...conversationH(),
+        saved: { kind: "conversation", cwd: p.join(dir, "removed") },
+      } as const;
+      yield* inEnv(
+        spEnv,
+        function* () {
+          const hs = yield* Harnesses;
+          assert.isTrue(yield* hs.nudge(removed, () => line, { title: "Leaf" }));
+        },
+        { spawner: stubSpawner },
+      );
+      assert.isUndefined(spawnedIn);
 
       // 2. Claim naming an unknown harness still reads its session and Stop hook ignores it.
       const unkPage = yield* makePage(dir, "unknown-harness");
@@ -939,9 +980,7 @@ describe("agents/claims contracts", () => {
             listed.map((r) => r.claim.page),
             ownPages,
           );
-          const expected = ownPages.map((pg) =>
-            p.basename(PAGE_CLAIM.file(home.claimPath(pg), p)),
-          );
+          const expected = ownPages.map((pg) => p.basename(home.claimPath(pg)));
           assert.sameMembers(claimReads, expected);
           yield* claimSession(ownPages[0]!, { id: "successor", cwd: dir });
           assert.sameMembers(
@@ -967,7 +1006,7 @@ describe("agents/claims contracts", () => {
           cwd: dir,
           acquisition: "a2",
         });
-        const name = p.basename(PAGE_CLAIM.file(home.claimPath(aliasPage), p));
+        const name = p.basename(home.claimPath(aliasPage));
         yield* realFs.makeDirectory(home.sessionClaims("prior"), { recursive: true });
         yield* realFs.symlink(aliasPage, p.join(home.sessionClaims("prior"), name));
         assert.deepStrictEqual(yield* c.list("prior"), []);
@@ -1066,7 +1105,7 @@ describe("agents/claims contracts", () => {
         { fs: permFs },
       );
 
-      // 5. Fresh `page init` at deleted path clears prior claims (across shapes), connection grants,
+      // 5. Fresh `page init` at deleted path clears prior claims, connection grants,
       //    and render readings; re-initializing an existing page preserves connection grants.
       const initPage = p.join(dir, "init-recreated");
       yield* inClaude(
@@ -1082,30 +1121,36 @@ describe("agents/claims contracts", () => {
             credentialEnv: "CONN_SECRET",
           });
           const connDir = p.join(home.root, "http-connections");
-          const oldConn = p.join(connDir, `${key}@1.json`);
-          yield* realFs.writeFileString(oldConn, "{}");
+          const connFile = p.join(connDir, `${key}.json`);
           yield* writeRenderReading(canon, "d", null, [], {});
 
           yield* cmdInit(canon, { selected: ["ui"] });
-          assert.isAbove((yield* realFs.readDirectory(connDir)).length, 0);
+          assert.isTrue(yield* realFs.exists(connFile));
 
           yield* cmdClaim(canon);
+          const claimFile = home.claimPath(canon);
+          assert.isTrue(yield* realFs.exists(claimFile));
           yield* realFs.remove(canon, { recursive: true });
-          const oldClaim = p.join(home.claimsHome, `${key}@1.json`);
-          yield* realFs.writeFileString(oldClaim, "{}");
 
           yield* cmdInit(canon, { selected: [] });
           assert.isNull(yield* c.read(canon));
           assert.deepStrictEqual(yield* c.held("prior"), []);
-          assert.isFalse(yield* realFs.exists(oldClaim));
-          assert.isFalse(yield* realFs.exists(oldConn));
+          assert.isFalse(yield* realFs.exists(claimFile));
+          assert.isFalse(yield* realFs.exists(connFile));
           assert.deepStrictEqual(
-            (yield* realFs.readDirectory(connDir)).filter((n) =>
-              n.startsWith(`${key}@`),
-            ),
+            (yield* realFs.readDirectory(connDir)).filter((n) => n.endsWith(".lock")),
             [],
           );
           assert.isNull(yield* readRenderReading(canon));
+
+          // Dropping a claim on a directory whose events.jsonl is absent fails
+          // without recreating an empty events.jsonl.
+          const eventsPath = p.join(canon, EVENTS_FILE);
+          yield* realFs.remove(eventsPath);
+          yield* cmdClose(canon).pipe(Effect.flip);
+          assert.isFalse(yield* realFs.exists(eventsPath));
+          yield* cmdRelease(canon).pipe(Effect.flip);
+          assert.isFalse(yield* realFs.exists(eventsPath));
         },
         { extra: { CONN_SECRET: "old-token" } },
       );

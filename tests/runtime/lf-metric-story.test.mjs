@@ -4,7 +4,7 @@
    metrics whose reading it changed, the readings' age among them. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HtmlScene } from "effect/ui/html/testing";
+import * as TestClock from "effect/testing/TestClock";
 import { Locator } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
 import { acceptData } from "/runtime/host/data.js";
@@ -12,10 +12,10 @@ import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { afterDraw } from "./chrome-root.mjs";
-import { getService } from "/runtime/base/document-context.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { mountTree } from "./mount-tree.mjs";
+import { effectTest, sceneTest } from "./effect-test.mjs";
 import { Metric } from "../../packages/monitoring/widgets/lf-metric.js";
 import monitoring from "../../packages/monitoring/registry.json" with { type: "json" };
 
@@ -26,10 +26,7 @@ const props = (attrs, reading) => ({
   reading: { value: reading, origin: null },
 });
 /** @param {Record<string, string>} attrs @param {object | null} reading @param {(s: any) => void} body */
-const scene = (attrs, reading, body) =>
-  Effect.gen(function* () {
-    body(yield* HtmlScene.make(Metric, props(attrs, reading)));
-  }).pipe(Effect.scoped, Effect.runSync);
+const scene = (attrs, reading, body) => sceneTest(Metric, props(attrs, reading), body);
 const figure = Locator.className("lf-metric-value");
 const unitOf = Locator.className("lf-metric-unit");
 
@@ -180,8 +177,8 @@ const setSource = async (value) => {
   await afterDraw(() => {});
 };
 // The page's clock, moved to `now` as Leaf's tick moves it.
-const tick = () =>
-  getService(ServerClock).tickClock((message) => {
+const tick = (serverClock) =>
+  serverClock.tickClock((message) => {
     throw new Error(String(message));
   });
 
@@ -190,152 +187,167 @@ const tick = () =>
 // draw formats is the sign of it. A healthy poller of a steady system writes the same
 // readings at each poll, at a new time, which starts the age again and draws no figure;
 // readings rewritten with their old `at` are as old as it says, so their age climbs on.
-test("a poll redraws only the metrics whose reading it changed, and a steady poll at a new time starts their age again", async (t) => {
-  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
-  const taken = Date.parse("2026-12-10T19:50:42Z");
-  t.mock.timers.enable({ apis: ["Date"], now: taken });
-  await tick();
-  const at = (seconds) => new Date(taken + seconds * 1000).toISOString();
-  const metrics = { a: { value: 1 }, b: { value: 2 }, c: { value: 3 } };
-  await setSource({ at: at(0), metrics });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const template = document.createElement("template");
-  template.innerHTML =
-    ["a", "b", "c"]
-      .map((key) => `<lf-metric source="orders" key="${key}"></lf-metric>`)
-      .join("") +
-    '<lf-metric source="orders" view="age" warn="60" danger="300"></lf-metric>';
-  const tree = mountTree(host, walkSource(template.content));
-  const shown = () =>
-    [...host.querySelectorAll("lf-metric > .lf-metric-value")].map(
-      (node) => node.textContent,
-    );
-  const age = () => {
-    const node = host.querySelector("lf-metric > lf-age");
-    return [node?.getAttribute("datetime"), node?.getAttribute("data-lf-tone")];
-  };
-  try {
-    await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await afterDraw(() => {});
-    assert.deepEqual(shown(), [whole(1), whole(2), whole(3)]);
-    const expected = [whole(10), whole(2), whole(3)];
-    const formatted = [];
-    const NumberFormat = Intl.NumberFormat;
-    t.mock.method(Intl, "NumberFormat", function (locale, options) {
-      const format = new NumberFormat(locale, options);
-      return {
-        format: (value) => (formatted.push(value), format.format(value)),
-      };
-    });
-    // The poll's time moves, as a poller's does, and only `a`'s reading changes. No
-    // write reaches the metrics bound to `b` and `c`.
-    const writes = [];
-    const watch = new MutationObserver((records) => writes.push(...records));
-    for (const metric of [...host.querySelectorAll("lf-metric")].slice(1, 3))
-      watch.observe(metric, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        characterData: true,
+effectTest(
+  "a poll redraws only the metrics whose reading it changed, and a steady poll at a new time starts their age again",
+  (t) =>
+    Effect.gen(function* () {
+      const serverClock = yield* ServerClock;
+      adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+      const taken = Date.parse("2026-12-10T19:50:42Z");
+      yield* TestClock.setTime(taken);
+      tick(serverClock);
+      const at = (seconds) => new Date(taken + seconds * 1000).toISOString();
+      const metrics = { a: { value: 1 }, b: { value: 2 }, c: { value: 3 } };
+      yield* Effect.promise(() => setSource({ at: at(0), metrics }));
+      const host = document.createElement("div");
+      document.body.append(host);
+      const template = document.createElement("template");
+      template.innerHTML =
+        ["a", "b", "c"]
+          .map((key) => `<lf-metric source="orders" key="${key}"></lf-metric>`)
+          .join("") +
+        '<lf-metric source="orders" view="age" warn="60" danger="300"></lf-metric>';
+      const tree = mountTree(host, walkSource(template.content));
+      t.after(() => {
+        tree.close();
+        host.remove();
       });
-    const changed = { ...metrics, a: { value: 10 } };
-    await setSource({ at: at(15), metrics: changed });
-    writes.push(...watch.takeRecords());
-    watch.disconnect();
-    assert.deepEqual(formatted, [10], "only the metric bound to `a` drew again");
-    assert.deepEqual(
-      writes.map(({ type, target, attributeName }) => [
-        type,
-        target.nodeName,
-        attributeName,
-      ]),
-      [],
-    );
-    assert.deepEqual(shown(), expected);
+      const shown = () =>
+        [...host.querySelectorAll("lf-metric > .lf-metric-value")].map(
+          (node) => node.textContent,
+        );
+      const age = () => {
+        const node = host.querySelector("lf-metric > lf-age");
+        return [node?.getAttribute("datetime"), node?.getAttribute("data-lf-tone")];
+      };
+      yield* Effect.promise(() => afterDraw(() => {}));
+      yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      yield* Effect.promise(() => afterDraw(() => {}));
+      assert.deepEqual(shown(), [whole(1), whole(2), whole(3)]);
+      const expected = [whole(10), whole(2), whole(3)];
+      const formatted = [];
+      const NumberFormat = Intl.NumberFormat;
+      t.mock.method(Intl, "NumberFormat", function (locale, options) {
+        const format = new NumberFormat(locale, options);
+        return {
+          format: (value) => (formatted.push(value), format.format(value)),
+        };
+      });
+      // The poll's time moves, as a poller's does, and only `a`'s reading changes. No
+      // write reaches the metrics bound to `b` and `c`.
+      const writes = [];
+      const watch = new MutationObserver((records) => writes.push(...records));
+      for (const metric of [...host.querySelectorAll("lf-metric")].slice(1, 3))
+        watch.observe(metric, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+      const changed = { ...metrics, a: { value: 10 } };
+      yield* Effect.promise(() => setSource({ at: at(15), metrics: changed }));
+      writes.push(...watch.takeRecords());
+      watch.disconnect();
+      assert.deepEqual(formatted, [10], "only the metric bound to `a` drew again");
+      assert.deepEqual(
+        writes.map(({ type, target, attributeName }) => [
+          type,
+          target.nodeName,
+          attributeName,
+        ]),
+        [],
+      );
+      assert.deepEqual(shown(), expected);
 
-    t.mock.timers.setTime(taken + 330_000);
-    await tick();
-    await afterDraw(() => {});
-    assert.deepEqual(age(), [at(15), "danger"]);
-    await setSource({ at: at(15), metrics: changed });
-    assert.deepEqual(age(), [at(15), "danger"]);
-    await setSource({ at: at(330), metrics: changed });
-    assert.deepEqual(age(), [at(330), null]);
-    assert.deepEqual(formatted, [10], "a steady poll draws no figure again");
-  } finally {
-    tree.close();
-    host.remove();
-  }
-});
+      yield* TestClock.setTime(taken + 330_000);
+      tick(serverClock);
+      yield* Effect.promise(() => afterDraw(() => {}));
+      assert.deepEqual(age(), [at(15), "danger"]);
+      yield* Effect.promise(() => setSource({ at: at(15), metrics: changed }));
+      assert.deepEqual(age(), [at(15), "danger"]);
+      yield* Effect.promise(() => setSource({ at: at(330), metrics: changed }));
+      assert.deepEqual(age(), [at(330), null]);
+      assert.deepEqual(formatted, [10], "a steady poll draws no figure again");
+    }),
+  { layer: ServerClock.layer },
+);
 
-test("a value set on the source redraws each metric bound to a key it changes, and its age reddens as no other arrives", async (t) => {
-  adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
-  const taken = Date.parse("2026-12-10T19:50:42Z");
-  t.mock.timers.enable({ apis: ["Date"], now: taken });
-  await tick();
-  await setSource({
-    at: new Date(taken).toISOString(),
-    metrics: { p95: { value: 2, unit: "s" } },
-  });
-  const host = document.createElement("div");
-  document.body.append(host);
-  const template = document.createElement("template");
-  template.innerHTML =
-    '<lf-metric source="orders" key="p95" warn="3"></lf-metric>' +
-    '<lf-metric source="orders" key="p95" view="bar" max="5" warn="3"></lf-metric>' +
-    '<lf-metric source="orders" view="age" warn="60" danger="300"></lf-metric>' +
-    '<lf-metric source="orders" view="age"></lf-metric>';
-  const tree = mountTree(host, walkSource(template.content));
-  const drawn = () =>
-    [...host.querySelectorAll("lf-metric > *")].map((node) => [
-      node.localName === "lf-age"
-        ? "age"
-        : node.textContent || node.getAttribute("aria-label"),
-      node.getAttribute("data-lf-tone"),
-    ]);
-  /** @param {number} seconds */
-  const later = async (seconds) => {
-    t.mock.timers.setTime(taken + seconds * 1000);
-    await tick();
-    await afterDraw(() => {});
-  };
-  try {
-    await afterDraw(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await afterDraw(() => {});
-    assert.deepEqual(drawn(), [
-      [`${whole(2)}\u00a0s`, null],
-      [`p95: ${whole(2)}\u00a0s of ${whole(5)}\u00a0s`, null],
-      ["age", null],
-      ["age", null],
-    ]);
-    await setSource({
-      at: new Date(taken).toISOString(),
-      metrics: { p95: { value: 4, unit: "s" } },
-    });
-    assert.deepEqual(drawn().slice(0, 2), [
-      [`${whole(4)}\u00a0s`, "warn"],
-      [`p95: ${whole(4)}\u00a0s of ${whole(5)}\u00a0s`, "warn"],
-    ]);
-    // With no poll since, the age with thresholds turns amber, then red; the one
-    // without stays as it was.
-    await later(70);
-    assert.deepEqual(drawn().slice(2), [
-      ["age", "warn"],
-      ["age", null],
-    ]);
-    await later(310);
-    assert.deepEqual(drawn().slice(2), [
-      ["age", "danger"],
-      ["age", null],
-    ]);
-  } finally {
-    tree.close();
-    host.remove();
-  }
-});
+effectTest(
+  "a value set on the source redraws each metric bound to a key it changes, and its age reddens as no other arrives",
+  (t) =>
+    Effect.gen(function* () {
+      const serverClock = yield* ServerClock;
+      adoptRegistry({ ...monitoring, $modules: { "lf-metric": true } });
+      const taken = Date.parse("2026-12-10T19:50:42Z");
+      yield* TestClock.setTime(taken);
+      tick(serverClock);
+      yield* Effect.promise(() =>
+        setSource({
+          at: new Date(taken).toISOString(),
+          metrics: { p95: { value: 2, unit: "s" } },
+        }),
+      );
+      const host = document.createElement("div");
+      document.body.append(host);
+      const template = document.createElement("template");
+      template.innerHTML =
+        '<lf-metric source="orders" key="p95" warn="3"></lf-metric>' +
+        '<lf-metric source="orders" key="p95" view="bar" max="5" warn="3"></lf-metric>' +
+        '<lf-metric source="orders" view="age" warn="60" danger="300"></lf-metric>' +
+        '<lf-metric source="orders" view="age"></lf-metric>';
+      const tree = mountTree(host, walkSource(template.content));
+      t.after(() => {
+        tree.close();
+        host.remove();
+      });
+      const drawn = () =>
+        [...host.querySelectorAll("lf-metric > *")].map((node) => [
+          node.localName === "lf-age"
+            ? "age"
+            : node.textContent || node.getAttribute("aria-label"),
+          node.getAttribute("data-lf-tone"),
+        ]);
+      /** @param {number} seconds */
+      const later = (seconds) =>
+        Effect.gen(function* () {
+          yield* TestClock.setTime(taken + seconds * 1000);
+          tick(serverClock);
+          yield* Effect.promise(() => afterDraw(() => {}));
+        });
+      yield* Effect.promise(() => afterDraw(() => {}));
+      yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      yield* Effect.promise(() => afterDraw(() => {}));
+      assert.deepEqual(drawn(), [
+        [`${whole(2)}\u00a0s`, null],
+        [`p95: ${whole(2)}\u00a0s of ${whole(5)}\u00a0s`, null],
+        ["age", null],
+        ["age", null],
+      ]);
+      yield* Effect.promise(() =>
+        setSource({
+          at: new Date(taken).toISOString(),
+          metrics: { p95: { value: 4, unit: "s" } },
+        }),
+      );
+      assert.deepEqual(drawn().slice(0, 2), [
+        [`${whole(4)}\u00a0s`, "warn"],
+        [`p95: ${whole(4)}\u00a0s of ${whole(5)}\u00a0s`, "warn"],
+      ]);
+      // With no poll since, the age with thresholds turns amber, then red; the one
+      // without stays as it was.
+      yield* later(70);
+      assert.deepEqual(drawn().slice(2), [
+        ["age", "warn"],
+        ["age", null],
+      ]);
+      yield* later(310);
+      assert.deepEqual(drawn().slice(2), [
+        ["age", "danger"],
+        ["age", null],
+      ]);
+    }),
+  { layer: ServerClock.layer },
+);
 
 // A source that fails reaches every metric bound to it: each reads `no data`, since an
 // old figure would read as current, and stays drawn, and the user is told why once.

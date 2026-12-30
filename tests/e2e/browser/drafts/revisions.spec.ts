@@ -389,7 +389,7 @@ for (const kind of [
       dispatchEvent(new Event("renderer-lifetime-probe"));
     });
     const beforeDigest = await page
-      .locator('meta[name="lf-executable"]')
+      .locator('meta[name="lf-reload-digest"]')
       .getAttribute("content");
 
     await replaceDoc(page, served, editingSource("page"));
@@ -398,7 +398,7 @@ for (const kind of [
       const w = window as RevWindow;
       return {
         digest: document
-          .querySelector('meta[name="lf-executable"]')
+          .querySelector('meta[name="lf-reload-digest"]')
           ?.getAttribute("content"),
         oldGone: w.__oldRendererRealm === undefined,
         hits: w.__rendererLifetime?.hits,
@@ -627,22 +627,6 @@ test("live replacement and reload keep a resolved reply session", async ({
   expect(await caretSpan(reply)).toEqual([5, 12]);
   expect(await storedDraftText(page, context)).toBe(words);
 });
-
-test(
-  "executable revision keeps the page selection",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(editingSource("before"));
-    await openPage(page, served.baseUrl);
-    await page.evaluate(() => {
-      const text = document.getElementById("passage")!.firstChild as Text;
-      const at = text.data.indexOf("stable passage");
-      getSelection()?.setBaseAndExtent(text, at, text, at + "stable passage".length);
-    });
-    await replaceDoc(page, served);
-    await page.waitForFunction(() => getSelection()?.toString() === "stable passage");
-  },
-);
 
 for (const [kind, from, to] of [
   ["edit", "Current editable text.", "A revised authored draft body."],

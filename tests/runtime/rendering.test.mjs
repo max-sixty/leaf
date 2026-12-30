@@ -47,7 +47,7 @@ const { Effect, Exit, Latch } = await import("/vendor/effect-ui.js");
 const { nextRender, nextFrame, cancelRender, sizeObserver } =
   await import("/runtime/lib/frame-pass.js");
 
-const { observeQueuedWork } = await import("/runtime/lib/queued-work.js");
+const { observeQueuedWork } = await import("/runtime/shared/queued-work.js");
 
 async function update({ delivering = [] } = {}) {
   const due = [...queued.values()];

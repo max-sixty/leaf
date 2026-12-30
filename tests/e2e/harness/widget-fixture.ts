@@ -1,13 +1,13 @@
 /** Reads the widgets in `tests/fixtures/widgets/` and builds page-local widget files. */
-import fs from "node:fs";
 import path from "node:path";
+import { readStrippedTs } from "./in-page.ts";
 import { REPO_ROOT } from "./session.ts";
 
-export const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
+const WIDGET_FIXTURES = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
 
-/** The compiled module of the widget fixture `name`, given without its extension. */
+/** The browser-loadable module of the widget fixture `name`, given without its extension. */
 export const widgetFixture = (name: string): string =>
-  fs.readFileSync(path.join(WIDGET_FIXTURES, `${name}.js`), "utf8");
+  readStrippedTs(path.join(WIDGET_FIXTURES, `${name}.ts`));
 
 /** Build `page/registry.json` and `page/widgets/<file>` entries for `serve(..., { files })`. */
 export function pageWidgets(

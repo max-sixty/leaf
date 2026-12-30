@@ -117,7 +117,7 @@ export const CODE_PAGE = leafPage(
   `<h1 id="t">Code</h1>
 <section id="walk">
 <p id="lede">The key changes shape:</p>
-<lf-code id="walk-code" hi="2"><pre><code class="language-python">
+<lf-code id="walk-code" highlight="2"><pre><code class="language-python">
 def bucket_key(request):
     if request.token:
         return f"tok:{request.token.id}"

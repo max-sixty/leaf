@@ -2,7 +2,7 @@
  * defers work past presentation (`afterPresentation`) that lands only once the page's
  * `window.__arrived()` is called. It draws nothing. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { afterPresentation } from "/runtime/widget-api.js";
 
 const HoldArrival = Mount.make("test/HoldArrival", { args: {} }, () =>
@@ -22,7 +22,7 @@ const ArrivalHold = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.onMount(HoldArrival({}))),
+  view: (h) => renderHost(h, (root) => root.onMount(HoldArrival({}))),
 });
 
 export default defineWidget("lf-arrival-hold", ArrivalHold);

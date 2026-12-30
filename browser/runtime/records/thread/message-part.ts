@@ -9,11 +9,11 @@
    `threadPart`). Its reply is the box of the reply part the same view draws of the
    thread, where it draws one (`partsReply`), so Enter or `c` on it writes there as on a
    card. A press on the message's reactions shows what the thread holds, as a card's
-   does, and a rewrite opens through the rewrites its view passes in (`commands`).
+   does, and a rewrite opens through `ThreadMessage` (`transcript.ts`).
 
    Each part stands in a box of its view's marked with its thread's key
    (`data-lf-part-of`) and, for a message, the message's (`data-lf-message`). The parts a
-   view draws of a thread are one place of it (held-news.ts, `PARTS`), which holds back
+   view draws of a thread are one place of it (deferred-updates.ts, `PARTS`), which holds back
    news that would move what the reader sees of them: the view measures each thread it
    draws parts of once, across all of them (`measuringParts`, `partsMove`), and each part
    draws the thread as the place shows it, the one its view names with the notice of
@@ -35,12 +35,12 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { randomId } from "../../base/ids.js";
-import { onCurrentLocation } from "../../dom/focus.js";
+import { onLocationChange } from "../../dom/focus.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { drawingWidget } from "../../base/widget-roots.js";
-import { under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
 import { holdUserPlace } from "../../readings/user-place.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import {
@@ -53,12 +53,10 @@ import {
   watchHeldParts,
   type ShownThread,
   type ThreadChange,
-} from "./held-news.js";
-import { threadRewrites } from "./message-edit.js";
+} from "./deferred-updates.js";
 import { drawingLink } from "./message-links.js";
 import { messageReading } from "./messages.js";
-import type { ThreadCommands } from "./thread-card.js";
-import { declareThreadParts, drawnParts, THREAD, threadPart } from "./selectors.js";
+import { declareThreadParts, drawnParts, threadPart } from "./selectors.js";
 import { landInThread } from "./landing.js";
 import {
   askedQuestion,
@@ -71,9 +69,8 @@ import { threadReadingAtom, type ThreadReading } from "./thread-card.js";
 import {
   ALONE,
   faceView,
-  MessageCommandsSchema,
+  PreviousEditSchema,
   ThreadMessage,
-  type ThreadMessageProps,
   transcriptRows,
 } from "./transcript.js";
 import { threadLeading } from "./workflow.js";
@@ -140,7 +137,7 @@ const followPartArrivals = (
   measure: (key: string, keep: () => void) => void,
 ) => {
   let at: string | null = null;
-  return onCurrentLocation((node, cause) => {
+  return onLocationChange((node, cause) => {
     if (cause === "drop") return;
     const key = node ? partAt(node) : null;
     const arrived = key !== at;
@@ -189,34 +186,6 @@ export const partsReply = (view: ParentNode, key: string) => {
   return null;
 };
 
-/** What a message part acts by (transcript.ts, `ThreadMessage`): the thread's acts, with
- *  a press on its reactions showing what the thread holds (`partCommands`). */
-export type PartCommands = ThreadMessageProps["commands"];
-
-/** What the message parts a view draws act by: the threads' acts `commands`, a press on
- *  a message's reactions showing what its thread holds, as in a card, and the rewrites
- *  `rewrites` opens over the parts, none by default. Questions draws the questions the
- *  agent's messages ask, none of which is the user's for a rewrite to open on; a
- *  package's reader passes the rewrites over its parts (primary-reader.ts). */
-export const partCommands = (
-  commands: ThreadCommands,
-  rewrites: Partial<Parameters<typeof threadRewrites>[0]> = {},
-): PartCommands => ({
-  ...commands,
-  reaction: { ...commands.reaction, pressed: showHeld },
-  edit: threadRewrites({
-    messages: () => [],
-    drawing: () => undefined,
-    box: () => null,
-    home: (node) => {
-      const home = node?.closest(THREAD);
-      if (!home) throw new Error("A message part must stand in its drawn thread");
-      return home;
-    },
-    ...rewrites,
-  }).edit,
-});
-
 // The part's box stands for its thread: its key scopes report under `scope`, and it is
 // the thread whole, whose reply is the box of the reply part its view draws of the
 // thread `thread`, where `replies`.
@@ -263,12 +232,13 @@ const LandInReply = Command.make(
 const MessagePartMessage = UiSchema.TaggedEnum({ RequestedReply: {} });
 
 /** A message of a thread drawn on its own: `MessagePart(h, { key, props: { thread,
- *  message, notice, replies, commands, name } })`, `thread` and `message` naming
+ *  message, notice, replies, previousEdit, name } })`, `thread` and `message` naming
  *  them by key, `notice` whether it draws the notice of what the thread's parts
  *  hold, `replies` whether its view draws a reply part of the thread, which Enter on
- *  it writes in, and `commands` what it acts by (`partCommands`), and `name` its own
- *  among the page's drawings of threads (thread-keys.ts, `threadScopes`). The view
- *  drawing it measures its thread's news (`measuringParts`). */
+ *  it writes in, `previousEdit` the user's editable message before it in the same
+ *  reader (if any), and `name` its own among the page's drawings of threads
+ *  (thread-keys.ts, `threadScopes`). The view drawing it measures its thread's news
+ *  (`measuringParts`). */
 export const MessagePart = Html.component({
   name: "leaf/MessagePart",
   props: Schema.Struct({
@@ -276,7 +246,7 @@ export const MessagePart = Html.component({
     message: Schema.String,
     notice: Schema.Boolean,
     replies: Schema.Boolean,
-    commands: MessageCommandsSchema,
+    previousEdit: Schema.optional(Schema.NullOr(PreviousEditSchema)),
     name: Schema.String,
   }),
   model: Schema.Struct({ thread: Schema.String, messages: Schema.String }),
@@ -293,7 +263,7 @@ export const MessagePart = Html.component({
   },
   view: (h, model) => {
     const { shown, steps, agent } = h.reads;
-    const { thread, message, notice, replies, commands } = h.props;
+    const { thread, message, notice, replies, previousEdit } = h.props;
     const record = shown?.source.msgs.find(({ key }) => key === message) ?? null;
     if (!shown || !record) return contents(h, []);
     const step = steps.get(message);
@@ -345,7 +315,7 @@ export const MessagePart = Html.component({
                   of: shown.id,
                   replies,
                 },
-                commands,
+                previousEdit: previousEdit ?? null,
               },
               onEmit: {
                 RequestedReply: () => MessagePartMessage.RequestedReply(),
@@ -379,7 +349,7 @@ export const measuringParts = <R>(
 ) =>
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    // The view's name among the drawings of each thread (held-news.ts, `decide`).
+    // The view's name among the drawings of each thread (deferred-updates.ts, `decide`).
     const by = randomId();
     const measure = (key: string) => {
       const reading = registry.get(threadReadingAtom(key));

@@ -13,7 +13,7 @@ import {
   stackLevel,
   watchReadingRegionTransitions,
 } from "/runtime/check-api.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
 import { unwatched } from "./write_watch.js";
 
@@ -53,12 +53,12 @@ export function holdsRegion(id: string): boolean {
 }
 
 // A box a package holds as a region, as `asReadingRegion` marks and mounts it.
-const hold = (box: Element, name: string, bound?: string) => {
+const hold = (box: Element, name: string, scrollable?: string) => {
   box.setAttribute("data-lf-scroll", name);
   Effect.runFork(
     Mount.run(ReadingRegion, {
       node: box,
-      args: { name, bound },
+      args: { name, scrollable },
       send: () => Effect.void,
     }).pipe(Effect.scoped),
   );
@@ -160,13 +160,13 @@ export async function regionTransitions(outer: Element) {
   staged.id = "stage-host";
   const message = document.createElement("div");
   message.className = "lf-msg-body";
-  message.innerHTML = '<section id="in-message" data-lf-bound></section>';
+  message.innerHTML = '<section id="in-message" data-lf-scrollable></section>';
   main.append(staged, message);
   const messageBox = message.firstElementChild;
   if (!messageBox) throw new Error("the message holds no box");
   hold(messageBox, "list", "");
-  // A widget's shadow tree is a stage Leaf hears, as `shadowStage` builds it.
-  shadowStage(
+  // A widget's shadow tree is a stage Leaf hears, as `mountShadowRoot` builds it.
+  mountShadowRoot(
     staged,
     ["first", "second"].map((id) => {
       const holder = document.createElement("div");

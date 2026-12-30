@@ -1,7 +1,7 @@
 /**
  * Behavioral unit tests for pure domain folds under `server/records/`:
- * - `standing.ts`: standing helpers & `leading` tie-breaking
- * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
+ * - `work-status.ts`: status helpers & `leading` tie-breaking
+ * - `threads.ts`: `InForce`, undo/reopen/resolve/invalidated/superseded, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
  *   all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
@@ -9,15 +9,15 @@
  * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks.ts`, `goals.ts`, `read-state.ts`, `workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `answerRef`, `ownTaskIds`, `WorkReading.viewing`
- * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
+ * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOff`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
  *   `anchorContext`
  */
-import { Result } from "effect";
+import { Option, Result } from "effect";
 import { describe, expect, test } from "vitest";
-import { foldedRecordValue } from "../../browser/runtime/lib/question";
-import { isReactionChip, outletOf } from "../../browser/runtime/lib/thread-readings";
+import { foldedRecordValue } from "../../browser/runtime/shared/question";
+import { isReactionChip, outletOf } from "../../browser/runtime/shared/thread-readings";
 import {
   collection,
   ended,
@@ -25,7 +25,8 @@ import {
   on,
   rowList,
   waitsOnStep,
-} from "../../browser/runtime/lib/work-standing";
+} from "../../browser/runtime/shared/work-status";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { parseSourceDocument } from "../source/html";
 import {
   askingIds,
@@ -48,20 +49,18 @@ import {
 } from "../source/revisions";
 import {
   type PresenceReading,
-  TERMINAL,
+  AWAITING_USER,
   answerCommand,
   canonicalActivity,
   claimantTurn,
-  formatMomentIso,
   goneElement,
-  handover,
+  handoff,
   lined,
   nudgeDue,
-  parseMoment,
   progressEnds,
   servedWorkflows,
   sessionPhase,
-  sourceHandedOver,
+  sourceHandedOff,
   startHolds,
   takesInput,
   turnOpen,
@@ -103,7 +102,7 @@ import {
   isOpen,
   leading,
   strength,
-} from "./standing";
+} from "./work-status";
 import { goalLeads, goalSteps } from "./goals";
 import { unreadContent } from "./read-state";
 import { TaskReading, answerRef, ownTaskIds } from "./tasks";
@@ -447,7 +446,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         parent: "c1",
         revision: 1,
         text: "Checking...",
-        ephemeral: true,
+        progress: true,
       }),
       ev({
         kind: "reply",
@@ -507,7 +506,7 @@ describe("a comment the agent posted a progress line under", () => {
   const line = said("reply", "p1", 2, "agent", {
     parent: "c1",
     text: "Looking",
-    ephemeral: true,
+    progress: true,
     session: "s1",
     turn: "t1",
   });
@@ -523,7 +522,7 @@ describe("a comment the agent posted a progress line under", () => {
     turn: "t1",
     turn_opened: "2026-12-24T11:55:00.000+00:00",
     turn_closed: null,
-    handover: {},
+    handoff: {},
     unanswered_wake: null,
     live_turn: { state: "busy", since: "2026-12-24T11:58:00.000+00:00" },
     cursor: 10,
@@ -532,7 +531,7 @@ describe("a comment the agent posted a progress line under", () => {
     parseSourceDocument("<main><p>Words</p></main>"),
     BOARD_AND_DRAFT_REG,
   );
-  const pickup = said("pickup", "k1", 1.5, "page", {
+  const pickup = said("delivery", "k1", 1.5, "page", {
     phase: "opened",
     events: ["c1"],
     session: "s1",
@@ -561,7 +560,7 @@ describe("a comment the agent posted a progress line under", () => {
   });
 
   test("an update under the line waits on a dialog the claimant's terminal shows", () => {
-    const standing = (state: "busy" | "terminal") =>
+    const standing = (state: "busy" | "awaiting_user") =>
       workState(
         "/tmp/p",
         [comment, pickup, line],
@@ -571,7 +570,7 @@ describe("a comment the agent posted a progress line under", () => {
         NOW,
       ).workflows.map((item) => [item.state, item.reason]);
     expect(standing("busy")).toEqual([["running", null]]);
-    expect(standing("terminal")).toEqual([["running", "terminal"]]);
+    expect(standing("awaiting_user")).toEqual([["running", "awaiting_user"]]);
   });
 
   test("a real reply holds the thread, and so does the user's reply to the line", () => {
@@ -663,7 +662,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     expect(tr.get("mv1")).not.toBe("0i");
   });
 
-  test("canonicalReports classifies effective, outranked, and settled", () => {
+  test("canonicalReports classifies effective, replaced, and settled", () => {
     const doc = parseSourceDocument(`<main><lf-board id="b"></lf-board></main>`);
     const reading = createSourceReading(doc, BOARD_AND_DRAFT_REG);
     const syncSpec = (
@@ -719,7 +718,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     );
     const reports = canonicalReports(proj);
     expect(reports.map((r) => [r.id, r.disposition])).toEqual([
-      ["rep1", "outranked"],
+      ["rep1", "replaced"],
       ["rep2", "effective"],
     ]);
   });
@@ -797,9 +796,8 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(waitsOnStep({ state: "running", leading: "abcd1234" })).toBe(false);
   });
 
-  test("claimantTurn, sourceHandedOver, canonicalActivity interventions, workLists, and viewThreadLeading", () => {
-    const now = parseMoment(NOW)!;
-    expect(formatMomentIso(now)).toBe("2026-12-24T12:00:00.000+00:00");
+  test("claimantTurn, sourceHandedOff, canonicalActivity interventions, workLists, and viewThreadLeading", () => {
+    const now = Option.getOrThrow(parseRfc3339DateTime(NOW));
 
     const terminalPresent: PresenceReading = {
       session_alive: true,
@@ -812,17 +810,22 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       turn: "t1",
       turn_opened: "2026-12-24T11:55:00.000+00:00",
       turn_closed: null,
-      handover: {},
+      handoff: {},
       unanswered_wake: null,
-      live_turn: { state: TERMINAL, since: "2026-12-24T11:58:00.000+00:00" },
+      live_turn: { state: AWAITING_USER, since: "2026-12-24T11:58:00.000+00:00" },
       cursor: 10,
     };
     const termTurn = claimantTurn(terminalPresent, [], now);
     expect(termTurn.running).toBe(true);
-    expect(termTurn.step?.kind).toBe("terminal");
+    expect(termTurn.step?.kind).toBe("awaiting_user");
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
+
+    // Rolled-over calendar dates are rejected rather than rolling to March 3.
+    expect(() =>
+      workState("/page", [], null, null, terminalPresent, "2026-02-31T00:00:00Z"),
+    ).toThrow("Invalid RFC 3339 timestamp: 2026-02-31T00:00:00Z");
 
     const bgPresent: PresenceReading = {
       ...terminalPresent,
@@ -834,7 +837,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(bgTurn.step?.kind).toBe("background");
     expect(nudgeDue(bgPresent, bgTurn)).toBe(true);
     expect(
-      sourceHandedOver(
+      sourceHandedOff(
         bgPresent,
         bgTurn,
         BigInt(Date.UTC(2026, 11, 24, 12)) * 1_000_000n,
@@ -859,7 +862,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           anchor: { element: "q" },
         },
         {
-          kind: "pickup",
+          kind: "delivery",
           id: "pk1",
           author: "page",
           phase: "opened",
@@ -883,21 +886,105 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           revision: 1,
           emoji: "👍",
         },
-        { kind: "handover", id: "h1", author: "agent", session: "s1" },
+        { kind: "handoff", id: "h1", author: "agent", session: "s1" },
       ],
       { now: "2026-12-24T11:50:00.000+00:00" },
     );
     expect(Result.isSuccess(admitted)).toBe(true);
     const events = Result.isSuccess(admitted) ? admitted.success : [];
-    expect(handover(events)).toEqual({ ts: "2026-12-24T11:50:00.000+00:00" });
+    expect(handoff(events)).toEqual({ ts: "2026-12-24T11:50:00.000+00:00" });
 
     const work = pageWork(events, reading, 1);
     const bgAct = canonicalActivity("/tmp/p", bgPresent, work, now, bgTurn, new Map());
     expect(bgAct.state).toBe("waiting");
     expect(bgAct.step?.kind).toBe("background");
 
+    // A hookless or first-turn session (turn_takes_input: false) that wakes once
+    // its active turn ends (input_wakes: true, e.g. T3 Code or first-turn Antigravity)
+    // stays `here` mid-turn rather than stalling a fresh comment at t = 0.
+    const freshAdmitted = admitEvents(
+      view,
+      [],
+      [
+        {
+          kind: "comment",
+          id: "cFresh",
+          author: "user",
+          revision: 1,
+          text: "Mid-turn note",
+          anchor: { element: "q" },
+        },
+      ],
+      { now: "2026-12-24T11:59:30.000+00:00" },
+    );
+    expect(Result.isSuccess(freshAdmitted)).toBe(true);
+    const freshEvents = Result.isSuccess(freshAdmitted) ? freshAdmitted.success : [];
+    const freshWork = pageWork(freshEvents, reading, 1);
+    const hooklessWorkingPresent: PresenceReading = {
+      ...terminalPresent,
+      listening: false,
+      turn_takes_input: false,
+      input_wakes: true,
+      live_turn: { state: "busy", since: "2026-12-24T11:55:00.000+00:00" },
+    };
+    const hooklessWorkingTurn = claimantTurn(hooklessWorkingPresent, freshEvents, now);
+    const hooklessAct = canonicalActivity(
+      "/tmp/p",
+      hooklessWorkingPresent,
+      freshWork,
+      now,
+      hooklessWorkingTurn,
+      new Map(),
+    );
+    expect(hooklessAct.presence).toBe("here");
+    expect(hooklessAct.state).toBe("waiting");
+    expect(hooklessAct.reason).toBeNull();
+    expect(hooklessAct.intervention).toBeNull();
+    expect(hooklessAct.workflows[0]!.state).toBe("waiting");
+    expect(hooklessAct.workflows[0]!.reason).toBeNull();
+
+    // Same hookless busy turn past WORKING_GRACE still stays `here` while live_turn is busy.
+    const longBusyPresent: PresenceReading = {
+      ...hooklessWorkingPresent,
+      turn_opened: "2026-12-24T11:30:00.000+00:00",
+      live_turn: { state: "busy", since: "2026-12-24T11:30:00.000+00:00" },
+    };
+    const longBusyTurn = claimantTurn(longBusyPresent, freshEvents, now);
+    const longBusyAct = canonicalActivity(
+      "/tmp/p",
+      longBusyPresent,
+      freshWork,
+      now,
+      longBusyTurn,
+      new Map(),
+    );
+    expect(longBusyAct.presence).toBe("here");
+    expect(longBusyAct.state).toBe("waiting");
+    expect(longBusyAct.intervention).toBeNull();
+
+    // Once that session ends without input_wakes, the unpicked comment stalls immediately.
+    const endedUnwakingPresent: PresenceReading = {
+      ...hooklessWorkingPresent,
+      input_wakes: false,
+      turn_closed: "2026-12-24T11:59:00.000+00:00",
+      live_turn: { state: "idle", since: "2026-12-24T11:59:00.000+00:00" },
+    };
+    const endedUnwakingTurn = claimantTurn(endedUnwakingPresent, freshEvents, now);
+    const endedUnwakingAct = canonicalActivity(
+      "/tmp/p",
+      endedUnwakingPresent,
+      freshWork,
+      now,
+      endedUnwakingTurn,
+      new Map(),
+    );
+    expect(endedUnwakingAct.presence).toBe("away");
+    expect(endedUnwakingAct.state).toBe("stalled");
+    expect(endedUnwakingAct.reason).toBe("undelivered");
+    expect(endedUnwakingAct.intervention).toBe("nudge");
+
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
-    expect(termWs.activity.step?.kind).toBe("terminal");
+    expect(termWs.activity.step?.kind).toBe("awaiting_user");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
     expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p", true)).toContain(
       "leaf thread reply",
@@ -1022,11 +1109,11 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(stampedVersion(revLog, 1)).toBe(1);
     expect(stampedVersion(revLog, 2)).toBeNull();
     expect(versionDescriptors(revLog)).toEqual([
-      { version: 1, revision: 1, url: "/versions/v1.html" },
+      { version: 1, revision: 1, url: "/versions/v1.html", ts: NOW },
     ]);
     expect(revisionLabels(revLog, [1, 2])).toEqual({
       1: "v1",
-      2: "Draft after v1",
+      2: "Unpublished after v1",
     });
 
     const groupReg: ComposedRegistry = {
@@ -1057,7 +1144,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       }),
       ev({ kind: "undo", id: "u1", seq: 2, ts: NOW, author: "user", undoes: "c1" }),
     ];
-    const undo = new UndoReading(uEvents);
+    const undo = new UndoReading(uEvents, EMPTY_COMPOSED_REGISTRY);
     expect(undo.withdrawn.has("c1")).toBe(true);
     expect(undo.error({ kind: "undo", author: "user", undoes: "c1" })?.code).toBe(
       "withdrawn-event",
@@ -1077,7 +1164,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       claim_session: "s1",
       session_began: "2026-12-24T11:00:00.000+00:00",
       turn: "t1",
-      handover: {},
+      handoff: {},
       unanswered_wake: null,
     };
     expect(startHolds({ ts: NOW, turn: "t1" }, livePresent)).toBe(true);
@@ -1336,7 +1423,7 @@ describe("questions a thread holds", () => {
     {
       at: "a row the asking widget draws",
       element: "choice",
-      datum: "1",
+      item: "1",
       holds: false,
     },
     {
@@ -1346,11 +1433,11 @@ describe("questions a thread holds", () => {
       holds: false,
     },
     { at: "words in the asking widget", element: "choice", quote: "Two", holds: true },
-    { at: "a row in one of its options", element: "option", datum: "1", holds: true },
+    { at: "a row in one of its options", element: "option", item: "1", holds: true },
     {
       at: "a row of the evidence beside it",
       element: "chart",
-      datum: "1",
+      item: "1",
       holds: true,
     },
   ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {

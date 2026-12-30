@@ -26,7 +26,7 @@ import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as TabDrafts from "../../in_page/tab_drafts.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import { inPage } from "./in-page.ts";
-import { PANEL } from "./panel.ts";
+import { PANEL, panelTabButton } from "./panel.ts";
 import { authenticatedUrl, type ServedPage } from "./serve.ts";
 import { PROBE_POLL_MS } from "./session.ts";
 import {
@@ -772,10 +772,7 @@ export async function openCaptureArea(page: Page, nested = false): Promise<Locat
     await goToVersions(page);
     await page.keyboard.press("Escape");
   }
-  await pressVisible(
-    page,
-    await panelControl(page, "command:capture.area.open", "annotate"),
-  );
+  await pressVisible(page, await panelControl(page, "command:capture.area.open"));
   const surface = page.getByRole("region", { name: "Capture area", exact: true });
   await expect(surface).toBeVisible();
   await expect(surface.locator(".lf-region-selection")).toBeHidden();
@@ -809,10 +806,17 @@ export async function markPoint(page: Page, name: string, index = 0): Promise<Po
   return [box.x, box.y];
 }
 
-/** Expand the Done group inside the open Questions panel view and return its items. */
+/** Turn the open work lists to Tasks, where an answer the agent owes work on stands. */
+export async function showTasks(page: Page): Promise<void> {
+  await panelTabButton(page, "Tasks").click();
+  await panelSettled(page, true, "work-list");
+}
+
+/** Turn the open work lists to Tasks, unfold its Done, and return the lines there. */
 export async function showDone(page: Page): Promise<Locator> {
   const view = page.locator(panelView("work-list"));
-  const done = '[data-lf-walk-key^="group:done:"]';
+  await panelTabButton(page, "Tasks").click();
+  const done = '[data-lf-walk-key="group:done"]';
   const heading = view.locator(done);
   if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
   await panelSettled(page, true, "work-list");

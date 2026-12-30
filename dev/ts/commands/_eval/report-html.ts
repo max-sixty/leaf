@@ -36,13 +36,13 @@ export const STYLE = `
 @media (max-width: 640px) {
   .sample-table, .sample-table tbody { display: block; }
   .sample-table thead { display: none; }
-  .sample-table tr { display: grid; grid-template-columns: 1fr 1fr; padding-block: .75rem; border-bottom: 1px solid var(--lf-border); }
+  .sample-table tr { display: grid; grid-template-columns: 1fr 1fr; padding-block: .75rem; border-bottom: 1px solid var(--lf-rule); }
   .sample-table td { display: block; border: 0; min-width: 0; }
   .sample-table td::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--lf-muted); }
 }
 main > lf-tabs, #report-views { border-radius: 0; }
 .result-list { margin-block: .5rem; }
-.result-list > div { display: flex; justify-content: space-between; gap: 1rem; padding-block: .35rem; border-bottom: 1px solid var(--lf-border); }
+.result-list > div { display: flex; justify-content: space-between; gap: 1rem; padding-block: .35rem; border-bottom: 1px solid var(--lf-rule); }
 .result-list dt { font-weight: 500; }
 .result-list dd { margin: 0; text-align: right; }
 .report-metadata { overflow-wrap: anywhere; }
@@ -65,7 +65,7 @@ main > lf-tabs, #report-views { border-radius: 0; }
 @media (max-width: 720px) {
   .visual-pairs, .visual-pairs tbody, .visual-pairs tr, .visual-pairs th, .visual-pairs td { display: block; width: auto; }
   .visual-pairs thead { display: none; }
-  .visual-pairs tbody tr { padding-block: .75rem; border-bottom: 1px solid var(--lf-border); }
+  .visual-pairs tbody tr { padding-block: .75rem; border-bottom: 1px solid var(--lf-rule); }
   .visual-pairs th, .visual-pairs td { border: 0; padding-inline: 0; padding-block: .25rem; }
   .visual-pairs td::before { content: attr(data-label); display: block; font-size: .75rem; font-weight: 600; color: var(--lf-muted); margin-block-end: .2rem; }
 }

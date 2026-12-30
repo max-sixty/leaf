@@ -17,10 +17,10 @@ import { mountTree } from "./mount-tree.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { observePreparations, renderingState } from "/runtime/base/rendering.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { drawRoot, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import { seatLayer } from "/runtime/host/widget-seat.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
@@ -66,10 +66,10 @@ for (const tag of Object.keys(declarations))
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.output.children(h.props.value?.value ?? ""),
-            drawSource(h, h.props.children ?? []),
+            renderSource(h, h.props.children ?? []),
           ),
         ),
     }),
@@ -222,10 +222,9 @@ test("each drawing of one message holds its own custom element's work", async ()
   document.body.append(host);
   const scope = Scope.makeUnsafe();
   Effect.runSync(
-    mountRoot(Component.provide(Copies, seatLayer), {}, host, { key: "copies" }).pipe(
-      Effect.provideContext(documentContextFor(document)),
-      Scope.provide(scope),
-    ),
+    mountRoot(Component.provide(Copies, widgetHostLayer), {}, host, {
+      key: "copies",
+    }).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
   );
   try {
     await settled();
@@ -271,7 +270,7 @@ test("a custom element's failed drawing shows in the element until its next, and
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.children(
               h

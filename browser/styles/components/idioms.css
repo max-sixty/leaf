@@ -42,7 +42,7 @@
   .lf-tag {
     display: inline-block;
     font-family: var(--lf-sans);
-    font-size: var(--lf-t-6);
+    font-size: var(--lf-text-xs);
     line-height: var(--lf-chip-lh);
     font-variant-numeric: tabular-nums;
     padding: var(--lf-chip-pad);
@@ -51,7 +51,7 @@
     overflow-wrap: break-word;
     border-radius: var(--lf-r-s);
     background: var(--lf-chip);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     vertical-align: middle;
     align-self: center;
     justify-self: start;
@@ -73,19 +73,19 @@
     border-radius: var(--lf-r-s);
     background: var(--lf-accent-tint);
     color: var(--lf-accent);
-    font: var(--lf-font-chip);
+    font: var(--lf-font-small);
   }
 
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the
-     body, looser, and in the ink the body isn't. `min(var(--lf-t-3), 1.18em)` keeps
+     body and looser. `min(var(--lf-text-lg), 1.18em)` keeps
      reading's 20px lede on 17px body while scaling proportionally to ~16.5px on ui's
      14px body (below its 20px h1) and ~18.9px on unthemed 16px pages. */
   h1 + .lf-lede {
     margin-block-start: 12px;
   }
   .lf-lede {
-    color: var(--lf-ink-2);
-    font-size: min(var(--lf-t-3), 1.18em);
+    color: var(--lf-ink);
+    font-size: min(var(--lf-text-lg), 1.18em);
     line-height: 1.5;
     margin: 0 0 10px;
   }
@@ -94,10 +94,10 @@
    * callout keeps the prose measure, including in a region wider than the column. Its own
    * data-width requests room for wider evidence inside the frame. */
   .lf-callout {
-    --lf-ground: var(--lf-field);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-field);
+    background: var(--lf-surface);
     padding: var(--lf-sp-3);
-    margin: var(--lf-callout-margin-block) 0;
+    margin: var(--lf-block-gap) 0;
     --lf-block-frame: 1;
   }
   @media screen {
@@ -145,7 +145,7 @@
     [data-lf-tone="danger"]
   ) {
     /* A full paragraph needs less colour than a tag. */
-    --lf-ground: color-mix(in oklab, var(--lf-tone-tint) 62%, var(--lf-paper));
+    --lf-surface: color-mix(in oklab, var(--lf-tone-tint) 62%, var(--lf-paper));
   }
 
   /* A list of facts, each label beside its value. The labels take a column as wide as
@@ -161,7 +161,7 @@
     grid-template-columns: fit-content(40%) minmax(0, 1fr);
     align-items: baseline;
     gap: var(--lf-sp-1) var(--lf-sp-3);
-    margin: 14px 0;
+    margin: var(--lf-block-gap) 0;
   }
   dl.lf-facts > div {
     display: contents;
@@ -170,7 +170,7 @@
     color: var(--lf-muted);
     font-family: var(--lf-sans);
     font-weight: 400;
-    font-size: min(var(--lf-t-5), 1em);
+    font-size: min(var(--lf-text-sm), 1em);
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
@@ -210,7 +210,7 @@
   }
   dl.lf-stat dd {
     margin: var(--lf-sp-1) 0 0;
-    font: 600 var(--lf-t-2) / 1.2 var(--lf-sans);
+    font: 600 var(--lf-text-xl) / 1.2 var(--lf-sans);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
@@ -222,7 +222,8 @@
   }
   dl.lf-stat dd small {
     color: var(--lf-muted);
-    font: var(--lf-font-status);
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
 
   /* A horizontal scroll container. In `lf-idioms` (which outranks `lf-theme` / `base.css`
@@ -317,154 +318,6 @@
     }
   }
 
-  /* Native radio `<fieldset class="lf-radio-group">` (and any radio `<fieldset>` inside a
-   * container setting `--lf-radio-group: 1`, such as a form in Leaf's playground
-   * layout) wears the `.lf-radio-group` face (controls.css) while
-   * keeping `<legend>` outside the track, visually hiding the radio inputs, and
-   * delegating focus to the active `<label>` (`focus-box.ts`). Keying on a style query
-   * keeps first paint free of native-radio flash without runtime class stamping or
-   * duplicate package CSS. */
-  fieldset.lf-radio-group {
-    --lf-radio-group: 1;
-    position: relative;
-    isolation: isolate;
-    anchor-scope: --lf-radio-last;
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: stretch;
-    gap: 0;
-    min-inline-size: 0;
-    max-inline-size: 100%;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  @container style(--lf-radio-group: 1) {
-    fieldset:has(> label > input[type="radio"]) {
-      position: relative;
-      isolation: isolate;
-      anchor-scope: --lf-radio-last;
-      display: inline-flex;
-      flex-wrap: wrap;
-      align-items: stretch;
-      gap: 0;
-      min-inline-size: 0;
-      max-inline-size: 100%;
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    fieldset:has(> label > input[type="radio"])::before,
-    fieldset > label:has(> input[type="radio"]) {
-      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
-      background: light-dark(
-        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
-        oklab(from var(--lf-ground) calc(l - 0.032) a b)
-      );
-    }
-    /* One track under every option, which ends with the last one however long the legend
-     * is. A fieldset's box starts below its legend. Each option paints the same ground, so
-     * a row that runs past the last option's end still has one. */
-    fieldset:has(> label > input[type="radio"])::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      inset-inline-end: anchor(--lf-radio-last end, 0px);
-      z-index: -1;
-      border-radius: var(--lf-r);
-    }
-    fieldset > label:has(> input[type="radio"]):last-of-type {
-      anchor-name: --lf-radio-last;
-    }
-    fieldset > legend {
-      float: none;
-      margin: 0 0 3px;
-      padding: 0;
-      color: var(--lf-ink-2);
-      font: var(--lf-font-status);
-    }
-    fieldset > label:has(> input[type="radio"]) {
-      position: relative;
-      isolation: isolate;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: var(--lf-sp-1);
-      margin: 0;
-      padding: 5px 10px;
-      min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
-      min-inline-size: var(--lf-aim-floor);
-      box-sizing: border-box;
-      border-radius: var(--lf-r);
-      color: var(--lf-ink-2);
-      font: var(--lf-font-choice);
-      cursor: pointer;
-      white-space: normal;
-      overflow-wrap: anywhere;
-      --lf-ring-at: var(--lf-focus-ring-inset);
-    }
-    fieldset > label:has(> input[type="radio"])::before {
-      content: "";
-      position: absolute;
-      inset: 3px;
-      border: 1px solid transparent;
-      border-radius: var(--lf-r-s);
-      z-index: -1;
-      pointer-events: none;
-      /* Forced colours paint a transparent border, which would frame every option as the
-       * checked one is. */
-      @media (forced-colors: active) {
-        border-color: Canvas;
-      }
-    }
-    /* At the label's corner, where a key letter for the radio stands clear of its words. */
-    fieldset > label > input[type="radio"] {
-      position: absolute;
-      inset-block-start: 0;
-      inset-inline-start: 0;
-      opacity: 0;
-      inline-size: 1px;
-      block-size: 1px;
-      margin: 0;
-      float: none;
-    }
-    fieldset > label > input[type="radio"]:focus-visible {
-      outline: none;
-    }
-    fieldset > label:has(> input[type="radio"]:focus-visible) {
-      outline: var(--lf-focus-ring);
-      clip-path: none;
-      --lf-band-w: var(--lf-focus-ring-w);
-      --lf-band-ink: var(--lf-ok);
-    }
-    fieldset > label:has(> input[type="radio"]:checked) {
-      color: var(--lf-accent);
-    }
-    fieldset > label:has(> input[type="radio"]:checked)::before {
-      border-color: var(--lf-rule);
-      background: var(--lf-radio-thumb);
-    }
-    fieldset > label:has(> input[type="radio"]:disabled) {
-      opacity: 1;
-      color: color-mix(in srgb, var(--lf-ink-2) 50%, transparent);
-      cursor: not-allowed;
-    }
-    fieldset > label:has(> input[type="radio"]:checked:disabled) {
-      color: color-mix(in srgb, var(--lf-accent) 50%, transparent);
-    }
-    fieldset > label:has(> input[type="radio"]:checked:disabled)::before {
-      opacity: 0.5;
-    }
-    @media (hover: hover) {
-      fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover {
-        color: var(--lf-ink);
-      }
-      fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover::before {
-        background: var(--lf-radio-hover);
-      }
-    }
-  }
-
   /* An author-placed seat for the icon (`panel/icon.js`).
    * Placed in `@layer lf-idioms` so page rules override its outer box freely; the active
    * seat renders `.lf-fp-icon` inside itself and claims `--lf-icon`. */
@@ -478,7 +331,7 @@
   lf-icon[hidden] {
     display: none;
   }
-  lf-icon[data-lf-panel-seat] {
+  lf-icon[data-lf-panel-anchor] {
     anchor-name: --lf-icon;
   }
 }

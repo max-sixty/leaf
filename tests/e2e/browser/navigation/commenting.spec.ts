@@ -12,7 +12,7 @@ import {
   openQuestions,
   pageComment,
   panelField,
-  showDone,
+  showTasks,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -36,6 +36,7 @@ import {
   scrollSettled,
   select,
   sending,
+  tabOnto,
   told,
   waitUntilReady,
   wordBox,
@@ -704,9 +705,7 @@ test("c comments on what the user is located in", async ({ page, serve }) => {
       await settled.click();
       await expect(settled).toHaveAttribute("aria-expanded", "true");
     }
-    const link = page.locator(`#${expectedId} a`);
-    await link.focus();
-    await expect(link).toBeFocused();
+    await tabOnto(page.locator(`#${expectedId} a`));
     await page.keyboard.press("c");
     await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
     const quote = await page.evaluate(
@@ -728,164 +727,170 @@ test("c comments on what the user is located in", async ({ page, serve }) => {
   );
 });
 
-test("resting box beside a target opens, hides when narrow or scrolled away, and keeps its ring over errors", async ({
-  page,
-  serve,
-}) => {
-  await openPage(page, (await serve(AN_ASK_THEN_READING)).url);
-  await resized(page, ...ROOM_IN_THE_MARGIN);
-  const rest = page.locator(".lf-anchored-comment-box-rest");
-  const press = fieldPress(page);
-  const comment = page.locator('.lf-fp-field leaf-text[name="comment"]');
-
-  await test.step("where c goes shows before the press", async () => {
-    await expect(press.locator(".lf-compose-press-word")).toHaveText("Next question");
-    await expect(press.locator("kbd")).toHaveText("q");
-    await expect(rest).toBeHidden();
-
-    await page.keyboard.press("q");
-    await expect(rest).toBeVisible();
-    await expect(rest.locator("kbd")).toHaveText("c");
-    await expect(rest).toHaveAccessibleName("Comment…");
-    await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
-    const resting = (await rest.boundingBox())!;
-    const entry = (await page
-      .locator('.lf-margin-entry[data-lf-kinds~="question"]')
-      .boundingBox())!;
-    expect(resting.y).toBeLessThan(entry.y + entry.height);
-    const onTop = await page.evaluate(
-      ([x, y]: readonly [number, number]) =>
-        Boolean(
-          document.elementFromPoint(x, y)?.closest(".lf-anchored-comment-box-rest"),
-        ),
-      [entry.x + entry.width / 2, (resting.y + entry.y + entry.height) / 2] as const,
-    );
-    expect(onTop).toBe(true);
-
-    await page.keyboard.press("c");
-    await expect(page.locator(".lf-response-control")).toBeFocused();
-    await expect(rest).toBeHidden();
-    expect(
-      await page.locator(".lf-anchored-comment-box .lf-compose-field").boundingBox(),
-    ).toEqual(resting);
-
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#route")).toBeFocused();
-    await expect(rest).toBeVisible();
-    expect(await rest.boundingBox()).toEqual(resting);
-
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#route")).not.toBeFocused();
-    await expect(rest).toBeHidden();
-  });
-
-  await test.step("a press on the resting box opens it beside its target", async () => {
-    await page.keyboard.press("q");
-    await rest.click();
-    await expect(page.locator(".lf-response-control")).toBeFocused();
-    await expect(page.locator(".lf-anchored-comment-box-draft")).toContainText(
-      "Which route?",
-    );
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
-  });
-
-  await test.step("with no room beside its target the box waits for c", async () => {
-    await resized(page, 700, 800);
-    await page.keyboard.press("q");
-    await expect(page.locator("#route")).toBeFocused();
-    await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
-    await expect(rest).toBeHidden();
-    await page.keyboard.press("c");
-    await expect(page.locator(".lf-response-control")).toBeFocused();
-    await page.keyboard.press("Escape");
-    await page.keyboard.press("Escape");
+test(
+  "panel names ringed comment target, ignores unringed clicks, hides when scrolled away, and keeps box ring over errors",
+  { tag: "@firefox" },
+  async ({ browserName, page, serve }) => {
+    await openPage(page, (await serve(AN_ASK_THEN_READING)).url);
     await resized(page, ...ROOM_IN_THE_MARGIN);
-  });
+    const press = fieldPress(page);
+    const comment = page.locator('.lf-fp-field leaf-text[name="comment"]');
 
-  await test.step("scrolling away from focus hides the box and sends c to the page", async () => {
-    const scroll = async (down: boolean) => {
-      await page.mouse.move(400, 400);
-      await page.mouse.wheel(0, down ? 3000 : -3000);
-      await page.waitForFunction(
-        (goingDown: boolean) => (goingDown ? scrollY > 2000 : scrollY === 0),
-        down,
+    await test.step("where c goes shows in the panel before the press", async () => {
+      await expect(press.locator(".lf-compose-press-word")).toHaveText("Next question");
+      await expect(press.locator("kbd")).toHaveText("q");
+
+      await page.keyboard.press("q");
+      await expect(page.locator("#route")).toBeFocused();
+      await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on group…",
       );
-      await scrollSettled(page);
-    };
+      await expect(press.locator("kbd")).toHaveText("c");
 
-    await page.keyboard.press("q");
-    await expect(rest).toBeVisible();
-    await scroll(true);
-    await expect(page.locator("#route")).not.toBeInViewport();
-    await expect(page.locator("#route")).toBeFocused();
-    await expect(rest).toBeHidden();
+      await page.keyboard.press("c");
+      await expect(page.locator(".lf-response-control")).toBeFocused();
 
-    await scroll(false);
-    await expect(rest).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#route")).toBeFocused();
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on group…",
+      );
+      await expect(press.locator("kbd")).toHaveText("c");
 
-    await scroll(true);
-    const away = await page.evaluate(() => scrollY);
-    await page.keyboard.press("c");
-    await expect(comment).toBeFocused();
-    expect(await page.evaluate(() => scrollY)).toBe(away);
-    await page.keyboard.press("Escape");
-    await expect(comment).not.toBeFocused();
-    await rendered(page);
-    expect(await page.evaluate(() => scrollY)).toBe(away);
-    await scroll(false);
-  });
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#route")).not.toBeFocused();
+      await expect(press.locator(".lf-compose-press-word")).toHaveText("Next question");
+    });
 
-  await test.step("an open comment box's ring stands over an error about it", async () => {
-    await page.keyboard.press("q");
-    await page.keyboard.press("c");
-    const field = page.locator(".lf-response-control");
-    await expect(field).toBeFocused();
-    await raisedErrors.call("raiseAbout", field, "Draft kept; can't be edited here");
-    await expect(
-      page.locator(".lf-anchored-comment-box .lf-compose-error"),
-    ).toBeVisible();
-    await rendered(page);
-    const drawn = await ringsDrawn(page);
-    expect(drawn.some((seen) => seen.who.includes("lf-compose-field"))).toBe(true);
-    expect(ringFaults(drawn, "under an error")).toEqual([]);
-  });
-});
+    await test.step("clicking the panel target hint opens a comment beside its target, and Escape with the pointer still on the panel restores it", async () => {
+      await page.keyboard.press("q");
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on group…",
+      );
+      await press.click();
+      await expect(page.locator(".lf-response-control")).toBeFocused();
+      await expect(page.locator(".lf-anchored-comment-box-draft")).toContainText(
+        "Which route?",
+      );
+      // Pointer remains over the panel: Escape returning to #route must restore the target
+      // hint rather than latching "Next question".
+      await page.keyboard.press("Escape");
+      await expect(page.locator("#route")).toBeFocused();
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on group…",
+      );
+      await page.keyboard.press("Escape");
+    });
 
-test("resting box keeps draft words and becomes the frame of the card it sends", async ({
+    await test.step("unringed mouse click on a control routes c to the page", async () => {
+      await page.locator("#left").click();
+      await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
+      await expect(
+        page.locator(".lf-fp-field .lf-compose-placeholder-enters"),
+      ).toHaveText("Comment…");
+      await page.keyboard.press("c");
+      await expect(comment).toBeFocused();
+      await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      // Undo the click so #route returns to unanswered for the remaining steps.
+      await page.locator("#left").click();
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    });
+
+    await test.step("with no margin room beside its target the panel still names c", async () => {
+      await resized(page, 700, 800);
+      await page.keyboard.press("q");
+      await expect(page.locator("#route")).toBeFocused();
+      await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on group…",
+      );
+      await expect(press.locator("kbd")).toHaveText("c");
+      await page.keyboard.press("c");
+      await expect(page.locator(".lf-response-control")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await resized(page, ...ROOM_IN_THE_MARGIN);
+    });
+
+    await test.step("scrolling away from focus clears the target hint and sends c to the page", async () => {
+      const scroll = async (down: boolean) => {
+        await page.mouse.move(400, 400);
+        await page.mouse.wheel(0, down ? 3000 : -3000);
+        await page.waitForFunction(
+          (goingDown: boolean) => (goingDown ? scrollY > 2000 : scrollY === 0),
+          down,
+        );
+        await scrollSettled(page);
+      };
+
+      await page.keyboard.press("q");
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on group…",
+      );
+      await scroll(true);
+      await expect(page.locator("#route")).not.toBeInViewport();
+      await expect(page.locator("#route")).toBeFocused();
+      await expect(press).toHaveCount(0);
+      await expect(
+        page.locator(".lf-fp-field .lf-compose-placeholder-enters"),
+      ).toHaveText("Comment…");
+
+      await scroll(false);
+      await expect(press.locator(".lf-compose-press-word")).toHaveText(
+        "Comment on group…",
+      );
+
+      await scroll(true);
+      const away = await page.evaluate(() => scrollY);
+      await page.keyboard.press("c");
+      await expect(comment).toBeFocused();
+      expect(await page.evaluate(() => scrollY)).toBe(away);
+      await page.keyboard.press("Escape");
+      await expect(comment).not.toBeFocused();
+      await rendered(page);
+      expect(await page.evaluate(() => scrollY)).toBe(away);
+      await scroll(false);
+    });
+
+    await test.step("an open comment box's ring stands over an error about it", async () => {
+      await page.keyboard.press("q");
+      await page.keyboard.press("c");
+      const field = page.locator(".lf-response-control");
+      await expect(field).toBeFocused();
+      await raisedErrors.call("raiseAbout", field, "Draft kept; can’t be edited here");
+      await expect(
+        page.locator(".lf-anchored-comment-box .lf-compose-error"),
+      ).toBeVisible();
+      await rendered(page);
+      if (browserName === "chromium") {
+        const drawn = await ringsDrawn(page);
+        expect(drawn.some((seen) => seen.who.includes("lf-compose-field"))).toBe(true);
+        expect(ringFaults(drawn, "under an error")).toEqual([]);
+      }
+    });
+  },
+);
+
+test("comment box keeps draft words and becomes the frame of the card it sends", async ({
   page,
   serve,
 }) => {
   await openPage(page, (await serve(AN_ASK_THEN_READING)).url);
   await resized(page, ...ROOM_IN_THE_MARGIN);
-  const rest = page.locator(".lf-anchored-comment-box-rest");
-  const words = rest.locator(".lf-compose-placeholder-words");
   const field = page.locator(".lf-response-control");
 
-  await test.step("kept draft words show plain, truncated before c, and pass axe", async () => {
+  await test.step("kept draft words resume when c reopens the ringed target", async () => {
     const typed =
       "Take the **left** one, since the right one waits on a lock that the other " +
       "write holds for the whole of its read.";
-    const said = typed.replaceAll("**", "");
     await page.keyboard.press("q");
     await page.keyboard.press("c");
     await page.keyboard.type(typed);
     await page.keyboard.press("Escape");
     await expect(page.locator("#route")).toBeFocused();
-    await expect(words).toHaveText(said);
-    await expect(rest.locator(".lf-compose-placeholder")).toHaveCSS(
-      "font-style",
-      "normal",
-    );
-    const key = rest.locator("kbd");
-    await expect(key).toHaveText("c");
-    const keyBox = (await key.boundingBox())!;
-    const restBox = (await rest.boundingBox())!;
-    expect(keyBox.x + keyBox.width).toBeLessThanOrEqual(restBox.x + restBox.width);
-    expect(await words.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-
-    await rest.hover();
-    await expect(rest).toHaveAttribute("title", said);
+    await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
     expect(await seriousAxeViolations(page)).toEqual([]);
 
     await page.keyboard.press("c");
@@ -911,35 +916,26 @@ test("resting box keeps draft words and becomes the frame of the card it sends",
   });
 });
 
-test("the box waits beside a control with another to its right", async ({
-  page,
-  serve,
-}) => {
-  const radios = Array.from(
-    { length: 5 },
-    (_, n) => `<label id="v${n}"><input type="radio" name="v"> Version ${n}</label>`,
-  ).join("");
-  const html = leafPage(
-    "Versions",
-    '<h1>Versions</h1><p id="words"><a href="#versions">Words</a></p>' +
-      '<fieldset id="versions" data-width="wide" style="display: grid;' +
-      ` grid-template-columns: repeat(5, 1fr); border: 0; margin: 0; padding: 0">${radios}</fieldset>`,
-  );
-  await openPage(page, (await serve(html)).url);
-  await resized(page, 1900, 900);
-  const rest = page.locator(".lf-anchored-comment-box-rest");
-  const versions = page.locator("#versions label");
-  const column = (await page.locator("#words").boundingBox())!;
-  const fourth = (await versions.nth(3).boundingBox())!;
-  expect(fourth.x + fourth.width).toBeGreaterThan(column.x + column.width);
-  for (let n = 0; n < 4; n += 1) {
-    await versions.nth(n).click();
-    await rendered(page);
-    await expect(rest).toBeHidden();
-  }
-  await versions.nth(4).click();
-  await expect(rest).toBeVisible();
-});
+test(
+  "unringed click inside an already-commented block still sends c to the page",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(AN_ASK_THEN_READING);
+    await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      text: "Existing comment on the group.",
+      anchor: { element: "route" },
+    });
+    await openPage(page, served.url);
+    await resized(page, ...ROOM_IN_THE_MARGIN);
+
+    await page.locator("#left").click();
+    await page.keyboard.press("c");
+    await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+    await expect(page.locator(".lf-margin-preview")).toBeHidden();
+  },
+);
 
 test("an open box left too little room stays in the window with its words and caret", async ({
   page,
@@ -975,73 +971,66 @@ test("an open box left too little room stays in the window with its words and ca
   await expect(field).toHaveJSProperty("value", "Keep these word!?s");
 });
 
-for (const box of ["resting", "open"] as const) {
-  test(
-    `the box beside a tall target waits at the window's top through a scroll (${box})`,
-    { tag: box === "resting" ? "@firefox" : [] },
-    async ({ page, serve }) => {
-      await openPage(page, (await serve(A_TALL_ASK)).url);
-      await resized(page, ...ROOM_IN_THE_MARGIN);
-      await page.keyboard.press("q");
-      await expect(page.locator(".lf-anchored-comment-box-rest")).toBeVisible();
-      if (box === "open") {
-        await page.keyboard.press("c");
-        await expect(page.locator(".lf-response-control")).toBeFocused();
-        await page.keyboard.type("Take the left one");
-      }
-      const plainScroll = (root: Locator, delta: number, count: number) =>
-        scrollingInPage.call("scrollGesture", root, delta, count);
-      await gestureWrites(page, -100, plainScroll);
-      await rendered(page);
-      const stood = (await page.locator(".lf-anchored-comment-box").boundingBox())!.y;
-      const { writes, frames, samples } = await gestureWrites(
-        page,
-        1500,
-        (root, delta, count) =>
-          commentingInPage.call("boxAboveRoute", root, delta, count),
-      );
-      const reads = samples
-        .map((s) => s.read)
-        .filter((r): r is NonNullable<typeof r> => r !== null);
-      const lastRead = samples.at(-1)!.read;
-      expect(lastRead).not.toBeNull();
-      const held = lastRead!.box;
-      expect(held).toBeGreaterThanOrEqual(0);
-      expect(held).toBeLessThan(stood);
-      const past = reads.filter((r) => r.target < held);
-      expect(past.length).toBeGreaterThanOrEqual(frames - 2);
-      const carried = past.slice(1).filter((r) => Math.abs(r.box - held) > 0.5);
-      expect(carried).toEqual([]);
-      const boxWrites = writes.filter((w) =>
-        w.target.some((step) => step.includes("lf-anchored-comment-box")),
-      );
-      expect(scrollFollowers(boxWrites, frames)).toEqual([]);
+test(
+  "the open box beside a tall target waits at the window's top through a scroll",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    await openPage(page, (await serve(A_TALL_ASK)).url);
+    await resized(page, ...ROOM_IN_THE_MARGIN);
+    await page.keyboard.press("q");
+    await page.keyboard.press("c");
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await page.keyboard.type("Take the left one");
+    const plainScroll = (root: Locator, delta: number, count: number) =>
+      scrollingInPage.call("scrollGesture", root, delta, count);
+    await gestureWrites(page, -100, plainScroll);
+    await rendered(page);
+    const stood = (await page.locator(".lf-anchored-comment-box").boundingBox())!.y;
+    const { writes, frames, samples } = await gestureWrites(
+      page,
+      1500,
+      (root, delta, count) =>
+        commentingInPage.call("boxAboveRoute", root, delta, count),
+    );
+    const reads = samples
+      .map((s) => s.read)
+      .filter((r): r is NonNullable<typeof r> => r !== null);
+    const lastRead = samples.at(-1)!.read;
+    expect(lastRead).not.toBeNull();
+    const held = lastRead!.box;
+    expect(held).toBeGreaterThanOrEqual(0);
+    expect(held).toBeLessThan(stood);
+    const past = reads.filter((r) => r.target < held);
+    expect(past.length).toBeGreaterThanOrEqual(frames - 2);
+    const carried = past.slice(1).filter((r) => Math.abs(r.box - held) > 0.5);
+    expect(carried).toEqual([]);
+    const boxWrites = writes.filter((w) =>
+      w.target.some((step) => step.includes("lf-anchored-comment-box")),
+    );
+    expect(scrollFollowers(boxWrites, frames)).toEqual([]);
 
-      const foot = await page.evaluate(
-        () => document.getElementById("route")!.getBoundingClientRect().bottom,
-      );
-      await gestureWrites(page, Math.round(foot) + 200, plainScroll);
-      const backRun = await gestureWrites(page, -400, (root, delta, count) =>
-        commentingInPage.call("boxBesideRouteFoot", root, delta, count),
-      );
-      const returned = backRun.samples
-        .map((s) => s.read)
-        .filter((r): r is NonNullable<typeof r> => r !== null && r.foot > 0.5);
-      expect(returned.length).toBeGreaterThanOrEqual(Math.floor(backRun.frames / 3));
-      const beside = returned.slice(1).filter((r) => r.shown && r.box < r.foot);
-      expect(beside.length).toBe(returned.length - 1);
-      if (box === "open") {
-        await expect(page.locator(".lf-response-control")).toBeFocused();
-        await expect(page.locator(".lf-response-control")).toHaveJSProperty(
-          "value",
-          "Take the left one",
-        );
-      }
-    },
-  );
-}
+    const foot = await page.evaluate(
+      () => document.getElementById("route")!.getBoundingClientRect().bottom,
+    );
+    await gestureWrites(page, Math.round(foot) + 200, plainScroll);
+    const backRun = await gestureWrites(page, -400, (root, delta, count) =>
+      commentingInPage.call("boxBesideRouteFoot", root, delta, count),
+    );
+    const returned = backRun.samples
+      .map((s) => s.read)
+      .filter((r): r is NonNullable<typeof r> => r !== null && r.foot > 0.5);
+    expect(returned.length).toBeGreaterThanOrEqual(Math.floor(backRun.frames / 3));
+    const beside = returned.slice(1).filter((r) => r.shown && r.box < r.foot);
+    expect(beside.length).toBe(returned.length - 1);
+    await expect(page.locator(".lf-response-control")).toBeFocused();
+    await expect(page.locator(".lf-response-control")).toHaveJSProperty(
+      "value",
+      "Take the left one",
+    );
+  },
+);
 
-test("a live sample holding the keys raises no box around it", async ({
+test("a live sample holding the keys names its own target and leaves the outer panel alone", async ({
   page,
   serve,
 }) => {
@@ -1059,8 +1048,10 @@ test("a live sample holding the keys raises no box around it", async ({
   const frame = page.frameLocator("#practice iframe");
   await frame.locator("h1").click();
   await page.keyboard.press("q");
-  await expect(frame.locator(".lf-anchored-comment-box[data-lf-rest]")).toHaveCount(1);
-  await expect(page.locator(".lf-anchored-comment-box[data-lf-rest]")).toHaveCount(0);
+  await expect(frame.locator(".lf-fp-field .lf-compose-press-word")).toHaveText(
+    "Comment on group…",
+  );
+  await expect(page.locator(".lf-fp-field .lf-compose-press-word")).toHaveCount(0);
 });
 
 test("the ring holds on a seat the agent has still to answer", async ({
@@ -1107,9 +1098,8 @@ test("the ring holds on a seat the agent has still to answer", async ({
     page.locator(`.lf-fp-work-item[data-lf-key='widget:${source}']`);
   await expect(card("shape")).toHaveCount(0);
   await expect(card("sug-window")).toHaveCount(1);
-  await showDone(page);
+  await showTasks(page);
   await expect(card("picked")).toHaveAttribute("data-lf-list", "done");
-  await page.locator(".lf-fp-filters button").nth(2).click();
   await expect(
     page
       .locator('.lf-fp-work-item[data-lf-list="agent"]')
@@ -1118,7 +1108,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
   await page.locator(".lf-fp-close").click();
   await panelSettled(page, false);
 
-  await page.locator("#shape .lf-settle").focus();
+  await tabOnto(page.locator("#shape .lf-settle"));
   await expect(page.locator("#shape-decision")).toHaveAttribute(
     "data-lf-in-question",
     "1",
@@ -1579,9 +1569,9 @@ test("g C focuses the comment field from every context", async ({ page, serve })
 
   await page.keyboard.press("q");
   await expect(page.locator("#pick-group")).toHaveAttribute("data-lf-in-question", "1");
-  await expect(
-    page.locator(".lf-anchored-comment-box-rest"),
-  ).toHaveAccessibleDescription("Comment on group · Direction");
+  await expect(fieldPress(page).locator(".lf-compose-press-word")).toHaveText(
+    "Comment on group…",
+  );
   await goPageComment();
   await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
   await page.keyboard.type("go");
@@ -1837,7 +1827,7 @@ test(
       true,
     );
     await openQuestions(page);
-    await page.locator(".lf-fp-work-head .lf-fp-reply").tap();
+    await page.locator(".lf-fp-reply").tap();
     const reply = page.locator(".lf-fp-reply-outlet leaf-text");
     await expect(reply).toBeFocused();
     await page.keyboard.type("The second.");

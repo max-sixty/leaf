@@ -9,18 +9,13 @@
  *  (`browser/browser-support.md`, "Style rules Safari 26 loses"), and Playwright 1.60's
  *  doesn't. Delete this file and `dev/ts/drawn-parts.ts` once the floors for Safari and
  *  iOS in that file pass 26.5. */
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "../harness/fixtures.ts";
-import { LEAF, REPO_ROOT } from "../harness/session.ts";
-
-const leafBun = (env: NodeJS.ProcessEnv): string =>
-  execFileSync(LEAF, ["--root"], {
-    env: { ...env, BUN_OPTIONS: "--print process.execPath" },
-    encoding: "utf8",
-  }).trim();
+import { leafBun } from "../harness/leaf-host.ts";
+import { REPO_ROOT } from "../harness/session.ts";
 
 const OLD = "playwright@1.59.0";
 /** How far apart, in CSS pixels, two boxes may be before someone would see it. */
@@ -114,10 +109,12 @@ test(
     // Eighteen pages to build, serve and drive.
     test.slow();
     const run = promisify(execFile);
+    const bun = leafBun(isolatedSession.env);
     const root = testInfo.outputPath("playwright");
     await run("npm", ["install", "--prefix", root, OLD]);
     const older = path.join(root, "node_modules", "playwright");
-    await run(process.execPath, [path.join(older, "cli.js"), "install", "webkit"], {
+    // In Bun, since under Node 26 this version stops partway through unpacking the browser.
+    await run(bun, [path.join(older, "cli.js"), "install", "webkit"], {
       // Without this, Playwright removes browsers it thinks no checkout uses.
       env: { ...process.env, PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
     });
@@ -143,7 +140,7 @@ test(
       ].map(async ({ out, options }) => {
         fs.mkdirSync(out);
         await run(
-          leafBun(isolatedSession.env),
+          bun,
           [
             ...options,
             path.join(REPO_ROOT, "dev", "ts", "drawn-parts.ts"),

@@ -1,8 +1,6 @@
 /** Focus rings and element contours: one unclipped ring per keyboard-focused
  *  control across diffs, tabs, choices, cards, forced colors, reduced motion,
  *  fade-lifted scrollers, and projected marks. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ControlName from "../../../../dev/in_page/control_name.ts";
 import type * as FocusRings from "../../../../dev/in_page/focus_rings.ts";
@@ -19,6 +17,7 @@ import {
   ringFaults,
   ringsDrawn,
   samplePng,
+  sampleRect,
   SEEN_APART,
   tokenColour,
 } from "../../harness/rings.ts";
@@ -28,7 +27,6 @@ import {
   runLeaf,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
   panelSettled,
@@ -45,10 +43,7 @@ const controlName = inPage<typeof ControlName>("dev/in_page/control_name.js");
 const focusRings = inPage<typeof FocusRings>("dev/in_page/focus_rings.js");
 const controlsRings = inPage<typeof ControlsRings>("tests/in_page/controls_rings.js");
 
-const BUTTON_PAIRS_WIDGET = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "button-pairs.js"),
-  "utf8",
-);
+const BUTTON_PAIRS_WIDGET = widgetFixture("button-pairs");
 const BUTTON_PAIRS_REGISTRY = {
   "lf-button-pairs": {
     description: "Button pairs test fixture.",
@@ -183,7 +178,7 @@ for (const reading of ["markdown", "boxed-tab", "page-tab"] as const) {
     } else {
       content =
         `<lf-tabs id="readings"${reading === "page-tab" ? ' flow="page"' : ""}>` +
-        `<lf-tab id="log" label="Log" data-bound="start"><pre>${code}</pre></lf-tab>` +
+        `<lf-tab id="log" label="Log" data-scrollable="start"><pre>${code}</pre></lf-tab>` +
         '<lf-tab id="notes" label="Notes"><p>Notes.</p></lf-tab></lf-tabs>';
       if (reading === "boxed-tab") content = `<section>${content}</section>`;
       ident = "log";
@@ -810,7 +805,7 @@ for (const [where, box] of [
         Array.from({ length: Math.floor(height) - 2 }, (_, i) => [end, i + 2] as const),
       );
       const tint = pixels[Math.floor(pixels.length / 2)]!;
-      const ground = parseRgb(await tokenColour(page, "--lf-ground"));
+      const ground = parseRgb(await tokenColour(page, "--lf-surface"));
       expect(cielabApart(tint, ground)).toBeGreaterThan(SEEN_APART);
       for (const pixel of pixels)
         expect(cielabApart(pixel, tint)).toBeLessThan(SEEN_APART);
@@ -818,6 +813,72 @@ for (const [where, box] of [
     },
   );
 }
+
+test(
+  "the aim's fill meets its brackets round a box whose own paint would not",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve, browserName }) => {
+    const body = `<h1>Fills</h1>
+<fieldset id="setting"><legend>Costs</legend><label><input type="checkbox"> Show them</label></fieldset>
+<table id="costs"><caption>Costs by month</caption><tr><td>June</td><td>12</td></tr></table>`;
+    const head = `<style>
+  main > * { margin: 40px; }
+  #setting { box-shadow: 0 1px 3px black; }
+</style>`;
+    const served = await serve(leafPage("Fills", body, { head }), { reading: false });
+    await openPage(page, served.url);
+    const ground = parseRgb(await tokenColour(page, "--lf-surface"));
+    for (const [ident, named] of [
+      ["setting", "legend"],
+      ["costs", "caption"],
+    ] as const) {
+      // Firefox clips a captioned table by its grid, so there the fill ends with the grid.
+      if (ident === "costs" && browserName === "firefox") continue;
+      await test.step(`#${ident}`, async () => {
+        const box = page.locator(`#${ident}`);
+        await box.locator(named).hover({ position: { x: 4, y: 4 } });
+        await page.keyboard.down("Alt");
+        await expect(box).toHaveAttribute("data-lf-aimed", "");
+        await rendered(page);
+        const { offset: gap } = (await readMark(box))!;
+        const { x, y, width, height } = (await box.boundingBox())!;
+        const pad = 20;
+        const clip = {
+          x: Math.round(x) - pad,
+          y: Math.round(y) - pad,
+          width: Math.round(width) + 2 * pad,
+          height: Math.round(height) + 2 * pad,
+        };
+        const shot = await page.screenshot({ clip });
+        await page.keyboard.up("Alt");
+
+        // Down the gap between the left bracket and the box, clear of what the box holds.
+        const { pixels } = await sampleRect(page, shot, [
+          pad - 3,
+          pad - gap + 2,
+          pad - 2,
+          clip.height - pad + gap - 2,
+        ]);
+        const tint = pixels.at(-1)!;
+        expect(cielabApart(tint, ground)).toBeGreaterThan(SEEN_APART);
+        for (const pixel of pixels)
+          expect(cielabApart(pixel, tint)).toBeLessThan(SEEN_APART);
+
+        // Just past the brackets on each side.
+        const past = pad - gap - 5;
+        const [midX, midY] = [Math.floor(clip.width / 2), Math.floor(clip.height / 2)];
+        const outside = await samplePng(page, shot, [
+          [past, midY],
+          [clip.width - past, midY],
+          [midX, past],
+          [midX, clip.height - past],
+        ]);
+        for (const pixel of outside.pixels)
+          expect(cielabApart(pixel, ground)).toBeLessThan(SEEN_APART);
+      });
+    }
+  },
+);
 
 test("Tier 2 target aim brackets stay distinct from closed Tier 1 keyboard focus rings", async ({
   page,
@@ -1026,7 +1087,7 @@ test("projected focus marks suppress browser outline on SVG proxies while keepin
       <svg class="lf-drawing" width="320" viewBox="0 0 320 90">
         <g id="box">
           <rect x="10" y="10" width="300" height="70" rx="7"
-            fill="var(--lf-card)" stroke="var(--lf-border)" />
+            fill="var(--lf-card)" stroke="var(--lf-rule)" />
           <text x="24" y="50" fill="var(--lf-ink)">Widget corner bars</text>
         </g>
       </svg>

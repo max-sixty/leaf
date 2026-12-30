@@ -4,7 +4,7 @@
  *
  *     dev/leaf-dev bench [PAGE ...] [--sizes 32,64,128,256] [--input NAME ...]
  *         [--read count|cpu|paint|server ...] [--rounds N] [--base [REF]] [--authored]
- *         [--browser firefox] [--profile]
+ *         [--browser firefox] [--profile] [--trace]
  *
  * Each PAGE names a page `COLLECTIONS` generates, which holds `n` of one collection and
  * a fixed amount of the rest, or an authored example or the corpus (`namedSource`).
@@ -19,11 +19,13 @@
  * - `count`: V8 executed blocks, Blink styled elements, style/layout passes, dirty boxes,
  *   and each function's hottest block (`_bench/counts.ts`).
  * - `cpu`: main-thread CPU for load and each input less idle CPU (`_bench/passes.ts`).
- * - `paint`: time from input (or agent file write) to first painted frame (`painted`),
- *   POST response (`answered`), server reading presented (`shown`), plus request counts
- *   and bytes (`_bench/traffic.ts`).
+ * - `paint`: cold load milestones from `startup.js` (`load queue`, `ttfb`, `fcp`,
+ *   `upgraded`, `presented`, `requests`, and `KB`), time from input (or agent file
+ *   write) to first painted frame (`painted`), POST response (`answered`), server reading
+ *   presented (`shown`), plus request counts and bytes (`_bench/traffic.ts`).
  * - `server`: in-process Bun `server/` microbenchmarks (`dev/ts/bench-server.ts`) for
- *   `state`, `append`, `delivery`, `agent`, `cold`, `thread`, and `activate`.
+ *   `state`, `listing`, `append`, `draft`, `delivery`, `agent`, `cold`, `thread`,
+ *   `activate`, and `neighbors`.
  *
  * With three sizes or more, each count carries a fitted growth exponent `n^k`, with
  * `(> n^limit)` appended when `k` exceeds its limit: `GROWING` (`n^0.5`) for counts
@@ -43,10 +45,13 @@
  * CPU time spreads less than elapsed time on a loaded host; `event`, `painted`,
  * `answered` and `shown` are elapsed times stretched by a busy host or efficiency cores
  * (such as `taskpolicy -c utility`). `--profile` records V8 CPU profiles and Chrome
- * traces at the largest size in round 0; profiling slows the page, so read proportions
- * from profiled runs and durations from unprofiled runs.
+ * traces at the largest size in round 0, and `--trace` writes server Effect spans as
+ * Chrome Trace Event JSON (which opens in Perfetto) in the run directory; both slow the
+ * measured paths, so read proportions and spans from profiled/traced runs and durations
+ * from unprofiled, untraced runs.
  *
- * `--browser firefox` measures Playwright's Firefox (CPU only via OS thread CPU time,
+ * `--browser firefox` measures Playwright's Firefox (CPU plus cold-load milestones from
+ * `startup.js`: `queue`, `ttfb`, `fcp`, `upgraded`, `presented`, `requests`, and `KB`,
  * with no growth column). `--browser firefox --profile` records a Gecko shutdown profile
  * (`gecko.json` in the run directory) and prints each input window's main-thread CPU
  * split by owner and top inclusive Leaf frames.
@@ -222,6 +227,12 @@ export default Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Profile each reading's spans."),
     ),
+    trace: Flag.Boolean("trace").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription(
+        "Record server Effect spans as Chrome Trace Event JSON in the run directory.",
+      ),
+    ),
   },
   Effect.fn(function* (args) {
     const baseOpt = Option.getOrUndefined(args.base);
@@ -312,6 +323,7 @@ export default Command.make(
               rounds: roundsOpt ?? 1,
               run,
               profile: args.profile,
+              trace: args.trace,
               authored: args.authored,
             });
             for (const line of formatReport(records)) yield* Console.log(line);
@@ -334,7 +346,12 @@ export default Command.make(
     if (readsServer) {
       const serverSizes = (sizes ?? SERVER_SIZES).toSorted((a, b) => a - b);
       const selectedPages = args.pages.length > 0 ? args.pages : SERVER_AXES;
-      results.server = yield* benchServer(selectedPages, serverSizes, roundsOpt);
+      results.server = yield* benchServer(
+        selectedPages,
+        serverSizes,
+        roundsOpt,
+        args.trace ? run : undefined,
+      );
       yield* writeResults();
     }
 

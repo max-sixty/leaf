@@ -54,7 +54,6 @@ import {
 } from "../../../../server/pages/hosting.ts";
 import { collectFindings } from "../../../../server/platform/command-result.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { Leases } from "../../../../server/platform/leases.ts";
 import {
   errorMessage,
   ExitStatusError,
@@ -78,6 +77,7 @@ import {
   PREVIEW_FILE,
 } from "../../../../server/serving/service-record.ts";
 import { WakeNotifier } from "../../../../server/serving/services.ts";
+import { fileTracerLayer, TRACE_FILE_ENV } from "../../../../server/serving/tracer.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { isWithinDir, PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
@@ -110,7 +110,6 @@ import { mergeBase, runProcess } from "../../lib/process.ts";
 import { REPO_ROOT } from "../../lib/repo.ts";
 import { type DevToolsOverlay, startDevTools } from "./devtools.ts";
 import {
-  compileTypescript,
   diffSnapshots,
   reconcileSnapshot,
   snapshotWatched,
@@ -270,7 +269,12 @@ export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
   function* (
     page: string,
     devtools?: DevToolsOverlay | undefined,
-  ): Effect.fn.Return<PreviewService, never, Scope.Scope> {
+    traceFile?: string | undefined,
+  ): Effect.fn.Return<
+    PreviewService,
+    never,
+    Scope.Scope | FileSystem.FileSystem | Path.Path
+  > {
     const stateRef = yield* Ref.make<TemporaryPreviewState>({
       scope: undefined,
       running: false,
@@ -288,6 +292,11 @@ export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
       }
     });
 
+    // Build the opt-in tracer BEFORE registering `closeTemporary` so LIFO teardown
+    // stops the temporary server first and flushes all completed spans afterward.
+    const tracerContext = yield* Layer.build(
+      traceFile !== undefined ? fileTracerLayer(traceFile) : Layer.empty,
+    );
     yield* Effect.addFinalizer(() => closeTemporary);
 
     const startTemporary: Effect.Effect<string, CliError.UserError> = Effect.gen(
@@ -297,7 +306,10 @@ export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
         const servingLayer = Layer.mergeAll(
           ServingRuntime.layer,
           WakeNotifier.liveLayer,
-        ).pipe(Layer.provideMerge(PreviewLiveLayer));
+        ).pipe(
+          Layer.provideMerge(PreviewLiveLayer),
+          Layer.provideMerge(Layer.succeedContext(tracerContext)),
+        );
 
         const started = yield* startTemporaryPageServer(page, {
           ...(address.port !== undefined ? { port: address.port } : {}),
@@ -390,22 +402,23 @@ export const makeUserPreview = Effect.fn("preview.makeUserPreview")(function* (
   });
 
   yield* Effect.addFinalizer(() =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const leases = yield* Leases;
-        const claims = yield* Claims;
-        const { claim } = yield* Ref.get(stateRef);
-        yield* leases.acquireServing(page);
-        const resolved = yield* claims.read(page);
-        const held = resolved?.claim ?? null;
-        if (held === null || sameClaim(held, claim)) {
-          yield* endServer(page, { stopping: true });
-          yield* withPageTransaction(page, {}, () => claims.remove(page)).pipe(
-            Effect.ignore,
-          );
-        }
-      }),
-    ).pipe(Effect.ignore),
+    Effect.gen(function* () {
+      const claims = yield* Claims;
+      const { claim } = yield* Ref.get(stateRef);
+      const resolved = yield* claims.read(page);
+      const held = resolved?.claim ?? null;
+      if (held === null || sameClaim(held, claim)) {
+        yield* endServer(page, { stopping: true });
+        yield* withPageTransaction(page, {}, () =>
+          Effect.gen(function* () {
+            const latest = (yield* claims.read(page))?.claim ?? null;
+            if (latest === null || sameClaim(latest, claim)) {
+              yield* claims.remove(page);
+            }
+          }),
+        ).pipe(Effect.ignore);
+      }
+    }).pipe(Effect.ignore),
   );
 
   const running: Effect.Effect<boolean, never, PreviewServices> = PageServices.use(
@@ -483,13 +496,9 @@ export const makeUserPreview = Effect.fn("preview.makeUserPreview")(function* (
     replacing: (initializing, body) =>
       Effect.gen(function* () {
         if (initializing) return yield* body;
-        const leases = yield* Leases;
-        return yield* Effect.scoped(
-          Effect.gen(function* () {
-            const lock = yield* leases.acquireServing(page);
-            return yield* withRestartingServer(page, lock, body);
-          }),
-        ).pipe(Effect.mapError(asUserError));
+        return yield* withRestartingServer(page, body).pipe(
+          Effect.mapError(asUserError),
+        );
       }),
     running,
     ended: Effect.gen(function* () {
@@ -539,7 +548,6 @@ export const refreshPreview = (
   Effect.gen(function* () {
     const leafRunner: LeafRunner = (args, inputText) =>
       runLeaf(launcher, runtime, args, inputText);
-    yield* compileTypescript(runtime);
     yield* refreshComposition(source);
     const fixture = yield* readFixture(source, { runtime, runLeaf: leafRunner });
     const seeds = literalSeeds(fixture);
@@ -621,7 +629,7 @@ export const refreshPreview = (
           copyMedia(path.join(candidate, "media"), pageDir);
           yield* leafRunner([
             "page",
-            "stamp",
+            "publish",
             pageDir,
             "--text",
             "Updated in the checkout",
@@ -661,6 +669,7 @@ export const discardPreview = (
 
 export interface ServePreviewOptions {
   readonly devtoolsPort?: number | undefined;
+  readonly traceFile?: string | undefined;
   readonly nextTick?: () => Effect.Effect<void>;
   readonly readWorkerIdentity?: (runtime: string) => string;
   readonly onWatchPaths?: (watched: Watched) => void;
@@ -706,13 +715,13 @@ export const servePreview = (
         state.authored = record.input.authored;
       }
 
-      yield* compileTypescript(runtime);
       state.serving = yield* readServingIdentity.pipe(Effect.mapError(asUserError));
 
       const devtools =
         options.devtoolsPort !== undefined
           ? yield* startDevTools(REPO_ROOT, options.devtoolsPort)
           : undefined;
+      const traceFile = options.traceFile ?? (yield* readEnv(TRACE_FILE_ENV));
 
       let prepared:
         | { readonly dataSources: number; readonly versions: number }
@@ -744,7 +753,7 @@ export const servePreview = (
         );
         service = user
           ? yield* makeUserPreview(pageDir, launcher, runtime)
-          : yield* makeTemporaryPreview(pageDir, devtools);
+          : yield* makeTemporaryPreview(pageDir, devtools, traceFile);
       }
 
       yield* recordRunContext(pageDir, {
@@ -768,6 +777,9 @@ export const servePreview = (
       process.stdout.write(`${url}\n${readingLine}\n`);
       if (devtools !== undefined) {
         process.stdout.write(`devtools ${devtools.url}\nmcp      ${devtools.mcpUrl}\n`);
+      }
+      if (!user && traceFile !== undefined) {
+        process.stdout.write(`trace    ${traceFile}\n`);
       }
       process.stdout.write(
         `Watching ${source} and ${runtime}; feedback stays in ${pageDir}\n`,
@@ -888,7 +900,6 @@ export const exportPreview = (
       const leafRunner: LeafRunner = (args, inputText) =>
         runLeaf(launcher, runtime, args, inputText);
       const fs = yield* FileSystem.FileSystem;
-      yield* compileTypescript(runtime);
       const outDir = yield* evidenceDirectory(path.join(tmpRoot, "exports"));
       const staging = yield* fs
         .makeTempDirectoryScoped({ directory: tmpRoot, prefix: "preview-export-" })
@@ -927,7 +938,6 @@ export const serveVersions = (
     const relToRoot = path.relative(resolvedRoot, resolvedSource);
     const baseRef = base || (yield* mergeBase());
     const baseCommit = yield* armCommit(baseRef);
-    yield* compileTypescript(REPO_ROOT);
     const dir = yield* evidenceDirectory(path.join(REPO_ROOT, ".tmp", "preview-base"));
     const baseDir = yield* extractCommittedArm(baseCommit, dir);
 

@@ -4,7 +4,7 @@
  * its source, a widget's own controls or a reply in its thread, so no row offers a
  * control of Leaf's own to end it. Every row names a question or task and carries it
  * (`record`), which says where the item stands. */
-import { agentSays, saidBy } from "../base/voice.js";
+import { agentText, saidBy } from "../base/voice.js";
 import type { Immutable } from "../base/snapshot.js";
 import type { Question } from "./work/source.js";
 import type { CurrentWorkListItem } from "./semantic-application.js";
@@ -20,11 +20,11 @@ export type WorkListOwner = keyof typeof WORK_LIST_NAMES;
 // waits on whoever it is on, or while the page holds no reading, that the list couldn't
 // be loaded, as Threads says of its list.
 // Questions' words are its empty view's, `q` pressed over it, and what the live region
-// says of a reading that empties it (host/semantic-news.js).
+// says of a reading that empties it (host/live-announcements.js).
 export const emptyWorkList = (phase: string, owner: WorkListOwner) =>
   phase === "ready"
     ? `No ${WORK_LIST_NAMES[owner].toLowerCase()}`
-    : `${WORK_LIST_NAMES[owner]} couldn't be loaded`;
+    : `${WORK_LIST_NAMES[owner]} couldn’t be loaded`;
 export const NO_QUESTIONS = emptyWorkList("ready", "user");
 
 // Whether a list item asks something of the user, whose row draws its question's
@@ -58,8 +58,8 @@ export const itemNoun = (item: Immutable<CurrentWorkListItem>) =>
 // else on the user's list ended (base/voice.js).
 const OUTCOMES = Object.freeze({ done: "Done", failed: "Failed", dropped: "Dropped" });
 export const itemOutcome = (item: Immutable<CurrentWorkListItem>) =>
-  item.record.source.kind === "update"
-    ? agentSays("Answered")
+  item.record.source.kind === "update" && item.record.thread !== null
+    ? agentText("Answered")
     : saidBy(
         item.owner === "agent" ? "agent" : "leaf",
         OUTCOMES[item.record.outcome ?? "done"],

@@ -210,8 +210,8 @@ test("depths fold, keep the place, and restore", async ({ page, serve }) => {
   await expect(page.locator("details[open]")).toHaveCount(0);
   await expect(page.locator("main [hidden]")).toHaveCount(0);
 
-  const read = page.getByRole("radio", { name: /^Read \d+ min$/ });
-  const skim = page.getByRole("radio", { name: /^Skim \d+ min$/ });
+  const read = page.getByRole("radio", { name: /^Read \d+m$/ });
+  const skim = page.getByRole("radio", { name: /^Skim \d+m$/ });
   await read.focus();
   reading = await scrollToReadingLine(page, "#cause-1");
   await page.keyboard.press("ArrowLeft");
@@ -276,11 +276,7 @@ test("each depth's time counts the words and pictures it shows", async ({
     ),
   );
   await openPage(page, served.url);
-  await expect(page.locator("lf-dial .lf-dial-time")).toHaveText([
-    "2 min",
-    "6 min",
-    "10 min",
-  ]);
+  await expect(page.locator("lf-dial .lf-dial-time")).toHaveText(["2m", "6m", "10m"]);
 });
 
 test("each gap keeps its fold after a gist is closed", async ({ page, serve }) => {
@@ -470,11 +466,7 @@ test("pointing at a depth hangs each depth's page under its button and outlines 
   await openPage(page, served.url);
 
   const buttons = page.locator("lf-dial .lf-dial-depth");
-  await expect(buttons.locator(".lf-dial-time")).toHaveText([
-    /\d+ min/,
-    /\d+ min/,
-    /\d+ min/,
-  ]);
+  await expect(buttons.locator(".lf-dial-time")).toHaveText([/\d+m/, /\d+m/, /\d+m/]);
   const panel = page.locator(".lf-dial-hang-panel");
   const sheets = panel.locator(".lf-dial-hang-page");
   const frame = panel.locator(".lf-dial-hang-frame");
@@ -705,7 +697,7 @@ test(
     await rendered(page);
 
     const dial = page.locator("#depth").getByRole("radiogroup");
-    const strip = await boxOf(dial);
+    const strip = await boxOf(page.locator(".lf-dial-bar"));
     const column = await boxOf(page.locator("#cause"));
     expect(strip.y).toBeGreaterThanOrEqual(0);
     expect(strip.x).toBeLessThanOrEqual(column.x);
@@ -798,13 +790,18 @@ test(
         const main = document.querySelector("main")!;
         const mainRect = main.getBoundingClientRect();
         const mainStyle = getComputedStyle(main);
+        const proseLeft = mainRect.left + parseFloat(mainStyle.paddingLeft);
         const proseRight = mainRect.right - parseFloat(mainStyle.paddingRight);
         const rail = parseFloat(
           getComputedStyle(document.documentElement).getPropertyValue("--lf-rail"),
         );
         return {
           position: getComputedStyle(dialBar).position,
-          bar: dialBar.getBoundingClientRect().toJSON(),
+          bar: document
+            .querySelector(".lf-dial-control")!
+            .getBoundingClientRect()
+            .toJSON(),
+          proseLeft,
           proseRight,
           rail,
         };
@@ -824,6 +821,21 @@ test(
     expect(narrow.bar.right).toBeLessThanOrEqual(narrow.proseRight + 1);
 
     await resized(page, 1440, 900);
+    // A long code line runs into the margin, so the bar leaves it.
+    await page.evaluate(() => {
+      const code = document.createElement("pre");
+      code.textContent = "word ".repeat(60);
+      document.querySelector("#impact")!.append(code);
+    });
+    await rendered(page);
+    expect((await boxOf(page.locator("#impact pre"))).width).toBeGreaterThan(
+      docked.bar.left - docked.proseLeft,
+    );
+    expect((await readGeometry()).position).toBe("sticky");
+    await page.locator("#impact pre").evaluate((code) => code.remove());
+    await rendered(page);
+    expect((await readGeometry()).position).toBe("fixed");
+
     await page.evaluate(() => {
       document.body.setAttribute("data-rail", "none");
     });
@@ -838,3 +850,42 @@ test(
     expect((await readGeometry()).position).toBe("sticky");
   },
 );
+
+test("a wide table's column names stick below the dial", async ({ page, serve }) => {
+  const rows = Array.from(
+    { length: 40 },
+    (_, n) =>
+      `<tr id="r${n}"><th scope="row">Row ${n}</th><td>What changes</td><td>What it costs</td></tr>`,
+  ).join("");
+  const served = await serve(
+    leafPage(
+      "Choices",
+      `<h1>Choices</h1><lf-dial id="dial"><lf-group id="choices"><h2>Which should I build?</h2><p class="gist">Forty rows.</p>` +
+        `<lf-table id="rows" answers="Build, Park"><table><thead><tr><th>Name</th><th>Change</th><th>Cost</th></tr></thead><tbody>${rows}</tbody></table></lf-table></lf-group></lf-dial>`,
+    ),
+    { packages: ["reading", "detail", "table"] },
+  );
+  await openPage(page, served.url);
+  for (const width of [1440, 1100]) {
+    await resized(page, width, 900);
+    await page.locator("#r12").evaluate((row) => {
+      scrollBy({ top: row.getBoundingClientRect().top - 300, behavior: "instant" });
+    });
+    await rendered(page);
+    const bar = await boxOf(page.locator(".lf-dial-bar"));
+    const first = await boxOf(page.locator("#rows thead th").first());
+    const last = await boxOf(page.locator("#rows thead th").last());
+    expect(bar.y).toBeCloseTo(0, 1);
+    expect(first.y).toBeCloseTo(bar.y + bar.height, 1);
+    // No row shows beside the dial, above the names.
+    expect(bar.x).toBeLessThanOrEqual(first.x + 1);
+    expect(bar.x + bar.width).toBeGreaterThanOrEqual(last.x + last.width - 1);
+  }
+  const reading = await page.evaluate(() => scrollY);
+  await page.getByRole("radio", { name: /^Read/ }).focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("radio", { name: /^Read/ })).toBeFocused();
+  await rendered(page);
+  expect(await page.evaluate(() => scrollY)).toBeCloseTo(reading, 0);
+});

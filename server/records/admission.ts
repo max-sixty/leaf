@@ -8,17 +8,20 @@
  * builder operates on typed event fields rather than untyped records.
  */
 import {
+  DateTime,
   Effect,
   Equal,
   FileSystem,
+  Option,
   Path,
   type PlatformError,
   Predicate,
   Result,
 } from "effect";
-import { givesAnswer } from "../../browser/runtime/lib/question";
-import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
+import { givesAnswer } from "../../browser/runtime/shared/question";
+import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
+import { parseRfc3339Utc } from "../platform/rfc3339";
 import {
   dataBindings,
   judgeDataReading,
@@ -30,7 +33,7 @@ import {
   type LfElementRecord,
   type SourceDocument,
   elementMarkup,
-  quotedIn,
+  inReadonlyDemo,
 } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds } from "../source/passages";
@@ -100,7 +103,7 @@ import {
   recordedOwner,
 } from "./projection";
 import { questionsInWords } from "./questions";
-import { type DistributiveOmit, isOpen } from "./standing";
+import { type DistributiveOmit, isOpen } from "./work-status";
 import { parentTaskError } from "./goals";
 import { readContractError } from "./read-state";
 import { type TaskReading } from "./tasks";
@@ -108,8 +111,8 @@ import { WorkReading, agentInputs, attentionReading, pageWork } from "./workflow
 import {
   type ThreadStructure,
   contents,
-  restatedReading,
-  restatedUnder,
+  invalidatedReading,
+  invalidatedUnder,
   retractions,
   spokenMessages,
   threadNames,
@@ -283,7 +286,7 @@ export interface LoadPageSnapshotOptions {
 
 /**
  * Load the newest and batch-named stored revisions, active vocabulary, data
- * publications, and bound files (`files@50.json`) for `pageDir` once in Effect,
+ * publications, and bound files (`files.json`) for `pageDir` once in Effect,
  * returning a pure `PageView` snapshot for admission.
  */
 export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
@@ -377,7 +380,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
 /**
  * Check whether this Leaf may write events to `pageDir`: returns the
- * `foreign-layer` or `newer-layer` finding from `readLayerRecord` when
+ * `older-protocol` or `newer-protocol` finding from `readLayerRecord` when
  * `layer.json` is at another page protocol, else `null`.
  */
 export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
@@ -393,7 +396,7 @@ export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
       const first = err.findings?.[0];
       if (
         first !== undefined &&
-        (first.code === "foreign-layer" || first.code === "newer-layer")
+        (first.code === "older-protocol" || first.code === "newer-protocol")
       ) {
         return Effect.succeed(toStructuredFinding(first));
       }
@@ -509,7 +512,7 @@ const stateMeaning = (
     scope,
     unit: dependencies[1]!,
     depends: [...new Set(dependencies)].sort(),
-    state: stateDefinition(origin, entry, spec, { attrs: record.attrs, registry }),
+    state: stateDefinition(origin, entry, spec),
   };
 };
 
@@ -775,10 +778,7 @@ const declaredEventError = (
     return makeFinding("undeclared-verb", { ...named, declared });
   }
   if (clearsAnswer(entry, event)) return null;
-  const complaint = schemaComplaint(
-    detailSchema(entry!, spec, { attrs: rec.attrs, registry }),
-    event.detail,
-  );
+  const complaint = schemaComplaint(detailSchema(entry!, spec), event.detail);
   if (complaint !== null) {
     return makeFinding("invalid-detail", { ...named, ...complaint });
   }
@@ -801,7 +801,7 @@ const declaredActionError = (
   }
   const err = declaredEventError(event, rec, registry);
   if (err !== null) return err;
-  if (quotedIn(rec, registry)) {
+  if (inReadonlyDemo(rec, registry)) {
     return makeFinding("quoted-widget", { tag: rec.tag, widget: event.widget });
   }
   return null;
@@ -895,7 +895,7 @@ const visualAnchorError = (
   const anchor = event.anchor;
   const part = anchor?.part;
   if (part === undefined || part.length === 0) return null;
-  if (anchor?.quote || anchor?.datum) {
+  if (anchor?.quote || anchor?.item) {
     return makeFinding("part-with-passage", { part });
   }
   const element = String(anchor?.element);
@@ -925,16 +925,16 @@ const datumAnchorError = (
   const bound =
     rec !== undefined &&
     [...dataBindings([rec], registry)].some((binding) => binding.source === source);
-  if (!bound) return makeFinding("datum-unbound-source", named);
+  if (!bound) return makeFinding("item-unbound-source", named);
   const reading = view.source(source, registry);
   if (reading === null) {
     return view.supplied.has(source)
       ? null
-      : makeFinding("datum-unsupplied-source", named);
+      : makeFinding("item-unsupplied-source", named);
   }
   if (anchor?.source_revision !== reading.revision) return null;
   if (reading.error !== undefined) {
-    return makeFinding("datum-undrawn-source", { ...named, why: reading.error });
+    return makeFinding("item-undrawn-source", { ...named, why: reading.error });
   }
   return null;
 };
@@ -1086,11 +1086,17 @@ const staleDecisionError = (
       newest,
     });
   }
-  const restated = restatedUnder(action, retractions(events), contents(view.within));
+  const invalidated = invalidatedUnder(
+    action,
+    retractions(events),
+    contents(view.within),
+  );
   if (
-    restated.length === 0 ||
-    (keepsSettings(action) && restated.length === 1 && restated[0] === action.widget) ||
-    restatedReading(action, new Set(restated)) !== null
+    invalidated.length === 0 ||
+    (keepsSettings(action) &&
+      invalidated.length === 1 &&
+      invalidated[0] === action.widget) ||
+    invalidatedReading(action, new Set(invalidated)) !== null
   ) {
     return null;
   }
@@ -1099,7 +1105,7 @@ const staleDecisionError = (
     verb: action.verb,
     widget: action.widget,
     revision: action.revision,
-    restated,
+    invalidated,
   });
 };
 
@@ -1141,12 +1147,12 @@ const declaredReportError = (
 };
 
 const gatesError = (
-  gates: ReadonlyArray<string> | undefined,
+  blocks: ReadonlyArray<string> | undefined,
   work: WorkReading,
 ): AdmissionFinding | null => {
-  if (gates === undefined || gates.length === 0) return null;
+  if (blocks === undefined || blocks.length === 0) return null;
   const asked = new Set(work.questions.all.map((item) => item.id));
-  for (const target of gates) {
+  for (const target of blocks) {
     if (!asked.has(target)) return makeFinding("unknown-gate-target", { target });
   }
   return null;
@@ -1161,34 +1167,41 @@ const taskError = (
     if (event.subject.kind === "thread" && !work.threads.has(event.subject.id)) {
       return makeFinding("missing-thread", { thread: event.subject.id });
     }
-    return gatesError(event.gates, work);
+    return gatesError(event.blocks, work);
   }
   if (event.kind === "reply" && event.start === undefined) {
-    return event.task?.gates !== undefined ? gatesError(event.task.gates, work) : null;
+    return event.task?.blocks !== undefined
+      ? gatesError(event.task.blocks, work)
+      : null;
   }
   if (event.kind !== "task_status" && event.kind !== "reply") return null;
 
   const identity = event.kind === "reply" ? event.start!.item : event.item;
   const running = event.kind === "reply" || event.state === "running";
-  const gates = event.kind === "task_status" ? event.gates : undefined;
+  const blocks = event.kind === "task_status" ? event.blocks : undefined;
   const named = { task: identity };
   const ownTask = work.log.ownTasks.find((each) => each.id === identity);
   if (ownTask !== undefined) {
     if (!isOpen(ownTask)) {
       return makeFinding("ended-task", { ...named, state: ownTask.outcome });
     }
-    return gatesError(gates, work);
+    return gatesError(blocks, work);
   }
 
   if (running) {
     if (!agentInputs(work).has(identity)) {
-      return makeFinding("unowed-start", { item: identity });
+      return makeFinding("not-pending-start", { item: identity });
     }
-    if (gates === undefined) return null;
+    if (blocks === undefined) return null;
   }
 
   const target = event.kind === "task_status" ? event.state : "running";
-  if (work.updates.all.some(({ id, thread }) => id === identity && thread === null)) {
+  if (
+    work.updates.all.some(
+      ({ id, thread, next_actor }) =>
+        id === identity && thread === null && next_actor !== null,
+    )
+  ) {
     if (target === "done") return null;
     return makeFinding("update-status", { item: identity, press: true });
   }
@@ -1209,7 +1222,7 @@ const taskError = (
     ) {
       return null;
     }
-    return makeFinding("unowed-update", { item: identity });
+    return makeFinding("not-pending-update", { item: identity });
   }
   return makeFinding("unknown-task", named);
 };
@@ -1377,7 +1390,7 @@ const withdrawalError = (
   event: AdmittableCommandMap["undo"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  const err = undoError(event, readings.events);
+  const err = undoError(event, readings.events, readings.registry);
   if (err !== null) return err;
   const target = readings.events.find((e) => e.id === event.undoes)!;
   const revises = (e: EventRecord) => e.kind === "edit" && e.message === target.id;
@@ -1490,11 +1503,11 @@ const recordedFacts = (
     event.anchor !== null &&
     Predicate.isString(event.anchor.element) &&
     event.anchor.element.length > 0 &&
-    event.anchor.datum === undefined &&
+    event.anchor.item === undefined &&
     event.revision !== undefined
   ) {
     let page = readings.page(event.revision);
-    if ("restated" in event && event.restated !== undefined) {
+    if ("invalidated" in event && event.invalidated !== undefined) {
       page = pageReading(page.reading, [...readings.events, event], page.revision);
     }
     const desc = described(page.reading, page.projection, event.anchor.element);
@@ -1537,10 +1550,13 @@ const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean
   const drawn = drawnSources(action, registry, page?.document, structure);
   return drawn.some((source) => {
     const reading = view.source(source, registry);
+    if (reading === null || reading.error !== undefined) return false;
+    const updated = parseRfc3339Utc(reading.updated);
+    const acted = parseRfc3339Utc(action.ts);
     return (
-      reading !== null &&
-      reading.error === undefined &&
-      Date.parse(reading.updated) > Date.parse(action.ts)
+      Option.isSome(updated) &&
+      Option.isSome(acted) &&
+      DateTime.isGreaterThan(updated.value, acted.value)
     );
   });
 };
@@ -1703,6 +1719,52 @@ export const admitEvent = (
   }
 
   return Result.succeed(Object.assign({}, event, { attention }));
+};
+
+type AttemptResolution =
+  | { readonly matched: true; readonly record: EventRecord }
+  | { readonly matched: false; readonly event: Record<string, unknown> };
+
+/**
+ * Rebase one event onto this page (`onThisPage`, `voiced`) and check attempt
+ * idempotency and conflict against `log`.
+ */
+export const resolveAttempt = (
+  log: ReadonlyArray<EventRecord>,
+  rawEvent: Readonly<Record<string, unknown>>,
+  options?: Pick<AdmitEventOptions, "voice">,
+): Result.Result<AttemptResolution, RefusedError> => {
+  const event = onThisPage(listRevisions(log), log, voiced(rawEvent, options?.voice));
+  const existing = matchingAttempt(log, event);
+  if (Result.isFailure(existing)) return Result.fail(existing.failure);
+  if (existing.success !== null) {
+    return Result.succeed({ matched: true, record: existing.success });
+  }
+  return Result.succeed({ matched: false, event });
+};
+
+/**
+ * Admit one event with attempt idempotency and conflict detection: returns an
+ * already-logged attempt with `appended: false`, or admits a fresh event against
+ * `view` with `appended: true`.
+ */
+export const admitOneEvent = (
+  view: PageView,
+  log: ReadonlyArray<EventRecord>,
+  rawEvent: Readonly<Record<string, unknown>>,
+  options: AdmitEventOptions,
+): Result.Result<
+  { readonly record: EventRecord; readonly appended: boolean },
+  RefusedError
+> => {
+  const resolved = resolveAttempt(log, rawEvent, options);
+  if (Result.isFailure(resolved)) return Result.fail(resolved.failure);
+  if (resolved.success.matched) {
+    return Result.succeed({ record: resolved.success.record, appended: false });
+  }
+  const admitted = admitEvent(view, log, resolved.success.event, options);
+  if (Result.isFailure(admitted)) return Result.fail(admitted.failure);
+  return Result.succeed({ record: admitted.success, appended: true });
 };
 
 /** Admit a batch of events sequentially against `log`; fails on the first refusal. */

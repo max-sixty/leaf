@@ -3,7 +3,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -18,11 +18,11 @@ export default defineWidget(
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.section
             .attr("id", "own")
-            .pipe(asReadingRegion({ name: "", bound: "start" }))
+            .pipe(asReadingRegion({ name: "", scrollable: "start" }))
             .attr(
               "style",
               "max-block-size:60px;overflow:auto;width:140px;white-space:nowrap",

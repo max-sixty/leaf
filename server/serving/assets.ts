@@ -139,7 +139,7 @@ const TEXT_SAMPLE_BYTES = 8000;
  * plain text rather than downloading, since type tables give source files such as `.ts`
  * and `.rs` to video and data formats, and know nothing of many others.
  */
-export const besideFileResponse = Effect.fn("assets.besideFileResponse")(function* (
+export const relativeFileResponse = Effect.fn("assets.relativeFileResponse")(function* (
   diskPath: string,
 ) {
   const known = leafType(diskPath);
@@ -159,7 +159,7 @@ export const besideFileResponse = Effect.fn("assets.besideFileResponse")(functio
  * failures and unexpected runtime defects into `[500, { error }]` while
  * logging the fault so the authored document still opens.
  */
-export const firstAnswer = Effect.fn("assets.firstAnswer")(function* (
+export const initialState = Effect.fn("assets.initialState")(function* (
   ctx: PageRequestContext,
   request: HttpServerRequest.HttpServerRequest,
   viewRevision: number | undefined,
@@ -170,7 +170,7 @@ export const firstAnswer = Effect.fn("assets.firstAnswer")(function* (
   const exit = yield* Effect.gen(function* () {
     const state = yield* ctx.source.stateFor(viewRevision);
     const body = yield* ctx.source.formatStateDelivery(state, {
-      heldBasis: request.headers["leaf-held-basis"],
+      stateKey: request.headers["leaf-state-key"],
       heldDataVersion: request.headers["leaf-data-version"],
     });
     return { state, answer: [200, body] as const };
@@ -229,6 +229,11 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       // captures still post to leaf.page's edge (`worker/src/index.ts`).
       interactionLog: ctx.ownerSource.writable || ctx.release !== null,
       marks: artifact.marks,
+      // A custom asset root is a leaf.page release's, which holds the site build's own
+      // runtime bundle rather than this server's files, so preloads walked from this
+      // server's import graph would name files missing there. That build writes its
+      // documents' preloads itself (`worker/bundle-runtime.mjs`).
+      preloadModules: customAssetRoot === null,
     });
 
     const drafts = yield* ctx.source.drafts;
@@ -254,7 +259,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       if (precomputedAnswer !== undefined) {
         [status, body] = precomputedAnswer;
       } else {
-        const first = yield* firstAnswer(ctx, request, revision);
+        const first = yield* initialState(ctx, request, revision);
         [status, body] = first.answer;
       }
       answerBlock = {
@@ -275,7 +280,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       document: artifact.document,
       revision,
       version,
-      executable: artifact.executable,
+      reloadDigest: artifact.reloadDigest,
       resources: artifact.resources,
       registry: artifact.registry,
       delivery: {

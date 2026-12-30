@@ -26,7 +26,7 @@ import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops.ts";
 
 export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,
-  severity: Schema.Literals(["error", "advice"]),
+  severity: Schema.Literals(["error", "warning"]),
   at: Schema.optionalKey(Schema.String),
   widths: Schema.optionalKey(Schema.Tuple([Schema.Int, Schema.Int])),
   samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
@@ -37,7 +37,7 @@ export type SourceFinding = typeof SourceFindingSchema.Type;
 
 export const StructuredFindingSchema = Schema.Struct({
   code: Schema.String,
-  severity: Schema.Literals(["error", "advice"]),
+  severity: Schema.Literals(["error", "warning"]),
   refuses: Schema.Boolean,
   at: Schema.optionalKey(Schema.String),
   values: Schema.Record(Schema.String, Schema.Unknown),
@@ -82,28 +82,31 @@ export const formatFindingText = (said: string, keeps?: string): string =>
 export const findingToJson = (
   finding: StructuredFinding | SourceFinding,
   options?: { readonly text?: boolean },
-): Record<string, unknown> & { readonly code: string } => {
-  const out: Record<string, unknown> & { readonly code: string } = {
-    code: finding.code,
-    severity: finding.severity,
-  };
-  if (finding.at !== undefined && finding.at.length > 0) out["at"] = finding.at;
-  if ("widths" in finding && finding.widths !== undefined) {
-    out["widths"] = [...finding.widths];
-  }
-  if (
-    "samples" in finding &&
-    finding.samples !== undefined &&
-    finding.samples.length > 0
-  ) {
-    out["samples"] = [...finding.samples];
-  }
-  if (finding.values !== undefined && Object.keys(finding.values).length > 0) {
-    out["values"] = finding.values;
-  }
-  if (options?.text) out["text"] = finding.text;
-  return out;
-};
+): {
+  readonly code: string;
+  readonly severity: "error" | "warning";
+  readonly at?: string;
+  readonly widths?: ReadonlyArray<number>;
+  readonly samples?: ReadonlyArray<string | null>;
+  readonly values?: Readonly<Record<string, unknown>>;
+  readonly text?: string;
+} => ({
+  code: finding.code,
+  severity: finding.severity,
+  ...(finding.at !== undefined && finding.at.length > 0 ? { at: finding.at } : {}),
+  ...("widths" in finding && finding.widths !== undefined
+    ? { widths: [...finding.widths] }
+    : {}),
+  ...("samples" in finding &&
+  finding.samples !== undefined &&
+  finding.samples.length > 0
+    ? { samples: [...finding.samples] }
+    : {}),
+  ...(finding.values !== undefined && Object.keys(finding.values).length > 0
+    ? { values: finding.values }
+    : {}),
+  ...(options?.text ? { text: finding.text } : {}),
+});
 
 /** Single-quoted display helper for ids, names, and expressions in diagnostics. */
 export const formatQuoted = (value: string): string => {

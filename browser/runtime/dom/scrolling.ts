@@ -43,7 +43,7 @@ import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
-import { builtIn, drawn, skipped } from "../lib/shadow-tree.js";
+import { builtIn, drawn, skipped } from "../shared/shadow-tree.js";
 import { clamp } from "../lib/rect.js";
 import { fromEnd, scrollLimit } from "../lib/scroll-range.js";
 
@@ -106,9 +106,9 @@ export const scrollsFor = (event: Event) => {
     event.key.startsWith("Arrow") ? PLAIN_PRESSES : `${PLAIN_PRESSES}, ${RADIOS}`,
   );
 };
-// The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
-// Chromium, which sends the page no move short of that.
-const FINGER_SLOP = 10;
+/** The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
+ *  Chromium, which sends the page no move short of that. */
+export const FINGER_SLOP = 10;
 let finger: { x: number; y: number } | null = null;
 /** The wheel that scrolls as one finger's travel does, each time it has gone
  *  `FINGER_SLOP` from where it landed or last answered. Null for a tap that slides less,

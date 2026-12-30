@@ -24,6 +24,8 @@ import {
   parseSync,
 } from "oxc-parser";
 import * as parse5 from "parse5";
+import { readShipped } from "../platform/shipped-js";
+import { isShippedAssetPath, servedNames } from "../platform/ts-names";
 import { pageDelivery } from "../serving/delivery";
 import { pluginRoot, statIfExists } from "../storage/files";
 import {
@@ -436,12 +438,12 @@ interface ParsedJsModule {
 }
 
 const parseJsModules = Effect.fnUntraced(function* (files: ReadonlyArray<string>) {
-  const fs = yield* FileSystem.FileSystem;
   const parsed = yield* Effect.forEach(
     files,
     (file) =>
-      fs.readFileString(file).pipe(
-        Effect.map((source): ParsedJsModule => {
+      readShipped(file).pipe(
+        Effect.map((bytes): ParsedJsModule => {
+          const source = utf8Decoder.decode(bytes);
           const result = parseSync(file, source, { sourceType: "module" });
           if (result.errors.length > 0) {
             throw new Error(`${file}: ${result.errors[0]!.message}`);
@@ -570,8 +572,9 @@ const DRESSERS: Readonly<Record<string, readonly [role: number, classes: number]
   offerActionElement: [1, 2],
   offerContentElement: [1, 2],
   actionClass: [0, 1],
+  buttonFace: [0, 1],
   selectableAttributes: [2, 1],
-  pressAttributes: [0, 1],
+  buttonAttributes: [0, 1],
   actionPress: [1, 2],
 };
 
@@ -725,7 +728,7 @@ const readMarks = (
       if (method === "setAttribute" || method === "toggleAttribute") {
         attributes(args[0], node.start);
       }
-      if (name === "keeps" || name === "keepsAttribute") {
+      if (name === "setAttrIfChanged") {
         attributes(args[1], node.start);
       }
       if (
@@ -842,11 +845,21 @@ const readBundledNonVendor = Effect.fnUntraced(function* (ext: "js" | "css") {
   const found: Array<string> = [];
   for (const dir of ["browser", "packages"]) {
     const base = pathService.join(root, dir);
-    const rels = (yield* fs.glob(`**/*.${ext}`, { root: base })).sort();
-    for (const rel of rels) {
-      if (isVendorPath(rel)) continue;
-      const full = pathService.join(base, rel);
-      if ((yield* statIfExists(full))?.type === "File") found.push(full);
+    if (ext === "css") {
+      const rels = (yield* fs.glob("**/*.css", { root: base })).sort();
+      for (const rel of rels) {
+        if (isVendorPath(rel)) continue;
+        const full = pathService.join(base, rel);
+        if ((yield* statIfExists(full))?.type === "File") found.push(full);
+      }
+    } else {
+      const rawRels = yield* fs.glob("**/*.{js,ts}", { root: base });
+      const filtered = rawRels.filter(
+        (rel) => !isVendorPath(rel) && isShippedAssetPath(`${dir}/${rel}`),
+      );
+      for (const rel of servedNames(filtered).sort()) {
+        found.push(pathService.join(base, rel));
+      }
     }
   }
   return found;
@@ -1181,7 +1194,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         const controlFacesPath = pathService.join(
           browserDir,
           "runtime",
-          "lib",
+          "shared",
           "control-faces.js",
         );
         const pagePaintPath = pathService.join(

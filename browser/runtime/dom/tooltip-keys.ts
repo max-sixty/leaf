@@ -1,5 +1,5 @@
 /* Escape's first step while a tooltip stands (lib/tooltip.js): the page's side of
-   `StandingTooltips`, which each root that draws tooltips provides, the document's
+   `OpenTooltips`, which each root that draws tooltips provides, the document's
    (document-root.js) and each thread card's (records/thread/card.js).
 
    Every tooltip under a root reports its turn while it stands, and the root tells the
@@ -29,11 +29,11 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { contents, registered } from "../lib/effect-helpers.js";
-import { nextTurn, StandingTooltips } from "../lib/tooltip.js";
+import { nextTurn, OpenTooltips } from "../lib/tooltip.js";
 import { KEY_SCOPE } from "./keyboard/key-location.js";
 import { KeyScope } from "./keyboard/key-reading.js";
 import { KeyScopeRows } from "./keyboard/key-scopes.js";
-import { onPress } from "./press.js";
+import { onPress, standsForPlace } from "./press.js";
 
 const HINT: KeyScope = {
   scope: "hint",
@@ -42,7 +42,7 @@ const HINT: KeyScope = {
   rows: [
     {
       command: "hint.dismiss",
-      title: "put the tooltip away",
+      title: "dismiss tooltip",
       keys: ["Escape"],
       does: "runs",
     },
@@ -65,7 +65,7 @@ const putAwayBelow = Atom.family((_root: number) => Atom.make(0));
 const PutAwayBelow = UiAtom.family(putAwayBelow, { name: "TooltipsPutAway" });
 const Standing = UiAtom.share(
   Atom.make((get) => get(standing.atom).size > 0),
-  { name: "TooltipsStanding" },
+  { name: "OpenTooltipsAtom" },
 );
 
 // Whether a tooltip stands under `root`, and, where two do, puts away all but the newest.
@@ -95,12 +95,12 @@ let roots = 0;
 /** The tooltips standing under a root, and the turn below which they are put away. Its
  *  Model is the root's number. */
 export const TooltipDismissal = Component.define({
-  name: "StandingTooltips",
+  name: "OpenTooltips",
   model: Schema.Number,
   message: RootMessage,
   reads: { putAway: { provider: PutAwayBelow, select: (root) => root } },
   shares: {
-    key: StandingTooltips,
+    key: OpenTooltips,
     schema: Schema.Number,
     value: ({ reads }) => reads.putAway,
     collects: { schema: Schema.Number, onChange: () => RootMessage.Reported() },
@@ -123,7 +123,9 @@ export const TooltipDismissal = Component.define({
 
 const HintMessage = UiSchema.TaggedEnum({ Pressed: {} });
 // Whether a press starts on a tooltip's box (lib/tooltip.js, `tooltipBox`), which the
-// pointer can cross onto; a press anywhere else puts the standing ones away (the header).
+// pointer can cross onto, or on a stand-in acting for current focus (such as a panel
+// rest press, `StandsWhereTheUserIs`), which must run before a chart tooltip dismisses
+// its selected point. A press anywhere else puts the standing ones away (the header).
 const onTooltip = (path: readonly EventTarget[]) =>
   path.some(
     (node) => node instanceof Element && node.getAttribute(KEY_SCOPE) === HINT.scope,
@@ -132,7 +134,11 @@ const PressAway = Subscription.make("press-away", null, () =>
   Stream.callback<typeof HintMessage.Type>((queue) =>
     registered(() =>
       onPress((_start, path) => {
-        if (standing.peek().size && !onTooltip(path))
+        if (
+          standing.peek().size &&
+          !onTooltip(path) &&
+          !standsForPlace(path)?.matches(":focus-within")
+        )
           Queue.offerUnsafe(queue, HintMessage.Pressed());
       }),
     ),

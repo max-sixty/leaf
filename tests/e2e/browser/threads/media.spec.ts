@@ -671,7 +671,7 @@ test("a step from an enlarged image to one that cannot show still steps", async 
   await expect(zoom).toHaveText("Fit");
   await btn(viewer, "Next image").click();
   const stage = viewer.locator(".lf-media-viewer-stage");
-  await expect(stage).toContainText("This image can't be shown");
+  await expect(stage).toContainText("This image can’t be shown");
   await expect(stage.getByRole("link", { name: "Open original" })).toHaveAttribute(
     "href",
     new RegExp(`/media/${name.replace(".", "\\.")}$`),
@@ -951,7 +951,7 @@ for (const [id, placement, attach] of [
   ],
   ["above-it-a-short-picture", "top", (field: Locator) => pasteSolid(field, 240, 8)],
 ] as const) {
-  test(`a tap at the comment field's edge stays the field's (${id})`, async ({
+  test(`a tap at the comment field's edge keeps its pictures and focus (${id})`, async ({
     browser,
     serve,
   }) => {
@@ -1530,19 +1530,25 @@ test(
   },
 );
 
-test("standalone media images zoom by click and keyboard", async ({ page, serve }) => {
+test("authored non-decorative images zoom by click and keyboard regardless of path", async ({
+  page,
+  serve,
+}) => {
   const { before: shot, after } = SHOT_SRC;
+  const pageShot = "/page/shot.png";
   const served = await serve(
     leafPage(
       "Standalone zoom",
       `<h1>Standalone zoom</h1><figure id="fig-hero"><img id="hero" src="${shot}" width="180" height="90" alt="System layout">` +
         `<figcaption>System layout caption</figcaption></figure>` +
+        `<figure id="fig-page"><img id="page-fig" src="${pageShot}" width="120" height="60" alt="Page capture"></figure>` +
         `<table id="grid"><thead><tr><td></td><th scope="col">Light</th></tr></thead>` +
         `<tbody><tr><th scope="row">After</th><td><img id="cell-img" src="${after}" width="120" height="60" alt="After render"></td></tr></tbody></table>` +
         `<lf-group id="pick-q" label="Pick a design"><h2>Pick a design</h2><lf-options id="pick">` +
         `<lf-option id="opt-a" label="Option A"><strong>Option A</strong><img id="opt-img" src="${shot}" width="120" height="60" alt="Option A capture"></lf-option>` +
         `<lf-option id="opt-b" label="Option B"><strong>Option B</strong></lf-option></lf-options></lf-group>` +
-        `<p><img id="deco" src="${shot}" width="60" height="30" alt=""><img id="hidden" src="${shot}" width="60" height="30" alt="Ignored" aria-hidden="true">` +
+        `<p><img id="page-bare" src="${pageShot}" width="60" height="30" alt="Page bare capture">` +
+        `<img id="deco" src="${shot}" width="60" height="30" alt=""><img id="hidden" src="${shot}" width="60" height="30" alt="Ignored" aria-hidden="true">` +
         `<a id="other-link" href="#grid"><img id="in-other-link" src="${shot}" width="60" height="30" alt="Jump to grid"></a>` +
         `<button id="btn" type="button"><img id="in-btn" src="${shot}" width="60" height="30" alt="Action icon"></button>` +
         `<a id="self-link" href="${shot}"><img id="in-self-link" src="${shot}" width="60" height="30" alt="Legacy linked"></a></p>` +
@@ -1550,15 +1556,16 @@ test("standalone media images zoom by click and keyboard", async ({ page, serve 
         `<label><input id="chk" type="checkbox"><img id="in-label" src="${shot}" width="60" height="30" alt="Toggle box"></label>` +
         `<lf-shot id="pair" view="slider" before="${shot}" after="${after}" alt="Before and after"></lf-shot>`,
     ),
-    { files: shotFiles() },
+    { files: { ...shotFiles(), "page/shot.png": examplePng(OTHER_PNG) } },
   );
   await openPage(page, served.url);
   const viewer = viewerOf(page);
   const hero = page.getByRole("img", { name: "System layout" });
   await expect(hero).toHaveAttribute("id", "hero");
   await expect(hero).toHaveAttribute("tabindex", "0");
-  await expect(hero).toHaveCSS("cursor", "zoom-in");
-  await expect(page.locator("#opt-img")).toHaveCSS("cursor", "zoom-in");
+  for (const zoomable of ["#hero", "#page-fig", "#page-bare", "#opt-img"]) {
+    await expect(page.locator(zoomable)).toHaveCSS("cursor", "zoom-in");
+  }
   await expect(
     page.locator(".lf-visual-action", { hasText: "Respond to image · After render" }),
   ).toHaveCount(1);
@@ -1589,6 +1596,8 @@ test("standalone media images zoom by click and keyboard", async ({ page, serve 
     if (returnTo) await expect(returnTo).toBeFocused();
   };
   await openAndClose(() => hero.click(), "System layout caption", hero);
+  await openAndClose(() => page.locator("#page-fig").click());
+  await openAndClose(() => page.locator("#page-bare").click());
   await openAndClose(
     async () => {
       await hero.focus();
@@ -1887,7 +1896,7 @@ test("a finger's drag captures on its lift, and a tap captures nothing", async (
   const openTouchCaptureArea = async (): Promise<Locator> => {
     await pressVisible(
       page,
-      await panelControl(page, "command:capture.area.open", "annotate", {
+      await panelControl(page, "command:capture.area.open", {
         touch: true,
       }),
       { touch: true },

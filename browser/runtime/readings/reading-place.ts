@@ -72,15 +72,14 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { holds, intersect } from "../lib/rect.js";
 import { userScrollsDown } from "../lib/scroll-range.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
+import { under, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   renderedOrder,
   renderedParent,
-  under,
-  upFrom,
   closestAcross,
   nativeLayerHolding,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
 import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
@@ -611,7 +610,7 @@ function lineAnchor(segments: Segment[]) {
 // Whether an anchor names its words by themselves: a datum's identity names its own,
 // and a quote the page holds once where the anchor looks for it needs no context.
 const namesOneCopy = (anchor: Anchor & { quote: string }) =>
-  Boolean(anchor.datum || anchor.part || !quoteRepeats(anchor));
+  Boolean(anchor.item || anchor.part || !quoteRepeats(anchor));
 // The box that scrolls `node`'s words on its own, outermost first, between it and `box`,
 // the scroller a place is read for: content taller than its own box, under an overflow
 // the reader can scroll. A box that only clips, as `overflow: hidden` around floats or

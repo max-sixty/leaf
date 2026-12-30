@@ -45,7 +45,7 @@
 
    For the other watches, present means in the document, the page and the chrome
    alike, or in a declared shadow stage whose host is connected. No observer
-   crosses a shadow boundary on its own, so shadow-stage.js, the
+   crosses a shadow boundary on its own, so shadow-root.js, the
    one door a stage is built through, hands each one it fills to `watchArrivalsIn`. A
    record names the node it moved, and what that node holds is found by walking down
    from it, through open roots, stages among them; a closed root is entered only once
@@ -75,14 +75,13 @@
    This module is the stages' one registry (`liveStages`), held weakly: a stage outlives
    its widget only as garbage. A stage built while its host was detached arrives with the
    host. */
+import { isShadowRoot, shadowHost } from "../shared/shadow-host.js";
 import {
   isElement,
-  isShadowRoot,
   openRoot,
   renderedParent,
-  shadowHost,
   treesUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import { fromEnd, scrollMoves } from "../lib/scroll-range.js";
 import { HOLD, LAYOUT } from "../lib/widget-events.js";
@@ -475,7 +474,7 @@ function announceScroll(box: Element | null) {
 //
 // A write that would leave the box where it stands writes nothing
 // (lib/scroll-range.js, `scrollMoves`, says what such a write would do), so a writer may
-// restate a position as often as it likes, as `keeps` lets one restate a DOM value.
+// restate a position as often as it likes, as `setAttrIfChanged` lets one restate a DOM value.
 // Stopping a scroll is a write of its own (`stopWhereItStands`).
 export function setScroll(box: Element, to: { top?: number; left?: number }) {
   const { scrollTop, scrollLeft } = box;
@@ -585,8 +584,8 @@ export const scrollDrawn = () => undrawn?.promise ?? null;
 // Stop the scroll the browser drives in a box, leaving the box where it stands, as a
 // landing does before it places its destination (scrolling.js, `stopBrowserScroll`)
 // and a step (`stepTo`). It is the one scroll
-// write meant to move nothing, which the write watch knows by this name
-// (tests/write_watch.js, `EXPECTED_SCROLLS`). An instant write alone stops too little:
+// write meant to move nothing, which the write watch knows by its two writes
+// (tests/write_watch.js). An instant write alone stops too little:
 // no instant write, even one that moves the box, stops the smooth scroll a key such as
 // PageDown sets off, in Chromium or Firefox, and Firefox doesn't stop any smooth scroll
 // for a write of the position the page last saw (Chromium 158 and Firefox 159). So a

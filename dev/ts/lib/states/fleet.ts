@@ -3,6 +3,7 @@
  */
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
+import type { ServedLivePage } from "../../../../browser/types/contract.ts";
 import { EventRecord } from "../../../../server/records/events.ts";
 import { settle, textField, waitUntilReady } from "../browser.ts";
 import { decodeJsonSync } from "../cli.ts";
@@ -24,6 +25,7 @@ export interface FleetRow {
     title: string | null;
     readonly target: null;
     thread: string | null;
+    offer: ServedLivePage["questions"][number]["offer"];
   }>;
   readonly threads: { readonly open: number; readonly unread: number };
   readonly unread_threads: Array<{
@@ -76,6 +78,7 @@ export const fleetRow = (
       title: null,
       target: null,
       thread: null,
+      offer: null,
     })),
     threads: { open: unread, unread },
     unread_threads: Array.from({ length: unread }, (_, n) => ({
@@ -101,7 +104,7 @@ export const serveListing = async (
   const listing = JSON.stringify({ reading: "fixture", pages });
   // This stands in for the whole stream, the page's own news included, so the page keeps
   // the state it read as it loaded and can't catch up with a later one.
-  await page.route("**/api/news*", async (route) => {
+  await page.route("**/api/stream*", async (route) => {
     if (!route.request().url().includes("pages=1")) {
       await route.continue();
       return;
@@ -154,7 +157,7 @@ export async function fleetRowMarks(
   const pages = [
     fleetRow(origin, "baffles", "Fit the squirrel baffles", "Claude", 2, 1, {
       activity: {
-        step: { kind: "terminal", since: null },
+        step: { kind: "awaiting_user", since: null },
       },
     }),
     importer,
@@ -289,10 +292,39 @@ export async function fleetAgentOrder(
     activity: { step },
   };
   const camera = fleetRow(origin, "camera", "Nest box camera", "Claude", 1, 0);
-  camera.questions[0]!.title = "Which box should it watch first?";
+  const asks = (row: FleetRow, title: string, ...names: ReadonlyArray<string>) => {
+    const question = row.questions[0]!;
+    question.title = title;
+    const choices = names.map((name, n) => ({
+      id: `c${n}`,
+      name: name.replace("*", ""),
+      recommended: name.endsWith("*"),
+    }));
+    question.offer = { choices, reading: "listed" };
+    return row;
+  };
   const pages = [
-    camera,
-    fleetRow(origin, "release", "Ship the importer release", "Claude", 1, 1, importer),
+    asks(
+      camera,
+      "Which box should it watch first?",
+      "The oak by the gate*",
+      "The barn",
+    ),
+    asks(
+      fleetRow(
+        origin,
+        "release",
+        "Ship the importer release",
+        "Claude",
+        1,
+        1,
+        importer,
+      ),
+      "Ship it today, with the slow count?",
+      "Ship it, and mend the count next week",
+      "Hold it until the count is quick*",
+      "Ship it without the count",
+    ),
     fleetRow(origin, "schema", "Schema review", "Claude", 1, 0, {
       ...importer,
       activity: working,
@@ -308,27 +340,117 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, pages);
 }
 
+/** The Summary, with Main and two threads in its chat: a long one the agent is at work
+ *  on, and one that waits on the user. */
 export async function fleetSummary(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   const served = ctx.requireServed();
-  const ask = (attempt: string, text: string) =>
-    served.client.post({ kind: "comment", attempt, text });
-  await ask("stills-asked-merge", "did anything get merged without a review?");
-  const asked = await ask("stills-asked-slow", "why is the count so slow?");
-  await asAgent(ctx, "thread", "reply", [
-    String(asked["id"]),
-    "--text",
+  const ask = async (attempt: string, text: string, item?: string) => {
+    const anchor = item && { anchor: { element: "fleet", item } };
+    const asked = await served.client.post({
+      kind: "comment",
+      attempt,
+      text,
+      ...anchor,
+    });
+    return String(asked["id"]);
+  };
+  const reply = (to: string, text: string, ...more: ReadonlyArray<string>) =>
+    asAgent(ctx, "thread", "reply", [to, "--text", text, ...more]);
+  const main = await ask(
+    "stills-asked-merge",
+    "did anything get merged without a review? and why is the count so slow?",
+    "chat:main",
+  );
+  const slow = await ask("stills-asked-slow", "why is the count so slow?");
+  await reply(
+    slow,
     "It counts every photo twice. The camera started saving a thumbnail beside each " +
       "photo on Friday, and the count reads both.\n\nSkipping the thumbnails would " +
       "halve what's left, to about an hour.",
-  ]);
+  );
+  const answered = (attempt: string, text: string) =>
+    served.client.post({ kind: "reply", attempt, parent: slow, text });
+  await answered("stills-asked-skip", "skip them. does anything else read them?");
+  await reply(
+    slow,
+    "Only the gallery, which wants them. The count now reads the photos alone, and " +
+      "last night's 4,100 take 48 minutes.",
+  );
+  await answered("stills-asked-faster", "still slow. what's the rest of it?");
+  await reply(
+    slow,
+    "Opening each photo to find its date. The date is in the file's name too, so I can " +
+      "read it there and open only the ones named by hand.",
+    "--task",
+    "Read each photo's date from its name",
+    "--running",
+    "timing it on last night's photos",
+  );
+  await reply(
+    main,
+    "One was: the importer's new column names, last night. Its tests passed.\n\n" +
+      `The count has its own thread: [Why the count is slow](#thread=${slow}).`,
+  );
+  await served.client.post({
+    kind: "reply",
+    attempt: "stills-asked-review",
+    parent: main,
+    text: "who should look at the column names?",
+  });
+  await reply(main, "The schema review knows them best. Shall I ask it?", "--question");
+  const bracket = await ask(
+    "stills-asked-bracket",
+    "which bracket fits the thick poles?",
+  );
+  await reply(bracket, "The 60 mm one. Shall I order three?", "--question");
   await fleetAgentOrder(page, ctx);
   await page.getByRole("button", { name: "Summary" }).click();
+  await ctx.expect(page.locator(".lf-fleet-talk")).toHaveCount(3);
+  await settle(page);
+}
+
+const openCount = async (page: Playwright.Page, ctx: DriveContext) => {
+  await page.locator(".lf-fleet-talk", { hasText: "why is the count" }).click();
   await ctx
-    .expect(page.getByRole("listitem").filter({ hasText: "so slow?" }))
-    .toContainText("counts every photo twice");
+    .expect(page.locator(".lf-fleet-log").getByText("Opening each photo"))
+    .toBeVisible();
+  await settle(page);
+};
+
+/** The Summary with one of the chat's threads open in the list's place. */
+export async function fleetThread(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetSummary(page, ctx);
+  await openCount(page, ctx);
+}
+
+/** The Summary's chat over the whole width, with a thread open beside the list. */
+export async function fleetChat(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetSummary(page, ctx);
+  await page.getByRole("radio", { name: "Chat", exact: true }).click();
+  await openCount(page, ctx);
+}
+
+/** The Summary once one of its questions is answered there. */
+export async function fleetSummaryAnswered(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetSummary(page, ctx);
+  await page.route("**/api/pages/*/answer", (route) =>
+    route.fulfill({ body: '{"ok":true}', contentType: "application/json" }),
+  );
+  const choice = page.getByRole("button", { name: "Hold it until the count is quick" });
+  await choice.click();
+  await ctx.expect(choice).toHaveAttribute("aria-pressed", "true");
   await settle(page);
 }
 
@@ -370,7 +492,10 @@ export async function fleetSessions(
   await fleetAgentOrder(page, ctx);
   const group = page.getByRole("button", { name: /^Sessions without a page/ });
   await group.click();
-  const first = group.locator("xpath=..").locator(".lf-fleet-row-shell").first();
+  const first = page
+    .locator(".lf-fleet-band", { has: group })
+    .locator(".lf-fleet-row-shell")
+    .first();
   await first.hover();
   await first.getByRole("button", { name: /^Details and actions for/ }).click();
   await page.getByRole("button", { name: "Ask for a page" }).click();

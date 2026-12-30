@@ -34,14 +34,14 @@
    both (`adopt`). The maintainer asked for the simplest rule that loses no words: a join
    never judges by the text whether one copy already holds the other's words, so some can
    stand twice, for the user to delete. It goes by the generations each copy holds or was
-   written over, which the joined one lists as its parts (`lib/draft-parts.ts`). Once the
+   written over, which the joined one lists as its parts (`shared/draft-parts.ts`). Once the
    log holds a part, however late, the server takes its words out of the draft, whose
    attempt stays, and leaves those typed since. A part knows nothing of a Cancel, so words
    another tab discards while they are on their way here come back beside this document's.
 
    The server's store names itself, and nothing this document heard from one store goes
    back. A store that replaced it, as a new leaf.page release starts one, gets this
-   document's words (`hearReading`). On leaf.page the first write starts the visitor's
+   document's words (`applyDraftsSnapshot`). On leaf.page the first write starts the visitor's
    private page. An exported page has no server, so its drafts last as long as its tab. */
 
 import {
@@ -50,9 +50,12 @@ import {
   Context,
   Effect,
   Equal,
+  FetchHttpClient,
   FiberHandle,
   FiberMap,
   FiberSet,
+  HttpClientRequest,
+  HttpClientResponse,
   KeyValueStore,
   Layer,
   Option,
@@ -65,14 +68,15 @@ import {
 } from "../base/effect-runtime.js";
 import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
-import { executeHttp, received } from "../transport/http.js";
-import { getService } from "../base/document-context.js";
 import { Errors } from "../transport/errors.js";
-import { Notifications } from "../transport/notifications.js";
+import {
+  Notifications,
+  type NotificationsService,
+} from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
-import { withoutParts, type JoinedPart, type Parted } from "../lib/draft-parts.js";
+import { withoutParts, type JoinedPart, type Parted } from "../shared/draft-parts.js";
 import { differing } from "../lib/text-alignment.js";
 import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
@@ -85,9 +89,9 @@ import type {
   ServedDraft,
   ServedDraftWriteResponse,
   ServedDraftsResponse,
-  ServedNewsEvent,
+  ServedFreshnessEvent,
 } from "../../types/contract.js";
-import type { Caret } from "../base/held-place.js";
+import { CaretSchema, type Caret } from "../base/saved-position.js";
 import type { Anchor, DraftDrawing } from "../../types/domain.js";
 import type { NoticePress } from "../transport/notifications.js";
 
@@ -112,7 +116,7 @@ type SettledDraft = {
 type DraftRecord = ActiveDraft | SettledDraft;
 type DraftsReading = ServedDraftsResponse;
 type DraftWriteResponse = ServedDraftWriteResponse;
-type DraftsNews = ServedNewsEvent["drafts"];
+type DraftsFreshness = ServedFreshnessEvent["drafts"];
 type DraftCopy = {
   record: DraftRecord;
   pending: { attempt: string | null; payload?: DraftPayload | undefined } | null;
@@ -370,7 +374,7 @@ class DraftTransferError extends Schema.TaggedError<
 >()("DraftTransferError", { message: Schema.String }) {}
 
 export type DraftsService = Readonly<{
-  hearDrafts: (news: DraftsNews) => void;
+  syncDrafts: (freshness: DraftsFreshness) => void;
   catchUp: () => void;
 }>;
 
@@ -380,6 +384,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const serverClient = yield* ServerClient;
+      const errors = yield* Errors;
+      const notifications = yield* Notifications;
       const registry = yield* AtomRegistry.AtomRegistry;
       const browserStore = KeyValueStore.toSchemaStore(
         yield* KeyValueStore.KeyValueStore,
@@ -397,7 +403,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // The store this document last heard and its version then, from a reading or from a
       // write that was the only change since one. A document served without its drafts
       // has heard none until its news first arrives.
-      let heard: { store: string | null; version: number } = {
+      let applied: { store: string | null; version: number } = {
         store: null,
         version: 0,
       };
@@ -489,9 +495,9 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // started a store of its own, has a version that orders nothing here. Its words, or
       // its settlement, go to this store, with permission to replace a generation this
       // document knows (`replaces`). On a conflict the answer carries the newer draft.
-      const hearReading = ({ store, version, drafts }: DraftsReading) => {
-        if (store !== heard.store || version > heard.version)
-          heard = { store, version };
+      const applyDraftsSnapshot = ({ store, version, drafts }: DraftsReading) => {
+        if (store !== applied.store || version > applied.version)
+          applied = { store, version };
         Atom.batch(() => {
           const known = new Set([
             ...registry.get(copies).keys(),
@@ -525,7 +531,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           const record = activeDraftRecord(ctx);
           if (!record || pending || !cameBack.delete(record.attempt)) continue;
           void afterPresentation(() =>
-            getService(Notifications).notice("Not sent. Kept as a draft", {
+            notifications.notice("Not sent. Kept as a draft", {
               press: currentWritingPlace() && RESUME_WRITING,
               stands: (get) => activeDraft(get, ctx) !== null,
             }),
@@ -537,7 +543,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // document's words go over (`replaces`) leaves them standing; any other is another
       // tab's or device's, which takes in the words this document has yet to send
       // (`adopt`).
-      const heardWrite = (
+      const applyDraftWriteResponse = (
         ctx: string,
         sent: DraftRecord,
         { written, settled, store, version, record }: DraftWriteResponse,
@@ -549,7 +555,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         if (!copy || (copy.store === store && copy.version > version)) return;
         // A newer read may have skipped this context while its write was pending; start a
         // fresh read that supersedes any older read still in flight.
-        if (store === heard.store && heard.version > version) runRead(readDraftsOnce);
+        if (store === applied.store && applied.version > version)
+          runRead(readDraftsOnce);
         const held = recordOf(record);
         const own =
           written || (settled && !held) || (held && replaces(copy, held.attempt));
@@ -565,8 +572,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           );
         // A write that was the only change since the reading this document took leaves it
         // holding the next one, which its news need not have it read again.
-        if (written && store === heard.store && version === heard.version + 1)
-          heard = { store, version };
+        if (written && store === applied.store && version === applied.version + 1)
+          applied = { store, version };
         const landed = acknowledged && copy.record === sent;
         // The server has settled some or all of the words this wrote, as sent or discarded.
         if (landed && !sent.settled && held?.text !== sent.text)
@@ -580,37 +587,23 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         });
       };
 
-      // What the news last said of the drafts (`hearDraftsInLayer`).
-      let news: DraftsNews | null = null;
-      const behind = ({ store, version }: DraftsNews) =>
-        store !== heard.store || version > heard.version;
-      // A read that lands behind the news, which named a later version of the same store
+      // Latest freshness metadata seen for drafts (`syncDraftsInLayer`).
+      let latestFreshness: DraftsFreshness | null = null;
+      const behind = ({ store, version }: DraftsFreshness) =>
+        store !== applied.store || version > applied.version;
+      // A read that lands behind the freshness event, which named a later version of the same store
       // while it was out, reads again. A read that fails stops, and the clock's tick
       // tries again (`catchUp`).
       const readDraftsOnce: Effect.Effect<void> = Effect.gen(function* () {
-        const payload = yield* executeHttp(
-          config.pageUrl("api/drafts"),
-          { headers: serverClient.documentHeaders() },
-          (response) =>
-            Effect.gen(function* () {
-              if (!serverClient.admitResponse(response)) {
-                return yield* new DraftTransferError({
-                  message: "drafts belong to another delivery",
-                });
-              }
-              if (!response.ok) {
-                return yield* new DraftTransferError({
-                  message: `drafts returned HTTP ${response.status}`,
-                });
-              }
-              return yield* received((): Promise<DraftsReading> => response.json());
-            }),
-        ).pipe(serverClient.whileAnswering);
-        hearReading(payload);
+        const payload = yield* serverClient
+          .requestJson("GET /api/drafts", { what: "drafts" })
+          .pipe(serverClient.whileAnswering);
+        applyDraftsSnapshot(payload);
         tellUnsent();
       }).pipe(
         Effect.repeat({
-          while: () => news?.store === heard.store && behind(news),
+          while: () =>
+            latestFreshness?.store === applied.store && behind(latestFreshness),
         }),
         Effect.ignore,
       );
@@ -641,43 +634,45 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         record: DraftRecord,
         keepalive: boolean = false,
       ) =>
-        executeHttp(
-          config.pageUrl("api/draft"),
-          {
-            method: "POST",
-            headers: serverClient.documentHeaders({
-              "Content-Type": "application/json",
-            }),
-            body: JSON.stringify({
-              context,
-              expect: expect.filter((attempt) => attempt !== null),
-              unanswered: unanswered.length > 0 ? unanswered : undefined,
-              record,
-            }),
-            keepalive,
-          },
-          (response) =>
-            Effect.gen(function* () {
-              const readable = serverClient.admitResponse(response);
-              if (!response.ok) {
-                return yield* new DraftTransferError({
-                  message: `draft write returned HTTP ${response.status}`,
-                });
-              }
-              const answer: DraftWriteResponse = yield* received(() => response.json());
-              // Another delivery's answer still says that this document's words landed,
-              // these or an earlier write's. Unread, it would leave every later write
-              // naming a generation the server no longer holds, and refused.
-              const landed =
-                answer.written ||
-                copyOf(context)?.ours.has(answer.record?.attempt ?? "");
-              if (!readable && !landed) {
-                return yield* new DraftTransferError({
-                  message: "draft answer belongs to another delivery",
-                });
-              }
-              return answer;
-            }),
+        Effect.scoped(
+          serverClient.pageHttp
+            .execute(
+              HttpClientRequest.post(config.pageUrl("api/draft")).pipe(
+                HttpClientRequest.bodyJsonUnsafe({
+                  context,
+                  expect: expect.filter((attempt) => attempt !== null),
+                  ...(unanswered.length > 0 && { unanswered }),
+                  record,
+                }),
+              ),
+            )
+            .pipe(
+              Effect.provideService(FetchHttpClient.RequestInit, { keepalive }),
+              Effect.flatMap((response) =>
+                Effect.gen(function* () {
+                  const readable = serverClient.admitResponse(response);
+                  yield* HttpClientResponse.filterStatusOk(response);
+                  const answer = (yield* response.json) as DraftWriteResponse | null;
+                  if (!answer || typeof answer !== "object") {
+                    return yield* new DraftTransferError({
+                      message: "draft write returned no JSON object",
+                    });
+                  }
+                  // Another delivery's answer still says that this document's words landed,
+                  // these or an earlier write's. Unread, it would leave every later write
+                  // naming a generation the server no longer holds, and refused.
+                  const landed =
+                    answer.written ||
+                    copyOf(context)?.ours.has(answer.record?.attempt ?? "");
+                  if (!readable && !landed) {
+                    return yield* new DraftTransferError({
+                      message: "draft answer belongs to another delivery",
+                    });
+                  }
+                  return answer;
+                }),
+              ),
+            ),
         ).pipe(serverClient.whileAnswering);
 
       // The entries this document has in the browser's store, by attempt, and those it
@@ -704,7 +699,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           const { record, pending, store, version } = copy;
           const records: DraftRecord[] = wroteOnFrom(ctx);
           const apart = new Set(records.map(({ attempt }) => attempt));
-          const keepsSaved = going || registry.get(missedAtom) || store !== heard.store;
+          const keepsSaved =
+            going || registry.get(missedAtom) || store !== applied.store;
           if (pending || (keepsSaved && draftHoldsWork(ctx))) records.push(record);
           const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
           for (const [i, each] of records.entries()) {
@@ -824,7 +820,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                 yield* Effect.ignore(browserStore.remove(over));
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
-              Atom.batch(() => heardWrite(ctx, sent, answer));
+              Atom.batch(() => applyDraftWriteResponse(ctx, sent, answer));
             }
           }),
           { onlyIfMissing: true },
@@ -839,18 +835,20 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // every write. Another store, or a later version of this one, is read again,
       // though a store at version 0 holds no drafts to read. News that reaches the page
       // also sends on the words waiting for the server.
-      const hearDraftsInLayer = (heardNews: DraftsNews) => {
-        news = heardNews;
+      const syncDraftsInLayer = (freshness: DraftsFreshness) => {
+        latestFreshness = freshness;
         flushWaiting();
-        if (!behind(heardNews)) return tellUnsent();
-        if (heardNews.version === 0) return hearReading({ ...heardNews, drafts: {} });
+        if (!behind(freshness)) return tellUnsent();
+        if (freshness.version === 0)
+          return applyDraftsSnapshot({ ...freshness, drafts: {} });
         readDraftsInLayer();
       };
-      // The clock's tick sends the words still waiting, and reads the drafts the news
-      // named where no read brought them.
+      // The clock's tick sends the words still waiting, and reads the drafts the freshness
+      // event named where no read brought them.
       const catchUp = () => {
         flushWaiting();
-        if (news && news.version !== 0 && behind(news)) readDraftsInLayer();
+        if (latestFreshness && latestFreshness.version !== 0 && behind(latestFreshness))
+          readDraftsInLayer();
       };
 
       // Leaving asks while the log has yet to answer for a gesture, which only this
@@ -894,7 +892,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       document.addEventListener("visibilitychange", onVisibilityChange);
 
       // The drafts start from the words the browser kept, then those the document was
-      // served with (`lf-drafts`), heard as any reading is (`hearReading`). A document
+      // served with (`lf-drafts`), heard as any reading is (`applyDraftsSnapshot`). A document
       // served without them, as a release's or an export's, hears them in its first
       // news, or has none.
       const entries = config.offlineInteractive
@@ -912,7 +910,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       }
       for (const ctx of left.keys()) takeLeft(ctx);
       const served = document.getElementById("lf-drafts")?.textContent;
-      if (served) hearReading(JSON.parse(served) as DraftsReading);
+      if (served) applyDraftsSnapshot(JSON.parse(served) as DraftsReading);
       else flushWaiting();
       // Each new generation of a draft goes to the server, and each send, and each send's
       // first miss, brings what the browser keeps of its draft up to date. Only the draft
@@ -936,7 +934,12 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
             for (const ctx of new Set([...now.sending.values()].map((s) => s.ctx)))
               runBeside(keepUnsent(ctx));
           for (const [ctx, { record }] of now.copies)
-            if (was.copies.get(ctx)?.record !== record) writeDraftInLayer(ctx);
+            if (was.copies.get(ctx)?.record !== record) {
+              // Any settlement — local or adopted from another tab — ends the draft,
+              // moving errors that stood over its box to the Errors list (transport/errors.js).
+              if (record.settled) errors.passErrorsAt(ctx);
+              writeDraftInLayer(ctx);
+            }
         }),
       );
 
@@ -949,7 +952,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       );
 
       return {
-        hearDrafts: hearDraftsInLayer,
+        syncDrafts: syncDraftsInLayer,
         catchUp,
       };
     }),
@@ -978,7 +981,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 //   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
 //   message's attempt until the log names the thread);
-// - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
+// - `rewrite`: a rewrite of a message, under that message's key (thread/message-edit.js).
 // - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
 //   a message, listed only while the page shown lacks the widget whose box holds them.
 const PREFIX: Record<DraftPart, string> = {
@@ -1028,7 +1031,7 @@ export type AnchoredCommentBoxDraft = {
 // A passage comment's draft, as the anchored comment box (annotations/composing/box.js)
 // keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
 // passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
-// now. DRAFT_FORMAT identifies the record's complete current shape, which
+// now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
 // `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
   commentContext(anchorKey(anchor));
@@ -1122,7 +1125,6 @@ export const settleDraft = (ctx: string, attempt: string) => {
   };
   keepDraft(ctx, record);
   dropWritingPlace(ctx, attempt);
-  getService(Errors).passErrorsAt(ctx);
   return record;
 };
 const createDraftRecord = (
@@ -1314,19 +1316,13 @@ export const draftSends = (draft: ListedDraft) =>
 // and to the newest of all only when none does (`resumeWritingPlace`). It is mechanical
 // page state: only a content edit, a send or words given back changes its destination;
 // focus, draft mirroring and automatic recovery do not. Where there is none, a draft left
-// in another browser becomes it as the page names it (panel/left-drafts.ts). Each entry
+// in another browser becomes it as the page names it (panel/saved-drafts.ts). Each entry
 // pairs its context and caret with the active draft attempt so a stored selection applies
 // only to that generation, and settling a draft clears its matching entry. No editor node
 // is stored as identity. The stack holds the current place first followed by up to eight
 // earlier places, one per context. The entry lives in `pageEntry` (state/storage.js), so
 // every tab in this browser reads and updates one live stack across `storage` events,
 // though the words are every device's.
-const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
-const CaretSchema = Schema.Tuple([
-  Schema.Int,
-  Schema.Int,
-  Schema.optionalKey(CaretDirectionSchema),
-]);
 const WritingPlaceSchema = Schema.Struct({
   context: Schema.String,
   selection: Schema.NullOr(CaretSchema),
@@ -1403,8 +1399,8 @@ export const RESUME_WRITING: NoticePress = {
   command: "writing.resume",
   stands: (get) => get(hasWritingPlaceAtom),
 };
-export function noticeDraftKept(ctx: string) {
-  getService(Notifications).notice("Draft kept", {
+export function noticeDraftKept(ctx: string, notifications: NotificationsService) {
+  notifications.notice("Draft kept", {
     stands: (get) => activeDraft(get, ctx) !== null,
     press: currentWritingPlace() && RESUME_WRITING,
   });

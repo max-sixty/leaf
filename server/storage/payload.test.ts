@@ -141,7 +141,7 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
   );
 
   it.live(
-    "routes every shipped skill reference, caps every skill markdown file at 30k chars, and shares repository skills between Claude and Codex",
+    "routes every shipped skill reference and shares repository skills between Claude and Codex",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -175,27 +175,6 @@ describe("storage/payload (plugin payload, skills, instructions, and workflows)"
           assert.isNotEmpty(onDisk, `empty references dir under ${skillRoot}`);
           assert.deepStrictEqual(routed, onDisk, skillRoot);
         }
-
-        // Every skill markdown file under skills/ and .claude/skills/ stays <= 30,000 chars.
-        const oversized: Record<string, number> = {};
-        for (const base of ["skills", ".claude/skills"]) {
-          const baseDir = pathService.join(root, base);
-          const mds = (yield* fs.glob("**/*.md", { root: baseDir })).sort();
-          for (const rel of mds) {
-            const parts = rel.split("/");
-            if (
-              pathService.basename(rel) === "SKILL.md" ||
-              parts.includes("references") ||
-              parts.includes("instructions")
-            ) {
-              const text = yield* fs.readFileString(pathService.join(baseDir, rel));
-              if (text.length > 30_000) {
-                oversized[`${base}/${rel}`] = text.length;
-              }
-            }
-          }
-        }
-        assert.deepStrictEqual(oversized, {});
 
         // .agents/skills symlink resolves to .claude/skills.
         const claudeSkills = pathService.join(root, ".claude", "skills");

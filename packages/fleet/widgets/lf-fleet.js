@@ -212,6 +212,7 @@ import {
 
 
 import { GlideRows } from "./glide.js";
+import { MAIN, mainMarks } from "./messages.js";
 import { addressedId,                    makeStageMount } from "./stage.js";
 import { statusMark, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
@@ -311,6 +312,8 @@ const FleetModel = Schema.Struct({
   railGroup: Schema.NullOr(RailGroupSchema),
   summaryShows: SummaryShows,
   summaryAt: Schema.Number,
+  // What the summary's chat shows (`messages.ts`).
+  summaryThread: Schema.String,
   railHidden: Schema.Boolean,
   railOverlayOpen: Schema.Boolean,
   quietOpen: Schema.Boolean,
@@ -375,6 +378,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   SetGroup: { group: RailGroupSchema },
   SetSummaryShows: { shows: SummaryShows },
   SummaryStood: { at: Schema.Number },
+  SummaryThread: { shown: Schema.String },
   SetSearch: { query: Schema.String },
   ClearFilter: {},
   Settle: { glide: Schema.Boolean },
@@ -1829,6 +1833,7 @@ const Fleet = Html.component({
       () => "both"         ,
     ),
     summaryAt: 0,
+    summaryThread: MAIN,
     railHidden: props.kept?.railHidden === true,
     railOverlayOpen: false,
     quietOpen: props.kept?.quietOpen === true,
@@ -1927,6 +1932,7 @@ const Fleet = Html.component({
     SetSummaryShows: ($, { shows }) =>
       $.evolve({ summaryShows: shows }).run(keepValue($.props, "summaryShows", shows)),
     SummaryStood: ($, { at }) => $.evolve({ summaryAt: at }),
+    SummaryThread: ($, { shown }) => $.evolve({ summaryThread: shown }),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
     // The reader looked away with the pointer still on the rail: the moves held so far
     // apply, and the rows hold again from where they now stand.
@@ -2687,6 +2693,7 @@ const Fleet = Html.component({
                     .key("stage")
                     .class("lf-fleet-stage-wrap")
                     .children(
+                      h.span.key("main").attr("hidden", "").attrs(mainMarks),
                       readonly
                         ? null
                         : h.div.class("lf-fleet-stage").onMount(
@@ -2742,7 +2749,11 @@ const Fleet = Html.component({
                                   goals: loading ? null : summary(),
                                   shows: model.summaryShows,
                                   at: model.summaryAt,
+                                  thread: model.summaryThread,
                                   glide: model.glide,
+                                  receipts: Object.values(
+                                    h.props.answers?.value?.answers ?? {},
+                                  ).map(({ thread }) => thread),
                                 },
                                 onEmit: {
                                   Opened: (question) =>
@@ -2750,6 +2761,8 @@ const Fleet = Html.component({
                                   Shows: ({ shows }) =>
                                     FleetMessage.SetSummaryShows({ shows }),
                                   Stood: ({ at }) => FleetMessage.SummaryStood({ at }),
+                                  ShowedThread: ({ shown }) =>
+                                    FleetMessage.SummaryThread({ shown }),
                                   Outdated: () => FleetMessage.Settle({ glide: true }),
                                 },
                               }),

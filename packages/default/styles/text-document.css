@@ -37,7 +37,9 @@ html[data-lf-interactive]
   border-block-end: 1px solid var(--lf-code-border);
   background: var(--lf-code-chrome);
   color: var(--lf-code-ink);
-  font: var(--lf-font-file-title);
+  font: var(--lf-font-small);
+  font-weight: 600;
+  font-family: var(--lf-mono);
   overflow-wrap: anywhere;
 }
 /* A capture wraps. `pre`'s UA `white-space: pre` is right for source, where the column

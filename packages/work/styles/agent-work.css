@@ -12,13 +12,14 @@ lf-agent-work .lf-agent-line {
   box-sizing: border-box;
   inline-size: 100%;
   padding: var(--lf-sp-2);
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
   text-align: start;
   overflow-wrap: anywhere;
 }
 .lf-agent-status {
   color: var(--lf-muted);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 .lf-agent-line[data-lf-tone="active"] .lf-agent-status,
 .lf-agent-line[data-lf-tone="active"] .lf-agent-detail {
@@ -55,7 +56,7 @@ lf-agent-work .lf-agent-line {
 .lf-agent-detail {
   display: block;
   color: var(--lf-muted);
-  font: var(--lf-font-compact);
+  font: var(--lf-font-small);
 }
 .lf-agent-latest {
   border-block-start: 1px solid var(--lf-rule);

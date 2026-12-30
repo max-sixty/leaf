@@ -35,7 +35,7 @@ lf-event::before {
   align-items: center;
   gap: var(--lf-sp-2);
   margin-block-end: var(--lf-sp-2);
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
 }
 /* The position follows both buttons, so its changing width never moves them. */
 .lf-timeline-position {
@@ -52,10 +52,11 @@ lf-event::before {
   display: grid;
   grid-template-columns: fit-content(40%) minmax(0, 1fr);
   grid-template-rows: var(--lf-timeline-ruler) repeat(var(--lf-timeline-bands, 1), auto);
-  /* The labels are the drawing's references (tokens.css, `--lf-font-status`). An event's
-     stands in a row of a stated height, so its line is as tall as its words, as a mark's
-     count is. */
-  font: var(--lf-font-status);
+  /* The labels are the drawing's references, in the small font at a medium weight. An
+     event's stands in a row of a stated height, so its line is as tall as its words, as a
+     mark's count is. */
+  font: var(--lf-font-small);
+  font-weight: 500;
   line-height: 1;
   color: var(--lf-ink);
   overflow-wrap: anywhere;
@@ -83,7 +84,8 @@ lf-event::before {
   padding-inline-end: var(--lf-sp-2);
   padding-block-end: 2px;
   border-block-start: 1px solid var(--lf-rule);
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
 }
 .lf-timeline-controls,
 .lf-timeline-ruler,
@@ -154,7 +156,8 @@ lf-event::before {
   max-inline-size: calc(100% - var(--lf-axis-x));
   overflow: hidden;
   white-space: pre;
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -236,7 +239,7 @@ lf-event::before {
   list-style: none;
   margin: var(--lf-sp-3) 0 0;
   padding: 0;
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
 }
 @media screen {
   .lf-timeline-steps {
@@ -315,7 +318,7 @@ lf-event::before {
   flex-wrap: wrap;
   gap: var(--lf-sp-1) var(--lf-sp-3);
   margin: var(--lf-sp-2) 0 0;
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
   color: var(--lf-muted);
 }
 .lf-timeline-forms > div {

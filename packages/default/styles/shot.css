@@ -136,7 +136,7 @@ lf-shot {
   max-inline-size: 100%;
   margin-inline: auto;
   anchor-scope: --lf-shot-options;
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
 }
 .lf-shot-actions,
 .lf-shot-tools {
@@ -174,7 +174,7 @@ lf-shot {
   inline-size: max-content;
   max-inline-size: calc(100vw - 32px);
   padding: var(--lf-sp-2);
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
 }
 .lf-shotchoice {
   display: flow-root;
@@ -354,7 +354,8 @@ lf-shot {
 .lf-shotcap {
   box-sizing: border-box;
   display: block;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   min-inline-size: 0;
   max-inline-size: 100%;
   padding: var(--lf-sp-1) var(--lf-sp-2);

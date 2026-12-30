@@ -4,7 +4,7 @@ nav.example-nav {
   display: flex;
   gap: var(--lf-sp-3);
   padding: var(--lf-sp-2) var(--lf-col-pad) 0;
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
 }
 nav.example-nav a {
   padding-block: 5px;

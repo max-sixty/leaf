@@ -162,8 +162,8 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   inset-inline-start: calc(anchor(center) - var(--lf-dial-sheet) / 2);
   inline-size: var(--lf-dial-sheet);
   transition:
-    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
-    opacity var(--lf-motion-disclosure) var(--lf-motion-ease);
+    translate var(--lf-motion-disclosure) ease-out,
+    opacity var(--lf-motion-disclosure) ease-out;
   @starting-style {
     translate: 0 -4px;
     opacity: 0;
@@ -237,10 +237,10 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-accent) 14%, transparent);
   pointer-events: none;
   transition:
-    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
-    opacity var(--lf-motion-disclosure) var(--lf-motion-ease),
-    inset-inline-start var(--lf-motion-fold) var(--lf-motion-ease),
-    block-size var(--lf-motion-fold) var(--lf-motion-ease);
+    translate var(--lf-motion-disclosure) ease-out,
+    opacity var(--lf-motion-disclosure) ease-out,
+    inset-inline-start var(--lf-motion-fold) ease-out,
+    block-size var(--lf-motion-fold) ease-out;
   @starting-style {
     translate: 0 -4px;
     opacity: 0;

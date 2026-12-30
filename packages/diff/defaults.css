@@ -206,7 +206,8 @@ lf-call-diff {
   padding: 0 12px 7px;
   background: var(--lf-code-chrome);
   color: var(--lf-code-muted);
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
 }
 
 .lf-call-line[data-lf-meta]:last-child {
@@ -236,7 +237,8 @@ lf-call-diff {
 }
 
 .lf-call-location {
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--lf-code-muted);

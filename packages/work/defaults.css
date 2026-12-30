@@ -22,5 +22,6 @@ lf-open-items {
 }
 .lf-work-summary {
   padding: var(--lf-sp-2) 0;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
 }

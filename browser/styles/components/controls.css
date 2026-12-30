@@ -2,7 +2,8 @@
   display: block;
   margin-top: 2px;
   color: var(--lf-muted);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 /* A seat's resolved threads stand under one disclosure (records/thread/inline.js), whose
    threads are page threads like any other. Its summary is one line at the aim floor,
@@ -69,7 +70,8 @@
   white-space: nowrap;
   border: 1px solid transparent;
   border-radius: var(--lf-r-s);
-  font: var(--lf-font-chip);
+  font: var(--lf-font-small);
+  line-height: var(--lf-chip-lh);
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 
@@ -1550,7 +1552,8 @@ input[data-lf-voice="leaf"]::placeholder {
   align-items: center;
   justify-content: center;
   gap: 0;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   scroll-margin-block-start: var(--lf-focus-ring-landing);
@@ -2303,7 +2306,8 @@ input[data-lf-voice="leaf"]::placeholder {
     margin: 0 -3px 3px;
     padding: 0;
     color: var(--lf-ink-2);
-    font: var(--lf-font-status);
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
   /* The track under every option. It ends with the last one, however long the legend is,
      so each option brings the ground around it too, for one past that end on a fuller
@@ -2474,7 +2478,8 @@ input[data-lf-voice="leaf"]::placeholder {
   border-radius: var(--lf-r-s);
   background-color: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   color: var(--lf-ink);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 .lf-inline-action[data-lf-control]:has(> .lf-binding-sequence) {
   padding-inline: 7px 3px;
@@ -2771,7 +2776,8 @@ input[data-lf-voice="leaf"]::placeholder {
   justify-content: space-between;
   margin: 0;
   padding: 5px 8px 1px;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   color: var(--lf-muted);
 }
 /* A group's heading is its band (`.lf-rows-head` in a `.lf-rows-group`): across the

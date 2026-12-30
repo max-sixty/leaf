@@ -1655,7 +1655,8 @@
     max-height: 8lh;
     overflow-y: auto;
     color: var(--lf-ink);
-    font: var(--lf-font-code);
+    font: var(--lf-font-small);
+    font-family: var(--lf-mono);
     white-space: pre-wrap;
   }
   /* The errors the user has met (panel/errors-list.js, `errorsListView`): each says what

@@ -46,7 +46,9 @@ lf-prose-diff {
 }
 
 .lf-prose-diff-name {
-  font: var(--lf-font-file-title);
+  font: var(--lf-font-small);
+  font-weight: 600;
+  font-family: var(--lf-mono);
   overflow-wrap: anywhere;
 }
 

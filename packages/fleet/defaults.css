@@ -120,7 +120,8 @@ lf-fleet {
     flex-wrap: wrap;
     align-items: center;
     align-content: flex-start;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     block-size: 1lh;
     overflow: hidden;
   }
@@ -152,7 +153,8 @@ lf-fleet {
 
   .lf-fleet-group > .lf-fleet-group-btn {
     padding-inline: 6px;
-    font: var(--lf-font-status);
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
 
   .lf-fleet-rail-close {
@@ -219,7 +221,8 @@ lf-fleet {
   .lf-fleet-band-head,
   .lf-fleet-band-toggle {
     padding: var(--lf-sp-1) calc(2 * var(--lf-sp-2));
-    font: var(--lf-font-heading);
+    font: var(--lf-font-small);
+    font-weight: 600;
     text-align: start;
   }
 
@@ -236,7 +239,7 @@ lf-fleet {
 
   .lf-fleet-band-count {
     margin-inline-start: auto;
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     font-variant-numeric: tabular-nums;
     color: var(--lf-muted);
   }
@@ -354,7 +357,7 @@ lf-fleet {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font: var(--lf-font-compact);
+    font: var(--lf-font-ui);
     color: var(--lf-ink);
   }
 
@@ -734,7 +737,8 @@ lf-fleet {
 
   .lf-fleet-stage-empty-title {
     margin: 0;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
   }
 
@@ -749,7 +753,7 @@ lf-fleet {
     inset: 0;
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 24rem;
-    font: var(--lf-font-widget);
+    font: var(--lf-font-ui);
     background: var(--lf-ground);
     outline: none;
   }
@@ -797,7 +801,8 @@ lf-fleet {
 
   .lf-fleet-goal-about > h2 {
     margin: 0;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     text-wrap: balance;
   }
 
@@ -1016,13 +1021,14 @@ lf-fleet {
   }
 
   .lf-fleet-pop-title {
-    font: var(--lf-font-heading);
+    font: var(--lf-font-small);
+    font-weight: 600;
     color: var(--lf-ink);
     overflow-wrap: anywhere;
   }
 
   .lf-fleet-pop-meta {
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     color: var(--lf-muted);
     overflow-wrap: anywhere;
   }
@@ -1054,7 +1060,7 @@ lf-fleet {
 
   .lf-fleet-pop-label {
     padding: 2px var(--lf-sp-2);
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 
@@ -1090,7 +1096,7 @@ lf-fleet {
 
   .lf-fleet-pop-kind {
     flex: none;
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 
@@ -1127,13 +1133,13 @@ lf-fleet {
 
   .lf-fleet-landed {
     grid-column: 2 / -1;
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     color: var(--lf-muted);
   }
 
   .lf-fleet-added,
   .lf-fleet-removed {
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
     font-variant-numeric: tabular-nums;
     color: var(--lf-ok-ink);
   }
@@ -1184,7 +1190,7 @@ lf-fleet {
     overflow: visible;
     border: 0;
     background: none;
-    font: var(--lf-font-message);
+    font: var(--lf-font-ui);
   }
 
   .lf-fleet-composer .lf-compose-field {
@@ -1204,7 +1210,7 @@ lf-fleet {
  * `lf-age` has. */
 lf-fleet .lf-fleet-sub-end {
   flex: none;
-  font: var(--lf-font-fine);
+  font: var(--lf-font-small);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
   opacity: var(--lf-fleet-end-opacity, 1);

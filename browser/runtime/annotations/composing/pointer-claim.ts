@@ -1,6 +1,8 @@
 /* The presses Leaf takes from the page. At each press the claim asks, in order, for what
  * takes it: Draw mode or Capture area, Design mode, the armed aim (aim.js), and page
- * search's marked match (page-search.js). A press none of them takes is the page's.
+ * search's marked match (page-search.js). A press none of them takes is the page's. A press
+ * of the aim's that drags (dom/press.js, `pressDragged`) draws from where it began in place
+ * of its click.
  *
  * What takes a press takes all of it, whatever mode ends meanwhile, so the page under the
  * pointer never acts on part of one: its pointer events, the mouse events its release
@@ -32,7 +34,13 @@ import { inChrome } from "../../base/ui-marks.js";
 import { PRESSES } from "../../dom/control-selectors.js";
 import { focusDestination } from "../../dom/focus.js";
 import { isPageModeActive } from "../../dom/page-modes.js";
-import { claimReleaseClick, onPress, pressHolds, pressing } from "../../dom/press.js";
+import {
+  claimReleaseClick,
+  onPress,
+  pressDragged,
+  pressHolds,
+  pressing,
+} from "../../dom/press.js";
 import { hearInputs } from "../../dom/user-inputs.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
@@ -59,10 +67,12 @@ export class PointerClaim extends Context.Service<
 >()("leaf/PointerClaim") {}
 
 // What takes a press: a drag, which hears each of its pointer events until the press ends
-// or the browser takes it away, or a click, which acts as the press ends.
+// or the browser takes it away, or a click, which acts as the press ends unless it `draws`
+// and has dragged by then.
+type Click = Readonly<{ act: () => void; draws?: boolean }>;
 type Claim =
   | Readonly<{ drags: true; hear: (event: PointerEvent) => void; cancel: () => void }>
-  | Readonly<{ drags: false; act: () => void }>;
+  | (Readonly<{ drags: false }> & Click);
 
 const ROOT_MARK = {
   "capture-area": "data-lf-capture-area",
@@ -160,8 +170,8 @@ export const pointerClaimLayer = Layer.effect(
         cancel: () => tellArea({ type: "pointercancel", x: 0, y: 0 }),
       },
     };
-    const clicks = (act: (() => void) | null): Claim | null =>
-      act && !config.offlineInteractive ? { drags: false, act } : null;
+    const clicks = (click: Click | null): Claim | null =>
+      click && !config.offlineInteractive ? { drags: false, ...click } : null;
 
     // What takes a press, asked as it begins.
     const taking = (event: MouseEvent, standing: PointerMode | null): Claim | null =>
@@ -169,7 +179,9 @@ export const pointerClaimLayer = Layer.effect(
         ? event.button === 0 && outside(event)
           ? drags[standing]
           : null
-        : clicks(aim.press(event) ?? (onMarkedMatch(event) ? finder.choose : null));
+        : clicks(
+            aim.press(event) ?? (onMarkedMatch(event) ? { act: finder.choose } : null),
+          );
     // The press under way and what took it. Only the mouse events tell of a press with no
     // primary `pointer`, as Safari calls a finger's while it holds back the last one's
     // release. Such a press is forgotten as the next begins.
@@ -205,6 +217,12 @@ export const pointerClaimLayer = Layer.effect(
       return (current = { claim, pointer, done: false });
     };
 
+    // The browser shows the cursor of the element that holds the pointer.
+    const hold = ({ clientX, clientY, pointerId }: PointerEvent) =>
+      (
+        elementFromPointAcross(clientX, clientY) ?? document.documentElement
+      ).setPointerCapture(pointerId);
+
     const pointer = (event: PointerEvent) => {
       const standing = mode();
       if (event.type === "pointerdown") {
@@ -217,15 +235,21 @@ export const pointerClaimLayer = Layer.effect(
           return;
         }
         const { claim } = begin(event, standing);
-        // The browser shows the cursor of the element that holds the pointer.
-        if (claim?.drags)
-          (
-            elementFromPointAcross(event.clientX, event.clientY) ??
-            document.documentElement
-          ).setPointerCapture(event.pointerId);
+        if (claim?.drags) hold(event);
       }
-      const claim = current?.pointer && pressHolds(event) ? current.claim : null;
+      let claim = current?.pointer && pressHolds(event) ? current.claim : null;
       if (claim) {
+        if (
+          !claim.drags &&
+          claim.draws &&
+          event.type !== "pointercancel" &&
+          pressDragged(event)
+        ) {
+          const { start } = pressing()!;
+          claim = current!.claim = drags.draw;
+          hold(start);
+          draw.hear(start, write);
+        }
         if (claim.drags) {
           take(event);
           if (event.type !== "pointercancel") claim.hear(event);

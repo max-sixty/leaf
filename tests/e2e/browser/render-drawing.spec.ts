@@ -2054,6 +2054,85 @@ test("a stroke in empty space belongs to the nearest element", async ({
   );
 });
 
+test("an Alt-drag draws on the item it began on, with no mode to leave", async ({
+  page,
+  serve,
+}) => {
+  const served = await openServed(page, serve, MAP_CHOICE_PAGE);
+  const trail = page.locator("#map-trail");
+  const field = page.locator(FIELD);
+  const aimed = page.locator("[data-lf-aimed]");
+  await trail.scrollIntoViewIfNeeded();
+  const box = await boxOf(trail);
+  const [px, py] = pressed(box, [0.5, 0.5]);
+  const live = page.locator(".lf-drawing-active");
+  await page.mouse.move(px, py);
+  await page.keyboard.down("Alt");
+  await expect(aimed).toHaveCount(1);
+
+  await test.step("a hand that slips while pressing still comments", async () => {
+    await page.mouse.down();
+    await page.mouse.move(px + 5, py);
+    await page.mouse.up();
+    await expect(field).toBeFocused();
+    await expect(page.locator(MARK)).toHaveCount(0);
+  });
+
+  await test.step("a drag draws, and the aim stays on the item it began on", async () => {
+    await page.mouse.move(px, py);
+    await page.mouse.down();
+    await page.mouse.move(px + 60, py, { steps: 4 });
+    await expect(live).toHaveCount(1);
+    await page.mouse.move(px + 60, box.y - 60, { steps: 4 });
+    await rendered(page);
+    expect(
+      await aimed.evaluateAll((marked) =>
+        marked.map((mark) => mark.closest("[id]")?.id),
+      ),
+    ).toEqual(["map-trail"]);
+    // The browser draws the cursor of the element that holds the pointer.
+    expect(await cursorAt(page, px, py)).toBe("crosshair");
+    await page.mouse.up();
+    await page.keyboard.up("Alt");
+    await expect(page.locator(PENDING)).toHaveCount(1);
+    await expect(field).toBeFocused();
+    await expectDrawMode(page, false);
+    await page.keyboard.type("This one");
+    await sendDrawing(page, "the drawing");
+    const sent = await lastEvent(served);
+    expect(sent["anchor"]).toEqual({ element: "map-trail" });
+    expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
+    expect(await trail.getAttribute("selected")).toBeNull();
+  });
+
+  await test.step("strokes on one item join, and one begun on another starts its own", async () => {
+    const heading = page.locator("#map-ask-h");
+    const strokes = async (on: Locator, from: Point) => {
+      const [x, y] = pressed(await boxOf(on), from);
+      await page.keyboard.down("Alt");
+      await trace(page, [
+        [x, y],
+        [x + 40, y],
+      ]);
+      await page.keyboard.up("Alt");
+      await expect(field).toBeFocused();
+    };
+    await strokes(heading, [0.1, 0.5]);
+    await strokes(heading, [0.3, 0.5]);
+    await expect(page.locator(".lf-live")).toHaveText(/Stroke added to the drawing/);
+    await expect(page.locator(PANEL)).not.toContainText("Draft kept");
+    await strokes(page.locator("#map-street"), [0.3, 0.5]);
+    await sendDrawing(page, "the drawing on the other item");
+    const sent = await lastEvent(served);
+    expect(sent["anchor"]).toEqual({ element: "map-street" });
+    expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
+    const kept = Object.values(await storedDrafts(page)).flatMap((draft) =>
+      JSON.stringify(draft).includes("map-ask") ? [JSON.stringify(draft)] : [],
+    );
+    expect(kept).toHaveLength(1);
+  });
+});
+
 test("a draw press uses the exact target under its start", async ({ page, serve }) => {
   const served = await openServed(page, serve, MAP_CHOICE_PAGE);
   const trail = page.locator("#map-trail");

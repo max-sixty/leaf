@@ -152,8 +152,12 @@ page and never in a tooltip alone.
 ### Visual treatment carries meaning
 
 - Every border, tint, line and colour marks hierarchy or state. Leave out cards,
-  gradients and shadows that mark neither, and keep a dashed line for a distinct state,
-  such as a drag placeholder.
+  gradients and shadows that mark neither.
+- **A dashed or dotted line never draws the eye** (the maintainer's choice). It suits a
+  place that holds nothing, such as a missing picture's. Something to look at wears a
+  solid line, a wash or a coloured ink, or the rest fades, as what a playground's preset
+  leaves out does while the user points at it. Forced colours draw every line in one
+  colour, so there a dash can tell two states apart.
 - **No block wears a coloured rule down its left side.** The stripe reads as decoration
   and leaves the reader to guess what it marks. A block that has to stand apart uses its
   frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour

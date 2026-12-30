@@ -117,7 +117,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#inbox",
   }),
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
-    region: ".lf-fleet-composer",
+    region: "lf-fleet",
   }),
   makeState(
     "dynamic-request-preview",

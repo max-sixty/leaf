@@ -368,7 +368,7 @@ const putFilter: Put = async (page) => {
 };
 
 /** The diff's twenty-eighth new line, and its Comment. */
-const GUTTER = "[data-lf-datum-label='review.py · new line 28']";
+const GUTTER = "[data-lf-item-label='review.py · new line 28']";
 const GUTTER_COMMENT = `:has(> ${GUTTER}) button.lf-diff-line-comment`;
 
 const markGutterComment: Put = (page) =>

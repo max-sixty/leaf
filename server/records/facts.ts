@@ -87,7 +87,7 @@ const passagesInForce = (
 export interface DescribedElement {
   readonly tag: string;
   readonly name: string;
-  readonly says: string;
+  readonly excerpt: string;
 }
 
 export const described = (
@@ -101,7 +101,7 @@ export const described = (
   return {
     tag: node.tag,
     name,
-    says: excerptWords(
+    excerpt: excerptWords(
       passagesInForce(reading, projection).said(identity),
       [...name].length + 1 + SECTION_EXCERPT_CHARS,
     ),
@@ -125,7 +125,7 @@ const saidFacts = (
   passages: Passages,
   namedOnlyInput: ReadonlySet<string>,
 ): {
-  readonly says: Record<string, string>;
+  readonly excerpts: Record<string, string>;
   readonly names: Record<string, string>;
 } => {
   const namedOnly = new Set(namedOnlyInput);
@@ -133,19 +133,19 @@ const saidFacts = (
     const around = passages.enclosing.get(id) ?? [];
     for (let i = 0; i < around.length - 1; i++) namedOnly.add(around[i]!);
   }
-  const says = new Map<string, string>();
+  const excerpts = new Map<string, string>();
   for (const id of ids) {
     if (namedOnly.has(id)) continue;
     const words = passages.said(id);
-    if (words.length > 0) says.set(id, excerptWords(words, SECTION_EXCERPT_CHARS));
+    if (words.length > 0) excerpts.set(id, excerptWords(words, SECTION_EXCERPT_CHARS));
   }
   const names = new Map<string, string>();
   for (const [identity, node] of namedNodes(reading, ids)) {
     const name = elementName(node, reading.registry);
-    if (name.length > 0 && name !== says.get(identity)) names.set(identity, name);
+    if (name.length > 0 && name !== excerpts.get(identity)) names.set(identity, name);
   }
   return {
-    says: Object.fromEntries(says),
+    excerpts: Object.fromEntries(excerpts),
     names: Object.fromEntries(names),
   };
 };
@@ -174,7 +174,7 @@ export const ownWords = (event: WidgetEvent): Array<string> => {
 
 const actionNames = (event: WidgetEvent): Map<string, string> => {
   const out = new Map<string, string>();
-  for (const [k, v] of Object.entries(event.facts?.says ?? {})) out.set(k, v);
+  for (const [k, v] of Object.entries(event.facts?.excerpts ?? {})) out.set(k, v);
   for (const [k, v] of Object.entries(event.facts?.names ?? {})) out.set(k, v);
   return out;
 };
@@ -208,7 +208,7 @@ export const widgetFacts = (
       words = splitParagraphs(nowText).filter((p) => changed.has(p));
     }
     facts = {
-      says: {},
+      excerpts: {},
       names: elementNames(reading, [event.widget]),
       words,
     };
@@ -288,7 +288,7 @@ export const anchoredElement = (
     anchor === null ||
     anchor === undefined ||
     Object.hasOwn(anchor, "quote") ||
-    Object.hasOwn(anchor, "datum")
+    Object.hasOwn(anchor, "item")
   ) {
     return null;
   }
@@ -316,21 +316,21 @@ export const anchorContext = (
   const about = currentAnchor(thread);
   if (
     about === null ||
-    ["quote", "datum", "part", "name"].some((key) => Object.hasOwn(about, key))
+    ["quote", "item", "part", "name"].some((key) => Object.hasOwn(about, key))
   ) {
     return null;
   }
   const named = about.element;
   if (!Predicate.isString(named) || named.length === 0) return null;
   const placing = placingMessage(thread, named);
-  if (placing === null || placing.drawing?.says) return null;
+  if (placing === null || placing.drawing?.excerpt) return null;
   const element = placedElement(placing);
   if (element === null) return null;
   const result: Record<string, string> = {};
-  const { name, says } = element;
+  const { name, excerpt } = element;
   if (name.length > 0) result["name"] = name;
   const body = excerptWords(
-    name.length > 0 && says.startsWith(name) ? says.slice(name.length) : says,
+    name.length > 0 && excerpt.startsWith(name) ? excerpt.slice(name.length) : excerpt,
     SECTION_EXCERPT_CHARS,
   );
   if (body.length > 0) result["excerpt"] = body;
@@ -345,7 +345,7 @@ const KEPT_FOR_LEAF: ReadonlySet<string> = new Set([
   "attention",
   "facts",
   "meaning",
-  "says",
+  "summary",
 ]);
 
 const eventSubject = (
@@ -396,7 +396,7 @@ export const eventFacts = (
       Object.hasOwn(writers, acted.kind) &&
       (acted.kind === "action" || acted.kind === "report")
     ) {
-      facts["says"] = acted.facts?.says;
+      facts["excerpts"] = acted.facts?.excerpts;
       facts["names"] = Object.fromEntries(actionNames(acted));
       facts["words"] =
         Predicate.isObject(event.detail) && Object.hasOwn(event.detail, "words")

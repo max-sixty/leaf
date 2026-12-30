@@ -88,7 +88,7 @@ export const actionForWidget = (
     verb: string;
     detail?: Record<string, unknown>;
     attempt?: string;
-    says?: string;
+    summary?: string;
   },
   revision: number,
 ): Extract<BrowserCommand, { kind: "action" }> => ({
@@ -98,5 +98,5 @@ export const actionForWidget = (
   verb: command.verb,
   detail: structuredClone(command.detail ?? {}),
   ...(command.attempt && { attempt: command.attempt }),
-  ...(command.says && { says: command.says }),
+  ...(command.summary && { summary: command.summary }),
 });

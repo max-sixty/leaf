@@ -1,7 +1,7 @@
 /**
- * Background handover render-check pass.
+ * Background handoff render-check pass.
  *
- * Waits for a live claimant to hand the page over (`sourceHandedOver`) and for
+ * Waits for a live claimant to hand the page over (`sourceHandedOff`) and for
  * authored files to sit quiet for `QUIET_MS`, then has a child process
  * (`leaf page _read`) draw the page, so that browser work never shares the server's
  * event loop. The child appends only newly-discovered findings (`untold`) as a
@@ -35,7 +35,7 @@ import {
   activateSource,
   withActivatedPage,
 } from "../records/activation";
-import { sourceHandedOver } from "../records/activity";
+import { sourceHandedOff } from "../records/activity";
 import {
   type EventRecord,
   readEvents,
@@ -96,7 +96,7 @@ export const untold = (
   return out;
 };
 
-type HandoverError =
+type HandoffError =
   | RefusedError
   | FileLockError
   | LockTimeoutError
@@ -122,7 +122,7 @@ const unreadDigest = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string | null,
-  HandoverError,
+  HandoffError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const activation = yield* activateSource(pageDir);
@@ -132,7 +132,7 @@ const unreadDigest = Effect.fnUntraced(function* (
   return hasRead(prior, live[1]) ? null : live[1];
 });
 
-const tellFindings = Effect.fn("handover.tellFindings")(function* (
+const tellFindings = Effect.fn("handoff.tellFindings")(function* (
   pageDir: string,
   digest: string,
   dataVersion: string | null,
@@ -140,7 +140,7 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
   visuals: Readonly<Record<string, DrawnVisual>>,
 ): Effect.fn.Return<
   ReadonlyArray<Readonly<Record<string, unknown>>>,
-  HandoverError,
+  HandoffError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | WakeNotifier
 > {
   const wake = yield* WakeNotifier;
@@ -216,7 +216,7 @@ const notePass = Effect.fnUntraced(function* (
  * Take the render pass `draw` for `pageDir` if its live revision has not yet
  * been read, recording the `render_pass` observation.
  */
-export const readAndTell = Effect.fn("handover.readAndTell")(function* <R>(
+export const readAndTell = Effect.fn("handoff.readAndTell")(function* <R>(
   pageDir: string,
   draw: Effect.Effect<RenderPass, never, R>,
 ) {
@@ -238,7 +238,7 @@ export const readAndTell = Effect.fn("handover.readAndTell")(function* <R>(
 });
 
 /** Run `leaf page _read` in a child process, noting one that ends without a reading. */
-const readInChild = Effect.fn("handover.readInChild")(function* (pageDir: string) {
+const readInChild = Effect.fn("handoff.readInChild")(function* (pageDir: string) {
   const pathService = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const startedMs = yield* Clock.currentTimeMillis;
@@ -270,23 +270,23 @@ const readInChild = Effect.fn("handover.readInChild")(function* (pageDir: string
   }
 });
 
-export interface HandoverPassHandle {
+export interface HandoffPassHandle {
   /** Signal that page inputs or presence moved (`PageListingPublisher.moved`). */
   readonly notifyMoved: Effect.Effect<void>;
-  /** Inspect once whether a handover render pass is due right now (returns ms to wait or null). */
-  readonly look: Effect.Effect<number | null, HandoverError>;
+  /** Inspect once whether a handoff render pass is due right now (returns ms to wait or null). */
+  readonly look: Effect.Effect<number | null, HandoffError>;
 }
 
 /**
- * Start a scoped background Effect fiber that runs handover render checks once
+ * Start a scoped background Effect fiber that runs handoff render checks once
  * a live claimant hands the page over and authored files stay quiet for `quietMs`.
  */
-export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
+export const startHandoffPass = Effect.fn("handoff.startHandoffPass")(
   function* (options: {
     readonly pageDir: string;
     readonly quietMs?: number | undefined;
   }): Effect.fn.Return<
-    HandoverPassHandle,
+    HandoffPassHandle,
     never,
     | Scope.Scope
     | FileSystem.FileSystem
@@ -311,13 +311,13 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
     const movedQueue = yield* Queue.sliding<void>(1);
     let settledSource: string | null = null;
 
-    const look: Effect.Effect<number | null, HandoverError> = Effect.gen(function* () {
+    const look: Effect.Effect<number | null, HandoffError> = Effect.gen(function* () {
       const sourceToken = yield* sourceFingerprint(options.pageDir);
       if (sourceToken === settledSource) return null;
       const events = yield* readEvents(options.pageDir);
       const [present, turn] = yield* presence.claimantReading(options.pageDir, events);
       const savedNs = yield* revisionWritten(options.pageDir);
-      if (present.session_alive !== true || !sourceHandedOver(present, turn, savedNs)) {
+      if (present.session_alive !== true || !sourceHandedOff(present, turn, savedNs)) {
         return null;
       }
       const nowMs = yield* Clock.currentTimeMillis;

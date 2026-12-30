@@ -59,11 +59,11 @@ const hidesFocus = (tree: HTMLDetailsElement) => {
   // A user standing elsewhere keeps their place there, whatever its key.
   if (at && at !== document.body) return false;
   const datum = holdCurrentLocation()
-    ?.node.closest("[data-lf-datum]")
-    ?.getAttribute("data-lf-datum");
+    ?.node.closest("[data-lf-item]")
+    ?.getAttribute("data-lf-item");
   return (
     datum != null &&
-    [...tree.querySelectorAll(`[data-lf-datum="${CSS.escape(datum)}"]`)].some(inside)
+    [...tree.querySelectorAll(`[data-lf-item="${CSS.escape(datum)}"]`)].some(inside)
   );
 };
 

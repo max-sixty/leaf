@@ -9,10 +9,9 @@
    `--lf-font-message`; none of it takes the page's prose face. Rejected: its own 13px and
    12px, which put its qualifiers half a pixel larger than the headings and statuses
    it shares with the other lists. Three inks: the ink, the muted (`--lf-muted`, tokens.css)
-   for what qualifies a line, as every list's does, and the
-   accent for what is on the user, with the empty field's words a step dimmer
-   (`--lf-quiet`, tokens.css), as every empty box's are. The user chose a dim status,
-   so a status that reports reads in `--lf-quiet`, the dimmest words in the panel. A
+   for what qualifies a line, as every list's does, and the accent for what is on the user.
+   Empty fields and reporting statuses also read in `--lf-muted`, the dimmest words in the
+   panel. A
    report of trouble that the page retries on its own reads red, dimmer than an error
    (`data-lf-tone="blocked"`, below). Every row is one line. */
 :where(.lf-chrome) {
@@ -237,7 +236,7 @@
   }
   .lf-fp-work-item[data-lf-walked] {
     border-radius: var(--lf-r);
-    background: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
   }
   @media (forced-colors: active) {
     .lf-fp-work-item[data-lf-walked] {
@@ -267,7 +266,7 @@
      for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
      symbols, so a reader can tell it from the panel that receives keys. An open view
      keeps its usual look. The words keep their colour, because the status is already
-     at AA's 4.5:1 (`--lf-quiet`) and any dimming would take it below. A live sample's
+     at AA's 4.5:1 (`--lf-muted`) and any dimming would take it below. A live sample's
      panel shows this state whenever the page around it holds focus, so readers see it
      often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground, which
      the light scheme reaches at 0.7. Rejected: the whole row at 0.55, which put the
@@ -747,7 +746,7 @@
     --lf-field-ground: var(--lf-fp-surface);
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
-     box's face (`--lf-quiet`, text-field.js): the agent's status, whose turn a thread is,
+     box's face (`--lf-muted`, text-field.js): the agent's status, whose turn a thread is,
      and, once the caret is in, the field's word. A passing notice is news, so it reads
      a step brighter until it passes. While the agent works, its status carries the sheen
      that marks work under way (surfaces.css), from its own dim face to ink and back.
@@ -798,7 +797,7 @@
     }
   }
   .lf-fp-field leaf-text[data-lf-says="notice"] .lf-compose-placeholder-words {
-    color: var(--lf-muted);
+    color: var(--lf-ink);
   }
   /* An error the field says stands in its status's place, in the danger's ink, until
      the user's first edit (transport/errors.js). One about the field's editor covers it as at any
@@ -814,8 +813,10 @@
       .lf-fp-field leaf-text[data-lf-says="status"] .lf-compose-placeholder-words,
       .lf-fp-summary > [data-lf-voice]
     ) {
-    /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
-    --lf-sheen-rest: 0.62;
+    /* The status rests in the muted ink, which stands where ink at 64% does on the
+       light paper and where ink at 75% does on the dark, so the sheen rests between
+       the two. */
+    --lf-sheen-rest: 0.69;
     --lf-sheen-ink: var(--lf-ink);
     animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
   }
@@ -840,7 +841,7 @@
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-fp-status-prefix {
-    color: var(--lf-quiet);
+    color: var(--lf-muted);
   }
   /* A walk's stops as pips at the start of the panel's fields (records/walk-pips.ts,
      `StopPips`), in
@@ -1060,16 +1061,15 @@
     --lf-fp-asks: var(--lf-danger-ink);
   }
   /* A report in the blocked tone, a server the page can't reach or one answering with
-     its own error, reads in the danger's ink mixed with the quiet face. The words are
+     its own error, reads in the danger's ink mixed with `--lf-muted`. The words are
      red, so they agree with the icon, and greyer and dimmer than an error, since the
-     page retries on its own. Mixing with the quiet face rather than with transparency
-     keeps them above AA's 4.5:1 on the panel's ground. Rejected: the danger's ink at
-     the quiet face's 62% strength, which read 3.0:1. */
+     page retries on its own. Mixing with `--lf-muted` rather than with transparency
+     keeps them above AA's 4.5:1 on the panel's ground. */
   .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks])
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-compose-placeholder-words {
-    color: color-mix(in srgb, var(--lf-danger-ink) 60%, var(--lf-quiet));
+    color: color-mix(in srgb, var(--lf-danger-ink) 60%, var(--lf-muted));
   }
   /* Leaf's words are set in italic, as a stage direction stands apart from the lines
      spoken: its account of the agent's state, an error, a notice, or an instruction
@@ -1146,7 +1146,7 @@
     /* When folded, the card itself is the icon's tile, so the brief cleared confirmation
        washes the tile rather than drawing a second frame inside it. */
     &[data-lf-cleared] .lf-fp-card {
-      background: var(--lf-ok-wash);
+      background: var(--lf-ok-tint);
       --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
@@ -1799,7 +1799,7 @@
     display: flex;
     align-items: baseline;
     column-gap: 10px;
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     @media (pointer: coarse) {
       display: grid;
     }
@@ -2063,7 +2063,7 @@
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
     .lf-fp-summary
     > [data-lf-voice] {
-    color: var(--lf-quiet);
+    color: var(--lf-muted);
   }
   /* The tools that mark up the page (panel/menu.ts, `TOOLS`), one width each, on a second
      line where the panel hasn't room for all. A word stands at its press's start and its
@@ -2227,7 +2227,7 @@
     transition: background-color var(--lf-motion-disclosure);
   }
   &.lf-fp-seat[data-lf-cleared] {
-    background: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated] {
     position: relative;
@@ -2241,7 +2241,7 @@
     transition: opacity var(--lf-motion-disclosure);
   }
   .lf-fp-icon[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
-    box-shadow: 0 0 0 2px var(--lf-ok-wash);
+    box-shadow: 0 0 0 2px var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated][data-lf-unfocused] {
     opacity: 0.55;

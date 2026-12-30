@@ -28,7 +28,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Clock,
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   FetchFromConnection,
@@ -199,11 +199,11 @@ export const DatumThreads = UiAtom.family(
       for (const { anchor, key, resolved } of readThreads(get).threads) {
         if (
           anchor?.element === id &&
-          anchor.datum &&
+          anchor.item &&
           !resolved &&
-          !Object.hasOwn(threads, anchor.datum)
+          !Object.hasOwn(threads, anchor.item)
         )
-          threads[anchor.datum] = key;
+          threads[anchor.item] = key;
       }
       return threads;
     });
@@ -499,7 +499,7 @@ export const RepoFeed = Html.component({
               action: {
                 kind: "start",
                 text: `How does “${item.title}” in ${item.repo} connect to my work?\n\n${item.url}`,
-                datum: id,
+                item: id,
               },
             }).pipe(Command.asNoop),
           )
@@ -840,7 +840,7 @@ function card(h, item, opened, age, exhibit, origin) {
     .attr("data-angle", item.angle)
     .attr("data-topic", item.topic)
     .attrs(
-      datumMarks(item.id, origin, {
+      itemMarks(item.id, origin, {
         label: item.headline,
         identity: item.id,
       }),

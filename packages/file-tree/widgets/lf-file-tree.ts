@@ -467,7 +467,7 @@ export const FileTree = Html.component({
             Navigate.make({
               to: {
                 reference: "for",
-                datum: key,
+                item: key,
                 success: `Opened ${path}.`,
                 missing: `${path} is no longer available.`,
               },

@@ -114,6 +114,6 @@ export const answerAction = (
     widget: record.source.id,
     verb: elementDeclaration(work.registry, record.source.tag)!.question!,
     detail: { value: choice === null ? null : [choice] },
-    says: picked?.name ?? "Took back the answer",
+    summary: picked?.name ?? "Took back the answer",
   };
 };

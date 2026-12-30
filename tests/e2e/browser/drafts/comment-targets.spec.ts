@@ -637,12 +637,12 @@ test("Threads order, icon dot count, margin draft ink, reply/rewrite face, and l
   );
   await expect(thread).toHaveAccessibleName(/\bDraft\b/);
 
-  const ink2 = await tokenColour(page, "--lf-ink-2");
+  const ink = await tokenColour(page, "--lf-ink");
   const faint = await tokenColour(page, "--lf-faint");
   const draftInks = await drafts.evaluateAll((ns) =>
     ns.map((n) => getComputedStyle(n.querySelector(".lf-margin-entry-symbol")!).color),
   );
-  expect(draftInks).toEqual([ink2, ink2]);
+  expect(draftInks).toEqual([ink, ink]);
   for (let i = 0; i < 2; i += 1) {
     const draftDot = drafts
       .nth(i)
@@ -841,10 +841,10 @@ test("changed datum words keep the draft anchored on that datum", async ({
       frame = frame.parentElement;
     return {
       name: frame ? getComputedStyle(frame).positionAnchor : "",
-      datum: getComputedStyle(document.querySelector("#subject p")!).anchorName,
+      item: getComputedStyle(document.querySelector("#subject p")!).anchorName,
     };
   });
-  expect(attachment.datum.split(", ")).toContain(attachment.name);
+  expect(attachment.item.split(", ")).toContain(attachment.name);
 });
 
 test("mirrored datum retarget updates dismissed box without reopening it", async ({

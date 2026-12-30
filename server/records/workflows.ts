@@ -56,11 +56,11 @@ export type WorkflowEvidence = DistributiveOmit<
   "state" | "reason" | "delivered" | "thread"
 > & {
   readonly pickup: "opened" | "queued" | null;
-  readonly pickup_failed: boolean;
+  readonly delivery_failed: boolean;
   readonly start: ServedStart | null;
 };
 
-interface Handover {
+interface Handoff {
   readonly records: RecordCollection<UpdateTaskRecord>;
   readonly workflows: ReadonlyArray<WorkflowEvidence>;
   readonly newest: ReadonlyMap<string, number>;
@@ -140,13 +140,13 @@ const handedOver = (params: {
   readonly events: ReadonlyArray<EventRecord>;
   readonly taskReading: TaskReading;
   readonly questions: RecordCollection<QuestionRecord>;
-}): Handover => {
+}): Handoff => {
   const { threads, threadReading, page, events, taskReading, questions } = params;
-  const deliveries = new Map<string, Map<string, EventMap["pickup"]>>();
-  const first = new Map<string, EventMap["pickup"]>();
+  const deliveries = new Map<string, Map<string, EventMap["delivery"]>>();
+  const first = new Map<string, EventMap["delivery"]>();
 
   for (const event of events) {
-    if (event.kind !== "pickup") continue;
+    if (event.kind !== "delivery") continue;
     for (const eventId of event.events) {
       getOrInsert(deliveries, eventId, () => new Map()).set(event.phase, event);
       if (event.phase !== "failed" && !first.has(eventId)) first.set(eventId, event);
@@ -207,9 +207,9 @@ const handedOver = (params: {
     const record = updateTask(source.id, subject, thread, message, {
       nextActor: actor,
       answer,
-      says:
+      summary:
         thread === null && source.kind === "action" && !answersQuestion(source)
-          ? source.says
+          ? source.summary
           : undefined,
     });
     records.set(source.id, record);
@@ -269,7 +269,7 @@ const handedOver = (params: {
       session: authorRec?.session ?? null,
       failure:
         failure !== null ? { id: failure.id, attempt: failure.attempt ?? null } : null,
-      pickup_failed: failure !== null,
+      delivery_failed: failure !== null,
       start,
       started_by:
         start !== null
@@ -438,7 +438,7 @@ export class WorkReading {
   private _threadQuestions: ReadonlyArray<QuestionRecord> | undefined;
   private _questions: RecordCollection<QuestionRecord> | undefined;
   private _document: DocumentReading | null | undefined;
-  private _handover: Handover | undefined;
+  private _handover: Handoff | undefined;
   private _steps: ReadonlyMap<string, ReadonlyArray<string>> | undefined;
 
   constructor(
@@ -530,7 +530,7 @@ export class WorkReading {
     return this._document;
   }
 
-  private get handover(): Handover {
+  private get handoff(): Handoff {
     return (this._handover ??= handedOver({
       threads: this.threads,
       threadReading: this.page !== null ? this.thread : null,
@@ -542,16 +542,16 @@ export class WorkReading {
   }
 
   get workflows(): ReadonlyArray<WorkflowEvidence> {
-    return this.handover.workflows;
+    return this.handoff.workflows;
   }
 
   get updates(): RecordCollection<UpdateTaskRecord> {
-    return this.handover.records;
+    return this.handoff.records;
   }
 
   /** The place in each thread (`settle`) of its newest input, which a reply answers. */
   get newestInputs(): ReadonlyMap<string, number> {
-    return this.handover.newest;
+    return this.handoff.newest;
   }
 
   get steps(): ReadonlyMap<string, ReadonlyArray<string>> {

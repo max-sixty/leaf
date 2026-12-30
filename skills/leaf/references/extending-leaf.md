@@ -85,7 +85,7 @@ and CSS.
 
 `leaf package check PACKAGE --render` draws each example and presses its controls, but
 it refuses what the presses record. So try whatever appears only after an answer with
-`leaf page try`, on a page that uses the widget. Fix its `css-` and `js-` advice too.
+`leaf page try`, on a page that uses the widget. Fix its `css-` and `js-` warnings too.
 
 ## Widget components and lifecycle
 
@@ -170,7 +170,7 @@ a member's place have kinds of their own (`$verbs`). A `detail` schema holds the
 `h.props.state.<verb>` gives `available`, and `value` (with a `detail` schema, only the
 verb's name), `detail` and `undoable`, which a verb with a `unit` gives for each unit in
 `units[id]`. The tag's `question` verb also gives `delivered`, true once the agent has
-the answer; because the margin omits _Queued_ and _Delivered_ for answers, draw `pickup`
+the answer; because the margin omits _Queued_ and _Delivered_ for answers, draw `delivered`
 or `check` on the picked answer with `symbolSvg` from `/runtime/lib/symbols.js` and
 `.lf-picked`.
 
@@ -187,7 +187,7 @@ verb has an `attribute` record, another page, such as Fleet, can offer each memb
 name, and a press there records it without running your code. An element whose answer can
 be several takes `multiple`, which stops that.
 
-**What a press says.** Give `RecordAction` a `says`, such as `"asked the school about
+**What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
@@ -262,7 +262,7 @@ In a field of your own, call `save(value)` on input and pass the field to
 kept: `watch` calls back only with later changes. A Discard button calls `discard()`,
 which Undo reverses, unlike `clear()`.
 
-**Rows of data.** Spread `datumMarks(key, origin, { label, identity })` into each row's
+**Rows of data.** Spread `itemMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
 an answer whose `unit` is the key goes to the row. `label` is the row's name. `origin`
 comes from the input's reading, or is `null` for data the page didn't bind. Then:
@@ -399,10 +399,10 @@ the current one, with `step` raised at each landing.
 
 ## Threads, visual parts, and margin contributions
 
-From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a row's
-threads beside it rather than in the margin, once per row, where `datum` is the key you
-gave `datumMarks`. `ThreadMark` draws the button that starts and opens a thread.
-`ComposeThread.make({ datum })` opens the comment box on that row, or on the part with that
+From `/runtime/threads.js`: `ThreadCards(h, { key, props: { item } })` draws a row's
+threads beside it rather than in the margin, once per row, where `item` is the key you
+gave `itemMarks`. `ThreadMark` draws the button that starts and opens a thread.
+`ComposeThread.make({ item })` opens the comment box on that row, or on the part with that
 id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
 `effect-widget.js`, `.onMount(Contribute({ margin }))` puts an entry in the margin.
 `ThreadCards` folds resolved threads under one line, which you style by
@@ -418,7 +418,11 @@ there, waits. Raise `release` to show news it held back. When the widget stops d
 this view, the thread open in it closes, and Back to the view asks for it again. A widget
 that only hides its conversations, as behind a switch, passes `hidden: true` while it
 does. For a chat, pass `keeps: true`: a send then leaves the user in the box. The widget
-needs an `id`.
+needs an `id`. To open a thread in place of a list, follow `readThreads(get)`: `open` is the
+key of the thread that stands open, and goes to null when Back closes it, so the list
+returns then. `drafted` holds the reply the user hasn't sent in each thread, by its id. A
+whole thread draws its own Resolve on its first message, which `resolves: false` leaves to
+the view's own head. `hint` is what an empty `"reply"` part says.
 `examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)

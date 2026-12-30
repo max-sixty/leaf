@@ -547,7 +547,7 @@ export async function cardHeldStep(
   const root = assertPresent(await thread.getAttribute("data-lf-thread"));
   await asAgent(ctx, "thread", "reply", [
     root,
-    "--ephemeral",
+    "--progress",
     "--text",
     "Checking the restore script.",
   ]);

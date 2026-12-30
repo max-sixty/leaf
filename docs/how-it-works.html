@@ -301,7 +301,7 @@
               the passage they are about, any earlier replies and a note on how to
               answer.
             </p>
-            <pre><code class="language-json">{"kind": "pickup", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
+            <pre><code class="language-json">{"kind": "delivery", "phase": "opened", "events": [… "3d3051cc"], …}</code></pre>
           </li>
           <li id="step-progress">
             <h3 id="says-what-it-is-doing">It says what it is doing</h3>
@@ -310,7 +310,7 @@
               naming your agent, such as “Queued for Codex”. It then reads “Delivered”
               and “On it”, so you can tell whether it arrived.
             </p>
-            <pre><code class="language-json">{"kind": "reply", "author": "agent", "ephemeral": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
+            <pre><code class="language-json">{"kind": "reply", "author": "agent", "progress": true, "text": "Adding a dead-letter queue to the plan"}</code></pre>
           </li>
           <li id="step-revise">
             <h3 id="edits-the-page">It edits the page</h3>
@@ -507,8 +507,8 @@
                   Headless Chrome or Firefox
                   <a
                     class="source"
-                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/handover.ts"
-                    >handover.ts</a
+                    href="https://github.com/max-sixty/leaf/blob/main/server/serving/handoff.ts"
+                    >handoff.ts</a
                   >
                 </th>
                 <td>The agent checks a page, or finishes changing one</td>

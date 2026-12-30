@@ -140,7 +140,7 @@ export function clippedControls() {
 // nothing to hang anything on.
 //
 // `checkVisibility()` is false for an element with no box, so it can't ask this. Both
-// readings are imported rather than restated, so what the gate refuses a handover for and what the page
+// readings are imported rather than restated, so what the gate refuses a handoff for and what the page
 // actually paints cannot come apart — the whole point of the pair being that there is one
 // answer to where an element is.
 export function unmarkableElements() {

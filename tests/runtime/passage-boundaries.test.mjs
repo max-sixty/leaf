@@ -285,12 +285,12 @@ test("projected rows have separate passages inside one text block", () => {
   assert.deepEqual(blocksRead(), [pre]);
   for (const row of [first, second]) {
     row.dataset.lfProjection = "source";
-    row.dataset.lfDatum = row.id;
+    row.dataset.lfItem = row.id;
   }
   assert.deepEqual(blocksRead(), [first, second]);
   assert.equal(blockAt(first.querySelector("b").firstChild), first);
   assert.equal(says(pre), "First rowSecond row");
-  first.removeAttribute("data-lf-datum");
+  first.removeAttribute("data-lf-item");
   assert.deepEqual(blocksRead(), [pre, second]);
   second.removeAttribute("data-lf-projection");
   assert.deepEqual(blocksRead(), [pre]);
@@ -302,7 +302,7 @@ test("projecting an inline value preserves its typography and resolved quote", (
   const value = document.querySelector("span");
   assert.equal(says(paragraph), "The rate is 42%.");
   value.dataset.lfProjection = "source";
-  value.dataset.lfDatum = "rate";
+  value.dataset.lfItem = "rate";
   assert.deepEqual(blocksRead(), [paragraph, value]);
   assert.equal(says(paragraph), "The rate is 42%.");
   assert.equal(quoteFrom(findQuote(pageText(), "42%", {}, value)), "42%");

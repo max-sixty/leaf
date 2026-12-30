@@ -620,7 +620,7 @@ describe("integration/live-lifecycle", () => {
             const bySession = stored.filter((event) => event["session"] === sessionId);
             assert.includeMembers(
               bySession.map((event) => event["kind"]),
-              ["comment", "pickup", "reply"],
+              ["comment", "delivery", "reply"],
             );
             for (const { context, kind } of bySession) {
               assert.isTrue(Predicate.isObject(context), String(kind));

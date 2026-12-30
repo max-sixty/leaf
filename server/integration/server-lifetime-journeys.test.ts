@@ -692,13 +692,17 @@ describe("integration/server-lifetime-journeys", () => {
               (yield* PageServices.use((s) => s.readService(pNarrow)))?.bind,
               "::",
             );
-            const restated = yield* runLeaf(
+            const invalidated = yield* runLeaf(
               ["server", "start", "--host", "localhost", pNarrow],
               { env: envFor() },
             );
-            assert.strictEqual(restated.exitCode, 0, restated.stdout + restated.stderr);
             assert.strictEqual(
-              JSON.parse(restated.stdout).url,
+              invalidated.exitCode,
+              0,
+              invalidated.stdout + invalidated.stderr,
+            );
+            assert.strictEqual(
+              JSON.parse(invalidated.stdout).url,
               JSON.parse(first.stdout).url,
             );
             assert.strictEqual(

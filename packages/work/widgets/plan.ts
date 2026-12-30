@@ -43,7 +43,7 @@ export function describeTaskRow(get: AtomGet, row: TaskRow) {
     title,
     // Only the current answer has words. Earlier updates to the same widget
     // and a pending answer without an event have no attributable value.
-    answer: question?.source.kind === "widget" ? (question.answer?.says ?? "") : "",
+    answer: question?.source.kind === "widget" ? (question.answer?.summary ?? "") : "",
     detail: inlineText(summary.detail) === inlineText(title) ? null : summary.detail,
     status: summary.status,
     voice: status?.voice,
@@ -113,16 +113,16 @@ export const gatingTasks = Atom.make((get) => {
   const open = new Map<string, Inline[]>();
   const ended = new Map<string, Inline[]>();
   for (const record of all) {
-    if (!("gates" in record)) continue;
+    if (!("blocks" in record)) continue;
     const done = record.state === "ended";
-    const gates = done ? ended : open;
-    for (const id of record.gates ?? []) {
-      const titles = gates.get(id) ?? [];
+    const blocks = done ? ended : open;
+    for (const id of record.blocks ?? []) {
+      const titles = blocks.get(id) ?? [];
       const title = nameOf(get, record);
       titles.push(
         done ? joinInline([endings.get(record.id)?.text, title], " · ") : title,
       );
-      gates.set(id, titles);
+      blocks.set(id, titles);
     }
   }
   return { open, ended };

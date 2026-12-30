@@ -1,5 +1,5 @@
 /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
-   (`kept`, `word`, `says`, `datumLabel`), and canonical
+   (`kept`, `word`, `says`, `itemLabel`), and canonical
    `Source` index by id.
 
    A producer's `Output` atom lives in its seat's scope (`outputProducer`), so late
@@ -167,13 +167,13 @@ export type StandIn = (
  *  a suggestion is a rewrite, an insertion or a deletion; the words that name it where
  *  its author gave it no name (`says`), as a suggestion says the change it suggests,
  *  read through the caller's `get`; and, for a key the widget hasn't drawn, what it
- *  calls the item (`datumLabel`), or null, and what its data holds for it
+ *  calls the item (`itemLabel`), or null, and what its data holds for it
  *  (`standIn`). */
 export type WidgetMeta = Readonly<{
   kept?: readonly string[];
   word?: (source: SourceElement) => string;
   says?: (source: SourceElement, get: AtomRead) => string;
-  datumLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;
+  itemLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;
   standIn?: StandIn;
   select?: Readonly<
     Record<string, (attrs: Readonly<Record<string, string>>) => readonly string[]>

@@ -2,13 +2,12 @@
  * Product page, schema contract, example excerpt, captured event-log, CLI
  * documentation, and harness-matrix invariants.
  */
-import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import { parsePatch } from "diff";
-import { Effect, FileSystem, Layer, Path, Predicate } from "effect";
+import { Effect, FileSystem, Path, Predicate } from "effect";
 import { Window } from "happy-dom";
 import { ENVIRONMENT_SPECS } from "../agents/harnesses/index";
-import { LiveAgentsLayer } from "../agents/live-layer";
+import { agentWorkspaceLayer, Workspace } from "../agents/test-helpers";
 import { subcommandLoaders } from "../commands/loaders";
 import { cmdPackageCheck } from "../pages/packages";
 import { cmdInit } from "../pages/vendoring";
@@ -17,7 +16,6 @@ import { cmdStamp } from "../records/stamping";
 import { withPageTransaction } from "../records/transaction";
 import { checkSchema } from "./schema";
 
-const baseLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
 const ENVIRONMENT_HARNESSES = new Set(ENVIRONMENT_SPECS.map((spec) => spec.name));
 const ROOT_CLI_OPTIONS: ReadonlySet<string> = new Set([
   "--root",
@@ -136,8 +134,11 @@ const isValidCliCommand = (
   return true;
 };
 
-describe("source/product-page contracts", () => {
-  it.live(
+it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("source/product-page contracts", (it) => {
+  it.effect(
     "declares closed, Draft 2020-12 valid records for every kernel event kind",
     () =>
       Effect.gen(function* () {
@@ -182,13 +183,12 @@ describe("source/product-page contracts", () => {
             );
           }
         }
-      }).pipe(Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("docs pages leave delivery markup to Leaf", () =>
+  it.effect("docs pages leave delivery markup to Leaf", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
+      const { fs, path: pathService } = yield* Workspace;
       const pages = yield* htmlFilesIn("docs");
       assert.isAbove(pages.length, 0);
       for (const page of pages) {
@@ -199,15 +199,14 @@ describe("source/product-page contracts", () => {
         assert.notInclude(text, "Content-Security-Policy", name);
         assert.include(text, '<body class="site-page', name);
       }
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "every published source declares a title and a unique non-empty description",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
+        const { fs, path: pathService } = yield* Workspace;
         const sources = [
           ...(yield* htmlFilesIn("docs")),
           ...(yield* htmlFilesIn("examples", new Set(["corpus.html"]))),
@@ -230,10 +229,10 @@ describe("source/product-page contracts", () => {
           descriptions.size,
           "published pages must not share duplicate meta descriptions",
         );
-      }).pipe(Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("extension and internals references link the concepts they explain", () =>
+  it.effect("extension and internals references link the concepts they explain", () =>
     Effect.gen(function* () {
       const extendingHrefs = new Set(
         linksIn(yield* readRepoText("docs/extending.html")).map(([href]) => href),
@@ -257,55 +256,57 @@ describe("source/product-page contracts", () => {
           `internals missing link (${href}, ${text})`,
         );
       }
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("package catalog routes every optional package to inspectable content", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const root = yield* repoRoot;
-      const doc = parseDoc(yield* readRepoText("docs/extending.html"));
-      const cards = [...doc.querySelectorAll("a.package-card")];
-      const bundled: Array<string> = [];
-      for (const name of yield* fs.readDirectory(pathService.join(root, "packages"))) {
-        if (name === "default") continue;
-        if (
-          (yield* fs.stat(pathService.join(root, "packages", name))).type ===
-          "Directory"
-        ) {
-          bundled.push(name);
+  it.effect(
+    "package catalog routes every optional package to inspectable content",
+    () =>
+      Effect.gen(function* () {
+        const { fs, path: pathService } = yield* Workspace;
+        const root = yield* repoRoot;
+        const doc = parseDoc(yield* readRepoText("docs/extending.html"));
+        const cards = [...doc.querySelectorAll("a.package-card")];
+        const bundled: Array<string> = [];
+        for (const name of yield* fs.readDirectory(
+          pathService.join(root, "packages"),
+        )) {
+          if (name === "default") continue;
+          if (
+            (yield* fs.stat(pathService.join(root, "packages", name))).type ===
+            "Directory"
+          ) {
+            bundled.push(name);
+          }
         }
-      }
 
-      assert.deepStrictEqual(
-        new Set(cards.map((c) => c.getAttribute("data-package"))),
-        new Set(bundled),
-      );
-      assert.strictEqual(cards.length, bundled.length);
+        assert.deepStrictEqual(
+          new Set(cards.map((c) => c.getAttribute("data-package"))),
+          new Set(bundled),
+        );
+        assert.strictEqual(cards.length, bundled.length);
 
-      const sourcePrefix = "https://github.com/max-sixty/leaf/blob/main/";
-      for (const card of cards) {
-        const href = card.getAttribute("href") ?? "";
-        if (href.startsWith("/examples/")) {
-          assert.isTrue(href.endsWith("/"), href);
-        } else {
-          assert.isTrue(href.startsWith(sourcePrefix), href);
-          const rel = href.slice(sourcePrefix.length);
-          assert.strictEqual(
-            (yield* fs.stat(pathService.join(root, rel))).type,
-            "File",
-            rel,
-          );
+        const sourcePrefix = "https://github.com/max-sixty/leaf/blob/main/";
+        for (const card of cards) {
+          const href = card.getAttribute("href") ?? "";
+          if (href.startsWith("/examples/")) {
+            assert.isTrue(href.endsWith("/"), href);
+          } else {
+            assert.isTrue(href.startsWith(sourcePrefix), href);
+            const rel = href.slice(sourcePrefix.length);
+            assert.strictEqual(
+              (yield* fs.stat(pathService.join(root, rel))).type,
+              "File",
+              rel,
+            );
+          }
         }
-      }
-    }).pipe(Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("every link to the repository names what this tree holds", () =>
+  it.effect("every link to the repository names what this tree holds", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
+      const { fs, path: pathService } = yield* Workspace;
       const root = yield* repoRoot;
       const repoLink =
         /https:\/\/github\.com\/max-sixty\/leaf\/(blob|tree)\/main\/([^#]*)/g;
@@ -326,40 +327,43 @@ describe("source/product-page contracts", () => {
           rel,
         );
       }
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("extending declarations match docs/verdict and pass leaf package check", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const doc = parseDoc(yield* readRepoText("docs/extending.html"));
-      const verdict = doc.querySelector("#verdict-registry");
-      const data = doc.querySelector("#data-registry");
-      assert.isNotNull(verdict);
-      assert.isNotNull(data);
-      assert.deepStrictEqual(
-        JSON.parse(verdict!.textContent ?? ""),
-        yield* readRepoJson("docs/verdict/registry.json"),
-      );
+  it.effect(
+    "extending declarations match docs/verdict and pass leaf package check",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, path: pathService } = yield* Workspace;
+        const doc = parseDoc(yield* readRepoText("docs/extending.html"));
+        const verdict = doc.querySelector("#verdict-registry");
+        const data = doc.querySelector("#data-registry");
+        assert.isNotNull(verdict);
+        assert.isNotNull(data);
+        assert.deepStrictEqual(
+          JSON.parse(verdict!.textContent ?? ""),
+          yield* readRepoJson("docs/verdict/registry.json"),
+        );
 
-      const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ext-pkg-" });
-      yield* fs.makeDirectory(pathService.join(tmp, "widgets"), { recursive: true });
-      yield* fs.writeFileString(
-        pathService.join(tmp, "registry.json"),
-        data!.textContent ?? "",
-      );
-      yield* fs.writeFileString(
-        pathService.join(tmp, "widgets/lf-bars.js"),
-        "export default null;\n",
-      );
-      const checked = yield* cmdPackageCheck(tmp);
-      assert.strictEqual(checked.status, 0);
-      assert.deepStrictEqual(checked.findings, []);
-    }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+        const pkgDir = at("pkg");
+        yield* fs.makeDirectory(pathService.join(pkgDir, "widgets"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(pkgDir, "registry.json"),
+          data!.textContent ?? "",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pkgDir, "widgets/lf-bars.js"),
+          "export default null;\n",
+        );
+        const checked = yield* cmdPackageCheck(pkgDir);
+        assert.strictEqual(checked.status, 0);
+        assert.deepStrictEqual(checked.findings, []);
+      }),
   );
 
-  it.live("internals shows the docs/verdict example widget files verbatim", () =>
+  it.effect("internals shows the docs/verdict example widget files verbatim", () =>
     Effect.gen(function* () {
       const doc = parseDoc(yield* readRepoText("docs/internals.html"));
       for (const [blockId, file] of [
@@ -373,10 +377,10 @@ describe("source/product-page contracts", () => {
           file,
         );
       }
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "pr-walkthrough code excerpts and inline key hunk match the captured patch",
     () =>
       Effect.gen(function* () {
@@ -459,10 +463,10 @@ describe("source/product-page contracts", () => {
         for (const hunk of shown!.hunks) {
           assert.isTrue(capturedHunks.has(formatHunk(hunk)), shownPath);
         }
-      }).pipe(Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("how-it-works shows event records whose fields the kernel declares", () =>
+  it.effect("how-it-works shows event records whose fields the kernel declares", () =>
     Effect.gen(function* () {
       const kernel = yield* readRepoJson<{
         $events: {
@@ -502,20 +506,18 @@ describe("source/product-page contracts", () => {
           }
         }
       }
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "internals event-log page shows the exact records the admission door writes and places notes on their opening lines",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
+        const { at, fs, path: pathService } = yield* Workspace;
         const source = parseDoc(yield* readRepoText("docs/internals.html"));
         const sampleHtml = source.querySelector("lf-sample#try-sample")!.innerHTML;
 
-        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-event-log-" });
-        const pageDir = pathService.join(tmp, "page");
+        const pageDir = at("page");
         yield* cmdInit(pageDir, { selected: [] });
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
@@ -539,7 +541,7 @@ describe("source/product-page contracts", () => {
           "widget",
           "verb",
           "detail",
-          "says",
+          "summary",
           "attempt",
         ] as const;
         const ids = new Map<string, string>();
@@ -614,10 +616,10 @@ describe("source/product-page contracts", () => {
           expected,
           `place #captured-log's notes at ${JSON.stringify(expected)}`,
         );
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "internals event-log page quotes lf-options verbs and question with accurate notes",
     () =>
       Effect.gen(function* () {
@@ -651,15 +653,14 @@ describe("source/product-page contracts", () => {
           explained,
           JSON.stringify(noted),
         );
-      }).pipe(Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "every leaf command shown across docs pages exists in Leaf's live CLI tree",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
+        const { fs, path: pathService } = yield* Workspace;
         const rootCommands = yield* Effect.forEach(
           Object.values(subcommandLoaders),
           (load) => Effect.promise<CliCommandNode>(() => load()),
@@ -708,22 +709,26 @@ describe("source/product-page contracts", () => {
           [],
           `these pages show commands leaf hasn't got:\n  ${unknown.join("\n  ")}`,
         );
-      }).pipe(Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("internals harness matrix covers every registered environment harness", () =>
-    Effect.gen(function* () {
-      const doc = parseDoc(yield* readRepoText("docs/internals.html"));
-      const columns = new Set(
-        [
-          ...doc.querySelectorAll("table#harness-support-table thead th[data-harness]"),
-        ].map((cell) => cell.getAttribute("data-harness")!),
-      );
-      assert.deepStrictEqual(columns, ENVIRONMENT_HARNESSES);
-    }).pipe(Effect.provide(BunServices.layer)),
+  it.effect(
+    "internals harness matrix covers every registered environment harness",
+    () =>
+      Effect.gen(function* () {
+        const doc = parseDoc(yield* readRepoText("docs/internals.html"));
+        const columns = new Set(
+          [
+            ...doc.querySelectorAll(
+              "table#harness-support-table thead th[data-harness]",
+            ),
+          ].map((cell) => cell.getAttribute("data-harness")!),
+        );
+        assert.deepStrictEqual(columns, ENVIRONMENT_HARNESSES);
+      }),
   );
 
-  it.live("how-it-works names every supported environment harness", () =>
+  it.effect("how-it-works names every supported environment harness", () =>
     Effect.gen(function* () {
       const doc = parseDoc(yield* readRepoText("docs/how-it-works.html"));
       const rows = new Set(
@@ -732,6 +737,6 @@ describe("source/product-page contracts", () => {
         ),
       );
       assert.deepStrictEqual(rows, ENVIRONMENT_HARNESSES);
-    }).pipe(Effect.provide(BunServices.layer)),
+    }),
   );
 });

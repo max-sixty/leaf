@@ -185,7 +185,7 @@ const testPresenceAndPublication = Effect.fnUntraced(function* ({
     agent: UNNAMED_AGENT,
     listening: false,
     turn_takes_input: false,
-    handover: {},
+    handoff: {},
     session_alive: null,
     live_turn: null,
     claim_session: null,
@@ -714,7 +714,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
         ? { turnClosed: DateTime.subtractDuration(now, Duration.seconds(o.turnEnded)) }
         : {}),
     });
-    yield* appendEvent(d, { kind: "handover", author: "agent" }, ts);
+    yield* appendEvent(d, { kind: "handoff", author: "agent" }, ts);
     if (state === "working")
       yield* declareWork(d, detail, { session: "s", agent: o.agent ?? "Claude", ts });
     const ws = yield* activityAt(d);
@@ -839,7 +839,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
   r = yield* declare("working", "revising the plan", { agent: "Codex" });
   assert.deepStrictEqual([r.agent, r.activity.state], ["Codex", "running"]);
 
-  // 2. Ended pickup keeps handover invitation; undeclared page stops with nudge dated to turn_closed.
+  // 2. Ended pickup keeps handoff invitation; undeclared page stops with nudge dated to turn_closed.
   const pEnd = yield* initPage(path.join(dir, "ended-pickup"));
   const cEnd = yield* appendComment(pEnd, "Comment 0.");
   yield* claimSession(pEnd, { id: "s-end" });
@@ -847,7 +847,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
   yield* withPageTransaction(pEnd, {}, (t) =>
     delivery.recordPickup(t, [cEnd]).pipe(Effect.andThen(sessions.closeTurn("s-end"))),
   );
-  yield* appendEvent(pEnd, { kind: "handover", author: "agent" });
+  yield* appendEvent(pEnd, { kind: "handoff", author: "agent" });
   const wsEnd = yield* activityAt(pEnd);
   expectFields(wsEnd.activity, { presence: "here", state: "waiting" });
   assert.strictEqual(wsEnd.activity.counts.undelivered, 0);

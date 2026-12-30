@@ -23,20 +23,13 @@
       "--lf-block-gap",
       "--lf-block-frame",
       "--lf-box-paper",
-      "--lf-border",
       "--lf-bottom",
       "--lf-scroll-height",
       "--lf-card",
       "--lf-chip",
-      "--lf-code-border",
-      "--lf-code-chrome",
       "--lf-code-hang",
-      "--lf-code-ink",
-      "--lf-code-inline-bg",
-      "--lf-code-inline-pad",
       "--lf-code-inline-size",
       "--lf-code-line",
-      "--lf-code-muted",
       "--lf-code-scheme",
       "--lf-code-size",
       "--lf-col",
@@ -63,12 +56,10 @@
       "--lf-full-height",
       "--lf-ground",
       "--lf-head-inset",
-      "--lf-hi-tint",
       "--lf-holds-edge",
       "--lf-holds-height",
       "--lf-symbol-action-face",
       "--lf-ink",
-      "--lf-ink-2",
       "--lf-keyboard",
       "--lf-landing-room",
       "--lf-measure",
@@ -83,11 +74,8 @@
       "--lf-ok",
       "--lf-ok-ink",
       "--lf-ok-tint",
-      "--lf-ok-wash",
       "--lf-page-pad-start",
       "--lf-paper",
-      "--lf-pre-bg",
-      "--lf-quiet",
       "--lf-r",
       "--lf-r-l",
       "--lf-radio-group",
@@ -283,7 +271,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `server/source/passages.ts`), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 99,
+    "protocol": 100,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out. Its `format` (`leaf-draft`) marks this payload apart from a widget's own payload, and `isAnchoredCommentBoxDraft` checks its fields before restoring the box.",
       "schema": {
@@ -356,7 +344,7 @@
           "when": {
             "required": ["drawing"]
           },
-          "text": "The user drew on the page. `drawing.says`, when present, is the page's text inside the ink's bounding box, from its first word to its last; it is absent where the box covers no words, as over a picture. `drawing.strokes` are coordinates in one frame: the comment's target, or the visual inside it that the optional `drawing.frame` names (CSS pixels for HTML, user units for SVG, intrinsic pixels for an image, canvas or video), and `drawing.box` is that frame's size. To see what the mark covers, run `leaf page picture <page> <message>` with the comment's `id`; it prints the path of a PNG of the revision as the user saw it, with the ink drawn over it. Answer it like any comment; its `text`, if any, explains the mark."
+          "text": "The user drew on the page. `drawing.excerpt`, when present, is the page's text inside the ink's bounding box, from its first word to its last; it is absent where the box covers no words, as over a picture. `drawing.strokes` are coordinates in one frame: the comment's target, or the visual inside it that the optional `drawing.frame` names (CSS pixels for HTML, user units for SVG, intrinsic pixels for an image, canvas or video), and `drawing.box` is that frame's size. To see what the mark covers, run `leaf page picture <page> <message>` with the comment's `id`; it prints the path of a PNG of the revision as the user saw it, with the ink drawn over it. Answer it like any comment; its `text`, if any, explains the mark."
         },
         {
           "when": {
@@ -506,7 +494,7 @@
             "required": ["detail"],
             "properties": { "detail": { "required": ["unmerged"] } }
           },
-          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `restated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
+          "text": "The user's save left out each change in `detail.unmerged`, from `was` to `now`, made while they were writing, by you or by them on another device. Put each into `detail.value` in your next version, keeping every sentence they wrote word for word, and mark the draft `invalidated`. That revision settles their save, so don't end it with `done`. Leave out one their words have overtaken."
         },
         {
           "when": {
@@ -585,7 +573,7 @@
               ]
             }
           },
-          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later revision, mark it `restated` and tell the user why."
+          "text": "If you need clarification, ask in a thread on the affected element. To take a choice back in a later revision, mark it `invalidated` and tell the user why."
         },
         {
           "when": {
@@ -604,7 +592,7 @@
               }
             }
           },
-          "text": "If you need clarification, ask in a thread on the affected element. Where their words overrule a setting in the form, mark the form `restated` and write every value in `detail.values` into it, with that one as their words ask, and have the page's opening and totals follow. What they have changed since they sent it stays."
+          "text": "If you need clarification, ask in a thread on the affected element. Where their words overrule a setting in the form, mark the form `invalidated` and write every value in `detail.values` into it, with that one as their words ask, and have the page's opening and totals follow. What they have changed since they sent it stays."
         },
         {
           "when": {
@@ -620,7 +608,7 @@
       ],
       "report": [
         {
-          "text": "A worker reported provisional state for a page widget, which the page shows until a stamped version answers it. Before the page ends, answer it in a stamped version: write the reported state into the markup, or mark the element `overruled` and say why in the version note."
+          "text": "A worker reported provisional state for a page widget, which the page shows until a stamped version answers it. Before the page ends, answer it in a stamped version: write the reported state into the markup, or mark the element `superseded` and say why in the version note."
         }
       ],
       "error": [
@@ -630,18 +618,18 @@
       ],
       "render": [
         {
-          "text": "Leaf's render check read the revision you handed over, as the user's browser draws it. Fix each failure it lists and save the fix. Weigh each piece of advice against the page, and change the page only where that helps the user. Reply only if the user asked about it."
+          "text": "Leaf's render check read the revision you handed over, as the user's browser draws it. Fix each failure it lists and save the fix. Weigh each warning against the page, and change the page only where that helps the user. Reply only if the user asked about it."
         }
       ]
     },
     "answering": {
       "reply": [
         {
-          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --ephemeral --text \"<what you will do>\"`. Then do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission), which puts the reply in Questions. Where one of the batch's `questions` already asks it, answer `--done` instead, or the user finds one decision there twice. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, they have already resolved it (`resolved` is `user` on its entry in `threads`) and your answer needs nothing from them, another clause says to, or nothing they could say would change the outcome. Where you answered such a thread with `--task`, run `leaf thread resolve <page> <message>` once the task ends."
+          "text": "If the event asks for work, first post one line in its thread before any other command, even a read: `leaf thread reply <answer.ref> --progress --text \"<what you will do>\"`. Then do any work outside the page, such as code and its tests, and read the result. Praise, a question or a doubt about a plan or a proposal changes the page alone, even where the user has asked for the result to be built. Keep its question open, say what you would try first, and build once they pick an option or say to go ahead. Read every waiting event, then answer each in words as soon as you have tried the case most likely to prove your answer wrong, with a command that only replies: the user sees nothing until the whole command is written. To a question, give the answer. To a change, say what will change, what you settled where they left it open, and what follows from it elsewhere. Where the page has to change, as when it had something wrong, declare the edit with `--task \"<the edit>\" --running \"<line>\"`, even when the reply also asks them to choose. Once no event waits for its answer, make one edit for them all, and end that command with `leaf page check <page> && leaf task status <page> <reply-id> done`, once for each reply it settles. Where a later event overtakes an answer you gave, put it right in that answer's thread. With nothing else waiting, make an edit of a few words and answer in one command instead, `<save> && leaf thread reply <answer.ref> <declaration> <<'EOF'`: what changed and where it shows, in a sentence or two. The reply checks your saved source and activates it before posting, so that edit needs no task. If an edit rewrote the passage the thread is on, move the thread with `--quote \"<its new words>\"`. The declaration says whose turn your answer leaves, which completing what was asked doesn't settle. `--question` when it is the user's (a decision, something to try or review before deciding, or an answer or permission), which puts the reply in Questions. Where one of the batch's `questions` already asks it, answer `--done` instead, or the user finds one decision there twice. When choices are listable, put them in an asking widget such as `<lf-options id=\"…\">` holding an `<lf-option id=\"…\">` per choice so the user answers with a press (`references/threads.md`, \"Ask for a pick\"). `--task \"<what you owe>\"` when it is yours, with `--running \"<line>\"` to start now, `--later` for deferred work, which a later session isn't told about, or `--on-hold \"<what>\"` if blocked externally. Where either belongs to a larger task of yours, name that task with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply` (no text) to settle quietly as for 👍 or \"thanks!\". The user closes the thread, so add `--resolve` with either only where they asked you to, they have already resolved it (`resolved` is `user` on its entry in `threads`) and your answer needs nothing from them, another clause says to, or nothing they could say would change the outcome. Where you answered such a thread with `--task`, run `leaf thread resolve <page> <message>` once the task ends."
         },
         {
           "when": { "required": ["questions"] },
-          "text": "The batch's `questions` are what the page still asks the user. Each stands in Questions, the user's list, except while you owe an answer about it or an open task of yours names it in `gates`. It belongs there while you would act on an answer given now. So where your answer is a `--task`, add `--gates <id>` for each question whose answer has to wait for that task: the task redraws, settles or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it. That question leaves Questions at once and returns when the task ends, if the page still asks it. Leave the others there, since the user may be about to answer one: a question the task touches only in part or only gathers more evidence on, or one whose pick you would act on now."
+          "text": "The batch's `questions` are what the page still asks the user. Each stands in Questions, the user's list, except while you owe an answer about it or an open task of yours names it in `blocks`. It belongs there while you would act on an answer given now. So where your answer is a `--task`, add `--blocks <id>` for each question whose answer has to wait for that task: the task redraws, settles or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it. That question leaves Questions at once and returns when the task ends, if the page still asks it. Leave the others there, since the user may be about to answer one: a question the task touches only in part or only gathers more evidence on, or one whose pick you would act on now."
         },
         {
           "text": "Replies render as Markdown in a narrow card; keep points in short paragraphs or list items and fence code or markup. The thread already reaches its own passage or element, so describe changes there in words and link only sections elsewhere as `[name](#section-id)`. Where an answer rests on a source, quote the words it turns on from the source itself, conditions included. Say in the reply anything else you noticed that they would want to know, such as a wrong figure elsewhere on the page. They may never look at the terminal."
@@ -706,7 +694,7 @@
               "properties": {
                 "element": { "type": ["string", "null"] },
                 "quote": { "type": "string" },
-                "datum": { "type": "string", "minLength": 1 },
+                "item": { "type": "string", "minLength": 1 },
                 "from": { "type": "string", "minLength": 1 },
                 "source": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
                 "source_revision": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
@@ -721,7 +709,7 @@
                   "type": "object",
                   "properties": {
                     "label": { "type": "string", "minLength": 1, "maxLength": 500 },
-                    "says": { "type": "string", "minLength": 1, "maxLength": 500 }
+                    "excerpt": { "type": "string", "minLength": 1, "maxLength": 500 }
                   },
                   "additionalProperties": false
                 }
@@ -736,17 +724,17 @@
                   "properties": { "quote": { "type": "string", "minLength": 1 } }
                 },
                 {
-                  "required": ["datum"],
-                  "properties": { "datum": { "type": "string", "minLength": 1 } }
+                  "required": ["item"],
+                  "properties": { "item": { "type": "string", "minLength": 1 } }
                 }
               ],
               "dependentRequired": {
-                "datum": ["element"],
-                "source": ["datum"],
-                "source_revision": ["datum", "source"],
-                "value": ["datum", "source"],
-                "identity": ["datum"],
-                "from": ["datum", "quote"],
+                "item": ["element"],
+                "source": ["item"],
+                "source_revision": ["item", "source"],
+                "value": ["item", "source"],
+                "identity": ["item"],
+                "from": ["item", "quote"],
                 "name": ["element"],
                 "detached": ["quote"],
                 "part": ["element"],
@@ -826,7 +814,7 @@
                   "required": ["root", "path"],
                   "additionalProperties": false
                 },
-                "says": { "type": "string", "minLength": 1, "maxLength": 500 },
+                "excerpt": { "type": "string", "minLength": 1, "maxLength": 500 },
                 "viewport": {
                   "type": "array",
                   "minItems": 2,
@@ -857,16 +845,16 @@
             "question": { "const": true },
             "parent_task": { "type": "string", "minLength": 1 },
             "facts": {
-              "description": "What the page said as the event was made, with the user's changes then in force, that a later reader needs (`server/records/facts.ts`), which admission writes so that no reader opens that document again. An action or report always has `says` and `names`. The state a tab is sent leaves it out.",
+              "description": "What the page said as the event was made, with the user's changes then in force, that a later reader needs (`server/records/facts.ts`), which admission writes so that no reader opens that document again. An action or report always has `excerpts` and `names`. The state a tab is sent leaves it out.",
               "type": "object",
               "properties": {
-                "says": {
+                "excerpts": {
                   "description": "The words of each element an action or report names, by id, cut short with `…` where they are long. Five are only in `names`: an element that encloses another one named, the list a move puts a unit into, a widget whose members the user picks, one the user changes without sending it, and one whose own words the action sets.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
                 "names": {
-                  "description": "The name of each element an action or report names that has one its `says` doesn't already give, by id; on a comment, of each element in `viewing` that has one.",
+                  "description": "The name of each element an action or report names that has one its `excerpts` doesn't already give, by id; on a comment, of each element in `viewing` that has one.",
                   "type": "object",
                   "additionalProperties": { "type": "string" }
                 },
@@ -880,14 +868,14 @@
                   "const": false
                 },
                 "element": {
-                  "description": "The element a message's anchor names, its words cut to fit, on an anchor with an element and no datum.",
+                  "description": "The element a message's anchor names, its words cut to fit, on an anchor with an element and no item.",
                   "type": "object",
                   "properties": {
                     "tag": { "type": "string", "minLength": 1 },
                     "name": { "type": "string" },
-                    "says": { "type": "string" }
+                    "excerpt": { "type": "string" }
                   },
-                  "required": ["tag", "name", "says"],
+                  "required": ["tag", "name", "excerpt"],
                   "additionalProperties": false
                 },
                 "markup": {
@@ -942,7 +930,7 @@
               "properties": { "author": { "const": "agent" } },
               "not": {
                 "anyOf": [
-                  { "required": ["ephemeral"] },
+                  { "required": ["progress"] },
                   { "required": ["failure"] },
                   { "required": ["task"] }
                 ]
@@ -972,7 +960,7 @@
             "moved": { "$ref": "leaf:event/activation#/properties/moved" },
             "activation": { "$ref": "leaf:event/activation#/properties/activation" },
             "replaced": { "$ref": "leaf:event/activation#/properties/replaced" },
-            "restated": { "$ref": "leaf:event/activation#/properties/restated" },
+            "invalidated": { "$ref": "leaf:event/activation#/properties/invalidated" },
             "kept": { "$ref": "leaf:event/activation#/properties/kept" },
             "text": { "type": "string", "minLength": 1 },
             "emoji": {
@@ -1010,7 +998,7 @@
                   "maxLength": 500,
                   "pattern": "\\S"
                 },
-                "gates": {
+                "blocks": {
                   "type": "array",
                   "items": { "type": "string", "minLength": 1 },
                   "minItems": 1,
@@ -1020,7 +1008,7 @@
               "required": ["title"],
               "additionalProperties": false
             },
-            "ephemeral": { "const": true },
+            "progress": { "const": true },
             "no_reply": { "const": true },
             "start": {
               "type": "object",
@@ -1057,7 +1045,7 @@
           "dependentSchemas": {
             "parent_task": { "properties": { "author": { "const": "agent" } } },
             "start": {
-              "required": ["ephemeral", "text"],
+              "required": ["progress", "text"],
               "properties": {
                 "author": { "const": "agent" },
                 "text": {
@@ -1073,7 +1061,7 @@
             },
             "replaced": { "required": ["activation"] },
             "moved": { "required": ["activation"] },
-            "ephemeral": {
+            "progress": {
               "required": ["text"],
               "properties": { "author": { "const": "agent" } },
               "not": {
@@ -1090,7 +1078,7 @@
               "properties": { "author": { "const": "agent" } },
               "not": {
                 "anyOf": [
-                  { "required": ["ephemeral"] },
+                  { "required": ["progress"] },
                   { "required": ["failure"] },
                   { "required": ["task"] },
                   { "required": ["question"] },
@@ -1115,7 +1103,7 @@
               "properties": { "author": { "const": "agent" } },
               "not": {
                 "anyOf": [
-                  { "required": ["ephemeral"] },
+                  { "required": ["progress"] },
                   { "required": ["failure"] },
                   { "required": ["task"] }
                 ]
@@ -1140,7 +1128,7 @@
                 "required": ["failure"]
               },
               {
-                "required": ["ephemeral"]
+                "required": ["progress"]
               },
               {
                 "required": ["start"]
@@ -1382,7 +1370,7 @@
               "maxLength": 500,
               "pattern": "\\S"
             },
-            "gates": {
+            "blocks": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
               "minItems": 1,
@@ -1403,7 +1391,7 @@
           "additionalProperties": false
         }
       },
-      "handover": {
+      "handoff": {
         "record": {
           "type": "object",
           "properties": {
@@ -1411,7 +1399,7 @@
             "id": { "type": "string", "minLength": 1 },
             "ts": { "type": "string", "minLength": 1 },
             "author": { "const": "agent" },
-            "kind": { "const": "handover" },
+            "kind": { "const": "handoff" },
             "seq": { "type": "integer", "minimum": 1 },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 }
@@ -1442,7 +1430,7 @@
                 "dropped"
               ]
             },
-            "gates": {
+            "blocks": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
               "uniqueItems": true
@@ -1543,7 +1531,7 @@
               "required": ["asked", "ids", "bindings", "ranks"],
               "additionalProperties": false
             },
-            "restated": {
+            "invalidated": {
               "type": "array",
               "items": { "type": "string", "minLength": 1 },
               "uniqueItems": true
@@ -1623,7 +1611,7 @@
             "widget": { "type": "string", "minLength": 1 },
             "verb": { "type": "string", "minLength": 1 },
             "detail": { "type": "object" },
-            "says": {
+            "summary": {
               "description": "What the user did, in the widget's own words, which Undo names it by.",
               "type": "string",
               "minLength": 1
@@ -1681,7 +1669,7 @@
           "required": ["kind", "widget", "verb", "detail", "revision"]
         }
       },
-      "pickup": {
+      "delivery": {
         "record": {
           "type": "object",
           "properties": {
@@ -1689,7 +1677,7 @@
             "id": { "type": "string", "minLength": 1 },
             "ts": { "type": "string", "minLength": 1 },
             "author": { "const": "page" },
-            "kind": { "const": "pickup" },
+            "kind": { "const": "delivery" },
             "seq": { "type": "integer", "minimum": 1 },
             "events": {
               "type": "array",
@@ -1834,7 +1822,7 @@
             "activation": { "$ref": "leaf:event/activation#/properties/activation" },
             "replaced": { "$ref": "leaf:event/activation#/properties/replaced" },
             "text": { "type": "string", "minLength": 1 },
-            "restated": { "$ref": "leaf:event/activation#/properties/restated" },
+            "invalidated": { "$ref": "leaf:event/activation#/properties/invalidated" },
             "kept": { "$ref": "leaf:event/activation#/properties/kept" },
             "settles": {
               "type": "array",
@@ -1899,7 +1887,7 @@
                 "type": "object",
                 "properties": {
                   "code": { "type": "string", "minLength": 1 },
-                  "severity": { "enum": ["error", "advice"] },
+                  "severity": { "enum": ["error", "warning"] },
                   "text": { "type": "string", "minLength": 1 }
                 },
                 "required": ["code", "severity", "text"]

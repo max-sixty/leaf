@@ -1128,7 +1128,7 @@ export const Draft = Html.component({
         RecordAction.make({
           verb: "edit",
           detail: { value: text, ...(unmerged.length && { unmerged }) },
-          says: `Edited ${$.reads.name}`,
+          summary: `Edited ${$.reads.name}`,
           attempt,
         }).pipe(
           Command.map((delivery) =>

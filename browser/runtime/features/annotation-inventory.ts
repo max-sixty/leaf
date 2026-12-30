@@ -1199,4 +1199,3 @@ export const makeItemActs = Effect.gen(function* () {
     }
   };
 });
-export type RunItemAct = Effect.Success<typeof makeItemActs>;

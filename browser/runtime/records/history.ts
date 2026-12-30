@@ -509,7 +509,7 @@ export type Restoration = {
   settled: Promise<void>;
 };
 
-export type HistoryHost = Readonly<{
+type HistoryHost = Readonly<{
   followFragment: (url: URL) => TraversalHandler | null | undefined | false;
   // Travel, told of a traversal's return for as long as it runs.
   returnUnder: (
@@ -939,7 +939,10 @@ export class History extends Context.Service<History, HistoryService>()(
       // entry among them. It settles once every piece of work it runs has
       // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
       // a navigation finds it to abort until the last has run.
-      function beginRestoration(record: EntryRecord | null, since: number): Restoration {
+      function beginRestoration(
+        record: EntryRecord | null,
+        since: number,
+      ): Restoration {
         restoring?.abort();
         let ended = false;
         // One count of the user's inputs within the entry, from `since`, or from a later moment

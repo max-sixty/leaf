@@ -6,10 +6,10 @@
  * inside the preview's Effect `Scope`, and supplies the `<meta>` tag and client module
  * resource mounted on `startTemporaryPageServer`.
  */
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { Cause, Effect, Layer, type Scope } from "effect";
 import type { CliError } from "effect/cli";
+import type { Plugin } from "esbuild";
+import { build } from "../../../../build/esbuild.ts";
 import { runtimeElement } from "../../../../server/serving/delivery.ts";
 import type { ServingResource } from "../../../../server/serving/runtime.ts";
 import { tryAsync, userError } from "../../lib/cli.ts";
@@ -37,26 +37,13 @@ const buildDevToolsClient = (
   repoRoot: string,
 ): Effect.Effect<Uint8Array, CliError.UserError> =>
   tryAsync(async () => {
-    const esbuildUrl = pathToFileURL(path.join(repoRoot, "build/esbuild.mjs")).href;
-    const [{ build }, browserHost] = await Promise.all([
-      import(esbuildUrl),
-      import("effect/ui/html/BrowserHost"),
-    ]);
+    const browserHost = await import("effect/ui/html/BrowserHost");
     const browserHostExports = Object.keys(browserHost)
       .filter((name) => name !== "default")
       .sort();
-    const sharedBrowserHost = {
+    const sharedBrowserHost: Plugin = {
       name: "leaf-shared-browser-host",
-      setup(buildApi: {
-        onResolve: (
-          opts: { filter: RegExp },
-          cb: () => { path: string; namespace: string },
-        ) => void;
-        onLoad: (
-          opts: { filter: RegExp; namespace: string },
-          cb: () => { contents: string; loader: string },
-        ) => void;
-      }) {
+      setup(buildApi) {
         // Share `/vendor/effect-ui.js`'s `BrowserHost` module so `Controllables`,
         // `instanceAt`, `instancesAt`, and `nodesOf` read the same mounted-root
         // registry as Leaf's runtime.

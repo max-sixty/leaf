@@ -28,7 +28,7 @@ import { TokenType, tokenize } from "@csstools/css-tokenizer";
 import { file, plugin } from "bun";
 import { mock } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { applyEdits, effectUiAdaptations } from "../../build/vendor.mjs";
+import { applyEdits, effectUiAdaptations } from "../../build/vendor.ts";
 import { served, typescriptSource } from "../served-paths.mjs";
 import assert from "./assert.mjs";
 
@@ -211,7 +211,7 @@ if (!("highlights" in globalThis.CSS))
     configurable: true,
   });
 // Nor does it parse an `@layer` block, which every engine ships and Leaf's vendor build
-// puts CodeMirror's styles in (build/vendor.mjs), so a comment field holding words could
+// puts CodeMirror's styles in (build/vendor.ts), so a comment field holding words could
 // not build its editor here (text-field.js). A block goes in as one holding its rules
 // unlayered, which a world that lays nothing out reads the same.
 export function unlayerRule(rule) {

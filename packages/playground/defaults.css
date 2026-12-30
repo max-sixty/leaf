@@ -123,7 +123,7 @@ label[data-lf-playground-sent] {
   &::before {
     inset-inline: var(--lf-playground-badge-x) auto;
   }
-  &:not(:has(> :is(input:checked, [data-lf-playground-aimed]))) {
+  &:not(:has(> input:checked)) {
     color: var(--lf-ok-ink);
   }
 }
@@ -141,18 +141,14 @@ label[data-lf-playground-sent] {
 button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
   color: var(--lf-ok-ink);
 }
-/* What a preset under the pointer or the keys would change. */
-[data-lf-playground-aimed],
-label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
-  box-shadow: 0 0 0 2px var(--lf-accent);
+/* While a preset is under the pointer or the keys, the options and settings it leaves out
+ * fade, so all it sets stands out, on already or not. The user chose this over any mark
+ * on what it sets. */
+:where(lf-playground form :has(:is(input, select, textarea)[name])) {
+  transition: opacity var(--lf-motion-disclosure) ease;
 }
-@container style(--lf-radio-group: 1) {
-  fieldset > label:has(> [type="radio"][data-lf-playground-aimed]) {
-    border: 1px dashed var(--lf-accent);
-    background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
-    color: var(--lf-accent);
-    box-shadow: none;
-  }
+[data-lf-playground-left-out] {
+  opacity: 0.35;
 }
 /* A text box grows with its words, so a condition is sent and read whole. No rule can
  * read a box's sizing or its padding, so each size leaves room for the padding and border
@@ -895,9 +891,8 @@ lf-playground[controls="rail"] {
  *
  * They hang clear of the settings, over the edge of the preview: under the choices bar
  * (`top`), or beside a rail. An option or preset shows alone unless its `<legend>` is
- * aimed at or `data-pictures="all"` is set, when all hang in a row. The currently
- * selected option wears a solid frame in the accent, and the one aimed at the dashed
- * frame of a state not yet taken. */
+ * aimed at or `data-pictures="all"` is set, when all hang in a row. There the one aimed
+ * at wears a frame in the accent, and the one that is on has its name in it. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }
@@ -1032,6 +1027,9 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
     color: var(--lf-ink);
     font-weight: 600;
   }
+  &[data-lf-playground-selected] > b {
+    color: var(--lf-accent);
+  }
 }
 .lf-playground-picture {
   position: relative;
@@ -1052,10 +1050,5 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   }
   [data-lf-pointed] > & {
     border-color: var(--lf-accent);
-    border-style: dashed;
-  }
-  [data-lf-playground-selected] > & {
-    border-color: var(--lf-accent);
-    border-style: solid;
   }
 }

@@ -58,6 +58,7 @@ import {
   invalidation,
   readAtom,
   stateOf,
+  until,
   type AtomRead,
 } from "../base/state-atom.js";
 import { coarsePointer } from "../base/pointer.js";
@@ -318,13 +319,11 @@ export const onLocationChange = (read: LocationReader) =>
 export const steppedOnto = async (node: Element) => {
   const place = readAtom(here.atom);
   if (place.node !== node || place.cause !== "step") return false;
-  if (readAtom(told.atom).arrival !== place.arrival)
-    await new Promise<void>((resolve) => {
-      const stop = documentRuntime.registry.subscribe(told.atom, () => {
-        stop();
-        resolve();
-      });
-    });
+  const prevTold = readAtom(told.atom).arrival;
+  if (prevTold !== place.arrival)
+    await until((get) =>
+      get(told.atom).arrival !== prevTold || get(here.atom) !== place ? true : null,
+    );
   return readAtom(here.atom) === place && userAt() === node;
 };
 

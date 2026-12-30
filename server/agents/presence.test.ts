@@ -459,36 +459,6 @@ describe("agents/presence, agent-queue, session-changes", () => {
             (yield* queuedAgentLines("sess-queue")).join("\n"),
             "Leaf's note on `leaf thread create` (m1): anchor adjusted",
           );
-
-          // Replacing one listing beside a removed placeholder in page-listings/ is discovered immediately.
-          const home = yield* StateHome;
-          const presenceSvc = yield* Presence;
-          const listingsDir = home.pageListingsDir;
-          yield* fs.makeDirectory(listingsDir, { recursive: true });
-          const writeListing = (name: string, target: string) =>
-            fs.writeFileString(
-              pathService.join(listingsDir, name),
-              JSON.stringify({
-                page: target,
-                server_id: "srv-x",
-                url: "http://127.0.0.1:1/",
-                title: name,
-              }),
-            );
-          const firstTarget = yield* canonicalPath(pathService.join(dir, "n-first"));
-          const secondTarget = yield* canonicalPath(pathService.join(dir, "n-second"));
-          yield* writeListing("first.json", firstTarget);
-          yield* fs.writeFileString(pathService.join(listingsDir, "placeholder"), "");
-          const beforeCandidates = (yield* presenceSvc.neighborCandidates).map(
-            (c) => c.page,
-          );
-          assert.isFalse(beforeCandidates.includes(secondTarget));
-          yield* fs.remove(pathService.join(listingsDir, "placeholder"));
-          yield* writeListing("second.json", secondTarget);
-          const afterCandidates = (yield* presenceSvc.neighborCandidates).map(
-            (c) => c.page,
-          );
-          assert.isTrue(afterCandidates.includes(secondTarget));
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

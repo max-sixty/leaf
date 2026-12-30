@@ -44,6 +44,10 @@ import {
   SearchSteps,
 } from "/runtime/annotations/composing/page-search.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
+import { Versions } from "/runtime/features/version.js";
+import { PanelBox } from "/runtime/panel/box-motion.js";
+import { PanelNav } from "/runtime/panel/panel-nav.js";
+import { PanelStore } from "/runtime/panel/panel-state.js";
 import { DoPress, pressesOn } from "/runtime/panel/presses.js";
 import {
   LATEST_VERSION_COMMAND,
@@ -83,18 +87,23 @@ const noParts = /** @type {any} */ ({
   threads: {},
   workLists: {},
 });
-const PanelViewHere = (atom) =>
-  Component.provide(
-    FloatingPanelView(share(atom), shownAnew(atom)),
-    Layer.merge(channels, pressesOn(noParts)),
-  );
-
-// Services `CommentField` reads when mounted inside `FloatingPanelView`.
-const fieldServices = () =>
+// Services `FloatingPanelView` (`CommentField` and `pressesOn`) reads when mounted
+// standalone under `TestHost` rather than `mountChrome`.
+const panelServices = () =>
   Layer.mergeAll(
     Layer.succeed(Errors, getService(Errors)),
     Layer.succeed(Notifications, getService(Notifications)),
     Layer.succeed(EditorSessions, getService(EditorSessions)),
+    Layer.succeed(PanelStore, getService(PanelStore)),
+    Layer.succeed(PanelNav, getService(PanelNav)),
+    Layer.succeed(PanelBox, getService(PanelBox)),
+    Layer.succeed(Versions, getService(Versions)),
+  );
+
+const PanelViewHere = (atom) =>
+  Component.provide(
+    FloatingPanelView(share(atom), shownAnew(atom)),
+    Layer.merge(channels, pressesOn(noParts)).pipe(Layer.provideMerge(panelServices())),
   );
 
 /** Run an `HtmlPlay` over `FloatingPanelView` with reactive `setProps` updates. */
@@ -102,7 +111,7 @@ const playPanel = (initial, body, { presses = pressesOn(noParts) } = {}) => {
   const propsAtom = Atom.make(initial);
   const view = Component.provide(
     FloatingPanelView(share(propsAtom), shownAnew(propsAtom)),
-    Layer.mergeAll(channels, presses, fieldServices()),
+    Layer.merge(channels, presses).pipe(Layer.provideMerge(panelServices())),
   );
   return playTest(view, {}, (play) =>
     Effect.gen(function* () {

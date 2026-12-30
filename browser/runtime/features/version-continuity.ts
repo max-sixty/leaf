@@ -143,15 +143,16 @@ import {
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import {
   arrivedControls,
-  pendingRestoration,
-  retarget,
-  returnToRecord,
+  type CapturedView,
+  type HistoryService,
+  type Restoration,
 } from "../records/history.js";
-import type { CapturedView, Restoration } from "../records/history.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
+import type { UserInputsService } from "../dom/user-inputs.js";
+import type { NotificationsService } from "../transport/notifications.js";
 import type { ServerClientService } from "../transport/server-client.js";
 import { scrollToFragment } from "./anchor-travel.js";
 import {
@@ -165,17 +166,22 @@ type Controls = readonly (CarryRecord | TypedWords)[];
 
 export const createVersionContinuity = Effect.fnUntraced(function* ({
   serverClient,
-  edited,
+  history,
+  inputs,
+  notifications,
   get,
   signal,
 }: {
   serverClient: ServerClientService;
-  /** Whether the user has changed a control (dom/user-inputs.js, `UserInputs`). */
-  edited: (node: Element) => boolean;
+  history: HistoryService;
+  /** What the user has changed in this document (dom/user-inputs.js, `UserInputs`). */
+  inputs: UserInputsService;
+  notifications: NotificationsService;
   get: AtomRead;
   /** Aborted as the scope that made continuity closes, which ends everything it heard. */
   signal: AbortSignal;
 }) {
+  const { edited } = inputs;
   // A watcher continuity starts stands until its scope closes (`signal`).
   const whileOpen = (remove: () => unknown) =>
     signal.addEventListener("abort", remove, { once: true });
@@ -1162,7 +1168,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       if (!intent()) return;
       // The browser aimed its target (`:target`) at the element as it parsed, which
       // the root has since drawn anew (document-root.ts).
-      if (first && aimedAt && location.hash === arrivedAt) retarget();
+      if (first && aimedAt && location.hash === arrivedAt) history.retarget();
       if (
         address?.key != null &&
         !drawing &&
@@ -1239,7 +1245,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     addEventListener(
       "pagehide",
       () => {
-        if (anchoringIsReady() && !pendingRestoration()?.owes())
+        if (anchoringIsReady() && !history.pendingRestoration()?.owes())
           savedViews.set({
             ...captureView(),
             newestShown: Math.max(
@@ -1264,7 +1270,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     }));
     const restoreArrived = (tell = false) => {
       if (!owed.length) return;
-      restoreCarry(unchanged(), new Map(), tell);
+      restoreCarry(unchanged(), inputs, new Map(), tell);
       // A widget may have taken focus as it was drawn, which the arrival keeps.
       currentIntent.handoff(() => {});
     };
@@ -1282,14 +1288,16 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
           root,
           unchanged().filter(
             (record): record is TypedWords =>
-              "words" in record && !keepTyped(record.words, fieldFor(root, record)),
+              "words" in record &&
+              !keepTyped(record.words, fieldFor(root, record), inputs),
           ),
+          notifications,
         );
         owed = [];
         standWhereLeft();
         stopHearing();
         if (!currentIntent()) return;
-        await returnToRecord(restoration, url, restoreOnceDrawn);
+        await history.returnToRecord(restoration, url, restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&

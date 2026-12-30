@@ -318,7 +318,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             );
             for (const refusedAttempt of attempts)
               closeRewrite(refusedAttempt, { discard: false });
-            const { said, draft, away, press } = keepRefusedWords(attempts);
+            const { said, draft, away, press } = keepRefusedWords(attempts, {
+              reloading: serverClient.deliveryReloading(),
+            });
             // Quick presses on one thing refused together are told once, by the last. A
             // gesture that was never sent was not refused, so it has no error.
             const more = read(runtimeAtoms.unresolved).some(

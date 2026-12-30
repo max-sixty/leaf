@@ -393,17 +393,20 @@ const FollowTimeline = Mount.makeStream(
           },
           { passive: false, signal },
         );
+        // Safari says a finger's click is a mouse's, so its press says what pressed.
+        let finger = false;
         node.addEventListener(
           "pointerdown",
           (event) => {
             point(null);
             const { target, pointerId } = event;
+            finger = event.pointerType === "touch";
             if (args.readonly || event.button !== 0 || !(target instanceof Element))
               return;
             const track = target.closest(".lf-trace-track");
             const handle = target.closest(".lf-trace-playhead-handle");
             if (!track || (!handle && markAt(target, event.clientX))) return;
-            if (event.pointerType === "touch" && !handle) return;
+            if (finger && !handle) return;
             event.preventDefault();
             endScrub();
             const press = new AbortController();
@@ -440,8 +443,7 @@ const FollowTimeline = Mount.makeStream(
             const { lfPick: lane, lfId: id } =
               markAt(event.target, event.clientX)?.dataset ?? {};
             if (isLane(lane) && id) send(Event.PickedMark({ lane, id, time }));
-            else if (event instanceof PointerEvent && event.pointerType === "touch")
-              send(Event.SeekedTimeline({ time }));
+            else if (finger) send(Event.SeekedTimeline({ time }));
           },
           { signal },
         );

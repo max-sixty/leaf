@@ -727,16 +727,28 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
 };
 
 /** Define a Leaf widget component for `tag`: registers `options` (`kept`, `select`, `word`,
- *  `says`, `datumLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's descriptor table, checks that `tag` is declared in the
- *  composed registry and that Leaf fills every prop `component` names, and returns
- *  `component` (export the return value as `default`). */
+ *  `says`, `datumLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
+ *  descriptor table, checks that `tag` is declared in the composed registry, that no
+ *  declared input's `property` collides with `widgetProps`, and that Leaf fills every
+ *  prop `component` names, and returns `component` (export the return value as
+ *  `default`). */
 export function defineWidget<
   C extends Component.Mountable.Members<any, any, WidgetRequirements>,
 >(tag: string, component: C, options: WidgetOptions = {}): C {
   registerWidgetMeta(tag, saying(tag, options));
   const declared = registry[tag];
+  const reserved = Object.keys(widgetProps);
+  const collision = Object.entries<{ property?: string }>(declared?.inputs ?? {}).find(
+    ([, { property }]) => property !== undefined && reserved.includes(property),
+  );
+  if (collision) {
+    const [input, { property }] = collision;
+    throw new Error(
+      `leaf: <${tag}>'s input "${input}" uses reserved widgetProps key "${property}"; rename its property apart from ${reserved.join(", ")}`,
+    );
+  }
   const filled = [
-    ...Object.keys(widgetProps),
+    ...reserved,
     ...(declared?.content === "data" ? ["value"] : []),
     ...Object.values<{ property: string }>(declared?.inputs ?? {}).map(
       ({ property }) => property,

@@ -39,7 +39,7 @@ const fileBindCommand = resultCommand(
       ),
     ),
     path: Argument.String("path").pipe(
-      Argument.withDescription("Existing UTF-8 text file (at most 256 KiB) to bind."),
+      Argument.withDescription("Existing UTF-8 text file to bind."),
     ),
   },
   FileBindResultSchema,

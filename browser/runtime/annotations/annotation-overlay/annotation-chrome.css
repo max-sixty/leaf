@@ -618,7 +618,7 @@
      ellipsis. A notice of held news stands first among the presses; the card keeps its
      width while it holds news, so the notice takes its room from the title, and the
      presses after it keep their places. It says one count of all that waits
-     (held-news.js, `NewsNotice`), whole. Rejected: the notice cut to the room the words
+     (deferred-updates.js, `HeldNotice`), whole. Rejected: the notice cut to the room the words
      before it left, which at a card's least width beside Previous and Next read "2 …"
      with blank room before it. The presses end `--lf-margin-symbol-end` inside the line
      (above). */

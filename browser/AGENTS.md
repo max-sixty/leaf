@@ -55,7 +55,7 @@ they are in and the secondary controls named below.
   to it, and shows a notice of fixed size that news is waiting. As a thread grows,
   secondary controls such as Resolve may move out from
   under a resting pointer, but the words being written and their Send may not
-  (`runtime/records/thread/held-news.js`).
+  (`runtime/records/thread/deferred-updates.js`).
 - **What the reader reads stays put through re-renders and revisions.** A field they
   type in or a control they are on stays put instead, and the words above it move. In a
   comment box or a thread's card, what the comment or thread is about (words, a widget

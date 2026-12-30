@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect, Layer } from "/vendor/effect-ui.js";
-import { Kept, Navigate } from "/runtime/effect-widget.js";
+import { Navigate } from "/runtime/effect-widget.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { PageNavigation } from "/runtime/records/app-services.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
@@ -19,9 +20,9 @@ import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { readKeptMembers } from "/runtime/state/tab-store.js";
 import {
   FileTree,
+  FileTreeKept,
   FileTreeMessage,
 } from "../../packages/file-tree/widgets/lf-file-tree.js";
 
@@ -32,10 +33,12 @@ const props = {
   value: { value: { files }, origin: null },
 };
 
-/** @param {Record<string, unknown>} given @param {(s: any) => void} body */
-const story = (given, body) =>
+/** @param {Record<string, unknown>} given @param {(s: any) => void} body @param {readonly string[]} [closed] */
+const story = (given, body, closed = []) =>
   Effect.gen(function* () {
-    body(yield* Story.make(FileTree, { ...props, ...given }));
+    const s = yield* Story.make(FileTree, { ...props, ...given });
+    s.shared(FileTreeKept, closed);
+    body(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("opening a keyed file in a linked tree reveals its datum", () => {
@@ -62,37 +65,37 @@ test("opening a file asks nothing of Leaf without a key or a reference", () => {
   );
 });
 
-// The tab keeps `closed` via `Kept.set`.
+// The tab keeps `closed` via `FileTreeKept`.
 test("the folders the reader closed are kept for the tab, and none closed keeps nothing", () => {
   /** @param {string[]} closed */
-  const keep = (closed) =>
-    Kept.set({ id: "files", name: "closed", scope: undefined }, closed);
+  const keep = (closed) => FileTreeKept.set(props, closed);
   story({}, (s) => {
-    assert.deepEqual(s.model.closed, []);
     s.send(
       FileTreeMessage.ChangedFolds({ listed: ["src/", "docs/"], closed: ["src/"] }),
     )
       .expectExact(keep(["src/"]))
       .resolve(keep(["src/"]), Component.noop);
-    assert.deepEqual(s.model.closed, ["src/"]);
+    s.shared(FileTreeKept, ["src/"]);
     // A folder a later list leaves out stays as it was, and folds that change nothing
     // keep nothing again.
     s.send(FileTreeMessage.ChangedFolds({ listed: ["docs/"], closed: ["docs/"] }))
       .expectExact(keep(["docs/", "src/"]))
       .resolve(keep(["docs/", "src/"]), Component.noop);
+    s.shared(FileTreeKept, ["docs/", "src/"]);
     s.send(FileTreeMessage.ChangedFolds({ listed: ["src/"], closed: ["src/"] }));
-    assert.deepEqual(s.model.closed, ["docs/", "src/"]);
     s.send(FileTreeMessage.ChangedFolds({ listed: ["src/", "docs/"], closed: [] }))
       .expectExact(keep([]))
       .resolve(keep([]), Component.noop);
-    assert.deepEqual(s.model.closed, []);
   });
-  // The tree starts from the folders the tab kept, and from none where it kept
-  // something else.
-  story({ kept: { closed: ["src/"] } }, (s) =>
-    assert.deepEqual(s.model.closed, ["src/"]),
-  );
-  story({ kept: { closed: "src/" } }, (s) => assert.deepEqual(s.model.closed, []));
+  // What the tab holds that fails schema decoding reads as no closed folders.
+  const staleKey = JSON.stringify(["invalid-files", "kept", "closed"]);
+  try {
+    sessionStorage.setItem(staleKey, JSON.stringify("src/"));
+    documentRuntime.registry.refresh(FileTreeKept.family({ id: "invalid-files" }));
+    assert.deepEqual(readAtom(FileTreeKept.family({ id: "invalid-files" })), []);
+  } finally {
+    sessionStorage.removeItem(staleKey);
+  }
 });
 
 const settle = async () => {
@@ -155,11 +158,7 @@ test("the tab keeps only the folders the reader closed, through new file lists a
   await setFiles(all);
   let mounted = mountTreeWidget();
   const kept = () =>
-    [
-      .../** @type {string[]} */ (
-        readKeptMembers(readAtom, "returning-files", ["closed"]).closed ?? []
-      ),
-    ].sort();
+    [...readAtom(FileTreeKept.family({ id: "returning-files" }))].sort();
   /** @param {string} name */
   const row = (name) =>
     deepAll(mounted.element(), '[role="treeitem"]').find(

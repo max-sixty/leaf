@@ -2,9 +2,9 @@
 
 Start from `leaf package init PACKAGE --widget TAG`, which makes a widget that works, and
 change it. A widget that only one page uses needs no package: its declaration goes in
-the page's `page/registry.json`, its module in `page/widgets/<tag>.js` and its CSS in
-the page's own stylesheet. This guide holds what neither the starting widget nor a check
-tells you. The rest is in the code under `leaf --root`:
+the page's `page/registry.json`, its module in `page/widgets/<tag>.js` (or `.ts`) and its
+CSS in the page's own stylesheet. This guide holds what neither the starting widget nor a
+check tells you. The rest is in the code under `leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
@@ -19,11 +19,11 @@ tells you. The rest is in the code under `leaf --root`:
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`, and rules in
   [`extending-styling.md`](extending-styling.md).
-- **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
-  words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
-  Bundled widgets are TypeScript, while your own package holds plain JavaScript at
-  `widgets/<tag>.js`; drop the type annotations when copying one (for example with
-  `stripTypeScriptTypes` from `node:module`).
+- **Widgets to start from**, in `packages/`: copy `lf-metric.ts` for a self-contained
+  example, or read `lf-options.ts` (a choice and typed words) and `lf-diff.ts` (many rows
+  that take comments) for larger patterns. A module in your package's `widgets/` or in
+  `page/widgets/` may be erasable TypeScript; Leaf strips its types without checking
+  them. Import `helper.ts` as `./helper.js`, and use `import type` for type-only imports.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
@@ -51,13 +51,13 @@ leaf page init --package reading --package packages/signoff PAGE
 leaf package install packages/signoff
 ```
 
-A package is a directory of plain browser modules and CSS, with no build step. Every
-part is optional:
+A package is a directory of JavaScript or erasable TypeScript modules and CSS, with no
+build step. Every part is optional:
 
 | File                         | Holds                                                         |
 | ---------------------------- | ------------------------------------------------------------- |
 | `registry.json`              | the declaration of each tag, and data contracts under `$data` |
-| `widgets/<tag>.js`           | the module of a widget that draws                             |
+| `widgets/<tag>.js` or `.ts`  | the module of a widget that draws                             |
 | `theme.css`                  | how the author's own headings, text and tables look           |
 | `defaults.css`               | how the package's widgets look                                |
 | `overrides.css`              | rules that win over every package's defaults and the Layouts  |
@@ -152,12 +152,16 @@ With no signal, an action waits in the open page until the signal is back. If th
 closes first, the page's next opening sends it where its verb is quiet, and otherwise
 tells the user it wasn't sent. What a failed `SaveFile` would have written isn't kept.
 
-`Kept` needs four parts, and where one is missing the state is lost on reload, with no
-finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
-`$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change,
-and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs only a
-`data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
-a `name`.
+Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`. For state
+that drives `view` directly, list the atom under `reads` with
+`select: (_model, props) => props`, read `h.reads` in `view` and `$.reads` in `update`,
+and write it with `$.run(MyAtom.set($.props, next))`. When `Model` owns live state (such
+as playback position or an edit buffer) and writes back to `Kept` only on commit, read its
+initial value once in `init` with `MyAtom.read(props)` instead of subscribing in `reads`.
+Widgets with an `id` persist across reloads for as long as the browser tab is open;
+unnamed widgets keep the value in memory without sharing it. An open `<details>` needs
+only a `data-lf-open-key` that names it and an `id` on the widget, and is not kept where
+it has a `name`.
 
 For other words that time changes, read `Clock` under `reads`.
 

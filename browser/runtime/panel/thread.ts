@@ -46,7 +46,7 @@ import {
 } from "../records/thread/destination.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { placedThread } from "../records/thread/placement.js";
-import { PANEL, showHeld } from "../records/thread/held-news.js";
+import { PANEL, showHeld } from "../records/thread/deferred-updates.js";
 import { readerAt } from "../records/thread/primary-reader.js";
 import { showReturnTurn } from "../records/thread/reply-landing.js";
 import {
@@ -260,7 +260,7 @@ export const createPanelThread = Effect.gen(function* () {
   }
 
   // Opening a thread in the view shows what the card the view draws holds back, as
-  // opening a thread does (records/thread/held-news.ts, `showHeld`), while the panel is
+  // opening a thread does (records/thread/deferred-updates.ts, `showHeld`), while the panel is
   // the page's primary thread view; a seat drawing the same thread keeps what it holds back.
   // The view's arrival does this once it stands (panel-nav.js, `viewArrival`).
   function showOpened() {

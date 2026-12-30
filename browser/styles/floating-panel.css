@@ -2066,9 +2066,10 @@
     color: var(--lf-quiet);
   }
   /* The tools that mark up the page (panel/menu.ts, `TOOLS`), one width each, on a second
-     line where a narrow phone hasn't room for all. A word stands at its press's start and
-     its key at the end, as a row's do, so a key that comes or goes as focus moves shifts
-     neither; under a finger, which is shown no keys, the word is centred. */
+     line where the panel hasn't room for all. A word stands at its press's start and its
+     key at the end, as a row's do, so a key that comes or goes as focus moves shifts
+     neither. A finger is shown no keys, so there each press is as wide as its centred
+     word needs, which fits all five on one line of a phone with room round the words. */
   .lf-fp-tools {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(7.25em, 1fr));
@@ -2085,11 +2086,12 @@
   }
   @media (pointer: coarse) {
     .lf-fp-tools {
-      grid-template-columns: repeat(auto-fit, minmax(4.75em, 1fr));
+      display: flex;
+      flex-wrap: wrap;
     }
     .lf-fp-tool.lf-inline-action[data-lf-control] {
+      flex: auto;
       justify-content: center;
-      padding-inline: 0;
     }
   }
   .lf-fp-explain {

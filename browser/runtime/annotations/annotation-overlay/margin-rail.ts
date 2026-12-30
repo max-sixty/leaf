@@ -46,7 +46,6 @@ import {
   Component,
   Effect,
   Html,
-  Layer,
   Mount,
   Option,
   Renderer,
@@ -389,27 +388,20 @@ const drawnControl = (id: string) =>
     return yield* found(ControlRef.at(id));
   });
 
-class MarginRowLand extends Command.Service<MarginRowLand>()("MarginRow.land", {
-  args: {
+const MarginRowAction = UiSchema.TaggedEnum({
+  Land: {
     entry: Schema.String,
     to: Schema.Literals(["first", "last", "toggle", "thread", "control"]),
     control: Schema.NullOr(Schema.String),
   },
+  Restore: { entry: Schema.String, to: Schema.Array(Schema.String) },
+  Press: { entry: Schema.String, id: Schema.String },
+  LandAsked: {},
+});
+
+class MarginRowAct extends Command.Service<MarginRowAct>()("MarginRow.act", {
+  args: { act: MarginRowAction },
 }) {}
-
-class MarginRowRestore extends Command.Service<MarginRowRestore>()(
-  "MarginRow.restore",
-  { args: { entry: Schema.String, to: Schema.Array(Schema.String) } },
-) {}
-
-class MarginRowPress extends Command.Service<MarginRowPress>()("MarginRow.press", {
-  args: { entry: Schema.String, id: Schema.String },
-}) {}
-
-class MarginRailLandAsked extends Command.Service<MarginRailLandAsked>()(
-  "MarginRail.landAsked",
-  { args: {} },
-) {}
 
 export function createMarginRail<Registered>(host: RailHost<Registered>) {
   const Rows = UiAtom.share(host.rows, { name: "MarginRail.rows" });
@@ -518,11 +510,11 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   // last take the first or last option standing, else that end of the whole row; the
   // toggle hands the user back to More, letting go where it is gone; the thread takes
   // them to the control the card hangs from.
-  const commandsLayer = Layer.mergeAll(
-    MarginRowLand.toLayer(
-      Effect.gen(function* () {
-        const registry = yield* AtomRegistry.AtomRegistry;
-        return ({ entry, to, control: id }) =>
+  const commandsLayer = MarginRowAct.toLayer(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const run = MarginRowAction.match({
+        Land: ({ entry, to, control: id }) =>
           Effect.gen(function* () {
             const row = yield* found(RowRef);
             if (
@@ -560,16 +552,11 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
               (to === "last" ? whole.at(-1) : whole[0]);
             // The arrival unfolding the cluster carries on to the action it lands on.
             if (next) focusDestination(next, "return");
-          });
-      }),
-    ),
-    // Puts the user a draw dropped back on the first of `to` that stands: a control by
-    // its id, the first option or the first entry. A user standing on anything, wherever,
-    // stays.
-    MarginRowRestore.toLayer(
-      Effect.gen(function* () {
-        const registry = yield* AtomRegistry.AtomRegistry;
-        return ({ entry, to }) =>
+          }),
+        // Puts the user a draw dropped back on the first of `to` that stands: a control
+        // by its id, the first option or the first entry. A user standing on anything,
+        // wherever, stays.
+        Restore: ({ entry, to }) =>
           Effect.gen(function* () {
             const row = yield* found(RowRef);
             const dropped = focusLost((atom) => registry.get(atom));
@@ -594,22 +581,18 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
                 break;
               }
             }
-          });
-      }),
-    ),
-    // A press on one of the row's controls, run by the projection with the node pressed.
-    MarginRowPress.toLayer(
-      Effect.succeed(({ entry, id }) =>
-        Effect.map(drawnControl(id), (control) => {
-          if (control) host.press(entry, id, control);
-        }),
-      ),
-    ),
-    // Lands the focus a contribution asked for on the control the rail shows for it, the
-    // margin's way, once the draw that shows it has committed (header, `asked`).
-    MarginRailLandAsked.toLayer(
-      Effect.succeed(() => Effect.sync(() => landAsked("margin", host.placeControl))),
-    ),
+          }),
+        // A press on one of the row's controls, run by the projection with the node pressed.
+        Press: ({ entry, id }) =>
+          Effect.map(drawnControl(id), (control) => {
+            if (control) host.press(entry, id, control);
+          }),
+        // Lands the focus a contribution asked for on the control the rail shows for it,
+        // the margin's way, once the draw that shows it has committed (header, `asked`).
+        LandAsked: () => Effect.sync(() => landAsked("margin", host.placeControl)),
+      });
+      return ({ act }) => run(act);
+    }),
   );
 
   // What a draw that took the user's control away puts them on (header).
@@ -672,7 +655,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const to = restoreTo(at, reading);
         return to?.length
           ? $.evolve({ at: null }).run(
-              MarginRowRestore.make({ entry: $.props.key, to }),
+              MarginRowAct.make({
+                act: MarginRowAction.Restore({ entry: $.props.key, to }),
+              }),
             )
           : $.model;
       },
@@ -680,15 +665,20 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         const landing = $.reads.landing;
         return landing
           ? $.run(
-              MarginRowLand.make({
-                entry: landing.entry,
-                to: landing.to,
-                control: landing.control ?? null,
+              MarginRowAct.make({
+                act: MarginRowAction.Land({
+                  entry: landing.entry,
+                  to: landing.to,
+                  control: landing.control ?? null,
+                }),
               }),
             )
           : $.model;
       },
-      Pressed: ($, { id }) => $.run(MarginRowPress.make({ entry: $.props.key, id })),
+      Pressed: ($, { id }) =>
+        $.run(
+          MarginRowAct.make({ act: MarginRowAction.Press({ entry: $.props.key, id }) }),
+        ),
     },
     view: (h) => {
       const reading = h.reads.row;
@@ -946,14 +936,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   });
 
-  type RailContent = View.Content<
-    never,
-    AtomRegistry.AtomRegistry | MarginRowLand | MarginRowRestore | MarginRowPress
-  >;
-  type RailChildren = View.Children<
-    never,
-    AtomRegistry.AtomRegistry | MarginRowLand | MarginRowRestore | MarginRowPress
-  >;
+  type RailContent = View.Content<never, AtomRegistry.AtomRegistry | MarginRowAct>;
+  type RailChildren = View.Children<never, AtomRegistry.AtomRegistry | MarginRowAct>;
 
   // The rail, each of its rows bound once and placed in its home.
   const RailView = Html.component({
@@ -1055,7 +1039,9 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
       },
     }).make({
       init: () => null,
-      update: { Asked: ($) => $.run(MarginRailLandAsked.make({})) },
+      update: {
+        Asked: ($) => $.run(MarginRowAct.make({ act: MarginRowAction.LandAsked() })),
+      },
       view: (h) => {
         const { keys, count } = h.reads.rows;
         return RailView(h, { key: "rail", props: { keys, count } });

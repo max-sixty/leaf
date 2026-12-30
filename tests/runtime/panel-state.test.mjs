@@ -327,7 +327,10 @@ test("opening-scoped unreadSeat and openItems stay guarded and reset on opening 
 test("createPanelStore backs state in documentRuntime.registry and keeps its trail through what leaves the views standing", () => {
   const doc = document.implementation.createHTMLDocument("panel-store");
   const runtime = documentRuntimeFor(doc);
-  const store = createPanelStore(doc, { reading: () => NO_READING, letGo: () => {} });
+  const store = createPanelStore(runtime.registry, {
+    reading: () => NO_READING,
+    letGo: () => {},
+  });
   let atomRuns = 0;
   const stopAtom = runtime.registry.subscribe(store.atom, () => {
     atomRuns += 1;
@@ -382,7 +385,7 @@ test("the reading's thread stands over the panel's lists, and goes with them unl
   const runtime = documentRuntimeFor(doc);
   const reading = Atom.make(NO_READING).pipe(Atom.keepAlive);
   const let_go = [];
-  const store = createPanelStore(doc, {
+  const store = createPanelStore(runtime.registry, {
     reading: (get) => get(reading),
     // Letting go closes a thread the reading puts in the primary, and hands on one it
     // has moved to the page (destination.js, `leave`).

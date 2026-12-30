@@ -31,7 +31,6 @@ import {
   Equal,
   Html,
   Mount,
-  Option,
   Schema,
   Stream,
   Subscription,
@@ -450,8 +449,7 @@ const AimLabelMsg = UiSchema.TaggedEnum({
 const watchAimed = Subscription.make("Design.aimed", null, () =>
   Stream.unwrap(
     Effect.gen(function* () {
-      const aim = Option.getOrUndefined(yield* Effect.serviceOption(Aim));
-      if (!aim) return Stream.empty;
+      const aim = yield* Aim;
       const registry = yield* AtomRegistry.AtomRegistry;
       const aimedAtom = Atom.make((get) => {
         const { target, placed } = get(aim.pointed);

@@ -164,16 +164,6 @@ const makePanelBox = Effect.gen(function* () {
    *  which shows in the panel in that opening's place. */
   const sendShows = (thread        , from        ) => sent.set({ thread, from });
 
-  yield* Effect.addFinalizer(() =>
-    Effect.sync(() => {
-      flipped.dispose();
-      pointerAt.dispose();
-      longDraft.dispose();
-      held.dispose();
-      sent.dispose();
-    }),
-  );
-
   // What the box stands at, as a draw of the panel's state leaves it (`standBox`).
   const shapeOf = (get          ) => {
     const { opening, query } = get(panel.atom);
@@ -201,13 +191,8 @@ const makePanelBox = Effect.gen(function* () {
   }
 
   /** The box's motion and holds while the box stands at `nodes`: what runs around each
-   *  draw of the document's root (`before`, `after`), reading the panel's state through
-   *  `boxRead`, as the box's Mount reads its registry (panel.js, `PanelHost`), and what
-   *  takes it away. */
-  function standBox(
-    { host, card, restBox, field }            ,
-    boxRead           = read,
-  ) {
+   *  draw of the document's root (`before`, `after`), and what takes it away. */
+  function standBox({ host, card, restBox, field }            ) {
     const listening = new AbortController();
     const { signal } = listening;
     // A view that arrives fades in as the box moves to it.
@@ -220,7 +205,7 @@ const makePanelBox = Effect.gen(function* () {
     // What the box stood at as the last draw left it (`shapeOf`), and the motion a later
     // draw owes from there: its kind and the opening the box stood for, whose replacement
     // the motion waits on to stand (`playPending`), with the box as it stood.
-    let shape = shapeOf(boxRead);
+    let shape = shapeOf(read);
     let pending                                               = null;
     let captured                                      = null;
     let boxAnimation                   = null;
@@ -327,7 +312,7 @@ const makePanelBox = Effect.gen(function* () {
       const closed = closedRowRect(!panel.top() || leaving());
       if (closed) return closed;
       const rect = card.getBoundingClientRect();
-      const { left, width } = boxRead(panelAnchoredAtom)
+      const { left, width } = read(panelAnchoredAtom)
         ? rect
         : restBox.getBoundingClientRect();
       const target = heightMotion.targetHeight();
@@ -337,7 +322,7 @@ const makePanelBox = Effect.gen(function* () {
       const h = target * scaleY;
       return new DOMRect(
         left,
-        boxRead(boxFlippedAtom) ? rect.top : rect.bottom - h,
+        read(boxFlippedAtom) ? rect.top : rect.bottom - h,
         width,
         h,
       );
@@ -349,7 +334,7 @@ const makePanelBox = Effect.gen(function* () {
       // Cancel active host/inner WAAPIs first so `card` and `row` measure their natural
       // resting heights at the destination width.
       clearBoxMotion();
-      const anchored = boxRead(panelAnchoredAtom);
+      const anchored = read(panelAnchoredAtom);
       if (anchored && kind === "fold") {
         heightMotion.cancel();
         announceReach();
@@ -469,7 +454,7 @@ const makePanelBox = Effect.gen(function* () {
       arrival ||= nextRender(() => {
         arrival = 0;
         const owed = pending;
-        if (!owed || !panel.isViewOpen(boxRead)) return;
+        if (!owed || !panel.isViewOpen(read)) return;
         pending = null;
         playHeight(owed.kind);
         const arrived = owed.opening !== panel.peek().opening;
@@ -522,7 +507,7 @@ const makePanelBox = Effect.gen(function* () {
     length.observe(field);
     // Whether CSS Anchor Positioning flipped the open anchored panel below its seat.
     const flips = () =>
-      boxRead(panelAnchoredAtom) &&
+      read(panelAnchoredAtom) &&
       !panel.row().folded &&
       getComputedStyle(host).alignSelf === "start";
     const unflip = whenChanges(flips, flipped.set, [host]);
@@ -590,7 +575,7 @@ const makePanelBox = Effect.gen(function* () {
     // stands at once no container motion is moving it: the caret can land in them as the
     // view opens.
     const holdWriting = () => {
-      if (heldNow(boxRead)?.writing && !pending && !heightMotion.active())
+      if (heldNow(read)?.writing && !pending && !heightMotion.active())
         holdThread(heightOf(threadView()), true);
     };
 
@@ -689,13 +674,13 @@ const makePanelBox = Effect.gen(function* () {
       // stands at that fold, so it keeps the hold too, and stays under the press that
       // takes the user on to the answer.
       const replying =
-        boxRead(boxFlippedAtom) &&
+        read(boxFlippedAtom) &&
         Boolean(node && closestAcross(node, ".lf-fp-reply-outlet, .lf-new-reply"));
-      if ((rewriting || replying) === Boolean(heldNow(boxRead)?.writing)) return;
+      if ((rewriting || replying) === Boolean(heldNow(read)?.writing)) return;
       if (rewriting || replying) {
         if (heldHeight() === null) hold(null, true);
         holdWriting();
-      } else if (pressing()) afterPress(() => followCaret(focused(boxRead)));
+      } else if (pressing()) afterPress(() => followCaret(focused(read)));
       else held.set(null);
     };
     const unhear = onLocationChange((node, cause) => {
@@ -718,7 +703,7 @@ const makePanelBox = Effect.gen(function* () {
       const at = panel.top();
       if (!at || at.thread || heldHeight() !== null || refitting) return;
       const view =
-        panel.isViewOpen(boxRead) && listArrived(at.view, boxRead) ? shownView() : null;
+        panel.isViewOpen(read) && listArrived(at.view, read) ? shownView() : null;
       if (!view) return;
       const { width, height } = elementBorderFrame(view);
       heldWidth = width;
@@ -750,8 +735,7 @@ const makePanelBox = Effect.gen(function* () {
     // hold; CSS `max-height` already clamps and expands `viewHeight`'s uncapped height.
     const onResize = () => {
       announceReach();
-      if (panel.top(boxRead)?.thread || heldHeight(boxRead) === null || !heldWidth)
-        return;
+      if (panel.top(read)?.thread || heldHeight(read) === null || !heldWidth) return;
       const view = shownView();
       if (!view) return;
       const { width } = elementBorderFrame(view);
@@ -794,7 +778,7 @@ const makePanelBox = Effect.gen(function* () {
       // stands, which the motion plays from (`motionBetween`).
       before() {
         const was = shape;
-        shape = shapeOf(boxRead);
+        shape = shapeOf(read);
         if (shape.opening === was.opening)
           refits ||= shape.list !== was.list || shape.query !== was.query;
         if (shape.atTop !== was.atTop) {
@@ -819,7 +803,7 @@ const makePanelBox = Effect.gen(function* () {
         if (fresh) flipped.set(flips());
         if (turns) {
           turns = false;
-          followCaret(focused(boxRead));
+          followCaret(focused(read));
         }
         playPending();
         judgePress();

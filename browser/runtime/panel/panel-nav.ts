@@ -144,12 +144,6 @@ const makeViews = (
     },
   });
 
-const LAUNCHERS = new Set<PanelRoute["view"]>(["menu", "versions", "errors", "group"]);
-const QUIET_VIEWS = new Set<PanelRoute["view"]>(["menu", "threads", "work-list"]);
-export const viewIsLaunched = (route: PanelRoute | undefined) =>
-  Boolean(route && LAUNCHERS.has(route.view));
-export const viewIsQuiet = (route: PanelRoute) => QUIET_VIEWS.has(route.view);
-
 const makePanelNav = Effect.gen(function* () {
   const panel = yield* PanelStore;
   const modes = yield* PageModes;
@@ -161,6 +155,9 @@ const makePanelNav = Effect.gen(function* () {
   ): PanelView<RouteFor<K>> => views[route.view];
   const viewTitle = (route: PanelRoute, get: AtomRead = read) =>
     viewOf(route).title(route, get);
+  const viewIsLaunched = (route: PanelRoute | undefined) =>
+    Boolean(route && viewOf(route).launcher);
+  const viewIsQuiet = (route: PanelRoute) => Boolean(viewOf(route).quiet?.(route));
 
   // ---------- navigation ----------
   // Where the user stood in the list a view opened over (`listPlace`), which its way back
@@ -171,7 +168,6 @@ const makePanelNav = Effect.gen(function* () {
   const place = createStateAtom<{ list: PanelRoute; at: ListPlace } | null>(null, {
     registry,
   });
-  yield* Effect.addFinalizer(() => Effect.sync(place.dispose));
   const keepPlace = (list: PanelRoute, at: ListPlace) => place.set({ list, at });
 
   // A list the panel opens, resolving with whether it stands once its arrival
@@ -322,14 +318,8 @@ const makePanelNav = Effect.gen(function* () {
    *  panel shows waits on the one arrival that shows it. */
   function viewArrival() {
     const { opening } = panel.peek();
-    return until(
-      (get) =>
-        get(panel.atom).opening !== opening
-          ? false
-          : panel.isViewOpen(get)
-            ? true
-            : null,
-      registry,
+    return until((get) =>
+      get(panel.atom).opening !== opening ? false : panel.isViewOpen(get) ? true : null,
     );
   }
   // The act that left `before` standing no more, resolving as the view it shows arrives
@@ -415,6 +405,8 @@ const makePanelNav = Effect.gen(function* () {
 
   return {
     viewTitle,
+    viewIsLaunched,
+    viewIsQuiet,
     openPanel,
     giveWayToThread,
     clearPanelRow,

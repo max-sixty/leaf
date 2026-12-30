@@ -196,15 +196,7 @@ type Collecting = {
 export type SpilledOption =
   | { readonly kind: "contribution"; readonly key: string; readonly owner: string }
   | { readonly kind: "reading"; readonly items: readonly string[] };
-/** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
-export type PageMapCommands = {
-  openPageMap: (
-    entry?: InventoryRow | null,
-    options?: { invoker?: Element | null; spilled?: SpilledOption | null },
-  ) => unknown;
-  pageMapDialogContains: (candidate: Element | null, node: Node | null) => boolean;
-};
-
+/** The page map's door (panel/page-map-dialog.js), as the margin and Go-to reach it. */
 export class PageMapDoor extends Context.Service<
   PageMapDoor,
   Readonly<{
@@ -212,9 +204,12 @@ export class PageMapDoor extends Context.Service<
      *  the user back to `invoker`, else to where they stand. One that names no entry
      *  starts on the words a move took from the last one's search, which could hide the
      *  group another names. */
-    open: PageMapCommands["openPageMap"];
+    open: (
+      entry?: InventoryRow | null,
+      options?: { invoker?: Element | null; spilled?: SpilledOption | null },
+    ) => unknown;
     /** Whether `node` stands in the map, opened on the entry about `candidate`. */
-    contains: PageMapCommands["pageMapDialogContains"];
+    contains: (candidate: Element | null, node: Node | null) => boolean;
   }>
 >()("leaf/PageMapDoor") {}
 

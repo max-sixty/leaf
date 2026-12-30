@@ -278,8 +278,6 @@ const openTargetAtom = Atom.make((get) => {
   return get(annotationInventory.atom).targets.get(opening.entry) ?? null;
 });
 
-export { PageMapDoor };
-
 export const pageMapDoorLayer = Layer.unwrap(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;

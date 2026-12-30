@@ -163,10 +163,8 @@ import { threadNamed, threadStateAtom } from "../../records/thread/state.js";
 import { replyIsEditing } from "../../records/thread/replies.js";
 import { placedThread } from "../../records/thread/placement.js";
 import {
-  drawn,
   leaveMargin,
   primaryOwner,
-  record,
   release,
   supplyCard,
 } from "../../records/thread/destination.js";
@@ -253,11 +251,7 @@ export class MarginOverlay extends Context.Service<
       const pageMap = yield* PageMapDoor;
       const act = yield* makeItemActs;
       const read: AtomRead = (atom) => registry.get(atom);
-      const inventory = annotationInventory;
-      const openPageMap = pageMap.open;
-      const pageMapDialogContains = pageMap.contains;
       const openInPanel = (id: string) => moveThread(id, "panel");
-      const opening = { record, release, supplyCard };
       const {
         targetFor,
         entryPoint,
@@ -265,7 +259,7 @@ export class MarginOverlay extends Context.Service<
         entryPart,
         entryPassage,
         threadIdsAt,
-      } = inventory;
+      } = annotationInventory;
 
       // The entries the rail draws a row for, in the inventory's order, and each entry by
       // its key, read through `get`. Paper takes every injected control out of the page, so
@@ -275,7 +269,7 @@ export class MarginOverlay extends Context.Service<
       const railAtom = Atom.make((get) => {
         const before = get.self<RailReading>();
         if (get(onPaper) && Option.isSome(before)) return before.value;
-        const { entries } = get(inventory.atom);
+        const { entries } = get(annotationInventory.atom);
         const keys: string[] = [];
         const order = new Map<string, number>();
         const byKey = new Map<string, Entry>();
@@ -448,15 +442,12 @@ export class MarginOverlay extends Context.Service<
       // card resolves its place in.
       const cardInventory = createStateAtom<readonly Entry[]>([]);
       const card = createMarginCard({
-        inventory,
         inventoryAtom: cardInventory.atom,
         controlFor: openerControlFor,
         openPageThread,
         openInPanel,
         onClose: closedPreview,
         dismiss: () => closePreview("entry"),
-        drawn,
-        opening,
       });
       const preview = () => card.element;
       const previewOpen = card.isOpen;
@@ -598,7 +589,7 @@ export class MarginOverlay extends Context.Service<
           const open = get(openOptions);
           const placed = card.placedFor(get);
           const shown = card.selection(get);
-          const target = get(inventory.atom).targets.get(key) ?? null;
+          const target = get(annotationInventory.atom).targets.get(key) ?? null;
           const reading: RowReading = {
             entry,
             expandedKey: open.key === key ? open.key : null,
@@ -614,7 +605,7 @@ export class MarginOverlay extends Context.Service<
             receipts: new Map(
               entry.choices.map((choice) => [
                 choice.key,
-                inventory.workflowReceipt(get, choice.items),
+                annotationInventory.workflowReceipt(get, choice.items),
               ]),
             ),
           };
@@ -747,7 +738,7 @@ export class MarginOverlay extends Context.Service<
             : first.kind === "reading"
               ? { kind: "reading", items: first.choice.items.map(contributionItemKey) }
               : null;
-        openPageMap(entry, { invoker: spill, spilled });
+        pageMap.open(entry, { invoker: spill, spilled });
       }
 
       const marginEntryHost = (target: Element | null) =>
@@ -759,7 +750,7 @@ export class MarginOverlay extends Context.Service<
       ) {
         return (
           Boolean(marginEntryHost(target)?.element.contains(node)) ||
-          pageMapDialogContains(target, node)
+          pageMap.contains(target, node)
         );
       }
 
@@ -991,7 +982,7 @@ export class MarginOverlay extends Context.Service<
           : null;
         const change =
           changeItem && !disclosedChange(changeItem)
-            ? inventory.changeFor(changeItem)
+            ? annotationInventory.changeFor(changeItem)
             : null;
         const marked = !(
           changeItem ||
@@ -1388,7 +1379,7 @@ export class MarginOverlay extends Context.Service<
         // is drawn: a revision that hides the passage, as in a tab it closes, leaves the
         // card nothing to stand beside, and the thread goes where the reading puts it.
         const held = card.placeFor(get) === key;
-        const found = findThreadEntry(get(inventory.atom).entries, key);
+        const found = findThreadEntry(get(annotationInventory.atom).entries, key);
         if (!found) return held;
         // Whether its passage shows is geometry, read again as the margin's layout passes,
         // as a layout shows or hides the passage at a width.
@@ -1847,7 +1838,7 @@ export class MarginOverlay extends Context.Service<
                   return;
                 // The thread closes in the same commit as the inventory; the card goes after.
                 case "close":
-                  opening.release(prevIntent.threadKey);
+                  release(prevIntent.threadKey);
                   postBatch = () =>
                     decision.landing === "target"
                       ? closePreview("page", { from: liveTarget ?? undefined })
@@ -1888,7 +1879,7 @@ export class MarginOverlay extends Context.Service<
           // the seats, the threads and which options stand open, which change whether the
           // control the card hangs from shows.
           const cardFollows = Atom.make((get) => [
-            get(inventory.atom),
+            get(annotationInventory.atom),
             windowHoldsCardWith(get),
             get(seatedThreadsAtom),
             get(markedThreadsAtom),
@@ -2002,7 +1993,7 @@ export class MarginOverlay extends Context.Service<
             }),
           ),
         ),
-        Layer.effectDiscard(registered(() => opening.supplyCard(marginCard))),
+        Layer.effectDiscard(registered(() => supplyCard(marginCard))),
         Layer.effectDiscard(registered(() => supplyFocus(roving.focusForNavigation))),
       );
       // What the margin follows on a live page, for as long as its root stands: the margin's

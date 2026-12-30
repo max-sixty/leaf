@@ -82,7 +82,7 @@ export const PanelEvents = UiSchema.TaggedEnum(PANEL_EVENTS);
 
 
 /** What happened outside the panel's view that lands the user in it, as the panel's
- *  parts tell the view (`tellView`): the page's field asked for, by `g C` or by a send
+ *  parts tell the view (`PanelActs`): the page's field asked for, by `g C` or by a send
  *  the server refused (`PageFieldAsked`); a thread put away to the list an entry of
  *  history names, as the user left it (`PutAway`); a work list's open card folded back to
  *  its line (`ItemFolded`); an own task's row opened in Tasks (`TaskShown`). */

@@ -196,16 +196,11 @@ const inProgressAtom = selectPart(
 
 
 
-/** The page map's commands (panel/page-map-dialog.js), as the margin is handed them. */
-
-
-
-
-
-
-
-
+/** The page map's door (panel/page-map-dialog.js), as the margin and Go-to reach it. */
 export class PageMapDoor extends Context.Service
+
+
+
 
 
 

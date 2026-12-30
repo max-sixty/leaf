@@ -32,22 +32,17 @@ export const readAtom           = (atom) => documentRuntime.registry.get(atom);
 
 /** Gives the first reading of `read` that isn't null, read now and again as
  *  what it reads changes, as a wait for the box to stand a node, or the card a thread, does. */
-export const firstReading =    (
-  read                             ,
-  registry                            = documentRuntime.registry,
-)                   =>
+export const firstReading =    (read                             )                   =>
   Atom.toStream(Atom.make(read)).pipe(
     Stream.filter((next) => next !== null),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
     Effect.provideService(Scheduler.Scheduler, syncScheduler),
-    Effect.provideService(AtomRegistry.AtomRegistry, registry),
+    Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
   );
 /** `firstReading` as a promise, for a caller outside an Effect. */
-export const until =    (
-  read                             ,
-  registry                            ,
-)             => firstReading(read, registry).pipe(Effect.runPromise);
+export const until =    (read                             )             =>
+  firstReading(read).pipe(Effect.runPromise);
 
 
 
@@ -96,11 +91,7 @@ export function stateOf          (
 }
 
 /** A state atom that goes back to `initial` whenever the reading `on` changes. */
-export const stateUntil =    (
-  on                    ,
-  initial   ,
-  options                  ,
-)                 =>
+export const stateUntil =    (on                    , initial   )                 =>
   stateOf(
     Atom.writable      (
       (get) => {
@@ -109,7 +100,6 @@ export const stateUntil =    (
       },
       (ctx, next) => ctx.setSelf(next),
     ),
-    options,
   );
 
 /* Invalidations: how a reading through `get` follows a fact read where it stands rather

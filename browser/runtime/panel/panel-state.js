@@ -31,7 +31,6 @@ import {
   Layer,
   Option,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "../base/effect-runtime.js";
 import { sameFields } from "../base/snapshot.js";
 import {                readAtom, stateUntil } from "../base/state-atom.js";
 import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
@@ -412,7 +411,11 @@ const sameRoute = (a            , b            ) =>
 const sameTrail = (a                       , b                       ) =>
   a.length === b.length && a.every((route, at) => sameRoute(route, b[at] ));
 
-function makePanelStore(
+/** Creates the floating panel's document-scoped Effect Atom store in `registry`.
+ *  Its state is what the panel's acts left, composed with the reading of where the open
+ *  thread is drawn (`composed`). An act that takes the thread's view away lets go of it
+ *  (`letGo`) and stands the lists it leaves, in one change. */
+export function createPanelStore(
   registry                           ,
   {
     reading,
@@ -496,20 +499,6 @@ function makePanelStore(
   return { atom, peek, arrive, ...actsOn(act) };
 }
 
-/** Creates the floating panel's document-scoped Effect Atom store in `doc`'s shared
- *  `AtomRegistry`. Its state is what the panel's acts left, composed with the reading
- *  of where the open thread is drawn (`composed`). An act that takes the thread's view
- *  away lets go of it (`letGo`) and stands the lists it leaves, in one change. */
-export function createPanelStore(
-  doc          ,
-  options
-
-
-   ,
-)                  {
-  return makePanelStore(documentRuntimeFor(doc).registry, options);
-}
-
 
 
 /** How the user keeps the panel: folded at its icon where the page seats it, else as
@@ -544,7 +533,7 @@ const makePanelStoreService = Effect.gen(function* () {
   );
   // Whether the user folded the row over those words, until they give way to others or
   // go.
-  const foldedOver = stateUntil(wordsHeld, false, { registry });
+  const foldedOver = stateUntil(wordsHeld, false);
 
   // The panel's view of a thread is the thread the reading of where the open thread is
   // drawn puts in the primary, while the panel is the primary, or one the reading has
@@ -554,7 +543,7 @@ const makePanelStoreService = Effect.gen(function* () {
   // editing session of its reply ends, keeping the draft, since the field no longer draws
   // that reply, and the thread closes unless the reading has moved it to the page, where
   // it stays (`leave`).
-  const store = makePanelStore(registry, {
+  const store = createPanelStore(registry, {
     reading: (get) => {
       const owner = primaryOwner(get);
       return {

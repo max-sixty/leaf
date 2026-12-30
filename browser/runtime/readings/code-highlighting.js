@@ -12,7 +12,6 @@ import {
   Context,
   Effect,
   FiberHandle,
-  Option,
 
   Stream,
 } from "/vendor/effect-ui.js";
@@ -52,15 +51,12 @@ export const dressEach =       (
   element         ,
   changes                     ,
   place                       = () => {},
-)                                                                    =>
+)                                                                                   =>
   Effect.gen(function* () {
     const finish = yield* FinishDrawing;
-    const serverClient = Option.getOrUndefined(
-      yield* Effect.serviceOption(ServerClient),
-    );
-    const reportError = serverClient
-      ? (err         , context        ) => serverClient.reportPageError(err, context)
-      : undefined;
+    const serverClient = yield* ServerClient;
+    const reportError = (err         , context        ) =>
+      serverClient.reportPageError(err, context);
     const dressing = yield* FiberHandle.make();
     yield* Effect.addFinalizer(() => Effect.sync(() => clearHighlights(element)));
     yield* Stream.runForEach(changes, (args) => {

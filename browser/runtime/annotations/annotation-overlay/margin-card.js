@@ -299,23 +299,25 @@ import {
 
 
 } from "./margin-place.js";
+import {
+  annotationInventory,
+
+} from "../../features/annotation-inventory.js";
 
 
 
 
 
+import {
+  drawn as destinationDrawn,
+  record,
+  release,
 
 
 
 
 
-
-
-
-
-
-
-
+} from "../../records/thread/destination.js";
 
 
 
@@ -412,17 +414,15 @@ const MarginCardMessage = UiSchema.TaggedEnum({
 /** The key scope the card carries, which says the user is in it. */
 export const CARD_SCOPE = "margin.card";
 
+const MarginCardAction = UiSchema.TaggedEnum({
+  Heard: { event: ThreadCardEvents },
+  Retire: {},
+  LeaveForOpener: {},
+});
+
 class MarginCardAct extends Command.Service               ()("MarginCard.act", {
-  args: { event: ThreadCardEvents },
+  args: { act: MarginCardAction },
 }) {}
-class MarginCardRetire extends Command.Service                  ()(
-  "MarginCard.retire",
-  { args: {} },
-) {}
-class MarginCardLeaveForOpener extends Command.Service                          ()(
-  "MarginCard.leaveForOpener",
-  { args: {} },
-) {}
 
 // Whether `node` is the first of the card's tab stops.
 const firstIn = (card         , node                ) =>
@@ -512,22 +512,15 @@ function cardAriaLabel(entry       , item      ) {
 }
 
 export function createMarginCard({
-  inventory,
   inventoryAtom,
   controlFor,
   openPageThread,
   openInPanel,
   onClose,
   dismiss,
-  drawn,
-  opening,
+  drawn = destinationDrawn,
+  opening = { record, release },
 }
-
-
-
-
-
-
 
 
 
@@ -574,7 +567,7 @@ export function createMarginCard({
   // Whether the card stands clear of the room it is placed in, as its placement last
   // found it (`CardMount`).
   const cardAway = createStateAtom(false);
-  const { targetFor, entryPoint, entryPlace } = inventory;
+  const { targetFor, entryPoint, entryPlace } = annotationInventory;
   // What the card shows now, which its own acts read.
   const shownNow = () => readAtom(shownCardAtom);
   const previewOpen = () => shownNow() !== null;
@@ -1466,31 +1459,25 @@ export function createMarginCard({
         break;
     }
   }
-  const cardCommandsLayer = Layer.mergeAll(
-    MarginCardAct.toLayer(
-      Effect.succeed(({ event }) => Effect.sync(() => actOn(event))),
-    ),
-    // The reading moved the card's thread elsewhere (`close`); a place the margin has yet
-    // to draw the row of stays.
-    MarginCardRetire.toLayer(
-      Effect.succeed(() =>
-        Effect.sync(() => {
+  const cardCommandsLayer = MarginCardAct.toLayer(
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const run = MarginCardAction.match({
+        Heard: ({ event }) => actOn(event),
+        // The reading moved the card's thread elsewhere (`close`); a place the margin
+        // has yet to draw the row of stays.
+        Retire: () => {
           if (!placedNow()) close();
-        }),
-      ),
-    ),
-    // Shift+Tab from the card's first stop goes back onto the entry it hangs from
-    // (`cardKeys`).
-    MarginCardLeaveForOpener.toLayer(
-      Effect.gen(function* () {
-        const registry = yield* AtomRegistry.AtomRegistry;
-        return () =>
-          Effect.sync(() => {
-            const target = visibleOpener((atom) => registry.get(atom));
-            if (target) focusDestination(target, "step");
-          });
-      }),
-    ),
+        },
+        // Shift+Tab from the card's first stop goes back onto the entry it hangs from
+        // (`cardKeys`).
+        LeaveForOpener: () => {
+          const target = visibleOpener((atom) => registry.get(atom));
+          if (target) focusDestination(target, "step");
+        },
+      });
+      return ({ act }) => Effect.sync(() => run(act));
+    }),
   );
   // Hands on the user whom the card's close let go of, as the card's place records
   // (`close`). The card's own fields stand inert as it fades, so the landing lets go of
@@ -1519,13 +1506,14 @@ export function createMarginCard({
       Opened: ($) => $.evolve({ fading: null }),
       Closing: ($, { snapshot }) =>
         $.evolve({ fading: snapshot })
-          .run(MarginCardRetire.make({}))
+          .run(MarginCardAct.make({ act: MarginCardAction.Retire() }))
           .run(LeaveCard.make({})),
       FadeFinished: ($) =>
         $.props.shown !== null || $.model.fading === null
           ? $.model
           : $.evolve({ fading: null }),
-      Heard: ($, { event }) => $.run(MarginCardAct.make({ event })),
+      Heard: ($, { event }) =>
+        $.run(MarginCardAct.make({ act: MarginCardAction.Heard({ event }) })),
       MovedFocus: ($, { first }) =>
         first === $.model.first ? $.model : $.evolve({ first }),
       // A press the card's keys still offer.
@@ -1537,7 +1525,7 @@ export function createMarginCard({
             )
           : undefined;
         return row?.does === "runs"
-          ? $.run(MarginCardLeaveForOpener.make({}))
+          ? $.run(MarginCardAct.make({ act: MarginCardAction.LeaveForOpener() }))
           : $.model;
       },
     },

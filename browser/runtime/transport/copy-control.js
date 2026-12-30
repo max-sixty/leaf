@@ -203,11 +203,9 @@ export const WatchCopy = Mount.makeStream(
   "WatchCopy",
   { args: CopyMountArgs },
   (button                   , args, changes) =>
-    Stream.callback             ((queue) =>
+    Stream.callback                                   ((queue) =>
       Effect.gen(function* () {
-        const notifications = Option.getOrUndefined(
-          yield* Effect.serviceOption(Notifications),
-        );
+        const notifications = yield* Notifications;
         let latest                  = args;
         const stop = wireCopy(
           button,

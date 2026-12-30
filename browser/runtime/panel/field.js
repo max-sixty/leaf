@@ -935,7 +935,7 @@ export const createField = Effect.fnUntraced(function* (
               frame: () => input()?.closest             (".lf-compose-field") ?? null,
               close: panel.doneWriting,
               open: openPageField,
-              present: () => until((get) => get(pageBox.atom), registry),
+              present: () => until((get) => get(pageBox.atom)),
             }
           : null,
     });

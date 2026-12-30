@@ -153,16 +153,7 @@
  * close a popup a page draws by `:target` alone. Moving it takes a navigation of
  * Leaf's own, which scrolls, takes focus and ends the traversal's signal. */
 
-import {
-  AtomRegistry,
-  Cause,
-  Context,
-  Effect,
-  Exit,
-  FiberHandle,
-  Layer,
-  type Scope,
-} from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect, Layer, type Scope } from "/vendor/effect-ui.js";
 import {
   drawnEnds,
   holdSelection,
@@ -224,7 +215,7 @@ import {
 import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
 import { draftFocus } from "./draft-editors.js";
-import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
+import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { registered } from "../lib/effect-helpers.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
@@ -588,14 +579,6 @@ export class History extends Context.Service<History, HistoryService>()(
       let restoring: Restoration | null = null;
       let heldCheckpoint: Checkpoint | null = null;
       let host: HistoryHost | null = null;
-
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          restoring?.abort();
-          restoring = null;
-          host = null;
-        }),
-      );
 
       // Put the user back in a place `readPlace` read. A live revision may have removed or
       // shortened what it named since, so a node no longer drawn is not returned to, and a
@@ -1071,8 +1054,6 @@ export class History extends Context.Service<History, HistoryService>()(
           // origin is opaque, has no entry to keep a record in.
           if (!window.navigation?.currentEntry) return;
           const scopeSignal = yield* Effect.abortSignal;
-          const traversals = yield* FiberHandle.make();
-          const runTraversal = yield* FiberHandle.runtime(traversals)();
           // Leaving for another document, by a reload or a link out of the page, leaves the
           // entry too, and hiding the page may be the last the page sees of it (the header):
           // each writes the checkpoint, the record with the page's controls (never during a
@@ -1194,23 +1175,9 @@ export class History extends Context.Service<History, HistoryService>()(
                   holdPlace();
                   // WebKit scrolls to the element once more, in a task the placement above queued
                   // (WebKit 27.2), so the frame that undoes it comes after a later task.
-                  await new Promise<void>((resolve) => {
-                    let frame: ReturnType<typeof nextFrame> | null = null;
-                    const finish = () => {
-                      stepSignal.removeEventListener("abort", cancel);
-                      resolve();
-                    };
-                    const cancel = () => {
-                      clearTimeout(timer);
-                      if (frame) cancelRender(frame);
-                      resolve();
-                    };
-                    const timer = setTimeout(() => {
-                      frame = nextFrame(finish);
-                    });
-                    if (stepSignal.aborted) cancel();
-                    else stepSignal.addEventListener("abort", cancel, { once: true });
-                  });
+                  await new Promise<void>((resolve) =>
+                    setTimeout(() => nextFrame(() => resolve())),
+                  );
                   if (mayReturn()) holdPlace();
                 };
                 // The return reads the user's intent once the step has committed, from where
@@ -1228,24 +1195,9 @@ export class History extends Context.Service<History, HistoryService>()(
                     stepSignal,
                     entryInputCount(),
                   );
-                  return new Promise<void>((resolve, reject) => {
-                    const fiber = runTraversal(
-                      Effect.promise(() =>
-                        nextHost.returnUnder(restoration.intent, () =>
-                          restoration.run(traverse(restoration)),
-                        ),
-                      ).pipe(
-                        Effect.onInterrupt(() =>
-                          Effect.sync(() => restoration.abort()),
-                        ),
-                      ),
-                    );
-                    fiber.addObserver((exit) => {
-                      if (Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause))
-                        resolve();
-                      else reject(Cause.squash(exit.cause));
-                    });
-                  });
+                  return nextHost.returnUnder(restoration.intent, () =>
+                    restoration.run(traverse(restoration)),
+                  );
                 };
                 event.intercept({
                   scroll: "manual",

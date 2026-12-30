@@ -293,7 +293,7 @@ import {
   TAB_LABELS,
   threadOf,
 } from "./panel-routes.js";
-import { listPlace, PanelNav, viewIsLaunched, viewIsQuiet } from "./panel-nav.js";
+import { listPlace, PanelNav } from "./panel-nav.js";
 import { keptRest, listArrived, PanelStore, type SearchMode } from "./panel-state.js";
 import { PanelBox } from "./box-motion.js";
 import { clearedAtom, makeGestureFollower } from "./icon-gestures.js";
@@ -441,7 +441,7 @@ const panelCore = Effect.gen(function* () {
         ? {
             backLabel: parent ? `Back to ${nav.viewTitle(parent, get)}` : null,
             title: nav.viewTitle(top, get),
-            quiet: Boolean(viewIsQuiet(top)),
+            quiet: nav.viewIsQuiet(top),
           }
         : null,
       thread: thread.head(get),
@@ -584,7 +584,7 @@ const panelCore = Effect.gen(function* () {
     return ready ? { kind: "ready" as const, words: ready } : null;
   }
   // Where the user goes, while the box stands (`bind`).
-  const followLocation = (boxRead: AtomRead) =>
+  const followLocation = () =>
     onLocationChange((node) => {
       // Entering the editable page comment field stands the row for writing, and puts
       // away a view over it, so bare `Comment…` stands alone over the page (matching
@@ -594,20 +594,19 @@ const panelCore = Effect.gen(function* () {
       if (node && node === pageBox && !pageBox.readOnly) {
         panel.takeUpWords();
         nav.clearPanelRow();
-      } else if (!underPanel(node) && keptRest(boxRead) === "row") panel.doneWriting();
-      if (panel.top(boxRead)?.thread && under(node, boxElement(boxRead)))
-        nav.closePanel();
+      } else if (!underPanel(node) && keptRest(read) === "row") panel.doneWriting();
+      if (panel.top(read)?.thread && under(node, boxElement(read))) nav.closePanel();
     });
   // A press away from the panel puts away what stands open above the row (dom/press.js,
   // `onMenuPressAway`). A press in a modal over the panel is not on the page (`overPanel`).
-  const putAwayFrom = (host: HTMLElement, boxRead: AtomRead) =>
+  const putAwayFrom = (host: HTMLElement) =>
     onMenuPressAway(
       (path) =>
-        (panel.trail(boxRead).length > 0 || panel.row(boxRead).overFold) &&
+        (panel.trail(read).length > 0 || panel.row(read).overFold) &&
         !path.includes(host) &&
         nativeModalAdmits(host),
-      () => (panel.trail(boxRead).length > 0 ? nav.closePanel() : panel.putRowAway()),
-      () => viewIsLaunched(panel.top(boxRead)),
+      () => (panel.trail(read).length > 0 ? nav.closePanel() : panel.putRowAway()),
+      () => nav.viewIsLaunched(panel.top(read)),
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const icon = yield* createIcon(field);
@@ -626,7 +625,7 @@ const panelCore = Effect.gen(function* () {
   // thread presentation, declares the panel's keys, and follows where the user is, the
   // panel's state and the moments the icon answers. Around each draw of the
   // document's root it holds where the user is in the panel (`before`, `after`).
-  function bind(host: HTMLElement, boxRead: AtomRead) {
+  function bind(host: HTMLElement) {
     const shell = <N extends HTMLElement = HTMLElement>(selector: string) => {
       const node = host.querySelector<N>(selector);
       if (!node) throw new Error(`Floating panel template is missing ${selector}`);
@@ -653,17 +652,17 @@ const panelCore = Effect.gen(function* () {
       if (!under(closestAcross(pressed, PRESS_FOCUSES), host)) event.preventDefault();
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
-    const standing = box.standBox(at, boxRead);
+    const standing = box.standBox(at);
     const fitOpened = workLists.fitter();
     const stops = [
       field.bind(at),
       standing.release,
       thread.bind(at),
-      threads.bind(boxRead),
+      threads.bind(),
       workLists.bind(),
-      followLocation(boxRead),
+      followLocation(),
       followPagePlace(),
-      putAwayFrom(host, boxRead),
+      putAwayFrom(host),
       keys.giveWayAt(),
       supplyClearance(keys.clearFor),
       unstand,
@@ -824,9 +823,8 @@ export const createPanel = Effect.gen(function* () {
       if (!(drawn instanceof HTMLElement))
         throw new Error("The floating panel's box drew no host");
       const registry = yield* AtomRegistry.AtomRegistry;
-      const read: AtomRead = (atom) => registry.get(atom);
       const work = yield* Effect.acquireRelease(
-        Effect.sync(() => drawing.bind(drawn, read)),
+        Effect.sync(() => drawing.bind(drawn)),
         ({ release }) => Effect.sync(release),
       );
       yield* followGestures(drawn);

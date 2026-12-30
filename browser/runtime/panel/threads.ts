@@ -380,10 +380,10 @@ export const createThreads = Effect.gen(function* () {
   // Destination for listed drafts that have no box on the page (orphaned reply/rewrite,
   // displaced widget, or saved page comment): opens Threads with search cleared and held
   // drafts settled so `showDraft` focuses the row without moving or mutating its words.
-  const bind = (read: AtomRead) =>
+  const bind = () =>
     registerListedDraftDestination((context): EditorDestination | null => {
       const host = panelNodes()?.host;
-      if (!host || !read(draftsAtom).some((draft) => draft.context === context))
+      if (!host || !registry.get(draftsAtom).some((draft) => draft.context === context))
         return null;
       const row = () =>
         panel.shows("threads")
@@ -397,7 +397,8 @@ export const createThreads = Effect.gen(function* () {
         input: () => null,
         frame: row,
         close: () => {
-          if (panel.shows("threads") && !inPanel(read)) nav.closePanel();
+          if (panel.shows("threads") && !inPanel((atom) => registry.get(atom)))
+            nav.closePanel();
         },
         open: () => {
           Atom.batch(() => {

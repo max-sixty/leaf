@@ -242,8 +242,6 @@ const liveWalk = Atom.make((get) => walkPosition(get));
  *  stands, do. The pass can run more than one round in a frame (lib/frame-pass.js), so
  *  a step taken in a later round of it publishes again in that frame, and a null read
  *  in an earlier round retires the walk before that step replaces it. */
-const walkStep = createStateAtom(0);
-
 export const walkPublication = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
@@ -282,7 +280,8 @@ export const walkPublication = Layer.effectDiscard(
           },
           { immediate: true },
         );
-        const stopStep = registry.subscribe(walkStep.atom, () => {
+        const stopStep = registry.subscribe(walking.atom, (walk) => {
+          if (!walk) return;
           notifications.answerStep();
           notifications.gesture("walk");
         });
@@ -318,7 +317,6 @@ function stepTo(walk: Walking, ends: WalkEnds | null | undefined) {
   if (ends?.length && ends.every((end) => end && alreadyShown(end, { ringed: false })))
     return;
   walking.set(walk);
-  walkStep.set(walkStep.peek() + 1);
 }
 
 // A keyboard walk of Leaf's own has arrived. The caller still owns and announces the

@@ -346,6 +346,9 @@ export function applicationLayer({
           window.addEventListener(aim, shutUnanswered);
       }
 
+      // Register before the annotation overlay so focus entering a text field ends any
+      // active mode before the overlay decides whether to open a thread card.
+      yield* Layer.build(writingEndsModes);
       const overlay = annotationRenderer
         ? yield* Layer.build(annotationRenderer.MarginOverlay.layer)
         : null;
@@ -496,7 +499,6 @@ export function applicationLayer({
             }),
           ),
         ),
-        writingEndsModes,
         // The presses Leaf takes from the page.
         pointerClaimLayer,
         designModeLayer,

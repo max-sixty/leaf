@@ -82,7 +82,6 @@ export function partitionPages(rawPages, conversationId = "") {
   const otherPages = [];
   for (const item of Array.isArray(rawPages) ? rawPages : []) {
     if (!item || typeof item.url !== "string" || !item.url) continue;
-    const restarting = Boolean(item.restarting);
     const entry = {
       page: String(item.page || ""),
       title: String(item.title || basename(String(item.page || ""))),
@@ -93,7 +92,6 @@ export function partitionPages(rawPages, conversationId = "") {
         open: Number(item.threads?.open) || 0,
         unread: Number(item.threads?.unread) || 0,
       },
-      restarting,
       harness: item.harness || null,
       claim_session: item.claim_session || null,
       session_name: item.session_name || null,
@@ -166,8 +164,7 @@ function readRawPages({ launcher, env, timeout, cacheMs, quietCacheMs, now }) {
   const cacheKey = `${launcher}\0${env.XDG_STATE_HOME || ""}`;
   const stamp = stateStamp(env);
   const entry = _listCache.get(cacheKey);
-  const hasRestarting = entry?.pages?.some((p) => p?.restarting);
-  const ttl = entry?.stamp === stamp && !hasRestarting ? quietCacheMs : cacheMs;
+  const ttl = entry?.stamp === stamp ? quietCacheMs : cacheMs;
   if (entry?.pages && now() < entry.fetchedAt + ttl) {
     return Promise.resolve(entry.pages);
   }

@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -326,73 +326,61 @@ describe("serving/service-record", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live(
-    "checks runningServer, restartingService, and preview records accurately",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-run-" });
-        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
-        yield* fs.makeDirectory(pageDir);
+  it.live("checks runningServer and preview records accurately", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-run-" });
+      const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+      yield* fs.makeDirectory(pageDir);
 
-        yield* Effect.gen(function* () {
-          const svc = yield* PageServices;
-          const locks = yield* FileLock;
+      yield* Effect.gen(function* () {
+        const svc = yield* PageServices;
+        const locks = yield* FileLock;
 
-          assert.isFalse(yield* svc.isPreview(pageDir));
-          yield* PREVIEW.write(pathService.join(pageDir, PREVIEW_FILE), {
-            example: "demo",
-            checkout: "/repo",
-            interaction: "user",
-            started: "2026-12-24T00:00:00Z",
-            input: { source: "a", authored: "b" },
-          });
-          assert.isTrue(yield* svc.isPreview(pageDir));
-          assert.strictEqual((yield* svc.readPreview(pageDir))?.example, "demo");
+        assert.isFalse(yield* svc.isPreview(pageDir));
+        yield* PREVIEW.write(pathService.join(pageDir, PREVIEW_FILE), {
+          example: "demo",
+          checkout: "/repo",
+          interaction: "user",
+          started: "2026-12-24T00:00:00Z",
+          input: { source: "a", authored: "b" },
+        });
+        assert.isTrue(yield* svc.isPreview(pageDir));
+        assert.strictEqual((yield* svc.readPreview(pageDir))?.example, "demo");
 
-          yield* svc.writeService(pageDir, {
-            host: "127.0.0.1",
-            bind: "127.0.0.1",
-            port: 51234,
-            enabled: true,
-            lifetime: "session",
-            runtime: { protocol: 1 },
-            serverId: "inc-42",
-          });
+        yield* svc.writeService(pageDir, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          port: 51234,
+          enabled: true,
+          lifetime: "session",
+          runtime: { protocol: 1 },
+          serverId: "inc-42",
+        });
 
-          // Unclaimed locks -> neither running nor restarting.
-          assert.isUndefined(yield* svc.runningServer(pageDir));
-          assert.isUndefined(yield* svc.restartingService(pageDir));
+        // Unheld lock -> not running.
+        assert.isUndefined(yield* svc.runningServer(pageDir));
 
-          // Hold server.lock with matching serverId -> runningServer returns record.
-          const serverLock = pathService.join(pageDir, SERVER_LOCK);
-          yield* fs.writeFileString(serverLock, "inc-42");
-          yield* locks.withLock(serverLock, () =>
-            Effect.gen(function* () {
-              const running = yield* svc.runningServer(pageDir);
-              assert.strictEqual(running?.serverId, "inc-42");
-            }),
-          );
+        // Hold server.lock with matching serverId -> runningServer returns record.
+        const serverLock = pathService.join(pageDir, SERVER_LOCK);
+        yield* fs.writeFileString(serverLock, "inc-42");
+        yield* locks.withLock(serverLock, () =>
+          Effect.gen(function* () {
+            const running = yield* svc.runningServer(pageDir);
+            assert.strictEqual(running?.serverId, "inc-42");
+          }),
+        );
 
-          // Hold server.lock with mismatched serverId -> undefined.
-          yield* fs.writeFileString(serverLock, "other-inc");
-          yield* locks.withLock(serverLock, () =>
-            Effect.gen(function* () {
-              assert.isUndefined(yield* svc.runningServer(pageDir));
-            }),
-          );
-
-          // Hold serving.lock -> restartingService returns record.
-          const servingLock = pathService.join(pageDir, SERVING_LOCK);
-          yield* locks.withLock(servingLock, () =>
-            Effect.gen(function* () {
-              const restarting = yield* svc.restartingService(pageDir);
-              assert.strictEqual(restarting?.port, 51234);
-            }),
-          );
-        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        // Hold server.lock with mismatched serverId -> not running.
+        yield* fs.writeFileString(serverLock, "other-inc");
+        yield* locks.withLock(serverLock, () =>
+          Effect.gen(function* () {
+            assert.isUndefined(yield* svc.runningServer(pageDir));
+          }),
+        );
+      }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

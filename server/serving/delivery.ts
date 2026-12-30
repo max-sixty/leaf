@@ -7,7 +7,6 @@
  * serving, preview serving, and offline/static export (`server/pages/exporting.ts`).
  */
 import { Predicate, Result } from "effect";
-import { Base64 } from "effect/encoding";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
@@ -598,39 +597,28 @@ const scanDocument = (
   };
 };
 
-const deliverySheets = (
+const deliverySheetUrls = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
 ): string => {
-  const readText = (logicalPath: string, addr: Address): string => {
+  const entries: Array<readonly [string, string]> = [];
+  const add = (sheet: "chrome" | "marks" | "annotations", logicalPath: string) => {
     const resource = resources.get(logicalPath);
-    return (resource && rebaseSheet(resource, logicalPath, addr)) ?? "";
+    if (resource === undefined || resource.data.byteLength === 0) return;
+    const href = address(logicalPath);
+    if (href !== undefined) entries.push([sheet, href]);
   };
-
-  const inlineDataUrl: Address = (logicalPath) => {
-    const clean = safeUnquote(logicalPath.split(/[?#]/, 1)[0] ?? logicalPath);
-    const resource = resources.get(clean);
-    return resource !== undefined
-      ? `data:${resource.mime};base64,${Base64.encode(resource.data)}`
-      : logicalPath;
-  };
-
-  const sheets: Record<string, string> = {
-    chrome:
-      readText("/runtime/chrome.css", inlineDataUrl) + readText("/chrome.css", address),
-    marks: readText("/runtime/marks.css", address),
-  };
+  add("chrome", "/runtime/chrome.css");
+  add("chrome", "/chrome.css");
+  add("marks", "/runtime/marks.css");
   if (mode === "overlay") {
-    sheets.annotations = readText(
-      "/runtime/annotations/annotation-overlay/annotation-chrome.css",
-      address,
-    );
+    add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
   }
   return runtimeElement(
     "script",
-    { type: "application/json", "data-lf-sheets": true },
-    jsonScript(sheets),
+    { type: "application/json", "data-lf-sheet-urls": true },
+    jsonScript(entries),
   );
 };
 
@@ -826,10 +814,10 @@ export const composeDocument = (options: {
           href: `${delivery.pageRoot}/`,
         })
       : "") +
+    (hasRuntime ? deliverySheetUrls(resources, delivery.address, mode) : "") +
     prepaintScript +
     (delivery.runtime ?? "") +
     theme +
-    (hasRuntime ? deliverySheets(resources, delivery.address, mode) : "") +
     (delivery.head ?? "") +
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`

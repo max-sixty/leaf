@@ -110,6 +110,11 @@ preset included. Call the one that follows the choices “Proposed”. Offer who
 Picking one enlarges that same preview in place, which keeps what was typed in it. A
 “Show all” preset with an empty value, such as `value="design="`, clears the pick.
 
+With `controls`, put each example in a `<figure>`: a `<figcaption>` with its name in
+`<strong>`, any `.lf-tag` chips and a short `<p>`, then the example, then any note in a
+`<small>`. Side by side, the figures go in `.lf-compare`. Give an example with no edges
+of its own a card, as `.talk` has in the example of `lf-playground`.
+
 `controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the
 full width, such as a table or a whole page.

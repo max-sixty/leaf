@@ -549,6 +549,28 @@ test("Cmd+Backspace with no words before the caret takes the line's markers", as
   }
 });
 
+test("Mod+] and Mod+[ indent the selected lines and take the indent off", async () => {
+  for (const [source, key, expected] of [
+    ["- a\n- ▏", "Mod-]", "- a\n  - ▏"],
+    ["- a\n- one ▏two", "Mod-]", "- a\n  - one ▏two"],
+    ["- a\n  - ▏b", "Mod-[", "- a\n- ▏b"],
+    ["- ▏a", "Mod-[", "- ▏a"],
+    ["Alpha▏", "Mod-]", "  Alpha▏"],
+  ]) {
+    const { text, caret } = marked(source);
+    const field = await draftField(text, caret);
+    // Taken even with no indent to take off, since the browser goes back a page on it.
+    assert.ok(field.press(key), source);
+    const { doc, selection } = field.view.state;
+    const { head } = selection.main;
+    assert.equal(`${doc.sliceString(0, head)}▏${doc.sliceString(head)}`, expected);
+  }
+  const field = await draftField("- a\n- b\n- c", 4);
+  field.view.dispatch({ selection: { anchor: 4, head: 11 } });
+  field.press("Mod-]");
+  assert.equal(field.view.state.doc.toString(), "- a\n  - b\n  - c");
+});
+
 // Generate the line from the block the writer means. Comparing two readings of
 // the same Markdown would miss a mistake they share, and checking only the finished
 // word would miss a second bullet that flashes while typing `- *but*`.

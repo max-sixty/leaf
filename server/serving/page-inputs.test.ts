@@ -974,4 +974,83 @@ await Effect.runPromise(
       ).pipe(Effect.provide(BunServices.layer)),
     );
   });
+
+  it("coalesces rapid filesystem event bursts through a single settle fiber without unbounded forks", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const realFs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* realFs.makeTempDirectoryScoped({
+            prefix: "leaf-watch-burst-",
+          });
+          const pageDir = pathService.join(dir, "page");
+          yield* realFs.makeDirectory(pageDir, { recursive: true });
+
+          const events = yield* Queue.unbounded<FileSystem.WatchEvent>();
+          const fakeFs = FileSystem.FileSystem.of({
+            ...realFs,
+            watch: (_watched, options) =>
+              Stream.suspend(() => {
+                options?.onReady?.();
+                return Stream.fromQueue(events);
+              }),
+          });
+
+          let activeSettleSleeps = 0;
+          const settleEntered = yield* Queue.unbounded<void>();
+          const feed = yield* openWatchFeed({ pageDirs: [pageDir] }).pipe(
+            Effect.provideService(FileSystem.FileSystem, fakeFs),
+            Effect.updateService(Clock.Clock, (baseClock) =>
+              Object.assign(Object.create(baseClock) as Clock.Clock, {
+                sleep: (duration: Duration.Duration) => {
+                  if (!Duration.equals(duration, Duration.millis(5))) {
+                    return baseClock.sleep(duration);
+                  }
+                  return Effect.acquireUseRelease(
+                    Effect.sync(() => {
+                      activeSettleSleeps += 1;
+                      Queue.offerUnsafe(settleEntered, undefined);
+                    }),
+                    () => baseClock.sleep(duration),
+                    () =>
+                      Effect.sync(() => {
+                        activeSettleSleeps -= 1;
+                      }),
+                  );
+                },
+              }),
+            ),
+          );
+
+          // 1. Burst of 25 events at once leaves only one active settle fiber.
+          for (let i = 0; i < 25; i += 1) {
+            yield* Queue.offer(events, { _tag: "Update", path: "index.html" });
+          }
+          yield* Queue.take(settleEntered);
+          yield* TestClock.adjust(Duration.millis(1));
+          expect(activeSettleSleeps).toBe(1);
+          expect(yield* feed.awaitChange(Duration.zero)).toBe(false);
+
+          // 2. Continuous 1 ms events stay bounded to one fiber and still deliver
+          //    a wake at 5 ms without starving until the 2 s fallback.
+          for (let i = 0; i < 4; i += 1) {
+            yield* Queue.offer(events, { _tag: "Update", path: "index.html" });
+            yield* TestClock.adjust(Duration.millis(1));
+          }
+          expect(activeSettleSleeps).toBe(1);
+          expect(yield* feed.awaitChange(Duration.zero)).toBe(true);
+
+          // 3. One trailing settle captures events that landed during the window,
+          //    then the single fiber exits cleanly with zero further wakes.
+          yield* TestClock.adjust(Duration.millis(5));
+          expect(activeSettleSleeps).toBe(0);
+          expect(yield* feed.awaitChange(Duration.zero)).toBe(true);
+          expect(yield* feed.awaitChange(Duration.zero)).toBe(false);
+        }),
+      ).pipe(
+        Effect.provide(TestClock.layer().pipe(Layer.provideMerge(BunServices.layer))),
+      ),
+    );
+  });
 });

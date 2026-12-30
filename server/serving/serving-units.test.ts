@@ -56,6 +56,7 @@ import {
   unreadThreadHeaders,
 } from "./listing-publisher";
 import { type NewsFrame, makeLivePageSource } from "./page-source";
+import { makeSampleRegistry } from "./samples";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { WakeNotifier } from "./services";
@@ -1364,5 +1365,71 @@ describe("server/serving/http-policy parseByteRange", () => {
     expect(parseByteRange("items=0-4", 10)).toBeUndefined();
     expect(parseByteRange("bytes=0-1, 4-5", 10)).toBeUndefined();
     expect(parseByteRange("bytes=abc-def", 10)).toBeUndefined();
+  });
+});
+
+describe("server/serving/samples", () => {
+  it("cleans up the sample temp directory when canonicalPath fails after creation", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const realFs = yield* FileSystem.FileSystem;
+          const parentDir = yield* realFs.makeTempDirectoryScoped({
+            prefix: "leaf-sample-parent-",
+          });
+          let createdDir: string | undefined;
+          const failingFsLayer = Layer.succeed(
+            FileSystem.FileSystem,
+            FileSystem.make({
+              ...realFs,
+              makeTempDirectoryScoped: (opts) =>
+                realFs.makeTempDirectoryScoped(opts).pipe(
+                  Effect.tap((dir) =>
+                    Effect.sync(() => {
+                      createdDir = dir;
+                    }),
+                  ),
+                ),
+              realPath: (target) =>
+                target === createdDir
+                  ? Effect.fail(
+                      PlatformError.systemError({
+                        _tag: "PermissionDenied",
+                        module: "FileSystem",
+                        method: "realPath",
+                        pathOrDescriptor: target,
+                      }),
+                    )
+                  : realFs.realPath(target),
+            }),
+          );
+
+          const registry = yield* makeSampleRegistry(() =>
+            Effect.succeed(undefined as never),
+          );
+          const outcome = yield* registry
+            .create({
+              parentDir,
+              executing: {
+                document: parseSourceDocument(
+                  "<!doctype html><html><body></body></html>",
+                ),
+                registry: {} as never,
+                artifact: { resources: new Map(), packages: [] } as never,
+                packageCopies: new Map(),
+              } as never,
+              events: [],
+              data: { version: "empty", sources: {} },
+              source: "<!doctype html><html><body><p>Sample</p></body></html>",
+              assetRoot: null,
+            })
+            .pipe(Effect.provide(failingFsLayer), Effect.result);
+
+          expect(outcome._tag).toBe("Failure");
+          expect(createdDir).toBeDefined();
+          expect(yield* realFs.exists(createdDir!)).toBe(false);
+        }),
+      ).pipe(Effect.provide(BaseDeps)),
+    );
   });
 });

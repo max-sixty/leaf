@@ -1256,7 +1256,9 @@ export const formatRunningList = (
   const one = items.length === 1;
   const named = items
     .map(({ item, text, ts }) => {
-      const minutes = Math.floor((nowMs - Date.parse(ts)) / 60_000);
+      const minutes = Math.floor(
+        (nowMs - DateTime.makeUnsafe(ts).epochMilliseconds) / 60_000,
+      );
       return text
         ? `${item} (“${text}”, for ${minutes} min)`
         : `${item} (for ${minutes} min)`;

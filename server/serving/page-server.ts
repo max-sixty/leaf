@@ -67,6 +67,7 @@ import { PageRoutesLayer, exactRouter } from "./routes";
 import { ServingRuntime, type ServingResource } from "./runtime";
 import { makeSampleRegistry } from "./samples";
 import {
+  ANOTHER_PAGE_HTML,
   ANOTHER_PAGE_MESSAGE,
   KEY_COOKIE_MAX_AGE_SECONDS,
   MAX_BODY_SIZE,
@@ -558,6 +559,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         ? `${effective.forwardedPrefix}${basePageRoot}`
         : basePageRoot;
     const encodedPagePath = rawUrl.pathname.replace(PAGE_ROOT_PREFIX_RE, "") || "/";
+    const namesNoPage = encodedPagePath === rawUrl.pathname;
     const decodedPagePath = safeUnquote(encodedPagePath);
     const method = request.method;
     const opensTab =
@@ -569,8 +571,9 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     let authorized = true;
     let setCookie = false;
     let typed = false;
-    let asks = false;
     let keyed = false;
+    // The browser has the key, and the address it used is why it was refused.
+    let held = false;
     let redirectTo: string | undefined;
 
     if (requiresKey) {
@@ -580,7 +583,6 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       );
       const baseCookie = keyCookieName(token);
       let countedCookie: string | null = baseCookie;
-      const namesNoPage = encodedPagePath === rawUrl.pathname;
       if (opensTab && !addressed && !sentByPage) {
         const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
         countedCookie =
@@ -600,8 +602,8 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         if (opensTab && sentByPage && !addressed) {
           redirectTo = `${effectivePageRoot}${encodedPagePath}${rawUrl.search}`;
         }
-      } else if (opensTab && namesNoPage) {
-        asks = checkKeyAuthorization(token, "", request.cookies, baseCookie).authorized;
+      } else if (opensTab) {
+        held = checkKeyAuthorization(token, "", request.cookies, baseCookie).authorized;
       }
     }
 
@@ -621,11 +623,11 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const produceResponse = Effect.gen(function* () {
       if (!authorized) {
         if (opensTab && !decodedPagePath.startsWith("/api/")) {
-          if (asks) {
-            return HttpServerResponse.text(askToOpenHtml(`${effectivePageRoot}/`), {
-              status: 401,
-              contentType: "text/html; charset=utf-8",
-            });
+          if (held) {
+            return HttpServerResponse.text(
+              namesNoPage ? askToOpenHtml(`${effectivePageRoot}/`) : ANOTHER_PAGE_HTML,
+              { status: 401, contentType: "text/html; charset=utf-8" },
+            );
           }
           const service = yield* pageServices
             .readService(source.pageDir)
@@ -731,7 +733,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
             });
           }
         }
-        if ((typed || asks) && out.headers["content-security-policy"] === undefined) {
+        if ((typed || held) && out.headers["content-security-policy"] === undefined) {
           out = HttpServerResponse.setHeader(
             out,
             "Content-Security-Policy",

@@ -245,11 +245,11 @@ button.addEventListener("click", () => {
 say("copy", "Copy code");
 `;
 
-const noticeHtml = (title: string, heading: string, body: string): string =>
+const noticeHtml = (heading: string, body: string): string =>
   "<!doctype html><html lang=en><meta charset=utf-8>" +
   "<meta name=viewport content='width=device-width,initial-scale=1'>" +
   "<meta name=color-scheme content='light dark'>" +
-  `<title>Leaf — ${title}</title>` +
+  `<title>Leaf — ${heading.toLowerCase()}</title>` +
   "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
   "margin:18vh auto;padding:0 1.25rem}" +
   "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
@@ -270,22 +270,22 @@ export const noKeyHtml = (options?: {
         `<script type=module>${options.symbolsScript}${COPY_SCRIPT}</script>`
       : "Ask your agent.</p>";
   return noticeHtml(
-    "key required",
     "Key required",
     `<p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}`,
   );
 };
 
-/**
- * What a browser that holds the key gets at the server's bare address when it doesn't
- * show that the user opened the tab. A phone restoring a tab looks the same as another
- * website sending one, so the user says which by following the link.
- */
+/** For a browser that has the key, at an address that names no page. */
 export const askToOpenHtml = (pageAddress: string): string =>
   noticeHtml(
-    "open this page?",
     "Open this page?",
-    "<p>This browser has the key. Leaf asks first because another website could have " +
-      "opened this tab.</p>" +
+    "<p>This browser has the key. Leaf asks first because the browser may have " +
+      "restored this tab, or another website may have opened it.</p>" +
       `<p><a href="${escapeHtml(pageAddress)}">Open the page</a></p>`,
   );
+
+/** For a browser that has the key, at an address that names another page. */
+export const ANOTHER_PAGE_HTML = noticeHtml(
+  "Another page",
+  `<p>${ANOTHER_PAGE_MESSAGE}</p>`,
+);

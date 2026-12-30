@@ -25,10 +25,14 @@ import {
 } from "../dom/native-selection.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { clamp, union } from "../lib/rect.js";
-import type { SelectionRange, EditorState } from "@codemirror/state";
+import type {
+  Compartment,
+  EditorState,
+  SelectionRange,
+  StateEffect,
+} from "@codemirror/state";
 import type { Box } from "../base/box.js";
-import type { EditorViewConfig, EditorView } from "@codemirror/view";
-import type * as CodeMirror from "/vendor/codemirror.esm.js";
+import type { Direction, EditorView, EditorViewConfig } from "@codemirror/view";
 
 // As CodeMirror tells WebKit.
 const WEBKIT = /Apple Computer/.test(navigator.vendor);
@@ -67,17 +71,29 @@ function travel(
 
 /** What the view is built from: these exports of a CodeMirror 6 bundle, the runtime's
  * `/vendor/codemirror.esm.js` or one a package ships. */
-type CodeMirrorCore = Pick<
-  typeof CodeMirror,
-  "Compartment" | "Direction" | "EditorState" | "EditorView" | "StateEffect"
->;
+export type CodeMirrorCore = {
+  readonly Compartment: typeof Compartment;
+  readonly Direction: typeof Direction;
+  readonly EditorState: typeof EditorState;
+  readonly EditorView: typeof EditorView;
+  readonly StateEffect: typeof StateEffect;
+};
 
-const classes: WeakMap<
-  CodeMirrorCore,
-  ReturnType<typeof editorViewOver>
-> = new WeakMap();
+export interface LeafEditorViewInstance extends EditorView {
+  placeSelection(): void;
+}
+
+export interface LeafEditorViewClass {
+  new (config?: EditorViewConfig): LeafEditorViewInstance;
+  caretAt(
+    view: EditorView,
+    at: number,
+  ): { readonly destination: Element | Range; readonly rectangle: Box };
+}
+
+const classes: WeakMap<CodeMirrorCore, LeafEditorViewClass> = new WeakMap();
 /** The view class over `codemirror`, a CodeMirror 6 bundle's namespace. */
-export function leafEditorView(codemirror: CodeMirrorCore) {
+export function leafEditorView(codemirror: CodeMirrorCore): LeafEditorViewClass {
   let made = classes.get(codemirror);
   if (!made) classes.set(codemirror, (made = editorViewOver(codemirror)));
   return made;

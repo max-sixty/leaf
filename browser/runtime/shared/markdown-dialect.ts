@@ -45,7 +45,13 @@ type ParserConstructor = {
 };
 
 /** js-yaml, or the part of it that reads a file's front matter. */
-export type YamlParser = Pick<typeof import("js-yaml"), "load" | "FAILSAFE_SCHEMA">;
+export type YamlParser<S = any> = {
+  readonly load: (
+    input: string,
+    options?: { readonly schema?: S; readonly maxAliases?: number },
+  ) => unknown;
+  readonly FAILSAFE_SCHEMA: S;
+};
 
 export type MarkdownDialectOptions<Env extends DialectEnv = DialectEnv> = {
   readonly Parser: ParserConstructor;

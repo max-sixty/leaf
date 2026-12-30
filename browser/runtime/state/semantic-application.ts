@@ -20,18 +20,25 @@ import { turnMessage } from "../shared/thread-readings.js";
 import { collection, ended, on, rowList } from "../shared/work-status.js";
 import { isAway, isUnclaimed } from "./unclaimed.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
-import { createApplicationPublisher } from "../base/snapshot.js";
+import {
+  createApplicationPublisher,
+  type Immutable,
+  type SnapshotReading,
+} from "../base/snapshot.js";
 import {
   foldProjection,
   foldWidgetStates,
   answers,
   stateCoordinate,
+  type FoldedWidget,
 } from "./projection/model.js";
 import { stampedState, sameStateDefinition } from "./registry-contract.js";
 import {
   foldThreads,
   readThreadRecords,
   threadNames,
+  type CapturedBody,
+  type ThreadRecord,
   type Undoing,
   versionKey,
 } from "./thread/model.js";
@@ -56,6 +63,7 @@ import type {
   LocalEdit,
   ThreadGesture,
   ActionSpec,
+  Projection,
   ProjectionEntry,
   ContentVersion,
   Workflow,
@@ -67,7 +75,6 @@ import type {
   ServedState,
   ServedView,
 } from "../../types/contract.js";
-import type { Immutable } from "../base/snapshot.js";
 import type { StampedRegistry } from "./registry-contract.js";
 
 type GestureState = "sending" | "sending:logged" | "accepted";
@@ -215,18 +222,114 @@ export type SemanticDocument = {
   };
   authored: AuthoredMap;
   descriptors: ReadonlyMap<string, WidgetDescriptor>;
-  messageBodies?: ReadonlyMap<
-    string,
-    ReadonlyMap<
-      string,
-      {
-        text: string;
-        version?: string;
-        document?: { thread: string; message: string };
-      }
-    >
-  >;
+  messageBodies?: ReadonlyMap<string, ReadonlyMap<string, CapturedBody>>;
 };
+
+export interface SemanticEffective {
+  phase: string;
+  hostAvailable: boolean;
+  projection: Projection;
+  widgets: Map<string, FoldedWidget>;
+  work: {
+    phase: string;
+    all: readonly (Question | Task)[];
+    user: (Question | Task)[];
+    unanswered: (Question | Task)[];
+    byId: Map<string, Question | Task>;
+    placeNames: ReturnType<typeof questionPlaceNames>;
+    contexts: ReturnType<typeof questionContexts>;
+    liveWidgets: ReturnType<typeof liveWidgetQuestions>;
+  };
+  workflows: Workflow[];
+  thread: {
+    named: Map<string, number>;
+    collection: { phase: string; threads: ThreadRecord[] };
+    gestured: string[];
+  };
+  work_lists: {
+    phase: string;
+    questions: (CurrentWorkListItem & { workflow: Workflow | null })[];
+    tasks: (CurrentWorkListItem & { workflow: Workflow | null })[];
+    done: (CurrentWorkListItem & { workflow: Workflow | null })[];
+  };
+  view: PageView | null;
+  undone: Map<string, Undoing>;
+  sending: string[];
+  activity: AuthoritativeState["activity"] | null;
+}
+
+export interface MutableSemanticRoot {
+  document: SemanticDocument;
+  authoritative: AuthoritativeState | null;
+  unresolved: LedgerEntry[];
+  settled: LedgerEntry[];
+  markingRead: ContentVersion[];
+  reach: Reach;
+  missed: boolean;
+  hostAvailable: boolean;
+  replying: readonly string[];
+  gone: readonly Thread[];
+  data: {
+    version: string | null;
+    sources: Record<string, SourceReading>;
+  };
+  effective: SemanticEffective;
+}
+
+export type SemanticRoot = Immutable<MutableSemanticRoot>;
+
+export interface SemanticApplication {
+  readonly atom: ReturnType<
+    typeof createApplicationPublisher<MutableSemanticRoot>
+  >["atom"];
+  readonly peek: () => SemanticRoot;
+  readonly select: ReturnType<
+    typeof createApplicationPublisher<MutableSemanticRoot>
+  >["select"];
+  readonly projectDocument: (
+    projection: ServedView["document"]["projection"],
+  ) => Projection;
+  readonly selectWidgets: () => SemanticRoot["effective"]["widgets"];
+  readonly selectWidget: (
+    descriptor: WidgetDescriptor,
+  ) => SnapshotReading<Immutable<ReturnType<typeof widgetReading>>>;
+  readonly entry: (attempt: string) => Immutable<LedgerEntry> | undefined;
+  readonly identify: (
+    revision: number | null,
+    stamp?: number | null,
+    live?: boolean,
+  ) => SemanticRoot;
+  readonly setHostAvailable: (hostAvailable: boolean) => SemanticRoot;
+  readonly markRead: (items: ContentVersion[]) => SemanticRoot;
+  readonly settleMarkRead: (items: ContentVersion[]) => SemanticRoot;
+  readonly captureDocument: (document: SemanticDocument) => SemanticRoot;
+  readonly setReplying: (replying: readonly string[]) => SemanticRoot;
+  readonly setReach: (reach: Reach) => SemanticRoot;
+  readonly acceptData: (data: MutableSemanticRoot["data"], taken: number) => boolean;
+  readonly canAdopt: (
+    state: AuthoritativeState,
+    document?: SemanticDocument | number | null,
+  ) => boolean;
+  readonly overtaken: (state: AuthoritativeState) => boolean;
+  readonly adopt: (
+    state: AuthoritativeState,
+    document?: SemanticDocument | null,
+  ) => boolean;
+  readonly enqueue: (
+    event: Command,
+    timestamp: string,
+    options?: {
+      plainText?: string | undefined;
+      launching?: boolean;
+    },
+  ) => LedgerEntry | null;
+  readonly accept: (attempt: string, accepted: Event) => void;
+  readonly miss: () => void;
+  readonly refuse: (attempt: string) => string[];
+  readonly markDrawn: (attempts: Iterable<string>) => void;
+  readonly drawnLocally: (entry: Pick<LedgerEntry, "state">) => boolean;
+  readonly nameEvents: (sent: Command) => Command | null;
+}
 
 export type WidgetDescriptor = {
   id: string;
@@ -461,9 +564,6 @@ const questionsRank = (item: WorkListItem) => (item.kind === "task" ? 1 : 0);
 // the updates' tasks.
 const isOwnTask = (item: CurrentWorkListItem) => item.record.source.kind === "task";
 
-export type SemanticRoot = ReturnType<
-  ReturnType<typeof createSemanticApplication>["peek"]
->;
 type WidgetEntries = {
   readonly actions: readonly ProjectionEntry[];
   readonly undo: readonly NonNullable<
@@ -575,7 +675,7 @@ export function createSemanticApplication({
   registry = AtomRegistry.make(),
 }: {
   registry?: AtomRegistry.AtomRegistry;
-} = {}) {
+} = {}): SemanticApplication {
   // The parts of the root `derive` folds into `effective`.
   type FoldInputs = {
     document: SemanticDocument;
@@ -622,15 +722,17 @@ export function createSemanticApplication({
     replying: [],
     gone: [],
   };
-  const initial = {
+  const initial: MutableSemanticRoot = {
     ...inputs,
     data: {
-      version: null as string | null,
-      sources: {} as Record<string, SourceReading>,
+      version: null,
+      sources: {},
     },
     effective: derive(inputs),
   };
-  const publisher = createApplicationPublisher(initial, { registry });
+  const publisher = createApplicationPublisher<MutableSemanticRoot>(initial, {
+    registry,
+  });
   // Read by every widget's selection in place of the root, so a publication that moves
   // none of these parts, such as a comment's, reads no widget again.
   const parts = publisher.select(widgetParts);
@@ -649,7 +751,7 @@ export function createSemanticApplication({
     missed,
     hostAvailable,
     gone,
-  }: FoldInputs) {
+  }: FoldInputs): SemanticEffective {
     const events = state?.events ?? [];
     const local = unresolved.filter((entry) => DRAWN_LOCALLY.has(entry.state));
     // What this tab's undos on their way take back, by each id it can go by here: the one
@@ -928,16 +1030,18 @@ export function createSemanticApplication({
   };
 
   // Publish what is no fold input, without running `derive`.
-  function publishMeta(changes: Pick<Partial<typeof initial>, "data" | "replying">) {
+  function publishMeta(
+    changes: Pick<Partial<MutableSemanticRoot>, "data" | "replying">,
+  ): SemanticRoot {
     const prior = publisher.peek();
-    return publisher.publish({ ...prior, ...changes } as typeof initial);
+    return publisher.publish({ ...prior, ...changes } as MutableSemanticRoot);
   }
 
   // Publish fold-input changes, pruning drawn entries from `settled` and re-deriving
   // `effective` only when a fold input moved.
-  function publishFold(changes: Partial<FoldInputs>) {
+  function publishFold(changes: Partial<FoldInputs>): SemanticRoot {
     const prior = publisher.peek();
-    const next = { ...prior, ...changes } as typeof initial;
+    const next = { ...prior, ...changes } as MutableSemanticRoot;
     if (drawn.size) {
       const active = new Set(next.unresolved.map((item) => item.event.attempt));
       const remaining = next.settled.filter((item) => !drawn.has(item.event.attempt));

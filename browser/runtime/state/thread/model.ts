@@ -32,13 +32,11 @@ import type { Immutable } from "../../base/snapshot.js";
 import type { SemanticDocument, WidgetDescriptor } from "../semantic-application.js";
 import type { foldWidgetStates } from "../projection/model.js";
 
-export type CapturedBody =
-  NonNullable<SemanticDocument["messageBodies"]> extends ReadonlyMap<
-    string,
-    ReadonlyMap<string, infer B>
-  >
-    ? B
-    : never;
+export type CapturedBody = {
+  text: string;
+  version?: string;
+  document?: { thread: string; message: string };
+};
 
 export const isReaction = (message: { emoji?: string }) => Boolean(message.emoji);
 
@@ -79,7 +77,6 @@ export const turns = <
     kind?: string;
     emoji?: string;
     author?: string;
-    [field: string]: unknown;
   },
 >(thread: {
   msgs: readonly T[];
@@ -431,12 +428,13 @@ function grouped<T>(items: readonly T[], key: (item: T) => string | null | undef
   return groups as Map<string, T[]>;
 }
 
-type Unit = {
+export type ThreadWidgetUnit = {
   id: string;
   tag: string;
   message: string | undefined;
   state: AuthoredWidget["state"];
 };
+type Unit = ThreadWidgetUnit;
 type ThreadBodies = ReadonlyMap<string, CapturedBody>;
 
 // A widget whose state no action has set.
@@ -466,6 +464,75 @@ function unitsByThread(
   return units;
 }
 
+export type ThreadMessageBody =
+  | ({ kind: "authored"; units: readonly ThreadWidgetUnit[] } & Omit<
+      CapturedBody,
+      "version"
+    >)
+  | { kind: "reaction" | "suggestion" | "prose"; text: string };
+
+type BasePublishedMessage = Omit<
+  Message,
+  | "html"
+  | "plainText"
+  | "attention"
+  | "session"
+  | "activation"
+  | "responds"
+  | "start"
+  | "title"
+  | "thread"
+  | "text"
+  | "edited"
+  | "completed_by"
+>;
+
+// Public readings carry presentation state, including a prior reading's absent fields
+// explicitly restored while news is held. They preserve the values an admitted message
+// can carry without claiming its admission-only correlations.
+export interface PublishedMessage extends BasePublishedMessage {
+  thread: string;
+  unread: boolean;
+  key: string;
+  body: ThreadMessageBody;
+  workflows: readonly Workflow[];
+  text?: Message["text"];
+  edited?: Message["edited"];
+  completed_by?: Message["completed_by"];
+}
+
+export interface ThreadMessageReactions {
+  thread: string;
+  message: string;
+  latest: boolean;
+  agent: Message["agent"];
+  choices: { emoji: string; inForce: PublishedMessage | null }[];
+}
+
+export interface ThreadMessage extends PublishedMessage {
+  reactions: ThreadMessageReactions | null;
+}
+
+export interface ThreadRecord {
+  id: string;
+  key: string;
+  title: Thread["title"];
+  msgs: ThreadMessage[];
+  root: ThreadMessage;
+  turns: readonly ThreadMessage[];
+  unread: readonly ContentVersion[];
+  anchor: Thread["anchor"];
+  gone_element: Thread["gone_element"];
+  drawn_on: Thread["drawn_on"];
+  resolved: Thread["resolved"];
+  leading: Question | Task | null;
+  questions: readonly Question[];
+  tasks: readonly Task[];
+  workflows: readonly Workflow[];
+  outlet: Thread["outlet"];
+  summaries: Thread["summaries"];
+}
+
 // A message's own reading: its fields less those its turn's admission alone carries,
 // its captured words with the state of the widgets in them, and the workflows serving
 // it, the message's own inputs and the actions on widgets in it, in the published order
@@ -477,7 +544,7 @@ function messageReading(
   workflows: readonly Workflow[],
   units: readonly Unit[],
   authored: CapturedBody | undefined,
-) {
+): PublishedMessage {
   const {
     html,
     plainText,
@@ -498,9 +565,7 @@ function messageReading(
       : undefined;
   if (html && !captured)
     throw new Error(`Authored message ${message.id} has no captured body`);
-  const body:
-    | ({ kind: "authored"; units: readonly Unit[] } & Omit<CapturedBody, "version">)
-    | { kind: "reaction" | "suggestion" | "prose"; text: string } =
+  const body: ThreadMessageBody =
     html && captured
       ? (() => {
           const { version: _version, ...bodyFields } = captured;
@@ -516,17 +581,6 @@ function messageReading(
         };
   return { ...record, thread, unread, key: messageKey(message), body, workflows };
 }
-// Public readings carry presentation state, including a prior reading's absent fields
-// explicitly restored while news is held. They preserve the values an admitted message
-// can carry without claiming its admission-only correlations.
-type PublishedMessage = Omit<
-  ReturnType<typeof messageReading>,
-  "text" | "edited" | "completed_by"
-> & {
-  text?: Message["text"];
-  edited?: Message["edited"];
-  completed_by?: Message["completed_by"];
-};
 // A message's reading with the reactions the user may choose on it, where it is one of
 // the agent's they may answer, each with the user's reaction in force on it that a
 // press takes back. The publisher supplies the vocabulary; controls and commands read
@@ -539,7 +593,7 @@ const withReactions = (
   latest: boolean,
   emoji: Reactions,
   inForce: readonly PublishedMessage[],
-) => ({
+): ThreadMessage => ({
   ...message,
   reactions: choosing ? reactionChoices(thread, message, latest, emoji, inForce) : null,
 });
@@ -557,7 +611,7 @@ const threadRecord =
     tasks: readonly Task[],
     units: readonly Unit[],
     bodies: ThreadBodies | undefined,
-  ) => {
+  ): ThreadRecord => {
     const key = threadKey(thread);
     const unitsIn = grouped(units, (unit) => unit.message);
     const workflowsOf = grouped(workflows, (workflow) => workflow.message);
@@ -654,7 +708,7 @@ export function readThreadRecords(
   tasks: readonly Task[] = NONE,
   markingRead: readonly ContentVersion[] = NONE,
   ready: boolean = true,
-) {
+): ThreadRecord[] {
   const emoji = document.registry.$reactions?.emoji ?? NO_REACTIONS;
   const workflowsOf = grouped(workflows, (workflow) => workflow.thread);
   const questionsOf = grouped(questions, (question) => question.thread);

@@ -805,6 +805,13 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                   running: false,
                 });
               }
+              if (record.owner.kind === "conversation") {
+                const closed = yield* readLifecycle(sessionId);
+                yield* writeLifecycleLocked({
+                  ...(closed ?? record),
+                  owner: { kind: "conversation" },
+                });
+              }
               yield* pruneStateForRestartLocked(sessionId);
               return;
             }

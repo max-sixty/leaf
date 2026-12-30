@@ -29,8 +29,12 @@ const SessionOwnerSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("unowned") }),
   Schema.Struct({ kind: Schema.Literal("pid"), pid: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("job"), dir: Schema.NonEmptyString }),
-  // A saved conversation, which outlives `pid`, the process last known to run it.
-  Schema.Struct({ kind: Schema.Literal("conversation"), pid: Schema.Int }),
+  // A saved conversation, which outlives `pid`, the process running it. The process
+  // leaves it out once it says it has ended the session.
+  Schema.Struct({
+    kind: Schema.Literal("conversation"),
+    pid: Schema.optional(Schema.Int),
+  }),
   Schema.Struct({ kind: Schema.Literal("app"), recordPath: Schema.NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("codex-chat") }),
   Schema.Struct({ kind: Schema.Literal("antigravity"), pid: Schema.Int }),

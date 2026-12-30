@@ -305,7 +305,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         agent: claim.agent,
         ...(job !== undefined ? { job } : {}),
         ...(session?.owner.kind === "conversation"
-          ? { conversation: { cwd: claim.cwd } }
+          ? { conversation: { cwd: claim.cwd, pid: session.owner.pid } }
           : {}),
       };
     };
@@ -366,12 +366,15 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const jobLives = (jobDir: string): Effect.Effect<boolean> =>
       isRegularFile(fs, pathService.join(jobDir, "state.json"));
 
+    const processLives = (pid: number | undefined): Effect.Effect<boolean> =>
+      pid === undefined ? Effect.succeed(false) : proc.pidAlive(pid);
+
     const conversationLives = (
       sessionId: string,
-      pid: number,
+      pid: number | undefined,
     ): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        if (yield* proc.pidAlive(pid)) return true;
+        if (yield* processLives(pid)) return true;
         return (yield* transcriptPath(sessionId)) !== undefined;
       });
 
@@ -557,6 +560,13 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const workerRuns = (sessionId: string): Effect.Effect<boolean> =>
       currentRecord(sessionId).pipe(Effect.map((r) => r !== undefined));
 
+    const sessionOpen = (harness: HarnessInstance): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        if (harness.conversation === undefined) return true;
+        if (yield* processLives(harness.conversation.pid)) return true;
+        return yield* workerRuns(harness.session);
+      });
+
     const messageSession = (sessionId: string, text: string): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const peers = yield* peersFor(sessionId);
@@ -739,7 +749,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       movedFrom,
       nudge,
       inputWakes,
-      sessionOpen: (harness) => workerRuns(harness.session),
+      sessionOpen,
       transcriptPath,
       normalizeHookPayload,
       reconcileTurn,

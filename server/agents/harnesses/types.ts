@@ -127,8 +127,10 @@ export interface HarnessInstance {
   readonly session: string;
   readonly agent: string;
   readonly job?: string | undefined;
-  /** The saved conversation that can be reopened once no process runs it. */
-  readonly conversation?: { readonly cwd: string } | undefined;
+  /** The saved conversation that can be reopened once no process, `pid` or another,
+   *  runs it. */
+  readonly conversation?:
+    { readonly cwd: string; readonly pid?: number | undefined } | undefined;
   readonly appServerPid?: number | undefined;
 }
 

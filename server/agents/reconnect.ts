@@ -120,6 +120,11 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       const pageServices = yield* PageServices;
       const serverControl = yield* ServerControl;
 
+      const openNow = ({ claim, session }: ResolvedClaim) => {
+        const holder = harnesses.fromClaim(claim, session);
+        return holder === null ? Effect.succeed(false) : harnesses.sessionOpen(holder);
+      };
+
       const toServe: ReconnectService["toServe"] = Effect.fn("Reconnect.toServe")(
         function* (harness) {
           const all = yield* claims.list(harness.session);
@@ -414,7 +419,9 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           if (now === null || !(yield* provide(initialized(page)))) continue;
           // A session this process ran before may not have been recorded as ended yet.
           const ended =
-            Equal.equals(now.session?.owner, owner) || !(yield* claims.isActive(now));
+            Equal.equals(now.session?.owner, owner) ||
+            !(yield* claims.isActive(now)) ||
+            !(yield* openNow(now));
           if (!ended) continue;
           const { cwd, id } = now.claim;
           yield* claims.prepare(harness, page, options?.directory ?? cwd).pipe(

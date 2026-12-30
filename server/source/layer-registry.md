@@ -55,16 +55,17 @@ over.
 ## Page protocol
 
 Leaf stores two kinds of thing that another Leaf may read later: events in a page's log
-(with `layer.json` beside them), and unversioned JSON records outside the log.
+(with `layer.json` and `drafts.json` beside them), and operational JSON records outside
+the log.
 
-- **An event or `layer.json`.** Raise `$events.protocol`
-  (`browser/runtime/kernel-registry.json`) when you change a logged event's or
-  `layer.json`'s schema, add or drop an event kind, or read an existing logged value
-  another way, such as whether a reaction is owed an answer, even though no schema
-  moved. A new kind counts because a reader silently skips any kind it doesn't know. So
-  does a field that Leaf adds to the `detail` of a record kind (`detailSchema`), which
-  the build doesn't compare: a reader sets aside an action whose detail its own schema
-  refuses, and the user's edit with it.
+- **An event, `layer.json`, or `drafts.json`.** Raise `$events.protocol`
+  (`browser/runtime/kernel-registry.json`) when you change a logged event's,
+  `layer.json`'s, or `drafts.json`'s schema, add or drop an event kind, or read an
+  existing logged value another way, such as whether a reaction is owed an answer, even
+  though no schema moved. A new kind counts because a reader silently skips any kind it
+  doesn't know. So does a field that Leaf adds to the `detail` of a record kind
+  (`detailSchema`), which the build doesn't compare: a reader sets aside an action whose
+  detail its own schema refuses, and the user's edit with it.
 - **Records outside the log** — `defineRecord` records (`storage/records.ts`), page
   listings (`readPageListing`), and the comment box's draft payload (`$events.draft`).
   None carries a version number. A reader ignores fields it doesn't know, and a record
@@ -77,7 +78,7 @@ Leaf stores two kinds of thing that another Leaf may read later: events in a pag
   change breaks a package's modules (`page check --render` and `package check --render`
   report that). Once Leaf is released, only a protocol bump may break an existing page.
 
-The build compares every event schema and `layer.json` with
+The build compares every event schema, `layer.json`, and `drafts.json` with
 `build/browser/protocol-baseline.json` and refuses a change that moved no protocol
 number, unless it touches only words such as a `description`
 (`build/browser/protocol.mjs`). It can't see a change of meaning, so that one is yours
@@ -98,12 +99,12 @@ checks it before reading anything else in the record (`readLayerRecord`).
   refuses the page and names `page init` as the repair.
 
 Renewal keeps the log and the selection. It refuses a log with an event kind it doesn't
-know, since every reading would otherwise skip that event, and a page that lacks the
-files of a revision its log names. It decides both with the page still served, so the
-user's tab keeps the server it has, and what they send there lands in the log. The
-session's hooks and watch then skip the page, and the prompt hook names it to the agent,
-which moves the directory aside and makes the page again in its place, on its port, so
-the user's tab, unsent words and links carry over. Besides `format`, `packages` is the
+know, since every reading would otherwise skip that event, a page that lacks the files of
+a revision its log names, and an unreadable `drafts.json`. It decides all three with the
+page still served, so the user's tab keeps the server it has, and what they send there
+lands in the log. The session's hooks and watch then skip the page, and the prompt hook
+names it to the agent, which moves the directory aside and makes the page again in its
+place, on its port, so the user's tab, unsent words and links carry over. Besides `format`, `packages` is the
 only field a Leaf reads from a layer record at another protocol, so both keep their
 names and meanings through any change to that record.
 

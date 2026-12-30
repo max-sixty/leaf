@@ -40,6 +40,7 @@ import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import { formatScreensJson, type SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
+import { DRAFTS_RECORD } from "../serving/drafts";
 import { type RenderPass, readAndTell } from "../serving/handover";
 import { startPageServer } from "../serving/page-server";
 import {
@@ -62,7 +63,7 @@ import {
 } from "../source/layer-sheets";
 import { captureCandidateArtifact, latestRevision } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
-import { canonicalPath, expandHome, statIfExists } from "../storage/files";
+import { DRAFTS_FILE, canonicalPath, expandHome, statIfExists } from "../storage/files";
 import {
   cmdLintPagePackages,
   cmdPackageCheck,
@@ -147,6 +148,32 @@ export const readBrowserEnvironment = Effect.fn("pageCheck.readBrowserEnvironmen
     };
   },
 );
+
+const unreadableDrafts = Effect.fn("pageCheck.unreadableDrafts")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<SourceFinding>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const file = pathService.join(pageDir, DRAFTS_FILE);
+  return yield* DRAFTS_RECORD.readStrict(file).pipe(
+    Effect.as([] as ReadonlyArray<SourceFinding>),
+    Effect.catchTag("RecordCorruptError", () =>
+      Effect.succeed([
+        {
+          code: "unreadable-drafts",
+          severity: "error" as const,
+          values: { page: pageDir, file },
+          text:
+            `${pageDir} keeps unsent drafts in ${file} that this Leaf can't read:` +
+            " tell the user where they are rather than reading them, and remove the file when they say",
+        },
+      ]),
+    ),
+  );
+});
 
 export const PageCheckCommandResultSchema = Schema.Struct({
   status: Schema.Int.annotateKey({
@@ -353,6 +380,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   const result = yield* checkSource(canonicalDir, events);
   const linted =
     result.registry !== null ? (yield* cmdLintPagePackages(canonicalDir)).findings : [];
+  const badDrafts = yield* unreadableDrafts(canonicalDir);
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
@@ -372,17 +400,19 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
       ),
     ).map(toSourceFinding),
     ...linted,
+    ...badDrafts,
   ];
   return {
     shortCircuit: null,
     events,
     result,
     activation,
+    badDrafts: badDrafts.length > 0,
     staticFindings,
   } as const;
 });
 
-/** Run the static half of `leaf page check` (layer, source, packages, advice). */
+/** Run the static half of `leaf page check` (layer, source, packages, drafts, advice). */
 export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* (
   pageDir: string,
 ) {
@@ -395,7 +425,7 @@ export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* 
         checked.shortCircuit !== null
           ? checked.shortCircuit
           : ({
-              status: checked.result.errors.length > 0 ? 1 : 0,
+              status: checked.result.errors.length > 0 || checked.badDrafts ? 1 : 0,
               findings: checked.staticFindings,
               browser: null,
             } satisfies PageCheckCommandResult),
@@ -423,7 +453,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
         if (checked.shortCircuit !== null) {
           return { shortCircuit: checked.shortCircuit } as const;
         }
-        const { events, result, activation, staticFindings } = checked;
+        const { events, result, activation, badDrafts, staticFindings } = checked;
 
         const { body } = result.reading.document.authoring.wrapperTags;
         const undrawable = result.errors.some(
@@ -433,6 +463,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
         if (
           result.artifact === null ||
           undrawable ||
+          badDrafts ||
           (result.errors.length > 0 && !options.screens)
         ) {
           return {

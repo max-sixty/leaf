@@ -66,8 +66,10 @@ import {
   pageUnreadable,
   revisionEvents,
 } from "../source/revisions";
+import { DRAFTS_RECORD } from "../serving/drafts";
 import {
   PACKAGES_DIR,
+  DRAFTS_FILE,
   canonicalPath,
   expandHome,
   initialized,
@@ -116,8 +118,8 @@ const refusePackageTarget = Effect.fnUntraced(function* (
 });
 
 /**
- * Refuse a page whose event log holds unknown event kinds or names a revision
- * whose manifest file is missing.
+ * Refuse a page whose event log holds unknown event kinds, names a revision
+ * whose manifest file is missing, or carries an unreadable `drafts.json`.
  */
 export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function* (
   pageDir: string,
@@ -162,6 +164,16 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
       );
     }
   }
+
+  const draftsPath = pathService.join(pageDir, DRAFTS_FILE);
+  yield* DRAFTS_RECORD.readStrict(draftsPath).pipe(
+    Effect.catchTag("RecordCorruptError", () =>
+      pageUnreadable(
+        `this Leaf can't read its unsent drafts in ${draftsPath}; keep that file in the moved directory and tell the user where their unsent words are rather than copying it into the new page`,
+        pageDir,
+      ),
+    ),
+  );
 });
 
 /** Gives a page whose layer another Leaf wrote the refusal `page init` would, if it would

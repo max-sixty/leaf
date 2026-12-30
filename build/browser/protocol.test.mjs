@@ -1,5 +1,5 @@
-/** `protocolBreaks` refuses a schema change to events or `layer.json` at the same
- * protocol, and passes one that moves the protocol or changes only annotations
+/** `protocolBreaks` refuses a schema change to events, `layer.json`, or `drafts.json` at
+ * the same protocol, and passes one that moves the protocol or changes only annotations
  * (`protocol.mjs`). */
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -33,6 +33,15 @@ const baseline = {
     required: ["packages"],
     additionalProperties: false,
   },
+  drafts: {
+    type: "object",
+    properties: {
+      store: { type: "string" },
+      version: { type: "integer" },
+    },
+    required: ["store", "version"],
+    additionalProperties: false,
+  },
 };
 
 function changed(edit, before = baseline) {
@@ -45,7 +54,7 @@ const refused = (...lines) => lines;
 
 const note = (schemas) => schemas.events.kinds.note.record.properties;
 
-test("at one protocol, every event record and layer.json keep their schemas", () => {
+test("at one protocol, every event record, layer.json, and drafts.json keep their schemas", () => {
   assert.deepEqual(
     changed(() => {}),
     none,
@@ -74,6 +83,10 @@ test("at one protocol, every event record and layer.json keep their schemas", ()
     changed((s) => (s.layer.properties.extra = { type: "string" })),
     refused("layer.json: the schema changed"),
   );
+  assert.deepEqual(
+    changed((s) => (s.drafts.properties.extra = { type: "string" })),
+    refused("drafts.json: the schema changed"),
+  );
 });
 
 test("a new protocol starts the comparison again", () => {
@@ -82,6 +95,7 @@ test("a new protocol starts the comparison again", () => {
       s.protocol = 5;
       note(s).slug.maxLength = 20;
       s.layer.properties.extra = { type: "string" };
+      s.drafts.properties.extra = { type: "string" };
     }),
     none,
   );

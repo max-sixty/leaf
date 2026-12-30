@@ -2,10 +2,11 @@
  *
  * `protocol-baseline.json` holds each schema as it last stood (`baselineSchemas`), and
  * `build.mjs` moves it forward after each build `protocolBreaks` finds nothing in. At
- * the same protocol, every event record, `$events.ownership`, and `layer.json` stay as
- * they were, apart from annotations, and the event kinds stay the same, since a Leaf
- * skips a kind it doesn't know. Operational and cache records (`server/storage/records.ts`)
- * are unversioned single files with tolerant decoding and are not gated here.
+ * the same protocol, every event record, `$events.ownership`, `layer.json`, and
+ * `drafts.json` stay as they were, apart from annotations, and the event kinds stay the
+ * same, since a Leaf skips a kind it doesn't know. Operational and cache records
+ * (`server/storage/records.ts`) are unversioned single files with tolerant decoding and
+ * are not gated here.
  *
  * Equality, rather than a field-by-field comparison of what each side accepts, costs a
  * protocol bump for an added optional field on a logged event; Leaf spends no code on
@@ -43,10 +44,11 @@ function bare(schema) {
 }
 const same = (a, b) => isDeepStrictEqual(bare(a), bare(b));
 
-export const baselineSchemas = ({ protocol, events, layer }) => ({
+export const baselineSchemas = ({ protocol, events, layer, drafts }) => ({
   protocol,
   events,
   layer,
+  drafts,
 });
 
 /** Each change from `baseline` to `current` that needs the page protocol to move, as
@@ -66,5 +68,7 @@ export function protocolBreaks(baseline, current) {
     refused.push("$events.ownership: changed");
   if (!same(baseline.layer, current.layer))
     refused.push("layer.json: the schema changed");
+  if (!same(baseline.drafts, current.drafts))
+    refused.push("drafts.json: the schema changed");
   return refused;
 }

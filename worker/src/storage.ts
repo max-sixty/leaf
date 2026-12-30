@@ -40,9 +40,10 @@
  * moved to the deployed code was written by the deployed release's image.
  * The store itself also outlives deploys, so every later release reads the tables and
  * stored values an earlier one wrote. `STORE_FORMAT` names their shape: the tables
- * (`STORE_TABLES`, which a test pins to the format), the encodings stored in their
- * columns, and the session object's own keys (`index.ts`). A change to any of them moves
- * it, which, as a page protocol bump does, starts every visitor on the published page,
+ * (`STORE_TABLES`) and `DraftsStoreSchema` (both pinned to the format by a test), the
+ * encodings stored in their columns, and the session object's own keys (`index.ts`). A
+ * change to any of them moves it, which, as a page protocol bump does, starts every
+ * visitor on the published page,
  * since the session's key names it (`SiteManifest`), rather than leaving a later
  * release to misread an earlier one's rows. Nothing migrates a store.
  * Delivery identity is the pathname and sorted decoded query pairs, independent

@@ -75,9 +75,9 @@ export async function compilerPaths(directory = root) {
   return Buffer.from(`${JSON.stringify({ compilerOptions: { paths } }, null, 2)}\n`);
 }
 
-// Every schema a page's log and `layer.json` at the current protocol rely on,
-// as it last stood (`protocol.mjs`). It is an output, so a build that passes moves it
-// forward. A build refuses a change to it at the same protocol.
+// Every schema a page's log, `layer.json`, and `drafts.json` at the current protocol
+// rely on, as it last stood (`protocol.mjs`). It is an output, so a build that passes
+// moves it forward. A build refuses a change to it at the same protocol.
 const baselineName = "build/browser/protocol-baseline.json";
 
 // JSON with a key per line to `depth` levels and each value below on one line, so the

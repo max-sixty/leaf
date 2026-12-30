@@ -114,9 +114,9 @@ say what adopting it would change.
   parent/child or sibling relationship between pages. A fix within the code's existing
   design, or a change that leaves the core simpler, is yours to weigh.
 - **Adding a version number.** A new versioned record, schema version or version space
-  needs the maintainer. Leaf has two: `$events.protocol`, for events and `layer.json`,
-  and `worker/src/store-format.json`, for `leaf.page`'s SQLite tables. Moving one of
-  them when its contract requires it needs no approval.
+  needs the maintainer. Leaf has two: `$events.protocol`, for events, `layer.json` and
+  `drafts.json`, and `worker/src/store-format.json`, for `leaf.page`'s SQLite tables and
+  drafts store. Moving one of them when its contract requires it needs no approval.
 
 ## Responsiveness
 
@@ -143,10 +143,10 @@ targets for one keystroke and one wheel step.
 
 A page records only its authored content, its log and its package selection; the
 serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-decides which Leaf can read a page: the build refuses any change to a logged event's or
-`layer.json`'s schema until it moves, and bump it also when a logged value takes a new
-meaning (`server/source/layer-registry.md`, "Page protocol", which also covers how
-records outside the log evolve without version numbers). Changes to what the serving Leaf
+decides which Leaf can read a page: the build refuses any change to a logged event's,
+`layer.json`'s, or `drafts.json`'s schema until it moves, and bump it also when a logged
+value takes a new meaning (`server/source/layer-registry.md`, "Page protocol", which also
+covers how records outside the log evolve without version numbers). Changes to what the serving Leaf
 supplies—and, while Leaf is in alpha, public package APIs—keep the number.
 
 ## Fix the underlying issue

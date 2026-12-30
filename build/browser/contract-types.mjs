@@ -229,16 +229,17 @@ function serverSchemas(root) {
 }
 
 /** Every schema the generated types and the page protocol read (`protocol.mjs`): the
- * kernel event records and browser commands (`$events`), `$authored`, `layer.json`, the
- * served state, and a widget declaration. */
+ * kernel event records and browser commands (`$events`), `$authored`, `layer.json`,
+ * `drafts.json`, the served state, and a widget declaration. */
 export async function protocolSchemas(root) {
   const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
   const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
-  const { served, layer, widget } = serverSchemas(root);
+  const { served, layer, widget, records } = serverSchemas(root);
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
     layer,
+    drafts: records.drafts,
     authored: $authored,
     served,
     widget,

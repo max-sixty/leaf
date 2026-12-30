@@ -82,7 +82,7 @@ import {
   withRestartingServer,
 } from "./hosting";
 import { cmdPackageCheck } from "./packages";
-import { cmdPageCheck } from "./page-check";
+import { checkPageStatic, cmdPageCheck } from "./page-check";
 import { capturePageSnapshot } from "./snapshot";
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
@@ -204,6 +204,31 @@ describe("server/pages/vendoring", () => {
             expect(missingRev.failure.message).toContain("drafts.json");
             expect(missingRev.failure.message).toContain("service.json");
           }
+
+          // refuseUnreadable also rejects an unreadable drafts.json and checkPageStatic reports it.
+          yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Drafts</title></head><body><p>Hi</p></body></html>",
+          );
+          const draftsPath = pathService.join(pageDir, "drafts.json");
+          yield* fs.writeFileString(
+            draftsPath,
+            JSON.stringify({ store: "s", version: "bad" }),
+          );
+          const badDrafts = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(badDrafts._tag).toBe("Failure");
+          if (badDrafts._tag === "Failure") {
+            expect(badDrafts.failure.message).toContain(draftsPath);
+          }
+          const staticChecked = yield* checkPageStatic(pageDir);
+          expect(staticChecked.status).toBe(1);
+          expect(
+            staticChecked.findings.some(
+              (f) => f.code === "unreadable-drafts" && f.text.includes(draftsPath),
+            ),
+          ).toBe(true);
+          yield* fs.remove(draftsPath);
 
           // pageUnreadable({ damaged: true }) emits the damaged-package guidance instead
           const damaged = pageUnreadable("package broke", pageDir, { damaged: true });

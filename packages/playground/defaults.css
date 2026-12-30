@@ -6,142 +6,24 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* Weighs nothing, so a button that sticks in reach still does. */
-:where([data-lf-playground-sent]) {
-  position: relative;
-}
-/* The corner mark a sent choice wears: one tick when sent, and two once the agent has
- * it (lib/symbols.js, `check` and `pickup`). The sheet draws it, since a page script
- * that rewrites a button's or label's words would take out an element of the widget's.
- *
- * Sent options and presets draw the badge on `::before` alone (`mask-composite: exclude`)
- * so `::after` keeps the control's touch reach on coarse pointers. Segmented radios and
- * presets sit on the trailing corner so an unselected pill or borderless preset never
- * attaches to the previous pill's corner; plain radio and checkbox labels sit on their
- * leading corner beside the input, since full-width labels stretch across their card.
- * The submit button uses `::before` + `::after` for its ringed edited face, extending
- * `::after` to the aim floor on touch. */
-[data-lf-playground-sent] {
-  --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
-  --lf-playground-badge: 16px;
-  --lf-playground-badge-y: -7px;
-  --lf-playground-badge-x: 0px;
-
-  &[data-lf-playground-delivered] {
-    --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.05 -1.05 18.1 18.1' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E");
-  }
-  &::before {
-    content: "";
-    position: absolute;
-    inset-block: var(--lf-playground-badge-y) auto;
-    inset-inline: auto var(--lf-playground-badge-x);
-    z-index: 1;
-    inline-size: var(--lf-playground-badge);
-    block-size: var(--lf-playground-badge);
-    border-radius: 50%;
-    background: var(--lf-ok);
-    mask-image: linear-gradient(#000 0 0), var(--lf-playground-ticks);
-    mask-composite: exclude;
-    pointer-events: none;
-    /* A forced palette would paint both in its one ground, and paper neither. */
-    forced-color-adjust: none;
-    print-color-adjust: exact;
-  }
-}
-[data-lf-playground-submit][data-lf-playground-sent] {
-  --lf-playground-badge: 18px;
-  --lf-playground-badge-y: -9px;
-  --lf-playground-badge-x: -9px;
-
-  &::before {
-    inset-inline: var(--lf-playground-badge-x) auto;
-    mask-image: none;
-  }
-  &::after {
-    content: "";
-    position: absolute;
-    inset-block: var(--lf-playground-badge-y) auto;
-    inset-inline: var(--lf-playground-badge-x) auto;
-    z-index: 1;
-    inline-size: var(--lf-playground-badge);
-    block-size: var(--lf-playground-badge);
-    background: var(--lf-ground);
-    mask: var(--lf-playground-ticks);
-    pointer-events: none;
-    forced-color-adjust: none;
-    print-color-adjust: exact;
-  }
-}
-[data-lf-playground-submit="chosen"] {
-  border-color: var(--lf-ok) !important;
-  background: var(--lf-ok-wash) !important;
-  color: var(--lf-ink) !important;
-}
-[data-lf-playground-submit="edited"][data-lf-playground-sent] {
-  &::before {
-    box-sizing: border-box;
-    border: 1.5px solid var(--lf-ok);
-    background: var(--lf-card);
-    box-shadow: 0 0 0 1.5px var(--lf-ground);
-  }
-  &::after {
-    background: var(--lf-ok);
-    mask-position: center;
-    mask-repeat: no-repeat;
-    mask-size: 13px 13px;
-  }
-}
-@media (pointer: coarse) {
-  [data-lf-playground-submit][data-lf-playground-sent]::after {
-    inset-block: -9px min(0px, 9px + 100% - var(--lf-aim-floor));
-    inset-inline: -9px min(0px, 9px + 100% - var(--lf-aim-floor));
-    inline-size: auto;
-    block-size: auto;
-    pointer-events: auto;
-    mask-position: left top;
-    mask-repeat: no-repeat;
-    mask-size: var(--lf-playground-badge) var(--lf-playground-badge);
-  }
-  [data-lf-playground-submit][data-lf-playground-sent]:dir(rtl)::after {
-    mask-position: right top;
-  }
-  [data-lf-playground-submit="edited"][data-lf-playground-sent]::after {
-    mask-position: left 2.5px top 2.5px;
-    mask-size: 13px 13px;
-  }
-  [data-lf-playground-submit="edited"][data-lf-playground-sent]:dir(rtl)::after {
-    mask-position: right 2.5px top 2.5px;
-  }
-}
-/* Plain radio and checkbox labels outside a segmented group place a compact badge on
- * the leading corner of their input, clear of rows above and tracking taller touch labels. */
-label[data-lf-playground-sent] {
-  --lf-playground-badge: 12px;
-  --lf-playground-badge-y: calc(50% - 13px);
-  --lf-playground-badge-x: -2px;
-
-  &::before {
-    inset-inline: var(--lf-playground-badge-x) auto;
-  }
-  &:not(:has(> :is(input:checked, [data-lf-playground-aimed]))) {
-    color: var(--lf-ok-ink);
-  }
+/* A field changed since the choice was sent, and what a preset under the pointer or the
+ * keys would change. A radio wears either on its option. */
+[data-lf-playground-changed]:not(
+  [type="hidden"],
+  [type="radio"]:not(:checked),
+  :focus-visible
+) {
+  outline: 2px dotted var(--lf-accent);
+  outline-offset: var(--lf-focus-ring-gap);
 }
 @container style(--lf-radio-group: 1) {
-  fieldset > label[data-lf-playground-sent]:has(> input[type="radio"]) {
-    --lf-playground-badge: 16px;
-    --lf-playground-badge-y: -7px;
-    --lf-playground-badge-x: 0px;
-
-    &::before {
-      inset-inline: auto var(--lf-playground-badge-x);
-    }
+  fieldset
+    > label:has(
+      > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
+    ) {
+    outline: 2px dotted var(--lf-accent);
   }
 }
-button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
-  color: var(--lf-ok-ink);
-}
-/* What a preset under the pointer or the keys would change. */
 [data-lf-playground-aimed],
 label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
   box-shadow: 0 0 0 2px var(--lf-accent);
@@ -152,6 +34,47 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
     background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
     color: var(--lf-accent);
     box-shadow: none;
+  }
+}
+/* Weighs nothing, so a button that sticks in reach still does. */
+:where([data-lf-playground-submit]) {
+  position: relative;
+}
+/* The button whose answer stands wears Done's pressed face, over the page's own, and the
+ * mark a picked option wears, on its leading corner, so neither its words nor its
+ * neighbours move: one tick, and two once the agent has the answer (lib/symbols.js,
+ * `check` and `pickup`). The sheet draws it, since a page script that rewrites the
+ * button's words would take out an element of the widget's. */
+[data-lf-playground-submit][aria-pressed="true"] {
+  --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
+
+  border-color: var(--lf-ok) !important;
+  background: var(--lf-ok-wash) !important;
+  color: var(--lf-ink) !important;
+
+  &[data-lf-playground-delivered] {
+    --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.05 -1.05 18.1 18.1' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E");
+  }
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: -9px auto;
+    inset-inline: -9px auto;
+    inline-size: 18px;
+    block-size: 18px;
+    pointer-events: none;
+    /* A forced palette would paint both in its one ground, and paper neither. */
+    forced-color-adjust: none;
+    print-color-adjust: exact;
+  }
+  &::before {
+    border-radius: 50%;
+    background: var(--lf-ok);
+  }
+  &::after {
+    background: var(--lf-ground);
+    mask: var(--lf-playground-ticks);
   }
 }
 /* A text box grows with its words, so a condition is sent and read whole. No rule can

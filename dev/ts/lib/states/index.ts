@@ -502,7 +502,6 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("playground-option-tip", "playground", widgets.playgroundOptionTip),
   makeState("playground-inline-end", "motion-playground", widgets.pageEnd),
   makeState("playground-sent", "release-query", widgets.playgroundSent),
-  makeState("playground-edited", "playground", widgets.playgroundEdited),
   makeState("playground-tall-stage", "alert-thresholds", widgets.playgroundTallStage),
   makeState("playground-short-window", "release-query", widgets.pageEnd, {
     window: win(844, 390),

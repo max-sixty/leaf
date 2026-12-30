@@ -8,17 +8,20 @@
  * builder operates on typed event fields rather than untyped records.
  */
 import {
+  DateTime,
   Effect,
   Equal,
   FileSystem,
+  Option,
   Path,
   type PlatformError,
   Predicate,
   Result,
 } from "effect";
-import { givesAnswer } from "../../browser/runtime/lib/question";
-import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
+import { givesAnswer } from "../../browser/runtime/shared/question";
+import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
+import { parseRfc3339Utc } from "../platform/rfc3339";
 import {
   dataBindings,
   judgeDataReading,
@@ -30,7 +33,7 @@ import {
   type LfElementRecord,
   type SourceDocument,
   elementMarkup,
-  quotedIn,
+  inReadonlyDemo,
 } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds } from "../source/passages";
@@ -509,7 +512,7 @@ const stateMeaning = (
     scope,
     unit: dependencies[1]!,
     depends: [...new Set(dependencies)].sort(),
-    state: stateDefinition(origin, entry, spec, { attrs: record.attrs, registry }),
+    state: stateDefinition(origin, entry, spec),
   };
 };
 
@@ -775,10 +778,7 @@ const declaredEventError = (
     return makeFinding("undeclared-verb", { ...named, declared });
   }
   if (clearsAnswer(entry, event)) return null;
-  const complaint = schemaComplaint(
-    detailSchema(entry!, spec, { attrs: rec.attrs, registry }),
-    event.detail,
-  );
+  const complaint = schemaComplaint(detailSchema(entry!, spec), event.detail);
   if (complaint !== null) {
     return makeFinding("invalid-detail", { ...named, ...complaint });
   }
@@ -801,7 +801,7 @@ const declaredActionError = (
   }
   const err = declaredEventError(event, rec, registry);
   if (err !== null) return err;
-  if (quotedIn(rec, registry)) {
+  if (inReadonlyDemo(rec, registry)) {
     return makeFinding("quoted-widget", { tag: rec.tag, widget: event.widget });
   }
   return null;
@@ -1377,7 +1377,7 @@ const withdrawalError = (
   event: AdmittableCommandMap["undo"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  const err = undoError(event, readings.events);
+  const err = undoError(event, readings.events, readings.registry);
   if (err !== null) return err;
   const target = readings.events.find((e) => e.id === event.undoes)!;
   const revises = (e: EventRecord) => e.kind === "edit" && e.message === target.id;
@@ -1537,10 +1537,13 @@ const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean
   const drawn = drawnSources(action, registry, page?.document, structure);
   return drawn.some((source) => {
     const reading = view.source(source, registry);
+    if (reading === null || reading.error !== undefined) return false;
+    const updated = parseRfc3339Utc(reading.updated);
+    const acted = parseRfc3339Utc(action.ts);
     return (
-      reading !== null &&
-      reading.error === undefined &&
-      Date.parse(reading.updated) > Date.parse(action.ts)
+      Option.isSome(updated) &&
+      Option.isSome(acted) &&
+      DateTime.isGreaterThan(updated.value, acted.value)
     );
   });
 };

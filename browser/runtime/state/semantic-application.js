@@ -15,9 +15,9 @@ import {
 
 
 } from "./work/source.js";
-import { foldedRecordValue } from "../lib/question.js";
-import { turnMessage } from "../lib/thread-readings.js";
-import { collection, ended, on, rowList } from "../lib/work-status.js";
+import { foldedRecordValue } from "../shared/question.js";
+import { turnMessage } from "../shared/thread-readings.js";
+import { collection, ended, on, rowList } from "../shared/work-status.js";
 import { isAway, isUnclaimed } from "./unclaimed.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";

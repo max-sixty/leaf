@@ -34,7 +34,7 @@
    both (`adopt`). The maintainer asked for the simplest rule that loses no words: a join
    never judges by the text whether one copy already holds the other's words, so some can
    stand twice, for the user to delete. It goes by the generations each copy holds or was
-   written over, which the joined one lists as its parts (`lib/draft-parts.ts`). Once the
+   written over, which the joined one lists as its parts (`shared/draft-parts.ts`). Once the
    log holds a part, however late, the server takes its words out of the draft, whose
    attempt stays, and leaves those typed since. A part knows nothing of a Cancel, so words
    another tab discards while they are on their way here come back beside this document's.
@@ -72,7 +72,7 @@ import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
-import { withoutParts,                              } from "../lib/draft-parts.js";
+import { withoutParts,                              } from "../shared/draft-parts.js";
 import { differing } from "../lib/text-alignment.js";
 import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
@@ -87,7 +87,7 @@ import { registered } from "../lib/effect-helpers.js";
 
 
 
-
+import { CaretSchema,            } from "../base/held-place.js";
 
 
 
@@ -1321,12 +1321,6 @@ export const draftSends = (draft             ) =>
 // earlier places, one per context. The entry lives in `pageEntry` (state/storage.js), so
 // every tab in this browser reads and updates one live stack across `storage` events,
 // though the words are every device's.
-const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
-const CaretSchema = Schema.Tuple([
-  Schema.Int,
-  Schema.Int,
-  Schema.optionalKey(CaretDirectionSchema),
-]);
 const WritingPlaceSchema = Schema.Struct({
   context: Schema.String,
   selection: Schema.NullOr(CaretSchema),

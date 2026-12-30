@@ -7,7 +7,7 @@
  * servers mount directly on `neededRevisions`, `buildServedReading`, and
  * `servedView` without duplicating any domain fold.
  */
-import { outletOf } from "../../browser/runtime/lib/thread-readings";
+import { outletOf } from "../../browser/runtime/shared/thread-readings";
 import type { EventMap } from "../../browser/types/kernel";
 import type { PagePresence } from "../agents/presence";
 import {
@@ -362,7 +362,11 @@ export const buildBrowserState = (
   if (activePage === null) {
     throw new Error("buildBrowserState requires an active page reading");
   }
-  const undoReading = new UndoReading(events, durable.structure.withdrawn);
+  const undoReading = new UndoReading(
+    events,
+    activePage.reading.registry,
+    durable.structure.withdrawn,
+  );
   const workflows = work.workflows;
 
   const activeStarts = new Set<number>();

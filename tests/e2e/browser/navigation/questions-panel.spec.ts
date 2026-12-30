@@ -90,7 +90,7 @@ const UNDER_PANEL_PAGE = leafPage(
 
 const BOUNDED_FOOT_PAGE = leafPage(
   "A choice in a bounded block",
-  `<h1 id="h">Release</h1>${FILLER}${FILLER}<section id="bounded" data-bound="start" style="height: 220px">` +
+  `<h1 id="h">Release</h1>${FILLER}${FILLER}<section id="bounded" data-scrollable="start" style="height: 220px">` +
     Array.from(
       { length: 12 },
       (_, i) => `<p>Log line ${i} of the bounded block.</p>`,
@@ -615,7 +615,8 @@ test("the field's end offers a walk's press while it would move the user", async
   await press.click();
   await expect(page.locator("#channel-ask")).toBeFocused();
   await page.mouse.move(0, 0);
-  await expect(press).toHaveCount(0);
+  // The walk rings the question it lands on, which `c` comments on.
+  await expectPress("Comment on group…", "c");
 
   await sending(page, "the pick", () => page.locator("#beta").click());
   await expectQuestions(page, 0);
@@ -1512,7 +1513,7 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
     leafPage(
       "Seated icon",
       '<header><lf-icon id="seat"></lf-icon></header><lf-group id="only-decision" label="Pick one">' +
-        '<h2 id="only-decision-h">Pick one</h2><lf-options id="only" closed><lf-option id="first">First</lf-option>' +
+        '<h2 id="only-decision-h">Pick one</h2><lf-options id="only" no-other><lf-option id="first">First</lf-option>' +
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     ),
   );

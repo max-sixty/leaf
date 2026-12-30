@@ -2,15 +2,21 @@
  * Canonical Effect Schema for every JSON payload Leaf's server serves a page's
  * runtime (`/api/state`, `/api/event`, `/api/view`, `/api/events`, `/api/news`,
  * `/api/drafts`, `/api/draft`, `/api/samples`, `/api/media`,
- * `/api/files/<binding>`) and publishes for neighbor listings.
+ * `/api/files/<binding>`, `/api/answer`, `/api/pages/<key>/answer`,
+ * `/api/connections/<name>`, `/api/llm`) and publishes for neighbor listings.
  *
- * Leaf alone writes these payloads, so nothing decodes them in flight: server
- * contract tests decode real readings with `{ onExcessProperty: "error" }`, the
- * browser build derives `browser/types/contract.ts` via `servedStateJsonSchema()`
- * (`server/` infers its types from these schemas and never imports that file),
- * and `dev/ts/lib/docs.ts` renders `docs/data-structures.html` from it. It is not
- * part of the page protocol: the serving Leaf supplies the runtime that reads
- * it, so changes need no protocol bump.
+ * A page's own endpoints are written and read by the serving Leaf without
+ * in-flight decoding; cross-page `/api/answer` forwarding (`handOn` in
+ * `server/serving/answers.ts`) crosses a server boundary and decodes the
+ * neighboring page's reply with `ServedAnswerOrRefusal` (mapping a mismatch to
+ * 502), so changing `ServedAnswerResponse` or `ServedRefusal` affects
+ * neighboring pages running another Leaf. Server contract tests decode real
+ * readings with `{ onExcessProperty: "error" }`, the browser build derives
+ * `browser/types/contract.ts` via `servedStateJsonSchema()` (`server/` infers
+ * its types from these schemas and never imports that file), and
+ * `dev/ts/lib/docs.ts` renders `docs/data-structures.html` from it. This schema
+ * is not part of the page protocol: the serving Leaf supplies the runtime that
+ * reads it, so changes need no protocol bump.
  *
  * The definitions that `records/` and `source/` produce, such as a question or a
  * workflow, are in `server/records/served-readings.ts`. Verbs reuse `VerbSpecSchema`
@@ -42,6 +48,7 @@ import {
   logged,
   named,
 } from "../records/served-readings";
+import { FileSnapshotSchema } from "../source/file-bindings";
 import { VerbSpecSchema } from "../source/registry";
 import type { JsonSchemaObject } from "../source/schema";
 import { DraftPartsSchema } from "../records/drafts-store";
@@ -533,7 +540,7 @@ export const ServedDelta = named(
 );
 export type ServedDelta = typeof ServedDelta.Type;
 
-const ServedFinding = named(
+export const ServedFinding = named(
   "Finding",
   Schema.Struct({
     code: Schema.String,
@@ -543,8 +550,10 @@ const ServedFinding = named(
   }),
   "What a refusal refused on (`refusals.findingToJson`, less its words). The browser shows the refusal's `error` instead.",
 );
+export type ServedFinding = typeof ServedFinding.Type;
 
-const StateOrDelta = Schema.Union([ServedState, ServedDelta]);
+export const ServedStateOrDelta = Schema.Union([ServedState, ServedDelta]);
+export type ServedStateOrDelta = typeof ServedStateOrDelta.Type;
 
 export const ServedEventResponse = named(
   "EventResponse",
@@ -557,7 +566,7 @@ export const ServedEventResponse = named(
           Schema.Boolean,
           "Whether a turn starts for the event: it owes the agent an answer, or its verb asks the agent to act (`event-endpoint.withState`).",
         ),
-        state: StateOrDelta,
+        state: ServedStateOrDelta,
       }),
       "Accepted, with the event the log holds for it and the page's state, which holds the event's receipt (`event-endpoint.withState`).",
     ),
@@ -570,7 +579,7 @@ export const ServedEventResponse = named(
         attempt: Schema.optionalKey(Schema.Unknown).annotateKey({
           description: "The posted `attempt`, echoed as it came.",
         }),
-        state: Schema.optionalKey(StateOrDelta),
+        state: Schema.optionalKey(ServedStateOrDelta),
       }),
       "Refused, and final: nothing was appended. `error` is the words the tab shows its user. A refusal admission made carries `state`, which restores the tab from current truth; a gate's refusal (`page-server.ts`) carries none.",
     ),
@@ -587,30 +596,80 @@ export const ServedEventResponse = named(
   ]),
   "The response `POST /api/event` gives once its gates pass (`event_endpoint`).",
 );
+export type ServedEventResponse = typeof ServedEventResponse.Type;
 
-named(
+export const ServedSampleResponse = named(
   "SampleResponse",
   Schema.Struct({ url: Schema.String, page: Schema.String }),
   "The response `POST /api/samples` gives: the new live sample's address, and its interaction page (`samples.ts`).",
 );
+export type ServedSampleResponse = typeof ServedSampleResponse.Type;
 
-named(
+export const ServedSampleReleaseResponse = named(
+  "SampleReleaseResponse",
+  Schema.Struct({ released: Schema.Literal(true) }),
+  "The response `POST /api/samples/<segment>/api/release` gives once the sample is closed (`routes.ts`).",
+);
+export type ServedSampleReleaseResponse = typeof ServedSampleReleaseResponse.Type;
+
+export const ServedMediaResponse = named(
   "MediaResponse",
   Schema.Struct({ path: Schema.String }),
   "The response `POST /api/media` gives: the stored image's page-relative path (`media.storeUploadedMedia`).",
 );
+export type ServedMediaResponse = typeof ServedMediaResponse.Type;
 
-const ServedFileSnapshot = named(
+export const ServedFileSnapshot = named(
   "FileSnapshot",
-  Schema.Struct({ label: Schema.String, text: Schema.String, revision: Schema.String }),
+  FileSnapshotSchema,
   "One bound file as `GET` and a successful `POST /api/files/<binding>` answer it (`file_bindings`): its name, its text with LF line endings, and the revision a save names.",
 );
+export type ServedFileSnapshot = typeof ServedFileSnapshot.Type;
 
-named(
+export const ServedFileResponse = Schema.NullOr(ServedFileSnapshot);
+export type ServedFileResponse = typeof ServedFileResponse.Type;
+
+export const ServedStaleFile = named(
   "StaleFile",
   Schema.Struct({ error: Schema.String, current: ServedFileSnapshot }),
   "A save refused because the file changed since the revision it named, with the file as it is now.",
 );
+export type ServedStaleFile = typeof ServedStaleFile.Type;
+
+export const ServedAnswerResponse = named(
+  "AnswerResponse",
+  Schema.Struct({ ok: Schema.Literal(true) }),
+  "The response `POST /api/answer` and `POST /api/pages/<key>/answer` give once the choice is admitted (`answers.ts`).",
+);
+export type ServedAnswerResponse = typeof ServedAnswerResponse.Type;
+
+export const ServedConnectionResponse = named(
+  "ConnectionResponse",
+  Schema.Struct({
+    status: Schema.Int,
+    headers: Schema.Record(Schema.String, Schema.String),
+    body: Schema.String,
+  }),
+  "The response `POST /api/connections/<name>` gives from a granted HTTPS read (`connections.ts`).",
+);
+export type ServedConnectionResponse = typeof ServedConnectionResponse.Type;
+
+export const ServedLlmResponse = named(
+  "LlmResponse",
+  Schema.Struct({
+    value: Schema.Unknown,
+    model: Schema.String,
+    durationMs: Schema.Finite,
+    apiDurationMs: Schema.optionalKey(Schema.Finite),
+    costUsd: Schema.optionalKey(Schema.Finite),
+    usage: Schema.Struct({
+      inputTokens: NullableInt,
+      outputTokens: NullableInt,
+    }),
+  }),
+  "The response `POST /api/llm` gives from a structured widget inference call (`agents/inference/`).",
+);
+export type ServedLlmResponse = typeof ServedLlmResponse.Type;
 
 const ServedPageListing = named(
   "PageListing",
@@ -685,10 +744,10 @@ const ServedDraft = named(
     heldAttempt: Schema.optionalKey(Schema.String),
     version: NonNegativeInt,
   }),
-  "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words, which generations it was joined from (`browser/runtime/lib/draft-parts.ts`) and what its send depends on beside them, with the store's version at that write.",
+  "One draft the user is writing, the generation its last write made (`drafts.ts`): its attempt, words, which generations it was joined from (`browser/runtime/shared/draft-parts.ts`) and what its send depends on beside them, with the store's version at that write.",
 );
 
-named(
+export const ServedDraftsResponse = named(
   "DraftsResponse",
   Schema.Struct({
     store: Schema.String,
@@ -697,8 +756,9 @@ named(
   }),
   "The response `GET /api/drafts` gives, and what a served document carries of it (`lf-drafts`): every draft the user is writing on the page, by its context, with the store's identity and version. A sent or put-away draft is absent.",
 );
+export type ServedDraftsResponse = typeof ServedDraftsResponse.Type;
 
-named(
+export const ServedDraftWriteResponse = named(
   "DraftWriteResponse",
   Schema.Struct({
     written: Schema.Boolean,
@@ -709,12 +769,14 @@ named(
   }),
   "The response `POST /api/draft` gives. The record is what the store now holds in the context. `written` says whether it took the write. `settled` says the offered generation was already put away.",
 );
+export type ServedDraftWriteResponse = typeof ServedDraftWriteResponse.Type;
 
-named(
+export const ServedEventsResponse = named(
   "EventsResponse",
   Schema.Array(ServedEvent),
   "The response `GET /api/events` gives: the page's log as logged, for a reader that folds it itself, such as the render check or the agent journey. A tab reads the readings an `/api/state` response makes of it instead.",
 );
+export type ServedEventsResponse = typeof ServedEventsResponse.Type;
 
 export const ServedPagesEvent = named(
   "PagesEvent",
@@ -722,11 +784,12 @@ export const ServedPagesEvent = named(
   "The data of a `pages` event on the stream `GET /api/news?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
 );
 
-named(
+export const ServedRefusal = named(
   "Refusal",
   Schema.Struct({ error: Schema.String }),
   "Any route's refusal of a request (`page-server.ts`): the words the page shows.",
 );
+export type ServedRefusal = typeof ServedRefusal.Type;
 
 // --- JSON Schema projection for build tools and docs ---
 

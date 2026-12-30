@@ -1,5 +1,5 @@
-/* Compiled from glide.ts by build/typescript.mjs; edit that file. */ /* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's goals, sliding to
- * where a settle puts them.
+/* Compiled from glide.ts by build/typescript.mjs; edit that file. */ /* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's goals or threads,
+ * sliding to where a settle puts them.
  *
  * When the reader leaves the rail or looks away from it, the rows held there while they
  * were in it move to their places (`syncRailOrder`), and each row or band head whose
@@ -32,23 +32,28 @@ const rowsIn = (rail             ) => [
 ];
 
 // Each element's top within the list's content (`layout`), so the list's own scroll
-// moves none. A sticky head pins on screen as the list scrolls, so measure its
-// non-sticky parent for `layout` and keep its screen offset relative to the list to
-// skip gliding heads that stay pinned in place. A rail out of sight holds no places.
+// moves none, or within the rail for what stands outside its list. A sticky head pins
+// on screen as the list scrolls, so measure its non-sticky parent for `layout` and
+// keep its screen offset relative to the holder to skip gliding heads that stay pinned
+// in place. A rail out of sight holds no places.
 function placesIn(rail             )         {
-  const list = rail.querySelector             (".lf-fleet-list") ?? rail;
+  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks > ul") ?? rail;
   if (!list.checkVisibility()) return NOWHERE;
   const listTop = list.getBoundingClientRect().top;
-  const origin = listTop - list.scrollTop;
+  const railTop = rail.getBoundingClientRect().top;
+  const listOrigin = listTop - list.scrollTop;
+  const railOrigin = railTop - rail.scrollTop;
   return new Map(
     rowsIn(rail).map((row) => {
+      const inList = list.contains(row);
       const sticky = getComputedStyle(row).position === "sticky";
       const measured = sticky && row.parentElement ? row.parentElement : row;
       return [
         row.dataset.lfGlide ?? "",
         {
-          layout: measured.getBoundingClientRect().top - origin,
-          screen: row.getBoundingClientRect().top - listTop,
+          layout:
+            measured.getBoundingClientRect().top - (inList ? listOrigin : railOrigin),
+          screen: row.getBoundingClientRect().top - (inList ? listTop : railTop),
           sticky,
         },
       ];

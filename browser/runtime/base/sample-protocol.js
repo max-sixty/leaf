@@ -7,7 +7,8 @@
  * port's `image` answers with it. */
 
 
-/** Root attributes and CSS custom properties supplied by the embedding widget. */
+/** Root `data-*` attributes and `--*` CSS custom properties supplied by the embedding
+ *  host (`skills/leaf/references/live-samples.md`). */
 
 
 

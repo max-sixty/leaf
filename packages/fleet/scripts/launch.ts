@@ -1,7 +1,9 @@
 /**
- * Start an agent session for a launch request from Fleet's New session dialog.
+ * Start an agent session for Fleet: `new-session.ts` starts one for each launch request
+ * from the New session dialog, and an agent one in the repository, harness or model it
+ * settles on.
  *
- * Run as `leaf package run fleet launch.ts PAGE`, where PAGE is the Fleet page's
+ * Run as `leaf package run fleet launch.ts PAGE [ACTION]`, where PAGE is the Fleet page's
  * directory, with one JSON request on stdin:
  *
  *     {"prompt": "Fix the flaky bench test", "repo": "~/workspace/worktrunk",
@@ -17,12 +19,15 @@
  * `{"ok": true, "harness", "session_id", "cwd"}`. Otherwise it prints
  * `{"ok": false, "harness", "error"}` and exits 1. `session_id` is Codex's chat id,
  * Antigravity's conversation id, or Claude Code's background job id, which is not the
- * `sessionId` that `claude agents` lists.
+ * `sessionId` that `claude agents` lists. Given ACTION, the id of the launch request that
+ * the session answers, the prompt is that request's, and its row says that the session
+ * started.
  *
  * Each harness starts the session where the user can open it later: among the background
  * jobs `claude agents` lists, in the Codex app, or in the Antigravity app.
  */
 import { basename, dirname, join } from "node:path";
+import { answerStarted, askedBy } from "./lib/answers.ts";
 import {
   canonical,
   expandHome,
@@ -51,6 +56,25 @@ const ANTIGRAVITY_MODEL = "pro";
 // An image pasted into the prompt, as Leaf's text box writes it: a Markdown image of
 // page media, which Leaf names by the digest of its bytes.
 const PASTED_IMAGE = /\]\(\/media\/([0-9a-f]{16}\.[a-z0-9]+)\)/g;
+
+/** What a session is told beside the prompt. */
+type Notes = Readonly<{
+  /** Where it works, for a caller that leaves that to the session. */
+  place?: string;
+  /** How the user follows it. */
+  shown?: string;
+}>;
+
+/** `Notes.shown` for a session that answers a request made in Fleet, which it can't see
+ *  from where it runs. */
+export const SHOWN = `\
+The user follows this session in Leaf's Fleet, which shows a session by the Leaf page it
+serves and the questions open on that page. What you say only in this conversation doesn't
+show there, and neither does a developer preview. So once you have a result for them, or
+need something from them, put it on a Leaf page of your own.`;
+
+const joined = (...notes: readonly (string | null | undefined)[]) =>
+  notes.filter(Boolean).join("\n\n");
 
 const git = (directory: string, env: Environment, ...args: readonly string[]) =>
   run(["git", "-C", directory, ...args], env);
@@ -103,11 +127,17 @@ type Start = (
   prompt: string,
   model: string | null,
   env: Environment,
+  notes: Notes,
 ) => Promise<string | null>;
 
-const startClaudeCode: Start = async (cwd, prompt, model, env) => {
+const startClaudeCode: Start = async (cwd, prompt, model, env, notes) => {
+  const note = joined(notes.place, notes.shown);
+  const options = [
+    ...(model ? ["--model", model] : []),
+    ...(note ? ["--append-system-prompt", note] : []),
+  ];
   const started = run(
-    ["claude", "--bg", ...(model ? ["--model", model] : []), "--", prompt],
+    ["claude", "--bg", ...options, "--", prompt],
     // A background job would otherwise move into a worktree of its own wherever its
     // directory isn't one Claude Code made.
     { ...env, CLAUDE_BG_ISOLATION: "none" },
@@ -118,7 +148,7 @@ const startClaudeCode: Start = async (cwd, prompt, model, env) => {
   return /\bclaude attach (\S+)/.exec(stdout)?.[1] ?? null;
 };
 
-const startCodex: Start = async (cwd, prompt, model, env) => {
+const startCodex: Start = async (cwd, prompt, model, env, notes) => {
   // The App Server has to exit before the app opens the chat, since Codex lets one
   // process write a chat.
   const thread: string = await withCodex(cwd, env, async (request) => {
@@ -139,8 +169,9 @@ const startCodex: Start = async (cwd, prompt, model, env) => {
             {
               type: "input_text",
               text:
+                joined(notes.place, notes.shown) ||
                 "This chat was started from Leaf's Fleet. " +
-                "The first user message carries its request.",
+                  "The first user message carries its request.",
             },
           ],
         },
@@ -161,7 +192,7 @@ const startCodex: Start = async (cwd, prompt, model, env) => {
   return thread;
 };
 
-const startAntigravity: Start = async (cwd, prompt, model, env) => {
+const startAntigravity: Start = async (cwd, prompt, model, env, notes) => {
   const endpoint = await antigravityEndpoint();
   const here = canonical(cwd);
   const main = canonical(worktrees(cwd, env)[0]?.path ?? cwd);
@@ -169,12 +200,14 @@ const startAntigravity: Start = async (cwd, prompt, model, env) => {
   const project = [...antigravityFolders()].find(([, folders]) =>
     folders.includes(main),
   )?.[0];
-  const text =
-    project && here === main
-      ? prompt
-      : // The conversation opens in its project, not in a directory of its own.
-        `Work in \`${cwd}\`: this conversation doesn't open there, so run every ` +
-        `command and edit every file there (\`git -C\`).\n\n${prompt}`;
+  // The conversation opens in its project, not in a directory of its own.
+  const place =
+    `Work in \`${cwd}\`: this conversation doesn't open there, so run every ` +
+    `command and edit every file there (\`git -C\`).`;
+  const elsewhere = project && here === main ? null : place;
+  const beside = joined(notes.place ?? elsewhere, notes.shown);
+  // A slash command opens the message it is in, so the user's words come first.
+  const text = beside ? `${prompt}\n\n---\n\n${beside}` : prompt;
   const created = await antigravityCall(endpoint, "CreateConversation", {
     prompt: [{ text }],
     model: model ?? ANTIGRAVITY_MODEL,
@@ -212,7 +245,7 @@ function textField(request: Readonly<Record<string, unknown>>, name: string) {
   return value.trim() || null;
 }
 
-async function start(request: unknown, page: string) {
+async function start(request: unknown, page: string, notes: Notes) {
   if (typeof request !== "object" || request === null || Array.isArray(request))
     throw new FleetError("the request must be a JSON object");
   const field = (name: string) => textField(request as Record<string, unknown>, name);
@@ -222,10 +255,11 @@ async function start(request: unknown, page: string) {
     throw new FleetError(
       `\`harness\` must be one of ${[...HARNESSES.keys()].join(", ")}`,
     );
-  const prompt = field("prompt");
+  const { prompt } = request as { readonly prompt?: unknown };
   const repo = field("repo");
-  if (!prompt || !repo) throw new FleetError("`prompt` and `repo` are required");
-  const words = pageMedia(prompt, page);
+  if (!field("prompt") || !repo)
+    throw new FleetError("`prompt` and `repo` are required");
+  const words = pageMedia(String(prompt), page);
   const branch = field("branch");
   const model = field("model");
   const env = launchEnvironment();
@@ -234,22 +268,24 @@ async function start(request: unknown, page: string) {
   let cwd = canonical(expandHome(repo));
   if (!isDirectory(cwd)) throw new FleetError(`${cwd} is not a directory`);
   if (branch) cwd = worktree(cwd, branch, env);
-  return { session_id: await begin(cwd, words, model, env), cwd };
+  return { session_id: await begin(cwd, words, model, env, notes), cwd };
 }
 
-/** The result of starting a session for `request`, from the Fleet page at `page`. */
-export async function launchSession(request: unknown, page: string) {
+/** The result of starting a session for `request`, from the Fleet page at `page`. `notes`
+ *  reach the session beside the prompt, which stays first and as the user wrote it, so
+ *  that a slash command opening it still runs. */
+export async function launchSession(request: unknown, page: string, notes: Notes = {}) {
   const harness = (request as { harness?: unknown } | null)?.harness ?? null;
   try {
-    return { ok: true, harness, ...(await start(request, page)) };
+    return { ok: true as const, harness, ...(await start(request, page, notes)) };
   } catch (error) {
     if (!(error instanceof FleetError)) throw error;
-    return { ok: false, harness, error: error.message };
+    return { ok: false as const, harness, error: error.message };
   }
 }
 
-/** Start the session standard input asks for, from the Fleet page the one argument names,
- *  and print how that went. */
+/** Start the session standard input asks for, from the Fleet page the first argument
+ *  names, and print how that went. */
 export async function main(args: readonly string[]): Promise<number> {
   const words = await Bun.stdin.text();
   let request: unknown;
@@ -266,15 +302,31 @@ export async function main(args: readonly string[]): Promise<number> {
     );
     return 1;
   }
-  const result =
-    args.length === 1
-      ? await launchSession(request, canonical(expandHome(args[0]!)))
-      : {
-          ok: false,
-          harness: null,
-          error: "run it as `launch.ts PAGE`, PAGE Fleet's page directory",
-        };
+  const [directory, action] = args;
+  const page = canonical(expandHome(directory ?? ""));
+  const asked = action === undefined ? undefined : askedBy(page, action);
+  const usable = args.length === 1 || (args.length === 2 && asked?.verb === "launch");
+  const result = usable
+    ? await launchSession(
+        asked ? { ...Object(request), prompt: asked.detail["prompt"] } : request,
+        page,
+        { shown: SHOWN },
+      )
+    : {
+        ok: false as const,
+        harness: null,
+        error:
+          "run it as `launch.ts PAGE [ACTION]`, PAGE Fleet's page directory and ACTION a launch request's id",
+      };
   console.log(JSON.stringify(result));
+  if (result.ok && asked) {
+    const { harness, session_id, cwd } = result;
+    const started = { harness: String(harness), session_id, cwd };
+    // The session has started, whatever becomes of its row, so the command succeeds.
+    await answerStarted(page, asked, started).catch((error) =>
+      console.error(`Its row on Fleet couldn't say so: ${message(error)}`),
+    );
+  }
   return result.ok ? 0 : 1;
 }
 

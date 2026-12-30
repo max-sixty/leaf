@@ -43,6 +43,7 @@
           "experimentalApiUsage": "off",
           "schemaNumber": "off",
           "globalDateInEffect": "error",
+          "globalTimersInEffect": "error",
           "runEffectInsideEffect": "error",
           "unsafeEffectTypeAssertion": "error",
           "promiseRaceInEffect": "error",
@@ -57,7 +58,7 @@
   "include": [
     "*.ts",
     "domain.test.js",
-    "../runtime/lib/syntax-languages.js",
+    "../runtime/shared/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
     "../../server/render/render-probes/*.ts",

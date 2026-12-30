@@ -11,10 +11,10 @@
  *
  * - **Claude Code**: `claude rm` for a background job, which also deletes a worktree
  *   Claude Code made for the job. Where it refuses, as it does while that worktree holds
- *   unpushed work, `claude stop`, which keeps the worktree and the job's record. Leaf
- *   reads that record as a live session, so `leaf session end` then says it ended.
+ *   unpushed work, `claude stop`, which keeps the worktree and the job's record.
  *   `claude stop` doesn't reach a session in a terminal, so that one gets SIGTERM, on
- *   which it runs its SessionEnd hooks and exits.
+ *   which it runs its SessionEnd hooks and exits. Leaf would still reopen what either
+ *   leaves behind for a comment, so `leaf session end` then says the session ended.
  * - **Codex**: the chat is archived through the Codex app's own App Server build. Codex
  *   lets one process write a chat, so while the app has it open, as it has a chat Fleet
  *   launched, the chat is asked to archive itself, with a tool the app gives it.
@@ -55,16 +55,15 @@ function signalled(pid: number, signal: "SIGTERM" | 0): boolean {
   }
 }
 
-async function endClaudeCode(session: string, env: Environment): Promise<string> {
+async function stopClaudeCode(session: string, env: Environment): Promise<string> {
   const entry = claudeAgents(env, "--all").find((item) => item.sessionId === session);
-  if (!entry) throw new FleetError(`\`claude agents\` lists no session ${session}`);
   const resume = `\`claude --resume ${session}\` reopens its conversation`;
+  if (!entry) return `Its terminal had already closed; ${resume}.`;
   if (entry.kind === "background") {
     const job = entry.id!;
     if (run(["claude", "rm", job], env).status === 0)
       return `Removed the background job ${job}; ${resume}.`;
     succeeded("claude stop", run(["claude", "stop", job], env));
-    leaf(["session", "end", session]);
     return (
       `Stopped the background job ${job}. Its worktree stays, with its commits and any ` +
       `uncommitted changes, since \`claude rm ${job}\` refused to remove it; running ` +
@@ -87,6 +86,12 @@ async function endClaudeCode(session: string, env: Environment): Promise<string>
     await Bun.sleep(200);
   }
   return `Ended its process; its terminal stays open, and ${resume}.`;
+}
+
+async function endClaudeCode(session: string, env: Environment): Promise<string> {
+  const ended = await stopClaudeCode(session, env);
+  leaf(["session", "end", session]);
+  return ended;
 }
 
 async function endCodex(session: string, env: Environment): Promise<string> {

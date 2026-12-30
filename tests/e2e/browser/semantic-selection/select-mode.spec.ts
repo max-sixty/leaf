@@ -136,7 +136,8 @@ test("a group widened to a block in it takes the pointer across its whole box", 
   const served = await serve(
     leafPage(
       "Widened group",
-      '<lf-group id="group"><h2>Plan</h2><p id="words">Words.</p>' +
+      '<h1>Study</h1><lf-toc id="contents"></lf-toc>' +
+        '<lf-group id="group"><h2>Plan</h2><p id="words">Words.</p>' +
         '<div data-width="available">Wide</div></lf-group>',
     ),
   );

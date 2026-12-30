@@ -138,6 +138,8 @@ export { selectionAnchor } from "./annotations/composing/capture.js";
 export { anchorOf as visualActionAnchor } from "./annotations/visual-actions.js";
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
+export { observeQueuedWork } from "./shared/queued-work.js";
+export { threadCounts } from "./shared/thread-readings.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
 export {
@@ -233,7 +235,7 @@ export { ThreadActions } from "./records/thread/actions.js";
 export { heldThreadsAtom } from "./records/thread/primary-reader.js";
 // The errors service whole, for an error a tool raises and then passes (`passErrors`).
 export { Errors } from "./transport/errors.js";
-export { getService, provideDocumentLayer } from "./base/document-context.js";
+export { getService } from "./base/document-context.js";
 import { readAtom,               } from "./base/state-atom.js";
 import { CommandDispatch } from "./records/app-services.js";
 import { getService } from "./base/document-context.js";

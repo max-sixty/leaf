@@ -119,8 +119,10 @@ const downloadLiveRelease = Effect.fn("site.carry.download")(function* (
     readonly workflow_runs: ReadonlyArray<WorkflowRun>;
   }>(`workflows/${workflow}/runs?branch=main&per_page=100`);
 
+  const checked: Array<number> = [];
   for (const run of runs) {
     if (!isTrustedRun(run)) continue;
+    checked.push(run.id);
     const { artifacts } = yield* githubJson<{
       readonly artifacts: ReadonlyArray<WorkflowArtifact>;
     }>(`runs/${run.id}/artifacts`);
@@ -131,9 +133,9 @@ const downloadLiveRelease = Effect.fn("site.carry.download")(function* (
       `${actions}/artifacts/${found}/zip`,
     ]);
     yield* unpackArtifactZip(zipBytes, tree);
-    return true;
+    return { found: true, checked };
   }
-  return false;
+  return { found: false, checked };
 });
 
 /** Count every regular file under `tree`. */
@@ -191,8 +193,14 @@ export const carryCommand = Command.make(
           })
           .pipe(Effect.mapError(asUserError));
         const tree = path.join(scratch, "tree");
-        if (!(yield* downloadLiveRelease(release, tree))) {
-          return yield* userError(`no publish-site run saved ${release}`);
+        const { found, checked } = yield* downloadLiveRelease(release, tree);
+        if (!found) {
+          const range = checked.length
+            ? `, ${checked[0]} back to ${checked.at(-1)}`
+            : "";
+          return yield* userError(
+            `no publish-site run saved ${release}; checked the artifacts of ${checked.length} main runs${range}`,
+          );
         }
         yield* carryRelease(assets, tree);
       }),

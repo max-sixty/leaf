@@ -30,6 +30,7 @@ import {
   resized,
   scrollSettled,
   select,
+  tabOnto,
   told,
   waitForRevision,
   waitUntilReady,
@@ -843,7 +844,9 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
 `,
     );
     await openPage(page, (await serve(html)).url);
-    await page.locator("#reference").click();
+    // By key, so the focus history returns shows, which `c` follows.
+    await tabOnto(page.locator("#reference"));
+    await page.keyboard.press("Enter");
     await expect(page.locator("#destination")).toBeFocused();
     await scrollSettled(page);
     await page.goBack();
@@ -856,7 +859,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await page.keyboard.press("c");
     await expect(page.locator(".lf-response-control")).toHaveAttribute(
       "aria-label",
-      "Comment on a · Read the destination",
+      "Comment on link · Read the destination",
     );
   });
 
@@ -2046,7 +2049,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         '<p id="wrapped" style="position: sticky; top: 100px; margin: 0">' +
         "Sticky words inside an inline wrapper, held in the window by sticking.</p>" +
         "</span></section>" +
-        '<div id="pane" data-bound="start" style="height: 300px; overflow: auto">' +
+        '<div id="pane" data-scrollable="start" style="height: 300px; overflow: auto">' +
         '<p id="heading" style="position: sticky; top: 0; margin: 0; background: white">' +
         "Sticky words standing directly in the pane, at its top as it scrolls.</p>" +
         times(
@@ -2137,7 +2140,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       leafPage(
         "A long document",
         '<lf-text-document id="log" source="log-text"></lf-text-document>',
-        { head: "<style>#log { --lf-bound: 400px; }</style>" },
+        { head: "<style>#log { --lf-scroll-height: 400px; }</style>" },
       ),
     );
     const text = times(
@@ -2217,7 +2220,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
   test("a reading in a scaled pane follows its scroll", async ({ page, serve }) => {
     const source = leafPage(
       "A scaled pane",
-      '<div id="pane" data-bound="start" style="height: 200px; width: 700px;' +
+      '<div id="pane" data-scrollable="start" style="height: 200px; width: 700px;' +
         ' overflow: auto; transform: scale(0.5); transform-origin: top left">' +
         '<div style="height: 1200px; position: relative">' +
         '<p id="p0" style="position: absolute; top: 0; margin: 0">' +
@@ -2458,6 +2461,8 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         (goal: number) => Math.abs(document.scrollingElement!.scrollTop - goal) <= 2,
         top,
       );
+      // The page is placed a frame before the user is put back in it.
+      await waitNavIdle(page);
     };
 
     const card = page.locator(".lf-margin-thread .lf-page-thread");
@@ -2624,7 +2629,7 @@ ${context}
     const source = leafPage(
       "Bounded alignment",
       "<h1>Outside reading</h1><p>Unrelated page words remain where they were.</p>" +
-        '<div id="inspection" data-bound="start" style="height:300px;overflow:auto;scroll-padding-top:36px">' +
+        '<div id="inspection" data-scrollable="start" style="height:300px;overflow:auto;scroll-padding-top:36px">' +
         '<div style="height:300px;width:1400px"></div>' +
         '<h2 id="nested-heading" tabindex="0">An inspection heading</h2>' +
         '<p id="nested-reading">A bounded paragraph stays with its own reading region.</p>' +
@@ -2935,14 +2940,14 @@ ${context}
     const source = leafPage(
       "A tall item two panes deep",
       '<h1>Read the opening</h1><div style="height:700px"></div>' +
-        '<div id="outer" data-bound="start" style="height:300px;overflow:auto">' +
+        '<div id="outer" data-scrollable="start" style="height:300px;overflow:auto">' +
         '<div style="height:200px"></div>' +
-        '<div id="inner" data-bound="start" style="height:250px;overflow:auto;scroll-padding-top:24px">' +
+        '<div id="inner" data-scrollable="start" style="height:250px;overflow:auto;scroll-padding-top:24px">' +
         `<pre id="tall" tabindex="0" style="margin:0">${lines}</pre>` +
         '<div style="height:600px"></div></div><div style="height:1000px"></div></div>' +
-        '<div id="outer-reading" data-bound="start" style="height:300px;overflow:auto">' +
+        '<div id="outer-reading" data-scrollable="start" style="height:300px;overflow:auto">' +
         '<div style="height:300px"></div>' +
-        '<div id="inner-reading" data-bound="start" style="height:250px;overflow:auto">' +
+        '<div id="inner-reading" data-scrollable="start" style="height:250px;overflow:auto">' +
         `<pre id="tall-ending" style="margin:0">${lines}</pre>` +
         '<div style="height:400px"></div></div><div style="height:500px"></div></div>' +
         '<div style="height:3000px"></div>',
@@ -3001,7 +3006,7 @@ ${context}
         '<p id="quarter-target" tabindex="0" style="width:120px;height:30px;margin:0 0 0 40px">Opening words</p>' +
         '<div style="width:600px;height:1200px"></div>';
       const inner =
-        '<div id="quarter-inner" data-bound="start" ' +
+        '<div id="quarter-inner" data-scrollable="start" ' +
         'style="width:180px;height:180px;overflow:auto;margin-left:40px;' +
         'transform:translateY(180px) rotate(-90deg);transform-origin:left top">' +
         targetMarkup +
@@ -3009,7 +3014,7 @@ ${context}
       const source = leafPage(
         "Vertical travel through a quarter turn",
         '<h1>Reveal the reading place</h1><div style="height:900px"></div>' +
-          '<div id="quarter-port" data-bound="start" ' +
+          '<div id="quarter-port" data-scrollable="start" ' +
           'style="width:300px;height:300px;overflow:auto;' +
           'transform:translateX(300px) rotate(90deg);transform-origin:left top">' +
           (quarterTurn === "owning" ? targetMarkup : inner) +
@@ -3522,7 +3527,7 @@ ${context}
       const source = leafPage(
         "Landing during a scroll",
         `${filler}<h2 id="section"><span id="named">The section</span> the reader landed on</h2>` +
-          `<div id="log" data-bound="start" style="height: 400px">${rows}</div>${filler.repeat(20)}`,
+          `<div id="log" data-scrollable="start" style="height: 400px">${rows}</div>${filler.repeat(20)}`,
       );
       await openPage(page, (await serve(source)).url);
       await page.emulateMedia({ reducedMotion: "no-preference" });

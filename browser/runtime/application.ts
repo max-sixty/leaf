@@ -26,7 +26,7 @@ import type { AtomRead } from "./base/state-atom.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
 import { draftsOfWidget, loadDraft } from "./records/drafts.js";
-import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
+import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig, runtimeAtoms } from "./state/context.js";
 import { applicationState, sendingPart } from "./state/semantic-state.js";
@@ -58,6 +58,7 @@ import { datumOf } from "./records/thread/outlets.js";
 import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
+  closeIn,
   drawn,
   keepsWriter,
   record,
@@ -145,7 +146,6 @@ import { panelShows } from "./panel/panel-state.js";
 import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dialog.js";
 import { walkKeysLayer } from "./panel/page-walk-keys.js";
 import { pageNavigationLayer } from "./panel/question-walk.js";
-import { sampleStepsLayer } from "./panel/reading-steps.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import {
   commandReferenceRow,
@@ -382,6 +382,7 @@ export function applicationLayer({
         },
         registerThreadPresentation: (owner, open, keeps) =>
           attachPrimary({ owner, open, reader: readerAt(owner), keeps }),
+        closeIn,
         keepsWriter: (at) => keepsWriter(get, at),
         // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
         // user on the thread it starts as a send from Leaf's own comment box does
@@ -450,7 +451,6 @@ export function applicationLayer({
       );
       const heard = Layer.mergeAll(
         // What the owners hear on every page.
-        sampleStepsLayer,
         overlay?.layer ?? Layer.empty,
         restoreSelectionCommand,
         returnToThreadCommand,

@@ -9,10 +9,14 @@
 import {
   Cache,
   Context,
+  Data,
   DateTime,
   Duration,
   Effect,
+  Equal,
+  Exit,
   FileSystem,
+  Hash,
   Layer,
   Option,
   Path,
@@ -26,6 +30,7 @@ import {
 } from "../platform/file-lock";
 import { Leases, SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError, RecordCorruptError } from "../platform/refusals";
+import { providing } from "../platform/util";
 import {
   type PresenceReading,
   type Turn,
@@ -52,7 +57,7 @@ import { PageServices, pageUrl } from "../serving/service-record";
 import {
   type LoadedRevision,
   pageUnreadable,
-  type RevisionCache,
+  RevisionCache,
 } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, sha256Hex } from "../storage/state-home";
@@ -213,9 +218,15 @@ export interface LiveFacts {
   readonly live_turn: LiveTurn | null;
   readonly session_name: string | null;
   readonly input_wakes: boolean;
+  /** Whether a process has the session open, so that a wake it couldn't take is sent
+   *  again once one does. The page's server alone reads it. */
+  readonly session_open: boolean;
 }
 
-export interface PagePresence extends Omit<PresenceReading, "live_turn">, LiveFacts {
+/** What a page is served of `LiveFacts`. */
+type ServedFacts = Omit<LiveFacts, "session_open">;
+
+export interface PagePresence extends Omit<PresenceReading, "live_turn">, ServedFacts {
   readonly handover: Readonly<{ readonly ts?: string }>;
   readonly cursor: number;
   readonly user_unacknowledged: number;
@@ -263,8 +274,8 @@ export const turnEnding = (session: SessionLifecycle | null | undefined): string
   return "null@null";
 };
 
-/** Stable 8-hex fingerprint of `LiveFacts`. */
-export const presenceFingerprint = (facts: LiveFacts): string =>
+/** Stable 8-hex fingerprint of the facts a page is served. */
+export const presenceFingerprint = (facts: ServedFacts): string =>
   sha256Hex(
     JSON.stringify([
       facts.listening,
@@ -393,6 +404,26 @@ export const verifyLiveCandidate = Effect.fn("presence.verifyLiveCandidate")(fun
   }).pipe(Effect.orElseSucceed(() => undefined));
 });
 
+class PresenceCacheKey extends Data.Class<{
+  readonly pageDir: string;
+  readonly filesStamp: string;
+  readonly leaseStamp: string;
+  readonly resolved: ResolvedClaim | null;
+}> {
+  [Equal.symbol](that: Equal.Equal): boolean {
+    return (
+      that instanceof PresenceCacheKey &&
+      this.pageDir === that.pageDir &&
+      this.filesStamp === that.filesStamp &&
+      this.leaseStamp === that.leaseStamp
+    );
+  }
+
+  [Hash.symbol](): number {
+    return Hash.structureKeys(this, ["pageDir", "filesStamp", "leaseStamp"]);
+  }
+}
+
 export class Presence extends Context.Service<Presence, PresenceService>()(
   "leaf/server/agents/Presence",
 ) {
@@ -422,8 +453,12 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
       const claims = yield* Claims;
       const pageServices = yield* PageServices;
 
-      const withFsPath = Effect.provideContext(
-        yield* Effect.context<FileSystem.FileSystem | Path.Path | RevisionCache>(),
+      const provide = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        RevisionCache,
+        FileLock,
+        StateHome,
       );
 
       const waitIsLive = (
@@ -450,25 +485,29 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const liveTurn =
           activeHarness !== null ? yield* harnesses.liveTurn(activeHarness) : null;
 
-        const [listening, sessionState, sessionName, inputWakes] = yield* Effect.all(
-          [
-            withProcess
-              ? waitIsLive(pageDir, active !== null ? active.claim.id : null)
-              : Effect.succeed(false),
-            active !== null
-              ? sessions
-                  .readState(active.claim.id)
-                  .pipe(Effect.orElseSucceed(() => null))
-              : Effect.succeed(null),
-            resolved !== null
-              ? harnesses.sessionName(resolved.claim, resolved.session)
-              : Effect.succeed(null),
-            activeHarness !== null
-              ? harnesses.inputWakes(activeHarness)
-              : Effect.succeed(false),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [listening, sessionState, sessionName, inputWakes, open] =
+          yield* Effect.all(
+            [
+              withProcess
+                ? waitIsLive(pageDir, active !== null ? active.claim.id : null)
+                : Effect.succeed(false),
+              active !== null
+                ? sessions
+                    .readState(active.claim.id)
+                    .pipe(Effect.orElseSucceed(() => null))
+                : Effect.succeed(null),
+              resolved !== null
+                ? harnesses.sessionName(resolved.claim, resolved.session)
+                : Effect.succeed(null),
+              activeHarness !== null
+                ? harnesses.inputWakes(activeHarness)
+                : Effect.succeed(false),
+              activeHarness !== null
+                ? harnesses.sessionOpen(activeHarness)
+                : Effect.succeed(false),
+            ],
+            { concurrency: "unbounded" },
+          );
 
         const wake =
           active !== null && active.session !== null
@@ -485,6 +524,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           live_turn: liveTurn,
           session_name: sessionName,
           input_wakes: inputWakes || opening,
+          session_open: open,
         };
       });
 
@@ -496,7 +536,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const withProcess = options?.process ?? true;
         const handed = withProcess ? handover(events) : {};
         const resolved = withProcess ? yield* claims.read(pageDir) : null;
-        const facts = yield* liveFacts(pageDir, resolved, { process: withProcess });
+        const { session_open: _open, ...facts } = yield* liveFacts(pageDir, resolved, {
+          process: withProcess,
+        });
         const active = facts.session_alive === true ? resolved : null;
         const activeHarness =
           active !== null ? harnesses.fromClaim(active.claim, active.session) : null;
@@ -549,54 +591,43 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return [present, claimantTurn(present, events, now)] as const;
       });
 
-      const readWork = Effect.fn("Presence.readWork")(
-        function* (
-          pageDir: string,
-          events: ReadonlyArray<EventRecord>,
-          options?: {
-            readonly nowIso?: string | undefined;
-            readonly preloaded?: LoadedRevision | null | undefined;
-          },
-        ): Effect.fn.Return<
-          PageWorkReading,
-          RefusedError | PlatformError.PlatformError
-        > {
+      const readWork: PresenceService["readWork"] = Effect.fn("Presence.readWork")(
+        function* (pageDir, events, options) {
           const present = yield* presence(pageDir, events);
-          return yield* withFsPath(readPageWork(pageDir, events, present, options));
+          return yield* readPageWork(pageDir, events, present, options);
         },
         // A log of another shape fails its own page, not every page the session holds.
         (reading, pageDir) =>
           Effect.catchDefect(reading, (defect) =>
-            withFsPath(pageUnreadable(String(defect), pageDir)),
+            pageUnreadable(String(defect), pageDir),
           ),
+        provide,
       );
 
-      const readAhead = Effect.fn("Presence.readAhead")(
-        function* (pageDir: string) {
-          const log = yield* withFsPath(readPageLog(pageDir));
+      const readAhead: PresenceService["readAhead"] = Effect.fn("Presence.readAhead")(
+        function* (pageDir) {
+          const log = yield* readPageLog(pageDir);
           if (log !== undefined) yield* readWork(log.pageDir, log.events);
         },
         (reading) => Effect.ignore(reading),
+        provide,
       );
 
-      const sessionTurnRunning = Effect.fn("Presence.sessionTurnRunning")(function* (
-        sessionId: string,
-      ): Effect.fn.Return<
-        boolean,
-        PlatformError.PlatformError | FileLockError | LockTimeoutError
-      > {
+      const sessionTurnRunning: PresenceService["sessionTurnRunning"] = Effect.fn(
+        "Presence.sessionTurnRunning",
+      )(function* (sessionId) {
         const held = yield* claims.held(sessionId);
         if (held.length === 0) return false;
         const now = yield* DateTime.now;
         for (const resolved of held) {
-          const events = yield* withFsPath(readEvents(resolved.claim.page)).pipe(
+          const events = yield* readEvents(resolved.claim.page).pipe(
             Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
           );
           const present = yield* presence(resolved.claim.page, events);
           if (claimantTurn(present, events, now).running) return true;
         }
         return false;
-      });
+      }, provide);
 
       const leaseStampFor = (
         pageDir: string,
@@ -615,104 +646,82 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           return `${String(info.size)}:${String(mtime)}`;
         }).pipe(Effect.orElseSucceed(() => ""));
 
-      const pendingResolved = new Map<string, ResolvedClaim | null>();
-      const presenceCache = yield* Cache.make({
-        capacity: 128,
-        timeToLive: PRESENCE_CACHE_TTL,
-        lookup: (key: string) => {
-          const pageDir = key.slice(0, key.indexOf("\0"));
-          return Effect.gen(function* () {
-            const hasPending = pendingResolved.has(key);
-            const resolved = hasPending
-              ? (pendingResolved.get(key) ?? null)
-              : yield* claims.read(pageDir);
-            const facts = yield* liveFacts(pageDir, resolved);
-            return presenceFingerprint(facts);
-          });
+      const presenceCache = yield* Cache.makeWith(
+        (key: PresenceCacheKey) =>
+          Effect.map(liveFacts(key.pageDir, key.resolved), presenceFingerprint),
+        {
+          capacity: 128,
+          timeToLive: (exit) =>
+            Exit.isFailure(exit) ? Duration.zero : PRESENCE_CACHE_TTL,
         },
-      });
+      );
 
-      const presenceReading = Effect.fn("Presence.presenceReading")(function* (
-        pageDir: string,
-        filesStamp: string,
-      ): Effect.fn.Return<string, PlatformError.PlatformError> {
+      const presenceReading: PresenceService["presenceReading"] = Effect.fn(
+        "Presence.presenceReading",
+      )(function* (pageDir, filesStamp) {
         const resolved = yield* claims.read(pageDir);
-        const lStamp = yield* leaseStampFor(pageDir, resolved);
-        const key = `${pageDir}\0${filesStamp}\0${lStamp}`;
-        pendingResolved.set(key, resolved);
-        return yield* Cache.get(presenceCache, key).pipe(
-          Effect.ensuring(Effect.sync(() => pendingResolved.delete(key))),
+        const leaseStamp = yield* leaseStampFor(pageDir, resolved);
+        return yield* Cache.get(
+          presenceCache,
+          new PresenceCacheKey({ pageDir, filesStamp, leaseStamp, resolved }),
         );
       });
 
-      const neighborCandidates: Effect.Effect<
-        ReadonlyArray<PageListingCandidate>,
-        PlatformError.PlatformError
-      > = withFsPath(readNeighborCandidates).pipe(
-        Effect.provideService(StateHome, home),
+      const neighborCandidates: PresenceService["neighborCandidates"] =
+        provide(readNeighborCandidates);
+
+      const livePages: PresenceService["livePages"] = Effect.fn("Presence.livePages")(
+        function* (among) {
+          let candidates: ReadonlyArray<PageListingCandidate>;
+          if (among !== undefined) {
+            const targeted: Array<PageListingCandidate> = [];
+            for (const pageDir of [...among].sort()) {
+              let candidate = yield* readPageListing(home.pageListingPath(pageDir));
+              if (candidate === undefined) {
+                const canonicalDir = yield* canonicalPath(pageDir).pipe(
+                  Effect.orElseSucceed(() => pageDir),
+                );
+                if (canonicalDir !== pageDir) {
+                  candidate = yield* readPageListing(
+                    home.pageListingPath(canonicalDir),
+                  );
+                }
+              }
+              if (candidate !== undefined) targeted.push(candidate);
+            }
+            candidates = targeted;
+          } else {
+            candidates = yield* neighborCandidates;
+          }
+
+          const live: Array<readonly [string, LivePageListing]> = [];
+          const seen = new Set<string>();
+
+          for (const candidate of candidates) {
+            if (seen.has(candidate.page)) continue;
+            const serverLock = pathService.join(candidate.page, SERVER_LOCK);
+            const servingLock = pathService.join(candidate.page, SERVING_LOCK);
+            const [held, changing] = yield* Effect.all([
+              fileLock.probeHeld(serverLock),
+              fileLock.probeHeld(servingLock),
+            ]);
+            if (!held && !changing) continue;
+            seen.add(candidate.page);
+            live.push([candidate.page, candidate.listing] as const);
+          }
+          return live;
+        },
+        provide,
       );
 
-      const livePages = Effect.fn("Presence.livePages")(function* (
-        among?: ReadonlySet<string>,
-      ): Effect.fn.Return<
-        ReadonlyArray<readonly [string, LivePageListing]>,
-        PlatformError.PlatformError
-      > {
-        let candidates: ReadonlyArray<PageListingCandidate>;
-        if (among !== undefined) {
-          const targeted: Array<PageListingCandidate> = [];
-          for (const pageDir of [...among].sort()) {
-            let candidate = yield* withFsPath(
-              readPageListing(home.pageListingPath(pageDir)),
-            );
-            if (candidate === undefined) {
-              const canonicalDir = yield* withFsPath(canonicalPath(pageDir)).pipe(
-                Effect.orElseSucceed(() => pageDir),
-              );
-              if (canonicalDir !== pageDir) {
-                candidate = yield* withFsPath(
-                  readPageListing(home.pageListingPath(canonicalDir)),
-                );
-              }
-            }
-            if (candidate !== undefined) targeted.push(candidate);
-          }
-          candidates = targeted;
-        } else {
-          candidates = yield* neighborCandidates;
-        }
-
-        const live: Array<readonly [string, LivePageListing]> = [];
-        const seen = new Set<string>();
-
-        for (const candidate of candidates) {
-          if (seen.has(candidate.page)) continue;
-          const serverLock = pathService.join(candidate.page, SERVER_LOCK);
-          const servingLock = pathService.join(candidate.page, SERVING_LOCK);
-          const [held, changing] = yield* Effect.all([
-            fileLock.probeHeld(serverLock),
-            fileLock.probeHeld(servingLock),
-          ]);
-          if (!held && !changing) continue;
-          seen.add(candidate.page);
-          live.push([candidate.page, candidate.listing] as const);
-        }
-        return live;
-      });
-
-      const otherPages = Effect.fn("Presence.otherPages")(function* (
-        ownPageDir: string,
-      ): Effect.fn.Return<
-        ReadonlyArray<Readonly<Record<string, unknown>>>,
-        PlatformError.PlatformError
-      > {
-        const ownCanonical = yield* withFsPath(canonicalPath(ownPageDir));
+      const otherPages: PresenceService["otherPages"] = Effect.fn(
+        "Presence.otherPages",
+      )(function* (ownPageDir) {
+        const ownCanonical = yield* canonicalPath(ownPageDir);
         const candidates = yield* neighborCandidates;
         const results: Array<Readonly<Record<string, unknown>>> = [];
         for (const candidate of candidates) {
-          const verified = yield* withFsPath(verifyLiveCandidate(candidate, true)).pipe(
-            Effect.provideService(FileLock, fileLock),
-          );
+          const verified = yield* verifyLiveCandidate(candidate, true);
           if (verified === undefined || verified.page === ownCanonical) continue;
           if (yield* pageServices.isPreview(verified.page)) continue;
           results.push(verified.raw);
@@ -723,7 +732,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           return ta < tb ? -1 : ta > tb ? 1 : 0;
         });
         return results;
-      });
+      }, provide);
 
       return Presence.of({
         liveFacts,

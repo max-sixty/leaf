@@ -24,12 +24,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
-import {
-  EVENTS_FILE,
-  KERNEL_PROTOCOL,
-  canonicalPath,
-  startLog,
-} from "../storage/files";
+import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment, appendRawRecord } from "../records/test-helpers";
@@ -89,7 +84,7 @@ describe("agents/acks", () => {
   it.live(
     "immutable delivery cursor, interrupted pickup, replaced log, and multi-page independence",
     () =>
-      withAgentEnv({ prefix: "leaf-ack-mono-", sid: "s1" }, ({ dir, path }) =>
+      withAgentEnv({ prefix: "leaf-ack-mono-", sid: "s1" }, ({ dir, fs, path }) =>
         Effect.gen(function* () {
           const delivery = yield* Delivery;
           const presence = yield* Presence;
@@ -171,7 +166,7 @@ describe("agents/acks", () => {
           yield* claimSession(p3, { id: "s1" });
           const orig = yield* appendComment(p3, "Original");
           const origPayload = yield* freezeEvents(p3, [orig]);
-          yield* startLog(p3);
+          yield* fs.writeFileString(path.join(p3, EVENTS_FILE), "");
           const repl = yield* appendRawRecord(p3, {
             kind: "comment",
             author: "user",

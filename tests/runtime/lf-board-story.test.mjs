@@ -59,7 +59,7 @@ const makeProps = (given = {}) => {
   return {
     id: "board",
     attrs: { id: "board" },
-    exhibit: given.exhibit ?? false,
+    readonly: given.readonly ?? false,
     children: boardChildren(columns, cards),
     state:
       given.state ??

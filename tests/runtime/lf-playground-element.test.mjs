@@ -82,13 +82,13 @@ test("a playground reads its own fields and leaves quoted fields and nested play
     "quoted-fields-drawing",
     `
     <form><input name="tone" value="quiet"><button>Use it</button></form>
-    <lf-sample data-lf-exhibit>
+    <lf-sample data-lf-readonly>
       <input name="tone" value="quoted"><input type="checkbox" name="quoted" checked>
     </lf-sample>
     <form><input name="case" value="small"><input name="tone" value="shadowed"></form>
     <input name="other" value="unread">
     <output name="summary"><output for="tone"></output>
-      <lf-sample data-lf-exhibit><lf-playground id="quoted-output-drawing" settled>
+      <lf-sample data-lf-readonly><lf-playground id="quoted-output-drawing" settled>
         <form><input name="tone" value="quoted"><input name="inner-tone" value="independent"></form>
         <output name="summary"><output for="tone"></output>
           <output for="inner-tone"></output></output>
@@ -451,7 +451,7 @@ test("a playground its author got wrong says what to change", async () => {
 test("a quoted playground takes no input and sends nothing", async () => {
   adoptRegistry({
     "lf-playground": {},
-    "lf-sample": { exhibit: { when: { interactive: [false] } } },
+    "lf-sample": { demo: { when: { interactive: [false] } } },
     $modules: { "lf-playground": true },
   });
   const container = document.createElement("div");

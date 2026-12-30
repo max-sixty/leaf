@@ -80,7 +80,7 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { waitsOnStep } from "../../lib/work-status.js";
+import { waitsOnStep } from "../../shared/work-status.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -114,7 +114,6 @@ import { inlineText, joinInline } from "../../lib/inline.js";
 import type { Immutable } from "../../base/snapshot.js";
 import type { Said } from "../../base/voice.js";
 import type { Workflow } from "../../../types/domain.js";
-import type { MessageCommands } from "./messages.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
 import type { ThreadActs } from "./actions.js";
 
@@ -393,7 +392,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (server/records/tasks.ts, `ownTaskReading`), and its
   // word opens the task's row in Tasks (messages.js), unless it is a goal that only
-  // waits on one of its steps, which has none (lib/work-status.ts, `waitsOnStep`).
+  // waits on one of its steps, which has none (shared/work-status.ts, `waitsOnStep`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))
@@ -472,13 +471,14 @@ export const threadReadingAtom = Atom.family((key: string) =>
   }).pipe(Atom.keepAlive, Atom.withEquality(Equal.equals)),
 );
 
-export type ThreadCommands = Omit<MessageCommands, "reply" | "reaction" | "edit"> & {
+export type ThreadCommands = {
   reply: { actions: Pick<ThreadActs, "reply" | "edit"> };
-  reaction: Omit<MessageCommands["reaction"], "pressed">;
+  reaction: { actions: Pick<ThreadActs, "setReaction"> };
   resolution: Omit<
     Parameters<typeof changeResolution>[0],
     "parent" | "key" | "resolved" | "prepareLanding" | "read"
   >;
+  showTask: (task: string) => unknown;
 };
 
 // The resolution as the view draws it: Reopen on a resolved thread, naming who resolved

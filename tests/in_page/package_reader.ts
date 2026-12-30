@@ -5,11 +5,10 @@
 import {
   getService,
   heldThreadsAtom,
-  provideDocumentLayer,
   readAtom,
   ThreadActions,
 } from "/runtime/check-api.js";
-import { type Context, Layer } from "/vendor/effect-ui.js";
+import { type Context } from "/vendor/effect-ui.js";
 
 type Register = Context.Service.Shape<
   typeof ThreadActions
@@ -28,20 +27,15 @@ const exposed = () => {
  *  registration opens threads through its `reveal`, so a test that replaces it steers
  *  the reader. The reader's module calls this before it defines its widget. */
 export function exposeReader(): void {
-  const previous = getService(ThreadActions);
-  provideDocumentLayer(
-    document,
-    Layer.succeed(ThreadActions, {
-      ...previous,
-      registerThreadPresentation: (owner, reveal) => {
-        const held: Spec = { reveal };
-        spec = held;
-        return previous.registerThreadPresentation(owner, (...args) =>
-          held.reveal(...args),
-        );
-      },
-    }),
-  );
+  const actions = getService(ThreadActions);
+  const register = actions.registerThreadPresentation;
+  Object.assign(actions, {
+    registerThreadPresentation: ((owner, reveal, keeps) => {
+      const held: Spec = { reveal };
+      spec = held;
+      return register(owner, (...args) => held.reveal(...args), keeps);
+    }) satisfies Register,
+  });
 }
 
 let reveal: { asked: boolean; go: PromiseWithResolvers<void> } | null = null;

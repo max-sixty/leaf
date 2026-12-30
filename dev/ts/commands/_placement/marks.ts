@@ -78,7 +78,7 @@ export const LAYOUTS: Readonly<Record<LayoutName, readonly [string, string, stri
     ],
   };
 
-const BOUNDED = `<div data-bound="start" style="--lf-bound: 11rem">{}${FILLER}</div>`;
+const BOUNDED = `<div data-scrollable="start" style="--lf-scroll-height: 11rem">{}${FILLER}</div>`;
 export interface Holder {
   readonly title: string;
   readonly markup: string;
@@ -89,7 +89,7 @@ export const HOLDERS: Readonly<Record<string, Holder>> = {
   bounded: { title: "a bounded block", markup: BOUNDED, layout: "column" },
   short: {
     title: "a bounded block shorter than its bound",
-    markup: '<div data-bound="end">{}</div>',
+    markup: '<div data-scrollable="end">{}</div>',
     layout: "column",
   },
   scroller: {

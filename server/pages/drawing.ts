@@ -5,8 +5,8 @@
  * they have a message to draw.
  */
 import { Effect, Layer } from "effect";
-import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
-import { scriptKind } from "../../browser/runtime/lib/script-kind";
+import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import { scriptKind } from "../../browser/runtime/shared/script-kind";
 import { refusedFromFindings } from "../agents/page-ops";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";

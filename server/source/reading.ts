@@ -5,12 +5,12 @@
  * derived passages, spoken spans, and asking widgets only for its own
  * immutable `(document, registry)` pair.
  */
-import { stillAsks } from "../../browser/runtime/lib/question";
+import { stillAsks } from "../../browser/runtime/shared/question";
 import {
   type LfElementRecord,
   type SourceDocument,
   enclosingWidgets,
-  shownIn,
+  inDemo,
 } from "./html";
 import { type Passages, type Spoken, elementName, pagePassages } from "./passages";
 import {
@@ -82,7 +82,7 @@ export const questionSources = (
 
   for (const document of documents) {
     for (const [record, group] of widgetGroups(document, registry)) {
-      asking.push([record, shownIn(record, registry)]);
+      asking.push([record, inDemo(record, registry)]);
       const identity = record.attrs.id;
       if (identity !== undefined && identity.length > 0) {
         const owner = group ?? record;

@@ -34,7 +34,15 @@
    interaction log read. The document's core provides it (document-root.js,
    `coreFoundationLayer`), since the interaction log, which records from boot, reads
    it, so its listeners start before the root draws, when no control shows to change. */
-import { Atom, AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  FiberHandle,
+  Layer,
+} from "/vendor/effect-ui.js";
+import { unhandledRunner } from "../base/effect-runtime.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { holdsSecret } from "../lib/secret-field.js";
@@ -75,7 +83,7 @@ export function hearInputs(
 const userInputsAtom = Atom.make({ count: 0, away: 0 }).pipe(Atom.keepAlive);
 
 const handsMovedAtom = Atom.make(0).pipe(Atom.keepAlive);
-const handsRestedAtom = Atom.debounce(handsMovedAtom, "2.5 seconds");
+const handsRestedAtom = Atom.make(0).pipe(Atom.keepAlive);
 /** Whether the user moved the pointer, pressed, scrolled or typed in the last 2.5
  *  seconds, read through `get`: while they do, their next press is often under way. */
 export const handsBusy = (get: AtomRead) =>
@@ -87,12 +95,26 @@ export const userInputsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
     const signal = yield* Effect.abortSignal;
+    const runRest = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+      Effect.map(unhandledRunner),
+    );
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => registry.set(handsRestedAtom, registry.get(handsMovedAtom))),
+    );
     const count = (away: boolean) =>
       registry.update(userInputsAtom, (inputs) => ({
         count: inputs.count + 1,
         away: inputs.away + (away ? 1 : 0),
       }));
-    const handsMoved = () => registry.update(handsMovedAtom, (moves) => moves + 1);
+    const handsMoved = () => {
+      const moves = registry.get(handsMovedAtom) + 1;
+      registry.set(handsMovedAtom, moves);
+      runRest(
+        Effect.sleep("2.5 seconds").pipe(
+          Effect.andThen(Effect.sync(() => registry.set(handsRestedAtom, moves))),
+        ),
+      );
+    };
     const framed = window !== window.top;
     hearInputs((event) => {
       handsMoved();
@@ -104,7 +126,6 @@ export const userInputsLayer = Layer.effectDiscard(
       )
         window.focus();
     }, signal);
-    yield* Atom.mount(handsRestedAtom);
     hearInputs(handsMoved, signal, ["pointermove", "pointerup", "touchmove"]);
     // Going Back or Forward is the user's word too, though the browser's own buttons send
     // the page no input. Where the Navigation API runs, the step counts as it begins,

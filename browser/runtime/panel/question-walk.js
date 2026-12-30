@@ -53,7 +53,7 @@ import {
   Walks,
 } from "../records/walks.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
-import { isNews } from "../lib/thread-readings.js";
+import { isNews } from "../shared/thread-readings.js";
 
 
 import { Notifications } from "../transport/notifications.js";

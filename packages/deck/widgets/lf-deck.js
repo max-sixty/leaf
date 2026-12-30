@@ -380,7 +380,7 @@ const WatchDeck = Mount.makeStream(
   "WatchDeck",
   {
     args: {
-      exhibit: Schema.Boolean,
+      readonly: Schema.Boolean,
       open: Index,
       waiting: Schema.Boolean,
       move: Schema.NullOr(MoveAt),
@@ -436,7 +436,7 @@ const WatchDeck = Mount.makeStream(
                     ) ??
                     false),
               );
-            const needsDisplayHold = !initial.exhibit && !animatesDisplay();
+            const needsDisplayHold = !initial.readonly && !animatesDisplay();
             const reduced = matchMedia("(prefers-reduced-motion: reduce)");
             const measureOpenDisplay = (openIndex               )                => {
               if (!needsDisplayHold || reduced.matches) return null;
@@ -466,7 +466,7 @@ const WatchDeck = Mount.makeStream(
               Effect.sync(() => {
                 const controller = new AbortController();
                 const { signal } = controller;
-                if (initial.exhibit) return controller;
+                if (initial.readonly) return controller;
                 let width                    ;
                 const sizes = sizeObserver(([entry]) => {
                   const inline = entry?.borderBoxSize[0]?.inlineSize;
@@ -1029,7 +1029,7 @@ export const Deck = Html.component({
     const cards = cardNodes.length;
     const reading = h.reads.reading;
     const arrows = ListNavigation.arrowKeys("horizontal", model.rtl);
-    const exhibit = Boolean(h.props.exhibit);
+    const readonly = Boolean(h.props.readonly);
     if (!cards) return drawRoot(h, (root) => root);
     const { floor } = model;
     // The cards the deck holds by their keys, at their places in what it draws.
@@ -1056,11 +1056,11 @@ export const Deck = Html.component({
             .length ?? 0);
     const pips = h.div
       .class("lf-deck-pips")
-      .attr("role", exhibit ? undefined : "group")
-      .attr("aria-label", exhibit ? undefined : "Cards")
-      .attr("aria-hidden", exhibit ? "true" : undefined);
-    const canBack = !exhibit && (open ?? cards) > 0;
-    const canForward = !exhibit && open !== null;
+      .attr("role", readonly ? undefined : "group")
+      .attr("aria-label", readonly ? undefined : "Cards")
+      .attr("aria-hidden", readonly ? "true" : undefined);
+    const canBack = !readonly && (open ?? cards) > 0;
+    const canForward = !readonly && open !== null;
     // Back and Next each stand in a key's box while their key works (defaults.css).
     const deckKeys                             = {
       title: "In a deck",
@@ -1093,7 +1093,7 @@ export const Deck = Html.component({
           const keyed = keys
             .control(press, "deck.back")
             .children(keys.badge(h.span, "deck.back"));
-          return exhibit
+          return readonly
             ? keyed
             : canBack
               ? keyed.on("click", Msg.Back())
@@ -1111,7 +1111,7 @@ export const Deck = Html.component({
           const named = keys
             .control(press.ref(Forward), "deck.forward")
             .children(keys.badge(h.span, "deck.forward"));
-          return exhibit
+          return readonly
             ? named
             : canForward
               ? named.on("click", Msg.Forward())
@@ -1139,7 +1139,7 @@ export const Deck = Html.component({
       (press) =>
         press
           .attr("aria-pressed", open === null ? "true" : "false")
-          .on("click", () => (exhibit ? undefined : Msg.Jump({ card: null })))
+          .on("click", () => (readonly ? undefined : Msg.Jump({ card: null })))
           .children("Summary"),
     );
     const bar = (keys            ) =>
@@ -1153,7 +1153,7 @@ export const Deck = Html.component({
               const pipMark = h.span
                 .class("lf-deck-pip-mark")
                 .attr("aria-hidden", "true");
-              if (exhibit)
+              if (readonly)
                 return h.span
                   .class("lf-deck-pip")
                   .attr("aria-current", current)
@@ -1195,7 +1195,7 @@ export const Deck = Html.component({
       const isOpen = idx === open;
       const isSettling = idx === settling;
       const tabindex =
-        !exhibit && !Object.hasOwn(child.attrs, "tabindex")
+        !readonly && !Object.hasOwn(child.attrs, "tabindex")
           ? "-1"
           : child.attrs.tabindex;
       return drawSource(h, child, {
@@ -1281,7 +1281,7 @@ export const Deck = Html.component({
         .style(floor === null ? {} : { minBlockSize: `${floor}px` })
         .onMount(
           WatchDeck({
-            exhibit,
+            readonly,
             open,
             waiting: waitingIdsAt(reading, open).length > 0,
             move,

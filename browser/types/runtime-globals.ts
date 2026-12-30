@@ -95,7 +95,7 @@ interface HTMLScriptElement {
   lfRenderingState?: typeof import("../runtime/base/rendering.js").renderingState;
   lfPaintsAsked?: typeof import("../runtime/dom/arrivals.js").paintsAsked;
   lfRenderReadiness?: typeof import("../runtime/state/semantic-state.js").renderReadiness;
-  lfObserveQueuedWork?: typeof import("../runtime/lib/queued-work.js").observeQueuedWork;
+  lfObserveQueuedWork?: typeof import("../runtime/shared/queued-work.js").observeQueuedWork;
   lfObserveWidgetPreparations?: typeof import("../runtime/base/rendering.js").observePreparations;
   lfNativeLayers?: typeof import("../runtime/dom/layer-stack.js").nativeLayers;
   lfFloatingSelections?: typeof import("../runtime/annotations/annotation-overlay/floating.js").floatingSelections;
@@ -146,13 +146,6 @@ interface DocumentEventMap {
   "lf-copy": CustomEvent<{ value: string }>;
   /** A copy control could not copy, from its button (`COPY_FAILED`). */
   "lf-copy-error": Event;
-  /** A sample child's request to scroll the page along from its frame (`host/sample.js`). */
-  "lf-sample-step": CustomEvent<
-    Extract<
-      import("../runtime/base/sample-protocol.js").ChildStatus,
-      { type: "step" }
-    >["detail"]
-  >;
   /** Drawing an element has under way, by the community protocol (`lib/pending-task.js`). */
   "pending-task": import("../runtime/lib/pending-task.js").PendingTaskEvent;
   /** A hold the user has on something in an element, until `complete` settles

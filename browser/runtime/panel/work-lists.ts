@@ -12,7 +12,7 @@
    opens to its message, which the first of them stands open on. Tasks holds the agent's
    work: what stopped or failed, with its reason, then what runs, what is ahead, and Done,
    for both lists. A goal there opens to its steps, whose questions go to their places. */
-import { isTask } from "../lib/work-status.js";
+import { isTask } from "../shared/work-status.js";
 import { shownView } from "./panel-nodes.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {

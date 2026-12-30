@@ -114,10 +114,6 @@ lf-call-diff {
   justify-self: start;
 }
 
-.lf-call-group > summary {
-  cursor: pointer;
-}
-
 .lf-call-group > summary::before {
   align-self: start;
   justify-self: center;

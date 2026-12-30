@@ -2,7 +2,7 @@
  * HTML source reader built on `parse5`, plus strict UTF-8 `index.html` reading.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
- * exhibit checks (`shownIn`, `quotedIn`),
+ * demo checks (`inDemo`, `inReadonlyDemo`),
  * lazy `authoring` content tree, inline/external scripts, stylesheets, inline
  * styles, resource references, `<template data-sample>` child documents, and
  * delivered stylesheet views.
@@ -11,8 +11,8 @@ import { Effect, FileSystem, Path, type PlatformError, Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { holdsFor } from "../../browser/runtime/lib/declared-fact";
-import { scriptKind } from "../../browser/runtime/lib/script-kind";
+import { holdsFor } from "../../browser/runtime/shared/declared-fact";
+import { scriptKind } from "../../browser/runtime/shared/script-kind";
 import { sortJsonValue } from "../platform/util";
 import { isAbsentError } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
@@ -119,7 +119,7 @@ const PAGE_ALLOCATIONS_MAP: Readonly<Record<string, ReadonlyArray<string>>> =
 
 export const AUTHORED_ALLOCATIONS: Readonly<Record<string, ReadonlyArray<string>>> = {
   "data-width": ["wide", "available"],
-  "data-bound": ["start", "end"],
+  "data-scrollable": ["start", "end"],
   ...PAGE_ALLOCATIONS_MAP,
 };
 
@@ -654,27 +654,27 @@ export const enclosingWidgets = (
 ): ReadonlyArray<LfElementRecord> => holderChain(rec.holder);
 
 /**
- * Inside an element whose tag declares `exhibit`, a widget is shown rather than
+ * Inside an element whose tag declares `demo`, a widget is shown rather than
  * asked, whether or not the condition holds.
  */
-export const shownIn = (
+export const inDemo = (
   rec: LfElementRecord,
   registry: ComposedRegistry | RegistryObject,
 ): boolean =>
   enclosingWidgets(rec).some(
-    (node) => elementDeclaration(registry, node.tag)?.exhibit !== undefined,
+    (node) => elementDeclaration(registry, node.tag)?.demo !== undefined,
   );
 
 /**
- * Inside an element whose `exhibit` declaration holds for its attributes, a
- * widget is quoted.
+ * Inside an element whose `demo` declaration holds for its attributes, a
+ * widget is read-only.
  */
-export const quotedIn = (
+export const inReadonlyDemo = (
   rec: LfElementRecord,
   registry: ComposedRegistry | RegistryObject,
 ): boolean =>
   enclosingWidgets(rec).some((node) =>
-    holdsFor(node.attrs, elementDeclaration(registry, node.tag)?.exhibit),
+    holdsFor(node.attrs, elementDeclaration(registry, node.tag)?.demo),
   );
 
 const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string => {

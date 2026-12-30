@@ -40,7 +40,7 @@ import type { OwnTaskRecord } from "../records/tasks";
 import { InForce, idSubject, threadNames, unsent } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
-import { type SourceDocument, parseSourceDocument, shownIn } from "../source/html";
+import { type SourceDocument, parseSourceDocument, inDemo } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { type Passages, collapse, drawnMarkup, valueCopies } from "../source/passages";
 import { type SourceReading, asks } from "../source/reading";
@@ -769,7 +769,7 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
 
 /**
  * Whether `fragment` contains any widget that asks the user under `registry`
- * (not enclosed in an element declaring `exhibit`).
+ * (not enclosed in an element declaring `demo`).
  */
 export const widgetAsks = (
   fragment: SourceDocument | null | undefined,
@@ -777,7 +777,7 @@ export const widgetAsks = (
 ): boolean => {
   if (fragment === null || fragment === undefined) return false;
   return fragment.lfElements.some(
-    (rec) => asks(rec, registry) && !shownIn(rec, registry),
+    (rec) => asks(rec, registry) && !inDemo(rec, registry),
   );
 };
 
@@ -1157,7 +1157,7 @@ export const changesSince = (
     for (const [identity, entry] of projection.classified) {
       if (entry.event.kind !== "action") continue;
       const element = elements.get(entry.event.widget);
-      if (element !== undefined && shownIn(element, durable.registry)) continue;
+      if (element !== undefined && inDemo(element, durable.registry)) continue;
       tells.add(identity);
     }
   }
@@ -1256,7 +1256,9 @@ export const formatRunningList = (
   const one = items.length === 1;
   const named = items
     .map(({ item, text, ts }) => {
-      const minutes = Math.floor((nowMs - Date.parse(ts)) / 60_000);
+      const minutes = Math.floor(
+        (nowMs - DateTime.makeUnsafe(ts).epochMilliseconds) / 60_000,
+      );
       return text
         ? `${item} (“${text}”, for ${minutes} min)`
         : `${item} (for ${minutes} min)`;

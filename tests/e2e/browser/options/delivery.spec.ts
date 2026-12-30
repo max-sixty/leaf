@@ -113,7 +113,7 @@ const RECEIPTS_PAGE = leafPage(
   <lf-option id="queue" label="Queue the shards"><strong>Queue the shards</strong> One queue.</lf-option>
 </lf-options></lf-group>
 <lf-group id="who" label="Who gets the mail?"><h2 id="who-h">Who gets the mail?</h2>
-<lf-options id="mail" multiple closed>
+<lf-options id="mail" multiple no-other>
   <lf-option id="ops">Operations</lf-option>
   <lf-option id="desk">Trading desk</lf-option>
 </lf-options></lf-group>`,

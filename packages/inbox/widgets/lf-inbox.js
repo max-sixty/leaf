@@ -174,7 +174,7 @@ const opening = (
 const nextOpen = (open                          , { afterShownKey }            ) =>
   open.find((d) => d.key === afterShownKey) ?? open[0] ?? null;
 
-const Inbox = Html.component({
+export const Inbox = Html.component({
   name: "lf-inbox",
   props: InboxProps,
   model: InboxModel,
@@ -319,9 +319,9 @@ const Inbox = Html.component({
 
   view: (h, model) => {
     const props = h.props;
-    const exhibit = Boolean(props.exhibit);
+    const readonly = Boolean(props.readonly);
     const livePages = h.reads.livePages;
-    const loading = !exhibit && livePages === null;
+    const loading = !readonly && livePages === null;
     const { all, parked, open, parkedItems, walk } = partitionOf({
       model,
       props,
@@ -422,7 +422,7 @@ const Inbox = Html.component({
         );
     };
 
-    const prefetch = exhibit
+    const prefetch = readonly
       ? []
       : prefetchCandidates(open, active?.key ?? null).map((item) => ({
           pageKey: item.pageKey,
@@ -445,7 +445,7 @@ const Inbox = Html.component({
             .attr("data-lf-view", active ? model.view : "queue")
             .attr("data-lf-seated", hasSeat ? "1" : undefined)
             .attr("tabindex", "-1")
-            .attr("autofocus", exhibit ? undefined : "")
+            .attr("autofocus", readonly ? undefined : "")
             .ref(Shell)
             .children(
               hasSeat
@@ -478,7 +478,7 @@ const Inbox = Html.component({
                     ],
                     value: (item) => item.id,
                     checked: (item) => model.layout === item.id,
-                    disabled: exhibit,
+                    disabled: readonly,
                     onPick: (item) => InboxMessage.SetLayout({ layout: item.id }),
                     render: (btn, item) => btn.children(item.label),
                   }),
@@ -614,7 +614,7 @@ const Inbox = Html.component({
                           ),
 
                           h.div.class("lf-inbox-stage-wrap").children(
-                            exhibit
+                            readonly
                               ? null
                               : h.div.class("lf-inbox-stage").onMount(
                                   StageMount({

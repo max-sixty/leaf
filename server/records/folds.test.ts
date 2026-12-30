@@ -16,8 +16,8 @@
  */
 import { Option, Result } from "effect";
 import { describe, expect, test } from "vitest";
-import { foldedRecordValue } from "../../browser/runtime/lib/question";
-import { isReactionChip, outletOf } from "../../browser/runtime/lib/thread-readings";
+import { foldedRecordValue } from "../../browser/runtime/shared/question";
+import { isReactionChip, outletOf } from "../../browser/runtime/shared/thread-readings";
 import {
   collection,
   ended,
@@ -25,7 +25,7 @@ import {
   on,
   rowList,
   waitsOnStep,
-} from "../../browser/runtime/lib/work-status";
+} from "../../browser/runtime/shared/work-status";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { parseSourceDocument } from "../source/html";
 import {
@@ -1144,7 +1144,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       }),
       ev({ kind: "undo", id: "u1", seq: 2, ts: NOW, author: "user", undoes: "c1" }),
     ];
-    const undo = new UndoReading(uEvents);
+    const undo = new UndoReading(uEvents, EMPTY_COMPOSED_REGISTRY);
     expect(undo.withdrawn.has("c1")).toBe(true);
     expect(undo.error({ kind: "undo", author: "user", undoes: "c1" })?.code).toBe(
       "withdrawn-event",

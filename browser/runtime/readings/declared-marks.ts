@@ -5,9 +5,9 @@
    are not authored markup. */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
-import { authoredInert, holdsFor } from "../lib/declared-fact.js";
+import { authoredInert, holdsFor } from "../shared/declared-fact.js";
 import { openingTitle, titleWords } from "../lib/element-title.js";
-import { layoutNames } from "../lib/layout-names.js";
+import { layoutNames } from "../shared/layout-names.js";
 import { isViewElement } from "../lib/source-nodes.js";
 import { labelWords } from "../lib/words.js";
 import { isElementName } from "../state/registry-contract.js";
@@ -163,7 +163,7 @@ export function computeDeclaredMarks(
         const childMarks = result.get(child)!;
         if (
           childMarks[KERNEL_MARKS["reading-role"].attribute] === "pane" ||
-          Object.hasOwn(childMarks, KERNEL_MARKS.bound.attribute)
+          Object.hasOwn(childMarks, KERNEL_MARKS.scrollable.attribute)
         )
           continue;
         childMarks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "layout";

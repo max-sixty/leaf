@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { activateSource } from "../records/activation";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
@@ -411,7 +412,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           }
         }
 
-        // Attribute $ref in exhibit.when: accepted on "ok", refused with predicate-schema on "bad"
+        // Attribute $ref in demo.when: accepted on "ok", refused with predicate-schema on "bad"
         // for both a selected package and page/registry.json
         const refWidget = (whenVal: string): RegistryObject => ({
           description: "Ref predicate widget.",
@@ -419,7 +420,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
             $defs: { mode: { enum: ["ok", "warn"] } },
             properties: { mode: { $ref: "#/$defs/mode" } },
           },
-          exhibit: { when: { mode: [whenVal] } },
+          demo: { when: { mode: [whenVal] } },
         });
 
         const refPkg = pathService.join(tmp, "pkg-ref");
@@ -497,7 +498,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "lf-tone": {
             description: "Impossible tone predicate.",
             attributes: { properties: { tone: true } },
-            exhibit: { when: { tone: ["no-such-tone"] } },
+            demo: { when: { tone: ["no-such-tone"] } },
           },
         });
         const badToneErr = yield* cmdReference(tonePage).pipe(Effect.flip);
@@ -961,6 +962,32 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         assert.strictEqual(cachedProv.commit, commit);
         assert.strictEqual(cachedProv.dirty, false);
         assert.isString(cachedProv.installed);
+
+        // 5. Uses injected ChildProcessSpawner and falls back cleanly when git spawn fails.
+        const gitRepo = pathService.join(tmp, "git-failing-spawn");
+        yield* fs.makeDirectory(pathService.join(gitRepo, ".git"), { recursive: true });
+        const spawned: Array<string> = [];
+        const failingSpawner = ChildProcessSpawner.make((command) => {
+          if (command._tag === "StandardCommand") spawned.push(command.command);
+          return Effect.fail(
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "ChildProcess",
+              method: "spawn",
+              pathOrDescriptor: "git",
+            }),
+          );
+        });
+        assert.deepStrictEqual(
+          yield* installProvenance({ root: gitRepo }).pipe(
+            Effect.provideService(
+              ChildProcessSpawner.ChildProcessSpawner,
+              failingSpawner,
+            ),
+          ),
+          {},
+        );
+        assert.deepStrictEqual(spawned, ["git"]);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -1103,8 +1130,8 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         // for what the gallery draws its features in.
         const own = JSON.parse(
           yield* read("examples/developer/feature-gallery.page/registry.json"),
-        ) as Record<string, { readonly exhibit?: unknown }>;
-        const apparatus = Object.keys(own).filter((tag) => own[tag]!.exhibit);
+        ) as Record<string, { readonly demo?: unknown }>;
+        const apparatus = Object.keys(own).filter((tag) => own[tag]!.demo);
         const eyebrows = [
           ...gallery.matchAll(/<p class="bg-feature-elements">([\s\S]*?)<\/p>/g),
         ].map(([, names]) => names!.split("·").map((name) => name.trim()));

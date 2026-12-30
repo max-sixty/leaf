@@ -4,7 +4,7 @@
    composes into a page, and a failure is the caller's to report. Leaf colours the
    page's own blocks itself (`highlightCode` in the package API), and `langForPath` there
    names the language a file path means, by the page's composed `$languages` table. */
-import { syntaxLanguageNames, syntaxLanguages } from "./syntax-languages.js";
+import { syntaxLanguageNames, syntaxLanguages } from "../shared/syntax-languages.js";
 
 // The language a block of code names, by HTML's own convention for it: a class prefixed
 // `language-` on the `<code>` (WHATWG, "The code element"), which every Markdown
@@ -130,7 +130,7 @@ export async function syntaxNow(lang: string) {
       // The vendored tokenizer's output is data entering, so it is checked once, here,
       // and indexed everywhere after: that the tokens partition the source exactly.
       // Three things rest on it — lf-code numbers its lines by counting newlines in
-      // them, `hi` and each note's `at` address those numbers, and the anchor pass reads
+      // them, `highlight` and each note's `at` address those numbers, and the anchor pass reads
       // the spans as the text the file holds — and a dropped character slides all three
       // with nothing on screen saying so. Failing here fails the block soft to its plain
       // source, and the console error fails the render check, which is what puts it in

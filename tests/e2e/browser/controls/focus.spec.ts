@@ -1165,7 +1165,7 @@ const linkRun = (name: string) =>
   ).join("");
 const EDGES_PAGE = leafPage(
   "controls at scrollers' edges",
-  `<h1>Edges</h1><div id="log" data-bound="start">${linkRun("top")}` +
+  `<h1>Edges</h1><div id="log" data-scrollable="start">${linkRun("top")}` +
     Object.entries(EDGE_CONTROLS)
       .map(([name, control]) => control + linkRun(name))
       .join("") +

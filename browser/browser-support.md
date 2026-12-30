@@ -789,6 +789,16 @@ user's place back in both.
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
 
+### Firefox focuses a loaded document's fragment target
+
+Firefox 162 focuses the element a document's address names by its fragment, where that
+element takes focus, as a tab's panel does, about 50 ms after the document's `load`.
+Leaf's boot doesn't wait for `load`, so that focus can come before the arrival lands or
+after it. `records/history.ts` (`beginArrival`) counts focus there as the arrival's own
+when it comes first. When it comes after, it still takes focus from where the arrival
+put the user, as from a thread the address opened. Recheck: load a page at `#panel`,
+whose element has `tabindex="0"`, and log `focusin` and `load`.
+
 ### `hashchange` and `:target` for an intercepted traversal
 
 Chromium 160 and WebKit 27.2 leave `hashchange` out of a traversal

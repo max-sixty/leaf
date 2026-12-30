@@ -2367,13 +2367,16 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     await page.addInitScript(EARLY_THROW);
-    await openLive(
-      page,
-      serve,
-      `${EVERY_EDITABLE}<script>document.title = "Ran";</script>`,
+    const served = await serve(
+      leafPage(
+        "Restarted",
+        `${EVERY_EDITABLE}<script>document.title = "Ran";</script>`,
+      ),
     );
+    // The held load is the page's first. WebKit gives a reload the module its document
+    // preloaded without a request, so a route sees nothing to hold.
     await holdRoutes(page, "**/vendor/effect-ui.js", async (held) => {
-      await page.reload({ waitUntil: "commit" });
+      await page.goto(served.baseUrl, { waitUntil: "commit" });
       await held;
       await expect(page.locator("#town")).toBeDisabled();
       await expect(page.locator("#notes")).toHaveJSProperty("isContentEditable", false);
@@ -2761,6 +2764,11 @@ test(
       page.waitForRequest("**/widgets/lf-options.js"),
       page.goto(served.url, { waitUntil: "commit" }),
     ]);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].every(
+        (l) => Boolean(l.sheet),
+      ),
+    );
     await Promise.all([
       page.waitForEvent("requestfailed", (req) =>
         req.url().endsWith("/widgets/lf-options.js"),

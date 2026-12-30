@@ -179,7 +179,7 @@ where a package answers with the browser's own call instead.
 | What kind a `<script>` element's attributes declare, and whether it is executable                          | `shared/script-kind.js` `scriptKind`, `isExecutableScript`                              |
 | The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `titleWords`                                     |
 | Whether the page can copy here, with or without the Clipboard API                                          | `transport/copy-control.js` `canCopy`                                                   |
-| How the runtime asks the page's server for anything                                                        | `transport/http.js` `pageFetch`, which `executeHttp` and `streamHttp` go through        |
+| How the runtime asks the page's server for anything                                                        | `transport/http.js` `executeHttp`, `readServed`, `streamHttp`                           |
 | A workflow's word, and its progress face on a control; an open task's word                                 | `records/thread/workflow.js` `workflowWord`, `progressFace`, `ownTaskWord`              |
 | Whose turn a thread is, where it stands and its leading record's word                                      | `records/thread/workflow.js` `threadLeading`                                            |
 | A thread's word, which Threads states as its status                                                        | `records/thread/workflow.js` `threadWord`                                               |

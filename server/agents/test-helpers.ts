@@ -24,7 +24,12 @@ import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import { writeLeaseFd } from "../platform/fs-ops";
-import { Leases, type LeasesService, SERVER_LOCK } from "../platform/leases";
+import {
+  Leases,
+  type LeaseContent,
+  type LeasesService,
+  SERVER_LOCK,
+} from "../platform/leases";
 import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { appendEvent } from "../records/test-helpers";
@@ -439,13 +444,19 @@ export const claimOf = (
   cwd,
 });
 
+/** The owner of a session of `harness` that `pid` runs in a terminal. */
+const terminalOwner = (harness: HarnessName, pid: number): SessionOwner => ({
+  kind: harness === "claude-code" ? "conversation" : "pid",
+  pid,
+});
+
 /** Claim `dir` for the session `id`, and give the page's canonical path. */
 export const claimPage = Effect.fnUntraced(function* (
   dir: string,
   id: string,
   harness: HarnessName = "claude-code",
   agent = "Claude",
-  owner: SessionOwner = { kind: "pid", pid: process.pid },
+  owner: SessionOwner = terminalOwner(harness, process.pid),
 ) {
   const page = yield* canonicalPath(dir);
   yield* claimSession(page, { id, harness, agent, owner });
@@ -481,6 +492,7 @@ export const claimSession = Effect.fnUntraced(function* (
   const sessions = yield* Sessions;
   const home = yield* StateHome;
   const sid = options.id ?? "s1";
+  const harness = options.harness ?? "claude-code";
   const deadPid =
     options.owner === undefined &&
     options.pid !== undefined &&
@@ -491,7 +503,7 @@ export const claimSession = Effect.fnUntraced(function* (
       ? ({ kind: "job", dir: options.job } as const)
       : options.appServerPid !== undefined
         ? ({ kind: "app-server", pid: options.appServerPid } as const)
-        : ({ kind: "pid", pid: process.pid } as const));
+        : terminalOwner(harness, process.pid));
   yield* sessions.ensure(sid, owner);
   if (options.hookSeen) {
     yield* sessions.recordHookSeen(sid);
@@ -510,7 +522,6 @@ export const claimSession = Effect.fnUntraced(function* (
     });
   }
   const latest = (yield* sessions.readLifecycle(sid))!;
-  const harness = options.harness ?? "claude-code";
   const acquisition = options.acquisition ?? `acq-${sid}-${latest.generation}`;
   const agent =
     options.agent ?? (yield* Harnesses).specFor(harness).defaultAgent ?? "Agent";
@@ -523,7 +534,7 @@ export const claimSession = Effect.fnUntraced(function* (
   if (deadPid) {
     yield* SESSION_LIFECYCLE.write(home.sessionFile(sid, LIFECYCLE_SUFFIX), {
       ...latest,
-      owner: { kind: "pid", pid: options.pid! },
+      owner: terminalOwner(harness, options.pid!),
     });
   }
   return published;
@@ -577,8 +588,8 @@ const acquireEarly = <A, E, R>(eff: Effect.Effect<A, E, R | Scope.Scope>) =>
     return { value, release: Scope.close(child, Exit.void) };
   });
 
-export const holdLease = (leasePath: string) =>
-  acquireEarly(Leases.use((l) => l.takeLease(leasePath))).pipe(
+export const holdLease = (leasePath: string, content?: LeaseContent) =>
+  acquireEarly(Leases.use((l) => l.takeLease(leasePath, content))).pipe(
     Effect.map(({ value, release }) => {
       if (!Option.isSome(value)) assert.fail(`expected lease ${leasePath}`);
       return { lock: value.value, release };

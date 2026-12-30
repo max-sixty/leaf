@@ -4,7 +4,7 @@
  */
 import { Effect, type FileSystem, Path, type PlatformError } from "effect";
 import {
-  FileLock,
+  type FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
@@ -54,29 +54,23 @@ export const cmdReport = Effect.fn("reports.cmdReport")(function* (
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const detail = yield* parseReportFields(fields);
-  const fileLock = yield* FileLock;
   const canonicalDir = yield* canonicalPath(pageDir);
 
-  return yield* fileLock.withLock(
-    canonicalDir,
-    () =>
-      withActivatedPage(canonicalDir, ({ tx }) =>
-        Effect.gen(function* () {
-          const revision = yield* requireRevision(tx.pageDir, tx.events);
-          const { record } = yield* tx.appendAdmitted(
-            {
-              kind: "report",
-              author: "agent",
-              widget,
-              verb,
-              detail,
-              revision,
-            },
-            options?.voice !== undefined ? { voice: options.voice } : undefined,
-          );
-          return record;
-        }),
-      ),
-    { directory: true },
+  return yield* withActivatedPage(canonicalDir, ({ tx }) =>
+    Effect.gen(function* () {
+      const revision = yield* requireRevision(tx.pageDir, tx.events);
+      const { record } = yield* tx.appendAdmitted(
+        {
+          kind: "report",
+          author: "agent",
+          widget,
+          verb,
+          detail,
+          revision,
+        },
+        options?.voice !== undefined ? { voice: options.voice } : undefined,
+      );
+      return record;
+    }),
   );
 });

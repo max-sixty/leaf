@@ -69,7 +69,7 @@ import {
 } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
-import { pageFetch } from "../transport/http.js";
+import { executeHttp, received } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
 
 
@@ -297,21 +297,19 @@ function baseReading(
       cause,
     });
   const at = through == null ? "" : `&through_seq=${through}`;
-  return Effect.gen(function* () {
-    const res = yield* Effect.tryPromise({
-      try: (signal) =>
-        pageFetch(pageUrl(`api/view?revision=${revision}${at}`), { signal }),
-      catch: failed,
-    });
-    // The reading is another revision's, so only its server is held to this document's.
-    if (!(yield* ServerClient).admitReading(res))
-      return yield* new LayerRefused({ message: "Leaf changed while comparing" });
-    if (!res.ok) return yield* failed();
-    return yield* Effect.tryPromise({
-      try: () => res.json()                               ,
-      catch: failed,
-    });
-  });
+  return Effect.flatMap(ServerClient, (client) =>
+    executeHttp(pageUrl(`api/view?revision=${revision}${at}`), {}, (res) =>
+      Effect.gen(function* () {
+        // The reading is another revision's, so only its server is held to this document's.
+        if (!client.admitReading(res))
+          return yield* new LayerRefused({
+            message: "Leaf changed while comparing",
+          });
+        if (!res.ok) return yield* failed();
+        return yield* received(() => res.json()                               );
+      }),
+    ).pipe(Effect.catchTag("HttpError", (err) => Effect.fail(failed(err)))),
+  );
 }
 
 // The longest run of `after` that keeps the order `before` gave the same units:

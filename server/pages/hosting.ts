@@ -503,6 +503,7 @@ const withDroppingClaim = <A, E, R>(
               yield* claims.remove(canonicalDir);
               return out;
             }),
+          { openExisting: true },
         );
       }),
     );
@@ -715,12 +716,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       yield* ChildProcessSpawner.ChildProcessSpawner,
     );
     const pressDeps = yield* Effect.context<
-      | FileSystem.FileSystem
-      | Path.Path
-      | FileLock
-      | RevisionCache
-      | WakeNotifier
-      | ChildProcessSpawner.ChildProcessSpawner
+      PageRouteServices | ChildProcessSpawner.ChildProcessSpawner
     >();
     const runScript: RunScript = (run, id) => {
       // The agent hears of a script that failed as it does of the page's other faults, and

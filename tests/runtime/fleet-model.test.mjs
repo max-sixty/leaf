@@ -415,7 +415,7 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
   const drawn = (summary) =>
     summary.map(({ title, questions }) => [
       title,
-      questions.map(({ session, left }) => (left ? `${session}, left` : session)),
+      questions.map(({ pageTitle, left }) => (left ? `${pageTitle}, left` : pageTitle)),
     ]);
   assert.deepEqual(drawn(asked(["a", "b", "d"])), [
     ["Count the birds", ["A"]],

@@ -845,7 +845,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
 
 describe("packages/fleet/scripts/end.ts", () => {
   inTempDir(
-    "removes a Claude Code background job, stops a terminal session, and refuses ending itself",
+    "removes a Claude Code background job, stops a terminal session or ends a closed one, and refuses ending itself",
     function* ({ fs, path, dir }) {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const binDir = path.join(dir, "bin");
@@ -889,12 +889,27 @@ describe("packages/fleet/scripts/end.ts", () => {
       if (exitStatus._tag === "Signaled")
         assert.strictEqual(exitStatus.signal, "SIGTERM");
 
+      const [closedCode, closed] = yield* runEndHeld(binDir, {
+        ...held,
+        claim_session: "closed",
+      });
+      assert.strictEqual(closedCode, 0);
+      assert.include(String(closed["ended"]), "already closed");
+
       const listed = ["agents", "--json", "--all"];
       assert.deepStrictEqual(yield* readExeArgvs(binDir, "claude"), [
         listed,
         ["rm", "1a2b3c4d"],
         listed,
+        listed,
       ]);
+      const ends = (yield* readExeArgvs(binDir, "leaf")).filter(
+        ([command]) => command === "session",
+      );
+      assert.deepStrictEqual(
+        ends,
+        ["job", "tty", "closed"].map((session) => ["session", "end", session]),
+      );
 
       const [ownCode, own] = yield* runEndHeld(
         binDir,
@@ -903,7 +918,7 @@ describe("packages/fleet/scripts/end.ts", () => {
       );
       assert.strictEqual(ownCode, 1);
       assert.include(String(own["error"]), "no agent");
-      assert.strictEqual((yield* readExeArgvs(binDir, "claude")).length, 3);
+      assert.strictEqual((yield* readExeArgvs(binDir, "claude")).length, 4);
     },
   );
 

@@ -507,7 +507,12 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
         ) as PerformanceNavigationTiming[];
         return arrival?.type === "reload" ? Math.max(0, 10_000 - performance.now()) : 0;
       }
-      const rested = Atom.make(Effect.suspend(() => Effect.sleep(sinceReload())));
+      const layerContext = yield* Effect.context<never>();
+      const rested = Atom.make(
+        Effect.suspend(() => Effect.sleep(sinceReload())).pipe(
+          Effect.provideContext(layerContext),
+        ),
+      );
 
       const reloadDue = Atom.make((get) => {
         const reload = get(reloadAtom);

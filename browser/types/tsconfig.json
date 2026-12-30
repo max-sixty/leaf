@@ -43,6 +43,7 @@
           "experimentalApiUsage": "off",
           "schemaNumber": "off",
           "globalDateInEffect": "error",
+          "globalTimersInEffect": "error",
           "runEffectInsideEffect": "error",
           "unsafeEffectTypeAssertion": "error",
           "promiseRaceInEffect": "error",

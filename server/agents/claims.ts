@@ -3,10 +3,9 @@
  *
  * Claims live flat at `claims/<page-key>.json`, and each session keeps a symlink
  * to every page it holds at `claims/<session-key>/<page-key>.json`, by which any
- * Leaf on the machine finds the session's pages. `PageClaim` is immutable after publication,
- * `ResolvedClaim` pairs `{ claim, session }`, and `claims.lock` is taken only by
- * `publish`, `remove`, and gone-claim retirement inside `list` (strictly after
- * `sessions/<key>.delivery.lock`, never on reads or wakes).
+ * Leaf on the machine finds the session's pages. `PageClaim` is immutable after publication
+ * and written atomically; `ResolvedClaim` pairs `{ claim, session }`, and empty
+ * `claims/<session-key>/` directories are removed when the session retires.
  */
 import {
   Context,
@@ -18,7 +17,6 @@ import {
   Path,
   type PlatformError,
 } from "effect";
-import { FileLock } from "../platform/file-lock";
 import { sandboxRemedy } from "../platform/sandbox";
 import { randomHex, shellQuote } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
@@ -26,14 +24,13 @@ import { PageServices } from "../serving/service-record";
 import {
   canonicalPath,
   initialized,
-  isAbsentError,
   isPermissionDenied,
   launcher,
 } from "../storage/files";
 import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
-import { PAGE_CLAIM, type PageClaim, type ResolvedClaim } from "./schemas";
+import { PAGE_CLAIM, type PageClaim, type ResolvedClaim, terminalPid } from "./schemas";
 import { isSessionLive, readClaims, Sessions } from "./sessions";
 
 /** Whether `claim` names `harness` (independent of liveness). */
@@ -107,13 +104,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
   static readonly layer: Layer.Layer<
     Claims,
     never,
-    | FileSystem.FileSystem
-    | Path.Path
-    | FileLock
-    | StateHome
-    | Sessions
-    | Harnesses
-    | PageServices
+    FileSystem.FileSystem | Path.Path | StateHome | Sessions | Harnesses | PageServices
   > = Layer.effect(
     Claims,
     Effect.gen(function* () {
@@ -121,7 +112,6 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const withFsPath = Effect.provideContext(ctx);
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
@@ -135,33 +125,23 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
           pathService.basename(payloadPath),
         );
 
-      const dropLocator = Effect.fnUntraced(function* (
+      const dropLocator = (
         sessionId: string,
         payloadPath: string,
-      ): Effect.fn.Return<void, PlatformError.PlatformError> {
-        yield* fs.remove(locatorPath(sessionId, payloadPath), { force: true });
-        const directory = home.sessionClaims(sessionId);
-        const left = yield* fs
-          .readDirectory(directory)
-          .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-        if (left?.length === 0) yield* fs.remove(directory, { recursive: true });
-      });
+      ): Effect.Effect<void, PlatformError.PlatformError> =>
+        fs.remove(locatorPath(sessionId, payloadPath), { force: true });
 
       const retireClaim = Effect.fnUntraced(function* (
         payloadPath: string,
         stored: PageClaim,
-      ): Effect.fn.Return<boolean, LockedRecordError> {
-        return yield* fileLock.withLock(home.claimsLockPath, () =>
-          Effect.gen(function* () {
-            const current = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-            if (current !== undefined && Equal.equals(current, stored)) {
-              yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
-              yield* dropLocator(stored.id, payloadPath);
-              return true;
-            }
-            return false;
-          }),
-        );
+      ): Effect.fn.Return<boolean, PlatformError.PlatformError> {
+        const current = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
+        if (current !== undefined && Equal.equals(current, stored)) {
+          yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
+          yield* dropLocator(stored.id, payloadPath);
+          return true;
+        }
+        return false;
       });
 
       const refusePastHooks = Effect.fn("Claims.refusePastHooks")(function* (
@@ -226,46 +206,36 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         claim: PageClaim,
       ): Effect.fn.Return<PageClaim, RefusedError | LockedRecordError> {
         const canonical = yield* resolveCanonical(pageDir);
+        const session = yield* sessions.readLifecycle(claim.id);
+        if (!(yield* isActive({ claim, session }))) {
+          const pid = isSessionLive(session) ? terminalPid(session.owner) : undefined;
+          const remedy =
+            pid === undefined ? undefined : yield* withFsPath(sandboxRemedy);
+          return yield* new RefusedError({
+            reason:
+              remedy === undefined
+                ? `this session has ended${pid === undefined ? "" : `, since its process (${pid}) isn't running`}, so it can't hold ${canonical}`
+                : `the session's process (${pid}) is not visible here: ${remedy}`,
+          });
+        }
         const payloadPath = home.claimPath(canonical);
-        const commit = fileLock.withLock(home.claimsLockPath, () =>
-          Effect.gen(function* () {
-            const previous = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-            const toWrite: PageClaim =
-              previous !== undefined && previous.id === claim.id
-                ? { ...claim, page: canonical, ts: previous.ts }
-                : { ...claim, page: canonical };
-            yield* fs.makeDirectory(home.sessionClaims(claim.id), { recursive: true });
-            yield* fs.symlink(canonical, locatorPath(claim.id, payloadPath)).pipe(
-              Effect.catchIf(
-                (err) => err.reason._tag === "AlreadyExists",
-                () => Effect.void,
-              ),
-            );
-            yield* withFsPath(PAGE_CLAIM.write(payloadPath, toWrite));
-            if (previous !== undefined && previous.id !== claim.id) {
-              yield* dropLocator(previous.id, payloadPath);
-            }
-            return toWrite;
-          }),
+        const previous = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
+        const toWrite: PageClaim =
+          previous !== undefined && previous.id === claim.id
+            ? { ...claim, page: canonical, ts: previous.ts }
+            : { ...claim, page: canonical };
+        yield* fs.makeDirectory(home.sessionClaims(claim.id), { recursive: true });
+        yield* fs.symlink(canonical, locatorPath(claim.id, payloadPath)).pipe(
+          Effect.catchIf(
+            (err) => err.reason._tag === "AlreadyExists",
+            () => Effect.void,
+          ),
         );
-        return yield* fileLock.withLock(home.sessionLockPath(claim.id), () =>
-          Effect.gen(function* () {
-            const session = yield* sessions.readLifecycle(claim.id);
-            if (yield* isActive({ claim, session })) return yield* commit;
-            const pid =
-              isSessionLive(session) && session.owner.kind === "pid"
-                ? session.owner.pid
-                : undefined;
-            const remedy =
-              pid === undefined ? undefined : yield* withFsPath(sandboxRemedy);
-            return yield* new RefusedError({
-              reason:
-                remedy === undefined
-                  ? `this session has ended${pid === undefined ? "" : `, since its process (${pid}) isn't running`}, so it can't hold ${canonical}`
-                  : `the session's process (${pid}) is not visible here: ${remedy}`,
-            });
-          }),
-        );
+        yield* withFsPath(PAGE_CLAIM.write(payloadPath, toWrite));
+        if (previous !== undefined && previous.id !== claim.id) {
+          yield* dropLocator(previous.id, payloadPath);
+        }
+        return toWrite;
       });
 
       const remove = Effect.fn("Claims.remove")(function* (
@@ -273,13 +243,9 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       ): Effect.fn.Return<void, LockedRecordError> {
         const canonical = yield* resolveCanonical(pageDir);
         const payloadPath = home.claimPath(canonical);
-        yield* fileLock.withLock(home.claimsLockPath, () =>
-          Effect.gen(function* () {
-            const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-            yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
-            if (stored !== undefined) yield* dropLocator(stored.id, payloadPath);
-          }),
-        );
+        const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
+        yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
+        if (stored !== undefined) yield* dropLocator(stored.id, payloadPath);
       });
 
       const read = Effect.fn("Claims.read")(function* (

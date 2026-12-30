@@ -8,9 +8,11 @@
  * builder operates on typed event fields rather than untyped records.
  */
 import {
+  DateTime,
   Effect,
   Equal,
   FileSystem,
+  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -19,6 +21,7 @@ import {
 import { givesAnswer } from "../../browser/runtime/shared/question";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
+import { parseRfc3339Utc } from "../platform/rfc3339";
 import {
   dataBindings,
   judgeDataReading,
@@ -1534,10 +1537,13 @@ const writtenSince = (readings: AdmissionReadings, action: EventRecord): boolean
   const drawn = drawnSources(action, registry, page?.document, structure);
   return drawn.some((source) => {
     const reading = view.source(source, registry);
+    if (reading === null || reading.error !== undefined) return false;
+    const updated = parseRfc3339Utc(reading.updated);
+    const acted = parseRfc3339Utc(action.ts);
     return (
-      reading !== null &&
-      reading.error === undefined &&
-      Date.parse(reading.updated) > Date.parse(action.ts)
+      Option.isSome(updated) &&
+      Option.isSome(acted) &&
+      DateTime.isGreaterThan(updated.value, acted.value)
     );
   });
 };

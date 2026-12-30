@@ -1006,14 +1006,10 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
 }
 
 /** A question as the summary shows it (`summary.ts`): where a Sweep would stop for it,
- *  with its session's name, and the choices that answer it there. */
-export type SummaryQuestion = Pick<
-  SweepStop,
-  "pageKey" | "item" | "label" | "target" | "thread"
-> &
+ *  and the choices that answer it there. */
+export type SummaryQuestion = SweepStop &
   Readonly<{
     key: string;
-    session: string;
     offer: ServedLivePage["questions"][number]["offer"];
     /** Whether it has left the list since the reader came among the questions. */
     left: boolean;
@@ -1041,14 +1037,13 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap((entry) =>
-        sweepStops([entry], {}).map(({ pageTitle: _, ...stop }) => {
+        sweepStops([entry], {}).map((stop) => {
           const listed = entry.pages
             .find(({ page_key }) => page_key === stop.pageKey)
             ?.questions.find(({ id }) => id === stop.item);
           return {
             ...stop,
             key: `${stop.pageKey}:${stop.item ?? "awaiting_user"}`,
-            session: entry.title,
             offer: listed?.offer ?? null,
             left: false,
           };

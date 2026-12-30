@@ -36,6 +36,7 @@ import {
   scrollSettled,
   select,
   sending,
+  tabOnto,
   told,
   waitUntilReady,
   wordBox,
@@ -704,9 +705,7 @@ test("c comments on what the user is located in", async ({ page, serve }) => {
       await settled.click();
       await expect(settled).toHaveAttribute("aria-expanded", "true");
     }
-    const link = page.locator(`#${expectedId} a`);
-    await link.focus();
-    await expect(link).toBeFocused();
+    await tabOnto(page.locator(`#${expectedId} a`));
     await page.keyboard.press("c");
     await expect(page.locator(".lf-anchored-comment-box-draft")).toBeVisible();
     const quote = await page.evaluate(
@@ -1109,7 +1108,7 @@ test("the ring holds on a seat the agent has still to answer", async ({
   await page.locator(".lf-fp-close").click();
   await panelSettled(page, false);
 
-  await page.locator("#shape .lf-settle").focus();
+  await tabOnto(page.locator("#shape .lf-settle"));
   await expect(page.locator("#shape-decision")).toHaveAttribute(
     "data-lf-in-question",
     "1",

@@ -46,7 +46,7 @@ export function openPages(
   const own = page.getElementById(host.id);
   if (
     !own ||
-    self.origin === "null" ||
+    window.origin === "null" ||
     page.querySelectorAll("*").length * frames.length > MOST ||
     [...host.querySelectorAll(":not(form *)")].some(
       (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),

@@ -157,7 +157,7 @@ export const pointerClaimLayer = Layer.effect(
       const end = "value" in field ? String(field.value).length : 0;
       focusDestination(field, "press", { caret: [end, end] });
     };
-    const drags: Record<PointerMode, Claim> = {
+    const drags = {
       draw: {
         drags: true,
         hear: (event) => draw.hear(event, write),
@@ -169,7 +169,7 @@ export const pointerClaimLayer = Layer.effect(
           tellArea({ type: type as AreaPointer["type"], x, y }),
         cancel: () => tellArea({ type: "pointercancel", x: 0, y: 0 }),
       },
-    };
+    } satisfies Record<PointerMode, Claim>;
     const clicks = (click: Click | null): Claim | null =>
       click && !config.offlineInteractive ? { drags: false, ...click } : null;
 
@@ -248,7 +248,7 @@ export const pointerClaimLayer = Layer.effect(
           const { start } = pressing()!;
           claim = current!.claim = drags.draw;
           hold(start);
-          draw.hear(start, write);
+          claim.hear(start);
         }
         if (claim.drags) {
           take(event);

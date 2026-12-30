@@ -57,7 +57,7 @@ import { isDesignModeActive, designTarget, takesDesignPress } from "../design-mo
 import { Margin } from "../overlay.js";
 import { pageMoved } from "../page-geometry.js";
 import { capturing, CommentBox } from "./box.js";
-import { liveStroke } from "./drawing.js";
+import { pressDraws } from "./drawing.js";
 import { longPressTarget } from "./long-press.js";
 import { choosingTarget, pointsAtTarget, SelectMode } from "./select-mode.js";
 
@@ -108,8 +108,6 @@ function pageElementAt(
   return (inside && pageElementAt(x, y, inside)) || hit || null;
 }
 
-const drawingStroke = Atom.make((get) => get(liveStroke.atom) !== null);
-
 type AimService = Readonly<{
   pointed: Atom.Atom<Pointed>;
   /** What a press beginning with `event` does as it ends, and whether it draws instead
@@ -159,12 +157,15 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
             target: held,
             placed: aimPlacement(held.element, held.surface),
           };
-        const start = !pointerMode && get(drawingStroke) && pressing()?.start;
+        const start = !pointerMode && pressDraws(get) && pressing()?.start;
         if (start) {
           const stood = Option.getOrElse(get.self<Pointed>(), () => NOTHING);
-          const crosshair =
-            stood.crosshair ?? elementFromPointAcross(start.clientX, start.clientY);
-          return { ...stood, hand: null, crosshair };
+          if (stood.crosshair) return stood;
+          // The pointer can have left the item before the press is a drag.
+          const crosshair = elementFromPointAcross(start.clientX, start.clientY);
+          const target = armedTarget(get, crosshair)?.target ?? null;
+          const placed = target && aimPlacement(target.element, target.surface);
+          return { target, placed, hand: null, crosshair };
         }
         if (x < 0 || !(pointerMode || design || shows)) return NOTHING;
         if (pointerMode) {
@@ -238,7 +239,7 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
           const { x, y } = pointerAt();
           const found = armedTarget(readAtom, elementFromPointAcross(x, y));
           const target = found && captured(found.target);
-          const draws = !choosing && !leafSurface(source);
+          const draws = !choosing && event.button === 0 && !leafSurface(source);
           if (!target) return { act: () => {}, draws };
           // The row pressed inside a target taller than the window, where its comment
           // stands. A drawing's part already names where on the picture it is.

@@ -2079,11 +2079,12 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
   });
 
   await test.step("a drag draws, and the aim stays on the item it began on", async () => {
-    await page.mouse.move(px, py);
+    // From just inside its edge, so the pointer has left it before it has dragged.
+    const top = Math.ceil(box.y) + 3;
+    await page.mouse.move(px, top);
     await page.mouse.down();
-    await page.mouse.move(px + 60, py, { steps: 4 });
+    await page.mouse.move(px, top - 60, { steps: 30 });
     await expect(live).toHaveCount(1);
-    await page.mouse.move(px + 60, box.y - 60, { steps: 4 });
     await rendered(page);
     expect(
       await aimed.evaluateAll((marked) =>
@@ -2091,7 +2092,7 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
       ),
     ).toEqual(["map-trail"]);
     // The browser draws the cursor of the element that holds the pointer.
-    expect(await cursorAt(page, px, py)).toBe("crosshair");
+    expect(await cursorAt(page, px, top)).toBe("crosshair");
     await page.mouse.up();
     await page.keyboard.up("Alt");
     await expect(page.locator(PENDING)).toHaveCount(1);
@@ -2126,10 +2127,15 @@ test("an Alt-drag draws on the item it began on, with no mode to leave", async (
     const sent = await lastEvent(served);
     expect(sent["anchor"]).toEqual({ element: "map-street" });
     expect((sent["drawing"] as DrawingPayload).strokes).toHaveLength(1);
-    const kept = Object.values(await storedDrafts(page)).flatMap((draft) =>
-      JSON.stringify(draft).includes("map-ask") ? [JSON.stringify(draft)] : [],
-    );
-    expect(kept).toHaveLength(1);
+    const kept = Object.values(await storedDrafts(page));
+    expect(kept.map((draft) => draft?.payload)).toEqual([
+      expect.objectContaining({
+        anchor: { element: "map-ask-h" },
+        drawing: expect.objectContaining({
+          strokes: [expect.any(Array), expect.any(Array)],
+        }),
+      }),
+    ]);
   });
 });
 

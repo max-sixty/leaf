@@ -1124,7 +1124,7 @@ withAgentsCli(SUITE, (it) => {
         assert.notProperty(delivered, "findings");
         assert.include(
           yield* promptHook(env, "noted"),
-          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
+          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server was down; restarted at ${url}`,
         );
       }),
     { tags: ["integration"] },
@@ -1205,7 +1205,7 @@ withAgentsCli(SUITE, (it) => {
         }
         assert.strictEqual(
           yield* fs.readFileString(said),
-          `${page}: server had died; restarted at ${url}\n`,
+          `${page}: server was down; restarted at ${url}\n`,
         );
       }),
     { tags: ["integration"] },

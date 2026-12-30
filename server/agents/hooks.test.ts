@@ -17,7 +17,7 @@ import {
 import { TestClock } from "effect/testing";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
-import { Leases, SERVING_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
@@ -641,31 +641,24 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
           assert.strictEqual(yield* Fiber.join(adapterFiber), 0);
 
-          // An adapter with no page left lets its lease go before a claim can look.
+          // An adapter with no held pages releases its wait lease and retires immediately.
           const fileLock = yield* FileLock;
-          const leftHeld: Array<boolean> = [];
+          const waitPath = home.sessionLeasePath("cx-no-page", "wait");
+          let heldAtReady = false;
           yield* runAdapter(
             { name: "codex", session: "cx-no-page", agent: "Codex" },
             fakeCodex,
-          ).pipe(
-            Effect.provideService(FileLock, {
-              ...fileLock,
-              withLock: (path, use, lockOptions) =>
-                fileLock.withLock(
-                  path,
-                  (lock) =>
-                    use(lock).pipe(
-                      Effect.tap(() =>
-                        fileLock
-                          .probeHeld(home.sessionLeasePath("cx-no-page", "wait"))
-                          .pipe(Effect.map((held) => leftHeld.push(held))),
-                      ),
-                    ),
-                  lockOptions,
+            {
+              onReady: () =>
+                fileLock.probeHeld(waitPath).pipe(
+                  Effect.map((held) => {
+                    heldAtReady = held;
+                  }),
                 ),
-            }),
+            },
           );
-          assert.deepStrictEqual(leftHeld, [false]);
+          assert.isTrue(heldAtReady);
+          assert.isFalse(yield* fileLock.probeHeld(waitPath));
 
           // `cmdPages` follower cache tracks `events.jsonl` so a newly
           // appended user comment (with index.html/layer.json untouched) triggers a line fork.
@@ -1358,7 +1351,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           enabled: true,
           lifetime: "session",
           runtime: { path: dir, dirty: false },
-          serverId: "",
+          serverId: "srv-count",
         });
         const title = Effect.gen(function* () {
           const lines: Array<string> = [];
@@ -1369,10 +1362,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           return (JSON.parse(lines[0]!) as Record<string, unknown>)["title"];
         });
 
-        const starting = (yield* FileLock).withLock(
-          pathService.join(page, SERVING_LOCK),
-          () => title,
-        );
+        const lockPath = pathService.join(page, SERVER_LOCK);
+        yield* fs.writeFileString(lockPath, "srv-count");
+        const starting = (yield* FileLock).withLock(lockPath, () => title);
         assert.isUndefined(yield* starting);
         // With no server, the page asks nothing.
         assert.strictEqual(yield* title, "Work");

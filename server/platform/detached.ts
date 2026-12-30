@@ -1,5 +1,5 @@
 /**
- * Child-process helpers: detached spawning with starter/child FD handoff
+ * Child-process helpers: detached spawning with FD-3 startup answer handoff
  * (`startDetached`, `withAnswering`), captured command execution
  * (`runCommandCapture`), and fire-and-forget detached launches
  * (`spawnDetachedQuiet`).
@@ -10,11 +10,9 @@
  *   caller: a harness that stops its background watch may stop every descendant of it.
  * - `additionalFds.fd3 = { type: "output" }` gives the child FD 3 as a one-way
  *   JSON answer pipe readable via `handle.getOutputFd(3)`.
- * - `additionalFds.fd4 = startLock.fd` passes the parent's `StartLock` directly
- *   to the child on FD 4 without clearing `FD_CLOEXEC` globally in the parent.
  * - `handle.unref` detaches the handle from the spawn scope immediately so
  *   scope exit (normal return, timeout/`StillStartingError`, or interruption)
- *   leaves the child running and holding FD 4 until it answers or exits.
+ *   leaves the child running until it answers or exits.
  */
 import {
   Cause,
@@ -29,14 +27,12 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import type { StartLock } from "./file-lock";
 import { closeFd, openFileDescriptor, writeRawFd } from "./fs-ops";
 import { LIFECYCLE_WAIT_TIMEOUT } from "./leases";
 import { errorMessage } from "./refusals";
 import { sandboxRefusal } from "./sandbox";
 
 export const DETACHED_ANSWER_FD = 3;
-export const DETACHED_LOCK_FD = 4;
 
 const textEncoder = new TextEncoder();
 
@@ -61,7 +57,6 @@ export interface StartDetachedOptions<A> {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
   readonly what: string;
-  readonly lock: StartLock;
   readonly answerSchema: Schema.Decoder<A>;
   readonly cwd?: string | undefined;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
@@ -74,14 +69,13 @@ const decodeAnswerJson = Schema.decodeUnknownEffect(
 );
 
 /**
- * Spawn a detached child process that inherits `options.lock` on FD 4 and writes
- * a single newline-delimited JSON answer on FD 3.
+ * Spawn a detached child process that writes a single newline-delimited JSON
+ * answer on FD 3.
  *
  * Returns the schema-decoded answer once the child reports ready, fails with
  * `StillStartingError` if `options.deadline` (default `LIFECYCLE_WAIT_TIMEOUT`)
- * elapses first (leaving the child running and holding the inherited lock), or
- * fails with `DetachedStartError` when the child refuses or exits before
- * answering.
+ * elapses first (leaving the child running), or fails with `DetachedStartError`
+ * when the child refuses or exits before answering.
  */
 export const startDetached = <A>(
   options: StartDetachedOptions<A>,
@@ -92,13 +86,7 @@ export const startDetached = <A>(
 > =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const args = [
-      ...options.args,
-      "--starter",
-      String(DETACHED_ANSWER_FD),
-      "--starter",
-      String(DETACHED_LOCK_FD),
-    ];
+    const args = [...options.args, "--starter", String(DETACHED_ANSWER_FD)];
 
     const logFd =
       options.logPath !== undefined
@@ -115,7 +103,6 @@ export const startDetached = <A>(
         stderr: logFd ?? "ignore",
         additionalFds: {
           fd3: { type: "output" },
-          fd4: options.lock.fd,
         },
       }),
     );
@@ -188,15 +175,12 @@ export const startDetached = <A>(
 /**
  * Child-side counterpart of `startDetached`.
  *
- * Supplies `ready(answer)` which closes `lockFd` and then writes the JSON answer
- * line to `answerFd` and closes it. Closing `lockFd` first means a starter that
- * has the answer holds the only remaining copy of the `StartLock`, so closing
- * its copy releases the lock at once. Any failure before `ready` closes
- * `lockFd` and writes `{"error": reason}` to `answerFd` the same way.
+ * Supplies `ready(answer)` which writes the JSON answer line to `answerFd` and
+ * closes it. Any failure before `ready` writes `{"error": reason}` to
+ * `answerFd` and closes it the same way.
  */
 export const withAnswering = <A, E, R>(
   answerFd: number,
-  lockFd: number,
   use: (
     ready: (answer: Readonly<Record<string, unknown>>) => Effect.Effect<void>,
   ) => Effect.Effect<A, E, R>,
@@ -215,7 +199,7 @@ export const withAnswering = <A, E, R>(
       Effect.suspend(() => {
         if (answered) return Effect.void;
         answered = true;
-        return closeFd(lockFd).pipe(Effect.andThen(tell(words)));
+        return tell(words);
       });
 
     return use(ready).pipe(
@@ -225,7 +209,6 @@ export const withAnswering = <A, E, R>(
           answered = true;
           const squashed = Cause.squash(cause);
           return sandboxRefusal(squashed).pipe(
-            Effect.tap(() => closeFd(lockFd)),
             Effect.flatMap((sandboxed) =>
               tell({ error: sandboxed ?? errorMessage(squashed) }),
             ),

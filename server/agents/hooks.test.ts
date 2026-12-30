@@ -754,7 +754,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const claims = yield* Claims;
           const hooks = yield* Hooks;
           const lifecycle = yield* sessions.ensure("sess-own", {
-            kind: "pid",
+            kind: "antigravity",
             pid: process.pid,
           });
           const pageDir = pathService.join(dir, "page");

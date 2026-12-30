@@ -882,7 +882,10 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           yield* appendComment(page, "Written since.");
           const harness = (yield* (yield* Harnesses).fromEnv)!;
           assert.isNull(
-            yield* watchBetweenTurns(harness, { hook_event_name: "Stop", session_id: sid }),
+            yield* watchBetweenTurns(harness, {
+              hook_event_name: "Stop",
+              session_id: sid,
+            }),
           );
           assert.strictEqual(nudges.length, 1);
           assert.include(nudges[0]!, "Written since.");

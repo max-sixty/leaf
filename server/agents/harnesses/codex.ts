@@ -267,7 +267,8 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
         return (
-          (yield* savedTranscript(fs, record)) ?? (yield* findNativeTranscript(sessionId))
+          (yield* savedTranscript(fs, record)) ??
+          (yield* findNativeTranscript(sessionId))
         );
       });
 

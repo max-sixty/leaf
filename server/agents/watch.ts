@@ -594,8 +594,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
         watchedPages = held.map((r) => r.claim.page);
         startedOn ??= watchedPages;
         // `/resume` takes the process to another session, which this one's input isn't for.
-        const watched =
-          held[0] && harnesses.fromClaim(held[0].claim, held[0].session);
+        const watched = held[0] && harnesses.fromClaim(held[0].claim, held[0].session);
         if (watched && !(yield* harnesses.sessionOpen(watched))) break;
         yield* feed.sync({ ...heard, pageDirs: watchedPages });
 

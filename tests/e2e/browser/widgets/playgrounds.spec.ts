@@ -6775,6 +6775,7 @@ for (const { name, style, presets, expected } of PRESET_DISTINCTION_CASES)
     await page.locator("#p-1").hover();
     const pictures = page.locator(PICTURES);
     await expect(pictures).toHaveCount(4);
+    await expect(page.locator(".lf-playground-live")).toHaveCount(0);
     await expect(pictures.first()).toBeVisible();
     expect(await distinctPictures(page, pictures)).toBe(expected);
   });

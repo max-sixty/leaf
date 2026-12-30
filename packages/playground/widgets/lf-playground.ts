@@ -608,9 +608,7 @@ const reading = (
             return;
           }
           const sameAll =
-            pointed < 0 ||
-            pointed === args.selectedAt ||
-            !differs(live?.isConnected ? [live, ...copies] : copies);
+            pointed < 0 || pointed === args.selectedAt || !differs(copies);
           open = null;
           send(Message.Pictured({ state: sameAll ? "same" : "empty" }));
         } catch (error) {
@@ -2030,8 +2028,9 @@ export const Playground = Html.component({
     const { tip, pictured } = model;
     const setting = [...drawn].find(({ key }) => key === tip?.setting);
     const options = setting ? optionsOf(setting, props.id) : [];
+    const allPictures = setting?.attrs["data-pictures"] === "all";
     const pointed =
-      setting && setting.attrs["data-pictures"] !== "all"
+      setting && !allPictures
         ? options.findIndex(({ node }) => node.key === tip?.option)
         : -1;
     const selectedAt = options.findIndex(({ query }) =>
@@ -2070,7 +2069,9 @@ export const Playground = Html.component({
                 small && drawInline(h, sourceInline(small)),
               ),
           ),
-          selectedAt < 0 && h.div.key("live").class("lf-playground-live"),
+          selectedAt < 0 &&
+            !allPictures &&
+            h.div.key("live").class("lf-playground-live"),
         ]);
 
     // The form that sticks and, where it is alone, the preview are what Leaf scrolls.

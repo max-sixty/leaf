@@ -1013,6 +1013,12 @@ const enterReference = async (tab: Tab): Promise<void> => {
   await tab.settled();
 };
 
+// Escape clears the search's words before it closes the reference.
+const leaveReference = async (tab: Tab): Promise<void> => {
+  await clearField(tab);
+  await putAway(REFERENCE)(tab);
+};
+
 const putAwayPanel = async (tab: Tab): Promise<void> => {
   for (let i = 0; i < 3; i++) await putAway(`${PANEL}[data-lf-open]`)(tab);
 };
@@ -1338,7 +1344,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   "reference-key": makeInput(typeLetter, {
     count: 16,
     ready: enterReference,
-    leave: putAway(REFERENCE),
+    leave: leaveReference,
     after: 60,
   }),
   errors: makeInput(press, {

@@ -1,6 +1,5 @@
 /* What Design mode (design-mode.js) draws: its keys, its legend and the aim's label, with
  * the geometry of both. */
-import { getService } from "../base/document-context.js";
 import { invalidate } from "../base/state-atom.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { drawnMarkBox, inkedBox, watchCovers } from "../dom/geometry.js";
@@ -35,7 +34,9 @@ import {
   Mount,
   Schema,
   Stream,
+  Subscription,
   UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
 import { Notifications } from "../transport/notifications.js";
 import { contents, objectSchema } from "../lib/effect-helpers.js";
@@ -444,28 +445,45 @@ const PlaceAimLabel = Mount.make(
       return Component.noop;
     }),
 );
+const AimLabelMsg = UiSchema.TaggedEnum({
+  Aimed: { name: Schema.String, placed: Schema.NullOr(AimPlaced) },
+});
 // The name of what the aim marks, and where the aim stands.
-const Aimed = UiAtom.share(
-  Atom.make((get) => {
-    const { target, placed } = get(getService(Aim).pointed);
-    const name = target ? designName(target.element) : "";
-    return {
-      name: target?.anchor.name ? `${target.anchor.name} · ${name}` : name,
-      placed,
-    };
-  }),
-  { name: "Design.aimed" },
+const watchAimed = Subscription.make("Design.aimed", null, () =>
+  Stream.unwrap(
+    Effect.gen(function* () {
+      const aim = yield* Aim;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const aimedAtom = Atom.make((get) => {
+        const { target, placed } = get(aim.pointed);
+        const name = target ? designName(target.element) : "";
+        return {
+          name: target?.anchor.name ? `${target.anchor.name} · ${name}` : name,
+          placed,
+        };
+      });
+      return Atom.toStream(aimedAtom).pipe(
+        Stream.map((aimed) => AimLabelMsg.Aimed(aimed)),
+        Stream.provideService(AtomRegistry.AtomRegistry, registry),
+      );
+    }),
+  ),
 );
 const AimLabel = Html.component({
   name: "Design.aimLabel",
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { homes: AimLabelHomes, aimed: Aimed },
+  model: Schema.Struct({
+    name: Schema.String,
+    placed: Schema.NullOr(AimPlaced),
+  }),
+  message: AimLabelMsg,
+  reads: { homes: AimLabelHomes },
 }).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const { name, placed } = h.reads.aimed;
+  init: () => ({ name: "", placed: null }),
+  update: {
+    Aimed: ($, { name, placed }) => $.set({ name, placed }),
+  },
+  subscriptions: () => [watchAimed],
+  view: (h, { name, placed }) => {
     const label = () =>
       h.div
         .key(LABEL)

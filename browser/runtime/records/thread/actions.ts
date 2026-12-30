@@ -10,7 +10,6 @@ import { AtomRegistry, Context, Effect } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { editable } from "../../state/thread/model.js";
-import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { threadCollectionAtom, threadNamed, threadStateAtom } from "./state.js";
 import type { AtomRead } from "../../base/state-atom.js";
@@ -38,6 +37,7 @@ export const makeThreadActs = Effect.gen(function* () {
   const { post } = yield* Sending;
   const { withdraw } = yield* Undo;
   const { openPageThread } = yield* AnchorTravel;
+  const notifications = yield* Notifications;
   const create = (command: CreateComment) => {
     if (!command.text && !command.drawing) return null;
     const {
@@ -117,7 +117,7 @@ export const makeThreadActs = Effect.gen(function* () {
     where: string,
   ) => {
     const sent = await post(event);
-    if (sent) getService(Notifications).announce(`${event.emoji} on ${where}`);
+    if (sent) notifications.announce(`${event.emoji} on ${where}`);
     return sent;
   };
 

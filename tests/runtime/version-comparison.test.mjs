@@ -31,14 +31,8 @@ const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Errors, errorsAtom } = await import("/runtime/transport/errors.js");
-const {
-  Versions,
-  captureInitialDocument,
-  changesSince,
-  endComparison,
-  selectedBaseAtom,
-  showComparison,
-} = await import("/runtime/features/version.js");
+const { Versions, captureInitialDocument, changesSince, selectedBaseAtom } =
+  await import("/runtime/features/version.js");
 
 // A page delivered and drawn with no content, under a chrome that holds no revision out.
 document.body.innerHTML = '<template id="lf-source"></template>';
@@ -50,6 +44,7 @@ const closeVersions = provideDocumentLayer(
     refreshLayout: () => {},
   }),
 );
+const { showComparison, endComparison } = getService(Versions);
 
 const clearErrors = () => {
   const { dismissError } = getService(Errors);

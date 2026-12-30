@@ -21,7 +21,7 @@
 
    TODO(2026-12-06): Consolidate chrome custom elements (`LeafText`) into the document's
    root, and retire `AtomRead`, `dom/focus.ts` and `dom/keyboard/`. */
-import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import type { AtomRead } from "./base/state-atom.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
@@ -34,12 +34,7 @@ import { questionScope } from "./state/work/source.js";
 import { readWork } from "./records/work/place.js";
 import { acceptAll, stampQuestionHere } from "./features/question-view.js";
 import { Traffic } from "./transport/traffic.js";
-import {
-  ThreadDestinations,
-  AnchorTravel,
-  Undo,
-  WritingResume,
-} from "./records/app-services.js";
+import { ThreadDestinations, Undo, WritingResume } from "./records/app-services.js";
 import { syncScheduler } from "./base/effect-runtime.js";
 import { Delivery, sendingLayer } from "./host/delivery.js";
 import { StateApplication } from "./host/state-application.js";
@@ -59,11 +54,7 @@ import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
   closeIn,
-  drawn,
   keepsWriter,
-  record,
-  release,
-  supplyCard,
   threadDestinationsLayer,
 } from "./records/thread/destination.js";
 import {
@@ -87,14 +78,10 @@ import {
   threadsInSection,
   type ThreadRegion,
 } from "./records/thread/placement.js";
-import { annotationInventory, makeItemActs } from "./features/annotation-inventory.js";
-import {
-  anchorTravelLayer,
-  returnToThreadCommand,
-  supplyFocus,
-} from "./features/anchor-travel.js";
+import { annotationInventory } from "./features/annotation-inventory.js";
+import { anchorTravelLayer, returnToThreadCommand } from "./features/anchor-travel.js";
 import { Versions, type InitialDocument } from "./features/version.js";
-import { holdFailedSave } from "./features/version-picker.js";
+import { holdFailedSave, latestVersionRow } from "./features/version-picker.js";
 import { midComposition } from "./annotations/composing/engagement.js";
 import {
   boxAnchor,
@@ -142,8 +129,14 @@ import { hiddenIconLayer } from "./readings/authored-tree.js";
 import type { IconFeature } from "./readings/seat.js";
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
-import { panelShows } from "./panel/panel-state.js";
-import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dialog.js";
+import { PanelBox } from "./panel/box-motion.js";
+import { PanelNav } from "./panel/panel-nav.js";
+import { PanelStore } from "./panel/panel-state.js";
+import {
+  pageMapDoorLayer,
+  pageMapRow,
+  pressMapItemLayer,
+} from "./panel/page-map-dialog.js";
 import { walkKeysLayer } from "./panel/page-walk-keys.js";
 import { pageNavigationLayer } from "./panel/question-walk.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
@@ -171,7 +164,7 @@ import "./annotations/composing/text-field.js";
 import { commandDispatchLayer } from "./records/pending/dispatch.js";
 import { undoLayer } from "./records/undo.js";
 import { writingResumeLayer } from "./records/draft-resume.js";
-import { showTask } from "./panel/work-lists.js";
+import { makeShowTask } from "./panel/work-lists.js";
 import type * as AnnotationOverlay from "./annotations/annotation-overlay/index.js";
 
 type ApplicationOptions = {
@@ -334,15 +327,15 @@ export function applicationLayer({
   const owners = Layer.unwrap(
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
-      const { moveThread, openPageThread } = yield* AnchorTravel;
       const threadDestinations = yield* ThreadDestinations;
       const writingResume = yield* WritingResume;
       const registry = yield* AtomRegistry.AtomRegistry;
       const get: AtomRead = (atom) => registry.get(atom);
       const delivery = yield* Delivery;
-      const pageMap = yield* PageMapDoor;
       const comment = yield* CommentBox;
       const modes = yield* PageModes;
+      const panel = yield* PanelStore;
+      const showTask = yield* makeShowTask;
 
       declareContainerScope((get, container) => {
         const held = readWork(get, container).all;
@@ -354,18 +347,13 @@ export function applicationLayer({
           window.addEventListener(aim, shutUnanswered);
       }
 
-      const overlay = annotationRenderer?.createMarginProjection({
-        inventory: annotationInventory,
-        act: yield* makeItemActs,
-        openPageThread,
-        openPageMap: pageMap.open,
-        pageMapDialogContains: pageMap.contains,
-        openInPanel: (id) => moveThread(id, "panel"),
-        drawn,
-        opening: { record, release, supplyCard },
-        supplyFocus,
-      });
-      const margin = overlay?.margin ?? (yield* Margin);
+      const overlay = annotationRenderer
+        ? yield* Layer.build(annotationRenderer.MarginOverlay.layer)
+        : null;
+      const margin = overlay ? Context.get(overlay, Margin) : yield* Margin;
+      const marginOverlay = overlay
+        ? Context.get(overlay, annotationRenderer!.MarginOverlay)
+        : null;
 
       const acts = yield* makeThreadActs;
       const undo = yield* Undo;
@@ -451,7 +439,7 @@ export function applicationLayer({
       );
       const heard = Layer.mergeAll(
         // What the owners hear on every page.
-        overlay?.layer ?? Layer.empty,
+        marginOverlay?.layer ?? Layer.empty,
         restoreSelectionCommand,
         returnToThreadCommand,
         openReferenceCommand,
@@ -492,8 +480,8 @@ export function applicationLayer({
         sinceSeenLayer({
           markSeen: (revision) =>
             delivery.deliverBookkeeping({ kind: "seen", revision }),
-          versionsShown: (get) => panelShows("versions", get),
-          sayLeftDraft: sayLeftDraft(modes, writingResume.resumeDraft),
+          versionsShown: (get) => panel.shows("versions", get),
+          sayLeftDraft: sayLeftDraft(panel, modes, writingResume.resumeDraft),
         }),
         openThreadLayer,
         pressMapItemLayer,
@@ -526,10 +514,11 @@ export function applicationLayer({
           ? []
           : [
               holdFailedSave,
+              latestVersionRow,
               selectionLayer,
               heldLayer,
               pageGeometryLayer,
-              overlay?.following ?? Layer.empty,
+              marginOverlay?.following ?? Layer.empty,
               pageMapRow,
               commandReferenceRow,
             ]),
@@ -547,7 +536,7 @@ export function applicationLayer({
       // the page's annotations, which draws threads, and none elsewhere. Each branch of a
       // Feature's choice is held to providing it, which a union of the two would hide.
       const marginChrome = (
-        overlay ? overlay.chrome : noMarginChrome
+        marginOverlay ? marginOverlay.chrome : noMarginChrome
       ) satisfies Layer.Layer<MarginChrome, never, unknown>;
       // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
       // the seat draws the panel's reading and presses its icon
@@ -589,12 +578,15 @@ export function applicationLayer({
             threadDestinationsLayer({ threadIdsAt: annotationInventory.threadIdsAt }),
           ),
         ),
-        PageMapDoor.layer,
+        pageMapDoorLayer,
         Walks.layer,
         sendingLayer.pipe(Layer.provideMerge(stateLayer)),
         // What reaches the floating panel's view from outside it, which its tellers and
         // the view share (panel/panel-events.js, `viewChannel`).
         viewChannel(PanelActs),
+        Layer.mergeAll(PanelBox.layer, PanelNav.layer).pipe(
+          Layer.provideMerge(PanelStore.layer),
+        ),
       ).pipe(Layer.provideMerge(PageModes.layer)),
     ),
   );

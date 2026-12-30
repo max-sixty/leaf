@@ -83,7 +83,7 @@ import { builtIn, isElement, renderedParent } from "../shared/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/walks.js";
-import { prepareNavigationStep } from "../records/history.js";
+import { History, type HistoryService } from "../records/history.js";
 import {
   alreadyShown,
   fitsRun,
@@ -500,11 +500,13 @@ function createAnchorTravel({
   returnUnder,
   travellingTo,
   notifications,
+  history,
   scope,
 }: {
   // The thread opening, whose routes travel takes (thread-routes.js).
   opening: ThreadDestinations["Service"];
   notifications: NotificationsService;
+  history: HistoryService;
   scope: Scope.Scope;
 } & Effect.Success<typeof navigations>) {
   // A navigation to a place that is no thread's, whose steps are `work`. It leaves the
@@ -560,7 +562,7 @@ function createAnchorTravel({
         const datum = anchor.item;
         const source = datum ? elementOf(anchor) : null;
         if (!destination && !source) return false;
-        const departure = prepareNavigationStep();
+        const departure = history.prepareNavigationStep();
         departure.plan(destination?.where ?? source, {
           there: (readable) => Boolean(destination && readable(destination.where)),
         });
@@ -604,7 +606,7 @@ function createAnchorTravel({
         const destination = resolve();
         if (!destination?.where) return null;
         // An editor opened where the user stands (`travel: false`) is no departure.
-        const departure = travel ? prepareNavigationStep() : null;
+        const departure = travel ? history.prepareNavigationStep() : null;
         departure?.plan(destination.where);
         yield* arrive(
           () => {
@@ -753,7 +755,7 @@ function createAnchorTravel({
 
         // The entry names the key, so a reload or a copied URL reaches the same part.
         const url = new URL(fragmentUrl(source, key));
-        const departure = prepareNavigationStep(url);
+        const departure = history.prepareNavigationStep(url);
 
         // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
         // make the key reachable before interpreting DOM presence.
@@ -899,6 +901,8 @@ function createAnchorTravel({
     arrive,
     revealThread: drawThread,
     scrollToThread,
+    prepareNavigationStep: history.prepareNavigationStep,
+    notifications,
     scope,
   });
 
@@ -929,6 +933,7 @@ export const anchorTravelLayer = Layer.effect(
     const { lifetime, ...travel } = createAnchorTravel({
       opening: yield* ThreadDestinations,
       notifications: yield* Notifications,
+      history: yield* History,
       scope: yield* Effect.scope,
       ...(yield* navigations),
     });

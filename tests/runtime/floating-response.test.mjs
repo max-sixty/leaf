@@ -10,7 +10,8 @@ const { placeComment } =
   await import("/runtime/annotations/annotation-overlay/composing/floating-response.js");
 const { CommentBox, placement } = await import("/runtime/annotations/composing/box.js");
 const { pageGeometryLayer } = await import("/runtime/annotations/page-geometry.js");
-const { getService } = await import("/runtime/base/document-context.js");
+const { documentContextFor, getService } =
+  await import("/runtime/base/document-context.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { LAYOUT } = await import("/runtime/lib/widget-events.js");
@@ -83,7 +84,11 @@ test("the box shows by the time anything hears that it stands", async () => {
 
 test("a resize places the box at once, and a move in the next frame", async () => {
   const doors = Scope.makeUnsafe();
-  Effect.runSync(Layer.buildWithScope(pageGeometryLayer, doors));
+  Effect.runSync(
+    Layer.buildWithScope(pageGeometryLayer, doors).pipe(
+      Effect.provideContext(documentContextFor(document)),
+    ),
+  );
   getService(CommentBox).open(null, { focus: false });
   const { element, stand, go } = floating();
   stand("comment");

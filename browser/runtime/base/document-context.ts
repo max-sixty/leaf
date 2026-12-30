@@ -1,5 +1,6 @@
-/* Per-document Effect Context storage and the ONE temporary imperative bridge
-   (`getService`) for unported callers until every surface runs inside `LeafDocument`. */
+/* Per-document Effect Context storage and the narrow imperative bridge (`getService`)
+   for sync JS-boundary entry points (`check-api.js`, `widget-api.js`, `effect-widget.js`,
+   `threads.js`) and low-level sync DOM/Atom helpers. */
 import {
   AtomRegistry,
   Context,
@@ -19,8 +20,8 @@ export type DocumentEntry = {
 };
 
 // One shared async Scheduler + AtomRegistry (plus root-provided or test-supplied
-// Layers) context per document for background runtime services and unported callers
-// (`getService`); Effect UI mounts override `Scheduler` back to `syncScheduler`.
+// Layers) context per document for background runtime services and sync boundary
+// lookups (`getService`); Effect UI mounts override `Scheduler` back to `syncScheduler`.
 const documentEntries = new WeakMap<Document, DocumentEntry>();
 
 const isEntryOpen = (entry: DocumentEntry | null | undefined): entry is DocumentEntry =>

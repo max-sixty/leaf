@@ -58,7 +58,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { under } from "../lib/composed-tree.js";
 import { renderedUnder, closestAcross } from "../shared/shadow-tree.js";
-import { prepareNavigationStep } from "../records/history.js";
+import type { HistoryService } from "../records/history.js";
 import { showHeld } from "../records/thread/held-news.js";
 import { THREAD, wholeThread } from "../records/thread/selectors.js";
 import { threadLanding } from "../records/thread/placement.js";
@@ -306,7 +306,10 @@ export const acceptAll = Layer.effectDiscard(
 export function createQuestionArrival({
   arrive,
   openPageThread,
-}: Pick<Context.Service.Shape<typeof AnchorTravel>, "arrive" | "openPageThread">) {
+  prepareNavigationStep,
+}: Pick<Context.Service.Shape<typeof AnchorTravel>, "arrive" | "openPageThread"> & {
+  prepareNavigationStep: HistoryService["prepareNavigationStep"];
+}) {
   const hasRecord = (items: readonly Item[], candidate: Item | null) =>
     Boolean(candidate && items.some((item) => item.id === candidate.id));
 

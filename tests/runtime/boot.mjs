@@ -10,8 +10,13 @@ import { getService } from "/runtime/base/document-context.js";
 import { AgeElement } from "/runtime/age.js";
 import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
+import { Versions } from "/runtime/features/version.js";
 import { ReadTracking } from "/runtime/records/thread/read.js";
 import { PageModes } from "/runtime/dom/page-modes.js";
+import { PanelBox } from "/runtime/panel/box-motion.js";
+import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
+import { PanelNav } from "/runtime/panel/panel-nav.js";
+import { PanelStore } from "/runtime/panel/panel-state.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { refuseData } from "/runtime/host/widget-seat.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
@@ -34,8 +39,21 @@ provideDocumentLayer(
     Layer.succeed(ReadTracking, { observe: () => () => {}, afterPass: () => {} }),
     Layer.succeed(CommandDispatch, /** @type {any} */ ({})),
     Layer.succeed(PageNavigation, /** @type {any} */ ({})),
-    PageModes.layer,
-  ).pipe(Layer.provideMerge(coreServicesLayer)),
+    Layer.succeed(
+      Versions,
+      /** @type {any} */ ({
+        showComparison() {},
+        endComparison() {},
+        pressComparison() {},
+        showLatest() {},
+        showVersion() {},
+      }),
+    ),
+    viewChannel(PanelActs),
+    Layer.mergeAll(PanelBox.layer, PanelNav.layer).pipe(
+      Layer.provideMerge(PanelStore.layer),
+    ),
+  ).pipe(Layer.provideMerge(PageModes.layer), Layer.provideMerge(coreServicesLayer)),
 );
 
 /** Place `input`'s threads, comment box draft and saved drafts as the page stands now, as

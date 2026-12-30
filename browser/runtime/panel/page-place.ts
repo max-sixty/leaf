@@ -6,10 +6,12 @@
    The commands are the keyboard's own last reading from outside the panel. Many owners
    report a command only while the user is where it works, so a reading taken once they
    are in the panel misses it, wherever on the page it is taken for. A surface that claims
-   every key, as Go-to does, ends as they step in, so its reading is passed over. */
+   every key, as Go-to does, ends as they step in, so its reading is passed over. Whether
+   focus showed on the held place is read the same way, from before they stepped in. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { onLocationChange, pressLed } from "../dom/focus.js";
+import { readAtom } from "../base/state-atom.js";
+import { focused, onLocationChange, pressLed, shownFocusAtom } from "../dom/focus.js";
 import { locatedIn } from "../dom/keyboard/key-location.js";
 import type { KeyCommand } from "../dom/keyboard/key-reading.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
@@ -30,8 +32,19 @@ export const commandsBefore: Atom.Atom<readonly KeyCommand[]> = Atom.make(
       : now.reading.commands;
   },
 );
+// Where the user's focus last showed outside the panel, or null once they stood there
+// unringed. A step into the panel is heard after focus has left the node it names.
+let shownOutside: Element | null = null;
+const readShown = () => {
+  const at = focused(readAtom);
+  if (at && at !== document.body && !underPanel(at))
+    shownOutside = readAtom(shownFocusAtom);
+};
 const keep = (at?: Element | null) =>
-  pagePlace.set({ held: readPlace(at ?? undefined), stands: inPanel });
+  pagePlace.set({
+    held: at ? readPlace(at, shownOutside === at) : readPlace(),
+    stands: inPanel,
+  });
 
 /** Follows the user stepping into the panel while its box stands. */
 export function followPagePlace() {
@@ -49,7 +62,10 @@ export function followPagePlace() {
     else if (left?.isConnected && !underPanel(left)) keep(left);
   });
   const unfollow = documentRuntime.registry.mount(commandsBefore);
+  readShown();
+  const unshown = documentRuntime.registry.subscribe(shownFocusAtom, readShown);
   return () => {
+    unshown();
     unfollow();
     stop();
     stopPresses();

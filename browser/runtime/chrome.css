@@ -923,7 +923,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     gap: var(--lf-sp-3);
     overflow: auto;
     min-height: 0;
-    margin-inline: calc(-1 * var(--lf-dialog-inset));
+    /* The scroller keeps room for its last press's ring, inside the dialog's own inset. */
+    margin: 0 calc(-1 * var(--lf-dialog-inset)) calc(-1 * var(--lf-focus-ring-room));
     padding: 10px var(--lf-dialog-inset) var(--lf-focus-ring-room);
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;

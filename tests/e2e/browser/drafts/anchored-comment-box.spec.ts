@@ -935,29 +935,21 @@ for (const [label, folded] of [
       const field = page.locator(".lf-anchored-comment-box leaf-text");
       await expect(field).toBeFocused();
       await rendered(page);
-      await expect(panel).toHaveAttribute("data-lf-rest", folded ? "mark" : "row");
+      // The box opens partly under the row, which folds to its icon rather than stand
+      // over the field the user types in (panel/keys.ts, `giveWay`).
+      await expect(panel).toHaveAttribute("data-lf-rest", "mark");
       const opened = await page.evaluate(() => scrollY);
       await page.keyboard.type("W");
       await rendered(page);
       await scrollSettled(page);
-      const moved = (await page.evaluate(() => scrollY)) - opened;
-      if (folded) {
-        expect(moved).toBe(0);
-      } else {
-        expect(moved).toBeGreaterThan(0);
-        expect(moved).toBeLessThanOrEqual(40);
-      }
+      expect((await page.evaluate(() => scrollY)) - opened).toBe(0);
       await page.keyboard.type("hy does this line hold so many words here");
       await rendered(page);
       await scrollSettled(page);
       const after = (await page.evaluate(() => scrollY)) - opened;
       expect(after).toBeGreaterThanOrEqual(0);
       expect(after).toBeLessThanOrEqual(70);
-      if (!folded) {
-        const box = (await field.boundingBox())!;
-        const panelBox = (await panel.boundingBox())!;
-        expect(box.y + box.height).toBeLessThanOrEqual(panelBox.y + 1);
-      }
+      await expect(panel).toHaveAttribute("data-lf-rest", "mark");
       await expect(field).toBeFocused();
     },
   );

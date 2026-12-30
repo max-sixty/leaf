@@ -142,4 +142,4 @@ export const unhandledKeyedRunner =
 export const syncScheduler: Scheduler.Scheduler = new Scheduler.MixedScheduler("sync");
 
 /** The current page document's shared Effect runtime. */
-export const documentRuntime = documentRuntimeFor(document);
+export const documentRuntime: DocumentRuntime = documentRuntimeFor(document);

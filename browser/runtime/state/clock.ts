@@ -11,6 +11,7 @@ import type { ServedState } from "../../types/contract.js";
 // the wrong clock. Off
 // Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
 const clock = createStateAtom(Date.now());
+const clockAtom = clock.atom;
 
 export type ServerClockService = Readonly<{
   saidNow: () => string;
@@ -81,7 +82,7 @@ export class ServerClock extends Context.Service<ServerClock, ServerClockService
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch
  *  milliseconds). Widgets should derive displayed values through a `UiAtom.family` or
  *  `Atom.make` rather than subscribing a component directly to raw milliseconds. */
-export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clock.atom, {
+export const Clock: UiAtom.Shared<"Clock", number> = UiAtom.share(clockAtom, {
   name: "Clock",
 });
 // How long ago a server timestamp was, rounded to its nearest unit. `ago` formats for a
@@ -110,7 +111,7 @@ export const agoAt = (ts: string | null | undefined, now: number) =>
 const ageAtoms = Atom.family((key: `${"ago" | "short"} ${string}`) => {
   const compact = key.startsWith("short");
   const ts = key.slice(key.indexOf(" ") + 1);
-  return Atom.make((get) => formatAge(ts, get(clock.atom), compact));
+  return Atom.make((get) => formatAge(ts, get(clockAtom), compact));
 });
 /** The words of each moment's age as `ago` reads them, for a view that draws one, keyed
  *  `ago <moment>` (age.js). */
@@ -172,7 +173,7 @@ const dayWords = (at: Date, today: number) => {
 };
 type Said = { day: string; time: string };
 // The reader's day, which a tick moves once a day.
-const todayAtom = Atom.make((get) => dayOf(new Date(get(clock.atom))));
+const todayAtom = Atom.make((get) => dayOf(new Date(get(clockAtom))));
 // Whether a timestamp names a moment, which is what a message says when it was said by.
 export const namesMoment = (ts: string | null | undefined): ts is string =>
   Boolean(ts) && !Number.isNaN(new Date(ts ?? "").getTime());
@@ -186,7 +187,7 @@ export const namesMoment = (ts: string | null | undefined): ts is string =>
 export const Said = UiAtom.family(
   Atom.family((ts: string) => {
     const at = new Date(ts);
-    const recent = Atom.make((get) => recentWords(at, get(clock.atom)));
+    const recent = Atom.make((get) => recentWords(at, get(clockAtom)));
     return Atom.make((get): Said => {
       const time = get(recent);
       return time

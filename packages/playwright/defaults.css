@@ -164,13 +164,17 @@ lf-trace-bookmark {
   scrollbar-width: thin;
 }
 .lf-trace-track {
-  --lf-trace-span: calc(100% - 2 * var(--lf-axis-edge));
+  --lf-trace-span: calc(100% - 2 * var(--lf-trace-edge, 0px));
   position: relative;
   inline-size: calc(var(--lf-trace-zoom) * 100%);
   user-select: none;
   -webkit-user-select: none;
   cursor: crosshair;
   overflow: hidden;
+}
+.lf-trace-on-axis {
+  position: absolute;
+  left: var(--lf-trace-axis-x);
 }
 .lf-trace-ruler {
   position: relative;
@@ -260,7 +264,7 @@ lf-trace-bookmark {
   pointer-events: auto;
 }
 .lf-trace-label:last-child {
-  inline-size: calc(100% - var(--lf-axis-x));
+  inline-size: calc(100% - var(--lf-trace-axis-x));
 }
 .lf-trace-lane-input .lf-trace-label {
   margin-inline-start: -4px;

@@ -114,7 +114,7 @@ test("a finger reaches the page commands its keys reach", async ({
   await page.locator(".lf-fp-close").tap();
   await expect(thread).toHaveCount(0);
   await expectDesignMode(page);
-  await expect(page.locator(".lf-inspect")).toBeHidden();
+  await expect(page.locator(".lf-inspect-tag")).toBeHidden();
 
   // On the narrowest phone row the panel's field quotes selected words beside the mode
   // chip and ✕ without overflowing.

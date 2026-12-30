@@ -5,8 +5,8 @@ or from an external `http(s)://` URL. Leaf draws the page, then runs each script
 document order, from `<head>`. So a script sees the whole page, `document.write` does
 nothing, and an inline handler like `onload` can fire before the function it calls is
 defined (attach listeners from script instead). Once it has started them all, Leaf says
-`DOMContentLoaded` and `load` again, so code that starts on either one works. A script that
-also starts at once starts twice.
+`DOMContentLoaded` again, and `load` if that has already fired, so code that starts on
+either one works. A script that also starts at once starts twice.
 
 A module script (`type="module"`) imports Leaf helpers from `/runtime/widget-api.js`,
 share keys from `/widgets/<tag>.js`, Floating UI from `/vendor/floating-ui.esm.js`, or

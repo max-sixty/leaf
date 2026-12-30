@@ -351,7 +351,7 @@ moved in its existing owner, or move the surface. `dev/leaf-dev effect-census
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first
 change Leaf so that it no longer needs it, or ask the maintainer whether to drop the
-behavior. Patch Effect (`build/vendor.mjs`) only when users need the result and no
+behavior. Patch Effect (`build/vendor.ts`) only when users need the result and no
 simpler design gives it. Where a workaround has to stay, open its comment with `Works
 around Effect:` and a one-line title, then say what Leaf needs, what Effect does instead
 and what would remove the workaround. `git grep 'Works around Effect:'` lists them. Code

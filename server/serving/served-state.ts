@@ -829,7 +829,7 @@ const extending = (
 
 /**
  * Compile the served-state schemas into one Draft 2020-12 JSON Schema document
- * (root `ServedState` + `$defs` in reading order) for `build/browser/server-schemas.mjs`
+ * (root `ServedState` + `$defs` in reading order) for `build/browser/server-schemas.ts`
  * and `dev/ts/lib/docs.ts`. Every `#` reference resolves in it, and `withLeafResources`
  * supplies the `leaf:` ones.
  */

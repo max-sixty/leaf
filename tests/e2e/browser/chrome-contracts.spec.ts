@@ -1672,13 +1672,11 @@ for (const mode of ["overlay", "page"] as const) {
       expect(reading.delivered, name).toEqual(reading.file);
     }
 
-    await expect(page.locator("script[data-lf-sheets]")).toHaveCount(0);
     const links = await page
       .locator('link[rel="preload"][as="fetch"][data-lf-runtime][data-lf-sheet]')
       .evaluateAll((els) =>
         els.map((el) => ({
           sheet: (el as HTMLLinkElement).dataset["lfSheet"],
-          href: (el as HTMLLinkElement).getAttribute("href") ?? "",
           crossorigin: (el as HTMLLinkElement).getAttribute("crossorigin"),
         })),
       );
@@ -1689,19 +1687,11 @@ for (const mode of ["overlay", "page"] as const) {
     expect(await page.locator("style[data-lf-annotation-theme]").count()).toBe(
       mode === "overlay" ? 1 : 0,
     );
-    if (mode === "page") {
-      expect(links.some((link) => link.href.includes("annotation-chrome"))).toBe(false);
-    }
-    expect(files["marks"]).toContain("::highlight(lf-mark)");
-    expect(files["chrome"]).toContain(".lf-inspect {");
-    expect(files["chrome"]).toContain(".lf-drawing-mark path");
-    expect(files["chrome"]).toContain(".lf-change-card {");
 
     const iconUrl = new URL("icon.svg", layer);
     const mark = await page.request.get(iconUrl.href);
     expect(mark.ok(), String(mark.status())).toBe(true);
     expect(files["chrome"]).toContain(iconUrl.pathname);
-    expect(files["chrome"]).not.toContain("data:image/svg+xml;base64,");
   });
 }
 

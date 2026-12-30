@@ -615,7 +615,8 @@ test("the field's end offers a walk's press while it would move the user", async
   await press.click();
   await expect(page.locator("#channel-ask")).toBeFocused();
   await page.mouse.move(0, 0);
-  await expect(press).toHaveCount(0);
+  // The walk rings the question it lands on, which `c` comments on.
+  await expectPress("Comment on group…", "c");
 
   await sending(page, "the pick", () => page.locator("#beta").click());
   await expectQuestions(page, 0);

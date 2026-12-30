@@ -608,12 +608,10 @@ const deliverySheetLinks = (
   ): string => {
     const resource = resources.get(logicalPath);
     if (resource === undefined || resource.data.byteLength === 0) return "";
-    const href = address(logicalPath);
-    if (href === undefined) return "";
     return runtimeElement("link", {
       rel: "preload",
       as: "fetch",
-      href,
+      href: address(logicalPath),
       crossorigin: "anonymous",
       "data-lf-sheet": sheet,
     });

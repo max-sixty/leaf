@@ -2,7 +2,7 @@
 import { type Reading, stand } from "../../dev/in_page/contributions.js";
 import { renderingSettled } from "./widget_preparation.js";
 import {
-  annotationSheets,
+  annotationSheet,
   chromeSheet,
   marksSheet,
   notice,
@@ -36,10 +36,13 @@ export function deliveredSheets(files: Record<string, string>): {
   annotationSheets: number;
   sheets: Record<string, { delivered: string[]; file: string[] }>;
 } {
+  const hasAnnotations =
+    document.querySelector('link[data-lf-sheet="annotations"]') !== null;
+  const activeAnnotations = hasAnnotations ? [annotationSheet] : [];
   const delivered: Record<string, CSSStyleSheet | undefined> = {
     chrome: chromeSheet,
     marks: marksSheet,
-    "annotation-chrome": annotationSheets[0],
+    "annotation-chrome": activeAnnotations[0],
   };
   const host = document.createElement("div");
   document.querySelector("main")?.append(host);
@@ -47,11 +50,11 @@ export function deliveredSheets(files: Record<string, string>): {
     document.createTextNode("A declared shadow stage"),
   ]);
   return {
-    adopted: [chromeSheet, marksSheet, ...annotationSheets].every((sheet) =>
+    adopted: [chromeSheet, marksSheet, ...activeAnnotations].every((sheet) =>
       document.adoptedStyleSheets.includes(sheet),
     ),
     stageAdoptsMarks: stage.adoptedStyleSheets.includes(marksSheet),
-    annotationSheets: annotationSheets.length,
+    annotationSheets: document.adoptedStyleSheets.includes(annotationSheet) ? 1 : 0,
     sheets: Object.fromEntries(
       Object.entries(files).map(([name, text]) => {
         const sheet = delivered[name];

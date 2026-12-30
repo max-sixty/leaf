@@ -27,7 +27,7 @@ import { deliveredRoot, pageSourceAtom } from "./runtime/state/page-source.js";
 import {
   chromeSheet,
   marksSheet,
-  annotationSheets,
+  annotationSheet,
   loadSheets,
 } from "./runtime/base/stylesheets.js";
 import {
@@ -197,7 +197,9 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     yield* Effect.promise(loadSheets);
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
-      ...(config.offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
+      ...(config.offlineInteractive
+        ? []
+        : [chromeSheet, ...(annotationRenderer ? [annotationSheet] : [])]),
       marksSheet,
     ];
 

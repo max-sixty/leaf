@@ -1,14 +1,12 @@
 /** An age an author writes (`lf-age`) is drawn over the time they wrote, which stays
  *  the page's words. */
-import fs from "node:fs";
-import path from "node:path";
 import type * as Anchors from "../../in_page/anchors.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { REPO_ROOT } from "../harness/session.ts";
 import { openPage } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
+import { widgetFixture } from "../harness/widget-fixture.ts";
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
 
@@ -22,10 +20,7 @@ const SHADOW_STAGE = {
   },
 };
 
-const SHADOW_STAGE_MODULE = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "authored-shadow-stage.js"),
-  "utf8",
-);
+const SHADOW_STAGE_MODULE = widgetFixture("authored-shadow-stage");
 
 function threeDaysAgoIso(): string {
   return new Date(Date.now() - 3 * 24 * 60 * 60 * 1000)

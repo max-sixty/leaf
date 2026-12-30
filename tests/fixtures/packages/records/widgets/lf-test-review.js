@@ -1,4 +1,4 @@
-/* Compiled from lf-test-review.ts by build/typescript.mjs; edit that file. */ /* A run's cases, one shown at a time: the fixture for threads seated on a datum
+/* A run's cases, one shown at a time: the fixture for threads seated on a datum
  * that keeps its identity across new values. A case not shown is
  * `hidden="until-found"`, and opens on `beforematch`, as Leaf's travel and the
  * browser's find open it.
@@ -29,10 +29,11 @@ const ShowTarget = Mount.makeStream(
 const RevealCase = Mount.makeStream(
   "TestReviewRevealCase",
   {},
-  (article             ) =>
-    Stream.fromEventListener       (article, "beforematch").pipe(
-      Stream.filter((event) => event.target === article),
-    ),
+  /** @param {HTMLElement} article */
+  (article) =>
+    /** @type {Stream.Stream<Event>} */ (
+      Stream.fromEventListener(article, "beforematch")
+    ).pipe(Stream.filter((event) => event.target === article)),
 );
 
 const Message = UiSchema.TaggedEnum({
@@ -40,13 +41,15 @@ const Message = UiSchema.TaggedEnum({
 });
 
 // The run the test serves: its cases in order.
-
+/** @typedef {{ readonly cases?: readonly { id: string; title: string }[] }} Run */
 
 const TestReview = Html.component({
   name: "TestReview",
   props: Schema.Struct({
     ...widgetProps,
-    value: Schema.optional(InputReading     ()),
+    value: Schema.optional(
+      /** @type {ReturnType<typeof InputReading<Run>>} */ (InputReading()),
+    ),
   }),
   model: Schema.Struct({
     shown: Schema.NullOr(Schema.String),

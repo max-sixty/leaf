@@ -19,40 +19,29 @@ export const chromeSheet = new CSSStyleSheet();
 // (test_a_coined_class_cannot_reach_the_chromes_rules) holds the sheet to it both ways.
 export const chromeSharedClasses = Object.freeze(["lf-ui"]);
 export const marksSheet = new CSSStyleSheet();
-export const annotationSheets: readonly CSSStyleSheet[] =
-  document.body?.getAttribute("data-annotations") === "page"
-    ? []
-    : [new CSSStyleSheet()];
+export const annotationSheet = new CSSStyleSheet();
+
+// The address names the sheet's bytes, so the request names no page, as the page's own
+// requests do (transport/http.ts, `pageFetch`).
+export async function sheetText(url: string, name: string): Promise<string> {
+  const response = await window.fetch(url);
+  if (!response.ok)
+    throw new Error(`leaf: ${name} failed to load (${response.status})`);
+  return response.text();
+}
 
 export async function loadSheets(): Promise<void> {
-  const links = [
-    ...document.querySelectorAll<HTMLLinkElement>(
-      "link[data-lf-runtime][data-lf-sheet][href]",
-    ),
-  ];
-  if (links.length === 0) {
-    throw new Error("The document has no runtime stylesheets");
-  }
+  const links = [...document.querySelectorAll<HTMLLinkElement>("link[data-lf-sheet]")];
   const texts = await Promise.all(
-    links.map(async (link) => {
-      const response = await window.fetch(link.href);
-      if (!response.ok) {
-        throw new Error(
-          `leaf: ${link.dataset.lfSheet} stylesheet failed to load (${response.status})`,
-        );
-      }
-      return {
-        sheet: link.dataset.lfSheet,
-        text: await response.text(),
-      };
-    }),
+    links.map((link) => sheetText(link.href, `${link.dataset.lfSheet} stylesheet`)),
   );
-  const join = (name: string) =>
-    texts
-      .filter((item) => item.sheet === name)
-      .map((item) => item.text)
-      .join("");
-  chromeSheet.replaceSync(join("chrome"));
-  marksSheet.replaceSync(join("marks"));
-  if (annotationSheets[0]) annotationSheets[0].replaceSync(join("annotations"));
+  const sheets = {
+    chrome: chromeSheet,
+    marks: marksSheet,
+    annotations: annotationSheet,
+  };
+  for (const [name, sheet] of Object.entries(sheets))
+    sheet.replaceSync(
+      texts.filter((_, i) => links[i]!.dataset.lfSheet === name).join(""),
+    );
 }

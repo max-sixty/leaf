@@ -9,6 +9,7 @@ import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { relPkg } from "../commands/cli-test-helpers";
 import { cmdPackageInstall } from "../pages/packages";
 import { FileLock } from "../platform/file-lock";
+import { readShipped } from "../platform/shipped-js";
 import { writeFiles } from "../platform/fs-test-helpers";
 import { pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -147,8 +148,8 @@ describe("source/layer-sheets (composed layer files, @import, EOF, surrogates, a
 
         // 4. Replacing a helper a bundled widget imports is allowed; an unimported misnamed module is refused.
         const helperRel = "widgets/lf-options-settled.js";
-        const bundledHelper = yield* fs.readFileString(
-          pathService.join(root, "packages", "default", helperRel),
+        const bundledHelper = utf8.decode(
+          yield* readShipped(pathService.join(root, "packages", "default", helperRel)),
         );
         const makeHelperPkg = (name: string, modules: ReadonlyArray<string>) => {
           const pkg = pathService.join(tmp, name);

@@ -2,10 +2,10 @@
  * every surface (browser/AGENTS.md, "Controls are few and quiet"). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
-import { Atom, Html, Schema } from "/vendor/effect-ui.js";
+import { HtmlLocator } from "effect/ui/html/testing";
+import { Html, Schema } from "/vendor/effect-ui.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { mountChrome } from "./chrome-root.mjs";
+import { sceneTest } from "./effect-test.mjs";
 
 /** The button a view draws of `actionPress`, by its arguments after `h`. */
 function press(...args) {
@@ -27,25 +27,25 @@ function press(...args) {
       }
     },
   });
-  const host = document.createElement("div");
-  const root = mountChrome(Press, host, Atom.make({}));
-  const button = host.querySelector("button")?.cloneNode(true);
-  root.close();
-  if (refused) throw refused;
-  return button;
+  return sceneTest(Press, {}, (s) => {
+    if (refused) throw refused;
+    return s.get(HtmlLocator.role("button"));
+  });
 }
-const symbolOf = (control) =>
-  [...control.querySelectorAll(":scope > svg")].map((svg) => svg.dataset.lfSymbol);
+const symbolsOf = (button) =>
+  button.children
+    .filter((child) => child.tag === "svg")
+    .map((svg) => svg.attrs["data-lf-symbol"]);
 
 test("a symbol shows its action's symbol and says its name unless its label says more", () => {
   const retry = press("symbol", "", undefined, { action: "retry" });
-  assert.deepEqual(symbolOf(retry), ["retry"]);
-  assert.equal(retry.getAttribute("aria-label"), "Retry");
+  assert.deepEqual(symbolsOf(retry), ["retry"]);
+  assert.equal(retry.attrs["aria-label"], "Retry");
   const named = press("symbol", "", "Retry loading the file", { action: "retry" });
-  assert.equal(named.getAttribute("aria-label"), "Retry loading the file");
-  assert.deepEqual(symbolOf(named), ["retry"]);
+  assert.equal(named.attrs["aria-label"], "Retry loading the file");
+  assert.deepEqual(symbolsOf(named), ["retry"]);
   // Undo and Discard share the U-turn; the action, not the icon, is what a press names.
-  assert.deepEqual(symbolOf(press("mark", "", undefined, { action: "discard" })), [
+  assert.deepEqual(symbolsOf(press("mark", "", undefined, { action: "discard" })), [
     "undo",
   ]);
 });

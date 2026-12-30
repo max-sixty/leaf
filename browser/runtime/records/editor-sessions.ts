@@ -96,7 +96,7 @@ import { THREAD, threadPart } from "./thread/selectors.js";
 /** What a field holds as data another field takes up: its words, with whatever else its
  *  kind keeps, as `<leaf-text>` keeps its caret and undo history
  *  (annotations/composing/text-field.js, `FieldHeld`). */
-export type HeldField = { readonly text: string };
+type HeldField = { readonly text: string };
 /** A field presenting a session, a `leaf-text` (annotations/composing/text-field.js), by
  *  what a session reads of it and does to it. */
 type OwnerStep = (host: HTMLElement) => void;

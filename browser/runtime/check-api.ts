@@ -192,7 +192,7 @@ export {
   chromeSheet,
   chromeSharedClasses,
   marksSheet,
-  annotationSheets,
+  annotationSheet,
 } from "./base/stylesheets.js";
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry

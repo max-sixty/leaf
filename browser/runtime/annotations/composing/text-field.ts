@@ -20,16 +20,20 @@
  * field-editor-preview.js lists what is drawn). List markers reveal their source only inside the marker: the
  * caret after its trailing space is ready to type content, so even an empty new item
  * already shows its bullet or number. The user can move back into the marker to edit every source
- * character. The constructs come from the renderer that sends the message
+ * character. That line then stands as typed, its indent included and with no list's
+ * inset, and so does a line that so far holds only a marker's start: a list's inset
+ * shows only with its bullet or number. The constructs come from the renderer that sends the message
  * (`markdownTokens`), never from a second grammar, so the preview and the message agree
  * on what is a link, a heading or code.
  *
  * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
  * always the source, which is what the log holds. A key does what it does in a textarea,
- * except that Return and a fence's closing marks also write whitespace and markers:
- * - Return and Shift+Enter continue the quotes and list items the caret stands in, and on
- *   an empty one leave it. On a blank last line of an open code block they close it and
- *   begin the line below (field-editor-blocks.js, `leaveCode`).
+ * except that Return and a fence's closing marks also write or take whitespace and
+ * markers:
+ * - Return and Shift+Enter continue the quotes and list items the caret stands in. On an
+ *   empty one they take its marker, whether the user or an earlier Return wrote it, and
+ *   leave it. On a blank last line of an open code block they close it and begin the line
+ *   below (field-editor-blocks.js, `leaveCode`).
  * - Closing marks typed at the end of a fence's code move to a line of their own, where
  *   they close it, and a character typed straight after closing marks starts the line
  *   below (field-editor-settling.js, `fenceBreak`), so a fence is left as a code span is,
@@ -45,7 +49,8 @@
  * Every line of the source is a row, and every blank line a row of the words' height,
  * so each Return shows a line. The user chose this for how dependable it is: a line's
  * height follows from the words alone, so no caret move, click or selection lays a run
- * out again. A body the field edits in place draws its blocks by the same rule: a line of
+ * out again, except a list item's as its marker shows, since the line then leaves the
+ * list's inset. A body the field edits in place draws its blocks by the same rule: a line of
  * space for each source line it draws nothing for, such as a blank line or a link's
  * definition, which the field draws as a row of the words' height, a definition one row
  * tall until the caret comes to it, and touching where there is none (lib/markdown.js,
@@ -312,7 +317,7 @@ sheet.replaceSync(`
   .lf-md-item { margin-inline-start: var(--lf-list-inset); }
   /* The source's markers that open a line stand in the insets before its words, each as
      wide as its container's rule and inset, so each stands beside the rule it draws,
-     unseen while the caret is away, and revealing one moves no word: their run takes no
+     unseen while the caret is away, and revealing a quote's moves no word: their run takes no
      room, and stands back from the words by its own width. Every item of the run keeps
      its width, an inline mark too, such as the bold of words broken across the line
      before, which wraps the markers it covers and would otherwise shrink to its widest

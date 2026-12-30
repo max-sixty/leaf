@@ -15,12 +15,14 @@ import {
   FileSystem,
   Path,
   Predicate,
+  Ref,
   Result,
   Scope,
   Tracer,
 } from "effect";
 import {
   type Headers,
+  type HttpClient,
   HttpMiddleware,
   type HttpPlatform,
   HttpServerError,
@@ -45,6 +47,7 @@ import { decodeUtf8Strict, safeUnquote } from "../source/urls";
 import { canonicalPath, pluginRoot } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
 import { resourceResponse } from "./assets";
+import type { ConnectionHttpClient } from "./connections";
 import {
   PageRequest,
   type PageRequestContext,
@@ -66,6 +69,7 @@ import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_MESSAGE,
   KEY_COOKIE_MAX_AGE_SECONDS,
+  MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
   STRICT_COOKIE_SUFFIX,
   checkKeyAuthorization,
@@ -97,6 +101,8 @@ export type PageRouteServices =
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
+  | HttpClient.HttpClient
+  | ConnectionHttpClient
   | PageServices
   | RevisionCache
   | Inference
@@ -345,6 +351,7 @@ export const makePageRouteDispatcher =
       const response = yield* app.pipe(
         Effect.catchIf(HttpServerResponse.isHttpServerResponse, Effect.succeed),
         Effect.scoped,
+        Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
         Effect.provideService(PageRequest, routeCtx),
         Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
         Effect.provideContext(routeContext),
@@ -389,7 +396,8 @@ const bindBunServer = (hostname: string, port: number) =>
   BunHttpServer.make({
     hostname,
     port,
-    // Bun would refuse a body past 128 MiB without a word; `readBoundedBody` says why.
+    // Bun would refuse a body past 128 MiB without a word; `HttpServerRequest.MaxBodySize`
+    // (JSON routes) and `readBoundedBody` (`/api/media`) say why.
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     // A request its sender never finished holds the page's address until this ends.
     gracefulShutdownTimeout: "2 seconds",
@@ -454,6 +462,7 @@ interface StartPageServerCommonOptions {
   readonly serverId?: string | undefined;
   readonly extraHead?: string | undefined;
   readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
+  readonly runScript?: PageRequestContext["runScript"] | undefined;
 }
 
 export type StartPageServerOptions = StartPageServerCommonOptions &
@@ -469,6 +478,9 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
 
 export interface PageServerHandle {
   readonly pageDir: string;
+  /** When a browser last asked for anything, in epoch milliseconds. One that follows the
+   *  page's news goes on asking. */
+  readonly lastRequestAt: Effect.Effect<number>;
   readonly host: string;
   readonly bindHost: string;
   readonly port: number;
@@ -526,6 +538,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const basePageRoot = computePageRoot(canonicalDir, token);
   const pageScope = computePageScope(canonicalDir);
   const shutdownSignal = yield* Deferred.make<void>();
+  const lastRequestAt = yield* Ref.make(yield* Clock.currentTimeMillis);
+  const noteRequest = Clock.currentTimeMillis.pipe(
+    Effect.flatMap((now) => Ref.set(lastRequestAt, now)),
+  );
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
@@ -670,6 +686,8 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         serverId,
         token,
         shutdownSignal,
+        runScript: options.runScript,
+        noteRequest,
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },
@@ -677,6 +695,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         onFault,
         dispatch,
       };
+      yield* noteRequest;
       return yield* dispatch(
         ctx,
         request.modify({ url: `${encodedPagePath}${rawUrl.search}` }),
@@ -731,6 +750,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     source,
     app,
     shutdownSignal,
+    lastRequestAt: Ref.get(lastRequestAt),
     notifyChanged: source.notifyChanged,
     shutdown: Deferred.succeed(shutdownSignal, undefined).pipe(Effect.asVoid),
     awaitShutdown: Deferred.await(shutdownSignal),

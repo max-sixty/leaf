@@ -22,7 +22,7 @@ import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
 import { agentFindings } from "../agents/page-ops";
 import { actingOn, noteFindings } from "../platform/command-result";
 import {
-  FileLock,
+  type FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
@@ -68,8 +68,8 @@ import {
 } from "../source/revisions";
 import { DRAFTS_RECORD } from "../records/drafts-record";
 import {
-  PACKAGES_DIR,
   DRAFTS_FILE,
+  PACKAGES_DIR,
   canonicalPath,
   expandHome,
   initialized,
@@ -343,7 +343,28 @@ const writePlanRecord = Effect.fn("vendoring.writePlanRecord")(function* (
   yield* writeLayerRecord(pageDir, { packages: plan.packages });
 });
 
-const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
+const initFreshUnlocked = Effect.fn("vendoring.initFresh")(function* (
+  canonicalDir: string,
+  plan: PageInitPlan,
+): Effect.fn.Return<
+  {
+    readonly plan: PageInitPlan;
+    readonly errors: ReadonlyArray<string>;
+  },
+  FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | Claims
+> {
+  const claims = yield* Claims;
+  yield* claims.remove(canonicalDir);
+  yield* clearConnections(canonicalDir);
+  yield* clearBindings(canonicalDir);
+  yield* clearRenderReading(canonicalDir);
+  yield* writePlanRecord(canonicalDir, plan);
+  yield* startLog(canonicalDir);
+  return { plan, errors: [] };
+});
+
+const reinitUnlocked = Effect.fn("vendoring.reinit")(function* (
   pageDir: string,
   selected: ReadonlyArray<string> | undefined,
 ): Effect.fn.Return<
@@ -352,22 +373,9 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
     readonly errors: ReadonlyArray<string>;
   },
   RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Claims
+  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
-  const claims = yield* Claims;
   const canonicalDir = yield* canonicalPath(pageDir);
-
-  if (!(yield* initialized(canonicalDir))) {
-    const plan = yield* planPage(canonicalDir, selected, true);
-    yield* claims.remove(canonicalDir);
-    yield* clearConnections(canonicalDir);
-    yield* clearBindings(canonicalDir);
-    yield* clearRenderReading(canonicalDir);
-    yield* writePlanRecord(canonicalDir, plan);
-    yield* startLog(canonicalDir);
-    return { plan, errors: [] };
-  }
-
   return yield* withPageTransaction(canonicalDir, {}, (tx) =>
     Effect.gen(function* () {
       const plan = yield* planPage(canonicalDir, selected, false);
@@ -394,7 +402,6 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
   options?: { readonly deadline?: Duration.Input | undefined },
 ) {
   const claims = yield* Claims;
-  const fileLock = yield* FileLock;
   const leases = yield* Leases;
   if (
     harness !== null &&
@@ -411,9 +418,7 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
       const { errors } = yield* withRestartingServer(
         pageDir,
         lock,
-        fileLock.withLock(pageDir, () => initOrReinitUnlocked(pageDir, undefined), {
-          directory: true,
-        }),
+        reinitUnlocked(pageDir, undefined),
         options,
       );
       return errors.length > 0 ? agentFindings.unreadyReinit(pageDir, errors) : null;
@@ -460,7 +465,6 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;
-  const fileLock = yield* FileLock;
   const leases = yield* Leases;
   const claims = yield* Claims;
   const harnesses = yield* Harnesses;
@@ -502,25 +506,32 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
         reason: `${canonicalDir} is not initialized`,
       });
     }
-    const { plan } = yield* fileLock
-      .withLock(canonicalDir, () => initOrReinitUnlocked(canonicalDir, selected), {
-        directory: true,
-      })
-      .pipe(
-        Effect.onError(() =>
-          made
-            ? fs.readDirectory(canonicalDir).pipe(
-                Effect.flatMap((entries) =>
-                  entries.length === 0
-                    ? fs.remove(canonicalDir, { recursive: true })
-                    : Effect.void,
-                ),
-                Effect.ignore,
-              )
-            : Effect.void,
-        ),
+    const fresh = yield* Effect.gen(function* () {
+      // Validate package selection before acquiring `serving.lock` so refused inits
+      // leave no lockfile in a newly created or uninitialized folder.
+      const checked = yield* planPage(canonicalDir, selected, true);
+      return yield* Effect.scoped(
+        Effect.gen(function* () {
+          yield* leases.acquireServing(canonicalDir);
+          if (yield* initialized(canonicalDir)) return null;
+          return yield* initFreshUnlocked(canonicalDir, checked);
+        }),
       );
-    return yield* finish(plan);
+    }).pipe(
+      Effect.onError(() =>
+        made
+          ? fs.readDirectory(canonicalDir).pipe(
+              Effect.flatMap((entries) =>
+                entries.length === 0
+                  ? fs.remove(canonicalDir, { recursive: true })
+                  : Effect.void,
+              ),
+              Effect.ignore,
+            )
+          : Effect.void,
+      ),
+    );
+    if (fresh !== null) return yield* finish(fresh.plan);
   }
 
   const harness = yield* harnesses.fromEnv;
@@ -533,11 +544,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   }
 
   if (dryRun) {
-    const plan = yield* fileLock.withLock(
-      canonicalDir,
-      () => planPage(canonicalDir, selected, false),
-      { directory: true },
-    );
+    const plan = yield* planPage(canonicalDir, selected, false);
     return {
       page: canonicalDir,
       changed: plan.changed,
@@ -545,11 +552,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   }
 
   // Dry plan before stopping any running server.
-  const prePlan = yield* fileLock.withLock(
-    canonicalDir,
-    () => planPage(canonicalDir, selected, false),
-    { directory: true },
-  );
+  const prePlan = yield* planPage(canonicalDir, selected, false);
   if (!prePlan.changed) {
     return yield* finish(prePlan);
   }
@@ -563,11 +566,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
       return yield* withRestartingServer(
         canonicalDir,
         lock,
-        fileLock.withLock(
-          canonicalDir,
-          () => initOrReinitUnlocked(canonicalDir, selected),
-          { directory: true },
-        ),
+        reinitUnlocked(canonicalDir, selected),
       );
     }),
   );

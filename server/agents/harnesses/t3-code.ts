@@ -7,7 +7,9 @@
  */
 import {
   Cache,
+  Duration,
   Effect,
+  Exit,
   type FileSystem,
   Option,
   type Path,
@@ -359,28 +361,24 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         }),
     });
 
-    const snapshotCache = yield* Cache.make({
-      capacity: 128,
-      timeToLive: HARNESS_CACHE_TTL,
-      lookup: (key: string) => {
-        const sep = key.indexOf("\0");
-        return readThreadSnapshotUncached(key.slice(0, sep), key.slice(sep + 1));
+    const snapshotCache = yield* Cache.makeWith(
+      (key: readonly [threadId: string, stateDir: string]) =>
+        readThreadSnapshotUncached(key[0], key[1]),
+      {
+        capacity: 128,
+        // Never cache transient SQLite lock/IO errors across polls.
+        timeToLive: (exit) =>
+          Exit.isFailure(exit) || exit.value.kind === "unavailable"
+            ? Duration.zero
+            : HARNESS_CACHE_TTL,
       },
-    });
+    );
 
     const readSnapshot = (
       threadId: string,
       stateDir: string,
     ): Effect.Effect<T3ThreadSnapshot> =>
-      Effect.gen(function* () {
-        const key = `${threadId}\0${stateDir}`;
-        const snap = yield* Cache.get(snapshotCache, key);
-        // Never cache transient SQLite lock/IO errors across polls.
-        if (snap.kind === "unavailable") {
-          yield* Cache.invalidate(snapshotCache, key);
-        }
-        return snap;
-      });
+      Cache.get(snapshotCache, [threadId, stateDir]);
 
     const stateDirFor = (sessionId: string): Effect.Effect<string | undefined> =>
       sessions.readLifecycle(sessionId).pipe(

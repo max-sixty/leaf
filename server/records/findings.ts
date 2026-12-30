@@ -214,7 +214,7 @@ const ADMISSION_TEMPLATES = {
   "quoted-widget": {
     keeps: GUARANTEES.live,
     say: (_at, v) =>
-      `<${String(v["tag"])}> ${formatQuoted(String(v["widget"]))} stands inside an exhibit (\`exhibit\`)`,
+      `<${String(v["tag"])}> ${formatQuoted(String(v["widget"]))} stands inside a read-only demo (\`demo\`)`,
   },
   "foreign-destination": {
     keeps: GUARANTEES.admits,
@@ -376,6 +376,12 @@ const ADMISSION_TEMPLATES = {
     keeps: GUARANTEES.once,
     person: "This has already been undone",
     say: (_at, v) => `${String(v["undoes"])} has already been withdrawn`,
+  },
+  "ran-script": {
+    keeps: GUARANTEES.admits,
+    person: "This has already started, so it can't be undone",
+    say: (_at, v) =>
+      `${String(v["undoes"])} ran a package's script, which an undo doesn't take back`,
   },
   unundoable: {
     keeps: GUARANTEES.admits,

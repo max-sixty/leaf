@@ -7,7 +7,7 @@ import {
   Duration,
   Effect,
   Exit,
-  Fiber,
+  FiberSet,
   type FileSystem,
   Option,
   type PlatformError,
@@ -126,7 +126,12 @@ export interface HarnessInstance {
   readonly name: HarnessName;
   readonly session: string;
   readonly agent: string;
-  readonly job?: string | undefined;
+  /** What input can start the session again from once no process runs it. */
+  readonly saved?:
+    | (Extract<SessionOwner, { kind: "job" | "conversation" }> & {
+        readonly cwd: string;
+      })
+    | undefined;
   readonly appServerPid?: number | undefined;
 }
 
@@ -176,6 +181,12 @@ export interface HarnessRuntime {
     harness: HarnessInstance,
   ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes?: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  /**
+   * Whether a process has the session open now, on a harness whose sessions can outlive
+   * their process. A page of one that no process has open is served only while it is
+   * read (`watchServiceLifetime`).
+   */
+  readonly sessionOpen?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly normalizeHookPayload?: (
     payload: HookPayload,
   ) => Effect.Effect<HookPayload, PlatformError.PlatformError>;
@@ -313,14 +324,14 @@ export const makeObservedSpawner = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
 ) =>
   Effect.gen(function* () {
-    const pending = new Set<Fiber.Fiber<void, never>>();
+    const pending = yield* FiberSet.make<void, never>();
 
+    // Runs before `FiberSet.make`'s interrupt finalizer (LIFO).
     yield* Effect.addFinalizer(() =>
-      pending.size === 0
-        ? Effect.void
-        : Effect.forEach([...pending], (fiber) => Fiber.await(fiber), {
-            concurrency: "unbounded",
-          }).pipe(Effect.timeoutOption("3 seconds"), Effect.asVoid),
+      FiberSet.awaitEmpty(pending).pipe(
+        Effect.timeoutOption("3 seconds"),
+        Effect.asVoid,
+      ),
     );
 
     const spawnObserved = (
@@ -328,6 +339,7 @@ export const makeObservedSpawner = (
       args: ReadonlyArray<string>,
       options: {
         readonly env: Readonly<Record<string, string | undefined>>;
+        readonly cwd?: string | undefined;
         readonly stdin?: string | undefined;
         readonly onFailure?:
           | ((code: number, detail: string) => Effect.Effect<void>)
@@ -339,6 +351,7 @@ export const makeObservedSpawner = (
         const spawned = yield* spawner
           .spawn(
             ChildProcess.make(command, args, {
+              ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
               env: options.env,
               extendEnv: true,
               detached: true,
@@ -362,33 +375,39 @@ export const makeObservedSpawner = (
         const handle = spawned.value;
         const observeFailure = options.onFailure;
 
-        const watcher = yield* Effect.gen(function* () {
-          const [stderrText, status] = yield* Effect.all(
-            [
-              Stream.mkString(Stream.decodeText(handle.stderr)).pipe(
-                Effect.orElseSucceed(() => ""),
-              ),
-              handle.exitStatus,
-            ],
-            { concurrency: "unbounded" },
-          );
-          const code = status._tag === "Exited" ? Number(status.code) : 1;
-          if (code !== 0 && observeFailure !== undefined) {
-            yield* observeFailure(code, stderrText.trim());
-          }
-        }).pipe(
-          Effect.ignore,
-          Effect.ensuring(Scope.close(spawnScope, Exit.void)),
-          Effect.forkDetach,
+        yield* FiberSet.run(
+          pending,
+          Effect.gen(function* () {
+            const [stderrText, status] = yield* Effect.all(
+              [
+                Stream.mkString(Stream.decodeText(handle.stderr)).pipe(
+                  Effect.orElseSucceed(() => ""),
+                ),
+                handle.exitStatus,
+              ],
+              { concurrency: "unbounded" },
+            );
+            const code = status._tag === "Exited" ? Number(status.code) : 1;
+            if (code !== 0 && observeFailure !== undefined) {
+              yield* observeFailure(code, stderrText.trim());
+            }
+          }).pipe(Effect.ignore, Effect.ensuring(Scope.close(spawnScope, Exit.void))),
         );
-        pending.add(watcher);
-        watcher.addObserver(() => {
-          pending.delete(watcher);
-        });
         return true;
       });
 
     return { spawnObserved };
+  });
+
+/** The file a session's record says its conversation is saved in, while it is there. */
+export const savedTranscript = (
+  fs: FileSystem.FileSystem,
+  session: SessionLifecycle | null,
+): Effect.Effect<string | undefined> =>
+  Effect.gen(function* () {
+    const saved = session?.transcriptPath;
+    if (saved === undefined || saved.length === 0) return undefined;
+    return (yield* isRegularFile(fs, saved)) ? saved : undefined;
   });
 
 /** Overlay stripping all harness identity variables for `ChildProcess.make(..., { extendEnv: true })`. */

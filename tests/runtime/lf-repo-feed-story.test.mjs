@@ -56,7 +56,7 @@ const story = (run, kept) =>
     const steps = yield* Story.make(RepoFeed, {
       id: "repo-feed",
       value: reading,
-      exhibit: false,
+      readonly: false,
       ...(kept && { kept }),
     });
     steps.shared(StoryAges, {});

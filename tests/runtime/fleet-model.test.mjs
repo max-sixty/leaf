@@ -34,6 +34,7 @@ import {
   railEntries,
   rowTooltipDetail,
   rowSubtitle,
+  sessionsWithoutPage,
   steppingOrder,
   heldGoals,
   stillGiven,
@@ -414,7 +415,7 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
   const drawn = (summary) =>
     summary.map(({ title, questions }) => [
       title,
-      questions.map(({ session, left }) => (left ? `${session}, left` : session)),
+      questions.map(({ pageTitle, left }) => (left ? `${pageTitle}, left` : pageTitle)),
     ]);
   assert.deepEqual(drawn(asked(["a", "b", "d"])), [
     ["Count the birds", ["A"]],
@@ -507,7 +508,7 @@ test("j and k go on from where an answered page's row stood", () => {
   assert.deepEqual(steppingOrder(listed([]), "b", null), entered);
 });
 
-test("a session left with only messages to read drops below the rest, whatever its rank", () => {
+test("a session left with only messages to read moves to Unread, whatever its rank", () => {
   const news = [{ id: "t1", title: "T", last_unread: "m1" }];
   const listed = (questions) =>
     normalizePages(
@@ -550,12 +551,13 @@ test("a session left with only messages to read drops below the rest, whatever i
   ]);
   const answered = listed([]);
   const after = syncRailOrder(railEntries(answered), {}, before.order, before.seq);
-  assert.deepEqual(keys(sections(answered, after.order, ranked)[0]), [
-    "works",
-    "awaiting_user",
-    "silent",
-    "top",
-  ]);
+  assert.deepEqual(
+    sections(answered, after.order, ranked).map((s) => [s.id, keys(s)]),
+    [
+      ["needs_attention", ["works", "awaiting_user", "silent"]],
+      ["unread", ["top"]],
+    ],
+  );
 });
 
 test("the agent's rank orders rows within each group, with rows it left out last", () => {
@@ -1073,6 +1075,26 @@ test("a request stands from its press until the thread answering it is resolved"
     ],
   );
 
+  // A launch that started a session stands for it, its thread resolved, until the session
+  // holds a page Fleet lists or runs no more, and the session has no second row.
+  data.answers.r3.session = "importer";
+  const running = [
+    { harness: "claude-code", session: "importer", name: "", cwd: null },
+  ];
+  const started = (unpaged) =>
+    fleetRequests(state, data, threads, unpaged).filter(({ id }) => id === "r3");
+  assert.deepEqual(
+    started(running).map(({ title, line, thread: opens }) => [title, line, opens]),
+    [["Port the importer", "Started · Claude Code in leaf", "t3"]],
+  );
+  assert.deepEqual(started(sessionsWithoutPage(running, ["importer"])), []);
+  assert.deepEqual(started([]), []);
+  const foot = (requests) =>
+    buildRailSections([], { ...OPTIONS, requests, sessions: running }).flatMap(
+      ({ sessions }) => sessions,
+    );
+  assert.deepEqual([foot([]).length, foot(started(running)).length], [1, 0]);
+
   const pages = normalizePages(
     [
       livePage({ page_key: "p", title: "Importer", threads: { open: 1, unread: 1 } }),
@@ -1090,18 +1112,20 @@ test("a request stands from its press until the thread answering it is resolved"
     ]);
   // The end of a session has no row of its own, since that session's row says it.
   const asked = ["New session", "Reword the docs"];
-  const quiet = ["Quiet", 1, ["Codex port"]];
+  const rest = [
+    ["Unread", undefined, ["Importer"]],
+    ["Quiet", 1, ["Codex port"]],
+  ];
   assert.deepEqual(sections(), [
     ["Requests", undefined, asked],
-    ["Needs attention", undefined, ["Fix the flake", "Importer"]],
-    quiet,
+    ["Needs attention", undefined, ["Fix the flake"]],
+    ...rest,
   ]);
   // While the reader is in the sidebar, a request stays where they last saw it, and a
   // launch they make then stays where it was drawn.
   assert.deepEqual(sections({ heldRequests: {} }), [
     ["Requests", undefined, [...asked, "Fix the flake"]],
-    ["Needs attention", undefined, ["Importer"]],
-    quiet,
+    ...rest,
   ]);
   // Once its answer needs the user, it has one, as they leave the sidebar.
   data.answers.r5 = answer("t5", "End it? Unpushed commits");
@@ -1110,12 +1134,12 @@ test("a request stands from its press until the thread answering it is resolved"
   assert.deepEqual(sections(waiting)[1], [
     "Needs attention",
     undefined,
-    ["End Old survey", "Fix the flake", "Importer"],
+    ["End Old survey", "Fix the flake"],
   ]);
   assert.deepEqual(sections({ ...waiting, heldRequests: { r1: true } })[1], [
     "Needs attention",
     undefined,
-    ["Fix the flake", "Importer"],
+    ["Fix the flake"],
   ]);
   assert.deepEqual(sections({ group: "repo" })[0], [
     "Requests",
@@ -1126,7 +1150,7 @@ test("a request stands from its press until the thread answering it is resolved"
   // them: an answered request, then the pages a band shows.
   assert.deepEqual(sections({ search: "codex" }), [
     ["Requests", undefined, ["Reword the docs"]],
-    quiet,
+    ["Quiet", 1, ["Codex port"]],
   ]);
   assert.deepEqual(railRows(drawn({ search: "codex" })), ["r2", "q"]);
   assert.deepEqual(railRows(drawn()), ["r2", "r1", "p"]);

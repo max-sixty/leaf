@@ -9,6 +9,7 @@
 import {
   Cause,
   Clock,
+  DateTime,
   Duration,
   Effect,
   Equal,
@@ -268,8 +269,9 @@ export const startListingPublisher = Effect.fn(
       if (options.onMoved !== undefined) yield* options.onMoved;
 
       const nextIso = folded.listing.activity.next_transition_at;
-      const parsed = nextIso === null ? Number.NaN : Date.parse(nextIso);
-      const nextTransitionMs = parsed > nowMs ? parsed : null;
+      const parsed =
+        nextIso === null ? null : DateTime.makeUnsafe(nextIso).epochMilliseconds;
+      const nextTransitionMs = parsed !== null && parsed > nowMs ? parsed : null;
 
       if (
         lastListing === null ||

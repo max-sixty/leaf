@@ -145,7 +145,8 @@ test("authored non-decorative images are zoomable regardless of path and interac
     host.querySelector("#standalone").dispatchEvent(standaloneClick);
     assert.equal(standaloneClick.defaultPrevented, true);
     await setImmediate();
-    assert.equal(opened()?.image.from, host.querySelector("#standalone"));
+    assert.equal(opened()?.image.url, host.querySelector("#standalone").src);
+    assert.equal(opened()?.image.alt, "Chart screenshot");
   } finally {
     documentRuntime.registry.set(viewerOpening, null);
     stopHearing();

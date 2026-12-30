@@ -29,7 +29,7 @@
  * editor opened again on the words the last one closed on, as after a save, goes on with
  * its undo history, so ⌘Z there walks back the typing that made them.
  *
- * Single-tree Effect UI: `Draft` reads `widgetProps` (`id`, `state`, `exhibit`, `scope`),
+ * Single-tree Effect UI: `Draft` reads `widgetProps`,
  * publishes its `text` output via `WidgetOutput`, gives its keys from its view
  * (`withKeys`, on the open editor too, which carries their `field`), and draws the saved
  * Markdown inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the
@@ -1011,7 +1011,7 @@ export const Draft = Html.component({
       optional: true,
       // The draft's source as a Markdown file, which a quoted draft doesn't give.
       report: (model, props) => ({
-        text: props.exhibit
+        text: props.readonly
           ? undefined
           : {
               name: `${props.id ?? ""}.md`,
@@ -1027,7 +1027,7 @@ export const Draft = Html.component({
   init: ($) => {
     const id = $.props.id ?? "";
     const { saved, fresh } = readingOf($.props.state);
-    const { text, began } = $.props.exhibit
+    const { text, began } = $.props.readonly
       ? { text: saved, began: fresh }
       : opening(id, fresh);
     const pending = text === saved ? null : text;
@@ -1144,14 +1144,14 @@ export const Draft = Html.component({
     RefusedSave: ($) => $.evolve({ submitted: null, failed: true, confirming: false }),
   },
   subscriptions: ({ model, props }) =>
-    props.exhibit ? [] : draftSubscriptions(model, props.id ?? ""),
+    props.readonly ? [] : draftSubscriptions(model, props.id ?? ""),
   view: (h, model) => {
     const { saved, available, fresh } = readingOf(h.props.state);
     const body = h.lazy(drawBody, model.drawn);
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
-    if (h.props.exhibit) return drawRoot(h, (root) => root.children(body));
+    if (h.props.readonly) return drawRoot(h, (root) => root.children(body));
     const { editing, opened, submitted, failed, confirming, typing, armed, fold } =
       model;
     const id = h.props.id ?? "";

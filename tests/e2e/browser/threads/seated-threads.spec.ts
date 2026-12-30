@@ -112,8 +112,8 @@ function boundedSeatPage(steps: number, bound: string): string {
   ).join("");
   return leafPage(
     "bounded seat",
-    `<h1 id="h">Three jobs</h1>${SEAT_FILLER}<lf-test-plan id="hub" label="Before the frost" data-bound="${bound}">${tasks}<lf-test-task id="jobs" status="active" talk><strong>Which jobs are worth starting?</strong> The mounts came down in January.</lf-test-task></lf-test-plan>${SEAT_FILLER}`,
-    { head: "<style>#hub { --lf-bound: 18rem; }</style>" },
+    `<h1 id="h">Three jobs</h1>${SEAT_FILLER}<lf-test-plan id="hub" label="Before the frost" data-scrollable="${bound}">${tasks}<lf-test-task id="jobs" status="active" talk><strong>Which jobs are worth starting?</strong> The mounts came down in January.</lf-test-task></lf-test-plan>${SEAT_FILLER}`,
+    { head: "<style>#hub { --lf-scroll-height: 18rem; }</style>" },
   );
 }
 
@@ -129,7 +129,7 @@ async function seatedPage(
       served: await serve(
         leafPage(
           "bounded seat",
-          `<h1 id="h">Three jobs</h1>${SEAT_FILLER}<lf-test-plan id="hub" label="Before the frost"><lf-test-task id="jobs" status="active" talk data-bound="start"><strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>${SEAT_FILLER}`,
+          `<h1 id="h">Three jobs</h1>${SEAT_FILLER}<lf-test-plan id="hub" label="Before the frost"><lf-test-task id="jobs" status="active" talk data-scrollable="start"><strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>${SEAT_FILLER}`,
         ),
       ),
       host: "#jobs",

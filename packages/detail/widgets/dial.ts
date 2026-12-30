@@ -2,9 +2,9 @@
  *
  * Single-tree Effect UI:
  * - `<lf-dial id="...">` wraps its governed sections as authored children (`content: "markup"`).
- * - The view draws `<lf-dial>` itself (`drawRoot`): the control bar
- *   (`.lf-dial-bar`, carrying `data-lf-root-header`) and hang preview panel, followed by
- *   all governed `Source` children drawn directly via `drawSource` (no wrapper).
+ * - The view draws `<lf-dial>` itself (`drawRoot`): the bar (`.lf-dial-bar`, carrying
+ *   `data-lf-root-header`) holding the control and its hang preview panel, followed by all
+ *   governed `Source` children drawn directly via `drawSource` (no wrapper).
  * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting questions:
  *   the blocks the page breaks into, which of them Skim keeps, and the runs it folds.
  *   `DialReading` reads what in the dial asks the user something, and derives the plan
@@ -94,7 +94,7 @@ const GHOST = "data-lf-dial-ghost";
 const TALL = 112;
 const ROW = 3;
 
-const minutes = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`;
+const minutes = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))}m`;
 const secondsAt = (block: Sized, depth: Depth) =>
   depth === "skim"
     ? block.skim
@@ -1035,47 +1035,52 @@ const Dial = Html.component({
       .class("lf-dial-bar")
       .attr("data-lf-gen", "1")
       .attr("data-lf-root-header", "")
-      // The sheets hang from the bar, so the pointer is on them while it is in it.
-      .on("pointerleave", Message.PointedAway())
       .children(
-        radioGroup(h, {
-          className: "lf-dial-depths",
-          label: "How much to show",
-          items: DEPTHS,
-          optionClass: "lf-dial-depth",
-          value: (name) => name,
-          checked: (name) => name === depth,
-          onPick: (name) => Message.Chosen({ depth: name }),
-          render: (button, name, { checked }) =>
-            button
-              .attr("data-lf-dial", name)
-              .attr(PARTIAL, checked && partial ? "" : undefined)
-              .on("pointermove", ({ pointerType }) =>
-                pointerType === "touch" ? undefined : Message.Pointed({ depth: name }),
-              )
-              .on("pointerdown", ({ pointerType }) =>
-                pointerType === "touch" ? undefined : Message.Pressed(),
-              )
-              .on("focus", ({ focusVisible }) =>
-                focusVisible ? Message.PointedAtOnce({ depth: name }) : undefined,
-              )
-              .on("blur", Message.PointedAway())
-              .on("click", (press) =>
-                checked && plainClick(press)
-                  ? Message.Chosen({ depth: name })
-                  : undefined,
-              )
-              .children(
-                LABELS[name],
-                h.span.class("lf-dial-time").children(` ${minutes(sizes[name])}`),
-              ),
-        }),
         h.div
-          .attrs(offerAttributes("div", "lf-dial-hang-panel"))
-          .attr("aria-hidden", "true")
-          .attr("data-lf-open", preview ? "" : undefined)
-          .on("mousedown", () => undefined, keepsFocus)
-          .children(preview ? sizeHang(h, sizes, depth, preview) : null),
+          .class("lf-dial-control")
+          // The sheets hang from the control, so the pointer is on them while it is in it.
+          .on("pointerleave", Message.PointedAway())
+          .children(
+            radioGroup(h, {
+              label: "How much to show",
+              items: DEPTHS,
+              optionClass: "lf-dial-depth",
+              value: (name) => name,
+              checked: (name) => name === depth,
+              onPick: (name) => Message.Chosen({ depth: name }),
+              render: (button, name, { checked }) =>
+                button
+                  .attr("data-lf-dial", name)
+                  .attr(PARTIAL, checked && partial ? "" : undefined)
+                  .on("pointermove", ({ pointerType }) =>
+                    pointerType === "touch"
+                      ? undefined
+                      : Message.Pointed({ depth: name }),
+                  )
+                  .on("pointerdown", ({ pointerType }) =>
+                    pointerType === "touch" ? undefined : Message.Pressed(),
+                  )
+                  .on("focus", ({ focusVisible }) =>
+                    focusVisible ? Message.PointedAtOnce({ depth: name }) : undefined,
+                  )
+                  .on("blur", Message.PointedAway())
+                  .on("click", (press) =>
+                    checked && plainClick(press)
+                      ? Message.Chosen({ depth: name })
+                      : undefined,
+                  )
+                  .children(
+                    LABELS[name],
+                    h.span.class("lf-dial-time").children(` ${minutes(sizes[name])}`),
+                  ),
+            }),
+            h.div
+              .attrs(offerAttributes("div", "lf-dial-hang-panel"))
+              .attr("aria-hidden", "true")
+              .attr("data-lf-open", preview ? "" : undefined)
+              .on("mousedown", () => undefined, keepsFocus)
+              .children(preview ? sizeHang(h, sizes, depth, preview) : null),
+          ),
       );
 
     return drawRoot(h, (root) =>

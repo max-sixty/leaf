@@ -3,7 +3,7 @@
    updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
    `drawSource` / `data-lf-authored`, `withKeys`, `Contribute` (margin entries), `HtmlCommand`,
    `Busy`, `ShowFailure`, `drawRoot`, `declare()`, `Kept` tab storage, and
-   `widgetProps.exhibit`. */
+   `widgetProps.readonly`. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { settled } from "./timing.mjs";
@@ -109,7 +109,7 @@ const registrySnapshot = {
   $layer: { identity: "effect-widget" },
   $modules: /** @type {Record<string, string>} */ ({}),
   $states: /** @type {Record<string, unknown>} */ ({}),
-  "lf-sample": { exhibit: true },
+  "lf-sample": { demo: true },
 };
 const authoredWidgets = new Map();
 const DECIDE_SPEC = { unit: "widget", record: { kind: "value" } };
@@ -240,7 +240,7 @@ function mountMarkup(html, { onError, keys = false } = {}) {
     t.innerHTML = markup;
     return walkSource(t.content, { keyOf: (el) => el.id || freshKey() });
   };
-  const tree = mountTree(host, walk(html), keys);
+  const tree = mountTree(host, walk(html), { keys });
   return {
     host,
     revise: (nextHtml) => tree.revise(walk(nextHtml)),
@@ -4687,7 +4687,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   ]);
 });
 
-test("Seat supplies widgetProps.exhibit and updates it when a revision moves a widget across an exhibit boundary", async () => {
+test("Seat supplies widgetProps.readonly and updates it when a revision moves a widget across an exhibit boundary", async () => {
   const Probe = Html.component({
     name: "ExhibitProbe",
     props: Schema.Struct({ ...widgetProps }),
@@ -4699,7 +4699,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     view: (h) =>
       drawRoot(h, (root) =>
         root.children(
-          h.span.class("probe").children(h.props.exhibit ? "quoted" : "live"),
+          h.span.class("probe").children(h.props.readonly ? "quoted" : "live"),
         ),
       ),
   });
@@ -4715,7 +4715,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     assert.equal(live()?.querySelector(".probe")?.textContent, "live");
     assert.equal(quoted()?.querySelector(".probe")?.textContent, "quoted");
 
-    // Moving `#live` into `<lf-sample>` (`exhibit: true`) updates `widgetProps.exhibit`.
+    // Moving `#live` into `<lf-sample>` (`demo: true`) updates `widgetProps.readonly`.
     mountedTree.revise(
       `<lf-sample id="ex"><${tag} id="quoted"></${tag}><${tag} id="live"></${tag}></lf-sample>`,
     );
@@ -4723,7 +4723,7 @@ test("Seat supplies widgetProps.exhibit and updates it when a revision moves a w
     await settled();
     assert.equal(live()?.querySelector(".probe")?.textContent, "quoted");
 
-    // Moving `#live` back out restores `exhibit: false`.
+    // Moving `#live` back out restores `readonly: false`.
     mountedTree.revise(
       `<${tag} id="live"></${tag}><lf-sample id="ex"><${tag} id="quoted"></${tag}></lf-sample>`,
     );
@@ -4827,7 +4827,7 @@ test("a widget that goes while it holds the page gives its work up, and one whos
   }
 });
 
-test("a revision that redraws a data-bound widget as another tag at its id holds the page until the new widget has drawn", async () => {
+test("a revision that redraws a data-scrollable widget as another tag at its id holds the page until the new widget has drawn", async () => {
   const holding = createStateAtom(false);
   const inputs = {
     decl: {

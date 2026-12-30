@@ -33,7 +33,7 @@ const Message = UiSchema.TaggedEnum({
   },
 });
 
-const AgentWork = Html.component({
+export const AgentWork = Html.component({
   name: "AgentWork",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
@@ -55,7 +55,7 @@ const AgentWork = Html.component({
           ? h.button
               .attrs(buttonAttributes("row", "lf-agent-line"))
               .attr("data-lf-echo", "")
-              .attr("disabled", h.props.exhibit ? "" : undefined)
+              .attr("disabled", h.props.readonly ? "" : undefined)
               .on(
                 "click",
                 thread

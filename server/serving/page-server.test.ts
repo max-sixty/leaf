@@ -27,6 +27,7 @@ import defaultPackageRegistry from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
+import { eventually } from "../agents/test-helpers";
 import { relPkg } from "../commands/cli-test-helpers";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
@@ -668,7 +669,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
                 Cookie: cookieHeader,
                 "Content-Type": "application/json",
               },
-              body: JSON.stringify({ prompt: "hi" }),
+              body: JSON.stringify({ input: "hi", schema: { type: "object" } }),
             }),
           );
           expect(llmRes.status).toBe(200);
@@ -765,11 +766,22 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const { pageDir } = yield* setupLivePage;
           const server = yield* startPageServer({ pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
+          const news = `${server.origin}${server.pageRoot}/api/news?pages=1`;
 
-          const sse = yield* openSseReader(
-            `${server.origin}${server.pageRoot}/api/news?pages=1`,
-            { Cookie: cookieHeader },
+          // A tab that follows the news goes on asking.
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* (yield* openSseReader(news, { Cookie: cookieHeader })).nextEvent();
+              const from = yield* server.lastRequestAt;
+              yield* eventually(
+                server.lastRequestAt.pipe(
+                  Effect.map((at) => (at > from ? true : undefined)),
+                ),
+              );
+            }),
           );
+
+          const sse = yield* openSseReader(news, { Cookie: cookieHeader });
 
           // Initial news + pages frames arrive immediately
           const first = yield* sse.nextEvent();

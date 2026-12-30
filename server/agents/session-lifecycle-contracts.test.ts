@@ -173,7 +173,10 @@ describe("agents/session-lifecycle contracts", () => {
           assert.strictEqual(after.generation, before.generation);
           assert.strictEqual(turnIdOf(after), "provider");
           assert.isTrue(after.providerNamedTurns);
-          assert.deepStrictEqual(after.owner, { kind: "pid", pid: process.pid });
+          assert.deepStrictEqual(after.owner, {
+            kind: "conversation",
+            pid: process.pid,
+          });
         });
       }
 
@@ -437,7 +440,7 @@ describe("agents/session-lifecycle contracts", () => {
           assert.isTrue(yield* Claims.use((c) => c.isActive(held)));
           assert.strictEqual(yield* fs.readFileString(claimFile), claimBytes);
           assert.deepStrictEqual(held.session!.owner, {
-            kind: "pid",
+            kind: "conversation",
             pid: process.pid,
           });
           assert.isFalse(isTurnOpen(held.session));

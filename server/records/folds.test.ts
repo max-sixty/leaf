@@ -1144,7 +1144,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       }),
       ev({ kind: "undo", id: "u1", seq: 2, ts: NOW, author: "user", undoes: "c1" }),
     ];
-    const undo = new UndoReading(uEvents);
+    const undo = new UndoReading(uEvents, EMPTY_COMPOSED_REGISTRY);
     expect(undo.withdrawn.has("c1")).toBe(true);
     expect(undo.error({ kind: "undo", author: "user", undoes: "c1" })?.code).toBe(
       "withdrawn-event",

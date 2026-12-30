@@ -29,13 +29,41 @@
         "diagnosticSeverity": {
           "unstableApiUsage": "off",
           "experimentalApiUsage": "off",
+          "globalDate": "error",
+          "globalDateInEffect": "error",
+          "globalTimers": "error",
+          "globalTimersInEffect": "error",
+          "nodeBuiltinImport": "error",
+          "processEnv": "error",
+          "processEnvInEffect": "error",
+          "runEffectInsideEffect": "error",
           "unsafeEffectTypeAssertion": "error",
           "promiseRaceInEffect": "error",
           "promiseAllInEffect": "error",
           "globalConsoleInEffect": "error",
           "globalRandomInEffect": "error",
           "cryptoRandomUUIDInEffect": "error"
-        }
+        },
+        "overrides": [
+          {
+            "include": ["test/**/*.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "globalDate": "off",
+                "globalTimers": "off",
+                "nodeBuiltinImport": "off"
+              }
+            }
+          },
+          {
+            "include": ["../server/platform/**/*.ts"],
+            "options": {
+              "diagnosticSeverity": {
+                "nodeBuiltinImport": "off"
+              }
+            }
+          }
+        ]
       }
     ]
   },

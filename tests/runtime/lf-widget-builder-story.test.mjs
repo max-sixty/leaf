@@ -7,7 +7,7 @@ import { WidgetBuilder } from "../fixtures/pages/dynamic-widgets.page/widgets/lf
 
 test("One request starts two independent arms and a failed arm leaves the other working", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(WidgetBuilder, { exhibit: false });
+    const story = yield* Story.make(WidgetBuilder, { readonly: false });
     // A widget with no id has no tab store to keep what is typed in.
     story.send({ _tag: "Typed", text: "Build a picker" }).expectNone();
     story.send({ _tag: "Submitted", input: "Build a picker", at: 12 });
@@ -66,7 +66,7 @@ test("One request starts two independent arms and a failed arm leaves the other 
 test("typing a request keeps it in the tab for a reload", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(WidgetBuilder, {
-      exhibit: false,
+      readonly: false,
       id: "builder",
       scope: { kind: "page" },
     });

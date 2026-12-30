@@ -81,11 +81,12 @@ they are in and the secondary controls named below.
 
 - **The record is what was typed.** A Markdown field draws formatting over the user's
   words, and the log holds what a plain text box would, the spaces and lines at either
-  end included. Only Return and a fence's closing marks write more, and only whitespace
-  and markers (`runtime/annotations/composing/text-field.js` lists what). The maintainer
-  chose this over keys that act on a marker as the field draws it, such as a Backspace
-  that takes a bullet whole or a Tab that nests an item. Check: the "Record" rule in
-  `tests/runtime/field-editor.test.mjs`.
+  end included. Only Return and a fence's closing marks do otherwise, and they write or
+  take only whitespace and markers: Return on an empty list item takes its marker, even
+  one the user typed (`runtime/annotations/composing/text-field.js` lists each case). The
+  maintainer chose this over keys that act on a marker as the field draws it, such as a
+  Backspace that takes a bullet whole or a Tab that nests an item. Check: the "Record"
+  rule in `tests/runtime/field-editor.test.mjs`.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.

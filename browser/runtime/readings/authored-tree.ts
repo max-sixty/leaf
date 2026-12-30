@@ -7,7 +7,7 @@
    `SourceElement` / string trees marked with `Equal.byReferenceUnsafe`, so unchanged
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
    authored `attrs`, its computed declared registry `marks` (`readings/declared-marks.ts`),
-   its `scope` (`page` vs `message`), whether it sits inside an `exhibit`, and whether the
+   its `scope` (`page` vs `message`), whether it sits inside a readonly `demo`, and whether the
    browser matches its parent's declared `views.members` selector on it (`view`), which
    draws it as a view member (`data-lf-view`).
 
@@ -232,7 +232,7 @@ const scrolls = (node: MutableSource, marks: Readonly<Record<string, string>>) =
   (sidewaysBlock(node.tag, (name) => node.attrs[name]) ||
     (marks[kernelMarks.content.attribute] === "data" &&
       !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
-    Object.hasOwn(marks, kernelMarks.bound.attribute));
+    Object.hasOwn(marks, kernelMarks.scrollable.attribute));
 
 const isOpaqueTag = (
   element: Element,
@@ -341,14 +341,14 @@ export function walkSource(
   );
 
   // Stamp pane scroll marks and external links (`opensElsewhere`) onto
-  // `declaredMarks` in the same pass, then freeze bottom-up with `inExhibit` top-down.
+  // `declaredMarks` in the same pass, then freeze bottom-up with `inReadonly` top-down.
   // A link that leaves the page opens in a new tab where its author set no `target`,
   // as a Markdown link does (records/page-markdown.js, `pageLinks`), so the page and
   // the thread the reader followed it from stay open; the author's `target` outranks the
   // mark (`mergeSourceAttrs`).
   const freezeNode = (
     node: MutableSource,
-    inExhibit: boolean,
+    inReadonly: boolean,
     paneBody: boolean,
   ): SourceElement => {
     const marks: Record<string, string> = {
@@ -369,8 +369,8 @@ export function walkSource(
     if (isPane) marks[PAGE_PAINT_ATTRIBUTE.scrollHost] = "body";
     if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
     else if (scrolls(node, marks)) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
-    const childExhibit =
-      inExhibit || Object.hasOwn(marks, kernelMarks.exhibit.attribute);
+    const childReadonly =
+      inReadonly || Object.hasOwn(marks, kernelMarks.demo.attribute);
     let foundPaneBody = false;
     const frozenChildren: SourceNode[] = node.children.map((child) => {
       if (typeof child === "string") return child;
@@ -384,7 +384,7 @@ export function walkSource(
         foundPaneBody = true;
         markBody = true;
       }
-      return freezeNode(child, childExhibit, markBody);
+      return freezeNode(child, childReadonly, markBody);
     });
     const frozenMarks = Object.keys(marks).length ? Object.freeze(marks) : undefined;
     return sealed({
@@ -400,7 +400,7 @@ export function walkSource(
       ...(node.code && { code: true }),
       ...(node.view && { view: true }),
       scope,
-      inExhibit,
+      inReadonly,
     });
   };
 

@@ -30,9 +30,9 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   scrollSurface: "data-lf-scroll",
   scrollHost: "data-lf-scroll-host",
   scrolls: "data-lf-scrolls",
-  // On a bounded block whose scrolling is delegated to an inner `[data-lf-bound-box]`
+  // On a bounded block whose scrolling is delegated to an inner `[data-lf-scroll-box]`
   // element (readings/bounds.js; base.css stops bounding the host while set).
-  boundInner: "data-lf-bound-inner",
+  scrollInner: "data-lf-scroll-inner",
   moreBefore: "data-lf-more-before",
   moreAfter: "data-lf-more-after",
   scrollDirection: "data-lf-scroll-direction",

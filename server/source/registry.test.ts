@@ -429,14 +429,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.include(pageLayer.text, "leave it out of this registry");
     });
 
-    it("resolves valid attribute $refs in exhibit.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
+    it("resolves valid attribute $refs in demo.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
       const makeRefWidget = (whenMode: string): RegistryObject => ({
         description: "Widget using $defs in attributes.",
         attributes: {
           $defs: { mode: { enum: ["ok", "warn"] } },
           properties: { mode: { $ref: "#/$defs/mode" } },
         },
-        exhibit: { when: { mode: [whenMode] } },
+        demo: { when: { mode: [whenMode] } },
       });
 
       // Accepted value ("ok") succeeds in both a package and page/registry.json
@@ -494,7 +494,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           description: "text",
           properties: { mode: { $ref: "#/description" } },
         },
-        exhibit: { when: { mode: ["ok"] } },
+        demo: { when: { mode: ["ok"] } },
       };
       const nonSchemaFinding = expectFindingCode(
         composeRegistry({
@@ -558,12 +558,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const impossibleToneWidget: RegistryObject = {
         description: "Tests impossible tone.",
         attributes: { properties: { tone: true } },
-        exhibit: { when: { tone: ["not-a-tone"] } },
+        demo: { when: { tone: ["not-a-tone"] } },
       };
       const invalidSourceWidget: RegistryObject = {
         description: "Tests invalid source grammar.",
         inputs: { feed: { contract: "text-document", source: "source" } },
-        exhibit: { when: { source: ["bad source!"] } },
+        demo: { when: { source: ["bad source!"] } },
       };
 
       for (const [tag, decl, expectedAttr, expectedKeyword] of [
@@ -815,13 +815,13 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.include(openFinding.text, "false");
 
       const badBound = makeBaseLayer();
-      (badBound["lf-activity"] as RegistryObject)["bound"] = "top";
+      (badBound["lf-activity"] as RegistryObject)["scrollable"] = "top";
       const boundFinding = expectSingleFinding(validateRegistry(badBound, "r.json"));
-      assert.include(boundFinding.text, "at `bound`");
+      assert.include(boundFinding.text, "at `scrollable`");
 
       // Predicates check `id` against ELEMENT_ID grammar even when raw attributes omit `id`
       const badPred = makeBaseLayer();
-      (badPred["lf-options"] as RegistryObject)["exhibit"] = {
+      (badPred["lf-options"] as RegistryObject)["demo"] = {
         when: { id: ["not:valid"] },
       };
       const predFinding = expectSingleFinding(validateRegistry(badPred, "r.json"));

@@ -8,7 +8,7 @@
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes.js";
-import { isFocusWithin, focusDestination, onFocusChange } from "../dom/focus.js";
+import { isLocationWithin, focusDestination, onLocationChange } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
@@ -515,7 +515,7 @@ export const createField = Effect.fnUntraced(function* (
     const stopInput = onUserInput((event) => {
       if (event.type !== "pointerdown") yieldHold();
     });
-    const stopFocus = onFocusChange(() => yieldHold());
+    const stopFocus = onLocationChange(() => yieldHold());
     get.subscribe(pageOfferAtom, (next) => {
       if (open) accept(next);
     });
@@ -929,7 +929,7 @@ export const createField = Effect.fnUntraced(function* (
     const seat = panelNodes()?.editorSeat;
     return Boolean(
       seat?.querySelector(".lf-fp-reply-outlet") &&
-      isFocusWithin(readAtom, seat) &&
+      isLocationWithin(readAtom, seat) &&
       !panelTop()?.thread &&
       !panelSearch() &&
       toPage.peek() !== panelNow().opening,

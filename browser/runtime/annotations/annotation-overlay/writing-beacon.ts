@@ -61,7 +61,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { entryAttributes, entryFace } from "../../features/contribution-controls.js";
 import { contributionEntry, KINDS } from "../../base/contribution-model.js";
-import { focused, onFocusChange } from "../../dom/focus.js";
+import { focused, onLocationChange } from "../../dom/focus.js";
 import { standsFor } from "../../dom/press.js";
 import { deepFocus, typesText } from "../../dom/focus-targets.js";
 import {
@@ -141,7 +141,7 @@ const MountBeacon = Mount.makeStream(
           schedule();
         };
         const unwatch = watchRoom(schedule);
-        const unfollow = onFocusChange(follow);
+        const unfollow = onLocationChange(follow);
         follow(focused((atom) => registry.get(atom)));
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

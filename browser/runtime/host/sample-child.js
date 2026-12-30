@@ -18,7 +18,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { onUserInput } from "../dom/user-inputs.js";
-import { onFocusChange } from "../dom/focus.js";
+import { onLocationChange } from "../dom/focus.js";
 import { exceptionRecord } from "../lib/exception.js";
 import { pagePresented, pageUpgraded } from "../base/page-paint.js";
 import { hearFrameNotice } from "../base/frame-visibility.js";
@@ -277,7 +277,7 @@ if (inSample) {
   let arriving = false;
   // A parent cannot inspect focus in this opaque document, so report whether the user is
   // on one of its controls.
-  onFocusChange((node) =>
+  onLocationChange((node) =>
     sendToHost({
       type: "current-location",
       detail: { focused: Boolean(node) && node !== document.body },

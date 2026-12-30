@@ -3,7 +3,7 @@
    native layers it opens, where it hears the user go and their focus show, the keys the
    page's own listeners answer, and the browser's own back. A run of most commands here
    counts in its element's `data-runs`, which the test reads with `expect`. */
-import { documentRuntime, nativeLayers, onFocusChange } from "/runtime/check-api.js";
+import { documentRuntime, nativeLayers, onLocationChange } from "/runtime/check-api.js";
 import { mountShadowRoot, shownFocus } from "/runtime/widget-api.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { ids } from "./commands_ran.js";
@@ -240,11 +240,11 @@ export function reopenStagedPopover()
 
 let arrivals                                   = null;
 
-/** Start recording each change of where the user is (`onFocusChange`), as whether
+/** Start recording each change of where the user is (`onLocationChange`), as whether
  *  it put them on a datum's line and what moved them there, for `arrivalsHeard`. */
 export function hearArrivals()       {
   const heard                            = (arrivals = []);
-  onFocusChange((node, cause) =>
+  onLocationChange((node, cause) =>
     heard.push([node?.matches("[data-lf-datum]") ? "line" : null, cause]),
   );
 }

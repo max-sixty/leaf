@@ -45,7 +45,7 @@ import { symbolSvg } from "../lib/symbols.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { keeps, inlineStyle } from "../lib/keeps.js";
-import { isFocusWithin, focusDestination, focused } from "../dom/focus.js";
+import { isLocationWithin, focusDestination, focused } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { retainUserIntent, type UserIntent } from "../dom/user-intent.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -708,7 +708,7 @@ const presentedControls = (offered: ContributionSource) =>
 
 /** The registration spans each of its controls, whichever surface presents them. */
 export const contributionHasCurrentLocation = (offered: ContributionSource) =>
-  presentedControls(offered).some((control) => isFocusWithin(readAtom, control));
+  presentedControls(offered).some((control) => isLocationWithin(readAtom, control));
 
 /** Lets go of every control a contribution that leaves stood for, and of a focus asked
  *  for one. */

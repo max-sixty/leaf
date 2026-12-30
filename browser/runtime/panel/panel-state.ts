@@ -7,13 +7,13 @@
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `workListTab`, `threadExpanded`, `fieldExpanded`,
-   `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
-   advances); and `unreadSeatAt`, the opening that offers Next unread.
+   `unfolded` and `openItems`; and `unreadSeatAt`, the opening that offers Next unread.
 
    - Each act (`actsOn`) is one pure change of the state, published whole. It keeps the
      parent `PanelRoute`'s identity, for the place kept in each list a view opens over
      (panel-nav.js) and Questions' seating, advances `openingId` where the top route's
-     key changes, and resets the opening-scoped fields with it.
+     key changes, and keeps what the user searched or opened in a list only while that
+     list stands or a view stands over it.
    - `composed(acted, reading)` is the state the panel shows: what its acts left, with
      the thread the reading of where the open thread is drawn puts in its view over
      its lists, and the view's `opening`.
@@ -87,7 +87,9 @@ export interface PanelUiState {
     readonly since: ThreadDrawn | null;
   } | null;
   readonly left: ThreadDrawn | null;
-  readonly openItem: string | null;
+  // The work list's items the user opened in place, the last opened last, or null while
+  // it stands as it opened.
+  readonly openItems: readonly string[] | null;
   // How the row stands on this page for now, over the rest the user keeps (`keptRest`),
   // which it leaves as it is. "row" from when they go to write on the page, or stand on
   // its draft as a `t` walk stop, until they are done (`doneWriting`) or a view opens.
@@ -140,7 +142,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   unreadSeat: false,
   under: null,
   left: null,
-  openItem: null,
+  openItems: null,
   restHere: null,
   entry: null,
 });
@@ -177,6 +179,10 @@ function withTrail(
     // Threads' search lasts while Threads stands in the trail (including a thread opened
     // over it).
     searching: state.searching && trail.some((level) => level.view === "threads"),
+    // As do the lines opened in a work list.
+    openItems: trail.some((level) => level.view === "work-list")
+      ? state.openItems
+      : null,
     threadExpanded: state.threadExpanded && Boolean(after),
     restHere: written(state),
     ...turned,
@@ -184,7 +190,6 @@ function withTrail(
     openingId,
     // A change of view is entered as the act says, or not at all.
     ...(keyChanged && {
-      openItem: null,
       entry: entered ? { ...entered, at: `${openingId}:${state.workListTab}` } : null,
     }),
   };
@@ -275,7 +280,7 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
         : {
             ...state,
             workListTab: tab,
-            openItem: null,
+            openItems: null,
             entry: entry ? { ...entry, at: `${state.openingId}:${tab}` } : null,
           },
     ),
@@ -300,18 +305,9 @@ export const actsOn = <Result>(act: (turn: Turn) => Result) => ({
         ? state
         : { ...state, unreadSeatAt: state.opening, unreadSeat: true },
     ),
-  toggleOpenItem: (key: string) =>
+  setOpenItems: (keys: readonly string[]) =>
     act((state) =>
-      state.trail.at(-1)?.view === "work-list"
-        ? { ...state, openItem: state.openItem === key ? null : key }
-        : state,
-    ),
-  setOpenItem: (key: string | null) =>
-    act((state) =>
-      key === state.openItem ||
-      (key !== null && state.trail.at(-1)?.view !== "work-list")
-        ? state
-        : { ...state, openItem: key },
+      state.trail.at(-1)?.view === "work-list" ? { ...state, openItems: keys } : state,
     ),
 });
 
@@ -573,8 +569,7 @@ export const {
   clearFieldExpanded,
   toggleUnfolded,
   offerUnread,
-  toggleOpenItem,
-  setOpenItem,
+  setOpenItems,
 } = store;
 const { restRoutes } = store;
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */

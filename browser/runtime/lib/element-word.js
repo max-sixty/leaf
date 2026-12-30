@@ -81,7 +81,7 @@ export const tagWord = (tag        ) => widgetWord(tag) || (HTML_WORDS[tag] ?? t
 // playground does on each preset; else its tag without the `lf-` prefix and hyphens.
 // The word a widget's module gives its kind from its Source is the runtime's to add
 // (readings/addressable-names.js, `kindWord`).
-export function widgetWord(tag        , element                 = null) {
+function widgetWord(tag        , element                 = null) {
   return (
     element?.getAttribute("aria-roledescription")?.trim() ||
     (tag.startsWith("lf-") ? tag.slice(3).replaceAll("-", " ") : "")

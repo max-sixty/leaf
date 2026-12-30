@@ -37,7 +37,7 @@ import {
   type StateReading,
   until,
 } from "../../base/state-atom.js";
-import { isFocusWithin, focusDestination, focused } from "../../dom/focus.js";
+import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js";
 import { letGo } from "../../readings/let-go.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
@@ -560,7 +560,7 @@ const make = Effect.gen(function* () {
     }),
   );
   // The node the user is on while the box holds them, else null.
-  const heldAt = () => (isFocusWithin(get, boxElement(get)) ? focused(get) : null);
+  const heldAt = () => (isLocationWithin(get, boxElement(get)) ? focused(get) : null);
 
   // ---------- going ----------
   // The box goes, with where a user it held goes. Its words stay the passage's draft, but

@@ -63,7 +63,7 @@ import { getService } from "../../base/document-context.js";
 import { drawingWidget } from "../../base/widget-roots.js";
 import { contents } from "../../lib/effect-helpers.js";
 import { renderedUnder, treesUnder, under } from "../../lib/shadow-tree.js";
-import { isFocusWithin } from "../../dom/focus.js";
+import { isLocationWithin } from "../../dom/focus.js";
 import { elementById } from "../../readings/passages.js";
 import { REPLY_HINT } from "../../base/voice.js";
 import { ThreadActions } from "./actions.js";
@@ -284,7 +284,7 @@ const LandsSend = Mount.make(
           if (!sent || !laidOut) return;
           if (sent.n !== landed) {
             landed = sent.n;
-            if (isFocusWithin(readAtom, node)) landSend(node, sent.foot);
+            if (isLocationWithin(readAtom, node)) landSend(node, sent.foot);
           }
           if (answer !== null)
             landAnswer(

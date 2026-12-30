@@ -51,7 +51,7 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { focusDestination, onFocusChange } from "/runtime/widget-api.js";
+import { focusDestination, onLocationChange } from "/runtime/widget-api.js";
 import {
   Announce,
   asReadingRegion,
@@ -189,10 +189,10 @@ const Holding = Subscription.make("BoardHold", null, () =>
 // Focus leaving the grip of a card grabbed by keyboard, where it stands while the grab
 // lasts. A move that keeps focus on the grip, and the window losing focus, tell no new
 // location; a drop, focus falling to the body as a change takes its node away, leaves
-// the user where they were (`onFocusChange`).
+// the user where they were (`onLocationChange`).
 const LeavingGrip = Subscription.make("BoardLeftGrip", null, () =>
   listenEvents         ((send) => {
-    const stop = onFocusChange((node, cause, left) => {
+    const stop = onLocationChange((node, cause, left) => {
       if (cause !== "drop" && node !== left && left) send(BoardMessage.LeftGrip());
     });
     return () => void stop();

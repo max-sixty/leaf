@@ -65,7 +65,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { sameAnchor } from "../base/anchor-coordinate.js";
 import {                readAtom } from "../base/state-atom.js";
-import { focused, onFocusChange, pressLed } from "../dom/focus.js";
+import { focused, onLocationChange, pressLed } from "../dom/focus.js";
 import { handBack } from "../readings/let-go.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
 import { stepFocus } from "../dom/keyboard/bindings.js";
@@ -278,7 +278,7 @@ const Leave = Command.make(
 // Focus entering a box that takes letters, whose typing the digits would otherwise take.
 const typing = Subscription.make("MarginReactions.typing", null, () =>
   listenEvents                              ((send) =>
-    onFocusChange(() => {
+    onLocationChange(() => {
       if (takesLetters(focused(readAtom))) send(ReactionsMessage.Typing());
     }),
   ),

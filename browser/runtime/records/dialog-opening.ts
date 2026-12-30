@@ -12,7 +12,7 @@
    A dialog closes by its view: an update marks it closing, and the draw that update
    causes shows it no longer modal. As that draw closes the dialog, the browser returns
    the user to where they stood as it opened, which every reader of where the user is
-   hears as a return (dom/focus.js, `onFocusChange`). A Command the update issues
+   hears as a return (dom/focus.js, `onLocationChange`). A Command the update issues
    hands the user on once that draw has committed (`handOn`), so a landing finds the page
    no longer inert. A dismissal hands them back to where the browser returned them, so
    the readers hear it once, across both draws; where that place has gone, the landing
@@ -59,7 +59,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { closeNativeLayer, handBack, letGo } from "../readings/let-go.js";
 import { blurFocused, readCaret, type FocusDestination } from "../dom/focus-targets.js";
-import { isFocusWithin } from "../dom/focus.js";
+import { isLocationWithin } from "../dom/focus.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
@@ -93,7 +93,7 @@ export const handOn = <L extends Element>(
     if (layer) {
       const refs = yield* Renderer.Refs;
       const shown = Option.getOrNull(yield* refs.lookup(layer));
-      if (isFocusWithin(get, shown)) blurFocused();
+      if (isLocationWithin(get, shown)) blurFocused();
       // Firefox leaves a collapsed selection beside the field that held focus. Removing
       // its layer moves that caret and resets where Tab starts, even after a landing
       // in the page. Release only a caret the layer will take away with it.

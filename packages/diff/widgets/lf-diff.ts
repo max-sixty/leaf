@@ -120,7 +120,7 @@ import {
   afterPresentation,
   focusDestination,
   langForPath,
-  onFocusChange,
+  onLocationChange,
   onPress,
   retainUserIntent,
   scrollerFor,
@@ -1931,7 +1931,7 @@ const Connect = Mount.makeStream(
         // The node the user stands on in a file, and the file's path. Leaf carries them
         // itself where they stand in a thread.
         let standing: { node: Element; path: string } | null = null;
-        const stopStanding = onFocusChange((at, cause) => {
+        const stopStanding = onLocationChange((at, cause) => {
           if (cause === "drop") return;
           const file = at?.closest<HTMLElement>(".lf-diff-file");
           standing =

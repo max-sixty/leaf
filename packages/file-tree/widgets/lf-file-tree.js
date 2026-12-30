@@ -64,7 +64,7 @@ import {
 import { FileTree as Trees } from "/vendor/pierre-trees.esm.js";
 import {
   focusDestination,
-  onFocusChange,
+  onLocationChange,
   scrollIntoView,
   mountShadowRoot,
 } from "/runtime/widget-api.js";
@@ -406,7 +406,7 @@ const DrawTrees = Mount.makeStream(
         // there would move the row from under the pointer before the mouseup, which
         // would fall on another row and open neither.
         yield* registered(() =>
-          onFocusChange((place, cause) => {
+          onLocationChange((place, cause) => {
             if (isRow(place) && stage.contains(place) && cause !== "press")
               scrollIntoView(place, { block: "nearest" });
           }),

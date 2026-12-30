@@ -35,7 +35,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { randomId } from "../../base/ids.js";
-import { onFocusChange } from "../../dom/focus.js";
+import { onLocationChange } from "../../dom/focus.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { contents } from "../../lib/effect-helpers.js";
@@ -140,7 +140,7 @@ const followPartArrivals = (
   measure                                         ,
 ) => {
   let at                = null;
-  return onFocusChange((node, cause) => {
+  return onLocationChange((node, cause) => {
     if (cause === "drop") return;
     const key = node ? partAt(node) : null;
     const arrived = key !== at;

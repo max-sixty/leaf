@@ -111,7 +111,7 @@
 import { localScrollBy } from "../dom/element-frame.js";
 import { scrollAxes } from "../dom/element-axes.js";
 import { deepFocus } from "../dom/focus-targets.js";
-import { onFocusChange } from "../dom/focus.js";
+import { onLocationChange } from "../dom/focus.js";
 import { ringBox } from "../dom/focus-box.js";
 import {
   carried,
@@ -787,7 +787,7 @@ export function landArrival() {
   cancelRender(render);
   if (deepFocus() === node) scrollIntoView(node, { block: "nearest" });
 }
-onFocusChange((node                , cause               ) => {
+onLocationChange((node                , cause               ) => {
   if (cause !== "step" || !node) return;
   if (arrival) cancelRender(arrival.render);
   arrival = { node, render: nextRender(landArrival) };

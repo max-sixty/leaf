@@ -123,7 +123,7 @@ export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 // A comment's draft as the comment box keeps it, which a test writes as a visit left it.
 export { commentDraft, saveDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
-export { focused, onFocusChange } from "./dom/focus.js";
+export { focused, onLocationChange } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { releaseFocus } from "./dom/focus-layers.js";
 export { closeNativeLayer, handBack } from "./readings/let-go.js";
@@ -195,7 +195,6 @@ export {
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { chosenGrouping } from "./panel/question-groups.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export { invalidate } from "./base/state-atom.js";
 // Moves as the margin has laid out its rows.

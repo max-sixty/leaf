@@ -12,7 +12,7 @@ import {
   openQuestions,
   pageComment,
   panelField,
-  showDone,
+  showTasks,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -1099,9 +1099,8 @@ test("the ring holds on a seat the agent has still to answer", async ({
     page.locator(`.lf-fp-work-item[data-lf-key='widget:${source}']`);
   await expect(card("shape")).toHaveCount(0);
   await expect(card("sug-window")).toHaveCount(1);
-  await showDone(page);
+  await showTasks(page);
   await expect(card("picked")).toHaveAttribute("data-lf-list", "done");
-  await page.locator(".lf-fp-filters button").nth(2).click();
   await expect(
     page
       .locator('.lf-fp-work-item[data-lf-list="agent"]')
@@ -1829,7 +1828,7 @@ test(
       true,
     );
     await openQuestions(page);
-    await page.locator(".lf-fp-work-head .lf-fp-reply").tap();
+    await page.locator(".lf-fp-reply").tap();
     const reply = page.locator(".lf-fp-reply-outlet leaf-text");
     await expect(reply).toBeFocused();
     await page.keyboard.type("The second.");

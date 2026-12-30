@@ -43,7 +43,7 @@ import {
 import { bodyText } from "/runtime/lib/data-body.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import {
-  onFocusChange,
+  onLocationChange,
   onUserInput,
   placeOf,
   readAtom,
@@ -84,7 +84,7 @@ const TrackPlayheadHands = Subscription.make("Code.trackPlayheadHands", [], () =
       gestures += 1;
       for (const node of event.composedPath()) hands.set(node, gestures);
     });
-    const stopLocation = onFocusChange((node) => {
+    const stopLocation = onLocationChange((node) => {
       gestures += 1;
       let at = placeOf(readAtom, node);
       for (; at; at = upFrom(at)) hands.set(at, gestures);

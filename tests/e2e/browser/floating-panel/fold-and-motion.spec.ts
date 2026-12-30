@@ -591,6 +591,33 @@ test("a comment taken back stands its words in a folded panel, folded over befor
   await expect(field(page)).toBeVisible();
 });
 
+test("words typed as a folded panel unfolds land in a field that keeps going its way", async ({
+  page,
+  serve,
+}) => {
+  await floating(page, (await serve(LONG_PAGE)).url);
+  await fromBody(page, ".");
+  await expectRest(page, "mark");
+  await panelSettled(page, false);
+
+  const cdp = await holdPageMotion(page);
+  try {
+    await fromBody(page, "c");
+    await expect(field(page)).toBeFocused();
+    await seekPanelFrac(page, 0.2, true);
+    const before = await boxOf(field(page));
+    await page.keyboard.type("Who");
+    await oneFrame(page);
+    expect((await boxOf(field(page))).x).toBeCloseTo(before.x, 0);
+    await seekPanelFrac(page, 1, true);
+  } finally {
+    await cdp.detach();
+  }
+  await panelSettled(page, false);
+  await expectRest(page, "row");
+  await expectValue(page, "Who");
+});
+
 test("the row folds off a covered Tab stop on that page alone, until the user writes", async ({
   page,
   serve,

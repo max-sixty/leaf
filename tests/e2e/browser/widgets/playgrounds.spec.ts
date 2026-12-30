@@ -18,6 +18,7 @@ import {
   textField,
   undo,
   writeField,
+  showTasks,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -872,9 +873,8 @@ test("a playground keeps one typed working state until the user chooses", async 
   // The choice made before reload is theirs to take back from Questions.
   await sending(page, "Questions undo", async () => {
     const view = await openQuestions(page);
-    await view.getByText(/^Done/).first().click();
+    await showTasks(page);
     const row = view.locator('.lf-fp-work-item[data-lf-key="widget:card-playground"]');
-    await row.locator(".lf-fp-work-line").click();
     await btn(row, "Undo").click();
   });
   expect((await served.readEvents()).at(-1)?.kind).toBe("undo");
@@ -3472,7 +3472,7 @@ test("a number out of range is held back by the browser", async ({ page, serve }
       "Questions",
       3500,
       async () => {
-        await (await openQuestions(page)).locator(".lf-fp-work-go").press("Enter");
+        await (await openQuestions(page)).locator(".lf-fp-work-line").press("Enter");
         await page.keyboard.press("1");
       },
     ],
@@ -4289,7 +4289,11 @@ for (const when of ["input", "submit", "neither"] as const) {
         }
         await sending(page, "the answer", async () => {
           if (send === "Questions") {
-            await (await openQuestions(page)).locator(".lf-fp-work-go").press("Enter");
+            await (
+              await openQuestions(page)
+            )
+              .locator(".lf-fp-work-line")
+              .press("Enter");
             await page.keyboard.press("1");
           } else {
             await btn(page, "Book it").click();
@@ -4374,7 +4378,7 @@ test("a digit round a form answers it only where it would send nothing they have
         .join(""),
   );
   const goTo = async (name: string) => {
-    const rows = (await openQuestions(page)).locator(".lf-fp-work-go");
+    const rows = (await openQuestions(page)).locator(".lf-fp-work-line");
     await rows.filter({ hasText: `The ${name}?` }).press("Enter");
     await expect(page.locator(`#${name}-ask`)).toBeFocused();
   };

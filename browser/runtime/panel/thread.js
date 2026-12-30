@@ -42,7 +42,7 @@ import {
 import { Atom, Effect } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import { sameFields } from "../base/snapshot.js";
-import { isFocusWithin } from "../dom/focus.js";
+import { isLocationWithin } from "../dom/focus.js";
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
@@ -343,7 +343,7 @@ export const createPanelThread = Effect.gen(function* () {
     const field = panelNodes()?.field;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
-      ((field && isFocusWithin(readAtom, field)) || (!panelSearch() && hasFieldDraft()))
+      ((field && isLocationWithin(readAtom, field)) || (!panelSearch() && hasFieldDraft()))
     )
       return Promise.resolve(false);
     if (wanted) return showThread(wanted.key, { focus: false });

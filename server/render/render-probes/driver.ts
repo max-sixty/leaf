@@ -5,28 +5,32 @@
  * every probe invocation synchronous so a stopped page cannot strand the check inside
  * `evaluate`. Rendering waits hold on every document the driver runs in and
  * require no probe module load. */
+import type { RenderDriver } from "../../../browser/types/render-probes.js";
+
 (() => {
   if (globalThis.__leafRenderDriver) return;
 
-  /** @type {{route: string, probes: Record<string, (...args: unknown[]) => unknown> | null, error: {reason: unknown} | null} | null} */
-  let loading = null;
+  type LoadingState = {
+    route: string;
+    probes: Record<string, (...args: unknown[]) => unknown> | null;
+    error: { reason: unknown } | null;
+  };
+  let loading: LoadingState | null = null;
 
   // The probe module is served beside the page's Leaf entry, so a page served under a
   // revision path loads that revision's probes.
-  const resolve = (/** @type {string} */ route) => {
-    const entry = /** @type {HTMLScriptElement | null} */ (
-      document.querySelector("script[data-lf-entry]")
-    )?.dataset.lfEntry;
+  const resolve = (route: string) => {
+    const entry = document.querySelector<HTMLScriptElement>("script[data-lf-entry]")
+      ?.dataset.lfEntry;
     return entry ? new URL(route.slice(1), new URL(entry, location.href)).href : route;
   };
 
   // Start this document's probe load if it has not begun, and say whether the module
   // has arrived. A failed load throws its error from here.
-  const load = (/** @type {string} */ route) => {
+  const load = (route: string) => {
     const href = resolve(route);
     if (loading?.route !== href) {
-      /** @type {NonNullable<typeof loading>} */
-      const current = { route: href, probes: null, error: null };
+      const current: LoadingState = { route: href, probes: null, error: null };
       loading = current;
       import(href).then(
         (probes) => {
@@ -43,8 +47,7 @@
     return loading.probes !== null;
   };
 
-  /** @type {import("../../../browser/types/render-probes.js").RenderDriver["call"]} */
-  const call = (request) => {
+  const call: RenderDriver["call"] = (request) => {
     const probe = loading?.probes?.[request.name];
     if (typeof probe !== "function")
       throw new TypeError(`unknown Leaf browser probe ${request.name}`);
@@ -88,14 +91,13 @@
     });
     return requested;
   };
-  const framePresented = (/** @type {number} */ requested) =>
-    presentedFrame >= requested;
+  const framePresented = (requested: number) => presentedFrame >= requested;
 
   // The runtime's rendering facts for chrome and geometry (runtime/base/rendering.js).
   // Readers select quiet updates or require every preparation to have landed too.
   const renderingState = () => {
-    const read = /** @type {HTMLScriptElement | null} */ (
-      document.querySelector("script[data-lf-entry]")
+    const read = document.querySelector<HTMLScriptElement>(
+      "script[data-lf-entry]",
     )?.lfRenderingState;
     if (!read) throw new Error("this document has no Leaf rendering reading");
     return read();

@@ -132,7 +132,7 @@ import {
 } from "../lib/shadow-tree.js";
 import { isAuthoredNode, inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
-import { focused, onFocusChange } from "../dom/focus.js";
+import { focused, onLocationChange } from "../dom/focus.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { flushSubscription } from "./authored-tree.js";
@@ -284,7 +284,7 @@ export const placeInputLayer = Layer.effectDiscard(
       capture,
     );
     yield* Effect.acquireRelease(
-      Effect.sync(() => onFocusChange((node) => node && named())),
+      Effect.sync(() => onLocationChange((node) => node && named())),
       (stop) => Effect.sync(stop),
     );
   }),

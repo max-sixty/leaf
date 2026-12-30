@@ -93,7 +93,7 @@
      draws (primary-reader.js, `showReaderHeld`);
    - arriving at it: coming to stand in it from outside it, by a move of theirs, a t/T
      walk, a question, a link, Tab, whatever route took them (focus.js,
-     `onFocusChange`). A press into it, such as into its reply box, puts the user in
+     `onLocationChange`). A press into it, such as into its reply box, puts the user in
      it, so what its news adds draws as in any thread they are in, the pressed control
      held still, though the margin's card keeps its own rule for that (inline.js), and a
      resolution still waits for its notice. Coming back

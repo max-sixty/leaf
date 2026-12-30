@@ -81,9 +81,9 @@ export function holdPlace(
   return holdReadingPlace(column, standIn, getService(Margin).flushLayout);
 }
 // Hearing each move of the user's current location with its cause
-// (`onFocusChange`), following the primary pointer's press (`onPress`), and hearing
+// (`onLocationChange`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
-export { onFocusChange } from "./dom/focus.js";
+export { onLocationChange } from "./dom/focus.js";
 // `shownFocus(get)`: the element that shows the user's keyboard focus, or none, which a
 // widget can't ask of a frame it draws, since a frame matches no focus pseudo-class
 // once its document holds focus.

@@ -86,7 +86,7 @@ import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { isAuthoredNode, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
-import { onFocusChange } from "/runtime/dom/focus.js";
+import { onLocationChange } from "/runtime/dom/focus.js";
 import {
   authored,
   pageText,
@@ -3549,7 +3549,7 @@ test("a row its own message takes away leaves the user where its update's HtmlCo
   const { row, close } = await mountRows();
   /** @type {[Element | null, string][]} */
   const heard = [];
-  const stop = onFocusChange((node, cause) => heard.push([node, cause]));
+  const stop = onLocationChange((node, cause) => heard.push([node, cause]));
   const { focus } = HTMLElement.prototype;
   /** @type {[HTMLElement, FocusOptions | undefined][]} */
   const asked = [];
@@ -4968,7 +4968,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
 
 test("the render check's replay draws every widget's state again and waits for what they draw", async () => {
   const { replayStates, replayDrawn, relativeReplays } =
-    await import("../../server/render/render-probes/replay.js");
+    await import("../../server/render/render-probes/replay.ts");
   // Draws its state anew each time it is handed one, holding the page meanwhile.
   /** @type {PromiseWithResolvers<void>[]} */
   const drawings = [];
@@ -5032,7 +5032,7 @@ test("the render check's replay draws every widget's state again and waits for w
 for (const count of [1, 60])
   test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
     const { replayStates, replayDrawn } =
-      await import("../../server/render/render-probes/replay.js");
+      await import("../../server/render/render-probes/replay.ts");
     /** @type {PromiseWithResolvers<void>[]} */
     const drawings = [];
     const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });

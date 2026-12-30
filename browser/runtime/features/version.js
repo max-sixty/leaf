@@ -1209,7 +1209,7 @@ export class Versions extends Context.Service                           ()(
         // clock by it (host/state-application.js), and the answer in hand is as old as
         // the hold. The hold is read as each move of it is delivered, once the script
         // that moved it has ended, so focus a script passes through on its way to
-        // another editor ends none (dom/focus.js, `onFocusChange`).
+        // another editor ends none (dom/focus.js, `onLocationChange`).
         const rereads = Atom.toStream(heldBy).pipe(
           Stream.switchMap((hold) =>
             hold === null

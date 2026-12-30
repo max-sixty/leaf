@@ -129,10 +129,10 @@ import {
 import { seenRect } from "../../dom/geometry.js";
 import {
   focusDestination,
-  onFocusChange,
+  onLocationChange,
   pressLed,
   focused,
-  isFocusWithin,
+  isLocationWithin,
 } from "../../dom/focus.js";
 import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -1090,7 +1090,7 @@ export function createMarginProjection({
       onto?: readonly (FocusDestination | null)[];
     } = {},
   ) {
-    const held = always || isFocusWithin(readAtom, preview());
+    const held = always || isLocationWithin(readAtom, preview());
     const intent = retainUserIntent();
     // A row the rail hasn't drawn has no control to hand back to; a ThreadMark owns its
     // own button outside the rail, so a Close hands focus straight back to it.
@@ -1159,7 +1159,7 @@ export function createMarginProjection({
   // The target a close from inside the card lands beside, where it is still drawn.
   const besideTarget = () => {
     const target = card.subjectNow()?.target;
-    return isFocusWithin(readAtom, preview()) &&
+    return isLocationWithin(readAtom, preview()) &&
       target?.isConnected &&
       target.checkVisibility()
       ? target
@@ -1539,7 +1539,7 @@ export function createMarginProjection({
   // A control a draw took away while it held focus, as a card's Edit gives way to the
   // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
   // without a word, and where the user went is read once focus lands, or as a drop a
-  // task later (dom/focus.js, `onFocusChange`).
+  // task later (dom/focus.js, `onLocationChange`).
   //
   // A card holding the reply the user is writing stays wherever focus goes: Tab walks
   // the page without ending that writing (records/thread/replies.js, `replyIsEditing`),
@@ -1714,7 +1714,7 @@ export function createMarginProjection({
         const prevTarget =
           card.subjectNow()?.target ?? layout?.row(prevIntent.entryKey)?.target ?? null;
         const prevControl = openerNode(lastOpener);
-        const prevPosture: FocusPosture = isFocusWithin(readAtom, preview())
+        const prevPosture: FocusPosture = isLocationWithin(readAtom, preview())
           ? "in-card"
           : prevControl !== null && focused(readAtom) === prevControl
             ? "on-opener"
@@ -1972,7 +1972,7 @@ export function createMarginProjection({
         );
         // A drop is the change's own to put right: the margin follows where the user is.
         yield* registered(() =>
-          onFocusChange((_node, cause, left) => {
+          onLocationChange((_node, cause, left) => {
             if (cause !== "drop") followCurrentLocation(cause, left);
           }),
         );

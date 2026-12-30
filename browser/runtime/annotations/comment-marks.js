@@ -47,7 +47,7 @@ import { ringBox } from "../dom/focus-box.js";
 import {
   focused,
   documentHoldsKeysAtom,
-  onFocusChange,
+  onLocationChange,
   shownFocusAtom,
   visibleFocus,
 } from "../dom/focus.js";
@@ -660,7 +660,7 @@ export const commentMarksLayer = Layer.effectDiscard(
         signal,
       });
       const stops = [
-        onFocusChange(ask),
+        onLocationChange(ask),
         registry.subscribe(shownFocusAtom, ask),
         registry.subscribe(documentHoldsKeysAtom, ask),
         registry.subscribe(markReadingAtom, ask),

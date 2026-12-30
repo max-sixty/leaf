@@ -80,7 +80,7 @@
 import * as floatingUi from "/vendor/floating-ui.esm.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { keeps, layoutPx as px, atLayoutPrecision } from "../../lib/keeps.js";
-import { focused, onFocusChange } from "../../dom/focus.js";
+import { focused, onLocationChange } from "../../dom/focus.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { readAtom } from "../../base/state-atom.js";
 import { registered } from "../../lib/effect-helpers.js";
@@ -234,7 +234,7 @@ function readFloatingEditor() {
   );
 }
 export const floatingEditorFollows = Layer.effectDiscard(
-  registered(() => onFocusChange(readFloatingEditor)),
+  registered(() => onLocationChange(readFloatingEditor)),
 );
 
 export const floatingPlacement = Effect.fnUntraced(function* ({

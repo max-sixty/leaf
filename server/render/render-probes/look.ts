@@ -5,21 +5,22 @@
  * rendering has settled (`rendered`), looks again a frame later, and says a finding may
  * describe an unfinished draw where anything it draws changed in between. A look is
  * each drawn element's box and its own words. */
-import { drawnElements } from "/runtime/lib/shadow-tree.js";
+import { drawnElements, isText } from "/runtime/lib/shadow-tree.js";
 import { at } from "./locate.js";
 
-/** @typedef {{box: string, size: string, words: string}} Seen */
+interface Seen {
+  box: string;
+  size: string;
+  words: string;
+}
 
-/** @returns {Map<Element, Seen>} */
-const read = () => {
-  /** @type {Map<Element, Seen>} */
-  const seen = new Map();
+const read = (): Map<Element, Seen> => {
+  const seen = new Map<Element, Seen>();
   const { scrollX, scrollY } = window;
   for (const element of drawnElements(document.body)) {
     const { left, top, width, height } = element.getBoundingClientRect();
     let words = "";
-    for (const node of element.childNodes)
-      if (node.nodeType === Node.TEXT_NODE) words += /** @type {Text} */ (node).data;
+    for (const node of element.childNodes) if (isText(node)) words += node.data;
     seen.set(element, {
       box: `${Math.round(left + scrollX)},${Math.round(top + scrollY)}`,
       size: `${Math.round(width)}x${Math.round(height)}`,
@@ -29,24 +30,21 @@ const read = () => {
   return seen;
 };
 
-/** @type {Map<Element, Seen> | null} */
-let first = null;
+let first: Map<Element, Seen> | null = null;
 
 /** Take the first look. */
-export function look() {
+export function look(): void {
   first = read();
 }
 
 /** Look again, and name up to five elements that changed since the first look: those
  *  that came, went, changed size or words, or else those that only moved. */
-export function lookAgain() {
-  const before = first ?? new Map();
+export function lookAgain(): string[] {
+  const before = first ?? new Map<Element, Seen>();
   first = null;
   const now = read();
-  /** @type {Element[]} */
-  const changed = [];
-  /** @type {Element[]} */
-  const moved = [];
+  const changed: Element[] = [];
+  const moved: Element[] = [];
   for (const [element, was] of before) {
     const is = now.get(element);
     if (!is || is.size !== was.size || is.words !== was.words) changed.push(element);

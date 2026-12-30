@@ -14,6 +14,13 @@ export const panelView = (name: string): string =>
 export const panelTabButton = (page: Page, name: string): Locator =>
   page.locator(".lf-fp-controls .lf-fp-filters button", { hasText: name });
 
+/** Open a line of the work lists that stands folded, and return it. */
+export async function openLine(line: Locator): Promise<Locator> {
+  const row = line.locator(":scope > .lf-row");
+  if ((await row.getAttribute("aria-expanded")) === "false") await row.click();
+  return line;
+}
+
 interface ScrollWindow extends Window {
   __lfScrollStill?: { at: number; frames: number };
 }

@@ -12,7 +12,7 @@ import {                createStateAtom, readAtom, until } from "../base/state-a
 import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { isFocusWithin, focusDestination, focused, pressLed } from "../dom/focus.js";
+import { isLocationWithin, focusDestination, focused, pressLed } from "../dom/focus.js";
 import { letGo } from "../readings/let-go.js";
 import { getService } from "../base/document-context.js";
 import { PageModes } from "../dom/page-modes.js";
@@ -282,7 +282,7 @@ export function goBack(recorded                   = null) {
 // leaving focus on nothing as the view goes. One standing anywhere else stays there.
 export function putPanelAway() {
   const opened = panelNodes()?.opened;
-  if (opened && isFocusWithin(readAtom, opened)) letGo();
+  if (opened && isLocationWithin(readAtom, opened)) letGo();
   closePanel();
 }
 export function closePanel() {

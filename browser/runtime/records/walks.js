@@ -56,7 +56,7 @@ import { inChrome } from "../base/ui-marks.js";
 import { watchScrollEnds } from "../dom/arrivals.js";
 import { MODIFIER_KEYS } from "../dom/control-selectors.js";
 import { onLetGo } from "../dom/focus-layers.js";
-import { focused, onFocusChange, pressedAt } from "../dom/focus.js";
+import { focused, onLocationChange, pressedAt } from "../dom/focus.js";
 import { seenAtRest } from "../dom/geometry.js";
 import { answers,           } from "../dom/keyboard/bindings.js";
 import { selectionAtom, userCaret } from "../dom/native-selection.js";
@@ -399,7 +399,7 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
         }),
       );
       yield* registered(() =>
-        onFocusChange((node) => {
+        onLocationChange((node) => {
           if (
             !read(flight.atom) &&
             node &&

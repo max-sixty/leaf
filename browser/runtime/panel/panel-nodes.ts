@@ -6,7 +6,7 @@
    that reading (state-atom.js, `until`). */
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
-import { isFocusWithin, pressedAt } from "../dom/focus.js";
+import { isLocationWithin, pressedAt } from "../dom/focus.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
 export type PanelNodes = Readonly<{
@@ -85,4 +85,4 @@ export const underPanel = (node: Node | null) =>
 /** Whether the user stands in the panel, by focus or by a press the browser gave no
  *  focus, as Safari gives a button's none (dom/focus.ts, `pressedAt`). */
 export const inPanel = (get: AtomRead = readAtom) =>
-  parts(get).some((part) => isFocusWithin(get, part)) || underPanel(get(pressedAt));
+  parts(get).some((part) => isLocationWithin(get, part)) || underPanel(get(pressedAt));

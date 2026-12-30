@@ -53,7 +53,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { RUNTIME_PROJECTED_ATTRIBUTE } from "../base/page-paint.js";
 import { declareSide } from "../records/current-target.js";
-import { focused, onFocusChange } from "../dom/focus.js";
+import { focused, onLocationChange } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { visualAt } from "../readings/anchor-resolution.js";
 import { paintProxyRing } from "../readings/target-paint.js";
@@ -108,7 +108,7 @@ function ring() {
   const part = target && visualAt(target, { unclaimed: false })?.part;
   paintProxyRing("shelf", target, part?.element === target ? part.surface : target);
 }
-onFocusChange((node) => {
+onLocationChange((node) => {
   if (node && noteOf(node)?.presents && standsFor(node)) {
     reveal(standsFor(node), retainUserIntent());
     // What the reveal opened may have drawn the target anew.

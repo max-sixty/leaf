@@ -31,7 +31,7 @@
    once that draw has committed. It draws New reply as `awaits` says, and calls
    `awaitedDrawn` once it has. */
 import { nextRender } from "../../lib/frame-pass.js";
-import { focusDestination, focused, onFocusChange } from "../../dom/focus.js";
+import { focusDestination, focused, onLocationChange } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
 import { keeps } from "../../lib/keeps.js";
 import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
@@ -133,7 +133,7 @@ export function threadAnswers({
     if (watched?.scroller === scroller) return;
     stopWatching();
     scroller.addEventListener("scroll", look, { passive: true });
-    const stopMoves = onFocusChange(() => void nextRender(look));
+    const stopMoves = onLocationChange(() => void nextRender(look));
     const stopSizes = watchHeld(scroller, look);
     watched = {
       scroller,

@@ -18,7 +18,7 @@ import { coarsePointer, eventSource } from "../../base/pointer.js";
 import {                createStateAtom, readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
-import { isFocusWithin, focused, focusLost } from "../../dom/focus.js";
+import { isLocationWithin, focused, focusLost } from "../../dom/focus.js";
 import { landAtReading } from "../../readings/let-go.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
@@ -183,7 +183,7 @@ export const commentOnWords = (comment         , settled                = null) 
 
 /** Whether the box holds the user, or focus on its way to them, read through `get`. */
 export const boxHoldsUser = (get          ) =>
-  get(takingFocus) || isFocusWithin(get, boxElement(get));
+  get(takingFocus) || isLocationWithin(get, boxElement(get));
 /** The passage the box stands beside while the user has neither entered nor written in
  *  it, read through `get`: its box is the browser selection's, and stands only while the
  *  browser still holds those words. Focusing the field captures the passage, and a

@@ -156,7 +156,7 @@ import { elementById, leafOwn } from "./readings/passages.js";
 import { declareContainerScope } from "./dom/keyboard/key-location.js";
 import { panelNodes } from "./panel/panel-nodes.js";
 import { TEXT_FIELD } from "./dom/control-selectors.js";
-import { focused, onFocusChange } from "./dom/focus.js";
+import { focused, onLocationChange } from "./dom/focus.js";
 import { takesWords } from "./dom/focus-targets.js";
 import { PageModes, hasActivePageModes, isPageModeActive } from "./dom/page-modes.js";
 import { registered } from "./lib/effect-helpers.js";
@@ -275,7 +275,7 @@ const writingEndsModes = Layer.effectDiscard(
     const modes = yield* PageModes;
     const get           = (atom) => registry.get(atom);
     yield* registered(() =>
-      onFocusChange((at) => {
+      onLocationChange((at) => {
         if (
           hasActivePageModes(get) &&
           takesWords(at) &&

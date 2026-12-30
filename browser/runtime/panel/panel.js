@@ -342,7 +342,6 @@ import { createField, passing } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
 import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
-import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {                 } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -356,7 +355,7 @@ import {
 } from "../transport/notifications.js";
 import {
   lastPlace,
-  onFocusChange,
+  onLocationChange,
   PRESS_FOCUSES,
   documentHoldsKeysAtom,
 } from "../dom/focus.js";
@@ -536,14 +535,10 @@ const panelCore = Effect.gen(function* () {
     return {
       openingKey: state.opening,
       // The view's own node, drawn afresh from its top only where the user asks for a
-      // list anew, by turning to the other work list or choosing another arrangement of
-      // it, never by an arrangement news brings, as the grouping the agent's first plan
-      // leads Questions to.
+      // list anew, by turning to the other work list.
       viewKey:
         route.view === "work-list"
-          ? `${state.opening}:${state.workListTab}:${
-              state.workListTab === "user" ? get(chosenGrouping) : get(agentLayout)
-            }`
+          ? `${state.opening}:${state.workListTab}`
           : state.opening,
       route: route.view,
       entry: route.thread ? null : state.entry,
@@ -562,7 +557,7 @@ const panelCore = Effect.gen(function* () {
   // over a menu of its own standing over the icon, which reaches neither list nor
   // Threads.
   function tabsProps(current            , get          ) {
-    const lists = get(workLists.lists);
+    const counts = get(workLists.counts);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
     const counted = get(workListsAtom).phase === "ready";
@@ -576,7 +571,7 @@ const panelCore = Effect.gen(function* () {
           : tab === "threads"
             ? openCount(get)
             : counted
-              ? lists[tab].length
+              ? counts[tab]
               : null,
       command: current === tab || tab === "menu" ? null : TAB_DOORS[tab],
       // The icon's error dot, which leads on to the menu's Errors.
@@ -593,15 +588,10 @@ const panelCore = Effect.gen(function* () {
         : top.view === "threads"
           ? "threads"
           : "menu";
-    const aux =
-      top.view === "threads"
-        ? { kind: "find"         , pressed: state.searching }
-        : top.view === "work-list"
-          ? workLists.arrangement(get)
-          : null;
     return {
       tabs: tabsProps(current, get),
-      aux,
+      // Whether Threads' search stands open, or null where Threads doesn't stand.
+      finding: top.view === "threads" ? state.searching : null,
       closeUnoffered: Boolean(search) && !panelShows("menu", get),
     };
   }
@@ -631,7 +621,7 @@ const panelCore = Effect.gen(function* () {
   }
   // Where the user goes, while the box stands (`bind`).
   const followLocation = (read          ) =>
-    onFocusChange((node) => {
+    onLocationChange((node) => {
       // Entering the editable page comment field stands the row for writing, and puts
       // away a view over it, so bare `Comment…` stands alone over the page (matching
       // `g C`). A row the user keeps unfolded stands for writing only while they are in

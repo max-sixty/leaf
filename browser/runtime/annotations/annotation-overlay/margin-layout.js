@@ -76,7 +76,7 @@
    no spot and nothing to flush. */
 import { createStateAtom, invalidate } from "../../base/state-atom.js";
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
-import { onFocusChange } from "../../dom/focus.js";
+import { onLocationChange } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import {
   cancelRender,
@@ -1676,7 +1676,7 @@ function standLayout(
     },
     { signal },
   );
-  const stopFollowing = onFocusChange((node) => {
+  const stopFollowing = onLocationChange((node) => {
     const row = node && closestAcross(node, ROW);
     if (row instanceof HTMLElement && seatings.get(row)?.moved) layoutMarginRows();
   });

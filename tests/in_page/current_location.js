@@ -1,7 +1,7 @@
 /* Compiled from current_location.ts by build/typescript.mjs; edit that file. */ /* What a reader of the user's current location hears (dom/focus.ts,
-   `onFocusChange`): each move, by the id of the element the user is on and the cause
+   `onLocationChange`): each move, by the id of the element the user is on and the cause
    that moved them. */
-import { onFocusChange } from "/runtime/check-api.js";
+import { onLocationChange } from "/runtime/check-api.js";
 
 
 
@@ -19,12 +19,12 @@ const CAUSE = {
 let heardMoves                                           = [];
 let stop                      = null;
 
-/** Start hearing the user's current location afresh, as a reader `onFocusChange`
+/** Start hearing the user's current location afresh, as a reader `onLocationChange`
  *  tells, for `heard`. */
 export function listen()       {
   stop?.();
   const moves                    = (heardMoves = []);
-  const unsubscribe = onFocusChange((node, cause) => {
+  const unsubscribe = onLocationChange((node, cause) => {
     moves.push([node?.id ?? null, CAUSE[cause]]);
   });
   stop = () => void unsubscribe();

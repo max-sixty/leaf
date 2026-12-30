@@ -52,7 +52,7 @@ import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
-import { focusDestination, focused, onFocusChange } from "../dom/focus.js";
+import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
@@ -1046,7 +1046,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const pane = paneBeside(at);
       if (pane) recordLocation(pane);
     };
-    whileOpen(onFocusChange(recordCurrentLocation));
+    whileOpen(onLocationChange(recordCurrentLocation));
     whileOpen(onReadingInput(recordCurrentLocation));
     // Caret and selection keys are work in the same focused destination even
     // when they change no text and produce no input or focus event.

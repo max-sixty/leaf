@@ -86,7 +86,7 @@
    placement, independently of whichever view draws a Thread. */
 import { Atom, Layer, Option, Schema,             } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { isFocusWithin, focused, onFocusChange } from "../../dom/focus.js";
+import { isLocationWithin, focused, onLocationChange } from "../../dom/focus.js";
 import { presented } from "../../dom/geometry.js";
 import { ThreadDestinations } from "../app-services.js";
 import { draftsAtom } from "../drafts.js";
@@ -353,7 +353,7 @@ const placedIn = (
       owner &&
       last?.asked === asked &&
       last.drawn?.at === "primary" &&
-      (!last.drawn.placed || isFocusWithin(get, owner));
+      (!last.drawn.placed || isLocationWithin(get, owner));
     return { key, id, at: stays ? "primary" : at, placed: false };
   }
   if (last?.drawn?.key === key && get(travel.atom)?.()) return { ...last.drawn, id };
@@ -572,7 +572,7 @@ export function createThreadDestinations({
     return drawn.length === 1 ? drawn[0] : null;
   };
   const followLast = () =>
-    onFocusChange((node) => {
+    onLocationChange((node) => {
       const here = drawnThreadId(threadIn(node));
       if (!here) return;
       const last = lastIn.peek();

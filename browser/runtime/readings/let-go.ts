@@ -70,7 +70,7 @@ export function landAtReading(from: Element | null = null, stay = false) {
   const held = focused(readAtom) as HTMLElement | null;
   const block = stay && from && placeable(from) ? from : landingPlace(from);
   // Focus `block` so Tab starts there, then blur it. The readers hear only the script's
-  // last move, the user at nothing (dom/focus.js, `onFocusChange`). No platform
+  // last move, the user at nothing (dom/focus.js, `onLocationChange`). No platform
   // call sets where Tab starts without a focus: a selection collapsed into the block
   // moves it in Firefox alone, and drops the user's selection there.
   try {
@@ -141,7 +141,7 @@ export function handBack(...destinations: (FocusDestination | null | undefined)[
 
 // Closing a native layer hands the user back as the platform does: its return to where
 // they stood as it opened, which every reader of where the user is hears as a return
-// (dom/focus.js, `onFocusChange`). Inside a live sample that return may take focus to a
+// (dom/focus.js, `onLocationChange`). Inside a live sample that return may take focus to a
 // remembered opener, including one in another modal that escapes ancestor inertness,
 // from the page around the frame. There the close inerts the sample's document and its
 // open modals for as long as the native close runs, which withholds the platform's

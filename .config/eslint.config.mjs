@@ -640,7 +640,7 @@ export const currentLocationReadsRule = {
           context.report({ node, message: CURRENT_LOCATION_READ_MESSAGE });
       },
       // `scope.contains(focused(get))`, in either reading, stops at a shadow root and misses
-      // a node slotted into the scope, where `isFocusWithin(get, scope)` climbs as
+      // a node slotted into the scope, where `isLocationWithin(get, scope)` climbs as
       // rendered.
       CallExpression(node) {
         const { callee, arguments: args } = node;
@@ -657,7 +657,7 @@ export const currentLocationReadsRule = {
           context.report({
             node,
             message:
-              "Ask whether the user’s current location is in a scope with isFocusWithin(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
+              "Ask whether the user’s current location is in a scope with isLocationWithin(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
           });
       },
     };
@@ -1534,10 +1534,12 @@ export default [
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {
-    files: ["server/render/render-probes/*.js"],
+    files: ["server/render/render-probes/*.ts"],
     languageOptions: { globals: browserGlobals },
     rules: {
       ...publicRuntimeBoundary,
+      "architecture/browser-globals": "error",
+      "architecture/no-unsafe-cast": "error",
       "no-restricted-syntax": [
         "error",
         {
@@ -1550,8 +1552,7 @@ export default [
   {
     // The Playwright driver imports the probe route its caller selects at runtime. It is
     // the loader being tested; every probe behind that route keeps static imports.
-    files: ["server/render/render-probes/driver.js"],
-    languageOptions: { sourceType: "script" },
+    files: ["server/render/render-probes/driver.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -1562,7 +1563,7 @@ export default [
     },
   },
   {
-    files: ["server/render/render-probes/*.js"],
+    files: ["server/render/render-probes/*.ts"],
     rules: {
       // Render probes use their diagnostic adapter alongside the public widget API.
       // Every other runtime owner remains private to the kernel.
@@ -1922,7 +1923,7 @@ export default [
     },
   },
   {
-    files: ["server/render/render-probes/init.js"],
+    files: ["server/render/render-probes/init.ts"],
     languageOptions: { sourceType: "script" },
   },
   {

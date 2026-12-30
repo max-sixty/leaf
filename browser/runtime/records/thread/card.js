@@ -76,10 +76,10 @@ import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import {
-  isFocusWithin,
+  isLocationWithin,
   focusDestination,
   focused,
-  onFocusChange,
+  onLocationChange,
 } from "../../dom/focus.js";
 import { afterPress } from "../../dom/press.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -573,7 +573,7 @@ const CardWork = Mount.makeStream(
                   resolution: Boolean(
                     change?.news.settled && resolution && growthIsSeen(resolution),
                   ),
-                  inside: isFocusWithin(readAtom, node),
+                  inside: isLocationWithin(readAtom, node),
                   seen: seen(),
                   folded: next.folded,
                   kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
@@ -594,7 +594,7 @@ const CardWork = Mount.makeStream(
               decided = null;
               decideFor(current);
             };
-            // The hold an arrival on a control in the card takes (`onFocusChange`
+            // The hold an arrival on a control in the card takes (`onLocationChange`
             // below), kept once the card draws what the thread held.
             let keepPlace                      = null;
             yield* Effect.addFinalizer(() => Effect.sync(() => keepPlace?.()));
@@ -627,7 +627,7 @@ const CardWork = Mount.makeStream(
                 const sent = next.sent;
                 if (sent && sent.n !== landed) {
                   landed = sent.n;
-                  if (isFocusWithin(readAtom, node)) landSend(node, sent.foot);
+                  if (isLocationWithin(readAtom, node)) landSend(node, sent.foot);
                 }
                 if (panel) {
                   panel.drawn(key);
@@ -672,9 +672,9 @@ const CardWork = Mount.makeStream(
             // thread. A focus Leaf restores or drops is no arrival. A head line's row
             // dropping to one thread takes its steps away, and a user it drops from one
             // goes on to Close, the line's next control.
-            let inside = isFocusWithin(readAtom, node);
+            let inside = isLocationWithin(readAtom, node);
             yield* registered(() =>
-              onFocusChange((at, cause, left) => {
+              onLocationChange((at, cause, left) => {
                 const was = inside;
                 inside = Boolean(at && node.contains(at));
                 if (
@@ -800,7 +800,7 @@ function pressResolution(
       threadPart(wholeThread(node), "controls"),
       threadPart(node, "reply"),
     ].filter((place) => place !== null);
-    const within = () => places.find((at) => isFocusWithin(readAtom, at));
+    const within = () => places.find((at) => isLocationWithin(readAtom, at));
     const mayLand = retainUserIntent({
       source: within() ?? node,
       available: () => node.isConnected,

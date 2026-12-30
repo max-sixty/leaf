@@ -5,7 +5,7 @@
  */
 import { Data, Effect, Predicate, type Scope } from "effect";
 import type * as Playwright from "playwright-core";
-import { renderProbePath } from "../platform/render-host";
+import { readRenderProbe } from "../platform/render-host";
 import type { OutputReading } from "./findings";
 import * as readiness from "./readiness";
 import {
@@ -190,7 +190,7 @@ export const observeOutputs = (page: Playwright.Page) =>
         };
         collected.push(entry);
       });
-      await page.addInitScript({ path: renderProbePath("outputs.js") });
+      await page.addInitScript(readRenderProbe("outputs.ts"));
     });
   });
 
@@ -449,6 +449,6 @@ export const installWindowErrors = (
           resizeLoop: Boolean(raw["resizeLoop"]),
         });
       });
-      await page.addInitScript({ path: renderProbePath("init.js") });
+      await page.addInitScript(readRenderProbe("init.ts"));
     });
   });

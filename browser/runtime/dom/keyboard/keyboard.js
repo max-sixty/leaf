@@ -26,7 +26,7 @@ import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
 import { isHTML } from "../../lib/shadow-tree.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
-import { onFocusChange } from "../focus.js";
+import { onLocationChange } from "../focus.js";
 import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";
 import { hearHandedKeys, keepFieldKeys } from "../../base/field-keys.js";
 import { coarsePointer } from "../../base/pointer.js";
@@ -374,6 +374,6 @@ export const searchFieldsLayer = Layer.effectDiscard(
         if (coarsePointer.matches) node.blur();
       });
     };
-    return onFocusChange(keep);
+    return onLocationChange(keep);
   }),
 );

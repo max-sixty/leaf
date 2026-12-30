@@ -58,7 +58,7 @@ import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { readAtom,               } from "../runtime/base/state-atom.js";
-import { isFocusWithin, focused, onFocusChange } from "../runtime/dom/focus.js";
+import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
@@ -456,7 +456,7 @@ const SuggestionMount = Mount.makeStream(
           }
         };
 
-        const stopFocus = onFocusChange((target) => {
+        const stopFocus = onLocationChange((target) => {
           if (!target || !host.contains(target)) {
             lastFocusedSlot = null;
             return;
@@ -510,7 +510,7 @@ const SuggestionMount = Mount.makeStream(
                 : null;
             const active = focused(readAtom);
             const wasInGoing =
-              Boolean(going && isFocusWithin(readAtom, going)) ||
+              Boolean(going && isLocationWithin(readAtom, going)) ||
               (goingTag !== null &&
                 lastFocusedSlot === goingTag &&
                 (active === null || active === document.body));

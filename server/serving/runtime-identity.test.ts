@@ -1,6 +1,14 @@
 import { BunServices } from "@effect/platform-bun";
 import { describe, expect, it } from "@effect/vitest";
-import { Deferred, Effect, Fiber, FileSystem, Layer, Path } from "effect";
+import {
+  Deferred,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+  PlatformError,
+} from "effect";
 import { runScrubbed } from "../platform/launcher-test-helpers";
 import { readEvents } from "../records/events";
 import { RevisionCache, revisionEvents } from "../source/revisions";
@@ -224,6 +232,88 @@ describe("ServingRuntime.identity", () => {
       Effect.scoped,
       Effect.provide(Layer.provideMerge(ServingRuntime.layer, BunServices.layer)),
     ),
+  );
+
+  it.effect(
+    "does not retain failed lookups and falls back to last cached array-keyed layer/vocabulary on removal",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const page = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
+        const kit = pathService.join(page, "kit");
+        const regPath = pathService.join(kit, "registry.json");
+        const themePath = pathService.join(kit, "theme.css");
+        yield* fs.makeDirectory(kit);
+        yield* fs.writeFileString(regPath, "{}");
+        yield* fs.writeFileString(themePath, "p { color: red; }\n");
+
+        // Fail once per target on the exact same key (unchanged pkgStamp) so a cache
+        // that retains failures would fail the immediate retry too.
+        const failOnce = new Set([regPath, themePath]);
+        const flakyFs = FileSystem.make({
+          ...fs,
+          readFile: (path) =>
+            failOnce.delete(path)
+              ? Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "Unknown",
+                    module: "FileSystem",
+                    method: "readFile",
+                    pathOrDescriptor: path,
+                    description: "transient read fault",
+                  }),
+                )
+              : fs.readFile(path),
+        });
+
+        const makeArtifact = () => ({
+          digest: "sha256:abcdef0123456789",
+          html: new TextEncoder().encode("<p>Hi</p>"),
+          packages: ["./kit"] as ReadonlyArray<string>,
+          hasLayerPackages: true,
+          manifestBytes: new Uint8Array(0),
+          resources: new Map(),
+        });
+
+        yield* Effect.gen(function* () {
+          const runtime = yield* ServingRuntime;
+          const revCache = yield* RevisionCache;
+
+          expect(
+            (yield* Effect.result(revCache.vocabulary(makeArtifact(), page)))._tag,
+          ).toBe("Failure");
+          const vocab = yield* revCache.vocabulary(makeArtifact(), page);
+
+          expect(
+            (yield* Effect.result(runtime.executing(makeArtifact(), page)))._tag,
+          ).toBe("Failure");
+          const exec = yield* runtime.executing(makeArtifact(), page);
+
+          // Removing `./kit` changes pkgStamp and triggers RefusedError; `cacheGetOrLast`
+          // must match the array-valued `packages`/`widgets` keys and return the last good entry.
+          yield* fs.remove(kit, { recursive: true });
+          expect(yield* revCache.vocabulary(makeArtifact(), page)).toBe(vocab);
+          const kept = yield* runtime.executing(makeArtifact(), page);
+          expect(kept.identity).toBe(exec.identity);
+          expect(kept.layerIdentity).toBe(exec.layerIdentity);
+
+          // Restoring `./kit` with different CSS refreshes immediately.
+          yield* fs.makeDirectory(kit);
+          yield* fs.writeFileString(regPath, "{}");
+          yield* fs.writeFileString(themePath, "p { color: blue; }\n");
+          const refreshed = yield* runtime.executing(makeArtifact(), page);
+          expect(refreshed).not.toBe(exec);
+          expect(refreshed.layerIdentity).not.toBe(exec.layerIdentity);
+        }).pipe(
+          Effect.provide(
+            Layer.mergeAll(ServingRuntime.layer, RevisionCache.layer).pipe(
+              Layer.provide(Layer.succeed(FileSystem.FileSystem, flakyFs)),
+            ),
+          ),
+          Effect.provideService(FileSystem.FileSystem, flakyFs),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });
 

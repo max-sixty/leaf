@@ -937,7 +937,7 @@ describe("serving/server-lifetime contracts", () => {
             const harnesses = yield* Harnesses;
             const h = (yield* harnesses.fromEnv)!;
             assert.deepStrictEqual(yield* harnesses.owner(h), {
-              kind: "pid",
+              kind: "conversation",
               pid: process.pid,
             });
             yield* fs.remove(p.join(jobDir, "state.json"));
@@ -961,7 +961,7 @@ describe("serving/server-lifetime contracts", () => {
               harnesses.fromEnv.pipe(
                 Effect.flatMap((h) => harnesses.owner(h!)),
                 Effect.map((o) =>
-                  assert.deepStrictEqual(o, { kind: "pid", pid: process.pid }),
+                  assert.deepStrictEqual(o, { kind: "conversation", pid: process.pid }),
                 ),
               ),
             ).pipe(

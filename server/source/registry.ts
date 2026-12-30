@@ -13,8 +13,8 @@
  * derive states, retractions, and goals.
  */
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
-import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
-import { givesAnswer, isQuiet } from "../../browser/runtime/lib/question";
+import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import { givesAnswer, isQuiet } from "../../browser/runtime/shared/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { KERNEL_PROTOCOL } from "../platform/leases";
@@ -299,9 +299,7 @@ export const VerbSpecSchema = Schema.Struct({
   record: Schema.optionalKey(RecordSpecSchema),
   writer: Schema.optionalKey(Schema.Literal("agent")),
   task: OptTrue,
-  contract: Schema.optionalKey(
-    Schema.Struct({ field: Schema.NonEmptyString, attribute: HtmlName }),
-  ),
+  runs: Schema.optionalKey(pattern(/^[^/]+\.(?:py|ts)$/u)),
   text: OptTrue,
   words: OptTrue,
 }).pipe(
@@ -313,8 +311,8 @@ export const VerbSpecSchema = Schema.Struct({
     Schema.makeFilter((v) => {
       if (v.words && v.record === undefined) return "`words` requires `record`";
       if (v.record !== undefined) {
-        if (v.detail !== undefined || v.contract !== undefined) {
-          return "recorded verb cannot declare `detail` or `contract`";
+        if (v.detail !== undefined) {
+          return "recorded verb cannot declare `detail`";
         }
       } else if (v.detail === undefined) {
         return "verb must declare `detail` or `record`";
@@ -326,9 +324,13 @@ export const VerbSpecSchema = Schema.Struct({
         ) {
           return "agent verb requires an `attribute` or `value` record";
         }
-        if (v.words || v.task) return "agent verb cannot declare `words` or `task`";
+        if (v.words || v.task || v.runs) {
+          return "agent verb cannot declare `words`, `task` or `runs`";
+        }
       } else if (v.text) {
         return "user verb cannot declare `text`";
+      } else if (v.task && v.runs) {
+        return "verb cannot declare both `task` and `runs`: the agent or the script does what the press asks";
       }
       return undefined;
     }),
@@ -617,6 +619,10 @@ const FINDING_TEMPLATES = {
       "Leaf writes $layer when it selects the page's packages; leave it out of this registry",
     GUARANTEES.selected,
   ),
+  "page-runs": declared(
+    (v: { readonly verb: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) \`runs\` a script, which only a package has; declare the widget in one (\`leaf package init\`)`,
+  ),
   "no-layer": plain(
     (v: { readonly page: string }) =>
       `${v.page} has no layer.json; run \`leaf page init ${v.page}\` first`,
@@ -722,7 +728,7 @@ const FINDING_TEMPLATES = {
   ),
   "question-answer": declared(
     () =>
-      "`question` must name a verb (`verbs`) that the user writes and that keeps one state for the widget",
+      "`question` must name a verb (`verbs`) that the user writes, that keeps one state for the widget and that `runs` no script",
   ),
   "verb-detail-schema": declared(
     (v: SchemaReading & { readonly verb: string }) =>
@@ -775,15 +781,6 @@ const FINDING_TEMPLATES = {
     (v: { readonly verb: string; readonly attr: string }) =>
       `verb \`${v.verb}\` (\`verbs\`) record attribute \`${v.attr}\` must be` +
       " declared a string or string enum; HTML attributes cannot restore another JSON type",
-  ),
-  "verb-contract": declared(
-    (v: {
-      readonly verb: string;
-      readonly field: string;
-      readonly attribute: string;
-    }) =>
-      `verb \`${v.verb}\` (\`verbs\`) binds detail field \`${v.field}\` to` +
-      ` attribute \`${v.attribute}\`: the field must be declared and the attribute declared a string`,
   ),
 };
 
@@ -1103,19 +1100,40 @@ export const eventSpec = (
   return spec;
 };
 
-export const asksAgent = (
+/** A logged event's verb as its widget's tag declares it, or null for any other event. */
+const loggedVerb = (
   registry: ComposedRegistry | null,
   event: Readonly<{
     readonly kind?: unknown;
     readonly verb?: unknown;
     readonly meaning?: unknown;
   }>,
-): boolean => {
+): { readonly tag: string; readonly spec: VerbSpec } | null => {
   const { meaning } = event;
   const state = Predicate.isObject(meaning) ? meaning["state"] : undefined;
-  const origin = Predicate.isObject(state) ? state["origin"] : undefined;
-  if (registry === null || !Predicate.isString(origin)) return false;
-  return eventSpec(elementDeclaration(registry, origin), event)?.task === true;
+  const tag = Predicate.isObject(state) ? state["origin"] : undefined;
+  if (registry === null || !Predicate.isString(tag)) return null;
+  const spec = eventSpec(elementDeclaration(registry, tag), event);
+  return spec === null ? null : { tag, spec };
+};
+
+export const asksAgent = (
+  ...[registry, event]: Parameters<typeof loggedVerb>
+): boolean => loggedVerb(registry, event)?.spec.task === true;
+
+/** The package script an act runs (`$verbs.runs`), with the tag whose package holds it. */
+export interface ScriptRun {
+  readonly tag: string;
+  readonly script: string;
+}
+
+export const scriptRun = (
+  ...[registry, event]: Parameters<typeof loggedVerb>
+): ScriptRun | null => {
+  const verb = loggedVerb(registry, event);
+  return verb?.spec.runs === undefined
+    ? null
+    : { tag: verb.tag, script: verb.spec.runs };
 };
 
 /** Same fold destination and construction, independent of `detail` payload domain. */
@@ -1143,9 +1161,6 @@ interface DetailSpec {
   readonly unit?: string | undefined;
   readonly detail?: JsonSchemaObject | undefined;
   readonly record?: RecordSpec | undefined;
-  readonly contract?:
-    | { readonly field: string; readonly attribute: string }
-    | undefined;
   readonly text?: boolean | undefined;
   readonly words?: boolean | undefined;
 }
@@ -1162,10 +1177,6 @@ export const clearsAnswer = (
 export const detailSchema = (
   entry: DetailEntry,
   spec: DetailSpec,
-  options?: {
-    readonly attrs?: Readonly<Record<string, string>> | undefined;
-    readonly registry?: ComposedRegistry | RegistryObject | undefined;
-  },
 ): JsonSchemaObject => {
   const { record } = spec;
   if (record === undefined) {
@@ -1182,30 +1193,6 @@ export const detailSchema = (
           : 0;
         properties[unit] = { ...declaredProp, minLength: Math.max(prevMin, 1) };
       }
-    }
-    const binding = spec.contract;
-    const contractName =
-      binding !== undefined && options?.attrs !== undefined
-        ? options.attrs[binding.attribute]
-        : undefined;
-    if (
-      binding !== undefined &&
-      contractName !== undefined &&
-      contractName.length > 0
-    ) {
-      const dataSection = options?.registry?.["$data"];
-      const contracts =
-        Predicate.isObject(dataSection) && Predicate.isObject(dataSection["contracts"])
-          ? (dataSection["contracts"] as Readonly<Record<string, unknown>>)
-          : {};
-      const contract = contracts[contractName];
-      const selected: JsonSchema =
-        Predicate.isObject(contract) && Predicate.isObject(contract["schema"])
-          ? { $id: `leaf:contract/${contractName}`, ...contract["schema"] }
-          : false;
-      properties[binding.field] = {
-        allOf: [properties[binding.field], selected],
-      };
     }
     return { ...detail, properties };
   }
@@ -1282,16 +1269,12 @@ export const stateDefinition = (
   origin: string,
   entry: DetailEntry,
   spec: DetailSpec,
-  options?: {
-    readonly attrs?: Readonly<Record<string, string>> | undefined;
-    readonly registry?: ComposedRegistry | RegistryObject | undefined;
-  },
 ): StateDefinition =>
   structuredClone({
     origin,
     unit: spec.unit ?? "widget",
     record: spec.record ?? null,
-    detail: semanticSchema(detailSchema(entry, spec, options)) as JsonSchema,
+    detail: semanticSchema(detailSchema(entry, spec)) as JsonSchema,
   });
 
 export interface VisualParts {
@@ -1334,11 +1317,6 @@ const namedAttributes = (
   const found: Array<readonly [string, string]> = [["id", ELEMENT_ID]];
   for (const spec of Object.values(decl.inputs ?? {})) {
     if (spec.source !== undefined) found.push([spec.source, DATA_SOURCE_NAME]);
-  }
-  for (const [, spec] of stateSpecs(decl)) {
-    if (spec.contract !== undefined) {
-      found.push([spec.contract.attribute, DATA_CONTRACT_NAME]);
-    }
   }
   return found;
 };
@@ -1661,7 +1639,9 @@ const validateWidgetRelationsEntry = (
   const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
   if (
     decl.question !== undefined &&
-    (!userVerbs.has(decl.question) || decl.verbs![decl.question]!.unit !== "widget")
+    (!userVerbs.has(decl.question) ||
+      decl.verbs![decl.question]!.unit !== "widget" ||
+      decl.verbs![decl.question]!.runs !== undefined)
   ) {
     return fail("question-answer", {});
   }
@@ -1715,18 +1695,6 @@ const validateWidgetRelationsEntry = (
   for (const [verb, spec] of stateSpecs(decl)) {
     if (spec.record === undefined) {
       const detailProps = detailProperties(spec.detail);
-      if (spec.contract !== undefined) {
-        if (
-          !Object.hasOwn(detailProps, spec.contract.field) ||
-          !declaresString(properties[spec.contract.attribute])
-        ) {
-          return fail("verb-contract", {
-            verb,
-            field: spec.contract.field,
-            attribute: spec.contract.attribute,
-          });
-        }
-      }
       if (spec.unit === "widget") continue;
       if (
         !Object.hasOwn(detailProps, spec.unit) ||
@@ -1843,6 +1811,14 @@ export const composeRegistry = (options: {
   completeDeclarations(merged);
   const validated = validateRegistry(merged, options.source);
   if (Result.isFailure(validated)) return Result.fail(validated.failure);
+  for (const tag of Object.keys(pageDeclarations)) {
+    const verbs = Object.entries(validated.success[tag]?.verbs ?? {});
+    const running = verbs.find(([, spec]) => spec.runs !== undefined);
+    if (running !== undefined) {
+      const values = { registry: options.source, verb: running[0] };
+      return Result.fail([registryFinding("page-runs", values, tag)]);
+    }
+  }
   stampDerivedStates(merged, validated.success);
 
   const ordered: RegistryObject = {};

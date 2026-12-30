@@ -80,10 +80,6 @@ describe("storage/state-home and storage/records", () => {
             pathService.join(expectedCanonical, "claims"),
           );
           assert.strictEqual(
-            home.claimsLockPath,
-            pathService.join(expectedCanonical, "claims.lock"),
-          );
-          assert.strictEqual(
             home.accessPath,
             pathService.join(expectedRoot, "access.json"),
           );
@@ -116,10 +112,6 @@ describe("storage/state-home and storage/records", () => {
           assert.strictEqual(
             home.sessionLeasePath("sess-1", "wait"),
             pathService.join(expectedRoot, "sessions", `${sKey}.wait`),
-          );
-          assert.strictEqual(
-            home.sessionLeasePath("sess-1", "adapter"),
-            pathService.join(expectedRoot, "sessions", `${sKey}.adapter`),
           );
           assert.strictEqual(
             home.sessionLeasePath("sess-1", "fork-lane"),
@@ -321,6 +313,39 @@ describe("storage/state-home and storage/records", () => {
 
       yield* fs.remove(target);
       assert.isUndefined(yield* read);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live("isolates kept record cache per FileSystem instance", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-kept-fs-" });
+      const target = pathService.join(dir, "one.json");
+      yield* SAMPLE.write(target, { name: "disk", count: 1 });
+      yield* fs.utimes(target, 1_000, 1_000);
+
+      const fsA: FileSystem.FileSystem = { ...fs };
+      const fsB: FileSystem.FileSystem = {
+        ...fs,
+        readFileString: (p, encoding) =>
+          p === target
+            ? Effect.succeed(JSON.stringify({ name: "override", count: 99 }))
+            : fs.readFileString(p, encoding),
+      };
+
+      assert.deepStrictEqual(
+        yield* SAMPLE.read(target).pipe(
+          Effect.provideService(FileSystem.FileSystem, fsA),
+        ),
+        { name: "disk", count: 1 },
+      );
+      assert.deepStrictEqual(
+        yield* SAMPLE.read(target).pipe(
+          Effect.provideService(FileSystem.FileSystem, fsB),
+        ),
+        { name: "override", count: 99 },
+      );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

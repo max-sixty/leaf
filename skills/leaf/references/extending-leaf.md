@@ -15,7 +15,7 @@ tells you. The rest is in the code under `leaf --root`:
 - **Typed words, focus, and readings of the page and its work**
   (`/runtime/widget-api.js`): `browser/runtime/widget-api.ts`.
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
-- **Shared web code** (`/runtime/lib/*.js`): the header of each module in
+- **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`, and rules in
@@ -180,7 +180,11 @@ or `check` on the picked answer with `symbolSvg` from `/runtime/lib/symbols.js` 
 
 **Who hears of a press.** `"question": "<verb>"` on the tag: the widget asks, and a press
 of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
-task on you. Leaf saves any other press and gives you the last with your next delivery.
+task on you. `"runs": "start.ts"` on a verb: the page's server runs that script of the
+package at once, with the page's directory and the event's id, and you hear only if it
+fails (`$verbs`). Use it for what code can do without you, and have the script show the
+result, such as with `leaf data set`. Leaf saves any other press and gives you the last
+with your next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
 presses. To clear one, record `{ value: null }`, also before a pick after Done. Where the
 verb has an `attribute` record, another page, such as Fleet, can offer each member by its
@@ -414,8 +418,11 @@ To draw whole conversations in a layout of your own, mount
 or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
 `Threads` with the threads to lay out, and `Open` with one to show. Once you have drawn
 what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
-there, waits. Raise `release` to show news it held back. For a chat, pass `keeps: true`:
-a send then leaves the user in the box. The widget needs an `id`.
+there, waits. Raise `release` to show news it held back. When the widget stops drawing
+this view, the thread open in it closes, and Back to the view asks for it again. A widget
+that only hides its conversations, as behind a switch, passes `hidden: true` while it
+does. For a chat, pass `keeps: true`: a send then leaves the user in the box. The widget
+needs an `id`.
 `examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)

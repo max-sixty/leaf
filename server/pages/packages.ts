@@ -31,6 +31,7 @@ import {
   readLayerPackages,
   readLayerRecord,
   readPackage,
+  requireLayerRecord,
   selectablePackages,
   utf8Text,
 } from "../source/layer";
@@ -53,6 +54,7 @@ import {
   parseRegistryDeclarations,
   quoteSingle,
   type RegistryObject,
+  type ScriptRun,
   WIDGET_NAME,
 } from "../source/registry";
 import { collectSetProperties, type PropertySet } from "../source/styles";
@@ -416,6 +418,28 @@ export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
   return found;
 });
 
+/** Refuse a verb whose `runs` names no script the package has. */
+const checkRuns = (
+  root: string,
+  declarations: RegistryObject,
+  scripts: ReadonlyArray<ScriptFile>,
+): Effect.Effect<void, RefusedError> => {
+  const held = new Set(scripts.map(({ relPath }) => relPath));
+  for (const [tag, entry] of Object.entries(declarations)) {
+    const verbs = Predicate.isObject(entry) ? entry["verbs"] : undefined;
+    for (const [verb, spec] of Object.entries(verbs ?? {})) {
+      const script = Predicate.isObject(spec) ? spec["runs"] : undefined;
+      if (script === undefined || held.has(`${SCRIPTS_DIR}/${script}`)) continue;
+      return Effect.fail(
+        new RefusedError({
+          reason: `${root}/registry.json: <${tag}> verb \`${verb}\` runs ${script}, which is not in ${root}/${SCRIPTS_DIR}`,
+        }),
+      );
+    }
+  }
+  return Effect.void;
+};
+
 // --- CLI command operations ---
 
 /** List every selectable bundled and installed package (`leaf package list`). */
@@ -598,9 +622,10 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
       return yield* new RefusedError({ reason: `${root} is not a package directory` });
     }
     const pkg = yield* readPackageBytes(root);
-    yield* readScripts(root);
+    const scripts = yield* readScripts(root);
     const composition = yield* checkPackageLayer(pkg);
     const declarations = yield* packageDeclarations(pkg);
+    yield* checkRuns(root, declarations, scripts);
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
       ...declarationAdvice(
@@ -712,6 +737,7 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
     Effect.all([readPackageBytes(source), readScripts(source)]),
   );
   yield* checkPackageLayer(pkg);
+  yield* checkRuns(source, yield* packageDeclarations(pkg), scripts);
   if (!HTML_NAME_RE.test(pkg.name)) {
     return yield* new RefusedError({
       reason:
@@ -772,6 +798,25 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
   );
 });
 
+/** The program and arguments that run a script of the package at `root`: a `.ts` one on
+ *  the Bun running this Leaf, and a `.py` one through `uv run --script`. */
+const scriptCommand = Effect.fnUntraced(function* (root: string, script: string) {
+  const pathService = yield* Path.Path;
+  const path = pathService.join(root, SCRIPTS_DIR, script);
+  return script.endsWith(".ts")
+    ? ([
+        process.execPath,
+        "--no-install",
+        "--no-env-file",
+        "--config=/dev/null",
+        "--tsconfig-override=/dev/null",
+        path,
+        // Bun takes the first `--` after a script for itself, so give it one of its own.
+        "--",
+      ] as const)
+    : ([yield* resolveUvBinary(script), "run", "--quiet", "--script", path] as const);
+});
+
 /**
  * Run one script from a bundled or installed package, a `.ts` one on the Bun running
  * this Leaf and a `.py` one through `uv run --script`, inheriting stdio and exiting as it
@@ -812,19 +857,7 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
     });
   }
 
-  const path = pathService.join(scriptsDir, script);
-  // Bun takes the first `--` after a script for itself, so give it one of its own.
-  const [program, ...command] = script.endsWith(".ts")
-    ? [
-        process.execPath,
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
-        "--tsconfig-override=/dev/null",
-        path,
-        "--",
-      ]
-    : [yield* resolveUvBinary(script), "run", "--quiet", "--script", path];
+  const [program, ...command] = yield* scriptCommand(root, script);
   const exitCode = yield* spawner.exitCode(
     ChildProcess.make(program, [...command, ...args], {
       env: { LEAF_BIN: yield* launcher() },
@@ -836,4 +869,32 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
     }),
   );
   if (exitCode !== 0) return yield* new ExitStatusError({ exitCode });
+});
+
+/** The program and arguments that run the script a press names (`$verbs.runs`), from the
+ *  page's package that declares its widget, as `SCRIPT PAGE EVENT`. */
+export const pressCommand = Effect.fn("packages.pressCommand")(function* (
+  pageDir: string,
+  { tag, script }: ScriptRun,
+  event: string,
+) {
+  const pathService = yield* Path.Path;
+  const packages = yield* readLayerPackages(
+    yield* requireLayerRecord(pageDir),
+    pageDir,
+  );
+  let root: string | undefined;
+  for (const pkg of packages) {
+    if (Object.hasOwn(yield* packageDeclarations(pkg), tag)) root = pkg.root;
+  }
+  const path = pathService.join(root ?? pageDir, SCRIPTS_DIR, script);
+  if (root === undefined || (yield* statIfExists(path)) === undefined) {
+    return yield* new RefusedError({
+      reason:
+        `the page has no ${path}: it keeps no scripts of a package it selects by path, ` +
+        "so install the package and select it by name",
+    });
+  }
+  const [program, ...command] = yield* scriptCommand(root, script);
+  return { program, args: [...command, pageDir, event] };
 });

@@ -7,7 +7,15 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { BunServices } from "@effect/platform-bun";
-import { Clock, Duration, Effect, FileSystem, Option, type Scope } from "effect";
+import {
+  Clock,
+  Duration,
+  Effect,
+  FileSystem,
+  Option,
+  type Scope,
+  Stream,
+} from "effect";
 import type { CliError } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type * as Playwright from "playwright-core";
@@ -393,6 +401,41 @@ export const tempDirectory = (prefix: string) =>
     Effect.mapError(asUserError),
   );
 
+/** The first `die` event Docker reports for `container` since `since` (Unix seconds). */
+const dieEvent = (container: string, since: number) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const child = yield* spawner.spawn(
+        ChildProcess.make(
+          "docker",
+          [
+            "events",
+            "--since",
+            String(since),
+            "--filter",
+            `container=${container}`,
+            "--filter",
+            "event=die",
+            "--format",
+            "{{.Action}}",
+          ],
+          { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+        ),
+      );
+      return yield* child.stdout.pipe(
+        Stream.decodeText(),
+        Stream.splitLines,
+        Stream.filter((line) => line.trim().length > 0),
+        Stream.runHead,
+      );
+    }),
+  ).pipe(
+    Effect.mapError((error) => userError(errorMessage(error), error)),
+    Effect.timeoutOption(Duration.seconds(30)),
+    Effect.map(Option.flatten),
+  );
+
 const containerFilter = (name: string): string => `name=^workerd-[0-9a-f]+-${name}-`;
 
 const makeLocalWorkerHandle = (
@@ -442,7 +485,15 @@ const makeLocalWorkerHandle = (
         (yield* containers()).has(container),
         "refusing to stop another run's container",
       );
+      const stopping = Math.floor((yield* Clock.currentTimeMillis) / 1000);
       yield* runDocker(["stop", "--time", "60", container], { timeoutSeconds: 120 });
+      // `docker stop` returns once the container stops running, which can precede the
+      // `die` event and the update to the list `docker ps` reads. Wait for that
+      // event, so this listing and the verifier's later ones see the container gone.
+      yield* checkFlag(
+        Option.isSome(yield* dieEvent(container, stopping)),
+        "the page container did not report its exit",
+      );
       yield* checkFlag(
         !(yield* containers()).has(container),
         "the page container started again after it stopped",

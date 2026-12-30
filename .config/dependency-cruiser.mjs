@@ -37,10 +37,10 @@ const isOneOf = (names) => `^${runtime}(?:${names.map(escaped).join("|")})$`;
 
 // Each root reaches these modules and nothing else. The pure record folds take values
 // and return values. If one of them reached a painter or an application service, every
-// caller would acquire that owner's initialization graph. A module of the library of
-// shared web code (`lib/`) is no owner, and lint keeps each clear of every owner
-// (`eslint.config.mjs`), so a root may reach one without naming it here.
-const library = `^${runtime}lib/`;
+// caller would acquire that owner's initialization graph. A module of the public library
+// (`lib/`) or internal shared helpers (`shared/`) is no owner, and lint keeps each clear
+// of every owner (`eslint.config.mjs`), so a root may reach one without naming it here.
+const library = `^${runtime}(?:lib|shared)/`;
 // A reader of the application state reaches the publisher and the record folds it
 // composes.
 const applicationState = [

@@ -30,7 +30,7 @@ import { Sessions } from "../agents/sessions";
 import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
-import { KERNEL_PROTOCOL, Leases } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, readAdapterLeaf } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
 import { appendComment } from "../records/test-helpers";
@@ -213,15 +213,10 @@ const codexTask = Effect.fnUntraced(function* (
     ),
   );
   /** The Leaf the task's running adapter names, or `undefined` where none runs. */
-  const adapterLease = yield* StateHome.useSync((home) =>
-    home.sessionLeasePath(session, "adapter"),
-  ).pipe(Effect.provide(context));
   const waitLease = yield* StateHome.useSync((home) =>
     home.sessionLeasePath(session, "wait"),
   ).pipe(Effect.provide(context));
-  const adapter = Leases.use((leases) => leases.readAdapterLeaf(adapterLease)).pipe(
-    Effect.provide(context),
-  );
+  const adapter = readAdapterLeaf(waitLease).pipe(Effect.provide(context));
   const noAdapter = adapter.pipe(
     Effect.map((running) => (running === undefined ? true : undefined)),
   );
@@ -271,7 +266,6 @@ const codexTask = Effect.fnUntraced(function* (
 
   return {
     adapter,
-    adapterLease,
     adapterLog,
     at,
     codex,
@@ -414,13 +408,13 @@ describe.concurrent("integration/codex-adapter", () => {
         const leases = yield* Leases;
         const fileLock = yield* FileLock;
         yield* leases
-          .takeLease(home.sessionLeasePath(task.session, "wait"), { supersede: true })
+          .supersede(home.sessionLeasePath(task.session, "wait"))
           .pipe(Scope.provide(waiting));
         yield* eventually(task.noAdapter);
         yield* fileLock
           .acquireForStart(home.sessionStartLockPath(task.session))
           .pipe(Scope.provide(starting));
-        // An ending adapter lets go of its own lease, then the wait's, then the start lock.
+        // An ending adapter lets go of its wait lease, then the start lock.
         return yield* Effect.forkScoped(task.inCodex(["server", "start", task.page]));
       }).pipe(Effect.provide(task.context));
 
@@ -514,7 +508,7 @@ describe.concurrent("integration/codex-adapter", () => {
           installed: "2026-01-01T00:00:00+00:00",
         };
         yield* fs.writeFileString(
-          task.adapterLease,
+          task.waitLease,
           JSON.stringify({ ...leaf, ...earlier }),
         );
         yield* PageServices.use((services) =>
@@ -1079,7 +1073,7 @@ describe.concurrent("integration/codex-adapter", () => {
           const out = yield* task.inCodex(args);
           const parsed = JSON.parse(out) as Record<string, unknown>;
           assert.isTrue("url" in parsed || "session" in parsed, out);
-          const info = yield* fs.stat(task.adapterLease);
+          const info = yield* fs.stat(task.waitLease);
           inodes.add(String(info.ino));
           if (args[1] === "start" && args[2] === task.page) {
             const { url } = parsed as { readonly url: string };

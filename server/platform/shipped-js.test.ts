@@ -179,7 +179,7 @@ describe("platform/shipped-js", () => {
 
           const publicModules = yield* readPublicModules();
           expect(publicModules.has("/runtime/widget-api.js")).toBe(true);
-          expect(publicModules.has("/runtime/lib/syntax-languages.js")).toBe(true);
+          expect(publicModules.has("/runtime/lib/keeps.js")).toBe(true);
 
           const packages = yield* readLayerPackages(
             { packages: ["reading"] },
@@ -196,7 +196,7 @@ describe("platform/shipped-js", () => {
           );
           expect(runtime.source.has("/leaf.js")).toBe(true);
           expect(runtime.source.has("/runtime/widget-api.js")).toBe(true);
-          expect(runtime.source.has("/runtime/lib/syntax-languages.js")).toBe(true);
+          expect(runtime.source.has("/runtime/shared/syntax-languages.js")).toBe(true);
         }).pipe(Effect.provide(redirectLayer));
 
         // Join the `.ts`-only browser/ tree with join-runtime.ts, prove

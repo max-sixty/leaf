@@ -193,16 +193,13 @@ test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs a
   const layer = join(root, "browser");
   const output = join(temporary, "output");
   const toTs = (jsPath: string) => `${jsPath.slice(0, -3)}.ts`;
-  const plainJs = new Set([
-    "runtime/lib/syntax-languages.js",
-    "vendor/example.js",
-    "vendor/effect-ui.js",
-  ]);
+  const plainJs = new Set(["vendor/example.js", "vendor/effect-ui.js"]);
   const sources: Record<string, string> = {
     "leaf.ts":
       'import type { SharedState } from "./runtime/state.js";\nexport type BootState = SharedState;\nexport { state } from "./runtime/state.js";\nexport const annotations = () => import("./runtime/annotations/annotation-overlay/index.js");\nexport const widget = () => import("/widgets/custom.js");\n',
     "runtime/state.ts":
-      "export interface SharedState { clicks: number; annotations: boolean }\nexport const state: SharedState = { clicks: 0, annotations: false };\n",
+      'import { langs } from "./shared/syntax-languages.js";\nexport interface SharedState { clicks: number; annotations: boolean; langs: Record<string, unknown> }\nexport const state: SharedState = { clicks: 0, annotations: false, langs };\n',
+    "runtime/shared/syntax-languages.js": "export const langs = {};\n",
     "runtime/vendor-bridge.ts": 'export { state } from "./state.js";\n',
     "runtime/widget-api.ts": 'export { state } from "./state.js";\n',
     "runtime/check-api.ts": 'export { state } from "./state.js";\n',
@@ -284,6 +281,7 @@ test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs a
       "runtime/records/framework.js",
       "runtime/records/framework/render.js",
       "runtime/records/media.js",
+      "runtime/shared/syntax-languages.js",
       "runtime/state.js",
       "runtime/transport/server-client.js",
       "runtime/vendor-bridge.js",

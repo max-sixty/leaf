@@ -40,11 +40,13 @@ effect where they act, and make it clear which action sends you an answer
 ## Show what a claim rests on
 
 Let the reader check a claim on the spot. Show the decisive case or source
-lines beside it, in context. Keep the supporting material on the page, a
-disclosure away when long. When size or privacy prevents that, say how to
-reach the rest. Quote sources faithfully, distinguish illustrative material
-from observations, and check calculations and units against the inputs.
-Call out conflicts in the evidence.
+lines beside it, in context. Quote the deciding words from the source itself,
+conditions included, rather than a paraphrase or summary of it, and leave them
+outside any disclosure. Keep the rest of the supporting material whole on the
+page, a disclosure away when long. When size or privacy prevents that, say how
+to reach the rest. Distinguish illustrative material from observations, and
+check calculations and units against the inputs. Call out conflicts in the
+evidence.
 
 ## Reading cost
 

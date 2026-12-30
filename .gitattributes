@@ -3,7 +3,7 @@ browser/vendor/** linguist-generated=true
 packages/*/vendor/** linguist-generated=true
 server/vendor/** linguist-generated=true
 browser/styles/vendor/** linguist-generated=true
-browser/runtime/lib/syntax-languages.js linguist-generated=true
+browser/runtime/shared/syntax-languages.js linguist-generated=true
 
 # Codex installs from GitHub's archive and reads its whole copy before each hook, so
 # the archive leaves out what an installed Leaf never reads.

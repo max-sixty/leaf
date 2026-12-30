@@ -47,7 +47,7 @@ const makeLayer = (
 
 describe("agents/claims", () => {
   it.live(
-    "publishes flat immutable claims with a link per session, enforces holder/refuseHeld/mayReceive, and never locks claims.lock on reads or wakes",
+    "publishes flat immutable claims with a link per session, enforces holder/refuseHeld/mayReceive, and never locks on claim reads or writes",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -111,13 +111,14 @@ describe("agents/claims", () => {
           assert.isTrue(Equal.equals(pub2.ts, pub1.ts));
           assert.notStrictEqual(pub1.acquisition, pub2.acquisition);
 
-          // Reads and wakes MUST NOT touch claims.lock!
+          // Reads take no file locks; only updateState touches the session lock.
           lockedPaths.length = 0;
           const resolved = yield* claims.read(pageA);
           assert.isNotNull(resolved);
           assert.strictEqual(resolved!.claim.id, "sess-a");
           assert.isNotNull(resolved!.session);
           assert.isTrue(yield* claims.isActive(resolved));
+          assert.deepStrictEqual(lockedPaths, []);
           yield* sessions.updateState("sess-a", (cur) =>
             Effect.succeed([
               {
@@ -130,10 +131,7 @@ describe("agents/claims", () => {
               undefined,
             ] as const),
           );
-          assert.isFalse(
-            lockedPaths.includes(home.claimsLockPath),
-            "reads and wakes must never acquire claims.lock",
-          );
+          assert.deepStrictEqual(lockedPaths, [home.sessionLockPath("sess-a")]);
 
           // Holder / refuseHeld / mayReceive enforcement.
           const holder = yield* claims.holder(pageA);
@@ -173,7 +171,8 @@ describe("agents/claims", () => {
           );
           assert.deepStrictEqual(yield* claims.held("prepared-only"), []);
 
-          // A takeover moves the link, and removing the claim removes it.
+          // A takeover moves the link; removing the claim removes the symlink and
+          // session retirement cleans up the empty sessionClaims directory.
           yield* claims.publish(
             pageA,
             yield* claims.prepare(harnessB, pageA, "/work/b"),
@@ -183,6 +182,8 @@ describe("agents/claims", () => {
           yield* claims.remove(pageA);
           yield* claims.remove(pageB);
           assert.isNull(yield* claims.read(pageB));
+          assert.isNull(yield* linkOf("sess-b"));
+          yield* sessions.endSession("sess-b");
           assert.isFalse(yield* fs.exists(home.sessionClaims("sess-b")));
         }).pipe(
           Effect.provide(
@@ -253,6 +254,11 @@ describe("agents/claims", () => {
           assert.deepStrictEqual(yield* claims.list(), []);
           assert.isNull(yield* claims.read(gonePage));
           const home = yield* StateHome;
+          assert.deepStrictEqual(
+            yield* fs.readDirectory(home.sessionClaims("s-live")),
+            [],
+          );
+          yield* sessions.endSession("s-live");
           assert.isFalse(yield* fs.exists(home.sessionClaims("s-live")));
         }).pipe(
           Effect.provide(
@@ -278,7 +284,6 @@ describe("agents/claims", () => {
             root: "/state/leaf",
             sessionsDir: "/state/leaf/sessions",
             claimsHome: "/state/leaf/claims",
-            claimsLockPath: "/state/leaf/claims.lock",
             pagesDir: "/state/leaf/pages",
             pageListingsDir: "/state/leaf/page-listings",
             deliveriesDir: "/state/leaf/deliveries",

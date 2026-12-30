@@ -105,8 +105,6 @@ In the page directory:
   band above Claude Code's prompt, and a list of the machine's other live pages, such as
   Fleet's, leaves the page out.
 
-The page lock writes nothing: it is a lock on the directory itself.
-
 `/versions/vN.html` is an address and not a file. Each `version` event gives one
 revision a version number, and the address for that number keeps showing that revision
 as later saves go live.

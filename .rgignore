@@ -3,4 +3,4 @@
 /packages/*/vendor/
 /server/vendor/
 /browser/styles/vendor/
-/browser/runtime/lib/syntax-languages.js
+/browser/runtime/shared/syntax-languages.js

@@ -5,8 +5,9 @@ import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   AboutPage,
   KeepPlace,
-  aboutReport,
   browserName,
+  detailsText,
+  pageDetails,
   redacted,
 } from "/runtime/panel/page-about.js";
 import { shareUrl } from "/runtime/state/context.js";
@@ -23,7 +24,7 @@ const raised = (count, message) =>
   }));
 /** @param {any[]} errors */
 const errorLines = (errors) =>
-  aboutReport(get, errors)
+  detailsText(pageDetails(get, errors))
     .split("\n")
     .filter((line) => /error/i.test(line));
 
@@ -109,18 +110,18 @@ test("a long list of errors says its newest few, cut, and how many more there we
   const lines = errorLines(raised(8, "x".repeat(400)));
   assert.deepEqual(lines, [
     ...Array(5).fill(`Error at 22:41: ${"x".repeat(150)}…`),
-    "3 earlier errors not listed",
+    "Earlier errors: 3 not listed",
   ]);
-  assert.equal(errorLines(raised(6, "x")).at(-1), "1 earlier error not listed");
+  assert.equal(errorLines(raised(6, "x")).at(-1), "Earlier errors: 1 not listed");
   assert.equal(errorLines(raised(5, "x")).length, 5);
 });
 
-test("the longest report still fits the address GitHub opens", () =>
+test("the longest details still fit the address GitHub opens", () =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(AboutPage, {
       opening: {
         key: 1,
-        report: aboutReport(get, raised(8, "價".repeat(400))),
+        details: pageDetails(get, raised(8, "價".repeat(400))),
         rows: [],
         place: null,
       },

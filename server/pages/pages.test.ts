@@ -69,7 +69,13 @@ import {
 } from "../source/layer";
 import { composeLayerFiles, composeLayerRegistry } from "../source/layer-sheets";
 import { KERNEL_PROTOCOL, MODULES, type RegistryObject } from "../source/registry";
-import { EVENTS_FILE, PACKAGES_DIR, canonicalPath, pluginRoot } from "../storage/files";
+import {
+  EVENTS_FILE,
+  PACKAGES_DIR,
+  canonicalPath,
+  pluginRoot,
+  startLog,
+} from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { decodeExportBundle } from "./export-test-helpers";
 import { addressedHtml, cmdExport, pageLog } from "./exporting";
@@ -1453,72 +1459,61 @@ describe("server/pages/hosting", () => {
         const pathService = yield* Path.Path;
         const fileLock = yield* FileLock;
 
-        // 1. Concurrent fresh `cmdInit` serializes creation on the directory lock.
+        // 1. Concurrent fresh `cmdInit` serializes under `serving.lock` and creates
+        //    `events.jsonl` exclusively (`wx`) without truncating an existing log.
         const racePage = pathService.join(temp, "race-page");
         yield* fs.makeDirectory(racePage);
         const canonRace = yield* canonicalPath(racePage);
+        const raceEvents = pathService.join(canonRace, EVENTS_FILE);
+        const leases = yield* Leases;
         const firstInLock = yield* Deferred.make<void>();
         const secondWaiting = yield* Deferred.make<void>();
         const releaseFirst = yield* Deferred.make<void>();
         let lockCalls = 0;
-        let freshWrites = 0;
 
-        const tracedLock = Layer.succeed(FileLock, {
-          ...fileLock,
-          withLock: (filePath, use, options) => {
-            if (filePath !== canonRace || !options?.directory) {
-              return fileLock.withLock(filePath, use, options);
+        const tracedLeases = Layer.succeed(Leases, {
+          ...leases,
+          acquireServing: (dirPath, opts) => {
+            if (dirPath !== canonRace) {
+              return leases.acquireServing(dirPath, opts);
             }
             const callNum = ++lockCalls;
-            const checkFresh = () =>
-              fs.exists(pathService.join(canonRace, EVENTS_FILE)).pipe(
-                Effect.orDie,
-                Effect.map((exists) => {
-                  if (!exists) freshWrites += 1;
-                }),
-              );
             if (callNum === 1) {
-              return fileLock.withLock(
-                filePath,
-                (lock) =>
+              return leases.acquireServing(dirPath, opts).pipe(
+                Effect.tap(() =>
                   Effect.gen(function* () {
                     yield* Deferred.succeed(firstInLock, undefined);
                     yield* Deferred.await(releaseFirst);
-                    yield* checkFresh();
-                    return yield* use(lock);
                   }),
-                options,
+                ),
               );
             }
-            return Effect.gen(function* () {
-              yield* Deferred.succeed(secondWaiting, undefined);
-              return yield* fileLock.withLock(
-                filePath,
-                (lock) =>
-                  Effect.gen(function* () {
-                    yield* checkFresh();
-                    return yield* use(lock);
-                  }),
-                options,
-              );
-            });
+            return Deferred.succeed(secondWaiting, undefined).pipe(
+              Effect.andThen(leases.acquireServing(dirPath, opts)),
+            );
           },
         });
 
         const f1 = yield* Effect.forkChild(
-          cmdInit(racePage).pipe(Effect.provide(tracedLock)),
+          cmdInit(racePage).pipe(Effect.provide(tracedLeases)),
         );
         yield* Deferred.await(firstInLock);
         const f2 = yield* Effect.forkChild(
-          cmdInit(racePage).pipe(Effect.provide(tracedLock)),
+          cmdInit(racePage).pipe(Effect.provide(tracedLeases)),
         );
         yield* Deferred.await(secondWaiting);
-        expect(yield* fs.exists(pathService.join(canonRace, EVENTS_FILE))).toBe(false);
+        expect(yield* fs.exists(raceEvents)).toBe(false);
         yield* Deferred.succeed(releaseFirst, undefined);
         yield* Fiber.join(f1);
         yield* Fiber.join(f2);
-        expect(freshWrites).toBe(1);
-        expect(yield* fs.exists(pathService.join(canonRace, EVENTS_FILE))).toBe(true);
+        expect(lockCalls).toBe(2);
+        expect(yield* fs.exists(raceEvents)).toBe(true);
+        // Exclusive creation never truncates a live log.
+        const existingLog = '{"id":"keep"}\n';
+        yield* fs.writeFileString(raceEvents, existingLog);
+        const dup = yield* startLog(canonRace).pipe(Effect.flip);
+        expect(dup.reason._tag).toBe("AlreadyExists");
+        expect(yield* fs.readFileString(raceEvents)).toBe(existingLog);
 
         // 2. Stop hook does not mint events.jsonl in a deleted claimed page's recreated folder.
         const deletedPage = pathService.join(temp, "deleted");
@@ -1572,14 +1567,15 @@ describe("server/pages/hosting", () => {
         ]);
         expect(dropped((yield* initWithNotes(["diagram"])).notes)).toEqual([]);
 
-        // While re-init waits on the page lock, another writer replaces `layer.json` with `["diagram", "diff"]`.
+        // While re-init waits on the log lock, another writer replaces `layer.json` with `["diagram", "diff"]`.
         yield* cmdInit(dropPage, { selected: ["reading", "diagram"] });
         const canonDrop = yield* canonicalPath(dropPage);
+        const dropEvents = pathService.join(canonDrop, EVENTS_FILE);
         const contended = yield* Deferred.make<void>();
         const contendedLayer = Layer.succeed(FileLock, {
           ...fileLock,
           withLock: (filePath, use, options) =>
-            filePath === canonDrop && options?.directory
+            filePath === dropEvents
               ? Deferred.succeed(contended, undefined).pipe(
                   Effect.andThen(fileLock.withLock(filePath, use, options)),
                 )
@@ -1587,7 +1583,7 @@ describe("server/pages/hosting", () => {
         });
         const holdScope = yield* Scope.make();
         yield* fileLock
-          .acquire(canonDrop, { directory: true })
+          .acquire(dropEvents, { openExisting: true })
           .pipe(Scope.provide(holdScope));
         const racing = yield* Effect.forkChild(
           collectNotes(cmdInit(dropPage, { selected: ["diagram"] })).pipe(

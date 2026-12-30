@@ -89,7 +89,6 @@ export const versionsReading = (
     name: `v${row.version}`,
     note: null,
     ts: null,
-    date: null,
     active: false,
     current: false,
     comparable: false,

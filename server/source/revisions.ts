@@ -173,15 +173,28 @@ export const requireRevision = Effect.fn("revisions.requireRevision")(function* 
   });
 });
 
+const versionEvents = (
+  events: ReadonlyArray<EventRecord>,
+): ReadonlyMap<number, Extract<EventRecord, { readonly kind: "version" }>> => {
+  const byVersion = new Map<
+    number,
+    Extract<EventRecord, { readonly kind: "version" }>
+  >();
+  for (const event of events) {
+    if (event.kind === "version") {
+      byVersion.set(event.version, event);
+    }
+  }
+  return byVersion;
+};
+
 /** Stamped version number -> revision number for every `version` event. */
 export const versionRevisions = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyMap<number, number> => {
   const map = new Map<number, number>();
-  for (const event of events) {
-    if (event.kind === "version") {
-      map.set(event.version, event.revision);
-    }
+  for (const [version, event] of versionEvents(events)) {
+    map.set(version, event.revision);
   }
   return map;
 };
@@ -202,22 +215,15 @@ export const stampedVersion = (
 /** Every stamped version, its revision, address, and stamp time, sorted by version. */
 export const versionDescriptors = (
   events: ReadonlyArray<EventRecord>,
-): ReadonlyArray<VersionDescriptor> => {
-  const byVersion = new Map<number, { revision: number; ts: string }>();
-  for (const event of events) {
-    if (event.kind === "version") {
-      byVersion.set(event.version, { revision: event.revision, ts: event.ts });
-    }
-  }
-  return [...byVersion.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([version, { revision, ts }]) => ({
-      version,
-      revision,
-      url: `/${versionDocument(version)}`,
-      ts,
+): ReadonlyArray<VersionDescriptor> =>
+  [...versionEvents(events).values()]
+    .sort((a, b) => a.version - b.version)
+    .map((event) => ({
+      version: event.version,
+      revision: event.revision,
+      url: `/${versionDocument(event.version)}`,
+      ts: event.ts,
     }));
-};
 
 /**
  * Label each revision by its own stamp or the newest stamp on an earlier

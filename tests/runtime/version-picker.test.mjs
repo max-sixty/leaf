@@ -54,7 +54,6 @@ test("versions run newest first past v9, and each page starts from the one befor
   assert.equal(newest.selection.offered, 9);
   assert.equal(newest.latest.news, false);
   assert.equal(newest.rows[0].ts, versions[9].ts);
-  assert.match(newest.rows[0].date, /Dec 19 \d+:\d+/);
 
   const oldest = pinnedTo(1);
   assert.equal(oldest.selection.offered, null);

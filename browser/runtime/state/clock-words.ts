@@ -12,6 +12,7 @@ import { contents } from "../lib/effect-helpers.js";
 import { aims, placedTip } from "../lib/tooltip.js";
 import { keeps } from "../lib/keeps.js";
 import { clockTime } from "../lib/clock-time.js";
+import { Said } from "./clock.js";
 
 const ClockMessage = UiSchema.TaggedEnum({ Opened: {}, Left: {} });
 // The element the user points at: `node`, or the host whose shadow root it stands in.
@@ -75,6 +76,42 @@ const ClockTime = Html.component({
           })
         : null,
     ]);
+  },
+});
+
+/** When a moment was said (`state/clock.js`, `Said`). Reads only its own atom so a
+ *  clock tick redraws only the timestamps whose words changed. With `tooltip: false`,
+ *  renders a plain `<time>` for rows whose enclosing button owns the tooltip. */
+export const SaidTime = Html.component({
+  name: "SaidTime",
+  props: Schema.Struct({
+    ts: Schema.String,
+    className: Schema.optional(Schema.String),
+    tooltip: Schema.optional(Schema.Boolean),
+  }),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    said: { provider: Said, select: (_model: null, props: { ts: string }) => props.ts },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    const { day, time } = h.reads.said;
+    const words = [...(day ? [h.span.children(day), " "] : []), h.span.children(time)];
+    if (h.props.tooltip === false) {
+      return h.time
+        .class(h.props.className)
+        .attr("datetime", h.props.ts)
+        .attr("dir", "auto")
+        .children(words);
+    }
+    return clockWords(h, {
+      datetime: h.props.ts,
+      className: h.props.className,
+      words,
+    });
   },
 });
 

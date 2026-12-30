@@ -4,7 +4,7 @@
    runtime keeps the same elements. A runtime writer registers each value it sets, so
    revision activation can replace only the authored share without inferring ownership
    from names or serialized values. Each door writes only what changes the root: a
-   restated value on `html` or `body` restyles the whole document all the same.
+   invalidated value on `html` or `body` restyles the whole document all the same.
 
    In Chromium, a custom property that changes on `html` restyles every element, since
    every element inherits it, unless it is registered as non-inheriting. So a value only

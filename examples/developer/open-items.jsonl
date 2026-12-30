@@ -1,4 +1,4 @@
-{"kind":"action","author":"user","revision":1,"widget":"oi-metric","verb":"choose","detail":{"value":["oi-p95"]},"id":"oi-chose-metric","says":"95th percentile"}
+{"kind":"action","author":"user","revision":1,"widget":"oi-metric","verb":"choose","detail":{"value":["oi-p95"]},"id":"oi-chose-metric","summary":"95th percentile"}
 {"kind":"task_status","author":"agent","agent":"Codex","id":"oi-set-metric","item":"oi-chose-metric","state":"done","detail":"Switched the alert dashboard to 95th percentile latency."}
 {"kind":"task","author":"agent","agent":"Codex","id":"oi-ci-watch","subject":{"kind":"element","id":"oi-release-notes"},"title":"Watch release CI on #418"}
 {"kind":"task_status","author":"agent","agent":"Codex","session":"open-items","id":"oi-ci-running","item":"oi-ci-watch","state":"running","detail":"Linux and macOS checks running; 2 of 6 finished"}

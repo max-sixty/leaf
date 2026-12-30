@@ -841,10 +841,10 @@ test("changed datum words keep the draft anchored on that datum", async ({
       frame = frame.parentElement;
     return {
       name: frame ? getComputedStyle(frame).positionAnchor : "",
-      datum: getComputedStyle(document.querySelector("#subject p")!).anchorName,
+      item: getComputedStyle(document.querySelector("#subject p")!).anchorName,
     };
   });
-  expect(attachment.datum.split(", ")).toContain(attachment.name);
+  expect(attachment.item.split(", ")).toContain(attachment.name);
 });
 
 test("mirrored datum retarget updates dismissed box without reopening it", async ({

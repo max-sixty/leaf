@@ -1673,9 +1673,11 @@ for (const mode of ["overlay", "page"] as const) {
     }
 
     const sheetEntries = await page
-      .locator("script[data-lf-runtime][data-lf-sheet-urls]")
+      .locator("script[data-lf-runtime][data-lf-preload-urls]")
       .evaluate((el) => JSON.parse(el.textContent || "[]") as [string, string][]);
-    expect(sheetEntries.map(([sheet]) => sheet)).toEqual(
+    expect(
+      sheetEntries.filter(([kind]) => kind !== "registry").map(([sheet]) => sheet),
+    ).toEqual(
       mode === "overlay" ? ["chrome", "marks", "annotations"] : ["chrome", "marks"],
     );
     expect(await page.locator("style[data-lf-annotation-theme]").count()).toBe(
@@ -3521,7 +3523,7 @@ for (const [surface, scheme] of [
       );
       anchor = {
         element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
+        item: lineKey("app.py", "new", 'return "new"'),
         source: "review-patch",
       };
     } else {

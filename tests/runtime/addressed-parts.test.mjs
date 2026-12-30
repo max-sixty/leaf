@@ -169,7 +169,7 @@ test("a drawing's link names the element, and the part or line, it was drawn on"
     drawingLink({ root: { drawing: {}, anchor }, drawn_on: null }).href;
   assert.equal(link({ element: "a:b c" }), "#a%3Ab%20c");
   assert.equal(link({ element: "chart", part: "node:Q1" }), "#chart:node:Q1");
-  assert.equal(link({ element: "log", datum: "50%" }), "#log:50%25");
+  assert.equal(link({ element: "log", item: "50%" }), "#log:50%25");
 });
 
 test("a fragment names an element by its id first, else a widget's key", () => {

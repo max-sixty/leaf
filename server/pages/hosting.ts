@@ -19,7 +19,7 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import { stoppedActions } from "../agents/advice";
+import { stoppedActions } from "../agents/warnings";
 import { Claims, claimantMatches } from "../agents/claims";
 import { ensureAdapter } from "../agents/codex-adapter";
 import { Delivery } from "../agents/delivery";
@@ -59,7 +59,7 @@ import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
 import { acceptEvent, type RunScript } from "../serving/event-endpoint";
-import { startHandoverPass } from "../serving/handover";
+import { startHandoffPass } from "../serving/handoff";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
 import {
@@ -676,7 +676,7 @@ export const knownPages = Effect.fn("hosting.knownPages")(function* () {
 /**
  * Start a managed durable `PageServer` inside the caller's `Scope`:
  * acquires `server.lock` writing `serverId`, writes `service.json`, starts
- * `ListingPublisher`, `HandoverPass`, and `watchServiceLifetime` fibers, and
+ * `ListingPublisher`, `HandoffPass`, and `watchServiceLifetime` fibers, and
  * expires the old observation logs of every page the state home knows.
  */
 export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer")(
@@ -894,7 +894,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
         }),
       );
 
-      const handover = yield* startHandoverPass({ pageDir: canonicalDir }).pipe(
+      const handoff = yield* startHandoffPass({ pageDir: canonicalDir }).pipe(
         Scope.provide(serverScope),
       );
       yield* startListingPublisher({
@@ -902,7 +902,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
         serverId: bound.serverId,
         url: bound.url,
         readListing: bound.source.pageListing,
-        onMoved: handover.notifyMoved,
+        onMoved: handoff.notifyMoved,
         onFileChange: bound.source.watchChanges,
       }).pipe(Scope.provide(serverScope));
 
@@ -930,12 +930,14 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const sigExitOpt = yield* Effect.serviceOption(SignalExit);
 
     // A start that comes while this server closes finds none running, and replaces it.
+    // `server_exit` is written before `server.lock` is released, so a stop that waits
+    // for the lock finds the exit recorded.
     const end = (status: number, reason: string) =>
       writeLeaseFd(serverLease.fd, "").pipe(
         Effect.ignore,
         Effect.andThen(handle.shutdown),
-        Effect.andThen(Scope.close(serverScope, Exit.void)),
         Effect.andThen(recordServerExit(canonicalDir, status, reason)),
+        Effect.andThen(Scope.close(serverScope, Exit.void)),
       );
 
     const waitUntilEnded: Effect.Effect<string> = Effect.raceFirst(

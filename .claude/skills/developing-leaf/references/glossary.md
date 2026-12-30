@@ -67,7 +67,7 @@ questions and tasks, and the lists that show them are the work lists.
 | **Quiet act** | A user's act through a widget that neither answers its question nor gives the agent work. It goes along with the next delivery | `isQuiet`, `sent: false` |
 | **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” |
 | **Done items** | Ended questions and tasks, folded at the foot of Tasks | `work_lists.done`; “Done” |
-| **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "pickup_failed"`; “Not answered”, “Send it again” |
+| **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "delivery_failed"`; “Not answered”, “Send it again” |
 | **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` |
 | **Step** | A task or question under a goal | `steps` |
 | **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” |
@@ -85,18 +85,18 @@ questions and tasks, and the lists that show them are the work lists.
 | **Work status** | The status of a piece of work: its next actor, state, reason and outcome | `WorkStatus` |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”, “Stopped”, “Waiting on CI” |
-| **Reason** | What the state leaves out: `awaiting_user`, `pickup_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
+| **Reason** | What the state leaves out: `awaiting_user`, `delivery_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
 | **Status line** | A start's text: what the agent says it is doing | `activity.detail`, `Workflow.detail`, `--text`; “Working” until there is one |
-| **Progress message** | An interim agent reply, which answers nothing | `ephemeral`, `--ephemeral`, `completed_by` |
+| **Progress message** | An interim agent reply, which answers nothing | `progress`, `--progress`, `completed_by` |
 | **Working message** | The agent's current line in a thread, shown until an answer replaces it | `detail_seq` |
-| **Handover** | The agent's word that it has finished with the source it saved | `handover`, `leaf wait` |
+| **Handoff** | The agent's word that it has finished with the source it saved | `handoff`, `leaf wait` |
 
 ## Delivery
 
-`server/agents/delivery.ts` owns deliveries, pickups and acks,
+`server/agents/delivery.ts` owns deliveries, delivery receipts and acks,
 `server/records/workflows.ts` receipts, `server/agents/session-lifetime.md` wakes and
 nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
@@ -104,7 +104,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 |---|---|---|
 | **Receipt** | What the page shows of how far an update has got | `workflows`, `delivered`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “Saved — ask in Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
 | **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` |
-| **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` |
+| **Delivery receipt** | The record that updates reached the Codex queue, entered a turn or were given up | `delivery` (`queued`, `opened`, `failed`), `delivery_seq` |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | |
 | **Adapter** | The detached process that carries updates into one Codex session's later turns | `agents/codex-adapter.ts`, `leaf codex run` |
@@ -197,7 +197,7 @@ protocol.
 | **Action** | A user's update through a widget | `action`, `verb` |
 | **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent’s change” |
 | **Gesture** | Pointer or key input, in the platform's sense | |
-| **In force** | An event that no undo, restating revision or version note has taken back (`threads.InForce`) | `in_force` |
+| **In force** | An event that no undo, invalidating revision or version note has taken back (`threads.InForce`) | `in_force` |
 | **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |
 | **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” |
 

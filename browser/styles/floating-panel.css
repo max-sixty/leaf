@@ -1609,14 +1609,29 @@
      does. The name reads over its note in weight and ink. */
   .lf-fp-version > .lf-fp-item {
     grid-row: 1;
-    align-items: center;
+    align-items: baseline;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-end {
     display: none;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+  }
+  .lf-fp-version-main {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lf-fp-version-date {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    text-align: end;
+    white-space: nowrap;
   }
   /* A row cuts its words to the panel's width, and its hover says them whole. A
      pointer that can't hover never reads that, so under one a row says its words
@@ -1630,11 +1645,24 @@
       display: block;
       margin-inline-start: 0;
     }
+    .lf-fp-version-main {
+      display: contents;
+    }
+    .lf-fp-version-main > .lf-fp-note {
+      grid-column: 1 / -1;
+      display: block;
+      margin-block-start: 2px;
+      margin-inline-start: 0;
+    }
+    .lf-fp-version-date {
+      grid-area: 1 / 2;
+    }
   }
   .lf-fp-version > :is(.lf-fp-compare, .lf-fp-showing) {
     grid-area: 1 / end;
     justify-self: end;
     position: relative;
+    margin-inline-start: 8px;
   }
   /* Showing says which revision the page shows, in the user's ink its row wears as the
      user's location (controls.css); Compare stays a quiet press, a word (controls.css),

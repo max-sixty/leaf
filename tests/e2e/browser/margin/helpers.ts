@@ -52,7 +52,7 @@ export const ACTION_ON_QUESTION = {
   widget: "bracket",
   verb: "choose",
   detail: { value: ["br-steel"] },
-  facts: { says: {}, names: {} },
+  facts: { excerpts: {}, names: {} },
   meaning: {
     scope: "page",
     unit: "bracket",
@@ -243,7 +243,7 @@ export async function takeIn(
     failure
       ? []
       : events
-          .filter((event) => event.kind === "pickup")
+          .filter((event) => event.kind === "delivery")
           .flatMap((event) => event["events"] as string[]),
   );
   const sent = events

@@ -57,7 +57,7 @@ lf-toc ol {
 lf-toc li {
   /* The words start where the toggle's do, past its chevron (controls.css), and the
      marks hang 4px into the margin, clear of them. */
-  --lf-toc-indent: calc(4px + 0.9 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
+  --lf-toc-indent: calc(4px + 1.05 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
   position: relative;
   inset-inline-start: -4px;
   margin: 0;

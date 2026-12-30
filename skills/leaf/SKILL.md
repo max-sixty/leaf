@@ -187,7 +187,7 @@ has the page, they are waiting, so save a revision before trying its controls.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,
-"Pre-handover review"). It adds the page's other colour scheme and a try at the reader's
+"Pre-handoff review"). It adds the page's other colour scheme and a try at the reader's
 task, by pointer and keyboard. A quick page that the user reacts to once gets none. A
 record, which is a page used beyond this conversation, always gets one, and a version
 note after it ("Stamp checkpoints" there).
@@ -319,7 +319,7 @@ carry its rules.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before a subagent takes a
   message or page work.
 - `references/threads.md`: before opening, editing, summarizing or resolving a thread.
-- `references/page-checkpoints.md`: before a pre-handover review, stamping,
+- `references/page-checkpoints.md`: before a pre-handoff review, stamping,
   or ending a page.
 
 ### Serve or extend a page

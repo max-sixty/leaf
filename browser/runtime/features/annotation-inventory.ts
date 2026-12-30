@@ -310,7 +310,7 @@ export function createAnnotationInventory({
       // renderer replacing it (records/projection/data.js).
       const projection = node.matches(DATUM) ? drawingWidget(node)?.id : undefined;
       if (projection) {
-        from = `datum:${projection}/${node.getAttribute("data-lf-datum")}:`;
+        from = `item:${projection}/${node.getAttribute("data-lf-item")}:`;
         break;
       }
       const id = builtIn(node, "id");
@@ -480,7 +480,7 @@ export function createAnnotationInventory({
     { agent }: InventoryReading,
     receipt: Workflow | null | undefined,
   ): {
-    kind: "waiting" | "activity" | "pickup" | "sent";
+    kind: "waiting" | "activity" | "delivery" | "sent";
     word: Said;
     context: Words | null;
   } | null {
@@ -496,7 +496,7 @@ export function createAnnotationInventory({
           : receipt.state === "running"
             ? "activity"
             : receipt.delivered
-              ? "pickup"
+              ? "delivery"
               : "sent",
       word,
       context: said.length ? said : null,
@@ -603,7 +603,7 @@ export function createAnnotationInventory({
     let best = null;
     for (const { thread, placement } of filed) {
       const onItsRow =
-        placement.element?.getAttribute("data-lf-datum") === thread.anchor?.datum;
+        placement.element?.getAttribute("data-lf-item") === thread.anchor?.item;
       if (!chrome && !onItsRow && standsIn(thread.anchor, placement)) continue;
       const part =
         placement.kind === "element" ? partRank(thread, placement.element) : undefined;
@@ -832,7 +832,7 @@ export function createAnnotationInventory({
       // The margin leaves an answer's Queued and Delivered to the widget that asked
       // (`delivered`).
       const drawn =
-        ["sent", "pickup"].includes(face.kind) &&
+        ["sent", "delivery"].includes(face.kind) &&
         !receipt.unclaimed &&
         declarationFor(byId(entry.e.widget))?.question === entry.e.verb &&
         answers(entry);

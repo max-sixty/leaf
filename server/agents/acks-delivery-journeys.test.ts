@@ -104,7 +104,7 @@ describe("agents/acks-delivery-journeys", () => {
         for (const [i, pg] of pages.slice(0, 2).entries()) {
           const evs = yield* readEvents(pg);
           assert.strictEqual(acknowledged(evs), seqs[i]);
-          const pickups = evs.filter((e) => e.kind === "pickup");
+          const pickups = evs.filter((e) => e.kind === "delivery");
           assert.deepStrictEqual([pickups.length, pickups[0]!["phase"]], [1, "opened"]);
           const { work } = yield* presence.readWork(pg, evs);
           assert.deepStrictEqual(

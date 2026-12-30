@@ -126,8 +126,8 @@ In the state home:
   each runs.
 
 - `<state-home>/render-readings/<page-key>.json` — the latest render check's reading.
-  The check that follows a handover compares the next one with it
-  (`serving/handover.ts`), and `leaf page state` and `--part` take from it the parts
+  The check that follows a handoff compares the next one with it
+  (`serving/handoff.ts`), and `leaf page state` and `--part` take from it the parts
   and data items that each widget drew.
 
 - `<state-home>/drawn-visuals/<page-key>.json` — which parts and data items a widget drew

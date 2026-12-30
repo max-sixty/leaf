@@ -57,7 +57,7 @@ pick several at once only where the picks interact, such as a cap on how many.
 Keep a question open until the user answers or withdraws it, or until it stops mattering,
 and then say what made it unnecessary. Retire it by removing its widget, or by
 adding `settled` to it, which any asking widget takes; the log keeps the user's answer.
-Mark a widget `restated` to ask it again (`authoring-revisions.md`).
+Mark a widget `invalidated` to ask it again (`authoring-revisions.md`).
 
 ## On the page
 
@@ -106,4 +106,4 @@ action, with the exact action in the heading and what it rests on in the prose:
 
 The answer stands through later edits and stamps. If the action or its evidence changes
 enough to invalidate it, say what changed and mark the widget or the picked member
-`restated` before asking again (`$restated`).
+`invalidated` before asking again (`$invalidated`).

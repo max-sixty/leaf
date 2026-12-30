@@ -1,5 +1,5 @@
 /**
- * Unit & subsystem tests for `server/serving/{tail,drafts,handover,listing-publisher,lifetime}.ts`.
+ * Unit & subsystem tests for `server/serving/{tail,drafts,handoff,listing-publisher,lifetime}.ts`.
  */
 import { BunServices } from "@effect/platform-bun";
 import {
@@ -49,7 +49,7 @@ import { decodeJsonSchema, readJsonObject } from "./context";
 import { writeDraft } from "./drafts";
 import { composeDocument, rebaseCss } from "./delivery";
 import { acceptEvent } from "./event-endpoint";
-import { readAndTell, startHandoverPass, untold } from "./handover";
+import { readAndTell, startHandoffPass, untold } from "./handoff";
 import { parseByteRange } from "./http-policy";
 import { watchServiceLifetime } from "./lifetime";
 import {
@@ -250,7 +250,7 @@ describe("server/serving/drafts", () => {
   });
 });
 
-describe("server/serving/handover", () => {
+describe("server/serving/handoff", () => {
   it("deduplicates findings by (code, place) and appends only untold render events + observation", async () => {
     const prior = {
       page: "/p",
@@ -318,7 +318,7 @@ describe("server/serving/handover", () => {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
           const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-handover-test-",
+            prefix: "leaf-handoff-test-",
           });
           const pageDir = pathService.join(dir, "p");
           yield* cmdInit(pageDir, { selected: [] });
@@ -375,14 +375,14 @@ describe("server/serving/handover", () => {
           Effect.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const pathService = yield* Path.Path;
-            const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-handover-" });
+            const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-handoff-" });
             const pageDir = pathService.join(dir, "p");
             yield* cmdInit(pageDir, { selected: [] });
             yield* fs.writeFileString(
               pathService.join(pageDir, "index.html"),
               '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
             );
-            const look = startHandoverPass({ pageDir, quietMs: 0 }).pipe(
+            const look = startHandoffPass({ pageDir, quietMs: 0 }).pipe(
               Effect.flatMap((pass) => pass.look),
             );
             yield* look.pipe(Effect.provide(noChild));
@@ -1507,5 +1507,75 @@ describe("server/serving/context oversized JSON body drain", () => {
       chunksSent: typedPost.totalChunks,
       drained: true,
     });
+  });
+
+  it("composeDocument emits modulepreloads and registry preload only for served live pages", () => {
+    const js = (code: string) =>
+      ({
+        data: new TextEncoder().encode(code),
+        mime: "application/javascript",
+      }) as const;
+    const resources = new Map<string, { data: Uint8Array; mime: string }>([
+      [
+        "/leaf.js",
+        js(
+          'import "./runtime/bundle-a.js"; import "/vendor/effect-ui.js"; import("/vendor/lazy.js"); import "/widgets/lf-used.js"; import "./runtime/data.json";',
+        ),
+      ],
+      ["/runtime/bundle-a.js", js('import "/vendor/effect-ui.js";')],
+      ["/runtime/data.json", { data: new Uint8Array(2), mime: "application/json" }],
+      ["/vendor/effect-ui.js", js("export {};")],
+      ["/vendor/lazy.js", js("export {};")],
+      [
+        "/runtime/annotations/annotation-overlay/index.js",
+        js('import "/vendor/effect-ui.js";'),
+      ],
+      ["/widgets/lf-used.js", js("export {};")],
+      ["/widgets/lf-hidden.js", js("export {};")],
+    ]);
+    const registry = {
+      $modules: {
+        "lf-used": "widgets/lf-used.js",
+        "lf-page": "page/widgets/lf-page.js",
+        "lf-hidden": "widgets/lf-hidden.js",
+      },
+    };
+    const render = (mode: "overlay" | "page", preloadModules?: boolean) =>
+      composeDocument({
+        document: parseSourceDocument(
+          `<!doctype html><html><head><title>t</title></head><body data-annotations="${mode}"><lf-used></lf-used><lf-page></lf-page><template><lf-hidden></lf-hidden></template></body></html>`,
+        ),
+        revision: 1,
+        version: null,
+        reloadDigest: "exec-1",
+        resources,
+        registry,
+        delivery: {
+          address: (ref) => `/rev${ref}`,
+          runtime: "<script data-lf-runtime></script>",
+          preloadModules,
+        },
+      });
+    const overlayHtml = render("overlay", true);
+    expect(overlayHtml).toContain('href="/rev/leaf.js"');
+    expect(overlayHtml).toContain('href="/rev/runtime/bundle-a.js"');
+    expect(overlayHtml).toContain('href="/rev/vendor/effect-ui.js"');
+    expect(overlayHtml).toContain(
+      'href="/rev/runtime/annotations/annotation-overlay/index.js"',
+    );
+    expect(overlayHtml).toContain('href="/rev/widgets/lf-used.js"');
+    expect(overlayHtml).toContain('href="/rev/widgets/lf-page.js"');
+    expect(overlayHtml).not.toContain("/rev/widgets/lf-hidden.js");
+    expect(overlayHtml).not.toContain("/rev/vendor/lazy.js");
+    expect(overlayHtml).not.toContain("/rev/runtime/data.json");
+    expect(overlayHtml).toContain('["registry","/rev/registry.json"]');
+    expect(overlayHtml.match(/vendor\/effect-ui\.js/g)).toHaveLength(1);
+
+    const pageHtml = render("page", true);
+    expect(pageHtml).not.toContain("annotation-overlay/index.js");
+
+    const offlineHtml = render("overlay");
+    expect(offlineHtml).not.toContain('rel="modulepreload"');
+    expect(offlineHtml).not.toContain('"registry"');
   });
 });

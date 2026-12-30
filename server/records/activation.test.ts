@@ -86,7 +86,7 @@ graph LR
 );
 
 describe("records/activation", () => {
-  it("auto-activates index.html into r1, stays idempotent when unchanged, and activates r2 with replaced/restated/moved", async () => {
+  it("auto-activates index.html into r1, stays idempotent when unchanged, and activates r2 with replaced/invalidated/moved", async () => {
     await runScoped(
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -174,14 +174,14 @@ describe("records/activation", () => {
           }),
         );
 
-        // 4. Edit index.html: rewrite intro and the heading, mark #a restated, drop #b.
+        // 4. Edit index.html: rewrite intro and the heading, mark #a invalidated, drop #b.
         const htmlV2 = [
           "<!doctype html>",
           "<html>",
           "<head><title>Plan v2</title></head>",
           "<body>",
           '  <section id="intro"><p>Freshly revised opening statement.</p></section>',
-          '  <lf-group id="qsec"><h2>Choose one</h2><lf-options id="pick"><lf-option id="a" label="A" restated>A</lf-option></lf-options></lf-group>',
+          '  <lf-group id="qsec"><h2>Choose one</h2><lf-options id="pick"><lf-option id="a" label="A" invalidated>A</lf-option></lf-options></lf-group>',
           "</body>",
           "</html>",
         ].join("\n");
@@ -209,7 +209,7 @@ describe("records/activation", () => {
         expect(r2.loadedTitle).toBe("Plan v2");
         expect(r2.lastEvent.kind).toBe("activation");
         expect(r2.lastEvent.revision).toBe(2);
-        expect(r2.lastEvent.restated).toEqual(["a"]);
+        expect(r2.lastEvent.invalidated).toEqual(["a"]);
         expect(r2.lastEvent.replaced?.ids).toEqual(["b"]);
         expect(r2.lastEvent.moved).toEqual({
           [onIntro.id]: { element: "intro" },
@@ -623,7 +623,7 @@ describe("records/activation", () => {
     const comment = {
       kind: "comment",
       text: "This row",
-      anchor: { element: "log", datum: "1", source: "feed" },
+      anchor: { element: "log", item: "1", source: "feed" },
     };
     const html = `<!doctype html><html><head><title>Feed</title></head><body>
 <script type="application/json" id="feed-events">${JSON.stringify([comment])}</script>

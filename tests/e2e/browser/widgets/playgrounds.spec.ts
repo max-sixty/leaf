@@ -846,8 +846,8 @@ const DINNER_ASKS = [
   "unsent",
   "renamed",
   "enlarged",
-  "restated",
-  "restated-sent",
+  "invalidated",
+  "invalidated-sent",
   "joining",
   "leaving",
 ] as const;
@@ -861,7 +861,9 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
   if (!turn) return leafPage("Dinners", "<h1>Dinners</h1>");
   const first = turn === "first";
   const ask = (name: string) => {
-    const kept = ["renamed", "enlarged", "restated", "restated-sent"].includes(name);
+    const kept = ["renamed", "enlarged", "invalidated", "invalidated-sent"].includes(
+      name,
+    );
     const field = name === "renamed" ? `${name}-${turn}` : name;
     const control = (attrs: string) =>
       name === "enlarged" && !first
@@ -869,7 +871,7 @@ const dinnerAsks = (turn: "first" | "second" | null): string => {
         : `<input ${attrs}>`;
     const byId = `<label>${name} by id ${control(`id="${name}-field" name="${field}-id"`)}</label>`;
     if (name === (first ? "joining" : "leaving")) return `<p>${byId}</p>`;
-    const again = name.startsWith("restated") && !first ? "restated" : "";
+    const again = name.startsWith("invalidated") && !first ? "invalidated" : "";
     const fields =
       name === "joining" || name === "leaving"
         ? byId
@@ -916,7 +918,7 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
       sending(page, "choice", () => page.locator(`#${ask}-ask ${SUBMIT}`).click());
     for (const ask of [...DINNER_ASKS, "ann", "bob"]) {
       await fill(ask, `Curry for ${ask}`);
-      if (["sent", "edited", "restated-sent"].includes(ask)) await send(ask);
+      if (["sent", "edited", "invalidated-sent"].includes(ask)) await send(ask);
       if (ask === "edited") await fill(ask, "Pasta instead");
     }
     await page.getByRole("heading", { name: "Dinners" }).click();
@@ -950,7 +952,7 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
     }
     await roundTrip(page);
 
-    const stay = of("enlarged", "restated", "bob");
+    const stay = of("enlarged", "invalidated", "bob");
     const ann = of("ann");
     expect(await shown()).toEqual(
       Object.fromEntries(
@@ -959,19 +961,19 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
           .map((k) => [k, stay[k] ?? ""]),
       ),
     );
-    const sent = of("sent", "restated-sent");
+    const sent = of("sent", "invalidated-sent");
     const unsent = Object.fromEntries(
       Object.entries(typed).filter(([k]) => !(k in sent)),
     );
     expect(await boxLines()).toEqual(
       asLines(Object.fromEntries(Object.entries(unsent).filter(([k]) => !(k in stay)))),
     );
-    await fill("restated-sent", "Curry for restated-sent");
+    await fill("invalidated-sent", "Curry for invalidated-sent");
     await page.getByRole("heading", { name: "Dinners" }).click();
     await roundTrip(page);
     await publish(served, page, 3, dinnerAsks(null), "no questions");
     await roundTrip(page);
-    expect(await boxLines()).toEqual(asLines({ ...unsent, ...of("restated-sent") }));
+    expect(await boxLines()).toEqual(asLines({ ...unsent, ...of("invalidated-sent") }));
     await consumeBrowserErrors(page, { code: "words-left-screen" });
   });
 }
@@ -1011,7 +1013,7 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
   await tap.press("End");
   const { revision } = await served.publish(
     2,
-    kitchenPage(["laminate", "oak", "quartz"], "oak", "brass", "restated"),
+    kitchenPage(["laminate", "oak", "quartz"], "oak", "brass", "invalidated"),
     "oak",
   );
   await sending(page, "unsent change", () => tap.fill("copper"));
@@ -1028,11 +1030,11 @@ test("a sent form with one setting asked again keeps the rest", async ({
   page,
   serve,
 }) => {
-  const source = (restated = "") =>
+  const source = (invalidated = "") =>
     leafPage(
       "Kitchen",
       `<h1>Kitchen</h1><lf-group id="ask"><h2>Which kitchen?</h2>
-<lf-playground id="kitchen"><form><p id="taps"${restated}><label>Tap
+<lf-playground id="kitchen"><form><p id="taps"${invalidated}><label>Tap
 <input name="tap" value="steel"></label></p>
 <label>Letter <textarea name="letter">Dear both,</textarea></label>
 <button>Send</button></form>
@@ -1049,7 +1051,7 @@ test("a sent form with one setting asked again keeps the rest", async ({
   await expect(send).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".lf-fp-badge")).toHaveText("");
 
-  await publish(served, page, 2, source(" restated"), "the brass tap costs more");
+  await publish(served, page, 2, source(" invalidated"), "the brass tap costs more");
   for (let pass = 0; pass < 2; pass += 1) {
     await expect(tap).toHaveValue("brass");
     await expect(letter).toHaveValue("Dear Ana,\n\nThe quartz, please.");

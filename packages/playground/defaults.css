@@ -11,7 +11,7 @@ lf-playground {
   position: relative;
 }
 /* The corner mark a sent choice wears: one tick when sent, and two once the agent has
- * it (lib/symbols.js, `check` and `pickup`). The sheet draws it, since a page script
+ * it (lib/symbols.js, `check` and `delivered`). The sheet draws it, since a page script
  * that rewrites a button's or label's words would take out an element of the widget's.
  *
  * Sent options and presets draw the badge on `::before` alone (`mask-composite: exclude`)

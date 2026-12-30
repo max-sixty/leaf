@@ -723,7 +723,7 @@ describe("records/workflows — pure folds & ordering", () => {
     const pickedOlder = standUpdate([
       older,
       {
-        kind: "pickup",
+        kind: "delivery",
         id: "pk1",
         author: "page",
         events: ["older"],
@@ -889,7 +889,7 @@ describe("records/workflows — pure folds & ordering", () => {
       [
         [
           mkWorkflow("work", 1, "running"),
-          mkWorkflow("back", 2, "waiting", "pickup_failed", { task: "back" }),
+          mkWorkflow("back", 2, "waiting", "delivery_failed", { task: "back" }),
         ],
         ["back", "work"],
       ],
@@ -933,12 +933,12 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const [wf] = state.work.workflows;
         assert.deepStrictEqual(
           [wf!.input, wf!.task, wf!.state, wf!.reason, wf!.ts],
-          [source.id, source.id, "waiting", "pickup_failed", failure!.ts],
+          [source.id, source.id, "waiting", "delivery_failed", failure!.ts],
         );
         const [record] = servedUpdates(state.browser);
         assert.deepStrictEqual(
           [record!.id, record!.next_actor, record!.state, record!.reason],
-          [source.id, "user", "waiting", "pickup_failed"],
+          [source.id, "user", "waiting", "delivery_failed"],
         );
         assert.deepStrictEqual(state.work.answers, []);
         assert.deepStrictEqual(
@@ -965,7 +965,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           ["agent", resent.id],
         );
 
-        // Resolved-first keeps pickup_failed; resolved-after retires it.
+        // Resolved-first keeps delivery_failed; resolved-after retires it.
         for (const resolvedFirst of [true, false]) {
           const dir = yield* makePageDir();
           yield* stamp(dir);
@@ -986,7 +986,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           assert.deepStrictEqual(st.work.answers, []);
           assert.deepStrictEqual(
             servedUpdates(st.browser).map((r) => [r.id, r.next_actor, r.reason]),
-            resolvedFirst ? [[msg.id, "user", "pickup_failed"]] : [],
+            resolvedFirst ? [[msg.id, "user", "delivery_failed"]] : [],
           );
         }
       }).pipe(Effect.scoped, Effect.provide(makeAgentsLayer())),
@@ -1114,7 +1114,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const [wfFailed] = failed.work.workflows;
         assert.deepStrictEqual(
           [wfFailed!.input, wfFailed!.task, wfFailed!.state, wfFailed!.reason],
-          [answered.id, answered.id, "waiting", "pickup_failed"],
+          [answered.id, answered.id, "waiting", "delivery_failed"],
         );
         const [failedRec] = servedUpdates(failed.browser);
         assert.deepStrictEqual(
@@ -1601,8 +1601,8 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
               failed.workflows.map((w) => [w["input"], [w["task"], w["reason"]]]),
             ),
             {
-              [picked.id]: [message.id, "pickup_failed"],
-              [message.id]: [message.id, "pickup_failed"],
+              [picked.id]: [message.id, "delivery_failed"],
+              [message.id]: [message.id, "delivery_failed"],
             },
           );
           const retry =
@@ -1715,7 +1715,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
 
 describe("records/workflows — --no-reply, reaction chip quietness, and kept fold", () => {
   it.live(
-    "reaction on a question hands back to agent, and --no-reply settles quietly, clears ephemeral progress, titles, omits history, and refuses invalid reuse",
+    "reaction on a question hands back to agent, and --no-reply settles quietly, clears progress, titles, omits history, and refuses invalid reuse",
     () =>
       Effect.gen(function* () {
         const threadSvc = yield* Thread;
@@ -1751,13 +1751,13 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
         assert.isTrue(quietThread!.msgs.every((m) => m.id !== settled.id));
         assert.deepStrictEqual(quietThread!.unread, {});
 
-        // 2. Quiet --no-reply clears earlier ephemeral progress (`completed_by: null`).
+        // 2. Quiet --no-reply clears earlier progress (`completed_by: null`).
         const ephDir = yield* makePageDir();
         const root = yield* comment(ephDir, "Thanks!");
         const step = yield* threadSvc.postReply(
           ephDir,
           { parent: root.id, responds: root.id },
-          { text: "Checking.", ephemeral: true },
+          { text: "Checking.", progress: true },
         );
         yield* threadSvc.postReply(
           ephDir,
@@ -1855,7 +1855,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           ),
         );
 
-      // 1. Standalone waiting reaction chip -> quiet (null), then running via ephemeral -> surfaces.
+      // 1. Standalone waiting reaction chip -> quiet (null), then running via progress -> surfaces.
       const t1 = yield* comment(pageDir, "Shipped it.", { author: "agent" });
       const chip1 = yield* thumbsUp(pageDir, t1.id);
       assert.isNull(yield* leadingOf(t1.id));
@@ -1863,7 +1863,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
       yield* threadSvc.postReply(
         pageDir,
         { parent: chip1.id, responds: chip1.id },
-        { text: "Checking follow-up.", ephemeral: true },
+        { text: "Checking follow-up.", progress: true },
       );
       assert.strictEqual(yield* leadingOf(t1.id), chip1.id);
 

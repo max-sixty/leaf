@@ -243,7 +243,7 @@ const pickupsOf = (pageDir: string) =>
   readEvents(pageDir).pipe(
     Effect.map((events) =>
       events
-        .filter((e) => e.kind === "pickup")
+        .filter((e) => e.kind === "delivery")
         .map(
           (e) =>
             [
@@ -1278,7 +1278,7 @@ describe("codex adapter contracts — hooks, crash/interrupt, pointers & races",
             yield* tellAgent("page state", {}, [
               {
                 code: "invalid-source",
-                severity: "advice",
+                severity: "warning",
                 values: {},
                 text: "saved index.html failed activation",
               },

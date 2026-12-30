@@ -27,7 +27,7 @@ import { UNCLAIMED, leafPage } from "./test-helpers";
 import { type EventRecord, readEvents, toEventRecord } from "./events";
 import type { RefusedError } from "../platform/refusals";
 import { pageReading, retirementOutcomes } from "./projection";
-import { contents, coordinateKey, restatedUnder } from "./threads";
+import { contents, coordinateKey, invalidatedUnder } from "./threads";
 import { withPageTransaction } from "./transaction";
 
 const NOW = "2026-09-19T12:00:00+00:00";
@@ -157,7 +157,7 @@ const makeCustomInputRegistry = (maximum = 9): ComposedRegistry =>
           verbatim: true,
           attributes: {
             type: "object",
-            properties: { restated: { type: "boolean" } },
+            properties: { invalidated: { type: "boolean" } },
             additionalProperties: false,
           },
           verbs: {
@@ -195,7 +195,7 @@ describe("Event admission contracts", () => {
           verbatim: true,
           attributes: {
             type: "object",
-            properties: { restated: { type: "boolean" } },
+            properties: { invalidated: { type: "boolean" } },
             additionalProperties: false,
           },
           verbs: {
@@ -880,7 +880,7 @@ describe("Event admission contracts", () => {
               )).kind,
             ).toBe("reply");
 
-            // 4. Dependencies, attention override, retry idempotency, restatedUnder, and appendAllAdmitted chaining.
+            // 4. Dependencies, attention override, retry idempotency, invalidatedUnder, and appendAllAdmitted chaining.
             const pickCmd = {
               kind: "action",
               revision: 1,
@@ -903,12 +903,20 @@ describe("Event admission contracts", () => {
               );
               const within = enclosingIds(parseSourceDocument(BASIC_PAGE));
               expect(
-                restatedUnder(accepted, new Map([["flag-first", 2]]), contents(within)),
+                invalidatedUnder(
+                  accepted,
+                  new Map([["flag-first", 2]]),
+                  contents(within),
+                ),
               ).toEqual(["flag-first"]);
               const moved = new Map(within);
               moved.set("flag-first", ["elsewhere", "flag-first"]);
               expect(
-                restatedUnder(accepted, new Map([["flag-first", 2]]), contents(moved)),
+                invalidatedUnder(
+                  accepted,
+                  new Map([["flag-first", 2]]),
+                  contents(moved),
+                ),
               ).toEqual([]);
             }
 

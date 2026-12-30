@@ -351,9 +351,9 @@ interface ServeOptions {
 }
 
 export interface ServedPage {
-  /** Handover URL for the latest stamped version (`versions/v<version>.html?t=...`). */
+  /** Handoff URL for the latest stamped version (`versions/v<version>.html?t=...`). */
   readonly url: string;
-  /** Root handover URL printed by `leaf server run --lifetime temporary`. */
+  /** Root handoff URL printed by `leaf server run --lifetime temporary`. */
   readonly baseUrl: string;
   readonly pageDir: string;
   /** Number of stamped versions (1 for `serve()`, or total versions for `serve.authored()`). */

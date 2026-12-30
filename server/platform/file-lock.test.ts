@@ -483,20 +483,39 @@ describe("FileLock", () => {
         assert.isFalse(yield* locks.probeHeld(leasePath));
 
         // Non-contention OS errors from flock(LOCK_SH | LOCK_NB) must not read as held.
-        const errPosix = Layer.effect(
-          Posix,
-          Effect.gen(function* () {
-            const base = yield* Posix;
-            return Posix.of({
-              ...base,
-              flock: () => os.constants.errno.EINVAL,
-            });
-          }),
-        ).pipe(Layer.provide(Posix.layer));
-        const probeErr = yield* FileLock.use((l) => l.probeHeld(leasePath)).pipe(
-          Effect.provide(FileLock.layerNoDeps.pipe(Layer.provide(errPosix))),
+        const errProbePath = path.join(dir, "err-probe");
+        fs.writeFileSync(errProbePath, "");
+        let mockErrno = os.constants.errno.EINVAL;
+        let flockCalls = 0;
+        const basePosix = yield* Posix.use(Effect.succeed).pipe(
+          Effect.provide(Posix.layer),
         );
-        assert.isFalse(probeErr);
+        const errLayer = Layer.fresh(FileLock.layerNoDeps).pipe(
+          Layer.provide(
+            Layer.succeed(
+              Posix,
+              Posix.of({
+                ...basePosix,
+                flock: () => {
+                  flockCalls += 1;
+                  return mockErrno;
+                },
+              }),
+            ),
+          ),
+        );
+        const probeInvalid = yield* FileLock.use((l) => l.probeHeld(errProbePath)).pipe(
+          Effect.provide(errLayer),
+        );
+        assert.strictEqual(flockCalls, 1);
+        assert.isFalse(probeInvalid);
+
+        mockErrno = os.constants.errno.EWOULDBLOCK;
+        const probeBusy = yield* FileLock.use((l) => l.probeHeld(errProbePath)).pipe(
+          Effect.provide(errLayer),
+        );
+        assert.strictEqual(flockCalls, 2);
+        assert.isTrue(probeBusy);
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 

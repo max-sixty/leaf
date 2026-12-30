@@ -46,7 +46,12 @@ import { Reconnect } from "./reconnect";
 import { LIFECYCLE_SUFFIX, type SessionLifecycle } from "./schemas";
 import { ServerControl } from "./server-control";
 import { isSessionLive, isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
-import { claimPage, hookContext, makeAgentTestLayer } from "./test-helpers";
+import {
+  claimPage,
+  hookContext,
+  makeAgentTestLayer,
+  mockSpawnerLayer,
+} from "./test-helpers";
 import {
   checkServerState,
   laterTurnWakes,
@@ -924,14 +929,23 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         pathService.join(page, "index.html"),
         "<!doctype html><html><head><title>Feeder</title></head><body><p>Thistle</p></body></html>",
       );
-      const codex = pathService.join(dir, "codex");
-      const queued = pathService.join(dir, "queued");
-      yield* fs.writeFileString(queued, "");
-      yield* fs.writeFileString(
-        codex,
-        `#!/bin/sh\n[ "$2" = --thread ] && echo "$3" >> "${queued}"\nexit 0\n`,
-        { mode: 0o755 },
-      );
+      const queuedThread = yield* Deferred.make<string>();
+      const spawner = mockSpawnerLayer((cmd, args) => {
+        if (cmd === "codex" && args[0] === "queue" && args[1] === "--help") {
+          return { exitCode: 0 };
+        }
+        if (
+          cmd === "codex" &&
+          args[0] === "queue" &&
+          args[1] === "--thread" &&
+          args[2] !== undefined
+        ) {
+          return Deferred.succeed(queuedThread, args[2]).pipe(
+            Effect.as({ exitCode: 0 }),
+          );
+        }
+        return { exitCode: 1 };
+      });
 
       yield* Effect.gen(function* () {
         yield* withActivatedPage(page, () => Effect.void);
@@ -956,7 +970,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
         const clock = yield* Clock.clockWith(Effect.succeed);
         const adapter = yield* runAdapter(
           { name: "codex", session: "cx-idle", agent: "Codex" },
-          codex,
+          "codex",
         ).pipe(
           Effect.provideService(Clock.Clock, {
             ...clock,
@@ -983,16 +997,17 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             text: "Why thistle?",
           }),
         );
-        while ((yield* fs.readFileString(queued)) === "")
-          yield* Effect.sleep("20 millis");
-        assert.strictEqual(yield* fs.readFileString(queued), "cx-idle\n");
+        assert.strictEqual(yield* Deferred.await(queuedThread), "cx-idle");
         yield* Fiber.interrupt(adapter);
       }).pipe(
         Effect.provide(
-          makeAgentTestLayer({
-            HOME: pathService.join(dir, "home"),
-            XDG_STATE_HOME: pathService.join(dir, "state"),
-          }),
+          makeAgentTestLayer(
+            {
+              HOME: pathService.join(dir, "home"),
+              XDG_STATE_HOME: pathService.join(dir, "state"),
+            },
+            { spawner },
+          ),
         ),
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

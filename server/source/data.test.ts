@@ -8,6 +8,7 @@ import {
   dataVersion,
   declaredDataBindings,
   jmespathSearch,
+  judgeDataReading,
   mergeDataDocumentReadings,
   payloadError,
   readData,
@@ -382,5 +383,38 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
         expect(yield* read).toMatchObject({ run: "run-2", value: 2 });
       }),
     );
+  });
+
+  it("judges a stored value once for each registry, and a new value again", () => {
+    let reads = 0;
+    const counted = (count: unknown) => ({
+      get count() {
+        reads += 1;
+        return count;
+      },
+    });
+    const registry = (type: string): ComposedRegistry => ({
+      ...EMPTY_COMPOSED_REGISTRY,
+      $data: {
+        description: "",
+        contracts: {
+          tally: { description: "", schema: { properties: { count: { type } } } },
+        },
+      },
+    });
+    const judge = (value: unknown, reg: ComposedRegistry) =>
+      judgeDataReading("s", { contract: "tally", revision: "0", value }, reg);
+    const [integers, strings, one] = [
+      registry("integer"),
+      registry("string"),
+      counted(1),
+    ];
+    expect(judge(one, integers)).toHaveProperty("value");
+    expect(judge(one, strings)).toHaveProperty("error");
+    const judged = reads;
+    expect(judge(one, integers)).toHaveProperty("value");
+    expect(judge(one, strings)).toHaveProperty("error");
+    expect(reads).toBe(judged);
+    expect(judge(counted("1"), integers)).toHaveProperty("error");
   });
 });

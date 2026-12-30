@@ -30,7 +30,9 @@ export function createIcon(field: Effect.Success<ReturnType<typeof createField>>
     return {
       questions: get(questionsCountAtom),
       news: news.length,
-      newsOnUser: news.some((thread) => threadLeading(thread, agent)?.turn === "user"),
+      newsUserTurn: news.some(
+        (thread) => threadLeading(thread, agent)?.turn === "user",
+      ),
       kept: news.length ? 0 : get(leftDraftsAtom).length,
       // Whether an error waits unseen that the field doesn't say.
       unseen: errorsWaiting(get, get(field.said)),

@@ -61,7 +61,6 @@ import {
   createJourneyPage,
   deliveredBatch,
   leafOk,
-  makeDeadPid,
   makeJourneyEnv,
   makeRealLiveLayer,
   makeRealServingLayer,
@@ -81,6 +80,7 @@ import { LIFECYCLE_SUFFIX } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
 import {
   claimSession,
+  DEAD_PID,
   eventually,
   fakeServing,
   freeLoopbackPort,
@@ -241,7 +241,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
     () =>
       withJourney("leaf-claims-page-list-", ({ dirs, env, p, fs }) =>
         Effect.gen(function* () {
-          const deadPid = yield* makeDeadPid;
+          const deadPid = DEAD_PID;
           const pagesDir = p.join(dirs.state, "leaf", "pages");
           const mkPage = (slug: string, title: string) =>
             createJourneyPage(
@@ -807,7 +807,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
     () =>
       withJourney("leaf-lifecycle-resume-", ({ root, p, fs }) =>
         Effect.gen(function* () {
-          const deadPid = yield* makeDeadPid;
+          const deadPid = DEAD_PID;
           const inSub = <A, E>(
             name: string,
             fn: (sub: {

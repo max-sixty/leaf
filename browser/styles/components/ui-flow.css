@@ -1,7 +1,7 @@
-/* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.mjs`).
+/* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.ts`).
  * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
  * `prose-face.css`, inside `@layer lf-reading-face` and the theme's page `@scope`
- * (`THEME_LIMIT` in `build/styles.mjs`), so `ui` pages scale headings and spacing from
+ * (`THEME_LIMIT` in `build/styles.ts`), so `ui` pages scale headings and spacing from
  * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*`
  * tokens. */
 
@@ -72,8 +72,4 @@ td {
     padding-inline-start: var(--lf-sp-2);
     padding-inline-end: var(--lf-sp-2);
   }
-}
-
-figcaption {
-  margin-top: var(--lf-sp-2);
 }

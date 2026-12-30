@@ -56,7 +56,7 @@
             }
           },
           {
-            "include": ["../server/platform/**/*.ts"],
+            "include": ["../server/platform/**/*.ts", "../build/**/*.ts"],
             "options": {
               "diagnosticSeverity": {
                 "nodeBuiltinImport": "off"

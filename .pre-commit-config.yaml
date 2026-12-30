@@ -78,7 +78,7 @@ repos:
         language: system
         entry: >-
           sh -c 'printf "%s\n" dev tests/e2e server browser/types worker/server worker
-          worker/tsconfig.node.json build hooks packages | xargs -P 6 -I{}
+          worker/tsconfig.node.json build build/tsconfig.scripts.json hooks packages | xargs -P 6 -I{}
           node_modules/.bin/effect-tsgo tsc --noEmit --project {}'
         pass_filenames: false
         files: '(?:\.(?:ts|tsx|mts|js|mjs|cjs)|tsconfig(?:\.[^.]+)?\.json|package\.json|pnpm-lock\.yaml)$'

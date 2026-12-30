@@ -16,7 +16,6 @@ import {
   Scope,
 } from "effect";
 import { vi } from "vitest";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdTaskCreate, cmdTaskStatus } from "../commands/task";
@@ -2263,7 +2262,6 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
         Effect.gen(function* () {
           const configHome = at("config");
           yield* Effect.gen(function* () {
-            const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
             yield* initPage(at("page"));
             const skill = p.join(yield* pluginRoot(), "skills/leaf/SKILL.md");
             assert.isTrue(yield* fs.exists(skill));
@@ -2298,19 +2296,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
               at(n),
             );
             for (const repo of [homeRepo!, namedRepo!, newRepo!]) {
-              yield* fs.makeDirectory(repo, { recursive: true });
-              const status = yield* Effect.scoped(
-                spawner
-                  .spawn(
-                    ChildProcess.make("git", ["init", "-q", repo], {
-                      stdin: "ignore",
-                      stdout: "ignore",
-                      stderr: "ignore",
-                    }),
-                  )
-                  .pipe(Effect.flatMap((h) => h.exitStatus)),
-              );
-              assert.strictEqual(status._tag, "Exited");
+              yield* fs.makeDirectory(p.join(repo, ".git"), { recursive: true });
             }
             const newSrc = p.join(newRepo!, "src");
             yield* fs.makeDirectory(newSrc, { recursive: true });

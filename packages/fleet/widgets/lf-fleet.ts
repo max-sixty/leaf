@@ -235,7 +235,7 @@ const Threads = UiAtom.share(
         thread.id,
         {
           resolved: thread.resolved !== null,
-          onUser: thread.leading?.next_actor === "user",
+          userTurn: thread.leading?.next_actor === "user",
           unread: Object.keys(thread.unread).length > 0,
         },
       ]),
@@ -965,7 +965,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
   const {
     mark,
     title,
-    unread = { count: 0, onUser: false },
+    unread = { count: 0, userTurn: false },
     counters = [],
     subtitle,
     ts,
@@ -1495,7 +1495,9 @@ function renderUnpaged(
       lines: {
         mark: launch ? "idle" : null,
         title: launch?.title ?? name,
-        ...(launch ? { unread: { count: launch.unread ? 1 : 0, onUser: false } } : {}),
+        ...(launch
+          ? { unread: { count: launch.unread ? 1 : 0, userTurn: false } }
+          : {}),
         subtitle: asking
           ? requestLine(asking, "Page requested")
           : launch
@@ -1531,17 +1533,23 @@ function renderRequest(
   options: { readonly revealed: boolean; readonly readonly: boolean },
 ) {
   const { revealed, readonly } = options;
-  const { id, title, asked, line, failed, thread, onUser, unread } = request;
+  const { id, title, asked, line, failed, thread, userTurn, unread } = request;
   const shell = h.div
     .key(id)
     .class("lf-fleet-row-shell lf-fleet-request")
     .attr("data-lf-glide", id)
     .pipe((box) => (revealed ? box.onMount(RevealRequest()) : box));
   const lines = rowLines(h, {
-    mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
+    mark: failed
+      ? "failed"
+      : userTurn
+        ? "waiting_me"
+        : line === null
+          ? "asked"
+          : "idle",
     title,
-    unread: { count: unread ? 1 : 0, onUser },
-    counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
+    unread: { count: unread ? 1 : 0, userTurn },
+    counters: userTurn ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
     subtitle: requestLine(request, "Requested"),
     ts: asked,
   });
@@ -1651,7 +1659,8 @@ function pageMenuItems(
   );
 }
 
-// The head of a band the user folds: its name and its count.
+// The head of a band the user folds: its name and its count, inside Leaf's shared
+// `.lf-rows-head` band so folding and open bands share one heading surface.
 function bandToggle(
   h: Html.H<FleetMessage>,
   band: {
@@ -1663,16 +1672,20 @@ function bandToggle(
   },
   readonly: boolean,
 ) {
-  return h.button
-    .attrs(buttonAttributes("fold", "lf-fleet-band-toggle"))
-    .attr("data-lf-band", "")
+  return h.div
+    .class("lf-rows-head")
     .attr("data-lf-glide", `band:${band.id}`)
-    .attr("aria-expanded", band.open ? "true" : "false")
-    .attr("disabled", readonly ? "" : undefined)
-    .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
     .children(
-      h.span.class("lf-fleet-band-label").children(band.label),
-      h.span.class("lf-fleet-band-count").children(String(band.count)),
+      h.button
+        .attrs(buttonAttributes("row", "lf-fleet-band-toggle lf-disclosure-marker"))
+        .attr("data-lf-band", "")
+        .attr("aria-expanded", band.open ? "true" : "false")
+        .attr("disabled", readonly ? "" : undefined)
+        .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
+        .children(
+          h.span.class("lf-row-main lf-fleet-band-label").children(band.label),
+          h.span.class("lf-row-end lf-fleet-band-count").children(String(band.count)),
+        ),
     );
 }
 
@@ -2372,7 +2385,17 @@ const Fleet = Html.component({
         .children(
           h.span
             .class("lf-fleet-row-main")
-            .children(h.span.class("lf-fleet-row-title").children("Summary")),
+            .children(
+              symbolSvg(h, "summary", "lf-fleet-summary-icon"),
+              h.span.class("lf-fleet-row-title").children("Summary"),
+              questions > 0
+                ? h.span
+                    .class("lf-fleet-summary-count")
+                    .attr("role", "img")
+                    .attr("aria-label", counted(questions, "question"))
+                    .children(String(questions))
+                : null,
+            ),
         );
       return h.div
         .key(SUMMARY)
@@ -2423,14 +2446,21 @@ const Fleet = Html.component({
       };
       return h.div
         .key(section.id)
-        .class("lf-fleet-band")
+        .class("lf-fleet-band lf-rows-group")
         .children(
           section.fold
             ? bandToggle(h, { ...section, ...section.fold }, readonly)
             : h.div
                 .class("lf-rows-head lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
-                .children(h.span.class("lf-fleet-band-label").children(section.label)),
+                .children(
+                  h.span
+                    .class("lf-row-main lf-fleet-band-label")
+                    .children(section.label),
+                  h.span
+                    .class("lf-row-end lf-fleet-band-count")
+                    .children(String(section.requests.length + section.entries.length)),
+                ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
                 section.requests.map((request) => {

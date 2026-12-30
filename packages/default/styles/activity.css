@@ -65,8 +65,8 @@ lf-activity .lf-activity-what {
 lf-activity a[href].lf-activity-target {
   color: var(--lf-accent);
   text-decoration: underline;
-  text-underline-offset: var(--lf-link-underline-offset);
-  text-decoration-color: var(--lf-link-underline);
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, var(--lf-accent) 35%, transparent);
 }
 @media (hover: hover) {
   lf-activity a[href].lf-activity-target:hover {
@@ -97,8 +97,8 @@ lf-activity .lf-activity-withdrawn {
   color: var(--lf-muted);
   font: var(--lf-font-chip);
   border: 1px solid var(--lf-border);
-  border-radius: var(--lf-r-s);
-  padding: var(--lf-chip-pad);
+  border-radius: calc(var(--lf-r) / 2);
+  padding: 0 8px;
 }
 lf-activity
   [data-lf-withdrawn]

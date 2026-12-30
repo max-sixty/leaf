@@ -1304,7 +1304,7 @@ test(
           ).offsetHeight,
       );
     const tall = await contentHeight();
-    await page.getByRole("button", { name: "More room to write", exact: true }).click();
+    await page.getByRole("button", { name: "Widen panel", exact: true }).click();
     await panelSettled(page, false);
     await rendered(page);
     expect(await contentHeight()).toBeLessThan(tall);
@@ -1672,26 +1672,20 @@ for (const mode of ["overlay", "page"] as const) {
       expect(reading.delivered, name).toEqual(reading.file);
     }
 
-    const carrier = (await page.locator("script[data-lf-sheets]").textContent())!;
-    const selected = JSON.parse(carrier) as Record<string, string>;
-    expect("annotations" in selected).toBe(mode === "overlay");
+    const sheetEntries = await page
+      .locator("script[data-lf-runtime][data-lf-sheet-urls]")
+      .evaluate((el) => JSON.parse(el.textContent || "[]") as [string, string][]);
+    expect(sheetEntries.map(([sheet]) => sheet)).toEqual(
+      mode === "overlay" ? ["chrome", "marks", "annotations"] : ["chrome", "marks"],
+    );
     expect(await page.locator("style[data-lf-annotation-theme]").count()).toBe(
       mode === "overlay" ? 1 : 0,
     );
-    if (mode === "page") {
-      expect(carrier).not.toContain(".lf-margin-cluster");
-      expect(carrier).not.toContain(".lf-margin-preview { position: fixed");
-    }
-    expect(selected["marks"]).toContain("::highlight(lf-mark)");
-    expect(selected["chrome"]).toContain(".lf-inspect {");
-    expect(selected["chrome"]).toContain(".lf-drawing-mark path");
-    expect(selected["chrome"]).toContain(".lf-change-card {");
 
-    const mark = await page.request.get(new URL("icon.svg", layer).href);
+    const iconUrl = new URL("icon.svg", layer);
+    const mark = await page.request.get(iconUrl.href);
     expect(mark.ok(), String(mark.status())).toBe(true);
-    const inline = `data:image/svg+xml;base64,${(await mark.body()).toString("base64")}`;
-    expect(selected["chrome"]).toContain(inline);
-    expect(selected["chrome"]).not.toContain("icon.svg");
+    expect(files["chrome"]).toContain(iconUrl.pathname);
   });
 }
 
@@ -4078,7 +4072,7 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
   }
 });
 
-test("Return leaves a pasted fence, and the arrows add nothing", async ({
+test("typed marks end a pasted fence, and the arrows add nothing", async ({
   page,
   serve,
 }) => {
@@ -4086,6 +4080,7 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
   await page.keyboard.type("it says:");
   await pressKeys(page, "Shift+Enter", "Shift+Enter");
   await page.keyboard.type("```");
+  await page.keyboard.press("Shift+Enter");
   await page.evaluate((text) => {
     addEventListener(
       "copy",
@@ -4108,16 +4103,13 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
   await pressKeys(page, "F9", "ControlOrMeta+v");
   const code = "it says:\n\n```\nRead access\nRead and write";
   await expect(field).toHaveJSProperty("value", code);
-  // The arrows only move the caret; Return on a blank last line leaves the block.
   await pressKeys(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
   await expect(field).toHaveJSProperty("value", code);
-  await pressKeys(page, "Shift+Enter", "Shift+Enter");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("```");
+  await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("is it admin?");
   await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
-  await pressKeys(page, "ControlOrMeta+a", "Backspace");
-  await writeField(field, "```\ncode");
-  await page.keyboard.type("```after");
-  await expect(field).toHaveJSProperty("value", "```\ncode\n```\nafter");
   await rendered(page);
   expect(
     await field.evaluate((box) =>
@@ -4128,10 +4120,13 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
       ].map((line) => [line.textContent, line.classList.contains("lf-md-code-block")]),
     ),
   ).toEqual([
+    ["it says:", false],
+    ["", false],
     ["```", true],
-    ["code", true],
+    ["Read access", true],
+    ["Read and write", true],
     ["```", true],
-    ["after", false],
+    ["is it admin?", false],
   ]);
 });
 

@@ -36,7 +36,7 @@ import { focused, shownFocus } from "../../dom/focus.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
-import { under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
 import { kindWord } from "../../readings/addressable-names.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { elementById } from "../../readings/passages.js";

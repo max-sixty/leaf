@@ -61,9 +61,9 @@ lf-new {
   border-radius: var(--lf-r-s);
   padding: 0 3px;
 }
-/* The words an edit drops and adds, wherever Leaf shows one: in a suggestion's slots, and
- * in the `del` and `ins` of a box that wears `.lf-redline`, such as a prose diff's. As in
- * a word processor's tracked changes, the dropped words are struck and the added ones
+/* The words an edit drops and adds, wherever Leaf's core shows one: in a suggestion's
+ * slots, and in the `del` and `ins` of a box that wears `.lf-redline`. As in a word
+ * processor's tracked changes, the dropped words are struck and the added ones
  * underlined, which still tells them apart where paper or a forced palette drops the
  * tint. The underline is a border, so it also runs under a formula or an inline widget.
  *
@@ -117,7 +117,7 @@ lf-new *::highlight(lf-sug-ins) {
  * The platform half is HTML's phrasing-content set quoted whole, `link` and `meta`
  * included, which no slot will ever hold and which render nothing if one does. CSS
  * cannot derive the category, so the selector keeps the literal, and
- * `build/registry.test.mjs` holds it to the kernel's `$passages.phrasing`, which the
+ * `build/registry.test.ts` holds it to the kernel's `$passages.phrasing`, which the
  * runtime reads for the same question about where a line of words runs. The browser
  * tests exercise the marker half through an inline Gloss in a suggestion slot.
  *

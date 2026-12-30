@@ -3,7 +3,7 @@
 lf-dial {
   display: block;
   --lf-dial-top: var(--lf-top);
-  --lf-dial-bar-h: calc(var(--lf-chooser) + 2 * var(--lf-sp-1));
+  --lf-dial-bar-h: calc(var(--lf-line) + 6px + 2 * var(--lf-sp-1));
 }
 /* The bar is a sticky header, so what it governs sticks below it, such as a table's
    column names. */
@@ -109,16 +109,16 @@ html[data-lf-interactive] lf-dial[inert]::before {
 }
 
 /* Pointing at a depth, on the page: what turning to it would hide fades, and where it
-   would open more wears a dashed ring, the mark of a state not yet taken. */
+   would open more wears a ring. */
 [data-lf-dial-ghost="goes"] {
   opacity: 0.22;
   transition: opacity var(--lf-motion-disclosure) ease;
 }
 details:not([open])[data-lf-dial-ghost="comes"] > summary,
 .lf-dial-more[data-lf-dial-ghost="comes"] {
-  outline: 1.5px dashed var(--lf-accent);
+  outline: 1.5px solid var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
 }
 
 /* Pointing at a depth hangs each depth's page under its button as a sheet of its own,
@@ -233,7 +233,7 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   box-sizing: border-box;
   block-size: calc(var(--sheet) + 6px);
   border: 1.5px solid var(--lf-accent);
-  border-radius: calc(var(--lf-r) + var(--lf-r-s));
+  border-radius: calc(var(--lf-r) * 1.5);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-accent) 14%, transparent);
   pointer-events: none;
   transition:

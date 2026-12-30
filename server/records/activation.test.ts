@@ -792,4 +792,29 @@ describe("records/activation", () => {
       }),
     );
   });
+
+  it("stamps a held page's source once", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* makeTempPage(BASE_PLAN_PAGE);
+        const { held } = yield* withActivatedPage(pageDir, Effect.succeed);
+        const reads: Array<string> = [];
+        yield* withActivatedPage(pageDir, () => Effect.void, { held: held! }).pipe(
+          Effect.provideService(
+            FileSystem.FileSystem,
+            FileSystem.make({
+              ...fs,
+              readFile: (target) => {
+                reads.push(pathService.basename(target));
+                return fs.readFile(target);
+              },
+            }),
+          ),
+        );
+        expect(reads.filter((name) => name === "layer.json")).toHaveLength(1);
+      }),
+    );
+  });
 });

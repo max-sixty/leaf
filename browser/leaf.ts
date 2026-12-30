@@ -27,7 +27,8 @@ import { deliveredRoot, pageSourceAtom } from "./runtime/state/page-source.js";
 import {
   chromeSheet,
   marksSheet,
-  annotationSheets,
+  annotationSheet,
+  loadSheets,
 } from "./runtime/base/stylesheets.js";
 import {
   ServerClient,
@@ -112,6 +113,13 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     serverClient = Context.get(coreContext, ServerClient);
 
     const initialDocument = captureInitialDocument();
+    // Start loading the overlay alongside `/registry.json` so neither blocks the other.
+    // Ignore a discarded rejection if `prepareDocument` exits early or fails.
+    const overlayImport =
+      config.annotationMode === "overlay"
+        ? import("./runtime/annotations/annotation-overlay/index.js")
+        : null;
+    overlayImport?.catch(() => {});
     // Keep the scope open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `location.reload()`.
     if (
@@ -120,6 +128,9 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       ))
     )
       return;
+    // Start preloading widget modules as soon as `$modules` is adopted, without
+    // waiting for the overlay import to settle.
+    warmWidgetModules(initialDocument.fragment);
 
     // A published shell may bundle the entry without publishing its source modules beside
     // it. Keep the synchronous validation seam on Leaf's own bootstrap element so render
@@ -153,12 +164,9 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
     // module graph through the ordinary document replacement and draft carry owners.
-    const annotationRenderer =
-      config.annotationMode === "overlay"
-        ? yield* Effect.promise(
-            () => import("./runtime/annotations/annotation-overlay/index.js"),
-          )
-        : null;
+    const annotationRenderer = overlayImport
+      ? yield* Effect.promise(() => overlayImport)
+      : null;
     if (validationEntry && annotationRenderer) {
       validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
       validationEntry.lfAnchorBox = annotationRenderer.anchorBox;
@@ -193,15 +201,17 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       AgeElement,
     ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
 
+    yield* Effect.promise(loadSheets);
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
-      ...(config.offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
+      ...(config.offlineInteractive
+        ? []
+        : [chromeSheet, ...(annotationRenderer ? [annotationSheet] : [])]),
       marksSheet,
     ];
 
     // Publish the initial page before `mountDocument` draws it into `<body>` (so `#fragment`
-    // targets and form controls stand on first draw) and start preloading its widget modules.
-    warmWidgetModules(initialDocument.fragment);
+    // targets and form controls stand on first draw).
     Context.get(coreContext, AtomRegistry.AtomRegistry).set(
       pageSourceAtom,
       buildPageSource(initialDocument.fragment),

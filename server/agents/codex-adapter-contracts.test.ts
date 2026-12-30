@@ -21,11 +21,8 @@ import {
   FileSystem,
   Layer,
   Path,
-  Redacted,
   Schedule,
   Scope,
-  Sink,
-  Stream,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
@@ -72,7 +69,12 @@ import { CODEX_SPEC } from "./harnesses/codex";
 import { fitsHookContext, type HarnessInstance } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { checkoutProvenance, makeAgentTestLayer } from "./test-helpers";
+import {
+  checkoutProvenance,
+  makeAgentTestLayer,
+  makeMockSpawner,
+  type MockCommandResult,
+} from "./test-helpers";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import {
@@ -116,48 +118,8 @@ const DRAFT_PAGE = PAGE.replace(
   '<lf-draft id="letter"><pre>Pay by 8 January.</pre></lf-draft></section>',
 );
 
-interface SpawnResponse {
-  readonly exitCode: number;
-  readonly stdout?: string;
-  readonly stderr?: string;
-}
-
-const makeFakeSpawner = (
-  onSpawn: (
-    command: string,
-    args: ReadonlyArray<string>,
-  ) => Effect.Effect<SpawnResponse>,
-  real?: ChildProcessSpawner.ChildProcessSpawner["Service"],
-) =>
-  ChildProcessSpawner.make((cmd) => {
-    if (cmd._tag !== "StandardCommand")
-      return Effect.die(new Error(`unexpected command tag ${cmd._tag}`));
-    if (real !== undefined && cmd.command === "git") return real.spawn(cmd);
-    return Effect.gen(function* () {
-      const strArgs = cmd.args.map((a) =>
-        typeof a === "string" ? a : Redacted.value(a),
-      );
-      const res = yield* onSpawn(cmd.command, strArgs);
-      const code = ChildProcessSpawner.ExitCode(res.exitCode);
-      return ChildProcessSpawner.makeHandle({
-        pid: ChildProcessSpawner.ProcessId(process.pid),
-        exitCode: Effect.succeed(code),
-        exitStatus: Effect.succeed({ _tag: "Exited", code }),
-        isRunning: Effect.succeed(false),
-        kill: () => Effect.void,
-        unref: Effect.succeed(Effect.void),
-        stdin: Sink.drain,
-        stdout: Stream.fromIterable(res.stdout ? [utf8Encoder.encode(res.stdout)] : []),
-        stderr: Stream.fromIterable(res.stderr ? [utf8Encoder.encode(res.stderr)] : []),
-        all: Stream.empty,
-        getInputFd: () => Sink.drain,
-        getOutputFd: () => Stream.empty,
-      });
-    });
-  });
-
 const captureQueueSpawner = (ids: Array<string>, onCall?: () => void) =>
-  makeFakeSpawner((_cmd, args) =>
+  makeMockSpawner((_cmd, args) =>
     Effect.sync(() => {
       if (args[0] === "queue" && args[1] === "--thread") {
         onCall?.();
@@ -174,7 +136,7 @@ const makeCodexLayer = (
     readonly onSpawn?: (
       command: string,
       args: ReadonlyArray<string>,
-    ) => Effect.Effect<SpawnResponse>;
+    ) => Effect.Effect<MockCommandResult>;
     readonly codexAncestry?: boolean;
   },
 ) =>
@@ -194,7 +156,7 @@ const makeCodexLayer = (
           spawner: Layer.effect(
             ChildProcessSpawner.ChildProcessSpawner,
             Effect.map(ChildProcessSpawner.ChildProcessSpawner, (real) =>
-              makeFakeSpawner(options.onSpawn!, real),
+              makeMockSpawner(options.onSpawn!, real),
             ),
           ).pipe(Layer.provide(BunServices.layer)),
         }
@@ -380,7 +342,7 @@ const withCodexTask = <A, E, R>(
     readonly onSpawn?: (
       command: string,
       args: ReadonlyArray<string>,
-    ) => Effect.Effect<SpawnResponse>;
+    ) => Effect.Effect<MockCommandResult>;
     readonly codexAncestry?: boolean;
   },
   use: (t: TaskEnv) => Effect.Effect<A, E, R>,
@@ -2150,9 +2112,10 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
 
           // 1. Failed queue leaves pickups empty and retries cleanly; unread queued pointer lands inline at Stop.
           const asked = yield* t.comment("Retry me");
-          const timeoutSpawner = makeFakeSpawner(() =>
-            Effect.succeed({ exitCode: 1, stderr: "Codex queue command timed out" }),
-          );
+          const timeoutSpawner = makeMockSpawner(() => ({
+            exitCode: 1,
+            stderr: "Codex queue command timed out",
+          }));
           assert.include(
             String(
               yield* t

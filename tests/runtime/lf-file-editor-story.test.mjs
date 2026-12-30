@@ -289,6 +289,146 @@ test("Retry settles a lost save the reader typed away, leaving nothing unsaved",
     },
   ));
 
+test("words kept after a failed save send on further typing or coming online, even in a file left behind", () => {
+  const props = {
+    bindings: ["a", "b"],
+    labels: { a: "a.md", b: "b.md" },
+    writable: true,
+  };
+  const aBase = { label: "a.md", revision: "a1", text: "Notes.\n" };
+  const bBase = { label: "b.md", revision: "b1", text: "Notes.\n" };
+
+  // Further typing after a failed save settles by reading, then saves the combined text.
+  storyTest(FileEditor, props, (story) => {
+    story
+      .resolve(ReadFile.make({ binding: "a" }), aBase)
+      .resolve(ReadFile.make({ binding: "b" }), bBase)
+      .send(Msg.Typed({ binding: "a", text: "Notes. Lost\n" }))
+      .send(Msg.Rested({ binding: "a", generation: 1 }))
+      .keepPending(WaitForFile)
+      .fail(SaveFile, new Error("No signal."))
+      .resolve(Announce, Component.noop)
+      .send(Msg.Typed({ binding: "a", text: "Notes. Lost and found\n" }))
+      .send(Msg.Rested({ binding: "a", generation: 2 }))
+      .expectHas(ReadFile.make({ binding: "a" }))
+      .resolve(ReadFile, aBase)
+      .expectHas(
+        SaveFile.make({
+          binding: "a",
+          revision: aBase.revision,
+          text: "Notes. Lost and found\n",
+        }),
+      )
+      .resolve(SaveFile, { ...aBase, revision: "a2", text: "Notes. Lost and found\n" })
+      .resolve(Announce, Component.noop);
+    assert.equal(story.model.open.failure, null);
+    assert.equal(story.model.open.text, "Notes. Lost and found\n");
+  });
+
+  // Coming online without another key retries the open file and any failed closed file.
+  storyTest(FileEditor, props, (story) => {
+    story
+      .resolve(ReadFile.make({ binding: "a" }), aBase)
+      .resolve(ReadFile.make({ binding: "b" }), bBase)
+      .send(Msg.Typed({ binding: "a", text: "Notes. Lost\n" }))
+      .send(Msg.Rested({ binding: "a", generation: 1 }))
+      .keepPending(WaitForFile)
+      .fail(SaveFile, new Error("No signal."))
+      .resolve(Announce, Component.noop)
+      // Leaving `a` while POSTs are still failing retries `a` in the background, which
+      // fails again while `b` opens cleanly.
+      .send(Msg.Asked({ id: 1, key: "b" }))
+      .resolve(CloseChoices, Component.noop)
+      .resolve(ReadFile.make({ binding: "a" }), aBase)
+      .resolve(ReadFile.make({ binding: "b" }), bBase)
+      .fail(SaveFile, new Error("No signal."))
+      .resolve(Announce, Component.noop);
+    assert.equal(story.model.open.binding, "b");
+    assert.notEqual(story.model.closed.a.failure, null);
+
+    story
+      .send(Msg.CameOnline())
+      .expectHas(ReadFile.make({ binding: "b" }))
+      .expectHas(ReadFile.make({ binding: "a" }))
+      .resolve(ReadFile.make({ binding: "b" }), bBase)
+      .resolve(ReadFile.make({ binding: "a" }), aBase)
+      .expectHas(
+        SaveFile.make({
+          binding: "a",
+          revision: aBase.revision,
+          text: "Notes. Lost\n",
+        }),
+      )
+      .resolve(SaveFile, { ...aBase, revision: "a2", text: "Notes. Lost\n" });
+    assert.equal(story.model.closed.a.failure, null);
+    assert.equal(story.model.closed.a.base?.text, "Notes. Lost\n");
+  });
+});
+
+test("back-to-back saves that lose their answers keep typing after them and clear once the file reports", () =>
+  storyTest(
+    FileEditor,
+    { bindings: [binding], labels: { [binding]: base.label }, writable: true },
+    (story) => {
+      const start = { ...base, text: "Notes.\n\nEnd.\n" };
+      const first = "Notes.\n\nEnd.\nDraft.\n";
+      const last = "Added.\nNotes.\n\nEnd.\n";
+      story
+        .resolve(ReadFile, start)
+        .send(Msg.Typed({ binding, text: first }))
+        .send(Msg.Rested({ binding, generation: 1 }))
+        .keepPending(WaitForFile)
+        .fail(SaveFile, new Error("The response was lost."))
+        .resolve(Announce, Component.noop)
+        .send(Msg.Typed({ binding, text: last }))
+        .send(Msg.Rested({ binding, generation: 2 }))
+        .expectHas(ReadFile.make({ binding }))
+        .resolve(ReadFile, { ...start, revision: "first", text: first })
+        .expectHas(SaveFile.make({ binding, revision: "first", text: last }))
+        .fail(SaveFile, new Error("The response was lost."))
+        .resolve(Announce, Component.noop)
+        .send(Msg.FileChanged({ binding }))
+        .expectHas(ReadFile.make({ binding }))
+        .resolve(ReadFile, { ...start, revision: "last", text: last })
+        .expectNone();
+      assert.equal(story.model.open.failure, null);
+      assert.equal(story.model.open.text, last);
+    },
+  ));
+
+test("a file returning on disk while focus stands on Retry returns focus to the editor", () => {
+  let answer = null;
+  const layer = Layer.mergeAll(
+    ReadFile.toLayer(() =>
+      Effect.callback((resume) => {
+        answer = (result) => resume(result);
+      }),
+    ),
+    Announce.toLayer(() => Effect.void),
+  );
+  return playTest(
+    FileEditor,
+    { bindings: [binding], labels: { [binding]: base.label }, writable: true },
+    (play) =>
+      Effect.gen(function* () {
+        yield* TestHost.settle;
+        answer(Effect.fail(new Error("The file is gone.")));
+        yield* TestHost.settle;
+        play.root.send(Msg.FocusedStatus({ on: "retry" }));
+        yield* TestHost.settle;
+        const { returned } = play.root.model();
+        play.root.send(Msg.FileChanged({ binding }));
+        yield* TestHost.settle;
+        answer(Effect.succeed(base));
+        yield* TestHost.settle;
+        assert.equal(play.root.model().open.text, base.text);
+        assert.equal(play.root.model().on, null);
+        assert.notEqual(play.root.model().returned, returned);
+      }),
+    { layer },
+  );
+});
+
 for (const [name, windowFocused] of [
   ["a retry answered while the window is away returns the reader to the editor", false],
   ["a retry answered after the reader left it leaves them where they went", true],

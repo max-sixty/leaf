@@ -86,7 +86,7 @@ const actsOf = (
     PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
     PressedNews: ({ thread: id }) => thread.showNews(id),
     OfferedUnread: offerUnread,
-    // Expand widens a thread's view, or More room the page's box.
+    // Expand widens a thread's view, or Widen panel the page's box.
     ToggledExpand: () => {
       if (panelShows("thread")) fitView();
       toggleExpand();

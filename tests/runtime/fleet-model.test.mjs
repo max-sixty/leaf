@@ -251,10 +251,19 @@ test("what a session is doing shows on its own row, once, and on none of its pag
     [">_"],
   );
 
-  // The filter finds a session by how its row says it stands.
-  const shown = (search) =>
-    railRows(buildRailSections([stopped], { ...OPTIONS, search })).length > 0;
-  assert.deepEqual([shown("waiting for you"), shown("idle")], [true, false]);
+  // The filter finds a session by how its row says it stands, and by the name its harness
+  // shows, which a row named for its one page leaves out.
+  const finds = (entry, search) =>
+    railRows(buildRailSections([entry], { ...OPTIONS, search })).length > 0;
+  assert.deepEqual(
+    [finds(stopped, "waiting for you"), finds(stopped, "idle")],
+    [true, false],
+  );
+  const [named] = entriesOf([
+    livePage({ title: "Count badge shape", session_name: "Rectangular buttons" }),
+  ]);
+  assert.equal(named.title, "Count badge shape");
+  assert.ok(finds(named, "rectangular"));
 });
 
 test("a session's pages make one entry, standing where its most urgent page would", () => {
@@ -832,8 +841,8 @@ test("an unread thread that holds a question waits on the user, and one that doe
     threads: { unread: 1 },
     unread_threads: [{ id: "t2", title: "FYI", last_unread: "m2" }],
   });
-  assert.deepEqual(unreadIn(tells), { count: 1, onUser: false });
-  assert.deepEqual(unreadIn(tells, asks), { count: 3, onUser: true });
+  assert.deepEqual(unreadIn(tells), { count: 1, userTurn: false });
+  assert.deepEqual(unreadIn(tells, asks), { count: 3, userTurn: true });
 });
 
 test("priorityCounters shows >_ beside Questions, counts alike while running, and skips unread", () => {
@@ -1058,9 +1067,14 @@ test("a request stands from its press until the thread answering it is resolved"
       r3: answer("t3", "Started · Claude Code in leaf"),
     },
   };
-  const thread = (over) => ({ resolved: false, onUser: false, unread: false, ...over });
+  const thread = (over) => ({
+    resolved: false,
+    userTurn: false,
+    unread: false,
+    ...over,
+  });
   const threads = {
-    t1: thread({ onUser: true, unread: true }),
+    t1: thread({ userTurn: true, unread: true }),
     t2: thread(),
     t3: thread({ resolved: true }),
   };
@@ -1129,7 +1143,7 @@ test("a request stands from its press until the thread answering it is resolved"
   ]);
   // Once its answer needs the user, it has one, as they leave the sidebar.
   data.answers.r5 = answer("t5", "End it? Unpushed commits");
-  threads.t5 = thread({ onUser: true });
+  threads.t5 = thread({ userTurn: true });
   const waiting = { requests: fleetRequests(state, data, threads) };
   assert.deepEqual(sections(waiting)[1], [
     "Needs attention",

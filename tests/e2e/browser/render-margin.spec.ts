@@ -58,7 +58,7 @@ const THREAD_CARD_PAGE = leafPage(
     "The agent asked without naming the thread, so its row reads the question itself until the agent gives it a short name.</p></section>" +
     '<section id="title-after"><p>After · title assigned</p>' +
     '<p id="thread-text"><strong>An existing thread.</strong> The sample agenda has room for one more topic. ' +
-    "Its speech-bubble control is green, and hovering it shows “On you” under the label. The image question still needs " +
+    "Its speech-bubble control is green, and hovering it shows “Your turn” under the label. The image question still needs " +
     "an answer even though the agent added a later progress message. Open the control and reply: the control turns blue as the thread comes back to the agent.</p></section></div>" +
     `${filler("between", 4)}<p id="crowded-line"><strong>Combine roles.</strong> Use the ` +
     '<lf-suggestion id="crowded"><lf-old>courtyard</lf-old><lf-new>covered terrace</lf-new></lf-suggestion>' +

@@ -19,7 +19,7 @@ import { UserInputs } from "../dom/user-inputs.js";
 import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
-import { builtIn, isNativeLayer } from "../lib/shadow-tree.js";
+import { builtIn, isNativeLayer } from "../shared/shadow-tree.js";
 import { objectIds, tabId } from "../base/ids.js";
 import { executeHttp } from "./http.js";
 
@@ -34,7 +34,7 @@ export type InteractionLogService = Readonly<{
 const MAX_PENDING_ENTRIES = 512;
 // Over 400 ms, since the log starts this timer as a finger lands, and Safari on an
 // iPhone holds the tap's click until any shorter one has run (browser/browser-support.md,
-// "A tap's click waits for short timers").
+// "A tap's click held or dropped on an iPhone").
 const FLUSH_MS = 500;
 const repetitive = new Set([
   // Timings of deferred imports and heartbeat requests are observations too;

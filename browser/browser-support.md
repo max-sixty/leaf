@@ -35,6 +35,10 @@ covers the gaps found so far, so a feature that isn't here may still differ.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
+- **Safari on a Mac, and every browser on an iPhone or iPad.** While you scroll a pane,
+  or a page under a header that sticks, the pins and bars beside the words trail them by
+  a frame or two. An open comment box or thread card trails on any page. Each catches up
+  as the scroll ends.
 - **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
   page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
@@ -186,6 +190,27 @@ card while its phrase is out of view (`drawsHiddenTopLayer`,
 both 163, delete `drawsHiddenTopLayer`, the observer it starts and the `data-lf-away`
 rule in `gloss.css`, and check that
 `test_an_open_card_leaves_the_window_with_its_phrase` still passes.
+
+### A fixed box anchored to what scrolls, in WebKit
+
+WebKit scrolls off its main thread, and moves a fixed box to follow its anchor only when
+the main thread next draws ([WebKit bug
+311589](https://bugs.webkit.org/show_bug.cgi?id=311589)). So the box trails its anchor
+through every scroll, by the distance scrolled since that draw. Chromium and Firefox
+move the two together.
+
+Where nothing but the page's own scroll moves a target, Leaf stands what goes beside it
+in the document, which every engine scrolls with the page: margin rows in the root lane
+(`margin-carriers.ts`), and margin bars and sent drawings (`onPage`,
+`browser/runtime/readings/target-paint-geometry.ts`). Leaf accepts the trail elsewhere: in
+a pane or another box that scrolls, under a sticky header, and for a comment box, thread
+card, key chip, Design mode's boxes and Copy, which can reach past the page's edge and
+would lengthen the page if they stood in the document.
+
+Recheck: tag `a pin in a pane paints in the frame its target scrolls`
+(`tests/e2e/browser/margin/scrollers.spec.ts`) `@webkit` and run it with
+`--project=webkit-main`, where it fails. Once it passes, `onPage` can go, and paint can be
+anchored everywhere.
 
 ### An anchor inside an SVG foreignObject in Chromium
 
@@ -402,7 +427,7 @@ Recheck by reading the height of a horizontal stroked `<path>`'s
 differently, native form controls look different, a sample's empty editor loses its
 placeholder, and other sites' frames stay blank. Missing images are reported on the
 attachment; missing CSS backgrounds and fonts may not be. When updating SnapDOM, compare
-a crop with a native screenshot in each engine (`build/vendor.mjs` holds Leaf's
+a crop with a native screenshot in each engine (`build/vendor.ts` holds Leaf's
 adaptations).
 
 ## Folding and motion
@@ -662,7 +687,7 @@ it is: `visibleFocus` (`dom/focus.ts`) takes the browser's answer. Recheck on
 `examples/review-a-plan.html`: click the first margin marker, press Shift, and read
 whether the card's `.lf-page-thread` matches `:focus-visible`.
 
-### A tap's click waits for short timers on an iPhone
+### A tap's click held or dropped on an iPhone
 
 WebKit on an iPhone holds a tap's click while it looks for anything the tap may have
 brought up, such as a menu that opens under a pointer. It waits 32 ms, and then for each
@@ -675,9 +700,19 @@ hears those events starts such a timer: the activity log, which hears them all, 
 longer (`browser/runtime/transport/interaction-log.ts`, `FLUSH_MS`). Desktop WebKit
 doesn't wait, so `tests/e2e/browser/taps.spec.ts` looks for the timers themselves.
 
+If a control came into view while it looked, WebKit takes the tap for a hover and sends
+no click, so the user has to tap again. So nothing brings up a control between a finger's
+landing and its click, unless the tap is for that control: a surface that a tap puts away
+goes as the click arrives (`browser/runtime/dom/press.ts`, `onPressAway`), a heading's
+link stays unshown for a tap on a link or commented words in it
+(`browser/runtime/records/block-controls.ts`), and Copy shows for a tap on a message's
+code rather than anywhere in the message (`browser/styles/components/integration.css`).
+
 Recheck: on an iPhone, tap a `div` with a `click` listener, on a page whose `pointerdown`
 listener calls `setTimeout(() => {}, 250)`, and read the time from `pointerup` to `click`.
-The gap closes once that is the same without the timer.
+The gap closes once that is the same without the timer. For the dropped click, have the
+`:hover` rule of a box holding the `div` show a hidden button, and see whether the first
+tap clicks.
 
 ### Selecting words inside a button by mouse in WebKit
 

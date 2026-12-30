@@ -49,12 +49,8 @@ import {
   withActivatedPage,
 } from "../../server/records/activation";
 import { type EventRecord, readEvents } from "../../server/records/events";
-import {
-  DRAFTS_RECORD,
-  DraftsHost,
-  DraftsHostError,
-  readDrafts,
-} from "../../server/serving/drafts";
+import { DRAFTS_RECORD } from "../../server/records/drafts-record";
+import { DraftsHost, DraftsHostError, readDrafts } from "../../server/serving/drafts";
 import type {
   DraftsHostReplaces,
   DraftsStore,

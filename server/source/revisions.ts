@@ -24,7 +24,7 @@ import {
   formatFindingText,
   toStructuredFinding,
 } from "../platform/refusals";
-import { DraftsStoreSchema } from "../records/drafts-store";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import { type EventRecord, parseEvents } from "../records/events";
 import type { ServedRevision } from "../records/served-readings";
 import {
@@ -260,40 +260,38 @@ const cssSyntaxRefusal = (err: CssFinding): StructuredFinding => ({
   text: formatFindingText(err.text, CAPTURED_KEEPS),
 });
 
-const decodeDraftsStoreJson = Schema.decodeUnknownResult(
-  Schema.fromJsonString(DraftsStoreSchema),
-);
-
 const hasUnreadableDrafts = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<boolean, never, FileSystem.FileSystem | Path.Path> {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const text = yield* fs.readFileString(pathService.join(pageDir, DRAFTS_FILE)).pipe(
-    Effect.catchIf(isAbsentError, () => Effect.undefined),
-    Effect.orElseSucceed(() => null),
+  return yield* DRAFTS_RECORD.readStrict(pathService.join(pageDir, DRAFTS_FILE)).pipe(
+    Effect.as(false),
+    Effect.orElseSucceed(() => true),
   );
-  if (text === undefined) return false;
-  if (text === null) return true;
-  return Result.isFailure(decodeDraftsStoreJson(text));
 });
 
 export const pageUnreadable = Effect.fn("revisions.pageUnreadable")(function* (
   reason: string,
   pageDir: string,
-  options?: { readonly damaged?: boolean | undefined },
+  options?: {
+    readonly damaged?: boolean | undefined;
+    readonly unreadableDrafts?: boolean | undefined;
+  },
 ): Effect.fn.Return<never, RefusedError, FileSystem.FileSystem | Path.Path> {
-  const unreadableDrafts =
-    options?.damaged === true ? false : yield* hasUnreadableDrafts(pageDir);
-  const draftsStep = unreadableDrafts
-    ? "leaving the old `drafts.json` in the moved directory rather than copying it in. " +
-      "It holds words the user hasn't sent, so tell them where it is rather than " +
-      "reading it or putting those words in the page or your messages. Then "
-    : "with the old `drafts.json` copied in. It holds words the user hasn't sent, so " +
-      "leave them out of the page and your messages. Then ";
-  const repair = options?.damaged
-    ? "The next hook after the repair hands over what the user said there."
-    : "If an earlier Leaf wrote the page, make it again at the address the " +
+  let repair: string;
+  if (options?.damaged) {
+    repair = "The next hook after the repair hands over what the user said there.";
+  } else {
+    const unreadableDrafts =
+      options?.unreadableDrafts ?? (yield* hasUnreadableDrafts(pageDir));
+    const draftsStep = unreadableDrafts
+      ? "leaving the old `drafts.json` in the moved directory rather than copying it in. " +
+        "It holds words the user hasn't sent, so tell them where it is rather than " +
+        "reading it or putting those words in the page or your messages. Then "
+      : "with the old `drafts.json` copied in. It holds words the user hasn't sent, so " +
+        "leave them out of the page and your messages. Then ";
+    repair =
+      "If an earlier Leaf wrote the page, make it again at the address the " +
       "user has, carrying over what they decided and what is still open. Its " +
       "new log holds no answers, so a question they answered asks them again, " +
       "whatever pick the page shows, until you retire it " +
@@ -304,6 +302,7 @@ export const pageUnreadable = Effect.fn("revisions.pageUnreadable")(function* (
       `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
       "`service.json`, and check that `leaf page state` lists under " +
       "`questions` only what is still open.";
+  }
   return yield* new RefusedError({
     reason:
       `Leaf can't read the page: ${reason}. ` +

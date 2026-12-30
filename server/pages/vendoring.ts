@@ -66,7 +66,7 @@ import {
   pageUnreadable,
   revisionEvents,
 } from "../source/revisions";
-import { DRAFTS_RECORD } from "../serving/drafts";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import {
   PACKAGES_DIR,
   DRAFTS_FILE,
@@ -171,6 +171,7 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
       pageUnreadable(
         `this Leaf can't read its unsent drafts in ${draftsPath}`,
         pageDir,
+        { unreadableDrafts: true },
       ),
     ),
   );

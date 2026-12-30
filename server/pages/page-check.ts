@@ -40,7 +40,7 @@ import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import { formatScreensJson, type SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
-import { DRAFTS_RECORD } from "../serving/drafts";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import { type RenderPass, readAndTell } from "../serving/handover";
 import { startPageServer } from "../serving/page-server";
 import {

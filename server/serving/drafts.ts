@@ -26,13 +26,12 @@ import { admittedAttempts } from "../records/events";
 import { randomHex } from "../platform/util";
 import { withoutParts } from "../../browser/runtime/lib/draft-parts";
 import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
-import { defineRecord } from "../storage/records";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import {
   AttemptSchema,
   DraftPartsSchema,
   type DraftsHostReplaces,
   type DraftsStore,
-  DraftsStoreSchema,
   type StoredDraftRecord,
 } from "../records/drafts-store";
 
@@ -63,11 +62,6 @@ export const DraftsHost = Context.Reference<DraftsHostService>(
     }),
   },
 );
-
-export const DRAFTS_RECORD = defineRecord({
-  kind: "drafts",
-  schema: DraftsStoreSchema,
-});
 
 export interface DraftsReading {
   readonly store: string;

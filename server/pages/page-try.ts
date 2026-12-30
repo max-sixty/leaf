@@ -32,7 +32,7 @@ import { dedupeFindings, type RenderFinding } from "../render/findings";
 import { formatRenderFinding } from "../render/format-finding";
 import { rendered } from "../render/probes";
 import { renderPage } from "../render/version";
-import { DRAFTS_RECORD } from "../serving/drafts";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import { DRAFTS_FILE, pluginRoot } from "../storage/files";
 import { startTemporaryPageServer, watchCallerExit } from "./hosting";
 import { readBrowserEnvironment } from "./page-check";

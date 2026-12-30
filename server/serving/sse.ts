@@ -1,5 +1,5 @@
 /**
- * Server-Sent Events live update stream (`GET /api/stream`) built on Effect
+ * Server-Sent Events freshness stream (`GET /api/stream`) built on Effect
  * `Stream` + `Sse.encoder` over `PageSource`'s shared single-reading broadcaster.
  * The maintainer chose a held stream over tabs that poll.
  *

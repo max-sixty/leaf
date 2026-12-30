@@ -1413,7 +1413,7 @@ const handleEdgeFetch = (
     if (!active && request.method === "GET" && route.inside === "api/state") {
       return yield* staticState(request, manifest, route, reference);
     }
-    // Only a tab on the visitor's own copy opens the update stream.
+    // Only a tab on the visitor's own copy opens the freshness stream.
     if (!active && request.method === "GET" && route.inside === "api/stream")
       return copyGone();
     // An active page's current document and its versions belong to its private

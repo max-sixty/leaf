@@ -149,7 +149,7 @@ function writeState(page: string, state: State): void {
 }
 
 /** The other live pages the Fleet server at `url` lists: the list as it stands, then the
- *  list again each time it changes, as the `pages` events of the update stream the server
+ *  list again each time it changes, as the `pages` events of the freshness stream the server
  *  holds open for a tab bring them. It ends when the server does. */
 async function* pagesListings(
   url: string,

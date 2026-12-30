@@ -103,7 +103,7 @@ import {
   LABEL_WORDS,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
-import { tagWord } from "../../lib/element-word.js";
+import { addressableWord } from "../../lib/element-word.js";
 import { datumLabel } from "../../readings/anchor-resolution.js";
 import { visualPartLabel } from "../../state/visual-parts.js";
 import { warmWidgetModules } from "../widget-loader.js";
@@ -1127,7 +1127,9 @@ export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
   const words = registeredTag(element.tag)
     ? ""
     : excerptWords(element.says, LABEL_WORDS);
-  return [tagWord(element.tag), element.name || words].filter(Boolean).join(" · ");
+  return [addressableWord({ tag: element.tag, attrs: {} }), element.name || words]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 // Where an anchor stands, apart from the words it quotes: "design · heading · t", or

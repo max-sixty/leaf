@@ -13,7 +13,7 @@ import { carriedFrom } from "./focus-holds.js";
 import { focused, userAt } from "./focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { inputCount } from "./user-inputs.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 
 // Focus a repaint took from the source and dropped on a container holding it, as a
 // list takes it from a card that folds, including where that container passed it on

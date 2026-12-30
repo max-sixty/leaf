@@ -73,7 +73,3 @@ td {
     padding-inline-end: var(--lf-sp-2);
   }
 }
-
-figcaption {
-  margin-top: var(--lf-sp-2);
-}

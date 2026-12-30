@@ -1,5 +1,5 @@
 /* Controls a module builds, marked so Leaf reads them as controls, and presses that
- * wear one of Leaf's control faces by their role (control-faces.js). Views own content,
+ * wear one of Leaf's control faces by their role (shared/control-faces.js). Views own content,
  * attributes and handlers that these writers do not name.
  *
  * A press the user activates, such as a button, is built by its role, never by naming a
@@ -26,7 +26,7 @@ import { RadioGroup, type Html } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
 import { keepsFocus } from "./effect-helpers.js";
 import { composingKey } from "./keys.js";
-import { actionClass } from "./control-faces.js";
+import { actionClass } from "../shared/control-faces.js";
 import { actionSymbol, actionName, symbolSvg } from "./symbols.js";
 import { tooltip, type TooltipOptions } from "./tooltip.js";
 
@@ -75,6 +75,13 @@ export function buttonAttributes(role: LeafActionRole, cls?: string) {
   if (role === "symbol" || role === "mark")
     throw new TypeError(`A ${role} draws its symbol: use actionPress`);
   return offerAttributes("button", actionClass(role, cls));
+}
+// The face classes of a button role (`"word"`, `"commit"`, or `"symbol"`), for an
+// authored `<button>` a widget draws through `drawSource` without marking it as
+// generated chrome (`data-lf-gen`, `data-lf-offer`, `.lf-ui`). Generated buttons
+// use `buttonAttributes` or `actionPress` instead.
+export function buttonFace(role: "word" | "commit" | "symbol", cls?: string): string {
+  return actionClass(role, cls);
 }
 /** The same marks written onto a button no view draws. */
 export function offerActionElement(

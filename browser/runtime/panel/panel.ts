@@ -231,7 +231,7 @@
  * needs no draw waits on none.
  *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
- * panel/box-motion.ts) animate panel fold/unfold, More room, view switches,
+ * panel/box-motion.ts) animate panel collapse/expand, Widen panel, view switches,
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, as the
  * panel's state changes what the box stands at, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
@@ -266,7 +266,8 @@ import {
 import { boxElement, entersPanel } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
-import { closestAcross, isHTML, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { closestAcross, isHTML } from "../shared/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { PanelThread, threadResolution } from "../records/thread/card.js";
@@ -449,7 +450,7 @@ const panelCore = Effect.gen(function* () {
       rest: folded ? "mark" : "row",
       flipped: get(boxFlippedAtom),
       reach: get(threadPlaceAtom)?.reach,
-      // The box offers More room while the draft runs long or stands wide, with no view
+      // The box offers Widen panel while the draft runs long or stands wide, with no view
       // open: search takes no draft, and a thread's view carries Expand in its head.
       long: (get(longDraftAtom) || expanded) && !search && !top,
       // Only the page field competes with the seated anchored comment box. An open

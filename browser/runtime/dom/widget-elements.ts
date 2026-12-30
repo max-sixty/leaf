@@ -41,22 +41,22 @@ import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
 import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
-import { actionClass } from "../lib/control-faces.js";
+import { actionClass } from "../shared/control-faces.js";
 import { bodyIsData } from "../shared/declared-fact.js";
 import { nextFrame } from "../lib/frame-pass.js";
+import { isShadowRoot } from "../shared/shadow-host.js";
 import {
   closestAcross,
   closings,
   isElement,
-  isShadowRoot,
   renderedUnder,
   renderedParent,
   viewHolder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { PressRecords } from "./press.js";
 
-// A scroll target can sit inside a closed box (lib/shadow-tree.js, `closings`), such as
+// A scroll target can sit inside a closed box (shared/shadow-tree.js, `closings`), such as
 // a closed <details> or popover or an inactive tab. Leaf reveals it as the browser's
 // find-in-page and fragment navigation do (the HTML standard's ancestor revealing
 // algorithm): it opens a closed <details>, and at an element `hidden="until-found"` it
@@ -288,7 +288,7 @@ const titleOf = (el: Element) =>
 // What says more than it shows as the user points at it, though it is no control: a time,
 // whose tooltip is its clock time (state/clock-words.js), and a thing that takes the
 // pointer by itself while a proxy press inside it gives the keyboard the same, as a
-// gloss does (lib/control-faces.js, `proxy`).
+// gloss does (shared/control-faces.js, `proxy`).
 const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;
 
 /** What else the user could aim at, at `node`, at any point on the page, marked words

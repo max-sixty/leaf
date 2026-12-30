@@ -40,7 +40,7 @@ import { canvas2D } from "../lib/canvas.js";
 import { inFrameViewport } from "../dom/element-axes.js";
 import { contains, hasArea, intersect, overlaps } from "../lib/rect.js";
 import { describeFailure } from "../lib/exception.js";
-import { builtIn } from "../lib/shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import type { Box } from "../base/box.js";
 import type { PageImage } from "../base/sample-protocol.js";
 const asDataUrl = async (blob: Blob) =>

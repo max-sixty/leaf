@@ -9,8 +9,7 @@
  *
  * Written once, for the reason `open-roots.ts` is: a probe that names elements its own
  * way reports the same box under two names. */
-import { ADDRESSABLE, visualAt } from "/runtime/check-api.js";
-import { builtIn } from "/runtime/lib/shadow-tree.js";
+import { ADDRESSABLE, visualAt, builtIn } from "/runtime/check-api.js";
 
 const tag = (el: Element): string =>
   `<${el.localName}${el.matches(ADDRESSABLE) ? " id=" + builtIn(el, "id") : ""}>`;

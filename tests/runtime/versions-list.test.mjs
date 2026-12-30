@@ -70,7 +70,7 @@ test("a press tells the panel which version to show or compare with", () =>
 test("a failed save says what its check found, and no versions say the one shown", () =>
   scene(
     versionsReading([], {
-      token: "Draft",
+      token: "Unpublished",
       latest: {
         failed: true,
         label: "Latest edit not shown",
@@ -85,6 +85,6 @@ test("a failed save says what its check found, and no versions say the one shown
       );
       s.expect(Locator.text("Latest edit not shown")).toExist();
       s.expect(Locator.text("line 3: bad tag")).toExist();
-      s.expect(Locator.text("Showing Draft")).toExist();
+      s.expect(Locator.text("Showing Unpublished")).toExist();
     },
   ));

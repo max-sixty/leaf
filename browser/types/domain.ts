@@ -206,7 +206,7 @@ export type AuthoredMap = ReadonlyMap<string, Immutable<AuthoredWidget>>;
 type UndoableAction<
   Value = unknown,
   Detail extends Readonly<Record<string, unknown>> = Record<string, unknown>,
-> = ActionValue<Value, Detail> & { undoable: boolean };
+> = ActionValue<Value, Detail> & { undoable: boolean; event?: string | undefined };
 type OfferedVerb = { available: boolean };
 /** A whole-widget verb's reading in `WidgetState`. */
 type ActionVerbState<
@@ -231,9 +231,9 @@ type PositionVerbState = Immutable<
 type VerbState = ActionVerbState | UnitVerbState | PositionVerbState;
 /** A widget's reading as the `state` property Leaf sets on an element it drives
  * (state/widget-reading.js, `widgetState`): each declared verb's folded state, whether
- * the user may act on it now, whether Undo would take back the action in force, on each
- * unit of a verb that holds a state for each, and whether the agent has the answer that
- * action gives. */
+ * the user may act on it now, whether Undo would take back the action in force, the
+ * standing action's event id (`event`), on each unit of a verb that holds a state for
+ * each, and whether the agent has the answer that action gives. */
 export type WidgetState = Immutable<Partial<Record<string, VerbState>>>;
 
 export interface Projection {

@@ -307,7 +307,7 @@ effectTest(
       });
 
       const first = sending.send({
-        ...move("paint", "done", "0i", "Moved to Done"),
+        ...move("paint", "done"),
         attempt: "one-attempt-two-actions",
       });
       const second = sending.send({
@@ -346,7 +346,7 @@ effectTest(
         return Promise.resolve(okResponse(body).response);
       });
 
-      const first = delivery.enqueue(move("paint", "done", "0i", "Moved to Done"));
+      const first = delivery.enqueue(move("paint", "done"));
       const second = delivery.enqueue(move("buy", "todo", "0i", "Moved to Todo"));
 
       const fiber = yield* Effect.forkChild(delivery.drainEffect);

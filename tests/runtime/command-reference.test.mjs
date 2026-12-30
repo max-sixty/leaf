@@ -367,28 +367,24 @@ test("the reference draws once it has read, the chosen command the results' one 
     assert.equal(empty(), true);
   }).pipe(Effect.scoped, Effect.runSync));
 
-/** Open an `HtmlScene` on `CommandReference` at `place`, with `facts` on the opening.
- * @param {any} place @param {(s: any) => void} body @param {object} [facts] */
-const openScene = (place, body, facts = {}) =>
-  sceneTest(
-    CommandReference,
-    { opening: { ...opening(facts), captured: null } },
-    (s) => {
-      s.shared(QuickShortcuts, true);
-      s.shared(Keyboard, IN_REFERENCE);
-      s.shared(FocusedCommand, null);
-      s.expectExact(CaptureReference).resolve(CaptureReference, Component.noop);
-      s.shared(Keyboard, { input: place, reading: readKeys(place, true) });
-      s.props({ opening: opening(facts) });
-      s.resolve(HtmlCommand.Focus, { found: true });
-      s.expectMount(KeepPlace);
-      s.expectMount(WireSearch);
-      s.shared(Keyboard, IN_REFERENCE);
-      s.expectMount(KeepPlace);
-      s.expectMount(WireSearch);
-      body(s);
-    },
-  );
+/** Open an `HtmlScene` on `CommandReference` at `place`.
+ * @param {any} place @param {(s: any) => void} body */
+const openScene = (place, body) =>
+  sceneTest(CommandReference, { opening: { ...opening(), captured: null } }, (s) => {
+    s.shared(QuickShortcuts, true);
+    s.shared(Keyboard, IN_REFERENCE);
+    s.shared(FocusedCommand, null);
+    s.expectExact(CaptureReference).resolve(CaptureReference, Component.noop);
+    s.shared(Keyboard, { input: place, reading: readKeys(place, true) });
+    s.props({ opening: opening() });
+    s.resolve(HtmlCommand.Focus, { found: true });
+    s.expectMount(KeepPlace);
+    s.expectMount(WireSearch);
+    s.shared(Keyboard, IN_REFERENCE);
+    s.expectMount(KeepPlace);
+    s.expectMount(WireSearch);
+    body(s);
+  });
 
 const ackMounts = (/** @type {any} */ s) => {
   s.expectMount(KeepPlace);

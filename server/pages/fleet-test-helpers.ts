@@ -324,9 +324,9 @@ if (args[0] === "page" && args[1] === "list") {
             }),
         );
     }
-    if (url.pathname === "/api/news" && url.searchParams.get("pages") === "1") {
+    if (url.pathname === "/api/stream" && url.searchParams.get("pages") === "1") {
       const body =
-        ": open\n\nevent: news\ndata: {}\n\n" +
+        ": open\n\nevent: update\ndata: {}\n\n" +
         listings
           .map(
             (pages, i) =>

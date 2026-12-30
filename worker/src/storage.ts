@@ -15,7 +15,7 @@
  * one whose answer the container never heard, finds a newer store and changes
  * nothing; the answer is the store held, which the container then works from. No page
  * commit carries it, so no commit puts an older store back, and a saved `api/drafts`
- * answer, or the one news event a saved `api/news` stream says, is served with the
+ * answer, or the one update event a saved `api/stream` response says, is served with the
  * stored drafts in place of those it was captured with. Drafts carry no version. A stored
  * draft that doesn't fit `DraftsStoreSchema` fails the request, so a change that breaks
  * the schema moves `STORE_FORMAT`.
@@ -521,7 +521,7 @@ export class PageStore {
       // waits for the container to launch (`writeLaunchesAgent` in `transport/server-client.js`).
       headers.set("Leaf-State-Source", "durable");
       const drafts =
-        path === "api/drafts" || path === "api/news" ? self.drafts(root) : null;
+        path === "api/drafts" || path === "api/stream" ? self.drafts(root) : null;
       if (drafts !== null) headers.delete("Content-Length");
       if (request.method === "HEAD") return new Response(null, { headers });
       if (drafts !== null && path === "api/drafts") {
@@ -530,20 +530,20 @@ export class PageStore {
       }
       const body = self.body(decodeChunksJson(response.chunks));
       if (drafts !== null) {
-        // A captured page's news stream says its one reading and ends
+        // A captured page's update stream says its one reading and ends
         // (`server/serving/sse.ts`), so the tab hears it and asks again a tick later.
         const said: Sse.Event[] = [];
         Sse.makeParser((each) => {
           if (each._tag === "Event") said.push(each);
         }).feed(yield* Effect.promise(() => new Response(body).text()));
-        const event = said.find((each) => each.event === "news");
-        if (event === undefined) throw new Error("a saved news stream said no news");
-        const news = {
+        const event = said.find((each) => each.event === "update");
+        if (event === undefined) throw new Error("a saved stream had no update event");
+        const update = {
           ...decodeJsonObject(event.data),
           drafts: { store: drafts.store, version: drafts.version },
         };
         return new Response(
-          Sse.encoder.write({ ...event, data: JSON.stringify(news) }),
+          Sse.encoder.write({ ...event, data: JSON.stringify(update) }),
           { headers },
         );
       }

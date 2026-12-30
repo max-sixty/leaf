@@ -149,12 +149,12 @@ function writeState(page: string, state: State): void {
 }
 
 /** The other live pages the Fleet server at `url` lists: the list as it stands, then the
- *  list again each time it changes, as the `pages` events of the news stream the server
+ *  list again each time it changes, as the `pages` events of the update stream the server
  *  holds open for a tab bring them. It ends when the server does. */
 async function* pagesListings(
   url: string,
 ): AsyncGenerator<readonly ServedLivePage[], void> {
-  const { body } = await fetchFleet(url, "/api/news", { pages: "1" });
+  const { body } = await fetchFleet(url, "/api/stream", { pages: "1" });
   let name = "";
   let data: string[] = [];
   const lines = linesOf(body!);

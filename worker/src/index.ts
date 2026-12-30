@@ -609,7 +609,7 @@ export class VisitorSession extends DurableObject<Env> {
     const self = this;
     return Effect.gen(function* () {
       // A tab sends these with nobody using it.
-      if (!/\/api\/(news|reader|state)$/.test(new URL(request.url).pathname)) {
+      if (!/\/api\/(stream|reader|state)$/.test(new URL(request.url).pathname)) {
         yield* self.stayEffect();
       }
       // A connection lost while the container starts or restarts says nothing about
@@ -1413,8 +1413,8 @@ const handleEdgeFetch = (
     if (!active && request.method === "GET" && route.inside === "api/state") {
       return yield* staticState(request, manifest, route, reference);
     }
-    // Only a tab on the visitor's own copy asks for news.
-    if (!active && request.method === "GET" && route.inside === "api/news")
+    // Only a tab on the visitor's own copy opens the update stream.
+    if (!active && request.method === "GET" && route.inside === "api/stream")
       return copyGone();
     // An active page's current document and its versions belong to its private
     // record, including on ordinary reload, since their addresses don't name their

@@ -54,7 +54,7 @@ Behind a reverse proxy connecting over loopback, the server honors `X-Forwarded-
 `X-Forwarded-Host` and `X-Forwarded-Prefix`. A proxy that mounts pages by path must
 strip the prefix and send `X-Forwarded-Prefix`. One that strips it without that header,
 such as `tailscale serve --set-path`, needs a port for each page (`--port`). A visible
-page holds `/api/news` open as a stream of its updates, so the proxy must pass that
+page holds `/api/stream` open as a stream of its updates, so the proxy must pass that
 answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`

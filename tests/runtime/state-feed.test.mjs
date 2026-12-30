@@ -133,7 +133,7 @@ const state = (reading) => servedState({ taken: ++taken, reading });
 // The user's drafts, which no news here moves: a store that holds none.
 const DRAFTS = { store: "drafts-store", version: 0 };
 
-// The page's news as its server holds it (`server/serving/sse.ts`): each `/api/news`
+// The page's news as its server holds it (`server/serving/sse.ts`): each `/api/stream`
 // request opens a stream that says `current()` at once and stays open; `say` sends the
 // newest stream a reading, `sayPages` the other live pages, and `drop` loses its
 // connection.
@@ -142,7 +142,7 @@ function newsServer(current) {
   const streams = [];
   const event = (name, data) =>
     encoder.encode(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
-  const news = (reading) => event("news", { reading, drafts: DRAFTS });
+  const news = (reading) => event("update", { reading, drafts: DRAFTS });
   return {
     streams,
     open(url, init) {
@@ -253,7 +253,7 @@ test("a return stays interrupted until its refreshed reading is actually present
       let reads = 0;
       serve(t, async (url, init) => {
         const path = new URL(url).pathname;
-        if (path === "/api/news") return server.open(url, init);
+        if (path === "/api/stream") return server.open(url, init);
         // The diagnostic stream may flush while this reading is held. Its POST,
         // and a reported presentation fault, are not state reads.
         if (path === "/api/event") return Response.json({ ok: true });
@@ -354,7 +354,7 @@ test("a return the news found current while a read was out closes on the clock",
   const answer = Promise.withResolvers();
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     return answer.promise;
   });
@@ -410,7 +410,7 @@ test("a hidden page asks for state every half minute, and a shown one leaves tha
   let reads = 0;
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     reads += 1;
     return Response.json(state(news));
@@ -465,7 +465,7 @@ test("the page asks for no reading it already has in hand", async (t) => {
   let answering = null;
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     await answering?.promise;
     return Response.json(state(answers.shift()));
@@ -598,7 +598,7 @@ test("a read and a send wait while the news stream stands and end when the strea
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.match(path, /^\/api\/(state|event)$/, `unexpected feed request: ${url}`);
     // A server still working on the answer, which only the page can end.
     return new Promise((_, reject) =>
@@ -719,7 +719,7 @@ test("a burst of news while a read is out makes one more read, for the last read
   const server = newsServer(() => "initial");
   const answers = [];
   serve(t, async (url, init) => {
-    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    if (new URL(url).pathname === "/api/stream") return server.open(url, init);
     const answer = Promise.withResolvers();
     answers.push(answer);
     return answer.promise;
@@ -764,7 +764,7 @@ test("a read asked for whatever its reading still runs after news names the read
   const server = newsServer(() => news);
   const answers = [];
   serve(t, async (url, init) => {
-    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    if (new URL(url).pathname === "/api/stream") return server.open(url, init);
     const answer = Promise.withResolvers();
     answers.push(answer);
     return answer.promise;
@@ -807,7 +807,7 @@ test("news heard while a send waits for its answer is read only where the answer
   const server = newsServer(() => "initial");
   let reads = 0;
   serve(t, async (url, init) => {
-    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    if (new URL(url).pathname === "/api/stream") return server.open(url, init);
     reads += 1;
     return Response.json(state("another tab's"));
   });
@@ -876,7 +876,7 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
     stateSignals.push(init.signal);
     if (stallState) return new Response(stalledBody(), { status: 200 });
@@ -940,7 +940,7 @@ test("a hold's end reads the page at once, in place of a read still out", async 
   const reads = [];
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
-    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    if (new URL(url).pathname === "/api/stream") return server.open(url, init);
     reads.push(init.signal);
     if (reads.length > 1) return Response.json(state("latest"));
     return new Promise((_, reject) =>
@@ -1001,7 +1001,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     // The read a lost stream asks for.
     if (path === "/api/state") return Response.json(state("initial"));
     return new Response(null, { status: 204 });
@@ -1103,7 +1103,7 @@ test("a reread during an in-flight state application does not cancel the applica
   const server = newsServer(() => "initial");
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     if (path === "/api/event") return Response.json({ ok: true });
     assert.equal(path, "/api/state");
     fetchSignals.push(init.signal);
@@ -1180,7 +1180,7 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
   let reads = 0;
   serve(t, async (url, init) => {
     const path = new URL(url).pathname;
-    if (path === "/api/news") return server.open(url, init);
+    if (path === "/api/stream") return server.open(url, init);
     if (path === "/api/event") return Response.json({ ok: true });
     assert.equal(path, "/api/state");
     reads += 1;
@@ -1222,7 +1222,7 @@ effectTest(
       let reads = 0;
       serve(t, async (url, init) => {
         const path = new URL(url).pathname;
-        if (path === "/api/news") return server.open(url, init);
+        if (path === "/api/stream") return server.open(url, init);
         assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
         reads += 1;
         if (fail) throw new TypeError("Failed to fetch");

@@ -137,8 +137,8 @@ export const requests = (server: {
       });
       return [answer.status, (await answer.json()) as Record<string, any>] as const;
     });
-  /** Takes the next `news` frame an open tab hears at `/api/news`. */
-  const openNews = get("/api/news").pipe(
+  /** Takes the next `news` frame an open tab hears at `/api/stream`. */
+  const openStream = get("/api/stream").pipe(
     Effect.flatMap(({ body }) =>
       Stream.fromReadableStream({
         evaluate: () => body!,
@@ -146,14 +146,14 @@ export const requests = (server: {
       }).pipe(
         Stream.decodeText(),
         Stream.pipeThroughChannel(Sse.decode()),
-        Stream.filter(({ event }) => event === "news"),
+        Stream.filter(({ event }) => event === "update"),
         Stream.map(({ data }) => JSON.parse(data)),
         Stream.toQueue({ capacity: "unbounded" }),
       ),
     ),
     Effect.map((news) => Queue.take(news).pipe(Effect.timeout("10 seconds"))),
   );
-  return { get, post, openNews };
+  return { get, post, openStream };
 };
 
 export const servePage = (pageDir: string) =>
@@ -241,7 +241,7 @@ export const openSseReader = Effect.fn("test.openSseReader")(function* (
   return { headers: res.headers, nextEvent, waitClosed };
 });
 
-export const readNewsSnapshot = (url: string, headers?: Record<string, string>) =>
+export const readStreamSnapshot = (url: string, headers?: Record<string, string>) =>
   Effect.scoped(
     Effect.gen(function* () {
       const sse = yield* openSseReader(url, headers);

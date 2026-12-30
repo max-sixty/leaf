@@ -110,8 +110,8 @@ export interface DraftsSummary {
   readonly version: number;
 }
 
-export interface NewsFrame {
-  readonly event: "news" | "pages";
+export interface StreamFrame {
+  readonly event: "update" | "pages";
   readonly data: string;
 }
 
@@ -176,11 +176,11 @@ export interface PageSource {
   readonly notifyChanged: Effect.Effect<void>;
   /** Push a drafts update directly to all open SSE tabs with zero extra file reads. */
   readonly notifyDrafts: (drafts: DraftsSummary) => Effect.Effect<void>;
-  /** Subscribe to the shared single-reading SSE news/pages broadcaster. */
-  readonly subscribeNews: (options: {
+  /** Subscribe to the shared single-reading SSE update/pages broadcaster. */
+  readonly subscribeStream: (options: {
     readonly includePages: boolean;
     readonly isSample: boolean;
-  }) => Stream.Stream<NewsFrame, PageSourceError>;
+  }) => Stream.Stream<StreamFrame, PageSourceError>;
   /** Subscribe to page-directory change notifications (empty for static snapshots). */
   readonly watchChanges: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
 }
@@ -242,15 +242,15 @@ const draftsSummary = (drafts: DraftsSummary): DraftsSummary => ({
   version: drafts.version,
 });
 
-const newsJson = (reading: string, drafts: DraftsSummary): string =>
+const updateJson = (reading: string, drafts: DraftsSummary): string =>
   JSON.stringify({ reading, drafts: draftsSummary(drafts) });
 
-/** The one reading of a frozen page's news. */
-export const frozenNews =
-  (reading: string, drafts: DraftsSummary): PageSource["subscribeNews"] =>
+/** The one reading of a frozen page's stream. */
+export const frozenStream =
+  (reading: string, drafts: DraftsSummary): PageSource["subscribeStream"] =>
   ({ includePages }) =>
-    Stream.fromIterable<NewsFrame>([
-      { event: "news", data: newsJson(reading, drafts) },
+    Stream.fromIterable<StreamFrame>([
+      { event: "update", data: updateJson(reading, drafts) },
       ...(includePages ? [{ event: "pages" as const, data: EMPTY_PAGES_JSON }] : []),
     ]);
 
@@ -261,8 +261,8 @@ const EMPTY_PAGES_JSON = pagesJson([]);
 
 const feedStream = <A>(
   ref: SubscriptionRef.SubscriptionRef<FeedState<A>>,
-  toFrame: (value: A) => NewsFrame,
-): Stream.Stream<NewsFrame, PageSourceError> =>
+  toFrame: (value: A) => StreamFrame,
+): Stream.Stream<StreamFrame, PageSourceError> =>
   SubscriptionRef.changes(ref).pipe(
     Stream.filter((entry) => entry !== null),
     Stream.changes,
@@ -745,7 +745,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       Effect.andThen(pageMoved),
     ),
     notifyDrafts,
-    subscribeNews: ({ includePages, isSample }) =>
+    subscribeStream: ({ includePages, isSample }) =>
       Stream.unwrap(
         Effect.gen(function* () {
           const wantPages = includePages && !isSample;
@@ -758,15 +758,15 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
             ],
             { concurrency: "unbounded" },
           );
-          const newsStream = feedStream(newsRef, (s) => ({
-            event: "news",
-            data: newsJson(s.reading, s.drafts),
+          const updateStream = feedStream(newsRef, (s) => ({
+            event: "update",
+            data: updateJson(s.reading, s.drafts),
           }));
-          if (!includePages) return newsStream;
-          const pagesStream: Stream.Stream<NewsFrame, PageSourceError> = isSample
+          if (!includePages) return updateStream;
+          const pagesStream: Stream.Stream<StreamFrame, PageSourceError> = isSample
             ? Stream.succeed({ event: "pages", data: EMPTY_PAGES_JSON })
             : feedStream(pagesRef, (data) => ({ event: "pages", data }));
-          return Stream.merge(newsStream, pagesStream);
+          return Stream.merge(updateStream, pagesStream);
         }),
       ),
     watchChanges: PubSub.subscribe(pageChangeBus).pipe(

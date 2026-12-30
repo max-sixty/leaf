@@ -82,7 +82,7 @@ import {
 } from "./security";
 import {
   ServedEventResponse,
-  ServedNewsEvent,
+  ServedUpdateEvent,
   ServedPagesEvent,
   ServedState,
   ServedDelta,
@@ -90,7 +90,11 @@ import {
   servedStateJsonSchema,
 } from "./served-state";
 import { PageServices, pageRoot as computePageRoot } from "./service-record";
-import { decodeStrict, openSseReader, readNewsSnapshot } from "./serving-test-helpers";
+import {
+  decodeStrict,
+  openSseReader,
+  readStreamSnapshot,
+} from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -544,7 +548,7 @@ describe("interaction trace, full_trace, and diagnostic resilience", () => {
           )).status,
         ).toBe(401);
 
-        const newsSnap = yield* readNewsSnapshot(`${c.base}/api/news?pages=1`, {
+        const newsSnap = yield* readStreamSnapshot(`${c.base}/api/stream?pages=1`, {
           Cookie: c.cookie,
         });
         expect(newsSnap["pages"]).toBeDefined();
@@ -590,7 +594,7 @@ describe("interaction trace, full_trace, and diagnostic resilience", () => {
         expect(triples.has("GET /missing 404")).toBe(true);
         expect(triples.has("POST /api/interaction 204")).toBe(false);
         expect(triples.has("POST /api/reader 204")).toBe(false);
-        expect(triples.has("GET /api/news 200")).toBe(false);
+        expect(triples.has("GET /api/stream 200")).toBe(false);
         expect(
           serverRows.every(
             (r) =>
@@ -1037,13 +1041,13 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
             ),
           ).toBe(moduleBytes);
 
-          const parentNews = yield* readNewsSnapshot(`${c.base}/api/news?pages=1`, {
+          const parentNews = yield* readStreamSnapshot(`${c.base}/api/stream?pages=1`, {
             Cookie: c.cookie,
           });
           expect(
             (parentNews["pages"] as { pages: unknown[] }).pages.length,
           ).toBeGreaterThanOrEqual(1);
-          const childNews = yield* readNewsSnapshot(`${childUrl}/api/news?pages=1`);
+          const childNews = yield* readStreamSnapshot(`${childUrl}/api/stream?pages=1`);
           expect((childNews["pages"] as { pages: unknown[] }).pages).toEqual([]);
 
           const childTab = (generated ? "d" : "c").repeat(32);
@@ -1698,10 +1702,10 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(vSt).toBe(200);
         decodeStrict(ServedViewResponse, viewed);
 
-        const newsSnap = yield* readNewsSnapshot(`${c.base}/api/news?pages=1`, {
+        const newsSnap = yield* readStreamSnapshot(`${c.base}/api/stream?pages=1`, {
           Cookie: c.cookie,
         });
-        decodeStrict(ServedNewsEvent, newsSnap["news"]);
+        decodeStrict(ServedUpdateEvent, newsSnap["update"]);
         decodeStrict(ServedPagesEvent, newsSnap["pages"]);
 
         // Selective two-source data tail patch (only changed `builds`, not `notes`).
@@ -1767,7 +1771,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
     );
   });
 
-  it("handles multi-layer re-vendoring, verb renames, deleted packages, historical layer reads, and /api/news layer headers", async () => {
+  it("handles multi-layer re-vendoring, verb renames, deleted packages, historical layer reads, and /api/stream layer headers", async () => {
     await runIsolated(({ root: isoRoot, stateHome }) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1850,7 +1854,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         ]);
 
         // Broken save + re-vendor + repair activates r2; ?revision=1 keeps r1 layer + current data;
-        // /api/news speaks r1 layer with Leaf-View-Revision: 1 and r2 without.
+        // /api/stream speaks r1 layer with Leaf-View-Revision: 1 and r2 without.
         const extraDir = pathService.join(isoRoot, "extra-look");
         yield* fs.makeDirectory(extraDir, { recursive: true });
         yield* fs.writeFileString(
@@ -1886,11 +1890,11 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(histState.layer.identity).toBe(renamedLayer);
         expect(histState.data.sources["review-patch"].value).toBe("first patch");
 
-        const staleNews = yield* openSseReader(`${c.base}/api/news`, {
+        const staleNews = yield* openSseReader(`${c.base}/api/stream`, {
           Cookie: c.cookie,
           "Leaf-View-Revision": "1",
         });
-        const freshNews = yield* openSseReader(`${c.base}/api/news`, {
+        const freshNews = yield* openSseReader(`${c.base}/api/stream`, {
           Cookie: c.cookie,
         });
         expect(staleNews.headers.get("leaf-layer")).toBe(renamedLayer);
@@ -2018,8 +2022,8 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         ).toEqual([false, true]);
 
         const newsReading = () =>
-          readNewsSnapshot(`${c.base}/api/news`, { Cookie: c.cookie }).pipe(
-            Effect.map((s) => (s["news"] as { reading: string }).reading),
+          readStreamSnapshot(`${c.base}/api/stream`, { Cookie: c.cookie }).pipe(
+            Effect.map((s) => (s["update"] as { reading: string }).reading),
           );
         const beforeNews = yield* newsReading();
         const basisKey = (suppressed["browser"] as { basis: { key: string } }).basis
@@ -2746,7 +2750,7 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
         const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
 
-        const sse = yield* openSseReader(`${c.base}/api/news?pages=1`, {
+        const sse = yield* openSseReader(`${c.base}/api/stream?pages=1`, {
           Cookie: c.cookie,
         });
         const opened: Record<string, Record<string, unknown>> = {};
@@ -2754,7 +2758,7 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
           const f = yield* sse.nextEvent();
           opened[f.event] = JSON.parse(f.data);
         }
-        const initialReading = String(opened["news"]!["reading"]);
+        const initialReading = String(opened["update"]!["reading"]);
         expect((yield* c.json<{ reading: string }>("/api/state")).reading).toBe(
           initialReading,
         );
@@ -2798,7 +2802,7 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
             );
             while (afterHoldReading === initialReading) {
               afterHoldReading = (
-                JSON.parse((yield* sse.nextEvent("news")).data) as {
+                JSON.parse((yield* sse.nextEvent("update")).data) as {
                   reading: string;
                 }
               ).reading;
@@ -2815,7 +2819,7 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
         let currentReading = afterHoldReading;
         while (currentReading !== r2State.reading) {
           currentReading = (
-            JSON.parse((yield* sse.nextEvent("news")).data) as { reading: string }
+            JSON.parse((yield* sse.nextEvent("update")).data) as { reading: string }
           ).reading;
         }
 
@@ -2875,8 +2879,8 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
           host: "127.0.0.1",
           port: 0,
         });
-        const netPages = yield* readNewsSnapshot(
-          `${netServer.origin}${netServer.pageRoot}/api/news?pages=1`,
+        const netPages = yield* readStreamSnapshot(
+          `${netServer.origin}${netServer.pageRoot}/api/stream?pages=1`,
           { Cookie: `${netServer.cookieName}=${netServer.token}` },
         );
         expect(
@@ -3013,7 +3017,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         ]) {
           expect((yield* pc.get(path)).status, path).toBe(200);
         }
-        const sseText = yield* pc.text("/api/news");
+        const sseText = yield* pc.text("/api/stream");
         expect(sseText).toContain(`"reading":"${yield* snap.source.newsToken}"`);
         expect(sseText).toContain('"version":0');
 

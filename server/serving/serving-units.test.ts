@@ -58,7 +58,7 @@ import {
   startListingPublisher,
   unreadThreadHeaders,
 } from "./listing-publisher";
-import { type NewsFrame, makeLivePageSource } from "./page-source";
+import { type StreamFrame, makeLivePageSource } from "./page-source";
 import { makeSampleRegistry } from "./samples";
 import { BODY_TOO_LARGE, MAX_BODY_SIZE, noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
@@ -1032,7 +1032,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           yield* activateSource(pageDir);
 
           const source = yield* makeLivePageSource(pageDir);
-          const draftsOf = (frame: NewsFrame) =>
+          const draftsOf = (frame: StreamFrame) =>
             (
               JSON.parse(frame.data) as {
                 readonly drafts: { readonly store: string; readonly version: number };
@@ -1040,7 +1040,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
             ).drafts;
 
           const waitForDrafts = (
-            received: Queue.Dequeue<NewsFrame>,
+            received: Queue.Dequeue<StreamFrame>,
             expected: { readonly store: string; readonly version: number },
           ) =>
             Effect.gen(function* () {
@@ -1058,14 +1058,14 @@ describe("server/serving/listing-publisher & lifetime", () => {
           // Subscriber 1 connects, sees initial news + pushed draft, then closes.
           yield* Effect.scoped(
             Effect.gen(function* () {
-              const received = yield* Queue.unbounded<NewsFrame>();
+              const received = yield* Queue.unbounded<StreamFrame>();
               yield* source
-                .subscribeNews({ includePages: false, isSample: false })
+                .subscribeStream({ includePages: false, isSample: false })
                 .pipe(
                   Stream.runForEach((frame) => Queue.offer(received, frame)),
                   Effect.forkScoped,
                 );
-              expect((yield* Queue.take(received)).event).toBe("news");
+              expect((yield* Queue.take(received)).event).toBe("update");
               yield* source.notifyDrafts({ store: "s1", version: 1 });
               yield* waitForDrafts(received, { store: "s1", version: 1 });
             }),
@@ -1076,9 +1076,9 @@ describe("server/serving/listing-publisher & lifetime", () => {
           yield* source.notifyDrafts({ store: "s1", version: 99 });
           yield* Effect.scoped(
             Effect.gen(function* () {
-              const received = yield* Queue.unbounded<NewsFrame>();
+              const received = yield* Queue.unbounded<StreamFrame>();
               yield* source
-                .subscribeNews({ includePages: false, isSample: false })
+                .subscribeStream({ includePages: false, isSample: false })
                 .pipe(
                   Stream.runForEach((frame) => Queue.offer(received, frame)),
                   Effect.forkScoped,

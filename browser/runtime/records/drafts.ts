@@ -87,7 +87,7 @@ import type {
   ServedDraft,
   ServedDraftWriteResponse,
   ServedDraftsResponse,
-  ServedNewsEvent,
+  ServedUpdateEvent,
 } from "../../types/contract.js";
 import { CaretSchema, type Caret } from "../base/held-place.js";
 import type { Anchor, DraftDrawing } from "../../types/domain.js";
@@ -114,7 +114,7 @@ type SettledDraft = {
 type DraftRecord = ActiveDraft | SettledDraft;
 type DraftsReading = ServedDraftsResponse;
 type DraftWriteResponse = ServedDraftWriteResponse;
-type DraftsNews = ServedNewsEvent["drafts"];
+type DraftsUpdate = ServedUpdateEvent["drafts"];
 type DraftCopy = {
   record: DraftRecord;
   pending: { attempt: string | null; payload?: DraftPayload | undefined } | null;
@@ -372,7 +372,7 @@ class DraftTransferError extends Schema.TaggedError<
 >()("DraftTransferError", { message: Schema.String }) {}
 
 export type DraftsService = Readonly<{
-  hearDrafts: (news: DraftsNews) => void;
+  hearDrafts: (news: DraftsUpdate) => void;
   catchUp: () => void;
 }>;
 
@@ -585,8 +585,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       };
 
       // What the news last said of the drafts (`hearDraftsInLayer`).
-      let news: DraftsNews | null = null;
-      const behind = ({ store, version }: DraftsNews) =>
+      let news: DraftsUpdate | null = null;
+      const behind = ({ store, version }: DraftsUpdate) =>
         store !== heard.store || version > heard.version;
       // A read that lands behind the news, which named a later version of the same store
       // while it was out, reads again. A read that fails stops, and the clock's tick
@@ -843,7 +843,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // every write. Another store, or a later version of this one, is read again,
       // though a store at version 0 holds no drafts to read. News that reaches the page
       // also sends on the words waiting for the server.
-      const hearDraftsInLayer = (heardNews: DraftsNews) => {
+      const hearDraftsInLayer = (heardNews: DraftsUpdate) => {
         news = heardNews;
         flushWaiting();
         if (!behind(heardNews)) return tellUnsent();

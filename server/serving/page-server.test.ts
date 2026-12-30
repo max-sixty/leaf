@@ -766,7 +766,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const { pageDir } = yield* setupLivePage;
           const server = yield* startPageServer({ pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
-          const news = `${server.origin}${server.pageRoot}/api/news?pages=1`;
+          const news = `${server.origin}${server.pageRoot}/api/stream?pages=1`;
 
           // A tab that follows the news goes on asking.
           yield* Effect.scoped(
@@ -785,7 +785,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           // Initial news + pages frames arrive immediately
           const first = yield* sse.nextEvent();
-          expect(first.event).toBe("news");
+          expect(first.event).toBe("update");
           const initialPages = yield* sse.nextEvent();
           expect(initialPages.event).toBe("pages");
           const firstPayload = JSON.parse(first.data) as {
@@ -811,8 +811,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(postRes.status).toBe(200);
-          const afterPost = yield* sse.nextEvent("news");
-          expect(afterPost.event).toBe("news");
+          const afterPost = yield* sse.nextEvent("update");
+          expect(afterPost.event).toBe("update");
           expect(JSON.parse(afterPost.data).reading).not.toBe(firstPayload.reading);
 
           // B) Cross-process append directly to events.jsonl -> SSE wake via hot-file watcher
@@ -826,8 +826,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               text: "Written by another process",
             }),
           );
-          const afterCross = yield* sse.nextEvent("news");
-          expect(afterCross.event).toBe("news");
+          const afterCross = yield* sse.nextEvent("update");
+          expect(afterCross.event).toBe("update");
           expect(JSON.parse(afterCross.data).reading).not.toBe(
             JSON.parse(afterPost.data).reading,
           );
@@ -838,8 +838,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             expect: [],
             record: { attempt: "sse-draft-1", text: "Typing..." },
           });
-          const afterDraft = yield* sse.nextEvent("news");
-          expect(afterDraft.event).toBe("news");
+          const afterDraft = yield* sse.nextEvent("update");
+          expect(afterDraft.event).toBe("update");
           expect(JSON.parse(afterDraft.data).drafts.version).toBeGreaterThan(
             firstPayload.drafts.version,
           );
@@ -919,9 +919,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(rangeResp.status).toBe(206);
           expect(rangeResp.headers.get("content-encoding")).toBeNull();
 
-          // 3. SSE /api/news is NEVER compressed / buffered
+          // 3. SSE /api/stream is NEVER compressed / buffered
           const sseResp = yield* runNonLoopback(
-            `${origin}${server.pageRoot}/api/news`,
+            `${origin}${server.pageRoot}/api/stream`,
             {
               Cookie: cookieHeader,
               "Accept-Encoding": "gzip",
@@ -1434,13 +1434,13 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           // Preview SSE sends one frame and closes immediately
           const newsRes = yield* Effect.promise(() =>
-            fetch(`${preview.origin}${preview.pageRoot}/api/news?pages=1`, {
+            fetch(`${preview.origin}${preview.pageRoot}/api/stream?pages=1`, {
               headers: { Cookie: cookieHeader },
             }),
           );
           expect(newsRes.status).toBe(200);
           const newsText = yield* Effect.promise(() => newsRes.text());
-          expect(newsText).toContain("event: news");
+          expect(newsText).toContain("event: update");
           expect(newsText).toContain("event: pages");
 
           // POST /api/event kind:"error" -> 204
@@ -1570,20 +1570,20 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           // 1. Tab B connects after an edit and may read it before the broadcaster
           //    does. Tab A must hear of it all the same.
           const tabA = yield* openSseReader(
-            `${server.origin}${server.pageRoot}/api/news`,
+            `${server.origin}${server.pageRoot}/api/stream`,
             { Cookie: cookieHeader },
           );
-          const aFirst = JSON.parse((yield* tabA.nextEvent("news")).data) as {
+          const aFirst = JSON.parse((yield* tabA.nextEvent("update")).data) as {
             reading: string;
           };
 
           yield* fs.writeFileString(notePath, "# Version 2 (before Tab B connects)\n");
 
           const tabB = yield* openSseReader(
-            `${server.origin}${server.pageRoot}/api/news`,
+            `${server.origin}${server.pageRoot}/api/stream`,
             { Cookie: cookieHeader },
           );
-          const bFirst = JSON.parse((yield* tabB.nextEvent("news")).data) as {
+          const bFirst = JSON.parse((yield* tabB.nextEvent("update")).data) as {
             reading: string;
           };
           expect(bFirst.reading).not.toBe(aFirst.reading);
@@ -1591,7 +1591,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const hears = (tab: typeof tabA, reading: string) =>
             Effect.gen(function* () {
               while (true) {
-                const frame = yield* tab.nextEvent("news", 60_000);
+                const frame = yield* tab.nextEvent("update", 60_000);
                 if (
                   (JSON.parse(frame.data) as { reading: string }).reading === reading
                 ) {
@@ -1619,7 +1619,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             );
             let heard = "";
             while (!heard.startsWith(reading)) {
-              const frame = yield* tabA.nextEvent("news", 60_000);
+              const frame = yield* tabA.nextEvent("update", 60_000);
               heard = (JSON.parse(frame.data) as { reading: string }).reading;
             }
           }
@@ -1637,7 +1637,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const { pageDir, tempRoot } = yield* setupLivePage;
           const server = yield* startPageServer({ pageDir });
           const tab = yield* openSseReader(
-            `${server.origin}${server.pageRoot}/api/news`,
+            `${server.origin}${server.pageRoot}/api/stream`,
             { Cookie: `${server.cookieName}=${server.token}` },
           );
           const reading = unleasedPageFingerprintMeta(pageDir).pipe(
@@ -1647,7 +1647,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             const expected = yield* reading;
             let told = "";
             while (!told.startsWith(expected)) {
-              const frame = yield* tab.nextEvent("news", 60_000);
+              const frame = yield* tab.nextEvent("update", 60_000);
               told = (JSON.parse(frame.data) as { reading: string }).reading;
             }
           });
@@ -1693,7 +1693,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* writeData(pageDir, data("as set"));
           const server = yield* startPageServer({ pageDir });
           const tab = yield* openSseReader(
-            `${server.origin}${server.pageRoot}/api/news`,
+            `${server.origin}${server.pageRoot}/api/stream`,
             { Cookie: `${server.cookieName}=${server.token}` },
           );
           const shown = server.source.stateFor(undefined).pipe(
@@ -1703,13 +1703,13 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(yield* shown).toBe("as set");
-          const first = (yield* tab.nextEvent("news")).data;
+          const first = (yield* tab.nextEvent("update")).data;
 
           const file = pathService.join(pageDir, "data", "feed.json");
           const saved = yield* fs.readFileString(file);
           yield* fs.writeFileString(file, saved.replace("as set", "by hand"));
           let told = first;
-          while (told === first) told = (yield* tab.nextEvent("news", 60_000)).data;
+          while (told === first) told = (yield* tab.nextEvent("update", 60_000)).data;
           expect(yield* shown).toBe("by hand");
         }),
       ).pipe(Effect.provide(makeTestLayer())),
@@ -1732,18 +1732,21 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.writeFileString(style, "");
 
           const server = yield* startPageServer({ pageDir });
-          const openTab = openSseReader(`${server.origin}${server.pageRoot}/api/news`, {
-            Cookie: `${server.cookieName}=${server.token}`,
-          });
+          const openTab = openSseReader(
+            `${server.origin}${server.pageRoot}/api/stream`,
+            {
+              Cookie: `${server.cookieName}=${server.token}`,
+            },
+          );
           let tab = yield* openTab;
           // A reading taken while a folder is gone fails, which breaks the stream off
           // (`sse.ts`), so reopen it as a tab does.
-          const nextNews = Effect.suspend(() => tab.nextEvent("news", 60_000)).pipe(
+          const nextNews = Effect.suspend(() => tab.nextEvent("update", 60_000)).pipe(
             Effect.catchDefect((defect) =>
               (defect as { code?: unknown }).code === "ECONNRESET"
                 ? Effect.gen(function* () {
                     tab = yield* openTab;
-                    return yield* tab.nextEvent("news", 60_000);
+                    return yield* tab.nextEvent("update", 60_000);
                   })
                 : Effect.die(defect),
             ),

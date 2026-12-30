@@ -6727,15 +6727,15 @@ flowchart TD
             </details>
           </section>
           <section id="browser-freshness">
-            <h2>News and state reads</h2>
+            <h2>Stream and state reads</h2>
             <figure id="runtime-freshness-flow" class="diagram-figure">
               <lf-diagram id="runtime-freshness-flow-diagram">
                 <pre>
 flowchart TD
   accTitle: What brings each reading to the tab
-  accDescr: The page's server writes to one held news stream whenever the page's reading changes, and a changed reading triggers a state request. While a widget reads other live pages, the same stream carries their list.
-  News["Follow news, held open&lt;br/&gt;GET /api/news"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
-  Reader["A widget reads&lt;br/&gt;other live pages"] --&gt;|the stream asks for them| Pages["The list on the same stream&lt;br/&gt;GET /api/news?pages=1"]
+  accDescr: The page's server writes to one held update stream whenever the page's reading changes, and a changed reading triggers a state request. While a widget reads other live pages, the same stream carries their list.
+  Stream["Follow updates, held open&lt;br/&gt;GET /api/stream"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
+  Reader["A widget reads&lt;br/&gt;other live pages"] --&gt;|the stream asks for them| Pages["The list on the same stream&lt;br/&gt;GET /api/stream?pages=1"]
 </pre>
               </lf-diagram>
               <figcaption>

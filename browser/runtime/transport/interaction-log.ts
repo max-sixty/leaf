@@ -60,7 +60,7 @@ class InteractionPostError extends Schema.TaggedError<
 
 const encoder = new window.TextEncoder();
 const nodeIdentity = objectIds();
-const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/reader"]);
+const HOUSEKEEPING_PATHS = new Set(["/api/stream", "/api/reader"]);
 
 const timestamp = () => new Date().toISOString();
 const pagePathFor = (root: string, pathname: string) =>

@@ -58,14 +58,14 @@ import type { CompletedState, StateResponse } from "../transport/server-client.j
 import { StateApplication, type ViewMissing } from "./state-application.js";
 import { Versions } from "../features/version.js";
 import { hearPages, pagesFollowedAtom } from "./live-pages.js";
-import type { ServedNewsEvent, ServedPagesEvent } from "../../types/contract.js";
+import type { ServedPagesEvent, ServedUpdateEvent } from "../../types/contract.js";
 
 const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
 
-class NewsError extends Schema.TaggedError<
-  NewsError,
+class StreamError extends Schema.TaggedError<
+  StreamError,
   { readonly brand: unique symbol }
->()("NewsError", {
+>()("StreamError", {
   message: Schema.String,
 }) {}
 
@@ -382,28 +382,28 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       // its stream, and reads each change while hidden, so its host shows it current. A
       // sample holds none: it changes only through its own gestures, whose answers
       // carry its state, and a stream in each would hold its host's connections.
-      const newsPath = Atom.make((get) => {
+      const streamPath = Atom.make((get) => {
         get(visibilityMoved);
         if (inSample || !pageIsVisible() || !get(serverClient.sessionActiveAtom))
           return null;
-        return get(pagesFollowedAtom) ? "api/news?pages=1" : "api/news";
+        return get(pagesFollowedAtom) ? "api/stream?pages=1" : "api/stream";
       });
       const admit = (response: Response) =>
         Effect.gen(function* () {
           const admitted = yield* Effect.try({
             try: () => serverClient.admitResponse(response),
-            catch: (cause) => new NewsError({ message: describeFailure(cause) }),
+            catch: (cause) => new StreamError({ message: describeFailure(cause) }),
           });
           if (!admitted)
             return yield* new LayerRefused({
-              message: "news belongs to another delivery",
+              message: "stream belongs to another delivery",
             });
           if (!response.ok)
-            return yield* new NewsError({
-              message: `news returned HTTP ${response.status}`,
+            return yield* new StreamError({
+              message: `stream returned HTTP ${response.status}`,
             });
         });
-      // What the page does with the news its stream brings: the page's own reading
+      // What the page does with the updates its stream brings: the page's own reading
       // and the user's drafts, or the machine's other live pages.
       const hear = (event: Sse.Event) =>
         Effect.try({
@@ -413,11 +413,10 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               hearPages(pages);
               return;
             }
-            const { reading: named, drafts: draftsNews }: ServedNewsEvent = JSON.parse(
-              event.data,
-            );
+            const { reading: named, drafts: draftsUpdate }: ServedUpdateEvent =
+              JSON.parse(event.data);
             // The user's drafts, followed on their own.
-            drafts.hearDrafts(draftsNews);
+            drafts.hearDrafts(draftsUpdate);
             const held = readingInHand();
             const isNew = named !== registry.get(heard)?.named;
             registry.set(heard, { named, held });
@@ -427,7 +426,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             else if (named === registry.get(runtimeAtoms.reading) && feedQuiet())
               completeReadingReturn(readingReturn());
           },
-          catch: (cause) => new NewsError({ message: describeFailure(cause) }),
+          catch: (cause) => new StreamError({ message: describeFailure(cause) }),
         });
       // A stream that ends, as a capture's does after its one reading, is asked for
       // again after a tick. One that fails, or says nothing for `SILENCE_MS`, is the
@@ -445,7 +444,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             Stream.timeoutOrElse({
               duration: SILENCE_MS,
               orElse: () =>
-                Stream.fail(new NewsError({ message: "the news went silent" })),
+                Stream.fail(new StreamError({ message: "the stream went silent" })),
             }),
             Stream.decodeText(),
             Stream.pipeThroughChannel(Sse.decode()),
@@ -462,7 +461,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           Effect.forever,
           Effect.ignoreCause({ log: "Unhandled" }),
         );
-      const followNews = Atom.toStream(newsPath).pipe(
+      const followStream = Atom.toStream(streamPath).pipe(
         Stream.switchMap((path) => {
           registry.set(heard, null);
           return path === null ? Stream.empty : Stream.fromEffectDrain(follow(path));
@@ -543,7 +542,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             [
               answerAsks,
               rereadAsHoldsEnd,
-              followNews,
+              followStream,
               Effect.schedule(onTick, Schedule.spaced(TICK_MS)),
               Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
             ],

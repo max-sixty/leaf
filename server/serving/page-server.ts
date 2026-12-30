@@ -160,7 +160,7 @@ const isHousekeepingRoute = (method: string, address: string): boolean => {
   if (method !== "GET" && method !== "HEAD") return false;
   if (
     path === "/favicon.ico" ||
-    path === "/api/news" ||
+    path === "/api/stream" ||
     path.startsWith("/probes/") ||
     path.startsWith("/page/") ||
     path.startsWith("/media/") ||

@@ -174,7 +174,7 @@ describe("server/serving/drafts", () => {
     () =>
       inDirectory(servingLayer, (dir) =>
         Effect.gen(function* () {
-          const { get, openNews, post } = yield* servePage(yield* activatedPage(dir));
+          const { get, openStream, post } = yield* servePage(yield* activatedPage(dir));
           const attempt = "sent-attempt-00001";
           for (const [context, sent] of [
             ["general", attempt],
@@ -184,7 +184,7 @@ describe("server/serving/drafts", () => {
             const [status] = yield* post("api/draft", { context, expect: [], record });
             assert.strictEqual(status, 200);
           }
-          const nextNews = yield* openNews;
+          const nextNews = yield* openStream;
           const before = (yield* nextNews).drafts;
           const comment = { kind: "comment", revision: 1, text: "Words", attempt };
           assert.strictEqual((yield* post("api/event", comment))[0], 200);
@@ -206,9 +206,9 @@ describe("server/serving/drafts", () => {
     inDirectory(servingLayer, (dir, env) =>
       Effect.gen(function* () {
         const pageDir = yield* activatedPage(dir);
-        const { get, openNews, post } = yield* servePage(pageDir);
+        const { get, openStream, post } = yield* servePage(pageDir);
         const text = "A thought the user hasn't sent.";
-        const nextNews = yield* openNews;
+        const nextNews = yield* openStream;
         const { drafts, reading } = yield* nextNews;
         const record = { attempt: "a1", text };
         const [status] = yield* post("api/draft", { context, expect: [], record });

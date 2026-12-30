@@ -119,6 +119,13 @@ the diff.
 gh pr edit NUMBER --body-file .tmp/pr-body.md --attach .tmp/before.png --attach .tmp/after.png
 ```
 
+## Asking the maintainer
+
+Before you assign `max-sixty` or leave work waiting on their decision, name the entry in
+root `AGENTS.md`'s **The maintainer decides** list that covers the change, or the purpose
+the code can't tell you. When you can name neither, or you already hold a pick you could
+defend, decide it yourself and carry on with the work.
+
 ## Issue queues
 
 Skip `backlog` and `etc` issues (`../developing-leaf/references/issues.md`) in every

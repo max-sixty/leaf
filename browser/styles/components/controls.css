@@ -25,7 +25,6 @@
 }
 .lf-resolved-summary {
   border-radius: var(--lf-r);
-  cursor: pointer;
   padding: max(var(--lf-sp-1), (var(--lf-aim-floor) - 1lh) / 2) var(--lf-sp-1);
   color: var(--lf-muted);
   font: var(--lf-font-small);
@@ -750,19 +749,21 @@ input[data-lf-voice="leaf"]::placeholder {
     --lf-page-pad-end: 0px;
   }
 }
-/* Leaf's disclosure arrow, on each summary Leaf draws and each aria-expanded button
-   that opens what follows it (`.lf-disclosure-marker`): Leaf's chevron (symbols.js,
-   `next`), drawn as its symbols are, pointing along the text when closed and turned down
-   when open. It replaces the browser's marker, which each engine draws its own way:
-   Firefox draws a triangle a few pixels wide that the user read as a dot beside a 12px
-   label. A summary the page's author wrote keeps the browser's marker. The arrow floats
-   before the words, centred on their first line with a space's room after it, so a
-   summary's leading white space still collapses as it did beside the native marker;
+/* Leaf's disclosure arrow and hand, on each summary Leaf draws and each aria-expanded
+   button that opens what follows it (`.lf-disclosure-marker`). A summary the page's
+   author wrote keeps the browser's marker, and its theme gives it the hand
+   (prose-face.css). The arrow is Leaf's chevron (symbols.js, `next`), drawn as its
+   symbols are, pointing along the text when closed and turned down when open. It
+   replaces the browser's marker, which each engine draws its own way: Firefox draws a
+   triangle a few pixels wide that the user read as a dot beside a 12px label. The arrow
+   floats before the words, centred on their first line with a space's room after it, so
+   a summary's leading white space still collapses as it did beside the native marker;
    a flex or grid row's own rules place it and colour it. Paper draws it no more than
    the native marker (above), but keeps its room, since a grid row may place its cells
    after it. */
 .lf-disclosure-marker {
   list-style: none;
+  cursor: pointer;
 }
 .lf-disclosure-marker::before {
   content: "";
@@ -1478,7 +1479,6 @@ input[data-lf-voice="leaf"]::placeholder {
   font-weight: 600;
   overflow-wrap: anywhere;
   background: transparent;
-  cursor: pointer;
   border: 1px solid transparent;
   border-radius: var(--lf-r);
   --lf-ring-at: var(--lf-focus-ring-inset);

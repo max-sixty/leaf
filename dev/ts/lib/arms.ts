@@ -12,6 +12,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { ServerRunLineSchema } from "../../../server/commands/server.ts";
 import { errorMessage } from "../../../server/platform/refusals.ts";
 import { SERVED_TIMEOUT_MS } from "../../../server/render/readiness.ts";
+import { TRACE_FILE_ENV } from "../../../server/serving/tracer.ts";
 import distributionPayload from "../../distribution-payload.json" with { type: "json" };
 import { decodeJson, tryAsync, tryUser, userError } from "./cli.ts";
 import type { LeafRunner } from "./fixtures.ts";
@@ -155,6 +156,7 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
   armDir: string,
   stateDir: string,
   pageDir: string,
+  options?: { readonly traceFile?: string | undefined },
 ): Effect.fn.Return<
   string,
   CliError.UserError,
@@ -168,7 +170,10 @@ export const spawnTempServer = Effect.fn("arms.spawnTempServer")(function* (
         ["server", "run", "--lifetime", "temporary", pageDir],
         {
           cwd: REPO_ROOT,
-          env: armEnvironment({ XDG_STATE_HOME: stateDir }),
+          env: armEnvironment({
+            XDG_STATE_HOME: stateDir,
+            [TRACE_FILE_ENV]: options?.traceFile,
+          }),
           extendEnv: false,
           stdin: "ignore",
           stderr: "ignore",

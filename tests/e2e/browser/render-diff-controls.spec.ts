@@ -820,10 +820,15 @@ test("resolved file threads share the file disclosure edge", async ({
           left: box.left + Number.parseFloat(getComputedStyle(node).paddingLeft),
           size: arrow.fontSize,
           content: arrow.content,
+          cursor: getComputedStyle(node).cursor,
         };
       };
       return { file: marker(file), resolved: marker(el) };
     });
+    expect([geometry.file.cursor, geometry.resolved.cursor]).toEqual([
+      "pointer",
+      "pointer",
+    ]);
     expectNear(geometry.file.left, geometry.resolved.left, 0.5);
     expect([geometry.file.size, geometry.file.content]).toEqual([
       geometry.resolved.size,

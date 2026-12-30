@@ -45,9 +45,11 @@ import {
 import { excerptInline, inlineText, joinInline, type Inline } from "../lib/inline.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
-import { childOf, openingTitle } from "../lib/element-title.js";
+import { openingTitle } from "../lib/element-title.js";
+import { childOf } from "../shared/element-title.js";
 import { addressableWord } from "../lib/element-word.js";
-import { builtIn, upFrom } from "../lib/shadow-tree.js";
+import { upFrom } from "../lib/composed-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";

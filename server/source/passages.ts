@@ -13,7 +13,8 @@ import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
-import { openingTitle, titleWords } from "../../browser/runtime/lib/element-title";
+import { openingTitle } from "../../browser/runtime/lib/element-title";
+import { titleWords } from "../../browser/runtime/shared/element-title";
 import { createMarkdownDialect } from "../../browser/runtime/shared/markdown-dialect.ts";
 import { retiredSlot } from "../../browser/runtime/shared/suggestion";
 import {

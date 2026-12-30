@@ -3,9 +3,9 @@
 import { at } from "/probes/locate.js";
 import { openRoots } from "/probes/open-roots.js";
 import { wordRuns } from "/probes/words.js";
-import { TEXT_BOX } from "/runtime/check-api.js";
+import { TEXT_BOX, holdingElement } from "/runtime/check-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
-import { holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/composed-tree.js";
 
 // Where the words under the element `selector` names are painted, one box per run:
 // the reading `coveredWords` compares, for a suite test asking what a box hides. It

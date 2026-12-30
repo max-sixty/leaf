@@ -19,15 +19,14 @@
    make overflowing scroll areas keyboard-focusable natively, so this module lends no
    `tabindex` for overflow (Safari's gap is recorded in browser/browser-support.md). */
 
+import { under, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   isElement,
   renderedParent,
   skipped,
   treesUnder,
-  under,
-  upFrom,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { stageOf, watchArrivals, watchScrolls } from "./arrivals.js";
 import { elementsIn } from "../base/elements-in.js";
 import { isAuthoredNode } from "../base/ui-marks.js";

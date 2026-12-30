@@ -13,13 +13,13 @@ import {
 } from "effect";
 import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
-import { errorCode, fileCtimeMs, fsyncDirectories, homeDir } from "../platform/fs-ops";
+import { errorCode, fileStamp, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { pluginRoot } from "../platform/plugin-root";
 import { RefusedError } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 
-export { pluginRoot };
+export { fileStamp, pluginRoot };
 
 export const EVENTS_FILE = "events.jsonl";
 export const OBSERVATIONS_FILE = "observations.jsonl";
@@ -494,33 +494,6 @@ export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function
   return found;
 });
 
-const formatFileInfoStamp = (info: FileSystem.File.Info): string => {
-  const kind = info.type === "File" ? "F" : info.type === "Directory" ? "D" : "O";
-  const mtimeMs = Option.match(info.mtime, {
-    onNone: () => 0,
-    onSome: (date) => date.getTime(),
-  });
-  const ino = Option.getOrElse(info.ino, () => 0n);
-  return `${kind}:${info.size}:${mtimeMs}:${ino}:${info.mode}`;
-};
-
-/**
- * Async metadata fingerprint of one path via Effect's `FileSystem`
- * (`kind:size:mtimeMs:ino:mode:ctimeMs`), or `null` when absent. Includes
- * `ctimeMs` (or `-` for non-regular files) so mtime-restored rewrites and
- * sub-millisecond writes on kernels with sub-ms ctime granularity move the
- * stamp (see #11790).
- */
-export const fileStamp = Effect.fnUntraced(function* (
-  filePath: string,
-): Effect.fn.Return<string | null, never, FileSystem.FileSystem> {
-  const info = yield* statIfExists(filePath).pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
-  if (info === undefined) return null;
-  return `${formatFileInfoStamp(info)}:${(yield* fileCtimeMs(filePath)) ?? "-"}`;
-});
-
 export interface MetadataStampTarget {
   readonly files?:
     | ReadonlyArray<readonly [label: string, fullPath: string]>
@@ -535,8 +508,7 @@ export interface MetadataStampTarget {
 
 /**
  * Async metadata fingerprint across a fixed list of files and directory trees
- * using Effect `FileSystem` without blocking the event loop or descending into
- * symlinked directories.
+ * without blocking the event loop or descending into symlinked directories.
  */
 export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
   target: MetadataStampTarget,
@@ -547,11 +519,7 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const parts: Array<string> = [];
-
-  for (const [label, fullPath] of target.files ?? []) {
-    parts.push(`${label}:${(yield* fileStamp(fullPath)) ?? "-"}`);
-  }
+  const files = [...(target.files ?? [])];
 
   const walk = Effect.fnUntraced(function* (
     dirPath: string,
@@ -571,12 +539,19 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
         continue;
       }
       // The entry's own type tells a file from a link to where that file was moved.
-      parts.push(`${label}:${entry.type}:${yield* fileStamp(fullPath)}`);
+      files.push([`${label}:${entry.type}`, fullPath]);
     }
   });
 
   for (const dir of target.dirs ?? []) {
     yield* walk(dir.path, dir.prefix);
   }
+
+  const parts = yield* Effect.forEach(
+    files,
+    ([label, fullPath]) =>
+      Effect.map(fileStamp(fullPath), (stamp) => `${label}:${stamp ?? "-"}`),
+    { concurrency: 16 },
+  );
   return parts.join("|");
 });

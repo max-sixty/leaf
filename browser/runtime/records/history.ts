@@ -180,7 +180,8 @@ import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
-import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.js";
+import { under, upFrom } from "../lib/composed-tree.js";
+import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
 import { landTarget, targetShown } from "../readings/landing-scroll.js";

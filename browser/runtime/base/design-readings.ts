@@ -6,7 +6,7 @@
  */
 
 import { addressableWord } from "../lib/element-word.js";
-import { builtIn } from "../lib/shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 
 // Kept per tab across document travel and reload, the way the panel's open state is.
 export const DESIGN_MODE_KEY = "lf-design-mode";

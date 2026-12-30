@@ -12,7 +12,7 @@ import {
   TEXT_BOX,
 } from "/runtime/check-api.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/composed-tree.js";
 import { unwatched } from "./write_watch.js";
 
 // A pixel difference smaller than this is layout rounding.

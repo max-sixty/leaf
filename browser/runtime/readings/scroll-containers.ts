@@ -7,7 +7,7 @@
    moves with every scroll that moves its anchor (`carriersOf`). */
 import { wheelAxis } from "../dom/arrivals.js";
 import { userInputLayer } from "../dom/user-inputs.js";
-import { isElement, renderedParent } from "../lib/shadow-tree.js";
+import { isElement, renderedParent } from "../shared/shadow-tree.js";
 import { scrollerFor } from "./reading-regions.js";
 import {
   overflowStyle,

@@ -32,7 +32,7 @@ import {
 import { kindWord } from "../readings/addressable-names.js";
 import { compareContributions, spokenSubject } from "../base/contribution-model.js";
 import { drawnFrom, inChrome, MESSAGE_DRAWING } from "../base/ui-marks.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { closestAcross } from "../shared/shadow-tree.js";
 import { contents } from "../lib/effect-helpers.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { annotationInventory } from "./annotation-inventory.js";

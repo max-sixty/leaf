@@ -7,7 +7,7 @@ import {
   isText,
   leavesUndrawn,
   skipped,
-} from "./shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { sizeObserver } from "./frame-pass.js";
 import { hasArea, union } from "./rect.js";
 import { paper } from "./paper.js";

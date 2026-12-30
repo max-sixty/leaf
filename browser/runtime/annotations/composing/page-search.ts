@@ -74,7 +74,7 @@ import {
   renderedParent,
   renderedUnder,
   skipped,
-} from "../../lib/shadow-tree.js";
+} from "../../shared/shadow-tree.js";
 import { anchoringIsReady } from "../../readings/anchor-resolution.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import {

@@ -14,7 +14,7 @@ declare global {
     changed: boolean;
   }
 
-  /** The closed set of control roles, each with one face (`control-faces.js`, `ACTION_FACES`). */
+  /** The closed set of control roles, each with one face (`shared/control-faces.js`, `ACTION_FACES`). */
   type LeafActionRole =
     | "symbol"
     | "word"

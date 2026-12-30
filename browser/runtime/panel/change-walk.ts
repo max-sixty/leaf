@@ -16,7 +16,7 @@ import {
   comparisonChangesAtom,
   type Change,
 } from "../features/version.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { alreadyShown } from "../readings/landing-scroll.js";
 import { PLAIN } from "../records/walk-pips.js";

@@ -910,17 +910,17 @@ lf-fleet {
   /* A message is as wide whatever it says and whichever marks it wears, so it holds still
    * as it sends. */
   .lf-fleet-said {
-    margin-inline-end: 10%;
     display: flex;
     flex-direction: column;
   }
 
+  /* The user's messages wear the ground they wear in Leaf's own threads, across the whole
+   * chat. */
   .lf-fleet-said[data-lf-by="user"] {
-    margin-inline: 10% 0;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--lf-r);
+    margin-inline: -1rem;
+    padding: 0.5rem 1rem;
     /* The message's controls stand on a band of the ground they are over. */
-    --lf-ground: var(--lf-ok-wash);
+    --lf-ground: var(--lf-card);
     background: var(--lf-ground);
   }
 

@@ -28,7 +28,7 @@ import { type DraftsReading, noDrafts } from "../serving/drafts";
 import { joinFingerprint } from "../serving/page-inputs";
 import {
   type PageSource,
-  frozenNews,
+  frozenStream,
   readBase,
   revisionNamesMap,
 } from "../serving/page-source";
@@ -327,7 +327,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
     drafts: Effect.succeed(drafts),
     otherPages: Effect.succeed([]),
     otherPage: () => Effect.undefined,
-    newsToken: Effect.succeed(readingToken),
+    freshnessToken: Effect.succeed(readingToken),
     stateFor,
     formatStateDelivery: (state, held) =>
       Effect.succeed(withoutHeldData(state, held?.heldDataVersion)),
@@ -346,7 +346,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
       Effect.map(executingFor(rev), (executing) => ({ executing, events, data })),
     notifyChanged: Effect.void,
     notifyDrafts: () => Effect.void,
-    subscribeNews: frozenNews(readingToken, drafts),
+    subscribeStream: frozenStream(readingToken, drafts),
     watchChanges: Effect.succeed(Stream.empty),
   };
 

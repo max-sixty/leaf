@@ -52,11 +52,11 @@ export async function readFirstNews(
   baseUrl: string,
 ): Promise<{ readonly reading: string; readonly drafts: string }> {
   const controller = new AbortController();
-  const response = await fetch(authenticatedUrl(baseUrl, "api/news"), {
+  const response = await fetch(authenticatedUrl(baseUrl, "api/stream"), {
     signal: controller.signal,
   });
   if (!response.ok || !response.body)
-    throw new Error(`GET /api/news failed (${response.status})`);
+    throw new Error(`GET /api/stream failed (${response.status})`);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -68,14 +68,14 @@ export async function readFirstNews(
       const blocks = buffer.split("\n\n");
       buffer = blocks.pop() ?? "";
       for (const block of blocks) {
-        const dataLine = block.includes("event: news")
+        const dataLine = block.includes("event: freshness")
           ? block.split("\n").find((line) => line.startsWith("data: "))
           : undefined;
         if (dataLine)
           return JSON.parse(dataLine.slice(6)) as { reading: string; drafts: string };
       }
     }
-    throw new Error("news stream ended before emitting a news event");
+    throw new Error("stream ended before emitting a freshness event");
   } finally {
     controller.abort();
     await reader.cancel().catch(() => {});
@@ -179,7 +179,7 @@ export async function answerAsAnotherRuntime(page: Page): Promise<() => Promise<
   let answers = true;
   const handler = async (route: Route) => {
     const url = route.request().url();
-    if (!answers || url.includes("/api/news")) {
+    if (!answers || url.includes("/api/stream")) {
       await route.continue().catch(() => {});
       return;
     }

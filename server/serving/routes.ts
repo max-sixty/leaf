@@ -68,7 +68,7 @@ import {
   type ServedState,
   type ServedStateOrDelta,
 } from "./served-state";
-import { buildNewsResponse } from "./sse";
+import { buildStreamResponse } from "./sse";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 
 const deliverState = (
@@ -333,9 +333,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
     yield* router.add(
       "GET",
-      "/api/news",
+      "/api/stream",
       PageRequest.use((ctx) =>
-        buildNewsResponse(ctx, ctx.requestUrl.searchParams.has("pages")),
+        buildStreamResponse(ctx, ctx.requestUrl.searchParams.has("pages")),
       ),
     );
 

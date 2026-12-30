@@ -57,7 +57,7 @@ import {
   startListingPublisher,
   unreadThreadHeaders,
 } from "./listing-publisher";
-import { type NewsFrame, makeLivePageSource } from "./page-source";
+import { type StreamFrame, makeLivePageSource } from "./page-source";
 import { makeSampleRegistry } from "./samples";
 import { BODY_TOO_LARGE, MAX_BODY_SIZE, noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
@@ -851,7 +851,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
         yield* activateSource(pageDir);
 
         const source = yield* makeLivePageSource(pageDir);
-        const draftsOf = (frame: NewsFrame) =>
+        const draftsOf = (frame: StreamFrame) =>
           (
             JSON.parse(frame.data) as {
               readonly drafts: { readonly store: string; readonly version: number };
@@ -859,7 +859,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
           ).drafts;
 
         const waitForDrafts = (
-          received: Queue.Dequeue<NewsFrame>,
+          received: Queue.Dequeue<StreamFrame>,
           expected: { readonly store: string; readonly version: number },
         ) =>
           Effect.gen(function* () {
@@ -877,12 +877,14 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
         // Subscriber 1 connects, sees initial news + pushed draft, then closes.
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const received = yield* Queue.unbounded<NewsFrame>();
-            yield* source.subscribeNews({ includePages: false, isSample: false }).pipe(
-              Stream.runForEach((frame) => Queue.offer(received, frame)),
-              Effect.forkScoped,
-            );
-            expect((yield* Queue.take(received)).event).toBe("news");
+            const received = yield* Queue.unbounded<StreamFrame>();
+            yield* source
+              .subscribeStream({ includePages: false, isSample: false })
+              .pipe(
+                Stream.runForEach((frame) => Queue.offer(received, frame)),
+                Effect.forkScoped,
+              );
+            expect((yield* Queue.take(received)).event).toBe("freshness");
             yield* source.notifyDrafts({ store: "s1", version: 1 });
             yield* waitForDrafts(received, { store: "s1", version: 1 });
           }),
@@ -893,11 +895,13 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
         yield* source.notifyDrafts({ store: "s1", version: 99 });
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const received = yield* Queue.unbounded<NewsFrame>();
-            yield* source.subscribeNews({ includePages: false, isSample: false }).pipe(
-              Stream.runForEach((frame) => Queue.offer(received, frame)),
-              Effect.forkScoped,
-            );
+            const received = yield* Queue.unbounded<StreamFrame>();
+            yield* source
+              .subscribeStream({ includePages: false, isSample: false })
+              .pipe(
+                Stream.runForEach((frame) => Queue.offer(received, frame)),
+                Effect.forkScoped,
+              );
             expect(draftsOf(yield* Queue.take(received)).store).not.toBe("s1");
             yield* source.notifyDrafts({ store: "s2", version: 5 });
             yield* waitForDrafts(received, { store: "s2", version: 5 });

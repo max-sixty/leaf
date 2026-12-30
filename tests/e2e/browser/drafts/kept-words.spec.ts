@@ -426,7 +426,7 @@ test.describe("kept unsent words and acts across outages", () => {
             }
             await refuse(route);
           });
-          await page.route("**/api/news*", refuse);
+          await page.route("**/api/stream*", refuse);
           await page.route("**/api/state*", refuse);
           await page.keyboard.press(SEND);
           if (thenWords) {
@@ -619,7 +619,7 @@ test.describe("kept unsent words and acts across outages", () => {
           await r.fetch();
           await refuse(r);
         });
-        for (const pat of ["**/api/news*", "**/api/state*", "**/api/drafts"]) {
+        for (const pat of ["**/api/stream*", "**/api/state*", "**/api/drafts"]) {
           await first.route(pat, refuse);
         }
         await writeField(await pageComment(first), FIRST);

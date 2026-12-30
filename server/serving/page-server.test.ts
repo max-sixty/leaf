@@ -827,7 +827,7 @@ it.layer(PageServerTestLayer, {
         const { pageDir } = yield* setupLivePage;
         const server = yield* startPageServer({ pageDir });
         const cookieHeader = `${server.cookieName}=${server.token}`;
-        const news = `${server.origin}${server.pageRoot}/api/news?pages=1`;
+        const news = `${server.origin}${server.pageRoot}/api/stream?pages=1`;
 
         // A tab that follows the news goes on asking.
         yield* Effect.scoped(
@@ -846,7 +846,7 @@ it.layer(PageServerTestLayer, {
 
         // Initial news + pages frames arrive immediately
         const first = yield* sse.nextEvent();
-        expect(first.event).toBe("news");
+        expect(first.event).toBe("freshness");
         const initialPages = yield* sse.nextEvent();
         expect(initialPages.event).toBe("pages");
         const firstPayload = JSON.parse(first.data) as {
@@ -872,8 +872,8 @@ it.layer(PageServerTestLayer, {
           }),
         );
         expect(postRes.status).toBe(200);
-        const afterPost = yield* sse.nextEvent("news");
-        expect(afterPost.event).toBe("news");
+        const afterPost = yield* sse.nextEvent("freshness");
+        expect(afterPost.event).toBe("freshness");
         expect(JSON.parse(afterPost.data).reading).not.toBe(firstPayload.reading);
 
         // B) Cross-process append directly to events.jsonl -> SSE wake via hot-file watcher
@@ -887,8 +887,8 @@ it.layer(PageServerTestLayer, {
             text: "Written by another process",
           }),
         );
-        const afterCross = yield* sse.nextEvent("news");
-        expect(afterCross.event).toBe("news");
+        const afterCross = yield* sse.nextEvent("freshness");
+        expect(afterCross.event).toBe("freshness");
         expect(JSON.parse(afterCross.data).reading).not.toBe(
           JSON.parse(afterPost.data).reading,
         );
@@ -899,8 +899,8 @@ it.layer(PageServerTestLayer, {
           expect: [],
           record: { attempt: "sse-draft-1", text: "Typing..." },
         });
-        const afterDraft = yield* sse.nextEvent("news");
-        expect(afterDraft.event).toBe("news");
+        const afterDraft = yield* sse.nextEvent("freshness");
+        expect(afterDraft.event).toBe("freshness");
         expect(JSON.parse(afterDraft.data).drafts.version).toBeGreaterThan(
           firstPayload.drafts.version,
         );
@@ -971,11 +971,14 @@ it.layer(PageServerTestLayer, {
         expect(rangeResp.status).toBe(206);
         expect(rangeResp.headers.get("content-encoding")).toBeNull();
 
-        // 3. SSE /api/news is NEVER compressed / buffered
-        const sseResp = yield* runNonLoopback(`${origin}${server.pageRoot}/api/news`, {
-          Cookie: cookieHeader,
-          "Accept-Encoding": "gzip",
-        });
+        // 3. SSE /api/stream is NEVER compressed / buffered
+        const sseResp = yield* runNonLoopback(
+          `${origin}${server.pageRoot}/api/stream`,
+          {
+            Cookie: cookieHeader,
+            "Accept-Encoding": "gzip",
+          },
+        );
         expect(sseResp.status).toBe(200);
         expect(sseResp.headers.get("content-type")).toContain("text/event-stream");
         expect(sseResp.headers.get("content-encoding")).toBeNull();
@@ -1425,12 +1428,12 @@ it.layer(PageServerTestLayer, {
 
         // Preview SSE sends one frame and closes immediately
         const newsRes = yield* preview.fetch(
-          `${preview.origin}${preview.pageRoot}/api/news?pages=1`,
+          `${preview.origin}${preview.pageRoot}/api/stream?pages=1`,
           { headers: { Cookie: cookieHeader } },
         );
         expect(newsRes.status).toBe(200);
         const newsText = yield* Effect.promise(() => newsRes.text());
-        expect(newsText).toContain("event: news");
+        expect(newsText).toContain("event: freshness");
         expect(newsText).toContain("event: pages");
 
         // POST /api/event kind:"error" -> 204
@@ -1557,20 +1560,20 @@ it.layer(PageServerTestLayer, {
         // 1. Tab B connects after an edit and may read it before the broadcaster
         //    does. Tab A must hear of it all the same.
         const tabA = yield* openSseReader(
-          `${server.origin}${server.pageRoot}/api/news`,
+          `${server.origin}${server.pageRoot}/api/stream`,
           { Cookie: cookieHeader },
         );
-        const aFirst = JSON.parse((yield* tabA.nextEvent("news")).data) as {
+        const aFirst = JSON.parse((yield* tabA.nextEvent("freshness")).data) as {
           reading: string;
         };
 
         yield* fs.writeFileString(notePath, "# Version 2 (before Tab B connects)\n");
 
         const tabB = yield* openSseReader(
-          `${server.origin}${server.pageRoot}/api/news`,
+          `${server.origin}${server.pageRoot}/api/stream`,
           { Cookie: cookieHeader },
         );
-        const bFirst = JSON.parse((yield* tabB.nextEvent("news")).data) as {
+        const bFirst = JSON.parse((yield* tabB.nextEvent("freshness")).data) as {
           reading: string;
         };
         expect(bFirst.reading).not.toBe(aFirst.reading);
@@ -1578,7 +1581,7 @@ it.layer(PageServerTestLayer, {
         const hears = (tab: typeof tabA, reading: string) =>
           Effect.gen(function* () {
             while (true) {
-              const frame = yield* tab.nextEvent("news", 60_000);
+              const frame = yield* tab.nextEvent("freshness", 60_000);
               if ((JSON.parse(frame.data) as { reading: string }).reading === reading) {
                 return;
               }
@@ -1589,7 +1592,7 @@ it.layer(PageServerTestLayer, {
 
         // 2. An edit to the bound file is itself news, told to both tabs.
         yield* fs.writeFileString(notePath, "# Version 3 (edited outside pageDir)\n");
-        const expected = yield* server.source.newsToken;
+        const expected = yield* server.source.freshnessToken;
         expect(expected).not.toBe(bFirst.reading);
         yield* hears(tabA, expected);
         yield* hears(tabB, expected);
@@ -1604,7 +1607,7 @@ it.layer(PageServerTestLayer, {
           );
           let heard = "";
           while (!heard.startsWith(reading)) {
-            const frame = yield* tabA.nextEvent("news", 60_000);
+            const frame = yield* tabA.nextEvent("freshness", 60_000);
             heard = (JSON.parse(frame.data) as { reading: string }).reading;
           }
         }
@@ -1620,7 +1623,7 @@ it.layer(PageServerTestLayer, {
         const { pageDir, tempRoot } = yield* setupLivePage;
         const server = yield* startPageServer({ pageDir });
         const tab = yield* openSseReader(
-          `${server.origin}${server.pageRoot}/api/news`,
+          `${server.origin}${server.pageRoot}/api/stream`,
           { Cookie: `${server.cookieName}=${server.token}` },
         );
         const reading = unleasedPageFingerprintMeta(pageDir).pipe(
@@ -1630,7 +1633,7 @@ it.layer(PageServerTestLayer, {
           const expected = yield* reading;
           let told = "";
           while (!told.startsWith(expected)) {
-            const frame = yield* tab.nextEvent("news", 60_000);
+            const frame = yield* tab.nextEvent("freshness", 60_000);
             told = (JSON.parse(frame.data) as { reading: string }).reading;
           }
         });
@@ -1670,9 +1673,12 @@ it.layer(PageServerTestLayer, {
       });
       yield* writeData(pageDir, data("as set"));
       const server = yield* startPageServer({ pageDir });
-      const tab = yield* openSseReader(`${server.origin}${server.pageRoot}/api/news`, {
-        Cookie: `${server.cookieName}=${server.token}`,
-      });
+      const tab = yield* openSseReader(
+        `${server.origin}${server.pageRoot}/api/stream`,
+        {
+          Cookie: `${server.cookieName}=${server.token}`,
+        },
+      );
       const shown = server.source.stateFor(undefined).pipe(
         Effect.map((state) => {
           const feed = state.data.sources?.["feed"];
@@ -1680,13 +1686,13 @@ it.layer(PageServerTestLayer, {
         }),
       );
       expect(yield* shown).toBe("as set");
-      const first = (yield* tab.nextEvent("news")).data;
+      const first = (yield* tab.nextEvent("freshness")).data;
 
       const file = pathService.join(pageDir, "data", "feed.json");
       const saved = yield* fs.readFileString(file);
       yield* fs.writeFileString(file, saved.replace("as set", "by hand"));
       let told = first;
-      while (told === first) told = (yield* tab.nextEvent("news", 60_000)).data;
+      while (told === first) told = (yield* tab.nextEvent("freshness", 60_000)).data;
       expect(yield* shown).toBe("by hand");
     }),
   );
@@ -1703,18 +1709,18 @@ it.layer(PageServerTestLayer, {
         yield* fs.writeFileString(style, "");
 
         const server = yield* startPageServer({ pageDir });
-        const openTab = openSseReader(`${server.origin}${server.pageRoot}/api/news`, {
+        const openTab = openSseReader(`${server.origin}${server.pageRoot}/api/stream`, {
           Cookie: `${server.cookieName}=${server.token}`,
         });
         let tab = yield* openTab;
         // A reading taken while a folder is gone fails, which breaks the stream off
         // (`sse.ts`), so reopen it as a tab does.
-        const nextNews = Effect.suspend(() => tab.nextEvent("news", 60_000)).pipe(
+        const nextNews = Effect.suspend(() => tab.nextEvent("freshness", 60_000)).pipe(
           Effect.catchDefect((defect) =>
             (defect as { code?: unknown }).code === "ECONNRESET"
               ? Effect.gen(function* () {
                   tab = yield* openTab;
-                  return yield* tab.nextEvent("news", 60_000);
+                  return yield* tab.nextEvent("freshness", 60_000);
                 })
               : Effect.die(defect),
           ),

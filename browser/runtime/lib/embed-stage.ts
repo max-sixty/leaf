@@ -18,7 +18,7 @@
 import { keeps } from "./keeps.js";
 
 // The pages a host keeps loaded, the shown one included, so returning to one shows it at
-// once rather than loading it again. A hidden page holds its news stream, which asks
+// once rather than loading it again. A hidden page holds its freshness stream, which asks
 // nothing of its server while the page stands (`runtime/host/state-feed.js`), so a count
 // bounds memory where an idle timeout would not.
 const MAX_WARM_FRAMES = 12;

@@ -201,7 +201,7 @@ async function typeOnArrival(page: Page, words: string): Promise<Locator> {
 
 async function deafen(page: Page): Promise<() => Promise<void>> {
   const firstRefused = Promise.withResolvers<void>();
-  const disposable = await page.route("**/api/news", async (route) => {
+  const disposable = await page.route("**/api/stream", async (route) => {
     firstRefused.resolve();
     await refuse(route);
   });

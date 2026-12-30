@@ -335,7 +335,9 @@ async function withFailedEntry(
 ) {
   const replacement = options.replacement ?? "starts";
   let documents = 0;
-  const failed: string[] = [];
+  // Documents whose `effect-ui.js` load was lost. A document asks for it twice, through its
+  // modulepreload link and its import, so count documents rather than requests.
+  const failed = new Set<number>();
   const probeHeld = Promise.withResolvers<void>();
   const releaseProbe = Promise.withResolvers<void>();
   const moduleHeld = Promise.withResolvers<void>();
@@ -347,7 +349,7 @@ async function withFailedEntry(
   page.on("request", onRequest);
   const loseRoute = await page.route("**/vendor/effect-ui.js", async (route) => {
     if (documents === 1 || replacement === "fails too") {
-      failed.push(route.request().url());
+      failed.add(documents);
       await route.abort("internetdisconnected");
     } else {
       await route.continue();
@@ -401,7 +403,7 @@ async function withFailedEntry(
       await modRoute?.dispose().catch(() => {});
     }
   }
-  expect(failed).toHaveLength(replacement === "starts" ? 1 : 2);
+  expect([...failed]).toEqual(replacement === "starts" ? [1] : [1, 2]);
   drainBrowserErrors(page, ...FAILED_ENTRY_ERRORS);
 }
 

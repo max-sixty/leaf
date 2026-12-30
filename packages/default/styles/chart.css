@@ -54,7 +54,8 @@ lf-chart .lf-chart-drawing svg[role="img"] {
 lf-chart .lf-chart-drawing [class*="-swatches"] {
   direction: ltr;
   margin-bottom: var(--lf-sp-1);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
   color: var(--lf-ink-2);
 }
 lf-chart .lf-chart-drawing [data-lf-plot$="-axis label"] {

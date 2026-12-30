@@ -54,7 +54,6 @@ import {
 } from "../../../../server/pages/hosting.ts";
 import { collectFindings } from "../../../../server/platform/command-result.ts";
 import { FileLock } from "../../../../server/platform/file-lock.ts";
-import { Leases } from "../../../../server/platform/leases.ts";
 import {
   errorMessage,
   ExitStatusError,
@@ -403,22 +402,23 @@ export const makeUserPreview = Effect.fn("preview.makeUserPreview")(function* (
   });
 
   yield* Effect.addFinalizer(() =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const leases = yield* Leases;
-        const claims = yield* Claims;
-        const { claim } = yield* Ref.get(stateRef);
-        yield* leases.acquireServing(page);
-        const resolved = yield* claims.read(page);
-        const held = resolved?.claim ?? null;
-        if (held === null || sameClaim(held, claim)) {
-          yield* endServer(page, { stopping: true });
-          yield* withPageTransaction(page, {}, () => claims.remove(page)).pipe(
-            Effect.ignore,
-          );
-        }
-      }),
-    ).pipe(Effect.ignore),
+    Effect.gen(function* () {
+      const claims = yield* Claims;
+      const { claim } = yield* Ref.get(stateRef);
+      const resolved = yield* claims.read(page);
+      const held = resolved?.claim ?? null;
+      if (held === null || sameClaim(held, claim)) {
+        yield* endServer(page, { stopping: true });
+        yield* withPageTransaction(page, {}, () =>
+          Effect.gen(function* () {
+            const latest = (yield* claims.read(page))?.claim ?? null;
+            if (latest === null || sameClaim(latest, claim)) {
+              yield* claims.remove(page);
+            }
+          }),
+        ).pipe(Effect.ignore);
+      }
+    }).pipe(Effect.ignore),
   );
 
   const running: Effect.Effect<boolean, never, PreviewServices> = PageServices.use(
@@ -496,13 +496,9 @@ export const makeUserPreview = Effect.fn("preview.makeUserPreview")(function* (
     replacing: (initializing, body) =>
       Effect.gen(function* () {
         if (initializing) return yield* body;
-        const leases = yield* Leases;
-        return yield* Effect.scoped(
-          Effect.gen(function* () {
-            const lock = yield* leases.acquireServing(page);
-            return yield* withRestartingServer(page, lock, body);
-          }),
-        ).pipe(Effect.mapError(asUserError));
+        return yield* withRestartingServer(page, body).pipe(
+          Effect.mapError(asUserError),
+        );
       }),
     running,
     ended: Effect.gen(function* () {

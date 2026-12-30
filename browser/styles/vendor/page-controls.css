@@ -10,8 +10,8 @@
   border: 1px solid #0000;
   justify-content: center;
   align-items: center;
-  padding-block-start: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
-  padding-block-end: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-block-start: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
+  padding-block-end: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
   padding-inline-start: var(--lf-control-pad);
   padding-inline-end: var(--lf-control-pad);
   text-decoration: none;
@@ -191,7 +191,7 @@
 
 /* Region "Face: Field" */
 :where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
-  height: var(--lf-line);
+  height: var(--lf-control-height);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);

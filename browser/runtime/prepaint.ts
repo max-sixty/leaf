@@ -336,24 +336,22 @@
   if (document.visibilityState === "hidden") passOn();
   window.lfCheckpoint = { arrived: checkpoint, arrivedAt, keep };
 
-  const sheetUrls = document.querySelector<HTMLScriptElement>(
-    'script[type="application/json"][data-lf-runtime][data-lf-sheet-urls]',
+  const preloadUrls = document.querySelector<HTMLScriptElement>(
+    'script[type="application/json"][data-lf-runtime][data-lf-preload-urls]',
   );
-  if (sheetUrls && !root.hasAttribute("data-lf-outdated")) {
-    // Fetch immutable sheets at parse time: WebKit never matches `rel="preload" as="fetch"`
+  if (preloadUrls && !root.hasAttribute("data-lf-outdated")) {
+    // Fetch immutable assets at parse time: WebKit never matches `rel="preload" as="fetch"`
     // with `fetch()`, and CSSOM round-tripping loses `var()` shorthands in Chromium.
-    window.lfSheetReads = (
-      JSON.parse(sheetUrls.textContent || "[]") as [string, string][]
-    ).map(([sheet, url]) => {
+    window.lfPreloadReads = (
+      JSON.parse(preloadUrls.textContent || "[]") as [string, string][]
+    ).map(([kind, url]) => {
       const read = window.fetch(url).then((response) => {
         if (!response.ok)
-          throw new Error(
-            `leaf: ${sheet} stylesheet failed to load (${response.status})`,
-          );
+          throw new Error(`leaf: ${kind} failed to load (${response.status})`);
         return response.text();
       });
       read.catch(() => {});
-      return [sheet, read] as const;
+      return [kind, read] as const;
     });
   }
 })();

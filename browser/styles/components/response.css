@@ -573,7 +573,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
    content. The frame reaches back over the words' inset, and over the room after their
    column's end (`--lf-msg-text-end`) to the message's edge; and past their first line
    and last line or picture by its padding and frame, a comment box line's
-   (`--lf-line`), less the room those lines already keep
+   (`--lf-control-height`), less the room those lines already keep
    (`--lf-thread-text-pad-block`, as a margin card's do). So opening it adds nothing to
    the message's height, however long the message is, and the field has no maximum
    height. Under a reply box's cap of half the window (above), a longer
@@ -594,7 +594,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   display: flow-root;
 }
 .lf-msg-editor leaf-composition-field > .lf-compose-field {
-  --lf-compose-pad-block: calc((var(--lf-line) - 2px - 1lh) / 2);
+  --lf-compose-pad-block: calc((var(--lf-control-height) - 2px - 1lh) / 2);
   margin-inline-start: calc(-1 * var(--lf-thread-text-inset));
   margin-block-start: calc(
     var(--lf-thread-text-pad-block, 0px) - var(--lf-compose-pad-block) - 1px
@@ -718,9 +718,10 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-anchored-comment-box,
 .lf-margin-preview,
 [data-lf-thread-surface] {
-  --lf-thread-text-pad-block: calc((var(--lf-line) - 1lh) / 2);
+  --lf-thread-text-pad-block: calc((var(--lf-control-height) - 1lh) / 2);
   --lf-comment-text-end: calc(
-    var(--lf-symbol-action-hit) + var(--lf-line) - var(--lf-symbol-action-face) + 1px
+    var(--lf-symbol-action-hit) + var(--lf-control-height) -
+      var(--lf-symbol-action-face) + 1px
   );
 }
 @media (hover: hover) and (pointer: fine) {
@@ -886,7 +887,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   color: var(--lf-ink);
 }
 .lf-response-options .lf-response-action {
-  min-height: var(--lf-line);
+  min-height: var(--lf-control-height);
 }
 .lf-response-options .lf-react.lf-response-action {
   flex: 1 1 max(30px, var(--lf-aim-floor));

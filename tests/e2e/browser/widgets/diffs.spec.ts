@@ -2404,7 +2404,7 @@ test("a diff conversation's reply rests as the margin card's field", async ({
     return {
       height: box.getBoundingClientRect().height,
       line:
-        Number.parseFloat(style.getPropertyValue("--lf-line")) +
+        Number.parseFloat(style.getPropertyValue("--lf-control-height")) +
         2 * Number.parseFloat(style.getPropertyValue("--lf-thread-pad")),
       framed: style.borderTopColor !== "rgba(0, 0, 0, 0)",
       rule: style.backgroundImage,

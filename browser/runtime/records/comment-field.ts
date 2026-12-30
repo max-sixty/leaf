@@ -380,6 +380,9 @@ const FieldModel = Schema.Struct({
       lands: Schema.Boolean,
     }),
   ),
+  // The pasted file's object URL each landed picture stood at while it uploaded, which
+  // keys its tile in the shelf from then on (`shelf`).
+  stoodAt: Schema.Record(Schema.String, Schema.String),
 });
 type Model = typeof FieldModel.Type;
 
@@ -390,10 +393,12 @@ const FieldMessage = UiSchema.TaggedEnum({
   CameBack: {},
   // An upload landing, or a step of the box's history taken back or redone, changes its
   // pictures from `from` to `to` (`changePictures`), and then goes on with the press of
-  // Send kept while they uploaded.
+  // Send kept while they uploaded. A landing says which object URL each of its pictures
+  // stood at (`stoodAt`).
   PutMedia: {
     from: Schema.Array(Schema.String),
     to: Schema.Array(Schema.String),
+    stoodAt: Schema.Record(Schema.String, Schema.String),
     send: Schema.NullOr(
       Schema.Struct({ alternate: Schema.Boolean, lands: Schema.Boolean }),
     ),
@@ -781,8 +786,15 @@ const AttachEditor = Mount.makeStream(
             box.addEventListener("dragover", allowFiles, options);
             box.addEventListener("drop", takePictures, { capture: true, signal });
             if (args.cuts) titleWhereCut(editor, signal);
-            const putMedia: SessionField["putMedia"] = (from, to, kept) =>
-              send(FieldMessage.PutMedia({ from: [...from], to: [...to], send: kept }));
+            const putMedia: SessionField["putMedia"] = (from, to, kept, stoodAt = {}) =>
+              send(
+                FieldMessage.PutMedia({
+                  from: [...from],
+                  to: [...to],
+                  send: kept,
+                  stoodAt: { ...stoodAt },
+                }),
+              );
             (editor as WithMedia)[PUT_MEDIA] = (from, to) => putMedia(from, to, null);
             const unregister = registerDraftEditor(args.draft, {
               input: editor,
@@ -1140,21 +1152,31 @@ const mediaItem = (
 // reach. The drawing also takes back its last stroke here: the route a pointer or a
 // finger has to that, wherever the box stands. Each is keyed by what it shows, an
 // image by its picture and how many of the same came before it, so a picture coming or
-// going leaves the others' presses, and the focus on one, where they were.
+// going leaves the others' presses, and the focus on one, where they were. A landed
+// picture keeps the key of the pasted file it stood at while it uploaded (`stoodAt`), so
+// its tile keeps its element and only its source changes. A browser paints an element's
+// old picture until its new source has loaded, but paints a new element's picture only
+// once it has loaded, even one decoded already, and meanwhile the empty tile shrinks and
+// moves the pictures after it.
 const shelf = (
   h: H,
   drawing: ShelfDrawing | null,
   paths: readonly string[],
   uploading: readonly string[],
   sent: boolean,
+  stoodAt: Readonly<Record<string, string>>,
 ) => {
   const seen = new Map<string, number>();
-  const keyOf = (url: string) => {
-    const before = seen.get(url) ?? 0;
-    seen.set(url, before + 1);
-    return `image:${before}:${url}`;
+  const keyOf = (picture: string) => {
+    const before = seen.get(picture) ?? 0;
+    seen.set(picture, before + 1);
+    return `image:${before}:${picture}`;
   };
-  const media = [...paths.map(scopedMediaUrl), ...uploading];
+  // A picture that has landed stands once, as itself, while its upload ends.
+  const landed = new Set(paths.flatMap((path) => stoodAt[path] ?? []));
+  const arriving = uploading.filter((url) => !landed.has(url));
+  const media = [...paths.map(scopedMediaUrl), ...arriving];
+  const keys = [...paths.map((path) => stoodAt[path] ?? path), ...arriving].map(keyOf);
   const items = h.div
     .class(sent ? "lf-msg-media" : "lf-compose-media")
     .attr("role", "group")
@@ -1163,7 +1185,15 @@ const shelf = (
     .children(
       drawing ? drawingItem(h, drawing) : null,
       media.map((url, index) =>
-        mediaItem(h, url, index, media.length, sent, keyOf(url), index >= paths.length),
+        mediaItem(
+          h,
+          url,
+          index,
+          media.length,
+          sent,
+          keys[index]!,
+          index >= paths.length,
+        ),
       ),
     );
   // A comment field's shelf scrolls its attachments sideways (response.css); a rewrite's
@@ -1210,6 +1240,7 @@ const CommentFieldNoDeps = Html.component({
     sends: null,
     scope: "",
     dictates: false,
+    stoodAt: {},
   }),
   update: {
     Typed: ($, { text }) =>
@@ -1241,12 +1272,13 @@ const CommentFieldNoDeps = Html.component({
       return own === $.model.own ? $ : $.evolve({ own });
     },
     CameBack: ($) => ($.reads.error === null ? $ : $.run(acting("pass", $.props))),
-    PutMedia: ($, { from, to, send }) => {
+    PutMedia: ($, { from, to, send, stoodAt }) => {
       const { text, paths } = shownDraft($.props, $.reads.draft);
       const raw = writeAttachedMedia(text, changePictures(paths, from, to));
       const held = send === null || $.props.busy || $.reads.error !== null;
       return edited($, $.props, raw).evolve({
         sends: held ? null : { text: raw, ...send },
+        stoodAt: { ...$.model.stoodAt, ...stoodAt },
       });
     },
     PressedSend: ($, { alternate }) =>
@@ -1487,6 +1519,7 @@ const CommentFieldNoDeps = Html.component({
               paths,
               session.uploading ?? [],
               shelfPlace === "message",
+              model.stoodAt,
             ),
             words: editor,
             trailing: h.slots.trailing,

@@ -93,10 +93,6 @@ In the page directory:
   running only while something holds the kernel lock on this file, `service.json` is
   enabled, and the bytes match the server it names. The file stays after release.
 
-- `serving.lock` — taken by whatever changes which server runs the page or which session
-  holds the page ([session-lifetime.md](../agents/session-lifetime.md), "Starting a
-  server").
-
 - `waiter.lock` — the lease of a `leaf wait` run from a bare shell. A harness session's
   is in the state home.
 

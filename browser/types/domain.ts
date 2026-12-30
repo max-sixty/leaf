@@ -30,8 +30,8 @@ type OptionalAttempt<T> = T extends unknown
   ? Omit<T, "attempt"> & { attempt?: string }
   : never;
 export type PendingCommand = OptionalAttempt<Command>;
-/** One piece of news a reading carries (host/semantic-news.js). */
-export type SemanticNews =
+/** One piece of news a reading carries (host/live-announcements.js). */
+export type PageAnnouncement =
   | { kind: "agent_content"; thread: string; message: Message }
   | { kind: "response_failure" }
   | { kind: "user_question"; message: string | null }

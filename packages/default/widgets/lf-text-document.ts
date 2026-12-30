@@ -60,7 +60,7 @@
  * (`previewNodes`), the HTML frame's last loaded text (`loadedFrame`), what the reader
  * did and what the page measured of what they see: whether they asked for the whole
  * document (`all`), whether the reading shown runs past its bound (`overflows`), the
- * height the Source tab setAttrIfChanged (`previewBlock`), and how long a line of the listing is
+ * height the Source tab keeps (`previewBlock`), and how long a line of the listing is
  * (`lineLength`). Leaf requires
  * the words a widget shows and the marks naming their value to change together
  * (records/projection/data.js), and a new value's rows are ready only once its grammar

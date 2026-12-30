@@ -200,7 +200,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement: HTMLElement
       // The field the card grows out of on Send (`margin-card.js`).
       field,
       // How far the words stand above their end: where the user was reading them,
-      // which the card Send opens setAttrIfChanged (margin-card.js, `showArrival`).
+      // which the card Send opens keeps (margin-card.js, `showArrival`).
       fromEnd: fromEnd(input()),
     };
   };

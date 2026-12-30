@@ -29,7 +29,6 @@ import { mountTree } from "./mount-tree.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
 import { indexSource, PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { readKeptMembers } from "/runtime/state/tab-store.js";
 import {
   outputProducer,
   readWidgetOutput,
@@ -478,16 +477,15 @@ test("reviseSource tracks inReadonly, shadow changes, literal percent values, mu
 
 test("Kept isolates page vs message scopes and Output waits for a message-authored producer", async () => {
   const msgScope = { kind: "message", thread: "t1", message: "m1" };
-  documentRuntime.registry.set(
-    Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "page" }),
-    true,
-  );
-  documentRuntime.registry.set(
-    Kept.family({ id: "same", name: "open", tag: "lf-options", scope: "msg:t1:m1" }),
-    false,
-  );
-  assert.equal(readKeptMembers(readAtom, "same", ["open"], "page").open, true);
-  assert.equal(readKeptMembers(readAtom, "same", ["open"], "msg:t1:m1").open, false);
+  const Open = Kept.atom({
+    key: "open",
+    schema: Schema.Boolean,
+    defaultValue: () => false,
+  });
+  documentRuntime.registry.set(Open.family({ id: "same", scope: "page" }), true);
+  documentRuntime.registry.set(Open.family({ id: "same", scope: "msg:t1:m1" }), false);
+  assert.equal(readAtom(Open.family({ id: "same", scope: "page" })), true);
+  assert.equal(readAtom(Open.family({ id: "same", scope: "msg:t1:m1" })), false);
 
   // Page producer published under #ed; message also authors #ed which has not published yet.
   const standing = Scope.makeUnsafe();

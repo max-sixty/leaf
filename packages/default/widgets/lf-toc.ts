@@ -559,11 +559,19 @@ const marksWords = ({ matches, questions, threads, changes }: Marks) =>
     .filter(Boolean)
     .join(" · ");
 
+export const TocKept = Kept.atom({
+  key: "fold",
+  schema: Schema.NullOr(Schema.Boolean),
+  defaultValue: () => null,
+});
+
+const openOf = (kept: boolean | null, attrs: (typeof props.Type)["attrs"]) =>
+  kept ?? attrs?.open !== undefined;
+
 export const Toc = Html.component({
   name: "Toc",
   props,
   model: Schema.Struct({
-    open: Schema.Boolean,
     held: Schema.Boolean,
     current: Schema.Number,
     covered: Schema.Boolean,
@@ -571,10 +579,12 @@ export const Toc = Html.component({
     off: Schema.Array(Schema.Number),
   }),
   message: TocMessage,
-  reads: { rows: { provider: TocRows, select: (_model, props) => keyOf(props) } },
+  reads: {
+    fold: { provider: TocKept, select: (_model, props) => props },
+    rows: { provider: TocRows, select: (_model, props) => keyOf(props) },
+  },
 }).make({
-  init: ({ props: { attrs, kept } }) => ({
-    open: kept?.fold ? kept.fold === "open" : attrs?.open !== undefined,
+  init: () => ({
     held: false,
     current: 0,
     covered: false,
@@ -588,14 +598,9 @@ export const Toc = Html.component({
     Entered: ($) => $.evolve({ held: true }),
     Left: ($) => ($.model.mapped ? $.evolve({ held: false }) : $),
     Folded: ($, { open }) =>
-      open === ($.model.open || $.model.held)
+      open === (openOf($.reads.fold, $.props.attrs) || $.model.held)
         ? $
-        : $.evolve({ open, held: false }).run(
-            Kept.set(
-              { id: keyOf($.props).id, name: "fold", scope: $.props.scope },
-              open ? "open" : "closed",
-            ),
-          ),
+        : $.evolve({ held: false }).run(TocKept.set($.props, open)),
     Chose: ($, { row }) => $.run(GoToSection.make({ ...keyOf($.props), row })),
   },
   view: (h, model) => {
@@ -658,7 +663,7 @@ export const Toc = Html.component({
           .children(
             h.details
               .class("lf-toc-disclosure")
-              .open(model.open || model.held)
+              .open(openOf(h.reads.fold, h.props.attrs) || model.held)
               .on("toggle", ({ open }) => TocMessage.Folded({ open }))
               .children(
                 h.summary
@@ -683,4 +688,4 @@ export const Toc = Html.component({
   },
 });
 
-export default defineWidget("lf-toc", Toc, { kept: ["fold"] });
+export default defineWidget("lf-toc", Toc);

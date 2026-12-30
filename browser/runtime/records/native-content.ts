@@ -7,19 +7,29 @@ import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { markExternalLink } from "../base/links.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom, stateOf } from "../base/state-atom.js";
+import { drawnFrom } from "../base/ui-marks.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { renderedUnder } from "../shared/shadow-tree.js";
-import { tabValue } from "../state/storage.js";
-import { widgetKey } from "../state/tab-store.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
+import { tabKey, tabValue } from "../state/storage.js";
+import { scopeKeyOf } from "../state/widget-output.js";
 
 const keptFolds = new WeakSet<HTMLDetailsElement>();
+
+const foldKey = (owner: Element, name: string) =>
+  tabKey(
+    owner.id,
+    scopeKeyOf(drawnFrom(owner)?.scope ?? PAGE_OUTPUT_SCOPE),
+    "fold",
+    name,
+  );
 
 function keepFold(tree: HTMLDetailsElement) {
   const name = tree.dataset.lfOpenKey;
   if (!name || tree.name || keptFolds.has(tree)) return;
   const owner = drawingWidget(tree);
-  const key = owner && widgetKey(owner, "fold", name);
+  const key = owner && foldKey(owner, name);
   if (!key) return;
   keptFolds.add(tree);
   const first = tree.open;

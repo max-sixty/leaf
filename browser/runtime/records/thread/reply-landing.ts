@@ -471,7 +471,7 @@ export function readBoxPlace(input: Element) {
 // A user on a thread whose reply box holds something to send, as Escape leaves a draft
 // there, is still at that draft: the box and its Send stay as an answer joins, and what
 // stands above them moves up. Once it is sent, nothing above the answer moves (the user's
-// choice, held-news.js), so a user on a reader's reply part, below the thread's
+// choice, deferred-updates.js), so a user on a reader's reply part, below the thread's
 // messages, stands at the last of them, which an answer joins below.
 standsAt(THREAD, (thread) => {
   const box = thread.querySelector(SAY_BOX);

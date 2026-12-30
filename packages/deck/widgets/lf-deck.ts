@@ -907,7 +907,7 @@ function followReading(
 
 // The deck once a revision that keeps it drawn changes its cards, whose keys were
 // `before` and are `keys`: the card it shows stays itself wherever it now stands, or
-// gives way to the one after it (`heldMember`), which the tab then setAttrIfChanged (`ShowCards`).
+// gives way to the one after it (`heldMember`), which the tab then keeps (`ShowCards`).
 // A move to or from a card the revision took away ends.
 function revise($: DeckStep, keys: readonly string[], before: readonly string[]) {
   const { open, move } = $.model;

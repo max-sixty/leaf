@@ -499,6 +499,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     "notification-playground",
     widgets.playgroundExplanation,
   ),
+  makeState("playground-setting-aim", "playground", widgets.playgroundSettingAim),
   makeState("playground-option-tip", "playground", widgets.playgroundOptionTip),
   makeState("playground-preset-aimed", "playground", widgets.playgroundPresetAimed),
   makeState("playground-inline-end", "motion-playground", widgets.pageEnd),

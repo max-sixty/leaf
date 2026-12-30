@@ -10,7 +10,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { Busy, Kept } from "/runtime/effect-widget.js";
+import { Announce, Busy, Kept } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -726,6 +726,108 @@ test("a recording taken out and put back in a later task keeps how the user look
     await drawSettled();
     assert.deepEqual(says(), left);
   });
+});
+
+test("a step along a recording announces its step count, label, and timestamp", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Trace, props);
+    const announcements = [];
+    const step = (msg) => {
+      s.send(msg);
+      for (const { command } of [...s.pending]) {
+        if (command.name === Announce.key) announcements.push(command.args.words);
+        s.resolve(command, Component.noop);
+      }
+    };
+    step({ _tag: "PressedEnd", end: "first" });
+    step({ _tag: "Stepped", delta: 1 });
+    step({ _tag: "PressedEnd", end: "last" });
+    assert.equal(announcements.length, 3);
+    assert.match(announcements[0], /^Step 1 of 5\. .+ · 0\.110 s$/);
+    assert.match(announcements[1], /^Step 2 of 5\. .+ · 0\.210 s$/);
+    assert.match(announcements[2], /^Step 5 of 5\. .+ · 1\.110 s$/);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("a moment paired to a saved element opens the tree and marks that node", () => {
+  const target = `${phase("click", "after")}-node-30`; // hex("0")
+  const value = withTrees({ "click-after": [node] });
+  drawnStory(
+    (s) => {
+      assert.equal(s.model.treeOpen, false);
+      assert.equal(s.drawn("node")[0]?.attrs["data-lf-datum"], undefined);
+      s.told({ paired: { sourceId: "before", key: "element", seq: 1 } });
+      assert.equal(s.model.treeOpen, true);
+      const [drawnNode] = s.drawn("node");
+      assert.equal(drawnNode?.attrs["data-lf-datum"], target);
+    },
+    {
+      value: read(value),
+      children: [bookmark({ label: "Element", target, key: "element" })],
+    },
+  );
+});
+
+test("initial moment skips empty streams and unavailable targets, picks earliest capture order, and resets on Home", () => {
+  const orphan = recording.images[0];
+  const earlier = { ...frame, id: "f-early", timestamp: 2050 };
+  const later = { ...frame, id: "f-late", timestamp: 2090 };
+  const earliest = call("setup", 1050, 1080, []);
+  const orphanedActions = [
+    earliest,
+    ...recording.actions.map((a) =>
+      a.callId === orphan.callId
+        ? {
+            ...a,
+            phases: {
+              ...a.phases,
+              [orphan.phase]: { ...a.phases[orphan.phase], imageId: null },
+            },
+          }
+        : a,
+    ),
+  ];
+  const value = {
+    ...recording,
+    streams: [{ ...recording.streams[0], id: "empty-stream" }, ...recording.streams],
+    actions: orphanedActions,
+    images: [...recording.images, earlier, later],
+  };
+  drawnStory(
+    (s) => {
+      // Skips empty first stream and lands on the earlier available capture moment.
+      assert.equal(s.model.scope, "s");
+      assert.equal(s.stands(), image("f-early"));
+      const row = (label) =>
+        s.drawn("bookmark").find((n) => n.attrs["aria-label"]?.includes(label));
+      assert.equal(row("Missing capture")?.attrs["aria-disabled"], "true");
+      assert.equal(row("Orphaned checkpoint")?.attrs["aria-disabled"], "true");
+      assert.equal(row("Review begins")?.attrs["aria-current"], "true");
+      assert.equal(row("Later")?.attrs["aria-current"], undefined);
+      assert.match(s.says("note"), /Nothing saved here\./);
+
+      // Switching to the empty stream reports no recorded points and hides the timeline.
+      s.send("ChoseScope", { scope: "empty-stream" });
+      assert.equal(s.says("position"), "No recorded points");
+      assert.match(s.says("note"), /Each stream has its own clock/);
+      assert.equal(s.drawn("timeline").length, 0);
+
+      // Returning to stream 2 keeps the chosen moment; Home moves to earliest action start.
+      s.send("ChoseScope", { scope: "s" });
+      assert.equal(row("Review begins")?.attrs["aria-current"], "true");
+      s.send("PressedEnd", { end: "first" });
+      assert.equal(s.says("action"), earliest.title);
+      assert.equal(s.says("phase"), "Start");
+    },
+    {
+      value: read(value),
+      children: [
+        bookmark({ label: "Missing capture", target: image("absent") }),
+        bookmark({ label: "Orphaned checkpoint", target: image(orphan.id) }),
+        bookmark({ label: "Later", target: image(later.id) }),
+        bookmark({ label: "Review begins", target: image(earlier.id) }),
+      ],
+    },
+  );
 });
 
 test("a labelled recording is a region unless its author gave it a role", () =>

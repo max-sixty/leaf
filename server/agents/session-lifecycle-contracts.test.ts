@@ -14,12 +14,13 @@ import {
   FileSystem,
   Layer,
   Path,
+  PlatformError,
   Scope,
 } from "effect";
 import { TestClock } from "effect/testing";
 import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
-import { Leases, ServerChangingError } from "../platform/leases";
+import { Leases } from "../platform/leases";
 import { withActivatedPage } from "../records/activation";
 import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { acknowledged, readEvents } from "../records/events";
@@ -627,14 +628,18 @@ describe("agents/session-lifecycle contracts", () => {
         claudeEnv(forkSt, "s-untakable", { CLAUDE_JOB_DIR: untakableJob }),
         hook("claude-code", "SessionStart", "s-untakable", { source: "fork" }),
         {
-          wrapLeases: (real) =>
-            Leases.of({
-              ...real,
-              acquireServing: (pageDir) =>
-                Effect.fail(
-                  new ServerChangingError({ pageDir, reason: "server changing" }),
-                ),
-            }),
+          wrapClaims: (real) => ({
+            ...real,
+            publish: () =>
+              Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "writeFile",
+                  description: "claim refused",
+                }),
+              ),
+          }),
         },
       );
       assert.include(hookContext(untakableOut[0]!), `leaf server start ${forkPage}`);
@@ -754,20 +759,37 @@ describe("agents/session-lifecycle contracts", () => {
         elsewhere,
       );
 
-      // A take that fails, as while something else changes the page's server, is owed.
-      yield* inClaude(st, "s1", function* () {
-        yield* Leases.use((leases) => leases.acquireServing(page));
-        const s1 = (yield* (yield* Harnesses).fromEnv)!;
-        const untaken = yield* Reconnect.use((r) =>
-          r.serveResumed(s1, { startedMs: 0 }),
-        );
-        assert.deepStrictEqual(
-          untaken.map(({ code }) => code),
-          ["server-down"],
-        );
-        assert.deepStrictEqual(yield* holders, ["s2", "s2"]);
-        yield* endInst("s1");
-      });
+      // A take that fails keeps the page owed in `movedPages`.
+      yield* inClaude(
+        st,
+        "s1",
+        function* () {
+          const s1 = (yield* (yield* Harnesses).fromEnv)!;
+          const untaken = yield* Reconnect.use((r) =>
+            r.serveResumed(s1, { startedMs: 0 }),
+          );
+          assert.deepStrictEqual(
+            untaken.map(({ code }) => code),
+            ["server-down"],
+          );
+          assert.deepStrictEqual(yield* holders, ["s2", "s2"]);
+          yield* endInst("s1");
+        },
+        {
+          wrapClaims: (real) => ({
+            ...real,
+            publish: () =>
+              Effect.fail(
+                PlatformError.systemError({
+                  _tag: "PermissionDenied",
+                  module: "FileSystem",
+                  method: "writeFile",
+                  description: "claim refused",
+                }),
+              ),
+          }),
+        },
+      );
 
       // Each session the page is taken from has it back in turn.
       assert.deepStrictEqual(yield* resumeFirst, ["s1", "s2"]);

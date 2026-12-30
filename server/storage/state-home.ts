@@ -87,7 +87,6 @@ export interface StateHomeService {
   readonly sessionFile: (sessionId: string, suffix: string) => string;
   readonly sessionLockPath: (sessionId: string) => string;
   readonly sessionLeasePath: (sessionId: string, kind: SessionLeaseKind) => string;
-  readonly sessionStartLockPath: (sessionId: string) => string;
   readonly sessionCodexLogPath: (sessionId: string) => string;
   readonly sessionCompletionsLockPath: (sessionId: string) => string;
   readonly completionPath: (sessionId: string, completionId: string) => string;
@@ -159,7 +158,6 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         sessionFile,
         sessionLockPath: (sessionId) => sessionFile(sessionId, "delivery.lock"),
         sessionLeasePath: (sessionId, kind) => sessionFile(sessionId, kind),
-        sessionStartLockPath: (sessionId) => sessionFile(sessionId, "start"),
         sessionCodexLogPath: (sessionId) => sessionFile(sessionId, "codex.log"),
         sessionCompletionsLockPath: (sessionId) =>
           sessionFile(sessionId, "completions.lock"),

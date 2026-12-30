@@ -12,7 +12,6 @@ import {
   ConfigProvider,
   Effect,
   Exit,
-  Fiber,
   FileSystem,
   Layer,
   Path,
@@ -29,7 +28,6 @@ import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
-import { FileLock } from "../platform/file-lock";
 import { KERNEL_PROTOCOL, Leases, readAdapterLeaf } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
@@ -398,31 +396,21 @@ describe.concurrent("integration/codex-adapter", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("starts anew for a task that comes back while its adapter is ending", () =>
+  it.live("starts anew for a task that comes back after its adapter retires", () =>
     Effect.gen(function* () {
       const task = yield* codexTask();
-      const starting = yield* Scope.fork(yield* Scope.Scope);
       const waiting = yield* Scope.fork(yield* Scope.Scope);
-      const comeBack = yield* Effect.gen(function* () {
+      yield* Effect.gen(function* () {
         const home = yield* StateHome;
         const leases = yield* Leases;
-        const fileLock = yield* FileLock;
         yield* leases
           .supersede(home.sessionLeasePath(task.session, "wait"))
           .pipe(Scope.provide(waiting));
         yield* eventually(task.noAdapter);
-        yield* fileLock
-          .acquireForStart(home.sessionStartLockPath(task.session))
-          .pipe(Scope.provide(starting));
-        // An ending adapter lets go of its wait lease, then the start lock.
-        return yield* Effect.forkScoped(task.inCodex(["server", "start", task.page]));
       }).pipe(Effect.provide(task.context));
 
-      yield* Fiber.join(comeBack).pipe(Effect.timeoutOption("3 seconds"));
       yield* Scope.close(waiting, Exit.void);
-      yield* Scope.close(starting, Exit.void);
-      yield* Fiber.join(comeBack);
-
+      yield* task.inCodex(["server", "start", task.page]);
       assert.isDefined(yield* task.adapter);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -1093,7 +1081,8 @@ describe.concurrent("integration/codex-adapter", () => {
         const calls = (yield* fs.readFileString(task.at("bin", "calls")))
           .trim()
           .split("\n");
-        assert.deepStrictEqual(calls, ["queue --help"]);
+        // Parent preflight before claiming + detached adapter startup check; reused commands run none.
+        assert.deepStrictEqual(calls, ["queue --help", "queue --help"]);
         const stopOut = yield* task.inCodex(
           ["hook", "--harness", "codex"],
           JSON.stringify({ hook_event_name: "Stop", session_id: task.session }),
@@ -1180,4 +1169,61 @@ describe.concurrent("integration/codex-adapter", () => {
         }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     );
   }
+
+  it.live(
+    "keeps a live adapter watching page B when page close A is immediately followed by page init B and server start B",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const task = yield* codexTask();
+        const pageB = task.at("page-b");
+        yield* Effect.addFinalizer(() =>
+          task
+            .inCodexRun(["server", "stop", pageB])
+            .pipe(
+              Effect.andThen(
+                Claims.use((c) => c.remove(pageB)).pipe(Effect.provide(task.context)),
+              ),
+              Effect.ignore,
+            ),
+        );
+
+        // Close page A so the session briefly holds zero claims, then immediately
+        // initialize and start page B.
+        yield* task.inCodex(["page", "close", task.page]);
+        yield* task.leaf(["page", "init", pageB]);
+        yield* fs.writeFileString(pathService.join(pageB, "index.html"), PAGE_HTML);
+        const startedB = JSON.parse(
+          yield* task.inCodex(["server", "start", pageB]),
+        ) as { readonly url: string };
+
+        assert.isDefined(yield* eventually(task.adapter));
+        assert.strictEqual(
+          (yield* Effect.promise(() => fetch(startedB.url))).status,
+          200,
+        );
+
+        // Confirm the live adapter actually delivers a browser comment on page B.
+        const commentId = yield* task.comment("Follow-up on page B", startedB.url);
+        yield* eventually(
+          readEvents(pageB).pipe(
+            Effect.map((events) =>
+              events.some(
+                (ev) =>
+                  ev.kind === "pickup" &&
+                  ev.phase === "queued" &&
+                  ev.events?.includes(commentId),
+              )
+                ? true
+                : undefined,
+            ),
+          ),
+        );
+        assert.strictEqual(
+          yield* fs.readFileString(task.at("bin", "queued")),
+          `${task.session}\n`,
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

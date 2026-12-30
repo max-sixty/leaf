@@ -11,6 +11,7 @@
 (() => {
   const POLL_MS = 2000;
   const HIDDEN_POLL_MS = 15000;
+  const MISSING_GRACE_POLLS = 3;
   const $ = (id) => document.getElementById(id);
   const setHidden = (el, hidden) => {
     if (el.hidden !== hidden) el.hidden = hidden;
@@ -29,6 +30,10 @@
     pages: [],
     otherPages: [],
     selectedPath: "",
+    activePage: null,
+    activeInSession: false,
+    activeIndex: 0,
+    missingPolls: 0,
     loadedEmbedUrl: "",
     tabsSig: "",
     hasLoaded: false,
@@ -36,6 +41,14 @@
     pollSeq: 0,
     timer: null,
   };
+
+  function clearSelection() {
+    state.selectedPath = "";
+    state.activePage = null;
+    state.activeInSession = false;
+    state.activeIndex = 0;
+    state.missingPolls = 0;
+  }
 
   async function fetchSnap(conv, force = false) {
     const q = new URLSearchParams();
@@ -64,8 +77,8 @@
 
   function defaultPage(pages) {
     return (
-      pages.find((p) => !p.restarting && p.questions > 0) ||
-      pages.find((p) => !p.restarting && p.threads.unread > 0) ||
+      pages.find((p) => p.questions > 0) ||
+      pages.find((p) => p.threads.unread > 0) ||
       pages[0] ||
       null
     );
@@ -74,26 +87,39 @@
   function selectedPage() {
     if (state.selectedPath) {
       const found = allPages().find((p) => p.page === state.selectedPath);
-      if (found) return found;
-      state.selectedPath = "";
+      if (found) {
+        state.activePage = found;
+        const idx = state.pages.findIndex((p) => p.page === found.page);
+        state.activeInSession = idx >= 0;
+        if (idx >= 0) state.activeIndex = idx;
+        state.missingPolls = 0;
+        return found;
+      }
+      if (state.activePage && state.missingPolls < MISSING_GRACE_POLLS) {
+        return state.activePage;
+      }
+      clearSelection();
     }
     const initial = defaultPage(state.pages);
-    if (initial) state.selectedPath = initial.page;
+    if (initial) {
+      state.selectedPath = initial.page;
+      state.activePage = initial;
+      state.activeInSession = true;
+      state.activeIndex = state.pages.findIndex((p) => p.page === initial.page);
+      state.missingPolls = 0;
+    }
     return initial;
   }
 
   function selectTab(pagePath) {
     if (state.selectedPath === pagePath) return;
     state.selectedPath = pagePath;
+    state.missingPolls = 0;
     render();
   }
 
   function tabSummary(page) {
     const parts = [page.title];
-    if (page.restarting) {
-      parts.push("Restarting…");
-      return parts.join(" · ");
-    }
     if (page.questions > 0) parts.push(`Questions ${page.questions}`);
     if (page.threads.unread > 0) parts.push(`${page.threads.unread} unread`);
     return parts.join(" · ");
@@ -118,12 +144,7 @@
     unread.className = "tab-unread";
     unread.hidden = true;
 
-    const restarting = document.createElement("span");
-    restarting.className = "tab-restarting";
-    restarting.textContent = "Restarting…";
-    restarting.hidden = true;
-
-    btn.append(title, questions, unread, restarting);
+    btn.append(title, questions, unread);
     btn.onclick = () => selectTab(page.page);
     return btn;
   }
@@ -156,19 +177,12 @@
         btn.setAttribute("aria-label", summary);
       }
 
-      const [titleEl, questionEl, unreadEl, restartingEl] = btn.children;
+      const [titleEl, questionEl, unreadEl] = btn.children;
       setText(titleEl, page.title);
-      if (page.restarting) {
-        setHidden(questionEl, true);
-        setHidden(unreadEl, true);
-        setHidden(restartingEl, false);
-      } else {
-        setHidden(restartingEl, true);
-        setHidden(questionEl, page.questions <= 0);
-        if (page.questions > 0) setText(questionEl, `Questions ${page.questions}`);
-        setHidden(unreadEl, page.threads.unread <= 0);
-        if (page.threads.unread > 0) setText(unreadEl, `${page.threads.unread} unread`);
-      }
+      setHidden(questionEl, page.questions <= 0);
+      if (page.questions > 0) setText(questionEl, `Questions ${page.questions}`);
+      setHidden(unreadEl, page.threads.unread <= 0);
+      if (page.threads.unread > 0) setText(unreadEl, `${page.threads.unread} unread`);
     }
   }
 
@@ -197,27 +211,21 @@
     const meta = document.createElement("div");
     meta.className = "meta";
 
-    if (page.restarting) {
+    if (page.questions > 0) {
       const span = document.createElement("span");
-      span.textContent = "Restarting…";
+      span.className = "meta-question";
+      span.textContent = `Questions ${page.questions}`;
       meta.appendChild(span);
-    } else {
-      if (page.questions > 0) {
-        const span = document.createElement("span");
-        span.className = "meta-question";
-        span.textContent = `Questions ${page.questions}`;
-        meta.appendChild(span);
-      }
-      if (page.threads.unread > 0) {
-        const span = document.createElement("span");
-        span.className = "meta-unread";
-        span.textContent = `${page.threads.unread} unread`;
-        meta.appendChild(span);
-      } else if (page.threads.open > 0) {
-        const span = document.createElement("span");
-        span.textContent = `${page.threads.open} open`;
-        meta.appendChild(span);
-      }
+    }
+    if (page.threads.unread > 0) {
+      const span = document.createElement("span");
+      span.className = "meta-unread";
+      span.textContent = `${page.threads.unread} unread`;
+      meta.appendChild(span);
+    } else if (page.threads.open > 0) {
+      const span = document.createElement("span");
+      span.textContent = `${page.threads.open} open`;
+      meta.appendChild(span);
     }
     const owner = document.createElement("span");
     owner.textContent = page.session_name || page.harness || "unclaimed";
@@ -234,6 +242,7 @@
     viewBtn.textContent = "View";
     viewBtn.onclick = () => {
       state.selectedPath = page.page;
+      state.missingPolls = 0;
       render();
     };
 
@@ -259,19 +268,28 @@
     const title = $("title");
     const openLink = $("open-link");
     const frame = $("frame");
-    const restartingView = $("restarting-view");
     const listView = $("list-view");
     const emptySession = $("empty-session");
     const otherSection = $("other-section");
     const otherList = $("other-list");
 
     if (active) {
-      const inSession = state.pages.some((p) => p.page === active.page);
-      if (inSession && state.pages.length > 1) {
+      const presentInSession = state.pages.some((p) => p.page === active.page);
+      const inSession = presentInSession || state.activeInSession;
+      let sessionPages = state.pages;
+      if (inSession && !presentInSession) {
+        sessionPages = [...state.pages];
+        sessionPages.splice(
+          Math.min(state.activeIndex, sessionPages.length),
+          0,
+          active,
+        );
+      }
+      if (inSession && sessionPages.length > 1) {
         setHidden(bar, false);
         setHidden(tabs, false);
         setHidden(backBar, true);
-        syncTabs(tabs, state.pages, active);
+        syncTabs(tabs, sessionPages, active);
       } else if (!inSession) {
         setHidden(bar, false);
         setHidden(tabs, true);
@@ -288,19 +306,6 @@
 
       setHidden(listView, true);
       const targetUrl = active.embed_url || active.url;
-      if (active.restarting && state.loadedEmbedUrl !== targetUrl) {
-        // Arrived mid-restart with no live document already loaded for this URL:
-        // avoid navigating the iframe into an unreachable port.
-        setHidden(frame, true);
-        if (state.loadedEmbedUrl) {
-          frame.src = "about:blank";
-          state.loadedEmbedUrl = "";
-        }
-        setHidden(restartingView, false);
-        return;
-      }
-
-      setHidden(restartingView, true);
       setHidden(frame, false);
       if (state.loadedEmbedUrl !== targetUrl) {
         frame.src = targetUrl;
@@ -313,7 +318,6 @@
     setHidden(tabs, true);
     setHidden(backBar, true);
     setHidden(frame, true);
-    setHidden(restartingView, true);
     if (state.loadedEmbedUrl) {
       frame.src = "about:blank";
       state.loadedEmbedUrl = "";
@@ -353,7 +357,7 @@
   });
 
   $("back-btn").addEventListener("click", () => {
-    state.selectedPath = "";
+    clearSelection();
     render();
   });
 
@@ -377,7 +381,7 @@
     const convChanged = conv !== state.lastConv;
     if (convChanged) {
       state.lastConv = conv;
-      state.selectedPath = "";
+      clearSelection();
       state.etag = "";
     }
     const seq = ++state.pollSeq;
@@ -387,12 +391,24 @@
       const clearedError = Boolean(state.lastError);
       state.hasLoaded = true;
       state.lastError = "";
-      if (!snap.unchanged || clearedError || convChanged) {
+      let changed = clearedError || convChanged;
+      if (!snap.unchanged || changed) {
         state.etag = snap.etag || "";
         state.pages = snap.pages || [];
         state.otherPages = snap.otherPages || [];
-        render();
+        changed = true;
       }
+      if (state.selectedPath && state.activePage) {
+        if (allPages().some((p) => p.page === state.selectedPath)) {
+          state.missingPolls = 0;
+        } else {
+          state.missingPolls += 1;
+          if (state.missingPolls >= MISSING_GRACE_POLLS) {
+            changed = true;
+          }
+        }
+      }
+      if (changed) render();
     } catch (error) {
       if (seq !== state.pollSeq) return;
       // Preserve last good UI state on transient restarts, but surface failures

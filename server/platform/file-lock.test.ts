@@ -556,45 +556,6 @@ describe("FileLock", () => {
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it.live(
-    "StartLock closes parent fd WITHOUT LOCK_UN so inherited child keeps lock held until exit",
-    () =>
-      Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-st-" });
-        const startPath = path.join(dir, "serving.lock");
-
-        const startScope = yield* Scope.make();
-        const startLock = yield* locks
-          .acquireForStart(startPath)
-          .pipe(Scope.provide(startScope));
-
-        const childScope = yield* Scope.make();
-        const child = yield* spawner
-          .spawn(
-            ChildProcess.make(process.execPath, ["-e", "await Bun.sleep(60000);"], {
-              stdin: "ignore",
-              stdout: "ignore",
-              stderr: "ignore",
-              additionalFds: { fd3: startLock.fd },
-            }),
-          )
-          .pipe(Scope.provide(childScope));
-
-        // Parent closes its StartLock scope: must NOT unlock! Child still holds it.
-        yield* Scope.close(startScope, Exit.void);
-        assert.isTrue(yield* locks.probeHeld(startPath));
-        assert.isTrue(Option.isNone(yield* locks.takeLease(startPath)));
-
-        // Once child exits, kernel releases the open-file description lock.
-        yield* Scope.close(childScope, Exit.void);
-        assert.isFalse(yield* locks.probeHeld(startPath));
-        assert.isFalse(yield* child.isRunning);
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
-  );
-
   it.live("waits for a held lock once its copy of Leaf is gone", () => {
     const RealWorker = globalThis.Worker;
     return Effect.gen(function* () {

@@ -492,13 +492,14 @@ export const withCheckedSource = <A, E, R>(
 /**
  * Open a page transaction with the saved source activated.
  *
- * When `options.held` still matches `sourceStamp` and the active revision,
- * skips `checkSource` entirely. Otherwise checks the saved source ahead of
- * taking `events.jsonl`'s lock, re-checks under lock only if the log or source
- * changed meanwhile, catches write OS errors (`ENOSPC`/`EACCES`/`EROFS`) into
- * clean `activation.error` prose (leaving `held` null so the next read
- * retries), and passes the already-parsed active `LoadedRevision` to `use` so
- * callers avoid re-parsing.
+ * When `options.held` is supplied, takes `events.jsonl`'s lock directly and
+ * checks `sourceStamp` once; on a warm match it skips `checkSource` without a
+ * second `sourceStamp`. On a cold start or a warm mismatch, releases the lock
+ * and checks the saved source ahead of taking `events.jsonl`'s lock, re-checks
+ * under lock only if the log or source changed meanwhile, catches write OS
+ * errors (`ENOSPC`/`EACCES`/`EROFS`) into clean `activation.error` prose
+ * (leaving `held` null so the next read retries), and seeds `RevisionCache`
+ * with the already-parsed active `LoadedRevision` so callers avoid re-parsing.
  */
 export const withActivatedPage = <A, E, R>(
   pageDir: string,
@@ -513,73 +514,103 @@ export const withActivatedPage = <A, E, R>(
     const resolvedPageDir = yield* canonicalPath(pageDir);
     yield* actingOn(resolvedPageDir);
     const { held } = options;
-    const pre = yield* preCheckSource(resolvedPageDir, held);
+    const revisionCache = yield* RevisionCache;
 
-    return yield* withPageTransaction(resolvedPageDir, options, (tx) =>
-      Effect.gen(function* () {
-        const postStamp = yield* sourceStamp(tx.pageDir);
-        if (heldMatches(held, postStamp, tx.events)) {
-          const activation: Activation = { ...held.activation, created: false };
-          return yield* use({
-            tx,
-            stamp: postStamp,
-            activation,
-            held: { stamp: postStamp, activation },
-            checked: null,
-            activeReading: null,
-          });
-        }
-
-        const checked = yield* resolveCheckedUnderLock(tx, pre, postStamp);
-
-        let writeFailed = false;
-        const activation = yield* activateCheckedSource(tx, checked, options.now).pipe(
-          Effect.catchTag("PlatformError", (err) => {
-            writeFailed = true;
-            return Effect.succeed<Activation>({
-              revision: latestRevision(tx.events),
-              error: `Leaf couldn’t save this version (${systemErrorMessage(err)}). It goes live once Leaf can write it`,
-              created: false,
-            });
-          }),
-        );
-
-        let activeReading: LoadedRevision | null = null;
-        if (
-          activation.error === null &&
-          activation.revision !== null &&
-          checked.artifact !== null &&
-          (activation.created || checked.revision.unchanged)
-        ) {
-          const revEvent = revisionEvents(tx.events).get(activation.revision);
-          if (revEvent?.activation !== undefined) {
-            activeReading = buildLoadedRevision({
-              revision: activation.revision,
-              name: revEvent.activation,
-              activatedAt: revEvent.ts,
-              artifact: checked.artifact,
-              reading: checked.reading,
-            });
-          }
-        }
-
-        const nextHeld: HeldActivation | null = writeFailed
-          ? null
-          : {
-              stamp: postStamp,
-              activation: { ...activation, created: false },
+    const run = (
+      pre: {
+        readonly stamp: string;
+        readonly events: ReadonlyArray<EventRecord> | null;
+        readonly checked: SourceCheck | null;
+      } | null,
+    ) =>
+      withPageTransaction(resolvedPageDir, options, (tx) =>
+        Effect.gen(function* () {
+          const postStamp = yield* sourceStamp(tx.pageDir);
+          if (heldMatches(held, postStamp, tx.events)) {
+            const activation: Activation = { ...held.activation, created: false };
+            return {
+              _tag: "done" as const,
+              value: yield* use({
+                tx,
+                stamp: postStamp,
+                activation,
+                held: { stamp: postStamp, activation },
+                checked: null,
+                activeReading: null,
+              }),
             };
+          }
+          if (pre === null) return { _tag: "recheck" as const };
 
-        return yield* use({
-          tx,
-          stamp: postStamp,
-          activation,
-          held: nextHeld,
-          checked,
-          activeReading,
-        });
-      }),
-    );
+          const checked = yield* resolveCheckedUnderLock(tx, pre, postStamp);
+
+          let writeFailed = false;
+          const activation = yield* activateCheckedSource(
+            tx,
+            checked,
+            options.now,
+          ).pipe(
+            Effect.catchTag("PlatformError", (err) => {
+              writeFailed = true;
+              return Effect.succeed<Activation>({
+                revision: latestRevision(tx.events),
+                error: `Leaf couldn’t save this version (${systemErrorMessage(err)}). It goes live once Leaf can write it`,
+                created: false,
+              });
+            }),
+          );
+
+          let activeReading: LoadedRevision | null = null;
+          if (
+            activation.error === null &&
+            activation.revision !== null &&
+            checked.artifact !== null &&
+            (activation.created || checked.revision.unchanged)
+          ) {
+            const revEvent = revisionEvents(tx.events).get(activation.revision);
+            if (revEvent?.activation !== undefined) {
+              const built = buildLoadedRevision({
+                revision: activation.revision,
+                name: revEvent.activation,
+                activatedAt: revEvent.ts,
+                artifact: checked.artifact,
+                reading: checked.reading,
+              });
+              activeReading =
+                checked.composed !== null
+                  ? yield* revisionCache.seed(tx.pageDir, built, checked.composed)
+                  : built;
+            }
+          }
+
+          const nextHeld: HeldActivation | null = writeFailed
+            ? null
+            : {
+                stamp: postStamp,
+                activation: { ...activation, created: false },
+              };
+
+          return {
+            _tag: "done" as const,
+            value: yield* use({
+              tx,
+              stamp: postStamp,
+              activation,
+              held: nextHeld,
+              checked,
+              activeReading,
+            }),
+          };
+        }),
+      );
+
+    if (held !== undefined) {
+      const attempt = yield* run(null);
+      if (attempt._tag === "done") return attempt.value;
+    }
+    const checkedAttempt = yield* run(yield* preCheckSource(resolvedPageDir));
+    if (checkedAttempt._tag === "done") return checkedAttempt.value;
+    return yield* Effect.die(new Error("unreachable activation recheck state"));
   });
 
 /**

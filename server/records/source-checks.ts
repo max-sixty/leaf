@@ -26,7 +26,11 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "../source/html";
-import { loadSelectableWidgetPackages, readPageCandidate } from "../source/layer";
+import {
+  type ComposedPage,
+  loadSelectableWidgetPackages,
+  readPageCandidate,
+} from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
@@ -118,6 +122,7 @@ const FIRST_REVISION: Transition = {
 export interface SourceCheck {
   readonly reading: SourceReading;
   readonly registry: ComposedRegistry | null;
+  readonly composed: ComposedPage | null;
   readonly errors: ReadonlyArray<CheckFinding>;
   /** What the check advises without refusing the source. */
   readonly notes: ReadonlyArray<CheckFinding>;
@@ -928,6 +933,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     return {
       reading: EMPTY_READING,
       registry: null,
+      composed: null,
       errors: [error],
       notes: [],
       declarations: {},
@@ -962,6 +968,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
           EMPTY_COMPOSED_REGISTRY,
         ),
         registry: null,
+        composed: null,
         errors: typed,
         notes: [],
         declarations: {},
@@ -1014,6 +1021,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   return {
     reading,
     registry,
+    composed: pageCandidate,
     errors,
     notes: allFindings.filter((f) => !f.refuses),
     declarations: pageCandidate?.declarations ?? {},

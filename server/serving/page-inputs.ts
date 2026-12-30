@@ -463,12 +463,11 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
   names.sort();
 
-  const stamps: Array<readonly [string, string | null]> = [];
+  const entries: Array<readonly [string, string]> = [];
   for (const entryName of names) {
     if (STAGED_NAME_RE.test(entryName)) continue;
     if (UNWATCHED.has(entryName)) continue;
-    const full = pathService.join(pageDir, entryName);
-    stamps.push([entryName, yield* fileStamp(full)]);
+    entries.push([entryName, pathService.join(pageDir, entryName)]);
   }
 
   for (const tree of TREES) {
@@ -479,11 +478,14 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
     }).pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
     for (const entry of treeEntries) {
       if (STAGED_NAME_RE.test(pathService.basename(entry.fullPath))) continue;
-      stamps.push([`${tree}/${entry.relPath}`, yield* fileStamp(entry.fullPath)]);
+      entries.push([`${tree}/${entry.relPath}`, entry.fullPath]);
     }
   }
 
-  return stamps;
+  const stamps = yield* Effect.forEach(entries, ([, full]) => fileStamp(full), {
+    concurrency: 16,
+  });
+  return entries.map(([name], i) => [name, stamps[i]!] as const);
 });
 
 /**

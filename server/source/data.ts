@@ -2,7 +2,9 @@
  * Page-bound external data publications, data contracts, JMESPath resource
  * extraction, bound-file sources, and `dataVersion`.
  *
- * Pure per-call readings with zero process-global caches.
+ * Compiled contract validators and immutable verdicts are cached via `WeakMap`
+ * keyed by `DataContractSpec` (and, for `judgeDataReading`, the parsed payload
+ * object from `DATA_SOURCE_RECORD.read`).
  */
 import { type JSONValue, search as jmespathEval } from "@jmespath-community/jmespath";
 import {
@@ -39,6 +41,7 @@ import {
 } from "./registry";
 import {
   type JsonSchema,
+  type JsonSchemaValidator,
   type SchemaPathSegment,
   SchemaRecursionError,
   jsonValidator,
@@ -179,44 +182,56 @@ const formatJsonPath = (path: ReadonlyArray<SchemaPathSegment>): string => {
   return out;
 };
 
-/**
- * Validate one produced data value against its contract declaration in
- * `registry`: schema, `resources`, and `records` uniqueness.
- */
-export const payloadError = (
-  producer: string,
-  contract: string,
-  value: unknown,
-  registry: ComposedRegistry,
-): string | null => {
-  const contracts = registry.$data.contracts;
-  const declaration = Object.hasOwn(contracts, contract)
-    ? contracts[contract]
-    : undefined;
-  if (declaration === undefined) {
-    const declared = Object.keys(contracts).sort();
-    return `${producer} uses undeclared contract ${formatQuoted(contract)}; available contracts are ${JSON.stringify(declared)}`;
-  }
+interface ContractValidationEntry {
+  readonly validator: JsonSchemaValidator;
+  readonly verdicts: WeakMap<
+    object,
+    readonly [contract: string, detail: string | null]
+  >;
+}
 
+const contractValidationCache = new WeakMap<
+  DataContractSpec,
+  ContractValidationEntry
+>();
+
+const contractEntry = (declaration: DataContractSpec): ContractValidationEntry => {
+  let entry = contractValidationCache.get(declaration);
+  if (entry === undefined) {
+    entry = {
+      validator: jsonValidator(declaration.schema as JsonSchema),
+      verdicts: new WeakMap(),
+    };
+    contractValidationCache.set(declaration, entry);
+  }
+  return entry;
+};
+
+const validateContractDetail = (
+  contract: string,
+  declaration: DataContractSpec,
+  value: unknown,
+  validator: JsonSchemaValidator,
+): string | null => {
   const validation = Result.try({
-    try: () => jsonValidator(declaration.schema as JsonSchema)(value),
+    try: () => validator(value),
     catch: (error) => error,
   });
   if (Result.isFailure(validation)) {
     if (validation.failure instanceof SchemaRecursionError) {
-      return `${producer} contract ${formatQuoted(contract)} could not validate its value: a recursive reference did not terminate`;
+      return `contract ${formatQuoted(contract)} could not validate its value: a recursive reference did not terminate`;
     }
     throw validation.failure;
   }
   const validationError = validation.success;
 
   if (validationError !== null) {
-    return `${producer} value is invalid for contract ${formatQuoted(contract)} at ${formatJsonPath(validationError.path)}: ${validationError.message}`;
+    return `value is invalid for contract ${formatQuoted(contract)} at ${formatJsonPath(validationError.path)}: ${validationError.message}`;
   }
 
   const urls = resourceUrls(value, declaration);
   if (Result.isFailure(urls)) {
-    return `${producer} contract ${formatQuoted(contract)}: ${urls.failure.message}`;
+    return `contract ${formatQuoted(contract)}: ${urls.failure.message}`;
   }
 
   const records = declaration.records ?? undefined;
@@ -226,7 +241,7 @@ export const payloadError = (
     const items = (value as Record<string, unknown>)[itemsField];
     if (items !== undefined && items !== null) {
       if (!Array.isArray(items)) {
-        return `${producer} contract ${formatQuoted(contract)} record field ${formatQuoted(itemsField)} must be an array`;
+        return `contract ${formatQuoted(contract)} record field ${formatQuoted(itemsField)} must be an array`;
       }
       const keys = new Set<string>();
       const duplicates = new Set<string>();
@@ -237,18 +252,58 @@ export const payloadError = (
             ? (item as Record<string, unknown>)[keyField]
             : undefined;
         if (typeof key !== "string" || key.length === 0) {
-          return `${producer} contract ${formatQuoted(contract)} record ${i} needs a non-empty string ${formatQuoted(keyField)}`;
+          return `contract ${formatQuoted(contract)} record ${i} needs a non-empty string ${formatQuoted(keyField)}`;
         }
         if (keys.has(key)) duplicates.add(key);
         keys.add(key);
       }
       if (duplicates.size > 0) {
-        return `${producer} contract ${formatQuoted(contract)} record keys must be unique; repeated ${JSON.stringify([...duplicates].sort())}`;
+        return `contract ${formatQuoted(contract)} record keys must be unique; repeated ${JSON.stringify([...duplicates].sort())}`;
       }
     }
   }
   return null;
 };
+
+const checkPayloadError = (
+  producer: string,
+  contract: string,
+  value: unknown,
+  registry: ComposedRegistry,
+  cacheVerdict: boolean,
+): string | null => {
+  const contracts = registry.$data.contracts;
+  const declaration = Object.hasOwn(contracts, contract)
+    ? contracts[contract]
+    : undefined;
+  if (declaration === undefined) {
+    const declared = Object.keys(contracts).sort();
+    return `${producer} uses undeclared contract ${formatQuoted(contract)}; available contracts are ${JSON.stringify(declared)}`;
+  }
+
+  const cached = contractEntry(declaration);
+  const canCache = cacheVerdict && typeof value === "object" && value !== null;
+  let detail: string | null;
+  const hit = canCache ? cached.verdicts.get(value) : undefined;
+  if (hit !== undefined && hit[0] === contract) {
+    detail = hit[1];
+  } else {
+    detail = validateContractDetail(contract, declaration, value, cached.validator);
+    if (canCache) cached.verdicts.set(value, [contract, detail]);
+  }
+  return detail === null ? null : `${producer} ${detail}`;
+};
+
+/**
+ * Validate one produced data value against its contract declaration in
+ * `registry`: schema, `resources`, and `records` uniqueness.
+ */
+export const payloadError = (
+  producer: string,
+  contract: string,
+  value: unknown,
+  registry: ComposedRegistry,
+): string | null => checkPayloadError(producer, contract, value, registry, false);
 
 interface DataBindingSeat {
   readonly ordinal: number;
@@ -438,11 +493,12 @@ export const judgeDataReading = <
   registry: ComposedRegistry,
 ): T => {
   if (!Object.hasOwn(reading, "value")) return reading;
-  const err = payloadError(
+  const err = checkPayloadError(
     `source ${formatQuoted(sourceName)}`,
     reading.contract,
     reading.value,
     registry,
+    true,
   );
   if (err === null) return reading;
   const { value: _v, ...rest } = reading;

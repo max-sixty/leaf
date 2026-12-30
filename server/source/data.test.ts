@@ -4,10 +4,12 @@ import { describe, expect, it } from "vitest";
 import { FILE_BINDINGS_FILE } from "../storage/files";
 import {
   DATA_SOURCE_RECORD,
+  type DataSourceEntry,
   dataDocumentReadings,
   dataVersion,
   declaredDataBindings,
   jmespathSearch,
+  judgeDataReading,
   mergeDataDocumentReadings,
   payloadError,
   readData,
@@ -382,5 +384,93 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
         expect(yield* read).toMatchObject({ run: "run-2", value: 2 });
       }),
     );
+  });
+
+  it("caches judgeDataReading verdicts by contract spec, contract name, and value object", () => {
+    let reads = 0;
+    const value = {
+      get count() {
+        reads += 1;
+        return 1;
+      },
+    };
+    const spec = {
+      description: "",
+      schema: {
+        type: "object",
+        properties: { count: { type: "integer" } },
+        required: ["count"],
+      },
+    };
+    const reg: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      $data: { description: "", contracts: { first: spec, second: spec } },
+    };
+    const entry: DataSourceEntry = {
+      contract: "first",
+      revision: "0000000000000000",
+      run: "run-1",
+      updated: "2026-01-01T00:00:00Z",
+      value,
+    };
+
+    expect(judgeDataReading("s", entry, reg).error).toBeUndefined();
+    const afterFirst = reads;
+    expect(afterFirst).toBeGreaterThan(0);
+
+    // Same spec, contract name, and value object hits cache.
+    expect(judgeDataReading("s", entry, reg).error).toBeUndefined();
+    expect(reads).toBe(afterFirst);
+
+    // Different contract name sharing the same spec object re-validates.
+    expect(
+      judgeDataReading("s", { ...entry, contract: "second" }, reg).error,
+    ).toBeUndefined();
+    expect(reads).toBeGreaterThan(afterFirst);
+
+    // A new spec object invalidates the cache.
+    const afterSecond = reads;
+    const nextReg: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      $data: {
+        description: "",
+        contracts: { first: { ...spec } },
+      },
+    };
+    expect(judgeDataReading("s", entry, nextReg).error).toBeUndefined();
+    expect(reads).toBeGreaterThan(afterSecond);
+
+    // External payloadError calls always re-validate in case the caller mutated value.
+    const afterNext = reads;
+    expect(payloadError("source 's'", "first", value, nextReg)).toBeNull();
+    expect(reads).toBeGreaterThan(afterNext);
+
+    // Invalid verdict caches by contract name and preserves the caller's source name.
+    const badSpec = {
+      description: "",
+      schema: {
+        type: "object",
+        properties: { count: { type: "string" } },
+        required: ["count"],
+      },
+    };
+    const badReg: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      $data: { description: "", contracts: { first: badSpec, second: badSpec } },
+    };
+    reads = 0;
+    const errA = judgeDataReading("alpha", entry, badReg).error;
+    const afterBadA = reads;
+    const errB = judgeDataReading("beta", entry, badReg).error;
+    expect(reads).toBe(afterBadA);
+    expect(errA).toContain("source 'alpha'");
+    expect(errB).toContain("source 'beta'");
+    const errOther = judgeDataReading(
+      "beta",
+      { ...entry, contract: "second" },
+      badReg,
+    ).error;
+    expect(errOther).toContain("contract 'second'");
+    expect(reads).toBeGreaterThan(afterBadA);
   });
 });

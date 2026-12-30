@@ -13,7 +13,12 @@ import {
 } from "effect";
 import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
-import { errorCode, fileCtimeMs, fsyncDirectories, homeDir } from "../platform/fs-ops";
+import {
+  errorCode,
+  fsyncDirectories,
+  homeDir,
+  statFileStamp,
+} from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { pluginRoot } from "../platform/plugin-root";
 import { RefusedError } from "../platform/refusals";
@@ -494,32 +499,13 @@ export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function
   return found;
 });
 
-const formatFileInfoStamp = (info: FileSystem.File.Info): string => {
-  const kind = info.type === "File" ? "F" : info.type === "Directory" ? "D" : "O";
-  const mtimeMs = Option.match(info.mtime, {
-    onNone: () => 0,
-    onSome: (date) => date.getTime(),
-  });
-  const ino = Option.getOrElse(info.ino, () => 0n);
-  return `${kind}:${info.size}:${mtimeMs}:${ino}:${info.mode}`;
-};
-
 /**
- * Async metadata fingerprint of one path via Effect's `FileSystem`
- * (`kind:size:mtimeMs:ino:mode:ctimeMs`), or `null` when absent. Includes
- * `ctimeMs` (or `-` for non-regular files) so mtime-restored rewrites and
- * sub-millisecond writes on kernels with sub-ms ctime granularity move the
- * stamp (see #11790).
+ * Async metadata fingerprint of one path (`kind:size:mtimeMs:ino:mode:ctimeNs`),
+ * or `null` when absent. Includes `ctimeNs` (or `-` for non-regular files) so
+ * mtime-restored and sub-millisecond writes move the stamp (see #11790).
  */
-export const fileStamp = Effect.fnUntraced(function* (
-  filePath: string,
-): Effect.fn.Return<string | null, never, FileSystem.FileSystem> {
-  const info = yield* statIfExists(filePath).pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
-  if (info === undefined) return null;
-  return `${formatFileInfoStamp(info)}:${(yield* fileCtimeMs(filePath)) ?? "-"}`;
-});
+export const fileStamp = (filePath: string): Effect.Effect<string | null> =>
+  statFileStamp(filePath);
 
 export interface MetadataStampTarget {
   readonly files?:
@@ -535,8 +521,7 @@ export interface MetadataStampTarget {
 
 /**
  * Async metadata fingerprint across a fixed list of files and directory trees
- * using Effect `FileSystem` without blocking the event loop or descending into
- * symlinked directories.
+ * without blocking the event loop or descending into symlinked directories.
  */
 export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
   target: MetadataStampTarget,
@@ -547,23 +532,27 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const parts: Array<string> = [];
+  const entries: Array<{
+    readonly label: string;
+    readonly type: string | null;
+    readonly fullPath: string;
+  }> = [];
 
   for (const [label, fullPath] of target.files ?? []) {
-    parts.push(`${label}:${(yield* fileStamp(fullPath)) ?? "-"}`);
+    entries.push({ label, type: null, fullPath });
   }
 
   const walk = Effect.fnUntraced(function* (
     dirPath: string,
     prefix: string,
   ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
-    const entries = yield* fs.readDirectoryEntries(dirPath).pipe(
+    const dirEntries = yield* fs.readDirectoryEntries(dirPath).pipe(
       Effect.map((list) =>
         [...list].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
       ),
       Effect.orElseSucceed(() => [] as const),
     );
-    for (const entry of entries) {
+    for (const entry of dirEntries) {
       const fullPath = pathService.join(dirPath, entry.name);
       const label = `${prefix}/${entry.name}`;
       if (entry.type === "Directory") {
@@ -571,12 +560,20 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
         continue;
       }
       // The entry's own type tells a file from a link to where that file was moved.
-      parts.push(`${label}:${entry.type}:${yield* fileStamp(fullPath)}`);
+      entries.push({ label, type: entry.type, fullPath });
     }
   });
 
   for (const dir of target.dirs ?? []) {
     yield* walk(dir.path, dir.prefix);
   }
-  return parts.join("|");
+
+  const stamps = yield* Effect.forEach(entries, ({ fullPath }) => fileStamp(fullPath), {
+    concurrency: 16,
+  });
+  return entries
+    .map(({ label, type }, i) =>
+      type === null ? `${label}:${stamps[i] ?? "-"}` : `${label}:${type}:${stamps[i]}`,
+    )
+    .join("|");
 });

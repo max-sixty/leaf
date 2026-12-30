@@ -792,4 +792,64 @@ describe("records/activation", () => {
       }),
     );
   });
+
+  it("seeds RevisionCache on cold activation and checks sourceStamp once on warm hit", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* makeTempPage(BASE_PLAN_PAGE);
+        const layerPath = pathService.join(pageDir, "layer.json");
+
+        // Cold activation seeds RevisionCache so loadRevision returns the exact reading.
+        const cold = yield* withActivatedPage(pageDir, ({ tx, held, activeReading }) =>
+          Effect.succeed({ held, events: tx.events, activeReading }),
+        );
+        expect(cold.held).not.toBeNull();
+        expect(cold.activeReading).not.toBeNull();
+        const cached = yield* loadRevision(pageDir, 1, cold.events);
+        expect(cached).toBe(cold.activeReading);
+
+        // Warm hit takes the lock directly and reads layer.json inside sourceStamp once.
+        let layerReads = 0;
+        const countingFs = FileSystem.make({
+          ...fs,
+          readFile: (target) => {
+            if (target === layerPath) layerReads += 1;
+            return fs.readFile(target);
+          },
+        });
+        const warm = yield* withActivatedPage(
+          pageDir,
+          ({ checked, activation }) =>
+            Effect.succeed({ wasChecked: checked !== null, activation }),
+          { held: cold.held! },
+        ).pipe(Effect.provideService(FileSystem.FileSystem, countingFs));
+        expect(warm.wasChecked).toBe(false);
+        expect(warm.activation.created).toBe(false);
+        expect(layerReads).toBe(1);
+
+        // Warm mismatch releases the lock, re-checks outside lock, and seeds the new revision.
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          BASE_PLAN_PAGE.replace("<title>t</title>", "<title>updated</title>"),
+        );
+        const moved = yield* withActivatedPage(
+          pageDir,
+          ({ tx, checked, activeReading, activation }) =>
+            Effect.succeed({
+              wasChecked: checked !== null,
+              events: tx.events,
+              activeReading,
+              activation,
+            }),
+          { held: cold.held! },
+        );
+        expect(moved.wasChecked).toBe(true);
+        expect(moved.activation.revision).toBe(2);
+        expect(moved.activation.created).toBe(true);
+        expect(yield* loadRevision(pageDir, 2, moved.events)).toBe(moved.activeReading);
+      }),
+    );
+  });
 });

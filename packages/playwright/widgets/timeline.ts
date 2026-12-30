@@ -6,7 +6,6 @@
 import {
   Effect,
   Html,
-  HtmlMount,
   Mount,
   Positioning,
   Queue,
@@ -15,6 +14,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { asReadingRegion } from "/runtime/effect-widget.js";
+import { observeSize } from "/runtime/lib/effect-helpers.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import {
@@ -454,7 +454,7 @@ const FollowTimeline = Mount.makeStream(
           { signal },
         );
         node.addEventListener("pointerleave", () => point(null), { signal });
-        yield* Stream.runForEach(HtmlMount.size(node), () => Effect.sync(measure)).pipe(
+        yield* Stream.runForEach(observeSize(node), () => Effect.sync(measure)).pipe(
           Effect.forkScoped,
         );
         yield* Effect.addFinalizer(() => Effect.sync(() => endScrub()));

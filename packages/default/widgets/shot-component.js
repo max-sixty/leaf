@@ -79,7 +79,6 @@ import {
   Effect,
   Html,
   HtmlCommand,
-  HtmlMount,
   Layer,
   Mount,
   Option,
@@ -105,7 +104,7 @@ import {
 import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, noop, Press } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, observeSize, Press } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -396,6 +395,13 @@ const AnnounceLayout = Mount.makeStream(
       Stream.tap(() => Effect.sync(() => layoutChanged(stage))),
       Stream.drain,
     ),
+);
+// Hears which of its two names shot.css shows a capture by, its frame's or the header's;
+// both captures' change together.
+export const WatchName = Mount.makeStream("WatchShotName", {}, (label             ) =>
+  observeSize(label).pipe(
+    Stream.map(() => Message.NamesMoved({ named: label.checkVisibility() })),
+  ),
 );
 const SyncPanes = Mount.makeStream("SyncShotPanes", {}, (canvas                ) =>
   listenEvents       ((_send, signal) => {
@@ -845,16 +851,6 @@ function shotFrame(
   const name = h.div
     .class("lf-shot-frame-label")
     .attrs({ ...generated, "data-lf-state": side });
-  // Hears which of its two names shot.css shows a capture by, its frame's or the
-  // header's; both captures' change together.
-  const watched =
-    side === "before"
-      ? name.onMount(
-          HtmlMount.Size().pipe(
-            Mount.map(({ width }) => Message.NamesMoved({ named: width > 0 })),
-          ),
-        )
-      : name;
   return (
     model.view === "slider"
       ? frame.on("click", (press) =>
@@ -862,7 +858,9 @@ function shotFrame(
         )
       : frame
   ).children(
-    watched.children(caption(h, side, label, model.named)),
+    (side === "before" ? name.onMount(WatchName()) : name).children(
+      caption(h, side, label, model.named),
+    ),
     shotViewport(h, side, label, model, shown, alt),
   );
 }

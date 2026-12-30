@@ -3,10 +3,7 @@
 
    A host's runtime, each widget's module and a page's own script schedule through this
    module, and so through the one queue it holds: `nextRender`, `nextFrame` and
-   `cancelRender` for callbacks, and `sizeObserver` in place of `new ResizeObserver`
-   (apart from single-element widget mounts using `HtmlMount.Size` / `HtmlMount.size`
-   from `/vendor/effect-ui.js`, which use a raw `ResizeObserver` and bypass this
-   module's delivery tracking and `deliveringSizes` deferral).
+   `cancelRender` for callbacks, and `sizeObserver` in place of `new ResizeObserver`.
 
    The pass takes one animation frame and works through every queued callback in it, in
    the order they were queued. `nextRender` asked for from inside that pass runs in the

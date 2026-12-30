@@ -16,7 +16,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 
-import { cancelRender, nextRender } from "./frame-pass.js";
+import { cancelRender, nextRender, sizeObserver } from "./frame-pass.js";
 
 /** A `Schema.declare` whose `Schema.toEquivalence` is strict reference equality
  *  (`===`), for Mount args and Model fields holding opaque data snapshots that must
@@ -55,6 +55,22 @@ export const listenEvents =      (
       if (cleanup) yield* Effect.addFinalizer(() => Effect.sync(cleanup));
     }),
   );
+
+/** Stream of `ResizeObserverEntry` deliveries for `target`, backed by `sizeObserver`
+ *  (`frame-pass.js`) so Leaf's settled reading and `deliveringSizes` deferral track
+ *  each delivery, disconnecting when the stream's scope closes. */
+export const observeSize = (
+  target         ,
+  options                        ,
+)                                     =>
+  listenEvents((send) => {
+    const observer = sizeObserver((entries) => {
+      const entry = entries.at(-1);
+      if (entry) send(entry);
+    });
+    observer.observe(target, options);
+    return () => observer.disconnect();
+  });
 
 /** Holds what `register` registers, such as a reader of the document's events, for as
  *  long as the scope stands, and withdraws it through what `register` returns as the

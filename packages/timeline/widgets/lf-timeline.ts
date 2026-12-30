@@ -33,7 +33,6 @@ import {
   Effect,
   Html,
   HtmlCommand,
-  HtmlMount,
   Mount,
   Queue,
   Schema,
@@ -59,7 +58,7 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { nextPass, noop } from "/runtime/lib/effect-helpers.js";
+import { nextPass, noop, observeSize } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { paper } from "/runtime/lib/paper.js";
 import { clamp } from "/runtime/lib/rect.js";
@@ -331,7 +330,7 @@ const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
       Stream.succeed(undefined),
       Stream.fromEventListener(document.fonts, "loadingdone"),
       Stream.fromEventListener(paper, "change"),
-      HtmlMount.size(node).pipe(Stream.tap(() => nextPass)),
+      observeSize(node).pipe(Stream.tap(() => nextPass)),
     ],
     { concurrency: "unbounded" },
   ).pipe(

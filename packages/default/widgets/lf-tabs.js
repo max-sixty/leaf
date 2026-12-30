@@ -19,7 +19,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlMount,
   ListNavigation,
   Mount,
   Option,
@@ -61,7 +60,7 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { contents } from "/runtime/lib/effect-helpers.js";
+import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { statusSvg,                 } from "/runtime/lib/status-mark.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
@@ -344,7 +343,7 @@ export const FollowStrip = Mount.makeStream(
     if (!host) return Stream.empty;
     const top = (tab                ) => tab?.getBoundingClientRect().top;
     let height = strip.clientHeight;
-    const sizes = HtmlMount.size(strip).pipe(
+    const sizes = observeSize(strip).pipe(
       Stream.map(()             => {
         if (!side) {
           const wrapped = top(strip.firstElementChild) !== top(strip.lastElementChild);

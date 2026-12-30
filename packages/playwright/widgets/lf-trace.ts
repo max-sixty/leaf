@@ -16,7 +16,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlMount,
   HtmlSubscription,
   Mount,
   Option,
@@ -55,7 +54,7 @@ import {
   buttonAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, observeSize, strictRef } from "/runtime/lib/effect-helpers.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { placedTip, TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -510,8 +509,8 @@ const ImageCanvas = Mount.makeStream(
   { args: { drags: Drags } },
   (canvas: HTMLElement, initial, changes) => {
     let { drags } = initial;
-    const sizes = HtmlMount.size(canvas).pipe(
-      Stream.map(({ width, height }) =>
+    const sizes = observeSize(canvas).pipe(
+      Stream.map(({ contentRect: { width, height } }) =>
         Message.MeasuredCanvas({ canvas: width && height ? { width, height } : null }),
       ),
     );

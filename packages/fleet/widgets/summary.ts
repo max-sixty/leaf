@@ -32,7 +32,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlMount,
   Mount,
   Schema,
   Stream,
@@ -54,7 +53,7 @@ import {
   ThreadPart,
 } from "/runtime/threads.js";
 import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, nextDraw, observeSize } from "/runtime/lib/effect-helpers.js";
 import { inlineText, quotedInline } from "/runtime/lib/inline.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/words.js";
@@ -218,7 +217,7 @@ const KeepsPlace = Mount.makeStream(
 // Whether the summary has room for the goals beside the chat, by the width of its head.
 const Room = Mount.makeStream("FleetSummary.room", {}, (head: HTMLElement) => {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-  return HtmlMount.size(head).pipe(
+  return observeSize(head).pipe(
     Stream.map(() => Message.Narrowed({ narrow: head.offsetWidth < 50 * rem })),
   );
 });

@@ -46,7 +46,6 @@ export {
   HtmlCommand,
   HtmlHead,
   HtmlKeyboard,
-  HtmlMount,
   HtmlSubscription,
 } from "effect/ui/html";
 export {

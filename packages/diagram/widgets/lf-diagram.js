@@ -16,7 +16,6 @@ import {
   Component,
   Effect,
   Html,
-  HtmlMount,
   Mount,
   Option,
   Queue,
@@ -34,7 +33,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { nextPass } from "/runtime/lib/effect-helpers.js";
+import { nextPass, observeSize } from "/runtime/lib/effect-helpers.js";
 import { labelWords } from "/runtime/lib/words.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native classic
@@ -165,8 +164,8 @@ export function widthToDraw(
 // drawing lays out in the frame after a change, never in the size delivery the drawing
 // would resize.
 const rooms = (node             ) =>
-  HtmlMount.size(node).pipe(
-    Stream.map(({ width }) => Math.floor(width)),
+  observeSize(node).pipe(
+    Stream.map(({ contentRect }) => Math.floor(contentRect.width)),
     Stream.changes,
     Stream.tap(() => nextPass),
   );

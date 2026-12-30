@@ -18,7 +18,7 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { appendComment, appendEvent } from "../records/test-helpers";
-import { keyCookieSpecs } from "../serving/security";
+import { keyCookieSpec } from "../serving/security";
 import { PageServices } from "../serving/service-record";
 import { isRunningLeaf, installProvenance, provenanceLabel } from "../source/layer";
 import { canonicalPath } from "../storage/files";
@@ -1428,11 +1428,8 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
     () =>
       withDir("leaf-agy-misc-", (dir, fs, p) =>
         Effect.gen(function* () {
-          const framed = [["none", true, true]];
-          const plain = [
-            ["lax", false, false],
-            ["strict", false, false],
-          ];
+          const framed = ["none", true, true];
+          const plain = ["lax", false, false];
           for (const [host, dest, site, want] of [
             ["127.0.0.1:41234", "iframe", "same-site", framed],
             ["localhost:41234", "frame", "cross-site", framed],
@@ -1449,16 +1446,17 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
             ["preview.example", "iframe", "cross-site", framed],
             ["preview.example", "document", "cross-site", plain],
           ] as const) {
+            const cookie = keyCookieSpec(
+              "secret",
+              Headers.fromInput({
+                host,
+                "sec-fetch-dest": dest,
+                "sec-fetch-site": site,
+              }),
+              "http",
+            );
             assert.deepStrictEqual(
-              keyCookieSpecs(
-                "secret",
-                Headers.fromInput({
-                  host,
-                  "sec-fetch-dest": dest,
-                  "sec-fetch-site": site,
-                }),
-                "http",
-              ).map((c) => [c.sameSite, c.secure, c.partitioned]),
+              [cookie.sameSite, cookie.secure, cookie.partitioned],
               want,
             );
           }

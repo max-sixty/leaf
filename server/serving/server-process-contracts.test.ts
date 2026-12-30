@@ -75,9 +75,8 @@ import {
   MAX_POSTED_BYTES,
   NO_KEY_MESSAGE,
   NOT_JSON,
-  STRICT_COOKIE_SUFFIX,
-  checkKeyAuthorization,
   keyCookieName,
+  presentedKey,
 } from "./security";
 import {
   ServedEventResponse,
@@ -3167,7 +3166,6 @@ it.layer(ProcessContractsLayer, {
         const own = computePageRoot(pageDir, server.token);
         const another = computePageRoot(pathService.dirname(pageDir), server.token);
         const baseName = keyCookieName(server.token);
-        const strictName = `${baseName}${STRICT_COOKIE_SUFFIX}`;
 
         // 1. Unauthenticated gates, non-ASCII key refusal, 1 GiB POST immediate 401 close, WebSocket Upgrade 401.
         for (const [path, init] of [
@@ -3190,13 +3188,8 @@ it.layer(ProcessContractsLayer, {
           );
           expect(res.status, path).toBe(401);
         }
-        expect(checkKeyAuthorization(server.token, "é", {}, baseName)).toEqual({
-          authorized: false,
-          setCookie: false,
-        });
-        expect(
-          checkKeyAuthorization(server.token, "", { [baseName]: "é" }, baseName),
-        ).toEqual({ authorized: false, setCookie: false });
+        expect(presentedKey(server.token, "é", {})).toBeNull();
+        expect(presentedKey(server.token, "", { [baseName]: "é" })).toBeNull();
 
         const hugeUnauth = yield* Effect.scoped(
           Effect.gen(function* () {
@@ -3286,12 +3279,10 @@ it.layer(ProcessContractsLayer, {
         );
         expect(arrival.status).toBe(200);
         const arrivalCookies = arrival.headers.getSetCookie();
-        expect(arrivalCookies.length).toBe(2);
-        for (const cookieStr of arrivalCookies) {
-          expect(cookieStr).toContain("HttpOnly");
-          expect(cookieStr).toContain("Path=/");
-          expect(cookieStr).toContain(`Max-Age=${KEY_COOKIE_MAX_AGE_SECONDS}`);
-        }
+        expect(arrivalCookies.length).toBe(1);
+        expect(arrivalCookies[0]).toContain("HttpOnly");
+        expect(arrivalCookies[0]).toContain("Path=/");
+        expect(arrivalCookies[0]).toContain(`Max-Age=${KEY_COOKIE_MAX_AGE_SECONDS}`);
         expect(
           (yield* Effect.promise(() =>
             fetch(`${server.origin}${own}/api/state`, {
@@ -3300,9 +3291,6 @@ it.layer(ProcessContractsLayer, {
           )).status,
         ).toBe(401);
         const held = { Cookie: `${baseName}=${server.token}` };
-        const typed = {
-          Cookie: `${baseName}=${server.token}; ${strictName}=${server.token}`,
-        };
         expect(
           (yield* Effect.promise(() =>
             fetch(`${server.origin}${own}/api/state`, { headers: held }),
@@ -3314,7 +3302,8 @@ it.layer(ProcessContractsLayer, {
           )).headers.getSetCookie(),
         ).toEqual(arrivalCookies);
 
-        // 4. Lax/Strict/Sec-Fetch-Site/frame-ancestors/Referer redirect matrix.
+        // 4. The key opens the page in a tab at its own address and at one that names no
+        // page, whoever opened the tab, and at no other page's address.
         const tab = { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" };
         const canonical = `<link rel="canonical" href="${own}/" data-lf-runtime>`;
         const askTab = (path: string, headers: Record<string, string>) =>
@@ -3334,49 +3323,23 @@ it.layer(ProcessContractsLayer, {
         ]) {
           expect((yield* askTab(own + page, { ...held, ...tab })).status).toBe(200);
           expect((yield* askTab(own + page, tab)).status).toBe(401);
-          const others =
-            page === "" ? [another, own.slice(0, -1)] : ["", another, own.slice(0, -1)];
-          for (const elsewhere of others) {
-            expect((yield* askTab(elsewhere + page, { ...held, ...tab })).status).toBe(
-              401,
-            );
-            const want = elsewhere === "" ? 200 : elsewhere === another ? 401 : 404;
-            expect((yield* askTab(elsewhere + page, { ...typed, ...tab })).status).toBe(
-              want,
-            );
+          for (const site of ["none", "cross-site"]) {
+            const from = { ...held, ...tab, "Sec-Fetch-Site": site };
+            expect((yield* askTab(page, from)).status).toBe(200);
+            expect((yield* askTab(another + page, from)).status).toBe(401);
           }
+          expect((yield* askTab(page, tab)).status).toBe(401);
           expect(
-            (yield* askTab(page, { ...typed, ...tab, "Sec-Fetch-Site": "none" }))
-              .status,
-          ).toBe(200);
-          expect(
-            (yield* askTab(page, { ...typed, ...tab, "Sec-Fetch-Site": "same-site" }))
-              .status,
-          ).toBe(401);
+            (yield* askTab(own.slice(0, -1) + page, { ...held, ...tab })).status,
+          ).toBe(404);
         }
-        expect(
-          (yield* askTab("/", { ...typed, ...tab })).headers.get(
-            "content-security-policy",
-          ),
-        ).toBe("frame-ancestors 'none'");
 
-        // "Key required" is only for a browser without the key. One that has it, at an
-        // address that names no page, gets a link to the page unless it shows that the
-        // user opened the tab, which an iPhone restoring one doesn't.
+        // "Key required" is only for a browser without the key.
         const asked = (path: string, headers: Record<string, string>) =>
           Effect.promise(() =>
             fetch(`${server.origin}${path}`, { headers: { ...tab, ...headers } }),
           );
-        const restored = yield* asked("/", held);
-        expect(restored.status).toBe(401);
-        expect(restored.headers.getSetCookie()).toEqual([]);
-        expect(restored.headers.get("content-security-policy")).toBe(
-          "frame-ancestors 'none'",
-        );
-        const restoredHtml = yield* Effect.promise(() => restored.text());
-        expect(restoredHtml).toContain(`<a href="${own}/">Open the page</a>`);
-        expect(restoredHtml).not.toContain(server.token);
-        const reused = yield* asked(`${another}/`, typed);
+        const reused = yield* asked(`${another}/`, held);
         const reusedHtml = yield* Effect.promise(() => reused.text());
         expect(reusedHtml).toContain(ANOTHER_PAGE_MESSAGE);
         expect(reusedHtml).not.toContain(own);
@@ -3385,17 +3348,6 @@ it.layer(ProcessContractsLayer, {
           const keylessHtml = yield* Effect.promise(() => keyless.text());
           expect(keylessHtml).toContain(NO_KEY_MESSAGE);
           expect(keylessHtml).not.toContain(own);
-        }
-
-        for (const badRef of [`${server.origin}/`, "http://another.example/"]) {
-          expect(
-            (yield* Effect.promise(() =>
-              fetch(`${server.origin}/page/a%20b.html?row=1`, {
-                redirect: "manual",
-                headers: { ...held, ...tab, Referer: badRef },
-              }),
-            )).status,
-          ).toBe(401);
         }
 
         // 5. Shared host key authorizes second server; distinct keys keep distinct cookies.
@@ -3466,15 +3418,10 @@ it.layer(ProcessContractsLayer, {
         expect(proxHtml).toContain(
           `data-lf-share-url="https://leaf.maxroos.com/triage${own}/?t=${server.token}"`,
         );
-        const [lax, strict] = proxRes.headers.getSetCookie();
+        const [lax] = proxRes.headers.getSetCookie();
         expect(lax).toContain(`${secureName}=${server.token}`);
         expect(lax).toContain("SameSite=Lax");
         expect(lax).toContain("Secure");
-        expect(strict).toContain(
-          `${secureName}${STRICT_COOKIE_SUFFIX}=${server.token}`,
-        );
-        expect(strict).toContain("SameSite=Strict");
-        expect(strict).toContain("Secure");
 
         const proxState = (yield* Effect.promise(() =>
           fetch(`http://127.0.0.1:${server.port}/api/state`, {

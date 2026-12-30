@@ -85,8 +85,9 @@ they are in and the secondary controls named below.
   quote keeps the new line in it, with its marker or indent, and on a line that holds only
   its marker ends it (`runtime/annotations/composing/text-field.js`). The maintainer chose
   this over more keys that act on a marker as the field draws it, such as a Backspace that
-  takes a bullet whole or a Tab that nests an item. Check: the "Record"
-  rule in `tests/runtime/field-editor.test.mjs`.
+  takes a bullet whole or a Tab that nests an item. Cmd+] and Cmd+[ indent a line and take
+  the indent off, as in a code editor, so Tab leaves the field from a list too. Check: the
+  "Record" rule in `tests/runtime/field-editor.test.mjs`.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.

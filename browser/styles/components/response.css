@@ -487,9 +487,9 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 /* Every press in an item besides its picture is a corner mark (controls.css,
    `data-lf-corner`) on a top
-   corner: removal on the right, and a drawing's Undo last stroke on the left. Where a
-   mark's reach crosses the box's carry band (`.lf-surface-grip`), the band stands over
-   it and takes the press (annotation-chrome.css). */
+   corner: removal on the right, and a drawing's Undo last stroke on the left. An
+   anchored comment box hangs its shelf clear of its carry band (`.lf-surface-grip`) by
+   the marks' reach, so neither covers the other (annotation-chrome.css). */
 .lf-compose-media-item > [data-lf-corner] {
   inset-block-start: calc(-1 * var(--lf-mark-overhang));
   inset-inline-end: calc(-1 * var(--lf-mark-overhang));

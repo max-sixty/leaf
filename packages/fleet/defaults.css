@@ -473,14 +473,14 @@ lf-fleet {
    * that joins them to it, as a tree's branches do. The line spans the gap above each
    * row, so it runs unbroken. */
   .lf-fleet-row-shell[data-lf-row="beneath"] {
-    margin-inline-start: calc(var(--lf-sp-2) + var(--lf-fleet-lead) + var(--lf-sp-1));
+    margin-inline-start: calc(3 * var(--lf-sp-2) + var(--lf-fleet-lead));
   }
 
   .lf-fleet-row-shell[data-lf-row="beneath"]::before {
     content: "";
     position: absolute;
     inset-block: -1px 0;
-    inset-inline-start: calc(-1px - var(--lf-sp-1));
+    inset-inline-start: calc(-1 * var(--lf-sp-2) - var(--lf-fleet-lead) / 2);
     border-inline-start: 1px solid var(--lf-rule);
   }
 

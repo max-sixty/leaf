@@ -50,6 +50,7 @@ import {
   type HookHarnessName,
   type HookPayload,
 } from "./harnesses/types";
+import { Harnesses } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { runningWorkItems } from "./page-ops";
@@ -69,6 +70,7 @@ import {
   type ServerStatus,
   checkServerState,
   cmdWait,
+  watchBetweenTurns,
 } from "./watch";
 
 const runHook = Effect.fnUntraced(function* (
@@ -843,8 +845,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
         const path = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-closed-" });
         const sid = "cc-closed";
-        const claudeCfg = path.join(dir, "claude");
-        const saved = path.join(claudeCfg, "projects", "p", `${sid}.jsonl`);
+        const saved = path.join(dir, `${sid}.jsonl`);
         const nudges: Array<string> = [];
         yield* Effect.gen(function* () {
           const claims = yield* Claims;
@@ -853,9 +854,8 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const delivery = yield* Delivery;
           const page = yield* initPage(path.join(dir, "page"));
           yield* claimSession(page, { id: sid });
-          yield* fs.makeDirectory(path.dirname(saved), { recursive: true });
           yield* fs.writeFileString(saved, "{}\n");
-          yield* sessions.promptTurn(sid);
+          yield* sessions.recordTranscript(yield* sessions.promptTurn(sid), saved);
           const taken = yield* appendComment(page, "Taken by the turn.");
           yield* withPageTransaction(page, {}, (t) =>
             delivery
@@ -867,12 +867,31 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           const holder = yield* claims.holder(page);
           assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
           yield* wake.wakeSession(sid);
+          yield* withPageTransaction(page, {}, (t) =>
+            t.appendAdmitted({
+              kind: "error",
+              author: "page",
+              revision: 1,
+              text: "a script on the page threw",
+            }),
+          );
+          yield* wake.wakeSession(sid);
           assert.deepStrictEqual(nudges, []);
 
+          // The process may run on with another session, so its watch leaves the comment.
           yield* appendComment(page, "Written since.");
-          yield* wake.wakeSession(sid);
+          const harness = (yield* (yield* Harnesses).fromEnv)!;
+          assert.isNull(
+            yield* watchBetweenTurns(harness, { hook_event_name: "Stop", session_id: sid }),
+          );
           assert.strictEqual(nudges.length, 1);
           assert.include(nudges[0]!, "Written since.");
+
+          // A process that dies in a turn leaves the turn open.
+          yield* sessions.promptTurn(sid);
+          yield* appendComment(page, "Written after a crash.");
+          yield* wake.wakeSession(sid);
+          assert.strictEqual(nudges.length, 2);
 
           // Once its saved conversation is gone, nothing can reopen it.
           yield* fs.remove(saved);
@@ -881,7 +900,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
           Effect.provide(
             makeAgentTestLayer(
               envFor("claude-code", path.join(dir, "state"), sid, {
-                CLAUDE_CONFIG_DIR: claudeCfg,
+                CLAUDE_CONFIG_DIR: path.join(dir, "claude"),
               }),
               {
                 wrapHarnesses: harnessOverrides({

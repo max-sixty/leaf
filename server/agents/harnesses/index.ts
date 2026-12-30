@@ -97,7 +97,6 @@ const HarnessArgumentSchema = Schema.fromJsonString(
     ]),
     session: Schema.NonEmptyString,
     agent: Schema.String,
-    job: Schema.optionalKey(Schema.String),
     appServerPid: Schema.optionalKey(Schema.Int),
   }),
 );
@@ -414,7 +413,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           case "job":
             return yield* claude.jobLives(sessionOwner.dir);
           case "conversation":
-            return yield* claude.conversationLives(sessionId, sessionOwner.pid);
+            return yield* claude.conversationLives(session, sessionOwner.pid);
           case "app":
             return yield* claude.appLives(sessionId, sessionOwner.recordPath);
           case "codex-chat":

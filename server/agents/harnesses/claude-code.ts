@@ -13,14 +13,19 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { ChildProcessSpawner } from "effect/process";
-import { spawnDetachedQuiet } from "../../platform/detached";
+import type { ChildProcessSpawner } from "effect/process";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
-import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
+import {
+  type LiveTurn,
+  type PageClaim,
+  type SessionLifecycle,
+  type SessionOwner,
+  terminalPid,
+} from "../schemas";
 import {
   isSessionLive,
   isTurnClosed,
@@ -33,10 +38,13 @@ import {
   type HarnessRuntime,
   type HarnessSpec,
   type HookPayload,
+  type NudgeOptions,
   isRegularFile,
   linesHolding,
+  makeObservedSpawner,
   processRunsByPid,
   readIntEnv,
+  savedTranscript,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
 
@@ -207,6 +215,7 @@ export const claudeCodeTranscriptPath = Effect.fn("claudeCode.transcriptPath")(
 export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
   Effect.gen(function* () {
     const { fs, pathService, proc, spawner, sessions } = deps;
+    const { spawnObserved } = yield* makeObservedSpawner(spawner);
 
     const configDir = claudeCodeConfigDir.pipe(
       Effect.provideService(Path.Path, pathService),
@@ -293,19 +302,14 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       claim: PageClaim,
       session: SessionLifecycle | null,
     ): HarnessInstance => {
-      const job =
-        session !== null &&
-        session.generation === claim.generation &&
-        session.owner.kind === "job"
-          ? session.owner.dir
-          : undefined;
+      const owner =
+        session?.generation === claim.generation ? session.owner : undefined;
       return {
         name: "claude-code",
         session: claim.id,
         agent: claim.agent,
-        ...(job !== undefined ? { job } : {}),
-        ...(session?.owner.kind === "conversation"
-          ? { conversation: { cwd: claim.cwd, pid: session.owner.pid } }
+        ...(owner?.kind === "job" || owner?.kind === "conversation"
+          ? { saved: { ...owner, cwd: claim.cwd } }
           : {}),
       };
     };
@@ -359,7 +363,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
             "from the session's shell, or unset CLAUDE_CODE_SESSION_ID",
         });
       }
-      // A `--print` run is over once it exits, so nothing reopens it.
+      // A `--print` run that takes one prompt is over once it exits.
       return { kind: (yield* watchesBetweenTurns()) ? "conversation" : "pid", pid };
     });
 
@@ -370,12 +374,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       pid === undefined ? Effect.succeed(false) : proc.pidAlive(pid);
 
     const conversationLives = (
-      sessionId: string,
+      session: SessionLifecycle | null,
       pid: number | undefined,
     ): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         if (yield* processLives(pid)) return true;
-        return (yield* transcriptPath(sessionId)) !== undefined;
+        return (yield* savedTranscript(fs, session)) !== undefined;
       });
 
     const appLives = (sessionId: string, recordPath: string): Effect.Effect<boolean> =>
@@ -562,17 +566,18 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
 
     const sessionOpen = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        if (harness.conversation === undefined) return true;
-        if (yield* processLives(harness.conversation.pid)) return true;
+        if (harness.saved?.kind !== "conversation") return true;
+        if (yield* processLives(harness.saved.pid)) return true;
         return yield* workerRuns(harness.session);
       });
 
-    /** Whether input can start the session again: a background job, or a terminal's
-     *  conversation that no process has open. */
+    /** Whether input can start the session again, which it can while no process runs it. */
     const reopens = (harness: HarnessInstance): Effect.Effect<boolean> =>
-      harness.conversation === undefined
-        ? Effect.succeed(harness.job !== undefined)
-        : sessionOpen(harness).pipe(Effect.map((open) => !open));
+      Effect.gen(function* () {
+        if (harness.saved === undefined) return false;
+        if (yield* processLives(terminalPid(harness.saved))) return false;
+        return !(yield* workerRuns(harness.session));
+      });
 
     const messageSession = (sessionId: string, text: string): Effect.Effect<boolean> =>
       Effect.gen(function* () {
@@ -592,55 +597,47 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return false;
       });
 
-    /** Continue the saved conversation in a background session, which a terminal can join
-     *  with `claude --resume`. */
-    const reopen = (
-      sessionId: string,
-      text: string,
-      cwd?: string,
-    ): Effect.Effect<boolean> =>
-      Effect.gen(function* () {
-        if (yield* workerRuns(sessionId)) return false;
-        return yield* spawnDetachedQuiet(
-          "claude",
-          ["--bg", "--resume", sessionId, text],
-          { cwd, env: SCRUBBED_IDENTITY_OVERLAY },
-        ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
-      });
-
     const nudge = (
       harness: HarnessInstance,
       line: () => string,
+      options: NudgeOptions,
     ): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const text = line();
         if (yield* messageSession(harness.session, text)) return true;
         if (!(yield* reopens(harness))) return false;
-        return yield* reopen(harness.session, text, harness.conversation?.cwd);
+        // This runs the conversation in a background session, which a terminal can join
+        // with `claude --resume`. A job goes back to its own folder.
+        return yield* spawnObserved(
+          "claude",
+          ["--bg", "--resume", harness.session, text],
+          {
+            cwd: harness.saved?.kind === "conversation" ? harness.saved.cwd : undefined,
+            env: SCRUBBED_IDENTITY_OVERLAY,
+            onFailure: options.onFailure,
+          },
+        );
       });
 
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        if (yield* workerRuns(harness.session)) {
-          const peers = yield* peersFor(harness.session);
-          for (const peer of peers) {
-            if (
-              (yield* proc.pidAlive(peer.record.pid)) &&
-              (yield* acceptsPeers(peer.record.cwd))
-            ) {
-              return true;
-            }
+        for (const peer of yield* peersFor(harness.session)) {
+          if (
+            (yield* proc.pidAlive(peer.record.pid)) &&
+            (yield* acceptsPeers(peer.record.cwd))
+          ) {
+            return true;
           }
-          return false;
         }
         return yield* reopens(harness);
       });
 
-    const transcriptPath = (sessionId: string): Effect.Effect<string | undefined> =>
-      claudeCodeTranscriptPath(sessionId).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, pathService),
-      );
+    const transcriptPath = (
+      sessionId: string,
+    ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
+      sessions
+        .readLifecycle(sessionId)
+        .pipe(Effect.flatMap((session) => savedTranscript(fs, session)));
 
     const normalizeHookPayload = (
       payload: HookPayload,
@@ -658,9 +655,12 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const reconcileTurn = (
       harness: HarnessInstance,
       payload: HookPayload,
-      expected: SessionLifecycle | null,
+      before: SessionLifecycle | null,
     ): Effect.Effect<SessionLifecycle | null> =>
       Effect.gen(function* () {
+        const expected = yield* sessions
+          .recordTranscript(before, payload.transcript_path)
+          .pipe(Effect.orElseSucceed(() => before));
         const turn = payload.turn_id ?? "";
         if (
           !turn ||

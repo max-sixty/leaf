@@ -49,6 +49,16 @@ export const terminalPid = (
 ): number | undefined =>
   owner?.kind === "pid" || owner?.kind === "conversation" ? owner.pid : undefined;
 
+/** Whether two owners name different terminal processes, as where a second terminal has
+ *  resumed the session. */
+export const inOtherTerminal = (
+  left: SessionOwner | null | undefined,
+  right: SessionOwner | null | undefined,
+): boolean => {
+  const [one, other] = [terminalPid(left), terminalPid(right)];
+  return one !== undefined && other !== undefined && one !== other;
+};
+
 /** Latest turn state of a session. */
 const TurnStateSchema = Schema.Union([
   Schema.Struct({

@@ -677,7 +677,7 @@ describe("agents/claims contracts", () => {
         name: "claude-code",
         session: "s9",
         agent: "Claude",
-        job: p.join(dir, "job"),
+        saved: { kind: "job", dir: p.join(dir, "job"), cwd: dir },
       };
       const spEnv = { XDG_STATE_HOME: st, CLAUDE_CONFIG_DIR: claudeCfg };
 
@@ -725,7 +725,7 @@ describe("agents/claims contracts", () => {
         name: "claude-code",
         session: "s9",
         agent: "Claude",
-        conversation: { cwd: dir, pid },
+        saved: { kind: "conversation", cwd: dir, pid },
       });
       yield* inEnv(
         spEnv,

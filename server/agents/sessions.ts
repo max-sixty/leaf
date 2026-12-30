@@ -53,7 +53,7 @@ import {
   type SessionState,
   STATE_SUFFIX,
   type TurnState,
-  terminalPid,
+  inOtherTerminal,
 } from "./schemas";
 
 /** Whether `record` names a session that has not ended. */
@@ -343,6 +343,11 @@ export interface SessionsService {
     sessionId: string,
     transcriptPath?: string,
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
+  /** Keep where the harness says it saves the session's conversation. */
+  readonly recordTranscript: (
+    expected: SessionLifecycle | null,
+    transcriptPath: string | null | undefined,
+  ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   /** The file whose changes are the session's prompts, stops and end. */
   readonly lifecycleFile: (sessionId: string) => string;
   readonly retireDead: (
@@ -583,7 +588,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             return yield* writeLifecycleLocked(
               {
                 ...next,
-                ...(owner.kind === "codex-chat" && record?.transcriptPath !== undefined
+                ...(record?.transcriptPath !== undefined
                   ? { transcriptPath: record.transcriptPath }
                   : {}),
                 turn: { kind: "open", id: randomHex(8), openedAt: opened },
@@ -779,14 +784,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             if (record !== null && record.owner.kind === "app-server") {
               return;
             }
-            // Another process has resumed the session, as in a second terminal.
-            if (
-              terminalPid(options?.owner) !== undefined &&
-              terminalPid(record?.owner) !== undefined &&
-              terminalPid(record?.owner) !== terminalPid(options?.owner)
-            ) {
-              return;
-            }
+            if (inOtherTerminal(record?.owner, options?.owner)) return;
             if (
               record !== null &&
               options?.endedAt !== undefined &&
@@ -800,19 +798,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
                 ? yield* hasExistingClaim(sessionId)
                 : record?.owner.kind !== "unowned" && record?.owner.kind !== "pid";
             if (record !== null && outlives) {
-              if (!isTurnClosed(record)) {
-                yield* advanceTurnLocked(sessionId, {
-                  turnId: record.turn.kind === "open" ? record.turn.id : undefined,
-                  running: false,
-                });
-              }
-              if (record.owner.kind === "conversation") {
-                const closed = yield* readLifecycle(sessionId);
-                yield* writeLifecycleLocked({
-                  ...(closed ?? record),
-                  owner: { kind: "conversation" },
-                });
-              }
+              yield* writeLifecycleLocked({
+                ...record,
+                owner:
+                  record.owner.kind === "conversation"
+                    ? { kind: "conversation" }
+                    : record.owner,
+                turn: closedTurnFor(record.turn, yield* DateTime.now),
+              });
               yield* pruneStateForRestartLocked(sessionId);
               return;
             }
@@ -1078,6 +1071,27 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         return found;
       }).pipe(Effect.withSpan("Sessions.listChanges"));
 
+      const recordTranscript = Effect.fn("Sessions.recordTranscript")(function* (
+        expected: SessionLifecycle | null,
+        transcriptPath: string | null | undefined,
+      ): Effect.fn.Return<SessionLifecycle | null, LockedRecordError> {
+        if (
+          !isSessionLive(expected) ||
+          !transcriptPath ||
+          expected.transcriptPath === transcriptPath
+        ) {
+          return expected;
+        }
+        return yield* withSessionLock(expected.id, () =>
+          Effect.gen(function* () {
+            const current = yield* readLifecycle(expected.id);
+            return current !== null && sameSessionStamp(current, expected)
+              ? yield* writeLifecycleLocked({ ...current, transcriptPath })
+              : expected;
+          }),
+        );
+      });
+
       const readCodexTurns = makeCodexTranscripts(fs);
 
       const syncTranscriptTurn = Effect.fn("Sessions.syncTranscriptTurn")(function* (
@@ -1222,6 +1236,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         queueLines,
         takeQueuedLines,
         listChanges,
+        recordTranscript,
         syncTranscriptTurn,
         lifecycleFile: lifecyclePath,
         retireDead,

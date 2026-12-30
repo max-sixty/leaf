@@ -4018,6 +4018,12 @@ test("Tell busy holds presentation per key and releases when its key disappears 
   });
   const src = `hold-${tags}`;
   await pushData({ [src]: ["a", "b"] });
+  /** @type {Set<object>} */
+  const openHolds = new Set();
+  const stopObserving = observePreparations((phase, identity) => {
+    if (phase === "begin") openHolds.add(identity);
+    else openHolds.delete(identity);
+  });
   const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     let presented = false;
@@ -4026,13 +4032,24 @@ test("Tell busy holds presentation per key and releases when its key disappears 
     });
     await settled();
     assert.equal(presented, false);
-    void pushData({ [src]: ["b"] });
+    // Two keyed busy Tells own two distinct rendering holds once the module draw finishes.
+    const bothOpen = new Set(openHolds);
+    assert.equal(bothOpen.size, 2);
+
+    // Removing key "a" ends only its hold; adding "c" starts a fresh distinct hold.
+    void pushData({ [src]: ["b", "c"] });
     await settled();
     assert.equal(presented, false);
+    assert.equal(openHolds.size, 2);
+    const kept = [...bothOpen].filter((id) => openHolds.has(id));
+    assert.equal(kept.length, 1);
+
     mountedTree.close();
     await wait;
     assert.equal(presented, true);
+    assert.equal(openHolds.size, 0);
   } finally {
+    stopObserving();
     mountedTree.close();
   }
 });

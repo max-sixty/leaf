@@ -135,12 +135,12 @@ const LeafAnswer = Schema.Struct({
 });
 
 /** What a widget or its `Tell` / `withKeys` children report upward to its `Seat` through
- *  the `Leaf` share: declared `outputs`, a reveal answer (`shown`), a `busy` flag, a
- *  `failure` shown beside the drawing, or a host `keyScope` name. */
+ *  the `Leaf` share: declared `outputs`, a reveal answer (`shown`), a `busy` flag or
+ *  hold id, a `failure` shown beside the drawing, or a host `keyScope` name. */
 export const LeafReport = Schema.Struct({
   outputs: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   shown: Schema.optional(Schema.NullOr(LeafAnswer)),
-  busy: Schema.optional(Schema.Boolean),
+  busy: Schema.optional(Schema.Union([Schema.Boolean, Schema.String])),
   failure: Schema.optional(Schema.NullOr(FailureBeside)),
   keyScope: Schema.optional(Schema.String),
 });

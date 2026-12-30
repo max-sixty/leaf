@@ -418,7 +418,9 @@ export function withKeys<
 
 /** Place in a widget's `view` to report view-derived status to its `Seat` through `Leaf`:
  *  - `busy`: while true, Leaf draws `aria-busy="true"` on `<tag>`, holds page
- *    presentation, and waits before marking bound data.
+ *    presentation, and waits before marking bound data. Each keyed `Tell` with
+ *    `busy: true` owns its own rendering hold (`id("busy")`), so concurrent work keeps
+ *    separate preparation holds.
  *  - `failure`: shows the failure's `reason` in an error box after what the view draws
  *    (with optional `source` text), marks the widget failed, and tells the agent once
  *    for as long as the failure stands.
@@ -437,7 +439,11 @@ export const Tell = Component.define({
     leaf: {
       provider: Leaf,
       optional: true,
-      report: (_model, { busy, failure, outputs }) => ({ busy, failure, outputs }),
+      report: (_model, { busy, failure, outputs }, id) => ({
+        busy: busy ? id("busy") : undefined,
+        failure,
+        outputs,
+      }),
     },
   },
 }).logic({

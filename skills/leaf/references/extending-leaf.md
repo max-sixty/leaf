@@ -116,10 +116,11 @@ Checks can miss these mistakes:
 
 Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
 Its Effect returns a message or `Component.noop`: one that returns nothing fails the
-widget. Draw a custom element with `Html.customElement({ tag })`. Place `Tell(h, { props: { busy: true } })` while something is still loading, which the
-page then waits for, and `Tell(h, { props: { failure: { reason } } })` (with optional
-`source` text) while the widget can't draw what it was given: Leaf then shows the reason
-beside the drawing and tells the agent. For a failure that leaves the drawing whole, tell the agent with
+widget. Draw a custom element with `Html.customElement({ tag })`. Place `Tell(h, { key, props: { busy: true } })` while something is still loading (one
+keyed `Tell` per independent hold), which the page then waits for, and
+`Tell(h, { props: { failure: { reason } } })` (with optional `source` text) while the
+widget can't draw what it was given: Leaf then shows the reason beside the drawing and
+tells the agent. For a failure that leaves the drawing whole, tell the agent with
 `reportFailure` from `/runtime/lib/failure.js`, giving it a drawn element and the error.
 
 Draw Markdown that the widget holds as the page would:

@@ -1,8 +1,8 @@
-/* Contributions a test or a tool stands on a page's elements, as a widget's `Contribute`
-   registers its own (features/contributions.ts), and the one place their bookkeeping
-   lives: each stands by its key, and is updated, withdrawn and its presses read by that
-   key. A test file's own module states a contribution's reading, typed by `Reading`,
-   with `stand`; a test updates, withdraws and reads it by key. */
+/* Contributions a test or a tool stands on a page's elements (features/contributions.ts),
+   and the one place their bookkeeping lives: each stands by its key, and is updated,
+   withdrawn and its presses read by that key. A test file's own module states a
+   contribution's reading, typed by `Reading`, with `stand`; a test updates, withdraws and
+   reads it by key. */
 import { registerContribution } from "/runtime/check-api.js";
 
 type Contribution = Parameters<typeof registerContribution>[0];

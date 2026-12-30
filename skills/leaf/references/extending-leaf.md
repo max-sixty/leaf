@@ -397,14 +397,13 @@ with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popo
 class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
 the current one, with `step` raised at each landing.
 
-## Threads, visual parts, and margin contributions
+## Threads and visual parts
 
 From `/runtime/threads.js`: `ThreadCards(h, { key, props: { item } })` draws a row's
 threads beside it rather than in the margin, once per row, where `item` is the key you
 gave `itemMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ item })` opens the comment box on that row, or on the part with that
-id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
-`effect-widget.js`, `.onMount(Contribute({ margin }))` puts an entry in the margin.
+id of a drawing that declares its parts in `visual` (`picture-parts.md`).
 `ThreadCards` folds resolved threads under one line, which you style by
 `.lf-resolved-threads` and `.lf-resolved-summary`.
 

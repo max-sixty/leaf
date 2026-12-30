@@ -583,9 +583,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           "an answer names its question, choice and reading",
         );
         const { key } = yield* HttpRouter.params;
-        const page = (yield* ctx.source.otherPages).find(
-          ({ page_key }) => page_key === key,
-        );
+        const page = key === undefined ? undefined : yield* ctx.source.otherPage(key);
         if (page === undefined) return yield* jsonError("That page has closed", 404);
         const said = yield* handOn(page, answer);
         return jsonFor(ServedAnswerOrRefusal, said.body, said.status);

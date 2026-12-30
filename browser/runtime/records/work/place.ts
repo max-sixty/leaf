@@ -78,7 +78,7 @@ import {
   type CurrentWorkListItem,
 } from "../../state/work-list-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
-import { seatedThreadsAtom } from "../thread/outlets.js";
+import { outletThreadsAtom } from "../thread/outlets.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { readPageSourceIndex, readSourceIndex } from "../../state/widget-output.js";
@@ -370,7 +370,7 @@ function heldUnder<T>(
 // inside `region`. A region of the message's own markup holds the widgets under it in
 // that markup (`readSourceIndex`). A region of the page holds those of the threads an
 // outlet of a widget under it seats, which draws their messages (records/thread/outlets.js,
-// `seatedThreadsAtom`): which threads stand there is state, and where the page draws
+// `outletThreadsAtom`): which threads stand there is state, and where the page draws
 // their widgets is read when asked (`messageElementIn`). A region read where it stands
 // holds the widgets the page draws under it now.
 function drawnInMessages(
@@ -390,7 +390,7 @@ function drawnInMessages(
         item.message === scope.message && sourceHolds(index, key, item.source.id),
     );
   }
-  const seated = get(seatedThreadsAtom);
+  const seated = get(outletThreadsAtom);
   const threads = get(threadStateAtom);
   const page = readPageSourceIndex(get);
   return items.filter((item) => {

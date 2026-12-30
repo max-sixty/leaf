@@ -21,7 +21,7 @@ import { under } from "../../lib/composed-tree.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
 import { declareSide } from "../current-target.js";
 import { type AtomRead } from "../../base/state-atom.js";
-import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
+import { outletThreadsAtom, type CardsOffer } from "./outlets.js";
 import { cardsDrawnAtom } from "./card.js";
 
 import { pendingPlacement, placedThread } from "./placement.js";
@@ -35,7 +35,7 @@ import type { WidgetIdentity } from "../../state/widget-output.js";
 const OUTLET = "[data-lf-thread-surface]";
 
 // The element of the outlet `offer` names, where it stands in the page.
-const outletNode = (offer: SeatOffer | null | undefined) =>
+const outletNode = (offer: CardsOffer | null | undefined) =>
   offer ? elementById(offer.outlet) : null;
 
 /** A node inside an outlet stands at the place of the thread drawn there, or of the
@@ -91,7 +91,7 @@ export function surfaceFocusTarget(
   { part = "reply" }: { part?: ThreadPart } = {},
 ) {
   const id = threadIdNamed(name, get(threadStateAtom));
-  const outlet = outletNode(get(seatedThreadsAtom).get(id));
+  const outlet = outletNode(get(outletThreadsAtom).get(id));
   get(cardsDrawnAtom);
   const thread = outlet
     ? [...drawnThreadsWithId(outlet, id)].find(

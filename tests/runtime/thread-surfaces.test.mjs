@@ -21,7 +21,7 @@ import { reveal } from "/runtime/dom/widget-elements.js";
 import {
   anchoredCommentBoxOutlet,
   widgetOutletsAtom,
-  seatedIn,
+  outletForThread,
 } from "/runtime/records/thread/outlets.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -92,7 +92,11 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
   const mine = offeredOutlet(owner, { hold: "Send & pause" });
   try {
     placeOnPage([own]);
-    assert.equal(seatedIn(readAtom, own), mine.offer, "the widget's outlet seats it");
+    assert.equal(
+      outletForThread(readAtom, own),
+      mine.offer,
+      "the widget's outlet seats it",
+    );
     const box = { anchor: { element: owner.id }, about: null };
     placeOnPage([own], box.anchor);
     assert.equal(anchoredCommentBoxOutlet(readAtom, box)?.hold, "Send & pause");
@@ -102,18 +106,22 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
       "a box about a thread stands in no outlet",
     );
     mine.withdraw();
-    assert.equal(seatedIn(readAtom, own), null, "an outlet withdrawn seats nothing");
+    assert.equal(
+      outletForThread(readAtom, own),
+      null,
+      "an outlet withdrawn seats nothing",
+    );
     // An outlet offering a datum seats no thread on the widget itself.
     const row = offeredOutlet(owner, { item: "row" });
-    assert.equal(seatedIn(readAtom, own), null);
+    assert.equal(outletForThread(readAtom, own), null);
     row.withdraw();
     // A revision's seat for the same widget takes over before the old one goes.
     const was = offeredOutlet(owner);
     const now = offeredOutlet(owner);
     was.withdraw();
-    assert.equal(seatedIn(readAtom, own), now.offer);
+    assert.equal(outletForThread(readAtom, own), now.offer);
     now.withdraw();
-    assert.equal(seatedIn(readAtom, own), null);
+    assert.equal(outletForThread(readAtom, own), null);
   } finally {
     owner.remove();
   }

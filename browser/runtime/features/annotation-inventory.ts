@@ -70,7 +70,7 @@ import { Notifications } from "../transport/notifications.js";
 import {
   markedDraftsAtom,
   markedThreadsAtom,
-  seatedThreadsAtom,
+  outletThreadsAtom,
 } from "../records/thread/outlets.js";
 import { threadName } from "../records/thread/messages.js";
 import { outlineContexts } from "../records/thread/placement.js";
@@ -227,7 +227,7 @@ export const inventoryReading = (get: AtomRead) => {
   return {
     threads,
     replies: get(standingRepliesAtom),
-    seated: get(seatedThreadsAtom),
+    seated: get(outletThreadsAtom),
     marked: get(markedThreadsAtom),
     markedDrafts: get(markedDraftsAtom),
     drafts: get(draftsAtom),

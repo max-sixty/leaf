@@ -194,7 +194,7 @@ import {
   markControl,
   markedThreadsAtom,
   markOf,
-  seatedThreadsAtom,
+  outletThreadsAtom,
 } from "../../records/thread/outlets.js";
 import { scrollThreadIntoView } from "../../records/thread/reply-landing.js";
 import { agentAtom } from "../../state/semantic-state.js";
@@ -1488,7 +1488,7 @@ export class MarginOverlay extends Context.Service<
       // Only a widget's own placement takes the thread's page position. The same card DOM
       // drawn in the margin or by a primary thread view leaves that position and its margin
       // preview available.
-      const seatedOnPage = (id: string) => readAtom(seatedThreadsAtom).has(id);
+      const seatedOnPage = (id: string) => readAtom(outletThreadsAtom).has(id);
       // The innermost target holding the node whose threads the card would show. A thread is
       // about its anchor's target (header), reached from inside it up to `questionBound`
       // (records/current-target.js) and never from outside: after `q` the user is on the
@@ -1814,7 +1814,7 @@ export class MarginOverlay extends Context.Service<
                 targetThreadIds: liveTarget
                   ? threadIdsAt(readAtom, liveTarget, true)
                   : [],
-                seated: readAtom(seatedThreadsAtom),
+                seated: readAtom(outletThreadsAtom),
                 leave: (inCard, next) =>
                   leaveMargin(readAtom, prevIntent.threadKey, inCard, next),
                 room,
@@ -1883,7 +1883,7 @@ export class MarginOverlay extends Context.Service<
           const cardFollows = Atom.make((get) => [
             get(annotationInventory.atom),
             windowHoldsCardWith(get),
-            get(seatedThreadsAtom),
+            get(outletThreadsAtom),
             get(markedThreadsAtom),
             get(threadStateAtom),
             get(openOptions),

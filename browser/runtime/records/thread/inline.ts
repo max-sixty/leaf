@@ -54,7 +54,7 @@ import {
   type Inline,
 } from "../../lib/inline.js";
 import { heldRepliesAtom, repliesTo } from "./replies.js";
-import { seatedThreadsAtom } from "./outlets.js";
+import { outletThreadsAtom } from "./outlets.js";
 import { ThreadCard } from "./card.js";
 import { surfaceFocusTarget } from "./surfaces.js";
 
@@ -79,7 +79,7 @@ const NO_SEATS: ReadonlyMap<string, SeatReading> = new Map();
 // What each outlet draws, by the datum it is offered for ("" for a widget's own) and
 // its id.
 const seatsAtom = Atom.make((get) => {
-  const seated = get(seatedThreadsAtom);
+  const seated = get(outletThreadsAtom);
   const replies = get(heldRepliesAtom);
   const byDatum = new Map<
     string,

@@ -121,7 +121,7 @@ import { chooseThreadsInPanel } from "../records/thread/threads-in-panel.js";
 import { showHeld } from "../records/thread/deferred-updates.js";
 import { openRewriteAt } from "../records/thread/message-edit.js";
 import { returnTurnIn } from "../records/thread/reply-landing.js";
-import { seatedThreadsAtom, type SeatOffer } from "../records/thread/outlets.js";
+import { outletThreadsAtom, type CardsOffer } from "../records/thread/outlets.js";
 import {
   replyControlDestination,
   replyIsEditing,
@@ -709,7 +709,7 @@ export function createThreadRoutes(
   // whether a seat takes the thread `id` and hasn't drawn it (`seatUndrawn`), and the
   // wait while that holds (`seatDraws`).
   const seatUndrawn = (get: AtomRead, id: string, part: Standing["part"]) =>
-    get(seatedThreadsAtom).has(id) && surfaceFocusTarget(get, id, { part }) === null;
+    get(outletThreadsAtom).has(id) && surfaceFocusTarget(get, id, { part }) === null;
   const seatDraws = (id: string, part: Standing["part"]) =>
     firstReading((get) => (seatUndrawn(get, id, part) ? null : true));
   // Where in the drawing of the thread `landed` stands in a user who stood on a message
@@ -851,8 +851,8 @@ export function createThreadRoutes(
   // opens, which takes no focus. A travel
   // to the thread lands the user itself (`travellingTo`), and a user who has gone on to
   // another drawn node since stays there.
-  type Seats = ReadonlyMap<string, SeatOffer>;
-  const sameSeat = (a: SeatOffer | undefined, b: SeatOffer | undefined) =>
+  type Seats = ReadonlyMap<string, CardsOffer>;
+  const sameSeat = (a: CardsOffer | undefined, b: CardsOffer | undefined) =>
     a?.outlet === b?.outlet && a?.item === b?.item;
   type Work = Effect.Effect<void, never, AtomRegistry.AtomRegistry>;
   const goOn = (thread: ThreadRecord, on: UserOn, seated: boolean): Work =>
@@ -932,7 +932,7 @@ export function createThreadRoutes(
   // started doesn't change, so that answer moves it nowhere.
   const seatsByThread = (seats: Seats) => {
     const threads = readAtom(threadStateAtom);
-    const held = new Map<string, { thread: ThreadRecord; offer: SeatOffer }>();
+    const held = new Map<string, { thread: ThreadRecord; offer: CardsOffer }>();
     for (const [id, offer] of seats) {
       const thread = threadNamed(id, threads);
       if (thread) held.set(thread.key, { thread, offer });

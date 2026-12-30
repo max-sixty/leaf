@@ -111,7 +111,7 @@ import type { SendFrame } from "../../records/thread/destination.js";
 import { landSent } from "../../records/thread/landing.js";
 import {
   anchoredCommentBoxOutlet,
-  type SeatOffer,
+  type CardsOffer,
 } from "../../records/thread/outlets.js";
 import { THREAD } from "../../records/thread/selectors.js";
 import { annotationMode, runtimeAtoms } from "../../state/context.js";
@@ -249,7 +249,7 @@ const admits = (element: Element | null, writing: boolean) => {
   if (!seat || !room) return true;
   return !covered(room, seat) && !(writing && outOfWindow(room));
 };
-type Offered = { draft: string; offer: SeatOffer; takes: boolean } | null;
+type Offered = { draft: string; offer: CardsOffer; takes: boolean } | null;
 // Each outlet is judged once, as it is first offered to the box on this draft, since it
 // grows as it takes the box.
 const offeredOutlet = Atom.make((get): Offered => {

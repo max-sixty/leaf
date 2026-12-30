@@ -752,7 +752,7 @@ test("any box that scrolls starts the sticky header slot again", async ({
     leafPage(
       "Scrolling boxes",
       `<h1>Scrolling boxes</h1><div id="box" class="lf-scroll">${longDiff("in-box")}</div>` +
-        `<div id="inline" data-bound="start" style="max-height: 320px; overflow: auto">${longDiff("in-inline")}</div>` +
+        `<div id="inline" data-scrollable="start" style="max-height: 320px; overflow: auto">${longDiff("in-inline")}</div>` +
         `<div id="hidden" class="lf-scroll" style="max-height: 320px; overflow: hidden">${longDiff("in-hidden")}</div>` +
         `<div id="panel" class="tall"><p>Panel.</p></div>${"<p>Filler.</p>".repeat(60)}`,
       {

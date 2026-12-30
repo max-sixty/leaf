@@ -7,17 +7,17 @@
         "lf-set": { "reading-role": "group" },
         "lf-board": { "space": "wide" },
         "lf-label": { "inline": true },
-        "lf-feed": { "bound": "end" },
+        "lf-feed": { "scrollable": "end" },
         "lf-tabs": {
           "views": { "members": "lf-tab" },
           "flow": { "when": { "flow": ["page"] } }
         },
         "lf-tab": { "flow": true },
-        "lf-sample": { "exhibit": { "when": { "interactive": [false] } } },
+        "lf-sample": { "demo": { "when": { "interactive": [false] } } },
         "lf-source": { "content": "data", "question": "choose" },
         "lf-literal": { "content": "data", "verbatim": true }
       },
-      "html": "<header id=\"banner\" data-width=\"wide\">Banner</header><main data-width=\"available\" data-bound=\"end\"><aside id=\"note\">Paused.</aside><aside id=\"chart-note\" data-width=\"wide\">Chart.</aside><lf-zone id=\"queue\" label=\"Queue\"><div><lf-label id=\"lbl\">new</lf-label></div></lf-zone><lf-set id=\"kit\" label=\"Kit\" aria-label=\"Field kit\"><p>Maps.</p></lf-set><lf-set id=\"headed\"><hgroup><p>Step 1</p><h3>Cache choice</h3></hgroup><p>Redis.</p></lf-set><lf-set id=\"bare\"><p>No heading.</p></lf-set><lf-board id=\"board\" data-width=\"available\"></lf-board><lf-feed id=\"feed\"></lf-feed><section id=\"wide\" data-width=\"wide\"></section><table id=\"table\" data-width=\"wide\"><tr><td>A</td></tr></table><lf-sample id=\"quote\"></lf-sample><lf-sample id=\"working\" interactive></lf-sample><lf-source id=\"src\"><pre>x</pre></lf-source><lf-literal id=\"lit\">y</lf-literal><lf-tabs id=\"tabs\"><lf-tab id=\"t1\"><div data-width=\"wide\"></div></lf-tab></lf-tabs><template><lf-zone id=\"later\" label=\"Later\"><p>x</p></lf-zone></template></main>",
+      "html": "<header id=\"banner\" data-width=\"wide\">Banner</header><main data-width=\"available\" data-scrollable=\"end\"><aside id=\"note\">Paused.</aside><aside id=\"chart-note\" data-width=\"wide\">Chart.</aside><lf-zone id=\"queue\" label=\"Queue\"><div><lf-label id=\"lbl\">new</lf-label></div></lf-zone><lf-set id=\"kit\" label=\"Kit\" aria-label=\"Field kit\"><p>Maps.</p></lf-set><lf-set id=\"headed\"><hgroup><p>Step 1</p><h3>Cache choice</h3></hgroup><p>Redis.</p></lf-set><lf-set id=\"bare\"><p>No heading.</p></lf-set><lf-board id=\"board\" data-width=\"available\"></lf-board><lf-feed id=\"feed\"></lf-feed><section id=\"wide\" data-width=\"wide\"></section><table id=\"table\" data-width=\"wide\"><tr><td>A</td></tr></table><lf-sample id=\"quote\"></lf-sample><lf-sample id=\"working\" interactive></lf-sample><lf-source id=\"src\"><pre>x</pre></lf-source><lf-literal id=\"lit\">y</lf-literal><lf-tabs id=\"tabs\"><lf-tab id=\"t1\"><div data-width=\"wide\"></div></lf-tab></lf-tabs><template><lf-zone id=\"later\" label=\"Later\"><p>x</p></lf-zone></template></main>",
       "expected": {
         "banner": { "data-lf-space": "wide" },
         "note": {},
@@ -36,10 +36,10 @@
         },
         "bare": { "data-lf-reading-role": "group", "role": "group" },
         "board": { "data-lf-space": "available" },
-        "feed": { "data-lf-bound": "end" },
+        "feed": { "data-lf-scrollable": "end" },
         "wide": { "data-lf-space": "wide" },
         "table": { "data-lf-space": "wide" },
-        "quote": { "data-lf-exhibit": "" },
+        "quote": { "data-lf-readonly": "" },
         "working": {},
         "src": { "data-lf-content": "data", "data-lf-question": "" },
         "lit": { "data-lf-content": "data", "data-lf-verbatim": "" },
@@ -127,7 +127,7 @@
       "registry": {
         "lf-pane": { "reading-role": "pane" }
       },
-      "html": "<main id=\"ws\" class=\"layout-workspace\"><header id=\"ws-head\"><h1>W</h1></header><div id=\"ws-body\"></div><lf-pane id=\"ws-pane\" label=\"Pane\"></lf-pane><div id=\"ws-bound\" data-bound=\"start\"></div><footer id=\"ws-foot\"></footer></main>",
+      "html": "<main id=\"ws\" class=\"layout-workspace\"><header id=\"ws-head\"><h1>W</h1></header><div id=\"ws-body\"></div><lf-pane id=\"ws-pane\" label=\"Pane\"></lf-pane><div id=\"ws-bound\" data-scrollable=\"start\"></div><footer id=\"ws-foot\"></footer></main>",
       "expected": {
         "ws": { "data-lf-layout-box": "", "data-lf-panes": "some" },
         "ws-head": {},
@@ -137,7 +137,7 @@
           "role": "region",
           "aria-label": "Pane"
         },
-        "ws-bound": { "data-lf-bound": "start" },
+        "ws-bound": { "data-lf-scrollable": "start" },
         "ws-foot": {}
       }
     }

@@ -569,7 +569,7 @@ function buildFaces(
   placement                  ,
 )                           {
   const faces                           = {};
-  if (props.exhibit || !placement) return faces;
+  if (props.readonly || !placement) return faces;
   const standing = new Map(
     Object.entries(placement).flatMap(([column, list]) =>
       list.map((card) => [card, column]         ),

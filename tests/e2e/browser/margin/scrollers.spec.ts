@@ -138,7 +138,7 @@ const filler = (n: number, suffix = "a line of reading.") =>
 const LOG_ROW_FILLER = filler(20, "long enough to occupy a line of reading.");
 const LOG_ROW_PAGE = leafPage(
   "a comment in a bounded log",
-  `<h1 id="t">Deploy</h1>${LOG_ROW_FILLER}<div id="log" data-bound="end">` +
+  `<h1 id="t">Deploy</h1>${LOG_ROW_FILLER}<div id="log" data-scrollable="end">` +
     Array.from(
       { length: 60 },
       (_, n) =>
@@ -1586,7 +1586,7 @@ test("a quoted passage scrolled out of its pane withholds its row", async ({
   ).join(" ");
   for (const [name, paneAttr] of [
     ["box", 'style="height:160px;overflow:auto"'],
-    ["reading-region", 'data-bound="start" style="height:160px"'],
+    ["reading-region", 'data-scrollable="start" style="height:160px"'],
   ] as const) {
     await test.step(name, async () => {
       const served = await serve(

@@ -7,13 +7,13 @@
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `workListTab`, `threadExpanded`, `fieldExpanded`,
-   `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
-   advances); and `unreadSeatAt`, the opening that offers Next unread.
+   `unfolded` and `openItems`; and `unreadSeatAt`, the opening that offers Next unread.
 
    - Each act (`actsOn`) is one pure change of the state, published whole. It keeps the
      parent `PanelRoute`'s identity, for the place kept in each list a view opens over
      (panel-nav.js) and Questions' seating, advances `openingId` where the top route's
-     key changes, and resets the opening-scoped fields with it.
+     key changes, and keeps what the user searched or opened in a list only while that
+     list stands or a view stands over it.
    - `composed(acted, reading)` is the state the panel shows: what its acts left, with
      the thread the reading of where the open thread is drawn puts in its view over
      its lists, and the view's `opening`.
@@ -99,6 +99,8 @@ import {
 
 
 
+
+
 /** How the user entered a list the panel shows, which the view lands them in as it draws
  *  it (panel-view.ts, `Entered`): the opening and list tab it shows (`at`), whether a
  *  pointer's press led the act, whether the pointer is coarse, and the thread, by key,
@@ -140,7 +142,7 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   unreadSeat: false,
   under: null,
   left: null,
-  openItem: null,
+  openItems: null,
   restHere: null,
   entry: null,
 });
@@ -177,6 +179,10 @@ function withTrail(
     // Threads' search lasts while Threads stands in the trail (including a thread opened
     // over it).
     searching: state.searching && trail.some((level) => level.view === "threads"),
+    // As do the lines opened in a work list.
+    openItems: trail.some((level) => level.view === "work-list")
+      ? state.openItems
+      : null,
     threadExpanded: state.threadExpanded && Boolean(after),
     restHere: written(state),
     ...turned,
@@ -184,7 +190,6 @@ function withTrail(
     openingId,
     // A change of view is entered as the act says, or not at all.
     ...(keyChanged && {
-      openItem: null,
       entry: entered ? { ...entered, at: `${openingId}:${state.workListTab}` } : null,
     }),
   };
@@ -275,7 +280,7 @@ export const actsOn =         (act                        ) => ({
         : {
             ...state,
             workListTab: tab,
-            openItem: null,
+            openItems: null,
             entry: entry ? { ...entry, at: `${state.openingId}:${tab}` } : null,
           },
     ),
@@ -300,18 +305,9 @@ export const actsOn =         (act                        ) => ({
         ? state
         : { ...state, unreadSeatAt: state.opening, unreadSeat: true },
     ),
-  toggleOpenItem: (key        ) =>
+  setOpenItems: (keys                   ) =>
     act((state) =>
-      state.trail.at(-1)?.view === "work-list"
-        ? { ...state, openItem: state.openItem === key ? null : key }
-        : state,
-    ),
-  setOpenItem: (key               ) =>
-    act((state) =>
-      key === state.openItem ||
-      (key !== null && state.trail.at(-1)?.view !== "work-list")
-        ? state
-        : { ...state, openItem: key },
+      state.trail.at(-1)?.view === "work-list" ? { ...state, openItems: keys } : state,
     ),
 });
 
@@ -573,8 +569,7 @@ export const {
   clearFieldExpanded,
   toggleUnfolded,
   offerUnread,
-  toggleOpenItem,
-  setOpenItem,
+  setOpenItems,
 } = store;
 const { restRoutes } = store;
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */

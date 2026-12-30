@@ -175,7 +175,7 @@ test("an open view stands through a replaced document", async ({ page, serve }) 
   await openPage(page, served.baseUrl);
   await resized(page, 500, 640);
   const view = await openQuestions(page);
-  await view.locator(".lf-fp-work-go").first().focus();
+  await view.locator(".lf-fp-work-line").first().focus();
 
   await served.publish(
     2,

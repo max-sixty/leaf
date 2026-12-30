@@ -139,34 +139,61 @@ export const openThread = (/** @type {string} */ key, facts = {}) => ({
   ...facts,
 });
 
-/** A work list item as its list reads it (panel/work-lists.js, `itemOf`), named `name`. */
-export const workListItem = (
+/** A line of a work list as its list reads it (panel/work-lists.js, `lineOf`), named
+ *  `name`. */
+export const workLine = (
   /** @type {string} */ key,
-  { name = key, list = "user", card = false, ...facts } = /** @type {any} */ ({}),
+  { name = key, list = "agent", ...facts } = /** @type {any} */ ({}),
 ) => ({
   key,
   list,
-  card,
   opened: false,
+  goes: false,
   questionId: null,
-  onPage: false,
   walked: false,
-  where: "",
-  kind: "",
-  heading: { pending: false, name, titled: false },
   name: { pending: false, name, titled: false },
-  titled: true,
-  prompt: "",
+  standing: "waiting",
+  word: "Up next",
+  count: null,
+  said: [],
+  held: facts.said ?? [],
+  whole: false,
+  age: null,
+  under: null,
+  waits: null,
+  steps: [],
   message: null,
   carried: [],
   canShow: false,
   commentTarget: null,
   answers: { kind: "none" },
   discussThread: null,
-  end: null,
-  runningLine: null,
-  result: null,
-  state: "waiting",
-  previewAt: null,
   ...facts,
+});
+/** A line of Questions, which wears no mark. */
+export const questionLine = (/** @type {string} */ key, facts = {}) =>
+  workLine(key, {
+    list: "user",
+    questionId: key,
+    standing: "user",
+    word: null,
+    ...facts,
+  });
+/** Questions or Tasks over `lines`, with `done` lines under Done where it holds any. */
+export const workListOf = (
+  /** @type {readonly any[]} */ lines,
+  { done = 0, items = [], empty = null } = /** @type {any} */ ({}),
+) => ({
+  empty,
+  lines,
+  done: done
+    ? {
+        key: "done",
+        title: "Done",
+        folds: true,
+        open: items.length > 0,
+        count: done,
+        items,
+      }
+    : null,
 });

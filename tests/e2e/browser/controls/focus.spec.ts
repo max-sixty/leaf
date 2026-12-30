@@ -3,6 +3,7 @@
 import type { Locator, Page } from "playwright/test";
 import type * as ControlsFocus from "../../../in_page/controls_focus.ts";
 import type * as Focus from "../../../in_page/focus.ts";
+import { openLine } from "../../harness/panel.ts";
 import {
   openDevtools,
   openPanelThread,
@@ -245,6 +246,7 @@ test("Show from Questions lands focus inside the opened margin card", async ({
   const card = page
     .locator(`${panelView("work-list")} .lf-fp-work-item`)
     .filter({ hasText: "Blocking on the vendor's fix" });
+  await openLine(card);
   await card.locator(".lf-fp-show").click();
   const preview = page.locator(".lf-margin-preview");
   await expect(preview).toBeVisible();

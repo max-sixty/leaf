@@ -415,8 +415,8 @@ export function pageStatus(
 // The page's two work lists (server/records/activity.ts, `workLists`), as the status's
 // explanation names them: each side's kinds and the title of each open task the agent
 // opened itself. The floating panel counts what waits on the user on its leaf. What a
-// widget registered is counted as what is left to answer, since only Questions' By kind
-// names it by its widget (`questionWord`).
+// widget registered is counted as what is left to answer, whichever widget
+// asks it.
 // A question asked in a message is counted with them, so kinds that share words share
 // one count.
 const TO_ANSWER = Object.freeze(["to answer", "to answer"]         );

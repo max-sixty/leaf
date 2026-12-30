@@ -36,7 +36,6 @@
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { panelAnchoredAtom } from "./icon.js";
-import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {
   listArrived,
   panelAtom,
@@ -113,18 +112,11 @@ const longDraft = createStateAtom(false);
 export const longDraftAtom = longDraft.atom;
 
 // What the open list shows by the user's own choice, besides which view it is: the work
-// list turned to and how that list is arranged, whether Threads' search stands, and the
-// sections unfolded. A thread's view shows its thread whatever the user chooses.
+// list turned to, whether Threads' search stands, and the sections and lines unfolded. A thread's view shows its thread whatever the user chooses.
 const listShows = (get: AtomRead) => {
-  const { workListTab, searching, unfolded } = get(panelAtom);
+  const { workListTab, searching, unfolded, openItems } = get(panelAtom);
   if (panelTop(get)?.thread) return "";
-  return [
-    workListTab,
-    get(chosenGrouping),
-    get(agentLayout),
-    searching,
-    ...[...unfolded].sort(),
-  ]
+  return [workListTab, searching, ...[...unfolded].sort(), "", ...(openItems ?? [])]
     .map(String)
     .join("\0");
 };
@@ -161,11 +153,6 @@ export const holdThreadView = () => holdThread(heightOf(threadView()));
 export const fitView = () => hold(null);
 /** The user's turn lets go of the height a press, or their caret, held. */
 export const letGoHeight = () => held.set(null);
-/** The view takes `change` more height, or gives it up, which the next draw writes and
- *  the box plays to (`shape`). */
-export const growView = (change: number) =>
-  hold(Math.max(0, (heldHeight() ?? 0) + change));
-
 // The thread a send from the page's box started, and the opening the send left, whose
 // thread's view comes in with its turn rather than fading in as it arrives in that
 // opening's place (`sendShows`).

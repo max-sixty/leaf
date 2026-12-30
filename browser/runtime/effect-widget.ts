@@ -1,5 +1,5 @@
 /* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
-   `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`, `Contribute`,
+   `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`,
    `declare`, `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
@@ -13,15 +13,11 @@ import {
   Html,
   Mount,
   Queue,
-  Renderer,
   Schema,
-  Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { Views } from "./base/views.js";
 import { widgetAt } from "./base/widget-roots.js";
-import type { EntryInput, ReadingOptions } from "./base/contribution-model.js";
-import { registerContribution } from "./features/contributions.js";
 import type { LeafServices, PressMark } from "./host/leaf-services.js";
 import {
   FailureBeside,
@@ -34,7 +30,6 @@ import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
 import type { ThreadCards } from "./threads.js";
 import { describeFailure } from "./lib/exception.js";
-import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { growthMovesReading } from "./records/thread/held-news.js";
@@ -130,7 +125,7 @@ export const InputReading = <T = unknown>() =>
 
 export type WidgetOptions = WidgetMeta;
 
-// ---------- Declarations, Contribute, Busy, HoldReading, viewsOf ----------
+// ---------- Declarations, Busy, HoldReading, viewsOf ----------
 
 const DECLARED = ["lfParts"] as const;
 
@@ -231,21 +226,6 @@ export type DrawnKeys<Msg> = {
  *  run there now. */
 export type WidgetKeys = ScopeKeysParts & {
   readonly field: Readonly<Record<string, string>>;
-};
-
-export type DrawnContribution<Msg> = Omit<ReadingOptions, "entries" | "readings"> & {
-  entries?: readonly (Omit<
-    EntryInput,
-    "activation" | "command" | "keys" | "showsKeys"
-  > & {
-    message?: Msg;
-  })[];
-  readings?: readonly (Omit<
-    NonNullable<ReadingOptions["readings"]>[number],
-    "activate"
-  > & {
-    message?: Msg;
-  })[];
 };
 
 /** Puts the name of a key scope on the widget's element, which Leaf draws with the rest
@@ -358,147 +338,6 @@ export function withKeys<
       ]),
   });
 }
-
-let unnamed = 0;
-const margined = new WeakSet<Element>();
-
-/** Any Effect UI element `Renderer.Ref` (`Renderer.Ref` is invariant in its node type). */
-type ElementRef = Renderer.Ref<any>;
-
-/** Whether `value` is an Effect UI element `Renderer.Ref`. */
-const isElementRef = Schema.is(Renderer.Ref) as (value: unknown) => value is ElementRef;
-
-const isPlainObject = (value: object) => {
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-};
-
-/** Works around Effect: `Html.ref(...).at(k)` makes a new, unequal ref on each call.
- *  Whether two drawn contribution values are equal: data by value, `Renderer.Ref`
- *  by `.key` (so `Row.at(id)` stays equal across renders, though each render's call
- *  returns a fresh object that `Equal.equals` finds unequal to the last), and functions
- *  or DOM nodes by identity. Removed by an `at` whose refs for one key are equal, as
- *  one on a shared prototype implementing `Equal` would be (Effect-TS/effect#11759). */
-function sameDrawn(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (isElementRef(a) && isElementRef(b)) return a.key === b.key;
-  if (a === null || b === null || typeof a !== "object" || typeof b !== "object")
-    return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return (
-      Array.isArray(a) &&
-      Array.isArray(b) &&
-      a.length === b.length &&
-      a.every((item, index) => sameDrawn(item, b[index]))
-    );
-  }
-  if (!isPlainObject(a) || !isPlainObject(b)) return false;
-  const x = a as Record<string, unknown>;
-  const y = b as Record<string, unknown>;
-  const keys = Object.keys(x);
-  return (
-    keys.length === Object.keys(y).length &&
-    keys.every((key) => Object.hasOwn(y, key) && sameDrawn(x[key], y[key]))
-  );
-}
-
-const ContributeArgsSchema = Schema.Struct({
-  margin: Schema.optional(Schema.Any),
-}).annotate({
-  toEquivalence: () => (a: Contributed, b: Contributed) =>
-    sameDrawn(a.margin, b.margin),
-});
-type Contributed = { margin?: DrawnContribution<unknown> | undefined };
-
-const ContributeMount = Mount.makeStream(
-  "Contribute",
-  { args: ContributeArgsSchema },
-  (
-    node: Element,
-    _args: Contributed,
-    changes: Stream.Stream<Contributed>,
-  ): Stream.Stream<any, never, Scope.Scope | Renderer.Refs> =>
-    Stream.callback((queue: any) =>
-      Effect.gen(function* () {
-        const element = drawerOf(node);
-        const send = (message: unknown) => Queue.offerUnsafe(queue, message);
-        const margins = !!element && !element.matches("[data-lf-readonly] *");
-        let drawn: DrawnContribution<unknown> = {};
-        let registration: ReturnType<typeof registerContribution> | null = null;
-        const read = (): ReadingOptions => {
-          const { entries = [], readings = [], ...fields } = drawn;
-          return {
-            ...fields,
-            entries: entries.map(({ message, ...entry }) => {
-              if (message === undefined && entry.behavior !== "status")
-                throw new TypeError(`leaf: margin entry ${entry.key} sends no message`);
-              return entry;
-            }),
-            readings: readings.map(({ message, ...reading }) =>
-              message === undefined
-                ? reading
-                : { ...reading, activate: () => send(message) },
-            ),
-          };
-        };
-        const withdrawMargin = () => {
-          if (!registration) return;
-          margined.delete(element!);
-          registration.unregister();
-          registration = null;
-        };
-        const stateMargin = (contribution: DrawnContribution<unknown> | undefined) => {
-          if (!margins) return;
-          if (!contribution) return withdrawMargin();
-          if (!registration && margined.has(element!)) {
-            reportFailure(
-              element!,
-              new TypeError("leaf: a widget states one margin contribution"),
-            );
-            return;
-          }
-          const standing = drawn;
-          drawn = contribution;
-          try {
-            if (registration) registration.update();
-            else {
-              registration = registerContribution({
-                key: `${element!.localName}#${element!.id || `unnamed-${++unnamed}`}`,
-                target: element!,
-                read,
-                activate: (_, { entry }) => {
-                  const message = drawn.entries?.find(
-                    ({ key }) => key === entry.key,
-                  )?.message;
-                  if (message !== undefined) send(message);
-                },
-              });
-              margined.add(element!);
-            }
-          } catch (error) {
-            drawn = standing;
-            reportFailure(element!, error);
-          }
-        };
-
-        let stated: Contributed = {};
-        yield* Effect.addFinalizer(() => Effect.sync(withdrawMargin));
-        yield* Stream.runForEach(changes, (next) =>
-          Effect.sync(() => {
-            if (!sameDrawn(stated.margin, next.margin)) stateMargin(next.margin);
-            stated = next;
-          }),
-        );
-      }),
-    ),
-);
-
-// A view issues `Contribute` with its message type, which checks the margin it declares;
-// a Mount that runs it with `Mount.run` needs its definition too.
-export const Contribute = ContributeMount as unknown as (<Msg>(args?: {
-  readonly margin?: DrawnContribution<Msg> | undefined;
-}) => Mount.Issued<Msg, never, Element>) &
-  Mount.Definition<Contributed, unknown, Element, Renderer.Refs>;
 
 /** Place in a widget's `view` for as long as the widget can't draw what it was given:
  *  Leaf shows the failure's `reason` in an error box after what the view draws, with

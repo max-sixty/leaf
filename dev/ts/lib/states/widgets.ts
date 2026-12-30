@@ -991,19 +991,6 @@ export async function pageEnd(page: Playwright.Page): Promise<void> {
   });
 }
 
-export async function marginGallery(page: Playwright.Page): Promise<void> {
-  await page
-    .locator('#bg-gallery-tabs [role="tab"]')
-    .getByText("Page & layout", { exact: true })
-    .click();
-  await settle(page);
-  await page
-    .locator("#bg-margin-controls-samples .margin-entry-gallery-projection")
-    .evaluate((projection) => {
-      projection.scrollIntoView({ block: "start" });
-    });
-}
-
 export async function traceControls(page: Playwright.Page): Promise<void> {
   await page.waitForFunction(() =>
     Boolean(document.querySelector("#release-trace .lf-trace-action")?.textContent),

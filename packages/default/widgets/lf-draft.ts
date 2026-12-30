@@ -99,11 +99,10 @@ import {
   type SourceNode,
   WidgetOutput,
   widgetProps,
-  WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import { listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, objectRef, registered } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
@@ -156,7 +155,7 @@ const DraftSnapshot = Schema.Struct({
 });
 const draftWidgetProps = {
   ...widgetProps,
-  state: Schema.optional(WidgetState<WidgetStateFor<"lf-draft">>()),
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-draft">>()),
 };
 const DraftProps = Schema.Struct({
   ...draftWidgetProps,

@@ -161,13 +161,13 @@ function widgetPropsBoundary(Schema, Html, props) {
 }
 void widgetPropsBoundary;
 
-/** Generated verb states from `registry.json` (`WidgetStateFor` and `WidgetState<T>()`).
+/** Generated verb states from `registry.json` (`WidgetStateFor` with `objectRef<T>()`).
  * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("../runtime/effect-widget.js").widgetProps} props
- * @param {typeof import("../runtime/effect-widget.js").WidgetState} StateSchema */
-function widgetContractBoundary(Schema, props, StateSchema) {
-  /** @type {typeof StateSchema<import("./domain.js").WidgetStateFor<"lf-table">>} */
-  const tableStateSchema = StateSchema;
+ * @param {typeof import("../runtime/lib/effect-helpers.js").objectRef} StateRef */
+function widgetContractBoundary(Schema, props, StateRef) {
+  /** @type {typeof StateRef<import("./domain.js").WidgetStateFor<"lf-table">>} */
+  const tableStateSchema = StateRef;
   const TableProps = Schema.Struct({
     ...props,
     state: Schema.optional(tableStateSchema()),

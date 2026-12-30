@@ -64,10 +64,9 @@ import {
   SourceElementRef,
   type SourceNode,
   widgetProps,
-  WidgetState,
 } from "/runtime/effect-widget.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
@@ -103,7 +102,7 @@ type CardView = ParsedCard & { readonly choice: Choice | null };
 
 const BoardProps = Schema.Struct({
   ...widgetProps,
-  state: Schema.optional(WidgetState<WidgetStateFor<"lf-board">>()),
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-board">>()),
 });
 type Props = typeof BoardProps.Type;
 

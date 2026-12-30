@@ -53,13 +53,12 @@ import {
   ScrollIntoView,
   type WidgetKeys,
   widgetProps,
-  WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { rowWalk } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
@@ -73,7 +72,7 @@ type Row = Readonly<{ id: string; name: string; recommended: string; ruling: str
 
 const TableProps = Schema.Struct({
   ...widgetProps,
-  state: Schema.optional(WidgetState<WidgetStateFor<"lf-table">>()),
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-table">>()),
 });
 type TableProps = typeof TableProps.Type;
 

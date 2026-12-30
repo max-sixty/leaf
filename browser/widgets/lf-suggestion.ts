@@ -52,7 +52,6 @@ import {
   SourceNodes,
   UndoAction,
   widgetProps,
-  WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
@@ -63,6 +62,7 @@ import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focu
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
 import type { WidgetStateFor } from "../types/domain.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
@@ -548,7 +548,7 @@ const SuggestionMount = Mount.makeStream(
 
 const SuggestionProps = Schema.Struct({
   ...widgetProps,
-  state: Schema.optional(WidgetState<WidgetStateFor<"lf-suggestion">>()),
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-suggestion">>()),
 });
 
 export const Suggestion = Html.component({

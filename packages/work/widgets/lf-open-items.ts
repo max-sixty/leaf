@@ -38,8 +38,8 @@ import {
   sourceText,
   UndoAction,
   widgetProps,
-  WidgetState,
 } from "/runtime/effect-widget.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { nameOf, readWork, sourceById } from "/runtime/widget-api.js";
@@ -451,7 +451,7 @@ const OpenItems = Html.component({
   name: "OpenItems",
   props: Schema.Struct({
     ...widgetProps,
-    state: Schema.optional(WidgetState<WidgetStateFor<"lf-open-items">>()),
+    state: Schema.optional(objectRef<WidgetStateFor<"lf-open-items">>()),
   }),
   model: Schema.Null,
   message: Message,

@@ -54,7 +54,6 @@ import {
   sourceInline,
   sourceText,
   widgetProps,
-  WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
@@ -67,7 +66,12 @@ import {
   says as wordsOf,
 } from "/runtime/widget-api.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
-import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import {
+  contents,
+  listenEvents,
+  objectRef,
+  registered,
+} from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
@@ -1387,7 +1391,7 @@ const sentIn = (state: WidgetStateFor<"lf-playground"> | undefined): Values | nu
 
 const Props = Schema.Struct({
   ...widgetProps,
-  state: Schema.optional(WidgetState<WidgetStateFor<"lf-playground">>()),
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-playground">>()),
 });
 type Props = typeof Props.Type;
 

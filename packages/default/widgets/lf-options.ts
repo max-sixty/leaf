@@ -64,12 +64,11 @@ import {
   type WidgetKeys,
   WidgetOutput,
   widgetProps,
-  WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
@@ -242,7 +241,7 @@ export const GroupPageFacts = UiAtom.family(pageFactsOf, { name: "Options.pageFa
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
-  state: Schema.optional(WidgetState<WidgetStateFor<"lf-options">>()),
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-options">>()),
 });
 type OptionsProps = typeof OptionsProps.Type;
 

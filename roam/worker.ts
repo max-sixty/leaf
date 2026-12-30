@@ -127,10 +127,12 @@ function localHttpPort(rawUrl: string): number | undefined {
 }
 
 function forwardName(title: string): string {
-  return `Leaf: ${title}`
-    .replace(/[\u0000-\u001f\u007f]/g, " ")
-    .trim()
-    .slice(0, NAME_MAX);
+  let out = "";
+  for (const ch of `Leaf: ${title}`) {
+    const code = ch.charCodeAt(0);
+    out += code < 0x20 || code === 0x7f ? " " : ch;
+  }
+  return out.trim().slice(0, NAME_MAX);
 }
 
 function buildRemoteUrl(forwardOrigin: string, rawLocalUrl: string): string | null {

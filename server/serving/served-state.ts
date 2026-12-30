@@ -295,7 +295,7 @@ const ServedReading = named(
     ),
     revision_labels: doc(
       Schema.Record(Schema.String, Schema.String),
-      "Each revision's name, `vN` or a draft's, by revision number (`revisions.revisionLabels`).",
+      "Each revision's name, `vN` or an unpublished revision's, by revision number (`revisions.revisionLabels`).",
     ),
     seen: doc(
       Schema.NullOr(ServedRevision),

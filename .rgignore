@@ -1,5 +1,6 @@
 # Generated vendor bundles and styles (build/browser/build.ts).
 /browser/vendor/
+/browser/types/public/
 /packages/*/vendor/
 /server/vendor/
 /browser/styles/vendor/

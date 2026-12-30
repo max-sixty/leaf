@@ -33,7 +33,7 @@ type ApplicationSnapshot = {
   readonly effective: unknown;
 };
 
-type SnapshotReading<T> = {
+export type SnapshotReading<T> = {
   readonly atom: Atom.Atom<T>;
   subscribe(listener: (value: T) => unknown): () => void;
 };

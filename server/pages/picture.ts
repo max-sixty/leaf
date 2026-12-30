@@ -15,7 +15,6 @@ import {
   Predicate,
 } from "effect";
 import type { HttpServerError } from "effect/http";
-import type { Inference } from "../agents/inference/index";
 import type { Presence } from "../agents/presence";
 import {
   FileLock,
@@ -26,11 +25,9 @@ import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import { capturePicture } from "../render/picture";
-import { startPageServer } from "../serving/page-server";
+import { type PageRouteServices, startPageServer } from "../serving/page-server";
 import type { ServingRuntime } from "../serving/runtime";
-import type { PageServices } from "../serving/service-record";
-import type { WakeNotifier } from "../serving/services";
-import { type RevisionCache, loadRevision } from "../source/revisions";
+import { loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { capturePageSnapshot } from "./snapshot";
@@ -129,17 +126,7 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
   | LockTimeoutError
   | HttpServerError.ServeError
   | PlatformError.PlatformError,
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | RevisionCache
-  | ServingRuntime
-  | Presence
-  | WakeNotifier
-  | Inference
-  | StateHome
-  | PageServices
-  | PictureBrowser
+  PageRouteServices | ServingRuntime | Presence | StateHome | PictureBrowser
 > {
   const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;

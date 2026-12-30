@@ -48,7 +48,7 @@ import { SECTION_TAGS } from "/runtime/lib/element-title.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { drawInline,             } from "/runtime/lib/inline.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
-import { clamp } from "/runtime/lib/rect.js";
+import { clamp, overlapsAcross } from "/runtime/lib/rect.js";
 import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
@@ -423,13 +423,13 @@ function follow(
     let off           = [];
     crossings = [];
     if (mapped) {
-      const map = box.getBoundingClientRect();
+      const map = box.closest("lf-toc") .getBoundingClientRect();
       for (const block of main.querySelectorAll('[data-lf-space="available"]')) {
-        const { top, bottom, left, right } = block.getBoundingClientRect();
-        if (left < map.right && map.left < right)
+        const rect = block.getBoundingClientRect();
+        if (overlapsAcross(rect, map))
           crossings.push({
-            from: scroller.scrollTop + top - map.bottom,
-            to: scroller.scrollTop + bottom - map.top,
+            from: scroller.scrollTop + rect.top - map.bottom,
+            to: scroller.scrollTop + rect.bottom - map.top,
           });
       }
       const foot = parseFloat(getComputedStyle(main).paddingBottom);

@@ -5,8 +5,9 @@
  * (lf-toc.ts), the lens on the rule shows the part in view, and the words show over the
  * page once the map is pointed at, focused or addressed by Go-to.
  *
- * The map hides while a block that reaches the gutter crosses it, so nothing outside this
- * widget has to make room for it.
+ * The map hides while a block that reaches the gutter crosses it. The maintainer would
+ * rather see a fault in the map than have core or a Layout do anything for its sake, so
+ * the map makes way for the page and changes only itself.
  *
  * The maintainer chose these: a question's marker has a halo and a thread's has none, so
  * they differ by more than colour; only the section being read fills its marker in the
@@ -186,7 +187,11 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-inline-start: anchor(--lf-tab-panel self-start, 0px);
       }
       /* The block takes the pointer where it stands, and beside other text the map still
-         answers it. An exported file has no script to bring the map back, so keeps it. */
+         answers it. An exported file has no script to hide the map or bring it back, so
+         there it stays and only yields the pointer. */
+      html:not([data-lf-interactive]) lf-toc:not(:hover, :focus-within) {
+        z-index: 0;
+      }
       html[data-lf-interactive]
         body:not([data-lf-go-to-active])
         lf-toc[data-lf-toc-covered]:not(:hover, :focus-within) {

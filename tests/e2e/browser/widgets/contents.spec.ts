@@ -724,7 +724,7 @@ test("the map hides while a wide block crosses it", async ({ page, serve }) => {
   await openPage(page, served.baseUrl);
   await resized(page, 1400, 900);
   const toc = page.locator("#contents");
-  const map = await boxOf(toc.locator(".lf-toc-rows"));
+  const map = await boxOf(toc);
   const wide = await boxOf(page.locator("#wide"));
   expect(wide.x).toBeLessThan(map.x);
   const enters = wide.y - map.y - map.height;

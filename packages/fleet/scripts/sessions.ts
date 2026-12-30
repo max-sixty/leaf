@@ -23,6 +23,9 @@
  * that hold a page. The list includes sessions whose page Fleet shows; `<lf-fleet>`
  * leaves those out by each page's `claim_session`.
  *
+ * It leaves out `claude -p` runs, which Claude Code lists as interactive sessions: a
+ * program starts one and reads its answer, as an agent does for a review.
+ *
  * For Codex and Antigravity, a running session is any chat their app keeps unarchived. A
  * harness that isn't on the machine has none, and nor does Antigravity while its app is
  * closed.
@@ -58,7 +61,6 @@ import {
   antigravityCall,
   antigravityEndpoint,
   antigravityFolders,
-  type ClaudeAgent,
   claudeAgents,
   CODEX,
   type Endpoint,
@@ -106,32 +108,30 @@ const claudeCodeRegistry = () =>
 const claudeCodeRecord = (pid: number) =>
   JSON.parse(readFileSync(join(claudeCodeRegistry(), `${pid}.json`), "utf8"));
 
-function claudeCodeActed({ status, pid }: ClaudeAgent): Session["acted"] {
-  if (status === "busy") return "busy";
-  // `claude agents` doesn't date the status, so it hides a turn that began and ended
-  // between two readings.
-  try {
-    return claudeCodeRecord(pid!).statusUpdatedAt ?? null;
-  } catch {
-    return null;
-  }
-}
-
 const claudeCodeSessions = (env: Environment): readonly Session[] =>
   Bun.which("claude", { PATH: env["PATH"] ?? "" })
-    ? claudeAgents(env).flatMap((entry) =>
-        entry.sessionId
-          ? [
+    ? claudeAgents(env).flatMap((entry) => {
+        let record: { entrypoint?: string; statusUpdatedAt?: number } = {};
+        try {
+          record = claudeCodeRecord(entry.pid!);
+        } catch {
+          // A retired background job has no process, and so no record.
+        }
+        return !entry.sessionId || record.entrypoint === "sdk-cli"
+          ? []
+          : [
               {
                 harness: "claude-code",
                 session: entry.sessionId,
                 name: entry.name || "",
                 cwd: entry.cwd ?? null,
-                acted: claudeCodeActed(entry),
+                // `claude agents` doesn't date the status, so it hides a turn that began
+                // and ended between two readings.
+                acted:
+                  entry.status === "busy" ? "busy" : (record.statusUpdatedAt ?? null),
               },
-            ]
-          : [],
-      )
+            ];
+      })
     : [];
 
 type CodexChat = Readonly<{

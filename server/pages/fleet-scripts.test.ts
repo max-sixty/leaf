@@ -1183,7 +1183,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
   );
 
   inTempDir(
-    "lists running sessions across all three harnesses excluding the caller session",
+    "lists running sessions across all three harnesses, without the caller or claude -p runs",
     function* ({ fs, path, dir }) {
       const { binDir, home, claudeDir, runSessions } = yield* setupSessionsEnv(dir);
       const agents = [
@@ -1196,6 +1196,7 @@ describe("packages/fleet/scripts/sessions.ts", () => {
         },
         { sessionId: "cc-2", name: "Work", cwd: "/w/w", status: "busy" },
         { sessionId: "fleet-agent", name: "Fleet", cwd: "/w/leaf" },
+        { sessionId: "cc-3", name: "leaf-b0", cwd: "/w/l", pid: 8, status: "busy" },
       ];
       yield* writeFakeExe(
         binDir,
@@ -1204,7 +1205,11 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       );
       yield* fs.writeFileString(
         path.join(claudeDir, "sessions", "7.json"),
-        '{"statusUpdatedAt": 1200}',
+        '{"statusUpdatedAt": 1200, "entrypoint": "cli"}',
+      );
+      yield* fs.writeFileString(
+        path.join(claudeDir, "sessions", "8.json"),
+        '{"entrypoint": "sdk-cli"}',
       );
 
       const chats = [

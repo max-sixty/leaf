@@ -831,12 +831,14 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const sigExitOpt = yield* Effect.serviceOption(SignalExit);
 
     // A start that comes while this server closes finds none running, and replaces it.
+    // `server_exit` is written before `server.lock` is released, so a stop that waits
+    // for the lock finds the exit recorded.
     const end = (status: number, reason: string) =>
       writeLeaseFd(serverLease.fd, "").pipe(
         Effect.ignore,
         Effect.andThen(handle.shutdown),
-        Effect.andThen(Scope.close(serverScope, Exit.void)),
         Effect.andThen(recordServerExit(canonicalDir, status, reason)),
+        Effect.andThen(Scope.close(serverScope, Exit.void)),
       );
 
     const waitUntilEnded: Effect.Effect<string> = Effect.raceFirst(

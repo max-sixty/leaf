@@ -7,7 +7,6 @@
  * serving, preview serving, and offline/static export (`server/pages/exporting.ts`).
  */
 import { Predicate, Result } from "effect";
-import { Base64 } from "effect/encoding";
 import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { layoutNames } from "../../browser/runtime/shared/layout-names";
 import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
@@ -598,39 +597,37 @@ const scanDocument = (
   };
 };
 
-const deliverySheets = (
+const deliverySheetLinks = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
 ): string => {
-  const readText = (logicalPath: string, addr: Address): string => {
+  const link = (
+    sheet: "chrome" | "marks" | "annotations",
+    logicalPath: string,
+  ): string => {
     const resource = resources.get(logicalPath);
-    return (resource && rebaseSheet(resource, logicalPath, addr)) ?? "";
+    if (resource === undefined || resource.data.byteLength === 0) return "";
+    const href = address(logicalPath);
+    if (href === undefined) return "";
+    return runtimeElement("link", {
+      rel: "preload",
+      as: "fetch",
+      href,
+      crossorigin: "anonymous",
+      "data-lf-sheet": sheet,
+    });
   };
-
-  const inlineDataUrl: Address = (logicalPath) => {
-    const clean = safeUnquote(logicalPath.split(/[?#]/, 1)[0] ?? logicalPath);
-    const resource = resources.get(clean);
-    return resource !== undefined
-      ? `data:${resource.mime};base64,${Base64.encode(resource.data)}`
-      : logicalPath;
-  };
-
-  const sheets: Record<string, string> = {
-    chrome:
-      readText("/runtime/chrome.css", inlineDataUrl) + readText("/chrome.css", address),
-    marks: readText("/runtime/marks.css", address),
-  };
-  if (mode === "overlay") {
-    sheets.annotations = readText(
-      "/runtime/annotations/annotation-overlay/annotation-chrome.css",
-      address,
-    );
-  }
-  return runtimeElement(
-    "script",
-    { type: "application/json", "data-lf-sheets": true },
-    jsonScript(sheets),
+  return (
+    link("chrome", "/runtime/chrome.css") +
+    link("chrome", "/chrome.css") +
+    link("marks", "/runtime/marks.css") +
+    (mode === "overlay"
+      ? link(
+          "annotations",
+          "/runtime/annotations/annotation-overlay/annotation-chrome.css",
+        )
+      : "")
   );
 };
 
@@ -829,7 +826,7 @@ export const composeDocument = (options: {
     prepaintScript +
     (delivery.runtime ?? "") +
     theme +
-    (hasRuntime ? deliverySheets(resources, delivery.address, mode) : "") +
+    (hasRuntime ? deliverySheetLinks(resources, delivery.address, mode) : "") +
     (delivery.head ?? "") +
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`

@@ -1672,26 +1672,36 @@ for (const mode of ["overlay", "page"] as const) {
       expect(reading.delivered, name).toEqual(reading.file);
     }
 
-    const carrier = (await page.locator("script[data-lf-sheets]").textContent())!;
-    const selected = JSON.parse(carrier) as Record<string, string>;
-    expect("annotations" in selected).toBe(mode === "overlay");
+    await expect(page.locator("script[data-lf-sheets]")).toHaveCount(0);
+    const links = await page
+      .locator('link[rel="preload"][as="fetch"][data-lf-runtime][data-lf-sheet]')
+      .evaluateAll((els) =>
+        els.map((el) => ({
+          sheet: (el as HTMLLinkElement).dataset["lfSheet"],
+          href: (el as HTMLLinkElement).getAttribute("href") ?? "",
+          crossorigin: (el as HTMLLinkElement).getAttribute("crossorigin"),
+        })),
+      );
+    expect(links.map((link) => link.sheet)).toEqual(
+      mode === "overlay" ? ["chrome", "marks", "annotations"] : ["chrome", "marks"],
+    );
+    expect(links.every((link) => link.crossorigin === "anonymous")).toBe(true);
     expect(await page.locator("style[data-lf-annotation-theme]").count()).toBe(
       mode === "overlay" ? 1 : 0,
     );
     if (mode === "page") {
-      expect(carrier).not.toContain(".lf-margin-cluster");
-      expect(carrier).not.toContain(".lf-margin-preview { position: fixed");
+      expect(links.some((link) => link.href.includes("annotation-chrome"))).toBe(false);
     }
-    expect(selected["marks"]).toContain("::highlight(lf-mark)");
-    expect(selected["chrome"]).toContain(".lf-inspect {");
-    expect(selected["chrome"]).toContain(".lf-drawing-mark path");
-    expect(selected["chrome"]).toContain(".lf-change-card {");
+    expect(files["marks"]).toContain("::highlight(lf-mark)");
+    expect(files["chrome"]).toContain(".lf-inspect {");
+    expect(files["chrome"]).toContain(".lf-drawing-mark path");
+    expect(files["chrome"]).toContain(".lf-change-card {");
 
-    const mark = await page.request.get(new URL("icon.svg", layer).href);
+    const iconUrl = new URL("icon.svg", layer);
+    const mark = await page.request.get(iconUrl.href);
     expect(mark.ok(), String(mark.status())).toBe(true);
-    const inline = `data:image/svg+xml;base64,${(await mark.body()).toString("base64")}`;
-    expect(selected["chrome"]).toContain(inline);
-    expect(selected["chrome"]).not.toContain("icon.svg");
+    expect(files["chrome"]).toContain(iconUrl.pathname);
+    expect(files["chrome"]).not.toContain("data:image/svg+xml;base64,");
   });
 }
 

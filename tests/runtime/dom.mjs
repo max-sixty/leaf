@@ -439,12 +439,3 @@ plugin({
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";
 await import("../../browser/runtime/prepaint.js");
-// And the runtime sheets every delivery carries (`deliverySheets` in
-// `server/serving/delivery.ts`), which `runtime/base/stylesheets.js` constructs as it
-// evaluates. Nothing here is laid out, so their rules are empty.
-const sheets = document.createElement("script");
-sheets.type = "application/json";
-sheets.dataset.lfRuntime = "";
-sheets.dataset.lfSheets = "";
-sheets.textContent = JSON.stringify({ chrome: "", marks: "" });
-document.head.append(sheets);

@@ -28,6 +28,7 @@ import {
   chromeSheet,
   marksSheet,
   annotationSheets,
+  loadSheets,
 } from "./runtime/base/stylesheets.js";
 import {
   ServerClient,
@@ -193,6 +194,7 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       AgeElement,
     ).pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
 
+    yield* Effect.promise(loadSheets);
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
       ...(config.offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),

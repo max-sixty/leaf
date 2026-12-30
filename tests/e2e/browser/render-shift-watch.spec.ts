@@ -2513,7 +2513,7 @@ test("presentation boundaries: half-parsed document, hidden-tab return, and docu
     "hidden-tab return protects rapid double absence",
     async (page) => {
       await openPage(page, served.url);
-      await page.route("**/api/news", () => {});
+      await page.route("**/api/stream", () => {});
       await renderShiftWatch.call("returnAndGrow", page.locator("#above"), 40);
       await paint(page);
       await renderShiftWatch.call("completeReturn", page, true);

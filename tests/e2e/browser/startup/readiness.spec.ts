@@ -264,7 +264,7 @@ async function reloadTwice(
   };
   const answer = async (route: Route) => {
     const at = pagePath(route.request().url());
-    if (at.startsWith("/api/news")) return passOn(route);
+    if (at.startsWith("/api/stream")) return passOn(route);
     if (documents === 0) return fromAnotherRuntime(route);
     if (documents === 1 && holds(at) && !released) {
       held.push(route);
@@ -355,7 +355,7 @@ async function withFailedEntry(
   });
   const answerHandler = async (route: Route) => {
     const url = route.request().url();
-    if (url.includes("/api/news")) {
+    if (url.includes("/api/stream")) {
       await route.continue().catch(() => {});
       return;
     }

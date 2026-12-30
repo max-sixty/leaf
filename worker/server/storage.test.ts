@@ -135,7 +135,7 @@ withStorage("worker/server/storage", (it) => {
   );
 
   it.effect(
-    "publishes frozen responses without Leaf-Body-SHA256, reuses release edge assets, and omits api/news when work is owed",
+    "publishes frozen responses without Leaf-Body-SHA256, reuses release edge assets, and omits api/stream when work is owed",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -158,13 +158,13 @@ withStorage("worker/server/storage", (it) => {
         });
         const releaseRoot = `${manifest.pages["/example"]!.assets}/revisions/${rev1Name}`;
 
-        // Idle restored page includes api/news and loads rev1 resources from edge release.
+        // Idle restored page includes api/stream and loads rev1 resources from edge release.
         const pubs = yield* makePublications(site, new Set(["/example"]), {
           storeUrl: store.url,
         });
         yield* pubs.settle(pageDir);
         const idlePub = store.state.publications.at(-1)!;
-        expect(idlePub.responses["api/news"]).toBeDefined();
+        expect(idlePub.responses["api/stream"]).toBeDefined();
         expect(idlePub.responses[""]!.headers["leaf-body-sha256"]).toBeUndefined();
         const idleDocBytes = new Uint8Array(
           idlePub.responses[""]!.chunks.flatMap((d) => [...store.state.blobs.get(d)!]),
@@ -177,11 +177,11 @@ withStorage("worker/server/storage", (it) => {
           Object.keys(idlePub.responses).filter((p) => p.includes("revisions/")),
         ).toEqual([`revisions/${rev1Name}.html`]);
 
-        // Once a user comment owes an answer, api/news is omitted so tabs wake the container.
+        // Once a user comment owes an answer, api/stream is omitted so tabs wake the container.
         yield* appendUserComment(pageDir, "Saved beside the published revision");
         yield* pubs.settle(pageDir);
         const owedPub = store.state.publications.at(-1)!;
-        expect(owedPub.responses["api/news"]).toBeUndefined();
+        expect(owedPub.responses["api/stream"]).toBeUndefined();
 
         // A document-only edit (rev 2) still reuses rev 1's release asset tree.
         yield* fs.writeFileString(

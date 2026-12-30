@@ -621,7 +621,7 @@ lf-playground[controls="rail"] {
 
         /* The buttons stand at its lower edge, which a fade would thin. */
         &:has(> footer) {
-          --lf-more-fade: 0px;
+          mask-image: none;
         }
       }
     }
@@ -753,7 +753,7 @@ lf-playground[controls="rail"] {
         /* As in the column beside the preview. */
         scroll-padding-block-end: calc(7rem + var(--lf-playground-foot));
         /* A fade at its edge would show the preview under it. */
-        --lf-more-fade: 0px;
+        mask-image: none;
         border: 0;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         /* The line shows its edge over a preview of the same color. */

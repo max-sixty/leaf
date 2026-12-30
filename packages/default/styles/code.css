@@ -41,7 +41,7 @@ lf-code {
    it in two. The lines paint the same ground in their own gutter cells, over a
    line's words as they scroll past. Each line hangs its wrapped rows from its own indent
    (below). It scrolls only sideways, `hidden` down, as a code block does, and suppresses
-   the start-edge scroll fade (`--lf-more-fade-start: 0px`) so sticky line numbers stay
+   the start-edge scroll fade (`data-lf-scroll-fade="end"`) so sticky line numbers stay
    crisp in scroll mode while the trailing edge fades. */
 .lf-code-source {
   display: block;
@@ -84,7 +84,7 @@ lf-code[inert][aria-busy] > pre {
    line says what happened; a reader in a narrow window or on a phone saw the start of
    every line and nothing to say more was there. The gutter stands the full height of a
    wrapped line with the number on its first row, and the rows after it hang two
-   characters past the line's own indent, up to 24 (`--lf-code-hang`, which the module
+   characters past the line's own indent, up to 24 (`--lf-code-line-hang`, which the module
    sets from the line), so they read as the same line and keep its place in the code's
    structure. The hang is at most half the line's width, so a deep line in a narrow
    frame keeps room for its words. A line that fits keeps its columns.
@@ -96,7 +96,7 @@ lf-code[inert][aria-busy] > pre {
   padding-block: 0;
   padding-inline: calc(var(--lf-code-gutter) + var(--lf-code-gap))
     var(--lf-code-inset-inline);
-  text-indent: min(calc(var(--lf-code-hang) * 1ch), 50%) hanging;
+  text-indent: min(calc(var(--lf-code-line-hang) * 1ch), 50%) hanging;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -182,13 +182,14 @@ lf-code[inert][aria-busy] > pre {
   color: var(--lf-card);
   font-weight: 600;
 }
-/* A docked note wears the shared `.lf-code-note` card (controls.css), placed here
-   under the annotated line's first character (`--lf-code-hang`, stopping where a
-   wrapped line's hang does so a deep note in a narrow frame keeps room for its words).
-   A note at the block's foot has no line above it and takes the unindented hang, 2. */
+/* A docked note is a small card (controls.css, `.lf-code-note`) placed here under the
+   annotated line's first character (`--lf-code-line-hang`, stopping where a wrapped line's
+   hang does so a deep note in a narrow frame keeps room for its words), with a caret
+   pointing up at the line's first character. A note at the block's foot has no line above
+   it and takes the unindented hang, 2. */
 .lf-code-source > .lf-code-note {
   --lf-code-note-start: calc(
-    var(--lf-code-gutter) + var(--lf-code-gap) + (var(--lf-code-hang, 2) - 2) *
+    var(--lf-code-gutter) + var(--lf-code-gap) + (var(--lf-code-line-hang, 2) - 2) *
       var(--lf-code-ch)
   );
   margin-inline-start: var(--lf-code-note-start);
@@ -256,7 +257,6 @@ lf-code[inert][aria-busy] > lf-note {
     grid-template-columns: minmax(max-content, 1fr);
     container-type: inline-size;
     contain-intrinsic-inline-size: var(--lf-wide);
-    --lf-more-fade-start: 0px;
     background-attachment: scroll;
   }
   .lf-code-source[data-lf-reader-wrap="scroll"] > .lf-code-line {

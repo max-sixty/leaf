@@ -67,7 +67,7 @@ for (const [role, route] of [
       await expect(page.locator(SELECT_HINT).first()).toBeVisible();
     }
     await control.hover();
-    const inspect = page.locator(".lf-inspect");
+    const inspect = page.locator(".lf-inspect-tag");
     await expect(inspect).toHaveText("Volume · section · volume");
     await page.keyboard.down("Alt");
     await expect(inspect).toHaveText("Volume · section · volume");

@@ -300,8 +300,16 @@ lf-shot {
   gap: var(--lf-shot-gap);
 }
 /* A frame holds its capture's window and, in a stacked Pair, the name above it. The
-   window wears the media frame's face, so a name stands on the page
+   window wears the capture frame's ring and shadow, so a name stands on the page
    rather than inside the capture's edge. */
+.lf-shotcomparison,
+.lf-shotviewport,
+.lf-shotpixels {
+  border-radius: var(--lf-r);
+  box-shadow:
+    0 0 0 1px var(--lf-rule),
+    var(--lf-raise-1);
+}
 .lf-shotframe {
   inline-size: calc(var(--lf-shot-frame-width) + 2px);
   border: 1px solid transparent;
@@ -455,6 +463,23 @@ lf-shot {
   .lf-shotcomparison,
   .lf-shotpixels {
     margin: 1px;
+  }
+  @media (forced-colors: active) {
+    .lf-shotcomparison,
+    .lf-shotviewport,
+    .lf-shotpixels {
+      border: 1px solid CanvasText;
+    }
+    .lf-shotcomparison,
+    .lf-shotpixels {
+      margin: 0;
+    }
+    .lf-shotviewport {
+      box-sizing: border-box;
+    }
+    .lf-shotcomparison .lf-shotviewport {
+      border: 0;
+    }
   }
   /* Each window is its share of the slider, so a comment's brackets on one picture close
      on what shows of it. The picture inside keeps the slider's width, held at its own

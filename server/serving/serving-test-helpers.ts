@@ -221,8 +221,8 @@ export const requests = (server: {
         ),
       ),
     );
-  /** Takes the next `news` frame an open tab hears at `/api/news`. */
-  const openNews = get("/api/news").pipe(
+  /** Takes the next `freshness` frame an open tab hears at `/api/stream`. */
+  const openNews = get("/api/stream").pipe(
     Effect.flatMap(({ body }) =>
       Stream.fromReadableStream({
         evaluate: () => body!,
@@ -230,7 +230,7 @@ export const requests = (server: {
       }).pipe(
         Stream.decodeText(),
         Stream.pipeThroughChannel(Sse.decode()),
-        Stream.filter(({ event }) => event === "news"),
+        Stream.filter(({ event }) => event === "freshness"),
         Stream.map(({ data }) => JSON.parse(data)),
         Stream.toQueue({ capacity: "unbounded" }),
       ),

@@ -345,8 +345,9 @@ sequenceDiagram
                 The runtime
                 <a href="#browser-updates">draws the pick before the request leaves</a>,
                 and a refusal returns the widget to the server's state. Other tabs hear
-                of the change through their <a href="#browser-freshness">news</a> and
-                read <code>GET /api/state</code>.
+                of the change through their
+                <a href="#browser-freshness">freshness stream</a> and read
+                <code>GET /api/state</code>.
               </figcaption>
             </figure>
             <p id="browser-and-server-reading">
@@ -771,7 +772,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                   widget state change while the user reads. The browser fetches the
                   revised document and state when the server reports a change (<a
                     href="#browser-freshness"
-                    >News and state reads</a
+                    >Stream and state reads</a
                   >).
                 </p>
                 <pre
@@ -6527,7 +6528,7 @@ sequenceDiagram
                 <li><a href="#loading-stages">Page loading</a></li>
                 <li><a href="#browser-updates">Pending browser updates</a></li>
                 <li>
-                  <a href="#browser-freshness">News and state reads</a>
+                  <a href="#browser-freshness">Stream and state reads</a>
                 </li>
                 <li><a href="#browser-drawing">Drawing current state</a></li>
                 <li><a href="#browser-local">Browser-owned state</a></li>
@@ -6727,15 +6728,15 @@ flowchart TD
             </details>
           </section>
           <section id="browser-freshness">
-            <h2>News and state reads</h2>
+            <h2>Stream and state reads</h2>
             <figure id="runtime-freshness-flow" class="diagram-figure">
               <lf-diagram id="runtime-freshness-flow-diagram">
                 <pre>
 flowchart TD
   accTitle: What brings each reading to the tab
-  accDescr: The page's server writes to one held news stream whenever the page's reading changes, and a changed reading triggers a state request. While a widget reads other live pages, the same stream carries their list.
-  News["Follow news, held open&lt;br/&gt;GET /api/news"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
-  Reader["A widget reads&lt;br/&gt;other live pages"] --&gt;|the stream asks for them| Pages["The list on the same stream&lt;br/&gt;GET /api/news?pages=1"]
+  accDescr: The page's server writes to one held stream whenever the page's reading changes, and a changed reading triggers a state request. While a widget reads other live pages, the same stream carries their list.
+  Stream["Follow page freshness, held open&lt;br/&gt;GET /api/stream"] --&gt;|page reading changed| Read["Read current state&lt;br/&gt;GET /api/state"]
+  Reader["A widget reads&lt;br/&gt;other live pages"] --&gt;|the stream asks for them| Pages["The list on the same stream&lt;br/&gt;GET /api/stream?pages=1"]
 </pre>
               </lf-diagram>
               <figcaption>
@@ -6753,7 +6754,7 @@ flowchart TD
                 </tr>
               </thead>
               <tbody>
-                <tr id="browser-news">
+                <tr id="browser-stream">
                   <th scope="row">Visible tab</th>
                   <td>
                     Holds one request open, which the server writes to when the page
@@ -7705,8 +7706,12 @@ export default defineWidget("lf-verdict", Verdict);
                   </tr>
                   <tr id="form-part">
                     <th scope="row">Sub-part Leaf builds inside a widget</th>
-                    <td>Class selected by the stylesheet</td>
-                    <td><code class="nowrap">.lf-compose-field</code></td>
+                    <td>Semantic element or attribute selected by the stylesheet</td>
+                    <td>
+                      <code class="nowrap"
+                        >[data-lf-thread-surface] &gt; details &gt; summary</code
+                      >
+                    </td>
                   </tr>
                 </tbody>
               </table>

@@ -80,7 +80,7 @@ import {
 } from "./security";
 import {
   ServedEventResponse,
-  ServedNewsEvent,
+  ServedFreshnessEvent,
   ServedPagesEvent,
   ServedState,
   ServedDelta,
@@ -527,7 +527,7 @@ it.layer(ProcessContractsLayer, {
         ).toBe(401);
 
         const newsSnap = yield* readNewsSnapshot(
-          `${c.base}/api/news?pages=1`,
+          `${c.base}/api/stream?pages=1`,
           { Cookie: c.cookie },
           c.send,
         );
@@ -574,7 +574,7 @@ it.layer(ProcessContractsLayer, {
         expect(triples.has("GET /missing 404")).toBe(true);
         expect(triples.has("POST /api/interaction 204")).toBe(false);
         expect(triples.has("POST /api/reader 204")).toBe(false);
-        expect(triples.has("GET /api/news 200")).toBe(false);
+        expect(triples.has("GET /api/stream 200")).toBe(false);
         expect(
           serverRows.every(
             (r) =>
@@ -1033,7 +1033,7 @@ it.layer(ProcessContractsLayer, {
             ).toBe(moduleBytes);
 
             const parentNews = yield* readNewsSnapshot(
-              `${c.base}/api/news?pages=1`,
+              `${c.base}/api/stream?pages=1`,
               { Cookie: c.cookie },
               server.fetch,
             );
@@ -1041,7 +1041,7 @@ it.layer(ProcessContractsLayer, {
               (parentNews["pages"] as { pages: unknown[] }).pages.length,
             ).toBeGreaterThanOrEqual(1);
             const childNews = yield* readNewsSnapshot(
-              `${childUrl}/api/news?pages=1`,
+              `${childUrl}/api/stream?pages=1`,
               undefined,
               server.fetch,
             );
@@ -1709,11 +1709,11 @@ it.layer(ProcessContractsLayer, {
         decodeStrict(ServedViewResponse, viewed);
 
         const newsSnap = yield* readNewsSnapshot(
-          `${c.base}/api/news?pages=1`,
+          `${c.base}/api/stream?pages=1`,
           { Cookie: c.cookie },
           c.send,
         );
-        decodeStrict(ServedNewsEvent, newsSnap["news"]);
+        decodeStrict(ServedFreshnessEvent, newsSnap["freshness"]);
         decodeStrict(ServedPagesEvent, newsSnap["pages"]);
 
         // Selective two-source data tail patch (only changed `builds`, not `notes`).
@@ -1780,7 +1780,7 @@ it.layer(ProcessContractsLayer, {
   );
 
   it.effect(
-    "handles multi-layer re-vendoring, verb renames, deleted packages, historical layer reads, and /api/news layer headers",
+    "handles multi-layer re-vendoring, verb renames, deleted packages, historical layer reads, and /api/stream layer headers",
     () =>
       Effect.gen(function* () {
         const { dir: isoRoot, stateHome, fs, path: pathService } = yield* Workspace;
@@ -1862,7 +1862,7 @@ it.layer(ProcessContractsLayer, {
         ]);
 
         // Broken save + re-vendor + repair activates r2; ?revision=1 keeps r1 layer + current data;
-        // /api/news speaks r1 layer with Leaf-View-Revision: 1 and r2 without.
+        // /api/stream speaks r1 layer with Leaf-View-Revision: 1 and r2 without.
         const extraDir = pathService.join(isoRoot, "extra-look");
         yield* fs.makeDirectory(extraDir, { recursive: true });
         yield* fs.writeFileString(
@@ -1899,12 +1899,12 @@ it.layer(ProcessContractsLayer, {
         expect(histState.data.sources["review-patch"].value).toBe("first patch");
 
         const staleNews = yield* openSseReader(
-          `${c.base}/api/news`,
+          `${c.base}/api/stream`,
           { Cookie: c.cookie, "Leaf-View-Revision": "1" },
           c.send,
         );
         const freshNews = yield* openSseReader(
-          `${c.base}/api/news`,
+          `${c.base}/api/stream`,
           { Cookie: c.cookie },
           c.send,
         );
@@ -2033,8 +2033,8 @@ it.layer(ProcessContractsLayer, {
         ).toEqual([false, true]);
 
         const newsReading = () =>
-          readNewsSnapshot(`${c.base}/api/news`, { Cookie: c.cookie }, c.send).pipe(
-            Effect.map((s) => (s["news"] as { reading: string }).reading),
+          readNewsSnapshot(`${c.base}/api/stream`, { Cookie: c.cookie }, c.send).pipe(
+            Effect.map((s) => (s["freshness"] as { reading: string }).reading),
           );
         const beforeNews = yield* newsReading();
         const basisKey = (suppressed["browser"] as { basis: { key: string } }).basis
@@ -2764,7 +2764,7 @@ it.layer(ProcessContractsLayer, {
         const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
 
-        const sse = yield* openSseReader(`${c.base}/api/news?pages=1`, {
+        const sse = yield* openSseReader(`${c.base}/api/stream?pages=1`, {
           Cookie: c.cookie,
         });
         const opened: Record<string, Record<string, unknown>> = {};
@@ -2772,7 +2772,7 @@ it.layer(ProcessContractsLayer, {
           const f = yield* sse.nextEvent();
           opened[f.event] = JSON.parse(f.data);
         }
-        const initialReading = String(opened["news"]!["reading"]);
+        const initialReading = String(opened["freshness"]!["reading"]);
         expect((yield* c.json<{ reading: string }>("/api/state")).reading).toBe(
           initialReading,
         );
@@ -2816,7 +2816,7 @@ it.layer(ProcessContractsLayer, {
             );
             while (afterHoldReading === initialReading) {
               afterHoldReading = (
-                JSON.parse((yield* sse.nextEvent("news")).data) as {
+                JSON.parse((yield* sse.nextEvent("freshness")).data) as {
                   reading: string;
                 }
               ).reading;
@@ -2833,7 +2833,7 @@ it.layer(ProcessContractsLayer, {
         let currentReading = afterHoldReading;
         while (currentReading !== r2State.reading) {
           currentReading = (
-            JSON.parse((yield* sse.nextEvent("news")).data) as { reading: string }
+            JSON.parse((yield* sse.nextEvent("freshness")).data) as { reading: string }
           ).reading;
         }
 
@@ -2894,7 +2894,7 @@ it.layer(ProcessContractsLayer, {
           port: 0,
         });
         const netPages = yield* readNewsSnapshot(
-          `${netServer.origin}${netServer.pageRoot}/api/news?pages=1`,
+          `${netServer.origin}${netServer.pageRoot}/api/stream?pages=1`,
           { Cookie: `${netServer.cookieName}=${netServer.token}` },
         );
         expect(
@@ -3021,7 +3021,7 @@ it.layer(ProcessContractsLayer, {
         expect([
           previewState.reading,
           previewState.data.sources.images.value.images[0]!.url,
-        ]).toEqual([yield* snap.source.newsToken, m2!.path]);
+        ]).toEqual([yield* snap.source.freshnessToken, m2!.path]);
         expect(
           previewState.browser.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
@@ -3034,8 +3034,8 @@ it.layer(ProcessContractsLayer, {
         ]) {
           expect((yield* pc.get(path)).status, path).toBe(200);
         }
-        const sseText = yield* pc.text("/api/news");
-        expect(sseText).toContain(`"reading":"${yield* snap.source.newsToken}"`);
+        const sseText = yield* pc.text("/api/stream");
+        expect(sseText).toContain(`"reading":"${yield* snap.source.freshnessToken}"`);
         expect(sseText).toContain('"version":0');
 
         // 2. Preview from checkSource artifact serves validated page/app.js after later edit.

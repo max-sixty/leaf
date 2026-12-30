@@ -619,12 +619,16 @@ html[data-lf-layout] {
   /* A scrollable block scrolls within its stated height. A widget can assign that bound to
    * an inner box by marking it `data-lf-scroll-box`, keeping its own caption or toggle
    * outside the scroller; `readings/bounds.js` marks the host `data-lf-scroll-inner` so
-   * the host stops scrolling. */
+   * the host stops scrolling. Sets every sticky-slot property that `state.css` sets on
+   * `[data-lf-scrolls]` from first paint so stamping `data-lf-scrolls` changes nothing
+   * inherited by long listings (browser/browser-support.md). */
   [data-lf-scrollable]:where(:not([data-lf-scroll-inner])),
   [data-lf-scrollable] [data-lf-scroll-box] {
     max-block-size: var(--lf-scroll-height, 28rem);
     overflow: auto;
-    --lf-top: 0px;
+    --lf-top: var(--lf-top-start);
+    --lf-top-covered: var(--lf-top-start);
+    --lf-landing-room: 0px;
     --lf-holds-height: 1;
   }
 }

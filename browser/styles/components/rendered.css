@@ -1,38 +1,9 @@
-/* How what Leaf renders sits, in both trees: a widget's text scroller keeps room for
- * an overlay scrollbar's track, a message's body sets its markup at a message's size and
- * spacing, a data body shows its source until its module renders it, and a frame trims
- * the outer margins of the first and last of its children. Each reads one of Leaf's
- * classes, or a frame a box declares, so in the document they stand with the faces of
- * Leaf's controls (parts.css), above the page's `base` layer. Markup's
+/* How what Leaf renders sits, in both trees: a message's body sets its markup at a
+ * message's size and spacing, a data body shows its source until its module renders it,
+ * and a frame trims the outer margins of the first and last of its children. Each reads
+ * one of Leaf's classes, or a frame a box declares, so in the document they stand with
+ * the faces of Leaf's controls (parts.css), above the page's `base` layer. Markup's
  * reading face, which these build on, stays in code-face.css and prose-face.css, below them. */
-/* An overlay scrollbar paints over the scroller's own block end, and macOS widens it to
- * a 15px track under the pointer: a thread's code block, 8px of padding under its last
- * line, can lose half that line to the bar the moment the user reaches for it. So a
- * box of text that can scroll sideways keeps room below its content for the track. A widget's
- * text scroller declares `lf-text-scroller`, as lf-diff's file and lf-call-diff's call
- * group do, on any page. It keeps the whole track, since nothing here knows how close
- * its last line sits to its edge. The face's code block and table are such boxes too
- * (below). This clearance is part of the first layout, including when the content
- * fits: scroll-state queries update after layout, so conditioning the room on overflow
- * moves following content a frame later. A classic scrollbar stands below the box
- * instead, leaving air above its track.
- *
- * A float and not a block: a block child wraps the lines in an anonymous block, whose
- * overflow the scroller no longer pads at its inline end, so the last character sat
- * against the edge and a block that overflowed by less than its inset stopped
- * scrolling, which removed the room, which made it scroll again, a ResizeObserver
- * loop. A float leaves the lines where they were, and at the box's
- * full width it can only stand below the last of them. In a grid, which ignores the
- * float, it takes a row of its own across every track. */
-@media screen {
-  .lf-text-scroller::after {
-    content: "";
-    float: inline-start;
-    inline-size: 100%;
-    block-size: var(--lf-text-scroll-track);
-    grid-column: 1 / -1;
-  }
-}
 /* One owner for message type and spacing on every surface, including widget shadow
    trees: a message and the comment field it is typed in read in `--lf-font-message`
    (tokens.css). A contextual

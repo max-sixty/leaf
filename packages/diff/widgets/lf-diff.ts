@@ -2176,7 +2176,7 @@ function lineRow(
       h.div
         .attrs({
           ...row.attrs,
-          style: `--lf-code-hang: ${row.hang}`,
+          style: `--lf-diff-hang: ${row.hang}`,
           ...itemMarks(row.key, source === null ? null : { source }, {
             label: lineLabel(coordinate),
           }),
@@ -2366,6 +2366,7 @@ function fileRows(
       h.code
         .attr("data-code", "")
         .attr("data-lf-focus-face", "control")
+        .attr("data-lf-scroll-fade", "end")
         .class("lf-text-scroller")
         .pipe(asReadingRegion({ name: "" }))
         .attr("role", "region")

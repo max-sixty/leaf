@@ -39,7 +39,7 @@ test.use({ watchShifts: false });
 
 const layoutPasses = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 
-const INSPECT = ".lf-inspect";
+const INSPECT = ".lf-inspect-tag";
 const tagOf = (page: Page, id: string) => legendFor(page, id).locator(".lf-legend-tag");
 
 test("the legend tracks a height-only page reflow", async ({ page, serve }) => {

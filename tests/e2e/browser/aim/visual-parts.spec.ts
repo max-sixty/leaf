@@ -108,7 +108,7 @@ graph LR
   await expect(legendFor(page, "t")).toBeVisible();
   expect(new Set(await legendIds(page))).toEqual(new Set(["t", "p", "flow", "tree"]));
   await edge.hover();
-  await expect(page.locator(".lf-inspect")).toHaveText("lf-diagram · flow");
+  await expect(page.locator(".lf-inspect-tag")).toHaveText("lf-diagram · flow");
 });
 
 test("an authored drawing offers each named group to a comment", async ({

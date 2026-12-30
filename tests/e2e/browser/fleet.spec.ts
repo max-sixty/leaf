@@ -142,7 +142,7 @@ function sessionPages(
 /** Lists `pages` as they stand each time Fleet asks, beside the page's own news. Fleet
  *  asks again a moment after the answer's stream ends. */
 async function listPages(page: Page, pages: readonly unknown[]): Promise<void> {
-  await page.route("**/api/news*", async (route) => {
+  await page.route("**/api/stream*", async (route) => {
     const request = route.request();
     if (!request.url().includes("pages=1")) return route.continue();
     // The server holds its stream open, so this takes the news it opens with. WebKit

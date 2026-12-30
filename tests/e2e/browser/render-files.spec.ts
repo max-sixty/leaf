@@ -645,7 +645,7 @@ test("design mode names the file tree row a press comments on", async ({
   await expect(row).toHaveCount(1);
   await page.keyboard.press("l");
   await row.hover();
-  await expect(page.locator(".lf-inspect")).toHaveText(
+  await expect(page.locator(".lf-inspect-tag")).toHaveText(
     "runbook.md · lf-file-tree · files",
   );
   await row.click();

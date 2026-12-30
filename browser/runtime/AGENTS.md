@@ -36,7 +36,7 @@ Checks: `tests/write_watch.js` fails a write that changes nothing, and
 `tests/e2e/journeys/render-check-fixtures.spec.ts` checks every corpus page, its
 `scrollFindings` failing a value a scroll rewrites on every step.
 
-### The library of shared web code
+### The public library
 
 `lib/` holds the public library of stateless web utilities that pages and packages can
 build on (`$public-modules` in `kernel-registry.json`): code that keeps none of the
@@ -47,12 +47,10 @@ that reads the page's state, the registry or anything else Leaf composes belongs
 owner behind `widget-api.js`, which gains a name only as `../../packages/AGENTS.md`, "A
 widget's need of Leaf", says.
 
-- A `lib/` module imports only `/vendor/` bundles, sibling `lib/` modules, and internal
-  `shared/` helpers; a `shared/` module imports only `/vendor/` bundles, sibling
-  `shared/` modules, and `lib/` helpers. A stateless helper a runtime owner needs moves
-  into `shared/`, or into `lib/` when packages share it. The runtime imports `lib/` and
-  `shared/` modules by relative path and never re-exports a `lib/` module (lint,
-  `../../.config/eslint.config.mjs`).
+- A module of either directory imports only `/vendor/` bundles and modules of the two.
+  A stateless helper a runtime owner needs moves into `shared/`, or into `lib/` when
+  packages share it. The runtime imports `lib/` and `shared/` modules by relative path
+  and never re-exports a `lib/` module (lint, `../../.config/eslint.config.mjs`).
 - leaf.page compiles the public library into one chunk that every page's boot
   loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does

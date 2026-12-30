@@ -2,8 +2,8 @@
 
    Every placement here goes through dom-move.js: `move` keeps focus in a node it moves,
    and `setChildLists` puts the page's selection back with `holdSelection`. dom-move.js
-   is the runtime's, and a library module imports only the modules beside it, so this
-   module stays in the runtime (browser/runtime/AGENTS.md, "The library of shared web code"). */
+   is a runtime owner, and `lib/` and `shared/` import no runtime owner, so this
+   module stays in the runtime (browser/runtime/AGENTS.md, "The public library"). */
 import { elementKind, matchSiblings,              } from "../shared/sibling-match.js";
 import { differing } from "../lib/text-alignment.js";
 import { labelWords } from "../lib/words.js";

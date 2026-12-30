@@ -306,15 +306,12 @@ declared fact, and name a package's widget only as an example. Packages, tests a
 ### Keep the package interface small
 
 Bundled packages use only the public package interface (`packages/AGENTS.md`, "The
-package interface"), which includes the public library of stateless web utilities under
-`browser/runtime/lib/` (`$public-modules`). Internal cross-runtime rules and
-runtime-internal helpers live under `browser/runtime/shared/`, outside `$public-modules`.
-The interface sprawls through additions that each look reasonable alone. Prioritize
-parsimony of the interface; keep its cardinality low. Adding one name with which Leaf
-does some work itself can leave authors less to learn than a rule that every widget
-needing the work must follow. Meet each widget need with the smallest interface possible
-(`packages/AGENTS.md`, "A widget's need of Leaf"); a smaller interface is worth a small
-visible difference.
+package interface"). The interface sprawls through additions that each look reasonable
+alone. Prioritize parsimony of the interface; keep its cardinality low. Adding one name
+with which Leaf does some work itself can leave authors less to learn than a rule that
+every widget needing the work must follow. Meet each widget need with the smallest
+interface possible (`packages/AGENTS.md`, "A widget's need of Leaf"); a smaller
+interface is worth a small visible difference.
 
 ### Wait for the event that ends the work
 

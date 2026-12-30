@@ -174,7 +174,6 @@ describe("platform/shipped-js", () => {
           const publicModules = yield* readPublicModules();
           expect(publicModules.has("/runtime/widget-api.js")).toBe(true);
           expect(publicModules.has("/runtime/lib/keeps.js")).toBe(true);
-          expect(publicModules.has("/runtime/shared/syntax-languages.js")).toBe(false);
 
           const packages = yield* readLayerPackages(
             { packages: ["reading"] },

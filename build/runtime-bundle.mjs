@@ -180,8 +180,7 @@ function effectUi(layerRoot) {
 /** Compile one graph in memory; an asset root names the website's resource scope.
  *
  * Each public library module (`runtime/lib/`) is an entry, since a package imports it
- * by its own URL (internal pure helpers under `runtime/shared/` are not public entries
- * and fold into shared chunks). Left to its default, the compiler keeps each entry a
+ * by its own URL. Left to its default, the compiler keeps each entry a
  * file of its own, so a page's boot would fetch every library module it reaches as a
  * separate file. The `lib` group puts the library in one chunk, and each library entry
  * only re-exports from it.

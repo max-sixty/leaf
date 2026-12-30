@@ -384,7 +384,7 @@ const ownerRuntimeSyntax = [
     selector:
       ":matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/(?:^|\\/)lib\\/[^\\/]+$/]",
     message:
-      "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/runtime/AGENTS.md, “The library of shared web code”).",
+      "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/runtime/AGENTS.md, “The public library”).",
   },
 ];
 
@@ -414,18 +414,12 @@ const ownerBoundary = {
   "no-restricted-syntax": ["error", ...ownerRuntimeSyntax],
 };
 
-// What a module of the public library (browser/runtime/lib/) may import: a /vendor/
-// bundle, a module beside it in `lib/`, or an internal pure module in `shared/`, with
-// no traversal out of those directories.
-const librarySpecifier =
-  "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./shared)/[^/\\\\%]+$)";
-const LIBRARY_MESSAGE =
-  "The library imports only /vendor/ bundles, its own modules, and internal shared helpers (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs the runtime is not library code.";
-// What an internal shared module (browser/runtime/shared/) may import: a /vendor/
-// bundle, a module beside it in `shared/`, or a public library module in `lib/`.
-const sharedSpecifier = "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./lib)/[^/\\\\%]+$)";
-const SHARED_MESSAGE =
-  "Internal shared modules import only /vendor/ bundles, sibling shared modules, or library modules (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs a runtime owner does not belong in shared/.";
+// What a module of the public library (`lib/`) or internal shared helpers (`shared/`)
+// may import: a /vendor/ bundle, or a module in either directory, with no traversal out.
+const statelessSpecifier =
+  "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./(?:lib|shared))/[^/\\\\%]+$)";
+const STATELESS_MESSAGE =
+  "Modules in lib/ and shared/ import only /vendor/ bundles and modules of the two (browser/runtime/AGENTS.md, “The public library”): code that needs a runtime owner does not belong in either directory.";
 
 const runtimeRoot = fileURLToPath(new URL("../browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
@@ -1871,38 +1865,15 @@ export default [
     };
   }),
   {
-    // The public library of shared web code holds none of the page's state and reaches
-    // no runtime owner (browser/runtime/AGENTS.md, "The library of shared web code"),
-    // so a module of it names only a /vendor/ bundle, a sibling module in `lib/`, or an
-    // internal pure helper in `shared/`, whether imported statically or lazily. That
-    // keeps out the runtime, and with it the kernel registry, which is not in the graph
-    // the import graph's check reads. A module holds one concern, so none gathers the
-    // others' exports. Type-only imports erase at compile time and load nothing in the browser.
-    files: ["browser/runtime/lib/**/*.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        ...ownerRuntimeSyntax,
-        {
-          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${librarySpecifier.replaceAll("/", "\\/")}/])`,
-          message: LIBRARY_MESSAGE,
-        },
-        {
-          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${librarySpecifier.replaceAll("/", "\\/")}/])`,
-          message: LIBRARY_MESSAGE,
-        },
-        {
-          selector: "ExportAllDeclaration, ExportNamedDeclaration[source]",
-          message:
-            "A library module re-exports nothing: its importer names the module that holds what it needs.",
-        },
-      ],
-    },
-  },
-  {
-    // Internal shared modules (browser↔server pure rules and runtime-internal stateless
-    // helpers) sit outside `$public-modules` and likewise reach no runtime owner.
+    // The public library (`lib/`) and internal pure helpers (`shared/`) hold none of the
+    // page's state and reach no runtime owner (browser/runtime/AGENTS.md, "The public
+    // library"), so a module in either names only a /vendor/ bundle or a module in the
+    // two, whether imported statically or lazily. That keeps out the runtime, and with
+    // it the kernel registry, which is not in the graph the import graph's check reads.
+    // A module holds one concern, so none gathers the others' exports. Type-only imports
+    // erase at compile time and load nothing in the browser.
     files: [
+      "browser/runtime/lib/**/*.ts",
       "browser/runtime/shared/**/*.ts",
       "browser/runtime/shared/syntax-languages.js",
     ],
@@ -1911,17 +1882,17 @@ export default [
         "error",
         ...ownerRuntimeSyntax,
         {
-          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${sharedSpecifier.replaceAll("/", "\\/")}/])`,
-          message: SHARED_MESSAGE,
+          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+          message: STATELESS_MESSAGE,
         },
         {
-          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${sharedSpecifier.replaceAll("/", "\\/")}/])`,
-          message: SHARED_MESSAGE,
+          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+          message: STATELESS_MESSAGE,
         },
         {
           selector: "ExportAllDeclaration, ExportNamedDeclaration[source]",
           message:
-            "An internal shared module re-exports nothing: its importer names the module that holds what it needs.",
+            "Modules in lib/ and shared/ re-export nothing: each importer names the module that holds what it needs.",
         },
       ],
     },

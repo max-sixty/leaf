@@ -63,6 +63,7 @@ import type { InputReading as Reading } from "./host/data.js";
 
 export {
   Announce,
+  AnswerQuestion,
   FetchFromConnection,
   Generate,
   Navigate,

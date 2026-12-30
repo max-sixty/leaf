@@ -50,6 +50,7 @@ import { keepRefusedWords, settleSent } from "../records/draft-delivery.js";
 import { fromDraft } from "../records/drafts.js";
 import type { Answer, Sent } from "../records/pending/dispatch.js";
 import { notSent } from "../records/undo.js";
+import { closeRewrite } from "../records/thread/message-edit.js";
 import { messageText } from "../records/thread/messages.js";
 import type { Command, Event, PendingCommand } from "../../types/domain.js";
 import type { BrowserCommand } from "../../types/contract.js";
@@ -315,6 +316,8 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             yield* Effect.callback<void>((resume) =>
               afterScript(() => resume(Effect.void)),
             );
+            for (const refusedAttempt of attempts)
+              closeRewrite(refusedAttempt, { discard: false });
             const { said, draft, away, press } = keepRefusedWords(attempts);
             // Quick presses on one thing refused together are told once, by the last. A
             // gesture that was never sent was not refused, so it has no error.

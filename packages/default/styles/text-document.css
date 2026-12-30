@@ -1,9 +1,7 @@
 /* lf-text-document: captured text with the provenance needed to identify the immutable
-   selection. Its caption names the file and range in the same face as the source,
-   a size smaller so the file's own words lead. */
+   selection. Its caption names the file and range. */
 lf-text-document {
   display: block;
-  margin: 14px 0;
   min-height: 2px;
 }
 /* The frame, caption and listing are code, in the code's scheme (tokens.css, at
@@ -19,23 +17,27 @@ lf-text-document:not([preview]) {
    below the caption and over the preview's first lines. */
 lf-text-document .lf-text-document-view {
   margin: 0;
-  border-block: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-code-border);
+  border-radius: var(--lf-r);
   overflow: clip;
   background: var(--lf-pre-bg);
   --lf-block-frame: 1;
 }
-/* A file name can take the frame's full width, even beyond the reading measure.
+/* The caption is the header a diff gives a file. A file name can take the frame's full
+   width, even beyond the reading measure.
    Before the document draws, the host stands in for its frame and caption (below). */
-lf-text-document figcaption,
+lf-text-document .lf-text-document-view > figcaption,
 html[data-lf-interactive]
   lf-text-document:not(
     :has(> .lf-text-document-view:not([hidden])),
     :has(> .lf-error)
   )::before {
   max-inline-size: none;
-  padding: 7px 11px;
+  padding: 7px 10px;
+  border-block-end: 1px solid var(--lf-code-border);
+  background: var(--lf-code-chrome);
   color: var(--lf-code-ink);
-  font: var(--lf-font-code);
+  font: var(--lf-font-file-title);
   overflow-wrap: anywhere;
 }
 /* A capture wraps. `pre`'s UA `white-space: pre` is right for source, where the column
@@ -225,7 +227,9 @@ lf-text-document .lf-text-document-view[hidden] {
       :has(> .lf-text-document-view:not([hidden])),
       :has(> .lf-error)
     ) {
-    border-block: 1px solid var(--lf-code-border);
+    border: 1px solid var(--lf-code-border);
+    border-radius: var(--lf-r);
+    overflow: clip;
     background: var(--lf-pre-bg);
     &::before {
       content: attr(label);
@@ -284,6 +288,7 @@ lf-text-document .lf-text-document-listing > pre {
 }
 lf-text-document .lf-text-document-listing::after {
   z-index: 1;
+  border-radius: 0 0 var(--lf-r-in) var(--lf-r-in);
 }
 
 /* Source and preview share one inspection viewport, whose height the preview sets
@@ -379,13 +384,13 @@ lf-text-document iframe.lf-text-document-preview {
   }
 }
 /* As a pane's body, the document wears the pane's frame rather than a second one inside
-   it, with no inset or margin of its own, as a file editor there does. */
+   it, with no inset of its own, as a file editor there does. */
 [data-lf-reading-role="pane"] > lf-text-document {
-  margin: 0;
   padding: 0;
   --lf-top-start: 0px;
   & .lf-text-document-view {
     border: 0;
+    border-radius: 0;
   }
 }
 /* Told it has a definite height to fill (`--lf-full-height`, layouts.css), as a

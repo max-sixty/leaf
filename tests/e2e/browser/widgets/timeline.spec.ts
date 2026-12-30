@@ -740,7 +740,8 @@ test("a timeline reads on a phone whatever its names, runs, and dates", async ({
 
   const night = page.locator("#night");
   const onward = night.getByRole("button", { name: "Next" });
-  await onward.scrollIntoViewIfNeeded();
+  // Clear of the floating panel, which a click would otherwise scroll the page past.
+  await night.evaluate((node) => node.scrollIntoView({ block: "center" }));
   const chart = night.locator(".lf-timeline-chart");
   const before = await boxOf(chart);
   await onward.click({ clickCount: 2 });

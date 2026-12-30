@@ -18,7 +18,8 @@ tells you. The rest is in the code under `leaf --root`:
 - **Shared web code** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
-  in `browser/styles/tokens.css`.
+  in `browser/styles/tokens.css`, and rules in
+  [`extending-styling.md`](extending-styling.md).
 - **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
   words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
 
@@ -178,7 +179,10 @@ or `check` on the picked answer with `symbolSvg` from `/runtime/lib/symbols.js` 
 of that verb answers it. `"task": true` on a verb: a press gives you work. Both open a
 task on you. Leaf saves any other press and gives you the last with your next delivery.
 An answer must carry all it rests on, such as a slider's value: you never hear of earlier
-presses. To clear one, record `{ value: null }`, also before a pick after Done.
+presses. To clear one, record `{ value: null }`, also before a pick after Done. Where the
+verb has an `attribute` record, another page, such as Fleet, can offer each member by its
+name, and a press there records it without running your code. An element whose answer can
+be several takes `multiple`, which stops that.
 
 **What a press says.** Give `RecordAction` a `says`, such as `"asked the school about
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
@@ -340,7 +344,11 @@ before the widget's `reads` are bound.
   component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Keep its query, which holds the key that opens the
-  page.
+  page. A question whose `offer` isn't `null` can be answered from here:
+  `AnswerQuestion.make({ page, question, choice, reading })` from `effect-widget.js`
+  takes the page's `page_key`, the question's `id`, the `id` of one of the offer's
+  `choices` (or `null` to take the answer back) and the offer's `reading`. That page
+  records it as a press there. If it refuses, the Command fails with words to show.
 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
 Draw them with `drawInline` from `/runtime/lib/inline.js`.
@@ -386,69 +394,6 @@ with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popo
 class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
 the current one, with `step` raised at each landing.
 
-## Scrolling, sizing, and motion
-
-- **A log or feed** declares `"bound": "end"`. Leaf caps its height at `--lf-bound`, or
-  `28rem` where that is unset, so give it none in your CSS. To keep a heading outside the
-  part that scrolls, put `data-lf-bound-box` on that part.
-- **Width**: set `container-type: inline-size` on the widget, so that its `@container`
-  rules measure its own box rather than the window.
-- **Height**: fill it only inside `@container style(--lf-full-height: 1)`. The property
-  isn't inherited, so set `--lf-full-height: inherit` on the widget and on each wrapper
-  down to the part that fills, and `--lf-holds-height: 1` on a column that scrolls.
-- **Room before the module loads**: size `lf-tag[inert][aria-busy]`, which matches only
-  the placeholder, inside `@media screen`.
-- **Dragging or scrubbing**: call `hold` from `/runtime/lib/widget-events.js` on the
-  element as it starts, and what that returns as it ends, so that no revision replaces
-  what the user is holding.
-
-### Reading regions, sticky headers, motion, and notices
-
-- **A box that scrolls** is `h.div.pipe(asReadingRegion({ name }))`, so that Leaf keeps
-  the user's place in it across revisions. `name` is unique within the nearest `id`. A
-  box that only scrolls sideways takes `name: ""`, which fades its cut edges. For an
-  authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `drawSource`. Where
-  the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone,
-  so that the page scrolls on from the box's edge.
-- **A sticky header** stands at `top: var(--lf-top)`, below what already sticks there.
-  Raise `--lf-top` by its height for the content under it, or links and focus land
-  beneath it:
-
-  ```css
-  lf-x {
-    display: block;
-    --top-outer: var(--lf-top);
-  }
-  lf-x > .head {
-    position: sticky;
-    top: var(--lf-top);
-    --lf-head-inset: 0px;
-    z-index: 1;
-    block-size: 2.5rem;
-    background: var(--lf-ground);
-  }
-  lf-x > .body {
-    --lf-top: calc(var(--top-outer) + 2.5rem);
-    isolation: isolate;
-  }
-  ```
-
-  The body's `isolation` holds the author's own `z-index` below the header.
-  `--lf-head-inset` stops the page from creeping at each Tab within the header. To clip
-  a box that holds a sticky header, use `overflow: clip`, since `hidden` stops the
-  header from sticking.
-
-  Where a box sticks at the foot, set two properties on the content above it:
-  `--lf-bottom`, at the box's height, keeps comment marks from drawing over the box, and
-  `scroll-margin-block-end: var(--lf-bottom)` keeps focus from landing under it.
-
-- **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
-  `beforematch`.
-- **Motion** is a CSS transition or `motion()` from `widget-api.js`, which stops for a
-  user who asked for less.
-- **A change the user didn't make** is said with `Announce`, to a screen reader, and in
-  the panel too with `shown: true`.
-
 ## Threads, visual parts, and margin contributions
 
 From `/runtime/threads.js`: `ThreadCards(h, { key, props: { datum } })` draws a row's
@@ -469,76 +414,6 @@ what one asks for, pass its `token` in `ready`. Until then the page, or the link
 there, waits. Raise `release` to show news it held back. For a chat, pass `keeps: true`:
 a send then leaves the user in the box. The widget needs an `id`.
 `examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
-
-## Themes, styling, and Leaf's chrome
-
-### Cascade layers, sheets, and tokens
-
-A theme sets role tokens on `:root`, and Leaf derives others from them, such as
-`--lf-card` and `--lf-muted`. The roles are `color-scheme`, `--lf-paper` and `--lf-ink`,
-with `--lf-accent` for links and what is current, and `--lf-ok` for what is the user's:
-what they picked, what waits on them, and the focus ring. Write each colour as
-`light-dark(…)` where the theme has a dark version. `body` needs
-`background: var(--lf-ground)`, `color: var(--lf-ink)` and a font. `--lf-sans`,
-`--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Style code, tables and
-quotations unless the page lists `reading` or `ui` first (copy from
-`packages/reading/theme.css`).
-
-Four things keep Leaf's own colours until a theme sets them, so look at each in both of
-the schemes that `leaf page check --render` draws:
-
-- **Words the user commented on** are violet, from the mark tokens in
-  `browser/styles/tokens.css`, which a Leaf update may rename.
-- **A picked option** takes `--lf-ok` for its mark and `--lf-ok-wash` for its ground.
-  Raise the wash where the pick is hard to see.
-- **Charts** take `--lf-series-1` to `--lf-series-5`. Each needs to stand out from the
-  paper.
-- **Code** takes `--lf-pre-bg` and the public tokens that name `code` or `syn`.
-  `--lf-code-scheme: dark` keeps it dark on a light page.
-
-Otherwise use only tokens that `$public-styling` lists, since no check names the others.
-
-A package's rule reaches everything on the page that its selector matches. So put a
-theme's rules for bare elements, such as `h2`, `button` or `table`, in the scope that
-`reading` uses, `@scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to
-(.lf-chrome, [data-lf-gen], .lf-markdown-body)`, which keeps them off Leaf's own
-controls and messages, and on what the author wrote inside a widget. In a widget's rule,
-name the widget's tag and its own parts, or it restyles what the author wrote there.
-
-- A box with a ground of its own sets `--lf-ground` to that colour, so that Leaf's
-  controls in it match.
-- `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
-  the first and last blocks in it. The author's first block keeps its top margin where a
-  part of yours stands above it, so drop that one yourself.
-- Give a box its `anchor-name` in a rule that always matches. To place a comment by a
-  box, Leaf sets the box's names in its `style`, so one that comes later, as under
-  `:hover`, is lost. Let `anchor-scope` come and go instead.
-- Leaf draws focus rings. To put one round a frame instead of the field in it, set
-  `data-lf-focus-face=""` on the frame, or `"over"` where its content would cover the
-  ring, and `data-lf-focus-face="control"` on the field.
-- Turn hover and pressed looks off under `[data-lf-exhibit]`.
-
-### Leaf's chrome
-
-Leaf's own surfaces take the role tokens, the colour scheme and the text direction from
-`:root` or `body`. To make one differ, set tokens on its `part`, from any sheet:
-
-| Part          | Surface                                             |
-| ------------- | --------------------------------------------------- |
-| `panel`       | the floating panel at the window's foot             |
-| `card`        | a thread card                                       |
-| `comment-box` | the comment box, and the choices a selection offers |
-
-Leaf derives other tokens, such as `--lf-card` or `--lf-ok-tint`, again on each part, so
-set one there as well as on `:root`.
-
-Any other rule for them goes in `chrome.css`, which Leaf nests in `.lf-chrome`. Reach
-the page around it as `html.dark & [part~="panel"]`. Pills, dots and round marks don't
-follow `--lf-r`, so a theme with square corners everywhere sets `border-radius: 0` there
-and in `overrides.css`.
-
-The cards that `ThreadCards` draws stand in the page, so neither `part` nor `chrome.css`
-reaches them.
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)
 

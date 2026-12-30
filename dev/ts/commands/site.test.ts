@@ -103,7 +103,6 @@ afterEach(() => {
 
 const EMPTY_MANIFEST = {
   scope: "1.1",
-  drafts_format: "drafts",
   routes: { layer: [], session: [], files: [] },
   pages: {},
 };
@@ -1040,7 +1039,6 @@ console.log(JSON.stringify(response));
       JSON.stringify({
         release,
         scope: "1.1",
-        drafts_format: "drafts",
         routes: { layer: [], session: [], files: [] },
         pages: {
           "/examples/heat-loss": {

@@ -1,7 +1,8 @@
 /**
- * The shape of a page's drafts store, apart from the store itself (`drafts.ts`), so
- * that leaf.page's Worker, which holds the hosted copy, can read it too
- * (`worker/server/protocol.ts`).
+ * The shape of a page's drafts store, apart from the store itself
+ * (`../serving/drafts.ts`) and its file-backed record handle (`drafts-record.ts`),
+ * so that leaf.page's Worker (`worker/src/`, `worker/server/protocol.ts`) can
+ * import the schemas without pulling in `server/storage/`.
  */
 import * as Schema from "effect/Schema";
 

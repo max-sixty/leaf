@@ -881,7 +881,7 @@ const queryFaults = (
     // one syntax across the codebase. With `disallowMediaWidth` (Layouts and widget
     // packages), viewport `@media` width/inline-size queries are also refused so
     // components and Layouts adapt to the container holding them rather than the window
-    // (`browser/AGENTS.md`, `extending-leaf.md`). Viewport `height` / `block-size` stays
+    // (`browser/AGENTS.md`, `extending-styling.md`). Viewport `height` / `block-size` stays
     // allowed because `inline-size` containers cannot answer height queries.
     if (
       !byWidth &&

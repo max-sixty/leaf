@@ -19,7 +19,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { shellQuote } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { EventRecord } from "../records/events";
@@ -50,7 +50,6 @@ const OPEN_STATUSES: ReadonlySet<string> = new Set([
 
 type TaskCmdError =
   | RefusedError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;

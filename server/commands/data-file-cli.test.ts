@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdDataClear } from "../records/page-data";
-import { DATA_SOURCE_RECORD, readData, sourceFilePath } from "../source/data";
+import { readData, sourceFilePath } from "../source/data";
 import {
   FILE_BINDINGS_RECORD,
   boundPaths,
@@ -294,10 +294,7 @@ describe("commands/data and commands/file CLI", () => {
           source: "deployments",
           cleared: true,
         });
-        const pubPath = DATA_SOURCE_RECORD.file(
-          sourceFilePath(pageDir, "deployments", pathService),
-          pathService,
-        );
+        const pubPath = sourceFilePath(pageDir, "deployments", pathService);
         assert.isFalse(yield* fs.exists(pubPath));
 
         const clear2 = yield* runMainCli(["data", "clear", pageDir, "deployments"], {
@@ -517,7 +514,7 @@ describe("commands/data and commands/file CLI", () => {
         assert.strictEqual(clearOnBound.exitCode, 1);
         assert.include(JSON.parse(clearOnBound.stdout).error, "is a bound file");
 
-        // Binding a file inside pageDir stores a relative path in files@50.json and removes host grant.
+        // Binding a file inside pageDir stores a relative path in files.json and removes host grant.
         const insideFile = pathService.join(pageDir, "notes", "plan.md");
         yield* fs.makeDirectory(pathService.dirname(insideFile), { recursive: true });
         yield* fs.writeFileString(insideFile, "# Inside\n");
@@ -598,10 +595,7 @@ describe("commands/data and commands/file CLI", () => {
         assert.strictEqual(dirBind.exitCode, 1);
         assert.include(JSON.parse(dirBind.stdout).error, "not a regular file");
 
-        const ownGrantsFile = FILE_BINDINGS_RECORD.file(
-          pathService.join(pageDir, FILE_BINDINGS_FILE),
-          pathService,
-        );
+        const ownGrantsFile = pathService.join(pageDir, FILE_BINDINGS_FILE);
         const selfGrant = yield* runMainCli(
           ["file", "bind", pageDir, "grants", ownGrantsFile],
           { env },
@@ -626,10 +620,7 @@ describe("commands/data and commands/file CLI", () => {
           assert.include(JSON.parse(refused.stdout).error, expected);
         }
 
-        // Unbind removes grant + stale record shapes and is idempotent while leaving the file on disk.
-        const stalePageRec = pathService.join(pageDir, "files@49.json");
-        yield* fs.writeFileString(stalePageRec, '{"format":"leaf-file-bindings/49"}\n');
-
+        // Unbind removes the grant and is idempotent while leaving the file on disk.
         for (let i = 0; i < 2; i++) {
           const unbound = yield* runMainCli(["file", "unbind", pageDir, "runbook"], {
             env,
@@ -641,7 +632,6 @@ describe("commands/data and commands/file CLI", () => {
           });
         }
 
-        assert.isFalse(yield* fs.exists(stalePageRec));
         assert.strictEqual(yield* fs.readFileString(runbookFile), "# Runbook\n");
 
         yield* Effect.gen(function* () {

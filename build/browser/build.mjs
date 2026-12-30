@@ -4,9 +4,9 @@
  * Invoke through pnpm run build:browser or check:browser; pnpm verifies that the
  * installed dependencies match the manifest and lock before either script runs.
  *
- * Run with --check to compare a fresh, typechecked build with committed bytes
- * without writing them. This module type-checks the runtime, builds the framework's
- * third-party packages, and writes and checks every other committed Node-built output
+ * Run with --check to compare a fresh build with committed bytes without writing them
+ * (pre-commit's `typecheck` hook checks `browser/types/tsconfig.json`, while a write
+ * build type-checks before emitting). This module builds the framework's third-party packages, and writes and checks every other committed Node-built output
  * beside them: Leaf's generated page-control and face sheets (`build/styles.mjs`), the
  * page protocol's types, the event records and the served state (`contract-types.mjs`),
  * and the baseline its schemas are held to (`protocol.mjs`), and the third-party
@@ -93,9 +93,9 @@ export async function compilerPaths(directory = root) {
   return Buffer.from(`${JSON.stringify({ compilerOptions: { paths } }, null, 2)}\n`);
 }
 
-// Every schema a page's log at the current protocol relies on, and every record's,
-// as it last stood (`protocol.mjs`). It is an output, so a build that passes moves it
-// forward. A build refuses a change to it at the same protocol.
+// Every schema a page's log, `layer.json`, and `drafts.json` at the current protocol
+// rely on, as it last stood (`protocol.mjs`). It is an output, so a build that passes
+// moves it forward. A build refuses a change to it at the same protocol.
 const baselineName = "build/browser/protocol-baseline.json";
 
 // JSON with a key per line to `depth` levels and each value below on one line, so the
@@ -118,7 +118,7 @@ async function protocolOutputs() {
   const refused = protocolBreaks(baseline, held);
   if (refused.length)
     throw new Error(
-      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json for an event, or move a record's since up by one; then run pnpm run build:browser.`,
+      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json; then run pnpm run build:browser.`,
     );
   return {
     kernel: kernelTypes(schemas),
@@ -209,8 +209,10 @@ async function main(args) {
     [`${typeRoot}/contract.ts`, Buffer.from(contract)],
   ]);
   if (check) await checkGeneratedFiles(inputs, root, staleMessage);
-  else await writeOutputs(inputs);
-  typecheck();
+  else {
+    await writeOutputs(inputs);
+    typecheck();
+  }
 
   const outputs = new Map([[baselineName, Buffer.from(baseline)]]);
   for (const producer of [styleOutputs, vendorOutputs, serverVendorOutputs])

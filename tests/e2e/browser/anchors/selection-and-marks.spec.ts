@@ -2210,7 +2210,7 @@ const POINTED_PAGE = leafPage(
 <p id="words">The red kite flew over the harbour wall all afternoon.</p>
 <p><button id="press" type="button"><img src="${KITE}" alt="Press"></button>
 <span id="guarded" onmousedown="event.preventDefault()">Guarded</span></p>
-<figure><img id="picture" src="${KITE}" alt="A kite"><figcaption>A kite</figcaption></figure>
+<figure><img id="picture" src="${KITE}" alt=""><figcaption>A kite</figcaption></figure>
 <svg width="120" height="60" role="img" aria-label="A shape"><rect id="shape" width="120" height="60"/></svg>
 <p><canvas id="canvas" width="120" height="60"></canvas>
 <video id="video" width="120" height="60"></video>

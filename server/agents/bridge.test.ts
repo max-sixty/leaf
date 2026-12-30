@@ -10,6 +10,7 @@ import {
   Layer,
   Option,
   Path,
+  PlatformError,
   Schema,
   Scope,
 } from "effect";
@@ -21,7 +22,6 @@ import { FileLock } from "../platform/file-lock";
 import { openFileDescriptor } from "../platform/fs-ops";
 import { ProcessInfo } from "../platform/process-info";
 import { launcher } from "../storage/files";
-import { RecordCorruptError } from "../platform/refusals";
 import { inDirectory } from "../serving/serving-test-helpers";
 import { StateHome } from "../storage/state-home";
 import { BridgeError, runBridgeClient, runBridgeServe, SandboxBridge } from "./bridge";
@@ -783,9 +783,12 @@ await Effect.runPromise(
     inDirectory(makeLayer, (dir) =>
       Effect.gen(function* () {
         const lock = (yield* StateHome).bridgePath(key, "lock");
-        const broken = new RecordCorruptError({
-          path: lock,
-          message: "the sweep broke",
+        const broken = PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "readDirectory",
+          pathOrDescriptor: lock,
+          description: "the sweep broke",
         });
         const served = yield* serve(dir, () => Effect.fail(broken));
         assert.isTrue(Exit.isFailure(served));

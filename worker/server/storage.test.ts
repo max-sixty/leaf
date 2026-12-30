@@ -17,8 +17,9 @@ import {
   Stream,
 } from "effect";
 import { describe, expect, it } from "vitest";
+import { DRAFTS_RECORD } from "../../server/records/drafts-record";
 import { readEvents } from "../../server/records/events";
-import { DRAFTS_RECORD, readDrafts, writeDraft } from "../../server/serving/drafts";
+import { readDrafts, writeDraft } from "../../server/serving/drafts";
 import { storeUploadedMedia } from "../../server/serving/media";
 import { bindFile, unbindFile } from "../../server/source/file-bindings";
 import {

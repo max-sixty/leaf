@@ -197,7 +197,6 @@ test("a stuck root tab strip hides what passes under it", async ({ page, serve }
   expectNear(stuck.shown!, stuck.strip.bottom, 0.5);
 
   await page.emulateMedia({ forcedColors: "active" });
-  await page.keyboard.press("Tab");
   await page.locator("#root-tabs > .lf-tabstrip .lf-tab-btn").first().focus();
   const readMarks = () =>
     page.evaluate(() => {

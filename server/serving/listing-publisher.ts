@@ -244,9 +244,7 @@ export const startListingPublisher = Effect.fn(
         folded = yield* options.readListing;
         reading = folded.reading ?? (yield* pageFingerprint(canonicalDir));
         claim =
-          folded.claim !== undefined
-            ? folded.claim
-            : yield* claims.read(canonicalDir);
+          folded.claim !== undefined ? folded.claim : yield* claims.read(canonicalDir);
         live = folded.live ?? (yield* presence.liveFacts(canonicalDir, claim));
         liveUntilMs = nowMs + PRESENCE_CACHE_MS;
       } else {

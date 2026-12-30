@@ -640,7 +640,8 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             turn,
             turn_closed: turnClosed,
             turn_opened: turnOpened,
-            session_began: session !== null ? DateTime.formatIso(session.beganAt) : null,
+            session_began:
+              session !== null ? DateTime.formatIso(session.beganAt) : null,
             claimed_at:
               resolved !== null ? DateTime.formatIso(resolved.claim.ts) : null,
             turn_takes_input: turnTakesInput,

@@ -559,10 +559,11 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       const allRevs = new Set(listRevisions(events));
       const activeRev = activation.revision;
       const now = yield* localNowIso;
-      const { presence: present, claim, live } = yield* presence.presenceFacts(
-        canonicalDir,
-        events,
-      );
+      const {
+        presence: present,
+        claim,
+        live,
+      } = yield* presence.presenceFacts(canonicalDir, events);
       const base = yield* readBase({
         pageDir: canonicalDir,
         events,

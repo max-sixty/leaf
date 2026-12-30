@@ -62,7 +62,7 @@ export type SampleFailure = {
   message: string;
   stack?: string | undefined;
 };
-export type ChildStatus =
+type ChildStatus =
   | { type: "ready"; detail: SampleReady }
   | { type: "height"; detail: SampleSize }
   | { type: "error"; detail: SampleFailure }

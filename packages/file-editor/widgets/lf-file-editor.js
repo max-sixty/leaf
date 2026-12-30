@@ -77,7 +77,8 @@
  * and shares the editing room with it. Rejected: a pane below the editor holding the
  * error, the choices and the comparison, which took the editor's room as each problem
  * arrived, and room held empty for that pane, which every reader would pay for the rare
- * one who meets a conflict. Each failure and conflict is announced once as it arrives.
+ * one who meets a conflict. Each failure and conflict is announced once as it arrives,
+ * except a closed file's failure that leaves none of the reader's words unsaved.
  * An in-document move retains the editor, its history and in-flight receipt. Removing
  * the component closes its editor and listeners. Reattaching it recovers drafts and
  * settles any submitted text through a fresh read, as a reload does. A newer trip to a
@@ -559,15 +560,17 @@ function ended(
   ];
   if (open && next.slow && !slow && !settled.failure && !settled.latest)
     commands.push(announce("Changes saved."));
-  // Each failed request is news.
+  // Each failed request is news, but for a closed file only while it holds the reader's
+  // words: one that holds none is asked for again as the reader opens it.
   if (settled.failure) {
-    commands.push(
-      announce(
-        open
-          ? `${settled.failure.message}${unsettled(settled) ? " The draft is kept." : ""}`
-          : `${label(props, settled)} was not saved: ${settled.failure.message} The draft is kept.`,
-      ),
-    );
+    if (open || unsettled(settled))
+      commands.push(
+        announce(
+          open
+            ? `${settled.failure.message}${unsettled(settled) ? " The draft is kept." : ""}`
+            : `${label(props, settled)} was not saved: ${settled.failure.message} The draft is kept.`,
+        ),
+      );
   } else if (settled.latest && !file.latest) {
     commands.push(
       announce(

@@ -25,6 +25,7 @@ import {
   expectNear,
   holdMatching,
   holdRoutes,
+  observeLiveRegion,
   oneFrame,
   openNewPage,
   openPage,
@@ -1350,6 +1351,34 @@ test("a file opened while its first read has waited a second says it is loading"
   } finally {
     await held.release();
   }
+});
+
+test("a closed file that can't be read announces nothing until the reader opens it", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served, paths } = await setupBound(serve, ses, {
+    body: '<p><a href="#notes-file:plan">Plan</a></p><lf-file-editor id="notes-file" source="notes plan"></lf-file-editor>',
+    files: {
+      notes: ["work/notes.md", "Notes.\n"],
+      plan: ["work/plan.md", "Plan.\n"],
+    },
+  });
+  fs.rmSync(paths.plan!);
+  await openPage(page, served.baseUrl);
+  await expect(editorBox(page.locator("lf-file-editor"))).toHaveText("Notes.");
+  const announced = await observeLiveRegion(page);
+  // Coming back online asks again for each file whose read failed, Plan's among them.
+  const asked = page.waitForResponse("**/api/files/plan");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await asked;
+  await page.getByRole("link", { name: "Plan" }).click();
+  await expect.poll(announced).not.toEqual([]);
+  expect((await announced()).filter((words) => words.includes("not saved"))).toEqual(
+    [],
+  );
+  await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
 test("a page presents without a file whose first read has waited a second", async ({

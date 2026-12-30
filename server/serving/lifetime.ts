@@ -4,6 +4,7 @@
  */
 import { Clock, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect";
 import { Claims } from "../agents/claims";
+import type { ResolvedClaim } from "../agents/schemas";
 import { FileLock } from "../platform/file-lock";
 import { SERVING_LOCK } from "../platform/leases";
 import { errorClassName, errorMessage } from "../platform/refusals";
@@ -14,6 +15,9 @@ import { openWatchFeed } from "./page-inputs";
 import { PageServices, SERVICE_FILE } from "./service-record";
 
 const ORPHAN_GRACE_MS = 1_000;
+/** How long a page that nobody reads waits for the session holding it to be open again.
+ *  Each server holds 100 to 300 MB, so it doesn't wait for good. */
+const UNATTENDED_GRACE_MS = 3_600_000;
 
 /** Page scope cookie/localStorage key `<page-key[:16]>/`. */
 export const keyScope = (pageKey: string): string => `${pageKey.slice(0, 16)}/`;
@@ -94,7 +98,8 @@ export type ServiceEndReason = "stopped" | "replaced" | "orphaned";
 /**
  * Supervise `service.json` desired state and session ownership from inside
  * the serving process. Resolves with the reason that ended the server once it
- * should stop.
+ * should stop. A `session` server ends soon after no session holds the page, and an
+ * hour after the page was last `attended` where one does.
  */
 export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
   function* (
@@ -103,6 +108,9 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
     options?: {
       readonly pollMs?: number | undefined;
       readonly orphanGraceMs?: number | undefined;
+      readonly unattendedGraceMs?: number | undefined;
+      /** Whether a process has the holding session open, or a tab the page. */
+      readonly attended?: (holder: ResolvedClaim) => Effect.Effect<boolean>;
     },
   ): Effect.fn.Return<
     ServiceEndReason,
@@ -126,6 +134,12 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
       files: [servicePath],
     });
 
+    const unattendedGraceMs = options?.unattendedGraceMs ?? UNATTENDED_GRACE_MS;
+    const needed = (holder: ResolvedClaim | null) =>
+      holder === null
+        ? Effect.succeed(false)
+        : (options?.attended?.(holder) ?? Effect.succeed(true));
+
     let orphanedAtMs: number | null = null;
     let lastError: string | null = null;
 
@@ -145,8 +159,8 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
           orphanedAtMs = null;
           return null;
         }
-        const held = (yield* claims.holder(canonicalDir)) !== null;
-        if (held) {
+        const holder = yield* claims.holder(canonicalDir);
+        if (yield* needed(holder)) {
           orphanedAtMs = null;
           return null;
         }
@@ -155,7 +169,10 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
           orphanedAtMs = nowMs;
           return null;
         }
-        if (nowMs - orphanedAtMs >= orphanGraceMs) {
+        if (
+          nowMs - orphanedAtMs >=
+          (holder === null ? orphanGraceMs : unattendedGraceMs)
+        ) {
           const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
           // Hold `serving.lock` into the server's Scope once orphan status is confirmed,
           // so no start reads the server as running before it stops naming itself.
@@ -176,8 +193,8 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
                 orphanedAtMs = null;
                 return null;
               }
-              const stillUnheld = (yield* claims.holder(canonicalDir)) === null;
-              return stillUnheld ? ("orphaned" as const) : null;
+              const stillNeeded = yield* needed(yield* claims.holder(canonicalDir));
+              return stillNeeded ? null : ("orphaned" as const);
             }).pipe(Effect.onError(() => Scope.close(lockScope, Exit.void)));
             if (decision === "orphaned") {
               yield* Scope.addFinalizer(scope, Scope.close(lockScope, Exit.void));

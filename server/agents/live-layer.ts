@@ -11,6 +11,7 @@ import { registerAdviceQueue } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
+import { ConnectionHttpClient } from "../serving/connections";
 import { PageServices } from "../serving/service-record";
 import { RevisionCache } from "../source/revisions";
 import { StateHome } from "../storage/state-home";
@@ -35,6 +36,7 @@ const InfraLayer = Layer.mergeAll(
   ProcessInfo.layer,
   RevisionCache.layer,
   BunHttpClient.layerOptions({ proxy: false }),
+  ConnectionHttpClient.layer,
 );
 
 const BaseServicesLayer = Layer.mergeAll(

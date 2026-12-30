@@ -430,22 +430,29 @@ export function markedFrames(
 
 /** Every frame the engine drew while `body` ran: from Chrome's own trace, and from
  *  Playwright's screencast in WebKit, where a scroll off the main thread draws frames
- *  that no script sees. Skips the test in Firefox, whose screencast can leave out fixed
+ *  that no script sees. The screencast leaves out a frame that another soon replaces, so
+ *  `body` holds each position until `drew`, asked for before the move, answers that a
+ *  frame has come. Skips the test in Firefox, whose screencast can leave out fixed
  *  boxes (browser/browser-support.md, "Fixed layers missing from Firefox screencast
  *  frames"). */
 export async function compositorFrames(
   page: Page,
-  body: () => Promise<void>,
+  body: (drew: () => Promise<void>) => Promise<void>,
 ): Promise<MarkedFrame[]> {
   const snapshots: string[] = [];
   if (page.context().browser()!.browserType().name() === "webkit") {
+    let frame = Promise.withResolvers<void>();
     await page.screencast.start({
-      onFrame: ({ data }) => void snapshots.push(data.toString("base64")),
+      onFrame: ({ data }) => {
+        snapshots.push(data.toString("base64"));
+        frame.resolve();
+        frame = Promise.withResolvers<void>();
+      },
       size: page.viewportSize()!,
       quality: 100,
     });
     try {
-      await body();
+      await body(() => frame.promise);
     } finally {
       await page.screencast.stop();
     }
@@ -470,7 +477,7 @@ export async function compositorFrames(
       },
       transferMode: "ReportEvents",
     });
-    await body();
+    await body(() => Promise.resolve());
     await cdp.send("Tracing.end");
     await done.promise;
   } finally {
@@ -486,10 +493,12 @@ export async function assertFollowsInEveryFrame(
   page: Page,
   scroller: string,
 ): Promise<void> {
-  const readings = await compositorFrames(page, async () => {
+  const readings = await compositorFrames(page, async (drew) => {
     for (const delta of [40, 40, -40, -40]) {
+      const frame = drew();
       await page.mouse.wheel(0, delta);
       await scrollSettled(page, scroller);
+      await frame;
     }
   });
   const detail = JSON.stringify(readings);

@@ -30,7 +30,7 @@ lf-worktree {
   max-width: 100%;
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   font: var(--lf-font-ui);
 }
@@ -87,7 +87,7 @@ lf-worktree-diffs lf-worktree + lf-worktree {
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: center;
-  min-block-size: max(4rem, var(--lf-aim-floor));
+  min-block-size: max(4rem, var(--lf-target-min));
   padding: var(--lf-sp-2) var(--lf-sp-3);
   /* The summary runs to the worktree's edges, and closed it is all the worktree
      shows, so it takes the worktree's rounding inside its hairline, and open it is
@@ -119,7 +119,7 @@ lf-worktree[inert][aria-busy] {
     content: attr(label);
     display: block;
     align-content: center;
-    min-block-size: max(4rem, var(--lf-aim-floor));
+    min-block-size: max(4rem, var(--lf-target-min));
     padding-inline-start: calc(
       var(--lf-sp-3) + 1rem + var(--lf-worktree-gap, var(--lf-sp-3)) - var(--lf-sp-4)
     );
@@ -240,7 +240,7 @@ lf-worktree[inert][aria-busy] {
   :scope :where([data-lf-authored]) > aside {
     margin-block: var(--lf-sp-3);
     padding: var(--lf-sp-2) var(--lf-sp-3);
-    background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-ground));
+    background: color-mix(in srgb, var(--lf-accent) 5%, var(--lf-surface));
   }
 
   :where(lf-worktree):scope > aside:where(:not([data-lf-gen])) > :first-child,

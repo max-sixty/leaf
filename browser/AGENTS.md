@@ -15,7 +15,7 @@ and startup are in `runtime/AGENTS.md`, the keyboard's in
 Look at a visible change on a desktop viewport and on a phone-sized touch viewport
 before you hand it over (`/developing-leaf`, "Review a UI change"). Desktop comes first,
 and a phone should still look good. Check the phone even for a style with no media
-query, since narrow width, missing hover and the larger `--lf-aim-floor` can wrap, clip
+query, since narrow width, missing hover and the larger `--lf-target-min` can wrap, clip
 or overlap there alone. Where you leave a UI choice to the maintainer, including in a
 pull request's description, show a picture of each result.
 

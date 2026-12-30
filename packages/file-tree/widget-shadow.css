@@ -39,7 +39,7 @@
  * the rows, where it covers the shade as they reach it. */
 :host(.lf-file-tree-rows) [data-file-tree-virtualized-scroll] {
   background:
-    linear-gradient(transparent, var(--lf-ground) 60%) 0 calc(100% + 1px) / 100% 32px
+    linear-gradient(transparent, var(--lf-surface) 60%) 0 calc(100% + 1px) / 100% 32px
       no-repeat local,
     radial-gradient(
         farthest-side at 50% 100%,

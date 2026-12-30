@@ -99,7 +99,7 @@
          floor; the scrubber and the chapters are the film's seek routes under a
          finger, as the phone layout's lines are when the film is narrow. */
       lf-merge-film .film-terminal-line {
-        --lf-aim-floor: 0px;
+        --lf-target-min: 0px;
         display: block;
         width: 100%;
         height: 100%;
@@ -159,7 +159,7 @@
         padding: 10px 12px;
         display: grid;
         gap: 4px;
-        font: var(--lf-t-6) / 1.45 var(--lf-sans);
+        font: var(--lf-text-xs) / 1.45 var(--lf-sans);
         background: var(--lf-card);
         color: var(--lf-ink);
         border: 1px solid var(--lf-rule);
@@ -189,7 +189,7 @@
         min-width: 5.5em;
         padding: 4px 10px;
         font: inherit;
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
         border-radius: var(--lf-r);
         border: 1px solid var(--lf-rule);
         background: var(--lf-card);
@@ -233,7 +233,7 @@
       lf-merge-film .film-flags legend {
         padding: 0 4px;
         color: var(--lf-muted);
-        font-size: var(--lf-t-6);
+        font-size: var(--lf-text-xs);
       }
       lf-merge-film .film-flags label {
         display: inline-flex;
@@ -241,7 +241,7 @@
         align-items: center;
         min-height: 24px;
         cursor: pointer;
-        font-size: var(--lf-t-6);
+        font-size: var(--lf-text-xs);
       }
 
       @container merge-film (width < 35rem) {
@@ -347,7 +347,7 @@
       }
       lf-merge-steps h3 {
         margin: 0;
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
         font-weight: 600;
         display: flex;
         gap: 8px;
@@ -367,12 +367,12 @@
       }
       lf-merge-steps h3::after {
         margin-left: auto;
-        font: 500 var(--lf-t-6) / 1 var(--lf-sans);
+        font: 500 var(--lf-text-xs) / 1 var(--lf-sans);
         color: var(--lf-muted);
       }
       lf-merge-steps .step-n {
         min-width: 1ch;
-        font: 600 var(--lf-t-6) / 1 var(--lf-mono);
+        font: 600 var(--lf-text-xs) / 1 var(--lf-mono);
         color: var(--lf-muted);
       }
       lf-merge-steps li[data-state="skip"] h3 {
@@ -398,7 +398,7 @@
       lf-merge-steps p {
         display: none;
         margin: 4px 0 0;
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
       }
       lf-merge-steps li[data-now] {
         background: var(--lf-accent-tint);

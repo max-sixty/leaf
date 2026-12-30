@@ -2054,7 +2054,7 @@ export default [
           allowSelectors: [
             // Sandboxed iframe cannot match :focus-visible on its host (sample.css).
             ".lf-sample-frame[data-lf-shows-focus]",
-            // Horizontal tab label carries focus while its button keeps the aim floor (tabs.css).
+            // Horizontal tab label carries focus while its button keeps the target minimum (tabs.css).
             ".lf-tabstrip .lf-tab-btn:focus-visible > .lf-tab-name",
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',

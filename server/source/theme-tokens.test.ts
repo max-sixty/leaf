@@ -24,8 +24,8 @@ const CLASS_SOURCE = "(?<![\\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\\w-])";
 const CLASS_RE = new RegExp(CLASS_SOURCE, "g");
 const LF_CLASS_NAME_RE = /^lf-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PAPER_TOKEN_RE = /(?<![\w-])--lf-paper(?![\w-])/g;
-const GROUND_PAPER_JS_RE =
-  /["']--lf-ground["']\s*:\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|\.setProperty\(\s*["']--lf-ground["']\s*,\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|(?<![\w-])--lf-ground\s*:\s*[^;{}"'`]*--lf-paper/g;
+const SURFACE_PAPER_JS_RE =
+  /["']--lf-surface["']\s*:\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|\.setProperty\(\s*["']--lf-surface["']\s*,\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|(?<![\w-])--lf-surface\s*:\s*[^;{}"'`]*--lf-paper/g;
 
 const stripCssComments = (text: string): string =>
   tokenize({ css: text })
@@ -165,7 +165,7 @@ const directPaperReads = (text: string, suffix: string): Array<string> => {
       const value = serializeComponentValues(decl.value).trim();
       if (
         new RegExp(PAPER_TOKEN_RE.source).test(value) &&
-        decl.name !== "--lf-ground"
+        decl.name !== "--lf-surface"
       ) {
         reads.push(`${decl.name}: ${value}`);
       }
@@ -175,7 +175,7 @@ const directPaperReads = (text: string, suffix: string): Array<string> => {
 
   const stripped = stripCodeComments(`probe${suffix}`, text);
   const allowed: Array<readonly [number, number]> = [];
-  for (const match of stripped.matchAll(GROUND_PAPER_JS_RE)) {
+  for (const match of stripped.matchAll(SURFACE_PAPER_JS_RE)) {
     if (match.index !== undefined) {
       allowed.push([match.index, match.index + match[0].length]);
     }
@@ -507,16 +507,16 @@ describe("server/source/theme-tokens", () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it("directPaperReads allows --lf-ground resets and rejects direct --lf-paper reads", () => {
+  it("directPaperReads allows --lf-surface resets and rejects direct --lf-paper reads", () => {
     const goodCss = `
     @scope (lf-demo) {
       .canvas {
-        --lf-ground: var(--lf-paper);
-        background: var(--lf-ground);
+        --lf-surface: var(--lf-paper);
+        background: var(--lf-surface);
       }
       .split::backdrop {
-        --lf-ground: light-dark(var(--lf-field), var(--lf-paper));
-        background: var(--lf-ground);
+        --lf-surface: light-dark(var(--lf-field), var(--lf-paper));
+        background: var(--lf-surface);
       }
       /* background: var(--lf-paper); */
     }
@@ -539,12 +539,12 @@ describe("server/source/theme-tokens", () => {
     const goodTs = `
     const theme = {
       ".cm-gutters": {
-        "--lf-ground": "var(--lf-paper)",
-        backgroundColor: "var(--lf-ground)",
+        "--lf-surface": "var(--lf-paper)",
+        backgroundColor: "var(--lf-surface)",
       },
     };
-    el.style.setProperty("--lf-ground", "var(--lf-paper)");
-    const sheet = \`.x { --lf-ground: var(--lf-paper); background: var(--lf-ground); }\`;
+    el.style.setProperty("--lf-surface", "var(--lf-paper)");
+    const sheet = \`.x { --lf-surface: var(--lf-paper); background: var(--lf-surface); }\`;
     // backgroundColor: "var(--lf-paper)",
     `;
     expect(directPaperReads(goodTs, ".ts")).toEqual([]);
@@ -552,14 +552,14 @@ describe("server/source/theme-tokens", () => {
     const badTs = `
     const theme = { ".cm-gutters": { backgroundColor: "var(--lf-paper)" } };
     el.style.setProperty("--lf-bg", "var(--lf-paper)");
-    const sheet = \`.x { --lf-ground: var(--lf-card); background: var(--lf-paper); }\`;
+    const sheet = \`.x { --lf-surface: var(--lf-card); background: var(--lf-paper); }\`;
     const withSlashes = "foo // bar var(--lf-paper)";
     `;
     expect(directPaperReads(badTs, ".ts")).toHaveLength(4);
   });
 
   it.live(
-    "ensures bundled widget packages read --lf-paper only through --lf-ground resets",
+    "ensures bundled widget packages read --lf-paper only through --lf-surface resets",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -571,12 +571,12 @@ describe("server/source/theme-tokens", () => {
           excludeVendorAndDts: true,
         })).filter((source) => pathService.basename(source) !== "theme.css");
 
-        const groundResets = new Set<string>();
+        const surfaceResets = new Set<string>();
         const direct: Array<string> = [];
         for (const source of widgetSources) {
           const rel = pathService.relative(rootDir, source).replaceAll("\\", "/");
           if (new RegExp(PAPER_TOKEN_RE.source).test(yield* readCode(source))) {
-            groundResets.add(rel);
+            surfaceResets.add(rel);
           }
           for (const read of directPaperReads(
             yield* fs.readFileString(source),
@@ -592,16 +592,16 @@ describe("server/source/theme-tokens", () => {
           "packages/file-editor/widgets/editor.ts",
         ]) {
           expect(
-            groundResets.has(expected),
-            "this reading has stopped finding bundled package `--lf-ground` resets",
+            surfaceResets.has(expected),
+            "this reading has stopped finding bundled package `--lf-surface` resets",
           ).toBe(true);
         }
 
         direct.sort();
         expect(
           direct,
-          "bundled widget packages read `--lf-paper` only as the value of `--lf-ground` " +
-            "(`--lf-ground: var(--lf-paper); background: var(--lf-ground)`):\n  " +
+          "bundled widget packages read `--lf-paper` only as the value of `--lf-surface` " +
+            "(`--lf-surface: var(--lf-paper); background: var(--lf-surface)`):\n  " +
             direct.join("\n  "),
         ).toEqual([]);
       }).pipe(Effect.provide(BunServices.layer)),

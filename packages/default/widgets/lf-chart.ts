@@ -11,7 +11,7 @@
  * names the datum of a bar or cell it is inside, or else the point nearest it by Plot's
  * pointer rule, while the pointer is on what Plot drew for that point, a dot or an
  * area, filled or not, or within its reach: a circle round it and a band along its
- * line, as wide as `--lf-aim-floor` (chart.css). It is read from where the pointer is
+ * line, as wide as `--lf-target-min` (chart.css). It is read from where the pointer is
  * rather than from the ring, since the keys, or focus coming back from a comment, move
  * the ring while the pointer rests on a dot. A pointer on an axis, a legend entry or a
  * text the chart draws names that part (chart-drawing.js). Anywhere else in the chart

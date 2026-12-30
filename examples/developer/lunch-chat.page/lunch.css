@@ -53,7 +53,7 @@ lf-chat {
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     background: var(--lf-card);
-    --lf-ground: var(--lf-card);
+    --lf-surface: var(--lf-card);
   }
   .stream {
     --lf-scroll-height: none;
@@ -81,7 +81,7 @@ lf-chat {
     inline-size: 85%;
     align-self: end;
     background: var(--lf-ok-tint);
-    --lf-ground: var(--lf-ok-tint);
+    --lf-surface: var(--lf-ok-tint);
   }
   .place {
     color: var(--lf-muted);

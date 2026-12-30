@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept } from "/runtime/effect-widget.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { tabKey } from "/runtime/state/storage.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -14,6 +16,8 @@ import { OpenThread, ThreadAction } from "/runtime/threads.js";
 import RepoFeedWidget, {
   CollectStories,
   DatumThreads,
+  FeedDistance,
+  FeedTopic,
   RepoFeed,
   StoryAges,
 } from "../fixtures/pages/github-discoveries.page/widgets/lf-repo-feed.js";
@@ -51,55 +55,55 @@ const value = {
 // The stories as the reading Leaf hands the feed, which it compares as itself.
 const reading = Object.freeze({ value, origin: null });
 
-const story = (run, kept) =>
+const baseProps = {
+  id: "repo-feed",
+  value: reading,
+  readonly: false,
+};
+
+const story = (run, filters) =>
   Effect.gen(function* () {
-    const steps = yield* Story.make(RepoFeed, {
-      id: "repo-feed",
-      value: reading,
-      readonly: false,
-      ...(kept && { kept }),
-    });
+    const props = { ...baseProps };
+    const steps = yield* Story.make(RepoFeed, props);
+    steps.shared(FeedDistance, filters?.distance ?? "all");
+    steps.shared(FeedTopic, filters?.topic ?? "all");
     steps.shared(StoryAges, {});
     steps.shared(DatumThreads, { 1: "discussion" });
-    run(steps);
+    run(steps, props);
   }).pipe(Effect.scoped, Effect.runSync);
 
-// The tab keeps `distance` and `topic` via `Kept.set`.
+// The tab keeps `distance` and `topic` via `FeedDistance` and `FeedTopic`.
 test("browsing the captured feed reads no GitHub connection and starts no thread", () =>
-  story((s) => {
-    assert.deepEqual([s.model.distance, s.model.topic], ["all", "all"]);
+  story((s, props) => {
     s.send({ _tag: "ReachedMore" }).expectNone();
     assert.equal(s.model.limit, 24);
-    const keepTopic = Kept.set(
-      { id: "repo-feed", name: "topic", scope: undefined },
-      "data",
-    );
+    const keepTopic = FeedTopic.set(props, "data");
     s.send({ _tag: "ChoseFilter", field: "topic", value: "data" })
       .expectExact(keepTopic)
       .resolve(keepTopic, Component.noop);
-    assert.equal(s.model.topic, "data");
     assert.equal(s.model.limit, 12);
-    const keepDistanceAll = Kept.set(
-      { id: "repo-feed", name: "distance", scope: undefined },
-      "all",
-    );
-    const keepTopicAll = Kept.set(
-      { id: "repo-feed", name: "topic", scope: undefined },
-      "all",
-    );
+    s.shared(FeedTopic, "data");
+    const keepDistanceAll = FeedDistance.set(props, "all");
+    const keepTopicAll = FeedTopic.set(props, "all");
     s.send({ _tag: "RequestedReveal", id: 1, key: "14" })
       .expectExact(keepDistanceAll, keepTopicAll)
       .resolve(keepDistanceAll, Component.noop)
       .resolve(keepTopicAll, Component.noop);
-    assert.equal(s.model.topic, "all");
     assert.equal(s.model.limit, 15);
+    assert.deepEqual(s.model.shown, { id: 1, at: "14" });
   }));
 
-test("the feed opens on the filters the tab kept, and on every story for one it can't read", () =>
-  story((s) => assert.deepEqual([s.model.distance, s.model.topic], ["all", "data"]), {
-    distance: 3,
-    topic: "data",
-  }));
+test("the feed opens on the filters the tab kept, and on every story for one it can't read", () => {
+  const id = "corrupt-feed";
+  sessionStorage.setItem(tabKey(id, "page", "kept", "distance"), "3");
+  sessionStorage.setItem(tabKey(id, "page", "kept", "topic"), JSON.stringify("data"));
+  documentRuntime.registry.refresh(FeedDistance.family({ id }));
+  documentRuntime.registry.refresh(FeedTopic.family({ id }));
+  assert.deepEqual(
+    [readAtom(FeedDistance.family({ id })), readAtom(FeedTopic.family({ id }))],
+    ["all", "data"],
+  );
+});
 
 test("only an explicit request starts live exploration and a held refresh stays behind its notice", () =>
   story((s) => {

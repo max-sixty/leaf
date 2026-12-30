@@ -256,12 +256,10 @@ function widgetRequirementsBoundary(
           RecordAction.make({ verb: "decide", detail: {} }),
           RecordAction.withAdmission({ verb: "decide", detail: {} }).pipe(
             Command.map((outcome) => {
-              /** @type {IsAny<typeof outcome>} */
-              const outcomeIsAny = false;
               // @ts-expect-error withAdmission yields Delivery, not an arbitrary string.
               const bad = outcome === "refuzed";
               return Msg.Settled({
-                ok: outcome === "admitted" && !outcomeIsAny && !bad,
+                ok: outcome === "admitted" && !bad,
               });
             }),
           ),

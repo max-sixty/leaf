@@ -7536,9 +7536,9 @@ export default defineWidget("lf-verdict", Verdict);
                     >Leaf has set the new <code>state</code> before the Command ends, so
                     the press shows before the browser’s next frame. If the server then
                     refuses the action, Leaf sets <code>state</code> back to what the
-                    server holds. <code>RecordAction.make</code> is silent, since a
-                    component that draws from <code>state</code> needs no reply; use
-                    <code>RecordAction.withAdmission</code> when it must react to a
+                    server holds. <code>RecordAction.make</code> reports nothing back,
+                    since a component that draws from <code>state</code> needs no reply;
+                    use <code>RecordAction.withAdmission</code> when it must react to a
                     refusal.</lf-note
                   >
                   <lf-note at="39"

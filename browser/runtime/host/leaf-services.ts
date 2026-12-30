@@ -12,7 +12,6 @@
    Each service runs in the task of the input that asked. */
 import {
   Command,
-  type Component,
   type Context,
   Effect,
   HttpClientError,
@@ -62,27 +61,21 @@ const BoundFile = Schema.Struct({
   revision: Schema.String,
 });
 
-// Wrap a `Command.Service` class whose implementation returns `Delivery` so `make` is
-// silent by default (`Component.noop`), while `withAdmission` exposes the raw `Delivery`
-// Command for the few widgets that inspect `"admitted" | "refused" | "unrecorded"`.
-function silentByDefault<Self, S, Args extends ReadonlyArray<any>, A, R>(
+const silentByDefault = <Self, S, Args extends ReadonlyArray<any>, A, R>(
   service: S &
     (new (_: never) => Self) & {
       make(...args: Args): Command.Issued<A, R, A, "Effect">;
     },
-): Omit<S, "make"> &
-  (new (_: never) => Self) & {
-    make(
-      ...args: Args
-    ): Command.Mapped<Command.Issued<A, R, A, "Effect">, Component.Noop>;
-    /** Issue the command and receive its `"admitted" | "refused" | "unrecorded"` outcome
-     *  instead of the default silent `Component.noop`. */
-    withAdmission(...args: Args): Command.Issued<A, R, A, "Effect">;
-  } {
-  const withAdmission = service.make;
-  const make = (...args: Args) => withAdmission(...args).pipe(Command.asNoop);
-  return Object.assign(service, { make, withAdmission });
-}
+) => {
+  const issue = service.make;
+  const rest: Omit<S, "make"> & (new (_: never) => Self) = service;
+  return Object.assign(rest, {
+    make: (...args: Args) => issue(...args).pipe(Command.asNoop),
+    /** Issue the Command and receive its `"admitted" | "refused" | "unrecorded"` outcome,
+     *  which `make` drops. */
+    withAdmission: issue,
+  });
+};
 
 /** Record an action of the widget's `verb`. `attempt` names the generation of the verb's
  *  draft (`Draft` in `effect-widget.js`, or `WidgetField`'s `RequestedSend`) whose words

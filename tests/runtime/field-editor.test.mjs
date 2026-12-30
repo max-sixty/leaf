@@ -177,18 +177,23 @@ async function draftField(source, caret = source.length, body = false) {
   };
 }
 
-test("a new line stays in the list or quote of the line above", async () => {
+test("Return continues a list or quote, and ends it on an empty line", async () => {
   for (const [name, keys, expected] of [
     ["an item", "- a⏎b", "- a\n- b"],
     ["a numbered item", "1. a⏎b", "1. a\n2. b"],
     ["a task", "- [x] a⏎b", "- [x] a\n- [ ] b"],
-    ["an empty item", "- ⏎", "- \n- "],
+    ["an empty item", "- a⏎⏎b", "- a\nb"],
+    ["an empty numbered item", "1. a⏎⏎b", "1. a\nb"],
+    ["an empty task", "- [ ] a⏎⏎b", "- [ ] a\nb"],
+    ["an empty nested item", "1. a⏎⌫⌫⌫   - b⏎⏎c", "1. a\n   - b\n2. c"],
+    ["an empty item in a quote", "> - a⏎⏎b⏎⏎c", "> - a\n> b\nc"],
     ["leaving a list", "- a⏎⌫⌫b", "- a\nb"],
     ["a nested item", "- a⏎⌫⌫  - b⏎c", "- a\n  - b\n  - c"],
     ["an item in a quote", "> - a⏎b", "> - a\n> - b"],
     ["an item's later line", "- a⏎⌫⌫  b⏎c", "- a\n  b\n  c"],
     ["a quote", "> a⏎b", "> a\n> b"],
-    ["an empty quote", "> ⏎", "> \n> "],
+    ["an empty quoted line", "> a⏎⏎b", "> a\nb"],
+    ["an empty quoted line of code", "> ```⏎⏎a", "> ```\n> \n> a"],
     ["leaving a quote", "> a⏎⌫⌫b", "> a\nb"],
     ["spaces", "  a⏎b", "  a\nb"],
     ["a blank line", "- a⏎⌫⌫⏎⏎  b", "- a\n\n\n  b"],
@@ -477,7 +482,7 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["in an item", "- Alpha ▏bravo", enter("Enter"), "- Alpha \n- ▏bravo"],
     ["in a numbered item", "1. Alpha▏", enter("Enter"), "1. Alpha\n2. ▏"],
     ["in a done task", "- [x] Alpha▏", enter("Enter"), "- [x] Alpha\n- [ ] ▏"],
-    ["on an empty item", "- A\n- ▏", enter("Enter"), "- A\n- \n- ▏"],
+    ["on an empty item", "- A\n- ▏", enter("Enter"), "- A\n▏"],
     ["Shift+Enter in an item", "- A▏", enter("Shift-Enter"), "- A\n- ▏"],
     ["Shift+Enter in a line", "Alpha ▏bravo.", enter("Shift-Enter"), "Alpha \n▏bravo."],
     ["among a heading's words", "# Ti▏tle", enter("Enter"), "# Ti\n▏tle"],
@@ -689,8 +694,9 @@ function inPlainBox(source, { from, to, empty }, key) {
   };
 }
 
-// What Return may write after its line break: quote marks, bullets or numbers, and an
-// item's indent, where the line it leaves begins with one of them.
+// A line that holds only markers, and what Return may leave of one, or write after its
+// line break: quote marks, bullets or numbers, and an item's indent.
+const BARE = /^[ \t]*(?:(?:>[ \t]*|(?:[-+*]|\d{1,9}[.)])[ \t]+))+(?:\[[ xX]\][ \t]+)?$/;
 const BEGINS = /^ *(?:(?:>|[-+*]|\d{1,9}[.)]) +)*(?:\[ \] )?$/;
 const BEGINNING = /^(?:[ \t]|>|[-+*]|\d{1,9}[.)])/;
 
@@ -714,6 +720,17 @@ function checkStep(field, key, label, fail) {
   }
   if (key.startsWith("paste:")) return;
 
+  const line = before.doc.lineAt(main.from);
+  if (key.endsWith("Enter") && main.empty && BARE.test(line.text)) {
+    const [above, below] = [was.slice(0, line.from), was.slice(line.to)];
+    if (
+      now.startsWith(above) &&
+      now.endsWith(below) &&
+      BEGINS.test(now.slice(above.length, now.length - below.length))
+    )
+      return;
+  }
+
   const plain = inPlainBox(was, main, key);
   const { head } = after.selection.main;
   const wrote = now.slice(plain.caret, head);
@@ -723,7 +740,7 @@ function checkStep(field, key, label, fail) {
     (!wrote ||
       (key.endsWith("Enter") &&
         BEGINS.test(wrote) &&
-        BEGINNING.test(before.doc.lineAt(main.from).text)))
+        BEGINNING.test(line.text)))
   )
     return;
   fail("record", `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`);

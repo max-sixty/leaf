@@ -1263,7 +1263,7 @@ test(
     expect(cont[1]!.inItem).toBe(true);
     expectNear(cont[1]!.left, cont[0]!.left, 1, "continuation row");
     expect(await caretTruthfulProbe(page, page.locator("#tight"))).toBeNull();
-    await pressKeys(page, "Enter", "Backspace", "Backspace");
+    await pressKeys(page, "Enter", "Enter");
     await rendered(page);
     const exited = await measure(tight);
     expect(exited[2]!.inItem).toBe(false);

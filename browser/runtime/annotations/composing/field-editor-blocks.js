@@ -1,13 +1,13 @@
-/* Compiled from field-editor-blocks.ts by build/typescript.mjs; edit that file. */ /* What a new line begins with in a field's editor (`newLine`), the one place a typed key
- * writes more than itself (text-field.js). It reads the draft through the same Markdown
- * renderer that sends or paints it (`field-editor-reading.js`), so a line gets a marker
- * where the field draws one.
+/* Compiled from field-editor-blocks.ts by build/typescript.mjs; edit that file. */ /* What Return writes and takes in a field's editor (`newLine`), the one place a typed key
+ * does more than write itself (text-field.js). It reads the draft through the same
+ * Markdown renderer that sends or paints it (`field-editor-reading.js`), so a line gets a
+ * marker where the field draws one.
  *
  * Rejected: CodeMirror's Markdown continuation, whose grammar, a second beside the
- * renderer's, read the whole draft again on every key, and which takes an empty item's
- * marker.
+ * renderer's, read the whole draft again on every key.
  */
 import {
+  BARE,
   carried,
   inFence,
 
@@ -17,35 +17,46 @@ import {
 
 } from "./field-editor-reading.js";
 
+
 const task = ({ token }                    ) =>
   String(token.attrGet("class")).split(" ").includes("task-list-item");
 const nextItem = (c                    ) =>
   `${c.token.info && Number(c.token.info) + 1}${c.token.markup} ${task(c) ? "[ ] " : ""}`;
 
-// A new line stays in the quotes and lists the caret's line is in, whether or not that
-// line holds words: it takes their `>`, the next item's marker where the line begins an
-// item, and the item's indent on its later lines and in its code. A task's next item is
-// an open task. The numbers of the items after a new one stay as typed, since the message
-// numbers a list from its first.
+// A new line stays in the quotes and lists the caret's line is in: it takes their `>`, the
+// next item's marker where the line begins an item, and the item's indent on its later
+// lines and in its code. A task's next item is an open task. The numbers of the items
+// after a new one stay as typed, since the message numbers a list from its first.
+//
+// On a line that holds only markers, Return ends the innermost quote or list instead, as
+// it does in most editors that continue one, and the line goes on in the one around it.
 export function newLine(view             ) {
   const { state } = view;
   if (state.readOnly) return false;
-  const { from } = state.selection.main;
+  const { from, empty } = state.selection.main;
   const line = state.doc.lineAt(from);
   const { containers, markers } = lineParts(state, line);
   const code = inFence(state, from);
+  const put = (change                 ) => {
+    view.dispatch(
+      state.update(change, { scrollIntoView: true, userEvent: "input" }),
+    );
+    return true;
+  };
   // A line left from its start, a blank one included, keeps its own markers.
-  const begin =
-    from === line.from || from < markers
-      ? []
-      : containers.map((c) =>
-          item(c) && markerOn(c, line) && !code ? nextItem(c) : carried(c),
-        );
-  view.dispatch(
-    state.update(state.replaceSelection(`\n${begin.join("")}`), {
-      scrollIntoView: true,
-      userEvent: "input",
-    }),
-  );
-  return true;
+  if (from === line.from || from < markers) return put(state.replaceSelection("\n"));
+  if (empty && !code && markers > line.from && BARE.test(line.text)) {
+    const around = containers.slice(0, -1);
+    const insert = around
+      .map((c) => (item(c) && c === around.at(-1) ? nextItem(c) : carried(c)))
+      .join("");
+    return put({
+      changes: { from: line.from, to: line.to, insert },
+      selection: { anchor: line.from + insert.length },
+    });
+  }
+  const begin = containers
+    .map((c) => (item(c) && !code && markerOn(c, line) ? nextItem(c) : carried(c)))
+    .join("");
+  return put(state.replaceSelection(`\n${begin}`));
 }

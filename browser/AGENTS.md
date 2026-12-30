@@ -81,11 +81,11 @@ they are in and the secondary controls named below.
 
 - **The record is what was typed.** A Markdown field draws formatting over the user's
   words, and the log holds what a plain text box would, the spaces and lines at either
-  end included. One typing key writes more: Return keeps a new line in the list or
-  quote of the line above, with its marker or indent
-  (`runtime/annotations/composing/text-field.js`). The maintainer chose this one rule over
-  keys that act on a marker as the field draws it, such as a Return that ends a list, a
-  Backspace that takes a bullet whole or a Tab that nests an item. Check: the "Record"
+  end included. One typing key does more, as it does in other editors: Return in a list or
+  quote keeps the new line in it, with its marker or indent, and on a line that holds only
+  its marker ends it (`runtime/annotations/composing/text-field.js`). The maintainer chose
+  this over more keys that act on a marker as the field draws it, such as a Backspace that
+  takes a bullet whole or a Tab that nests an item. Check: the "Record"
   rule in `tests/runtime/field-editor.test.mjs`.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never

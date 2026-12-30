@@ -28,8 +28,8 @@
  *
  * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
  * always the source, which is what the log holds. A key does what it does in a textarea,
- * except that Return and Shift+Enter keep the new line in the list or quote of the line
- * above, with its marker or indent (field-editor-blocks.js, `newLine`).
+ * except Return and Shift+Enter in a list or quote: they keep the new line in it, and on
+ * a line that holds only its marker they end it (field-editor-blocks.js, `newLine`).
  * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
  * containers it lands in.
  *

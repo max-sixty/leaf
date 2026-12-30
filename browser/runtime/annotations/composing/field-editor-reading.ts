@@ -47,7 +47,7 @@ export const reveals = (
 // be typed, so it is read holding a word, and stands in whichever block those words
 // will join, as a line of an open fence's code, and not in a list the line only trails;
 // a block that takes it ends past the draft. Nothing is placed in the word itself.
-const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
+export const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
 const read = (source: string) =>
   BARE.test(source.slice(source.lastIndexOf("\n") + 1))
     ? placedMarkdownTokens(`${source}x`).filter(

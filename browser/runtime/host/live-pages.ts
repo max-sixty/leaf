@@ -2,7 +2,7 @@
 
    The list is the machine's, not the page's, so it travels apart from the page's
    state, and nothing this page reads waits for it or agrees with it. While a reactive
-   reader holds `watched`, the page's news stream asks for the list too
+   reader holds `watched`, the page's freshness stream asks for the list too
    (host/state-feed.js), and its server sends the list as it stands and again whenever
    another page's server writes its listing or a page leaves (server/serving/sse.ts). So
    another page's change reaches this list without this page reading its own state
@@ -59,19 +59,19 @@ export const readLivePages = (get: AtomRead) => {
 };
 
 /** Shared `UiAtom` of this machine's other live pages (`effect-widget.js`, `LivePages`),
- *  or null until the list has been heard. Subscribing asks the news stream for it. */
+ *  or null until the list has been heard. Subscribing asks the freshness stream for it. */
 export const LivePages = UiAtom.share(
   Atom.make((get) => readLivePages(get)),
   { name: "leaf/LivePages" },
 );
 
-/** Whether a reactive reader follows the list, so the news stream asks for it. */
+/** Whether a reactive reader follows the list, so the freshness stream asks for it. */
 export const pagesFollowedAtom = Atom.make((get) => {
   get(followMoved);
   return documentRuntime.registry.getNodes().has(watched);
 });
 
-/** Hold the list a `pages` event of the news stream brings. */
+/** Hold the list a `pages` event of the freshness stream brings. */
 export function hearPages({ reading, pages }: ServedPagesEvent) {
   held.set(Object.freeze({ reading, pages: Object.freeze(pages) }));
 }

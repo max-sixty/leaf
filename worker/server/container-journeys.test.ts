@@ -346,7 +346,7 @@ const makeContainers = Effect.fnUntraced(function* (options: {
     storedEvents().filter((ev) => ev.kind === "reply");
 
   const savesNews = (): boolean =>
-    options.store.state.publications.at(-1)?.responses["api/news"] !== undefined;
+    options.store.state.publications.at(-1)?.responses["api/stream"] !== undefined;
 
   return {
     tempRoot,

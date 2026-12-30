@@ -48,8 +48,6 @@
   white-space: inherit;
   background-color: #0000;
   border: 1px solid #0000;
-  justify-content: center;
-  align-items: center;
   padding-block-start: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
   padding-block-end: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
   padding-inline-start: var(--lf-control-pad);
@@ -680,7 +678,7 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
 /* Editorial figures wear Leaf's capture frame (1px ring + lowest lift). Narrowed to
    `figure > img` so bare inline badges, README logos, and editor spacer images never
    acquire spurious shadows. Thread attachments wear the same frame via controls.css. */
-figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
+figure > img:where(:not([data-lf-frame] img)) {
   border-radius: var(--lf-r);
   box-shadow:
     0 0 0 1px var(--lf-ring, var(--lf-rule)),
@@ -688,7 +686,7 @@ figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
 }
 
 @media (forced-colors: active) {
-  figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
+  figure > img:where(:not([data-lf-frame] img)) {
     outline: 1px solid CanvasText;
   }
 }

@@ -1,5 +1,5 @@
 /**
- * Server-Sent Events live news stream (`GET /api/news`) built on Effect
+ * Server-Sent Events freshness stream (`GET /api/stream`) built on Effect
  * `Stream` + `Sse.encoder` over `PageSource`'s shared single-reading broadcaster.
  * The maintainer chose a held stream over tabs that poll.
  *
@@ -32,13 +32,13 @@ const encodeEventFrame = (event: string, data: string): Uint8Array =>
  * broadcaster, emit zero-I/O keepalive comments when silent for
  * `PRESENCE_CACHE_TTL`, and end with clean EOF on `ctx.shutdownSignal`.
  */
-export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
+export const buildStreamResponse = Effect.fn("sse.buildStreamResponse")(function* (
   ctx: PageRequestContext,
   includePages: boolean,
 ): Effect.fn.Return<HttpServerResponse.HttpServerResponse, PageSourceError> {
   let emittedSinceTick = false;
   const sseStream = ctx.source
-    .subscribeNews({ includePages, isSample: ctx.isSample })
+    .subscribeStream({ includePages, isSample: ctx.isSample })
     .pipe(
       Stream.map((frame) => encodeEventFrame(frame.event, frame.data)),
       Stream.merge(

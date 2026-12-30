@@ -104,7 +104,7 @@ export const serveListing = async (
   const listing = JSON.stringify({ reading: "fixture", pages });
   // This stands in for the whole stream, the page's own news included, so the page keeps
   // the state it read as it loaded and can't catch up with a later one.
-  await page.route("**/api/news*", async (route) => {
+  await page.route("**/api/stream*", async (route) => {
     if (!route.request().url().includes("pages=1")) {
       await route.continue();
       return;

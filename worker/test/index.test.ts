@@ -1,8 +1,38 @@
+import { Effect, Stream } from "effect";
+import { Tar } from "effect/encoding";
 import type { ServedState } from "../../browser/types/contract.js";
 import { ReadableStream } from "node:stream/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { unpackTar } from "modern-tar";
 import { sqliteStorage } from "./sqlite";
+
+async function unpackTarStream(
+  body: globalThis.ReadableStream<Uint8Array>,
+): Promise<
+  Array<{ readonly header: { readonly name: string }; readonly data: Uint8Array }>
+> {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const entries: Array<{
+        readonly header: { readonly name: string };
+        readonly data: Uint8Array;
+      }> = [];
+      yield* Stream.fromReadableStream({
+        evaluate: () => body,
+        onError: (cause) => cause,
+      }).pipe(
+        Stream.pipeThroughChannel(Tar.decode()),
+        Stream.runForEach((entry) =>
+          Stream.mkUint8Array(entry.body).pipe(
+            Effect.map((data) => {
+              entries.push({ header: { name: entry.header.path }, data });
+            }),
+          ),
+        ),
+      );
+      return entries;
+    }),
+  );
+}
 
 const forwardedContainerFetch = vi.hoisted(() =>
   vi.fn(async (_request: Request) => new Response("container")),
@@ -3405,7 +3435,7 @@ describe("website page agent", () => {
       const snapshot = async () => {
         const answer = await ask("/records");
         expect(answer.headers.get("Content-Type")).toBe("application/x-tar");
-        return unpackTar(answer.body!);
+        return unpackTarStream(answer.body!);
       };
       const entries = await snapshot();
       expect(entries.map(({ header }) => header.name)).toEqual([
@@ -3644,13 +3674,13 @@ describe("website page agent", () => {
     };
     const opening = "x".repeat(40_000);
     const refusal = streamed
-      ? [
+      ? `retry: 500\n\n${[
           { type: "response.created", response: opening },
           { type: "response.in_progress", response: opening },
           { type: "error", error },
         ]
           .map((event) => `data: ${JSON.stringify(event)}\n\n`)
-          .join("")
+          .join("")}`
       : JSON.stringify({ error });
     vi.stubGlobal(
       "fetch",

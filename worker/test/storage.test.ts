@@ -1,7 +1,8 @@
+import { Effect, Stream } from "effect";
+import { Tar } from "effect/encoding";
 import * as Schema from "effect/Schema";
 import type { ServedState } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
-import { unpackTar } from "modern-tar";
 import { createHash } from "node:crypto";
 import {
   deliverDocumentAnswer,
@@ -52,9 +53,38 @@ async function stage(
   return { root: publication.root, identity };
 }
 
+async function unpackTarStream(
+  body: ReadableStream<Uint8Array>,
+): Promise<
+  Array<{ readonly header: { readonly name: string }; readonly data: Uint8Array }>
+> {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const entries: Array<{
+        readonly header: { readonly name: string };
+        readonly data: Uint8Array;
+      }> = [];
+      yield* Stream.fromReadableStream({
+        evaluate: () => body,
+        onError: (cause) => cause,
+      }).pipe(
+        Stream.pipeThroughChannel(Tar.decode()),
+        Stream.runForEach((entry) =>
+          Stream.mkUint8Array(entry.body).pipe(
+            Effect.map((data) => {
+              entries.push({ header: { name: entry.header.path }, data });
+            }),
+          ),
+        ),
+      );
+      return entries;
+    }),
+  );
+}
+
 async function snapshot(store: PageStore): Promise<StoreRecords> {
-  const entries = await unpackTar(store.records().body!);
-  return JSON.parse(new TextDecoder().decode(entries[0]!.data!));
+  const entries = await unpackTarStream(store.records().body!);
+  return JSON.parse(new TextDecoder().decode(entries[0]!.data));
 }
 
 async function records(store: PageStore): Promise<StoreRecords["records"]> {
@@ -606,7 +636,7 @@ describe("durable website page records", () => {
       const emptyNeighborCommit = await stage(store, emptyNeighbor, blobs);
       store.publish(emptyNeighborCommit);
       expect(Buffer.from(await reading.arrayBuffer()).equals(bytes)).toBe(true);
-      const archive = await unpackTar(restored.body!);
+      const archive = await unpackTarStream(restored.body!);
       expect(archive.map(({ header }) => header.name)).toEqual([
         "records.json",
         ...chunks,
@@ -628,6 +658,59 @@ describe("durable website page records", () => {
       await new Promise((resolve) => setImmediate(resolve));
       await stage(store, next, blobs);
       expect(store.blob(chunks[2]!)).toBeNull();
+    } finally {
+      await new Promise((resolve) => setImmediate(resolve));
+      close();
+    }
+  });
+
+  it("streams response and archive chunks lazily one blob at a time without reading ahead", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const store = new PageStore(storage);
+      const blobs = new Map<string, Uint8Array>();
+      const bytes = new Uint8Array(2_500_000);
+      bytes.fill(1, 0, CHUNK_BYTES);
+      bytes.fill(2, CHUNK_BYTES, 2 * CHUNK_BYTES);
+      bytes.fill(3, 2 * CHUNK_BYTES);
+      const chunks = await capture(bytes, blobs);
+      expect(chunks).toHaveLength(3);
+      const publication = {
+        ...page("/", chunks),
+        responses: { "media/file": { headers: {}, chunks } },
+      };
+      store.publish(await stage(store, publication, blobs));
+
+      let blobReads = 0;
+      const exec = storage.sql.exec.bind(storage.sql);
+      storage.sql.exec = ((query: string, ...bindings: unknown[]) => {
+        if (query.includes("FROM leaf_blobs WHERE digest")) blobReads += 1;
+        return exec(query, ...(bindings as never[]));
+      }) as typeof storage.sql.exec;
+
+      const streamed = (await store.response(
+        "/",
+        "media/file",
+        new Request("https://leaf.page/"),
+        manifest,
+      ))!;
+      expect(blobReads).toBe(0);
+      const reader = streamed.body!.getReader();
+      const first = await reader.read();
+      expect(first.done).toBe(false);
+      expect(first.value!.byteLength).toBe(CHUNK_BYTES);
+      expect(blobReads).toBe(1);
+      await reader.cancel();
+
+      blobReads = 0;
+      const archive = store.records();
+      expect(blobReads).toBe(0);
+      const archiveReader = archive.body!.getReader();
+      const firstBlock = await archiveReader.read();
+      expect(firstBlock.done).toBe(false);
+      // Only records.json (no blob reads yet) or at most the first blob is read.
+      expect(blobReads).toBeLessThanOrEqual(1);
+      await archiveReader.cancel();
     } finally {
       await new Promise((resolve) => setImmediate(resolve));
       close();

@@ -51,9 +51,13 @@
  * headers the server captured, so it is cached as the live answer would be.
  */
 
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import * as Sse from "effect/encoding/Sse";
+import * as Tar from "effect/encoding/Tar";
 import * as Schema from "effect/Schema";
-import { createTarPacker } from "modern-tar";
+import * as Stream from "effect/Stream";
 import type { ServedState } from "../../browser/types/contract.js";
 import {
   INITIAL_STATE_OPEN,
@@ -76,6 +80,14 @@ import {
   type StoreRecords,
 } from "../server/protocol";
 import { hex } from "./routing";
+import { syncSchedulerContext } from "./services";
+
+export class PageStoreError extends Schema.TaggedError<
+  PageStoreError,
+  { readonly brand: unique symbol }
+>()("PageStoreError", {
+  message: Schema.String,
+}) {}
 
 // The lowercase hex SHA-256 of `bytes`: a chunk's name, a publication's identity,
 // and the container-response body integrity check (`index.ts`).
@@ -140,10 +152,10 @@ function responseEntries(publication: PagePublication) {
 export function prepareStateDelivery(
   state: Pick<ServedState, "now" | "taken" | "data">,
   request: Request,
+  deliveredMs: number,
 ): void {
-  const delivered = new Date();
-  state.now = delivered.toISOString();
-  state.taken = delivered.getTime() / 1000;
+  state.now = DateTime.formatIso(DateTime.makeUnsafe(deliveredMs));
+  state.taken = deliveredMs / 1000;
   if (request.headers.get("Leaf-Data-Version") === state.data.version)
     state.data = { version: state.data.version };
 }
@@ -251,7 +263,9 @@ export class PageStore {
 
   private checkRoot(root: string, manifest: WebsitePages): void {
     if (!(root in manifest.pages))
-      throw new Error("publication does not name a page in this website release");
+      throw new PageStoreError({
+        message: "publication does not name a page in this website release",
+      });
   }
 
   async prepare(
@@ -307,9 +321,13 @@ export class PageStore {
     decodeDigest(name);
     const actual = await sha256Hex(bytes);
     if (actual !== name)
-      throw new Error("page storage chunk digest does not match bytes");
+      throw new PageStoreError({
+        message: "page storage chunk digest does not match bytes",
+      });
     if (!this.references(true).includes(name)) {
-      throw new Error("page storage chunk has no staged owner");
+      throw new PageStoreError({
+        message: "page storage chunk has no staged owner",
+      });
     }
     this.storage.sql.exec(
       "INSERT OR IGNORE INTO leaf_blobs VALUES (?, ?)",
@@ -347,9 +365,12 @@ export class PageStore {
         )
         .toArray();
       if (pages[0]?.identity !== commit.identity)
-        throw new Error("page publication was not staged");
+        throw new PageStoreError({ message: "page publication was not staged" });
       const missing = this.missing(this.references(true, root));
-      if (missing.length) throw new Error(`missing page storage chunk ${missing[0]}`);
+      if (missing.length)
+        throw new PageStoreError({
+          message: `missing page storage chunk ${missing[0]}`,
+        });
       this.erase(root, false);
       for (const table of ["leaf_pages", "leaf_files", "leaf_responses"]) {
         this.storage.sql.exec(
@@ -389,6 +410,40 @@ export class PageStore {
     return row ? decodeDraftsStoreJson(row.drafts) : null;
   }
 
+  private readChunk(name: string): Effect.Effect<Uint8Array, PageStoreError> {
+    return Effect.suspend(() => {
+      const bytes = this.blob(name);
+      return bytes === null
+        ? Effect.fail(
+            new PageStoreError({
+              message: "published page storage chunk disappeared",
+            }),
+          )
+        : Effect.succeed(new Uint8Array(bytes));
+    });
+  }
+
+  // Retain `names` synchronously before constructing the ReadableStream so a
+  // concurrent GC sees the delivery immediately and an immediate zero-pull
+  // `.cancel()` releases `names` synchronously through `syncSchedulerContext`.
+  private holdStream(
+    names: readonly string[],
+    stream: Stream.Stream<Uint8Array, PageStoreError | Tar.TarError>,
+  ): ReadableStream<Uint8Array> {
+    this.deliveries.add(names);
+    return Stream.toReadableStreamWith(
+      stream.pipe(
+        Stream.ensuring(
+          Effect.sync(() => {
+            this.deliveries.delete(names);
+          }),
+        ),
+      ),
+      syncSchedulerContext,
+      { strategy: { highWaterMark: 0 } },
+    );
+  }
+
   records(): Response {
     const records = Object.fromEntries(
       this.storage.sql
@@ -425,128 +480,128 @@ export class PageStore {
         ),
       ),
     ];
-    const { readable, controller } = createTarPacker();
-    const stream = this.hold(names, readable);
     // Capture descriptors and retain their chunks synchronously before yielding.
-    // TAR supplies framing and backpressure; one restore crosses the outbound
-    // proxy once, regardless of how many revisions share these chunks.
-    void (async () => {
-      const add = async (name: string, bytes: Uint8Array) => {
-        const writer = controller.add({ name, size: bytes.byteLength }).getWriter();
-        await writer.write(bytes);
-        await writer.close();
-      };
-      await add(
-        STORE_RECORDS_FILE,
-        new TextEncoder().encode(
+    // `rechunk(1)` keeps SQLite reads lazy at one chunk per pull while TAR supplies
+    // framing and backpressure across a single outbound request.
+    const entries = Stream.concat(
+      Stream.succeed(
+        Tar.file(
+          STORE_RECORDS_FILE,
           JSON.stringify({ records, drafts } satisfies StoreRecords),
         ),
-      );
-      for (const name of names) {
-        const bytes = this.blob(name);
-        if (bytes === null) throw new Error("published page storage chunk disappeared");
-        await add(name, new Uint8Array(bytes));
-      }
-      controller.finalize();
-    })().catch((error) => controller.error(error));
+      ),
+      Stream.fromIterable(names).pipe(
+        Stream.rechunk(1),
+        Stream.mapEffect((name) =>
+          Effect.map(this.readChunk(name), (bytes) => Tar.file(name, bytes)),
+        ),
+      ),
+    );
+    const stream = this.holdStream(
+      names,
+      entries.pipe(Stream.pipeThroughChannel(Tar.encode())),
+    );
     return new Response(stream, { headers: { "Content-Type": "application/x-tar" } });
   }
 
-  private hold(
-    names: readonly string[],
-    stream: ReadableStream<Uint8Array>,
-  ): ReadableStream<Uint8Array> {
-    this.deliveries.add(names);
-    const finish = () => this.deliveries.delete(names);
-    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
-    void stream.pipeTo(writable).then(finish, finish);
-    return readable;
-  }
-
   private body(names: readonly string[]): ReadableStream<Uint8Array> {
-    let part = 0;
-    return this.hold(
+    return this.holdStream(
       names,
-      new ReadableStream(
-        {
-          pull: (controller) => {
-            const name = names[part++];
-            if (name === undefined) controller.close();
-            else {
-              const bytes = this.blob(name);
-              if (bytes === null)
-                throw new Error("published page storage chunk disappeared");
-              controller.enqueue(new Uint8Array(bytes));
-            }
-          },
-        },
-        { highWaterMark: 0 },
+      Stream.fromIterable(names).pipe(
+        Stream.rechunk(1),
+        Stream.mapEffect((name) => this.readChunk(name)),
       ),
     );
   }
 
   /** The response the page's last commit captured at `path`, or null where it captured
    * none under the manifest's release. */
-  async response(
+  responseEffect(
+    root: string,
+    path: string,
+    request: Request,
+    manifest: WebsitePages,
+  ): Effect.Effect<Response | null, PageStoreError> {
+    const self = this;
+    return Effect.gen(function* () {
+      const [response] = self.storage.sql
+        .exec<{
+          headers: string;
+          chunks: string;
+        }>(
+          `SELECT headers, chunks FROM leaf_responses JOIN leaf_pages USING (root, staged)
+           WHERE root = ? AND path = ? AND staged = 0 AND release = ?`,
+          root,
+          responseIdentity(path),
+          manifest.release,
+        )
+        .toArray();
+      if (!response) return null;
+      const headers = new Headers(decodeHeadersJson(response.headers));
+      // Served while the container is stopped, so the tab reads that its next write
+      // waits for the container to launch (`writeLaunchesAgent` in `transport/server-client.js`).
+      headers.set("Leaf-State-Source", "durable");
+      const drafts =
+        path === "api/drafts" || path === "api/news" ? self.drafts(root) : null;
+      if (drafts !== null) headers.delete("Content-Length");
+      if (request.method === "HEAD") return new Response(null, { headers });
+      if (drafts !== null && path === "api/drafts") {
+        const { store, version, drafts: active } = drafts;
+        return Response.json({ store, version, drafts: active }, { headers });
+      }
+      const body = self.body(decodeChunksJson(response.chunks));
+      if (drafts !== null) {
+        // A captured page's news stream says its one reading and ends
+        // (`server/serving/sse.ts`), so the tab hears it and asks again a tick later.
+        const said: Sse.Event[] = [];
+        Sse.makeParser((each) => {
+          if (each._tag === "Event") said.push(each);
+        }).feed(yield* Effect.promise(() => new Response(body).text()));
+        const event = said.find((each) => each.event === "news");
+        if (event === undefined)
+          return yield* new PageStoreError({
+            message: "a saved news stream said no news",
+          });
+        const news = {
+          ...decodeJsonObject(event.data),
+          drafts: { store: drafts.store, version: drafts.version },
+        };
+        return new Response(
+          Sse.encoder.write({ ...event, data: JSON.stringify(news) }),
+          { headers },
+        );
+      }
+      if (path === "api/state" || path.startsWith("api/state?")) {
+        const state = (yield* Effect.promise(() =>
+          new Response(body).json(),
+        )) as ServedState;
+        prepareStateDelivery(state, request, yield* Clock.currentTimeMillis);
+        headers.delete("Content-Length");
+        return Response.json(state, { headers });
+      }
+      if (headers.get("Content-Type")?.startsWith("text/html")) {
+        const deliveredMs = yield* Clock.currentTimeMillis;
+        return yield* Effect.promise(() =>
+          deliverDocumentAnswer(new Response(body, { headers }), (answer, state) => {
+            prepareStateDelivery(state, request, deliveredMs);
+            answer.set("Leaf-State-Source", "durable");
+          }),
+        );
+      }
+      return new Response(body, { headers });
+    });
+  }
+
+  response(
     root: string,
     path: string,
     request: Request,
     manifest: WebsitePages,
   ): Promise<Response | null> {
-    const [response] = this.storage.sql
-      .exec<{
-        headers: string;
-        chunks: string;
-      }>(
-        `SELECT headers, chunks FROM leaf_responses JOIN leaf_pages USING (root, staged)
-         WHERE root = ? AND path = ? AND staged = 0 AND release = ?`,
-        root,
-        responseIdentity(path),
-        manifest.release,
-      )
-      .toArray();
-    if (!response) return null;
-    const headers = new Headers(decodeHeadersJson(response.headers));
-    // Served while the container is stopped, so the tab reads that its next write
-    // waits for the container to launch (`writeLaunchesAgent` in `transport/server-client.js`).
-    headers.set("Leaf-State-Source", "durable");
-    const drafts =
-      path === "api/drafts" || path === "api/news" ? this.drafts(root) : null;
-    if (drafts !== null) headers.delete("Content-Length");
-    if (request.method === "HEAD") return new Response(null, { headers });
-    if (drafts !== null && path === "api/drafts") {
-      const { store, version, drafts: active } = drafts;
-      return Response.json({ store, version, drafts: active }, { headers });
-    }
-    const body = this.body(decodeChunksJson(response.chunks));
-    if (drafts !== null) {
-      // A captured page's news stream says its one reading and ends
-      // (`server/serving/sse.ts`), so the tab hears it and asks again a tick later.
-      const said: Sse.Event[] = [];
-      Sse.makeParser((each) => {
-        if (each._tag === "Event") said.push(each);
-      }).feed(await new Response(body).text());
-      const event = said.find((each) => each.event === "news");
-      if (event === undefined) throw new Error("a saved news stream said no news");
-      const news = {
-        ...decodeJsonObject(event.data),
-        drafts: { store: drafts.store, version: drafts.version },
-      };
-      return new Response(Sse.encoder.write({ ...event, data: JSON.stringify(news) }), {
-        headers,
-      });
-    }
-    if (path === "api/state" || path.startsWith("api/state?")) {
-      const state = (await new Response(body).json()) as ServedState;
-      prepareStateDelivery(state, request);
-      headers.delete("Content-Length");
-      return Response.json(state, { headers });
-    }
-    if (headers.get("Content-Type")?.startsWith("text/html"))
-      return deliverDocumentAnswer(new Response(body, { headers }), (answer, state) => {
-        prepareStateDelivery(state, request);
-        answer.set("Leaf-State-Source", "durable");
-      });
-    return new Response(body, { headers });
+    return Effect.runPromise(
+      this.responseEffect(root, path, request, manifest).pipe(
+        Effect.provideContext(syncSchedulerContext),
+      ),
+    );
   }
 }

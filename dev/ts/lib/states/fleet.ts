@@ -497,7 +497,6 @@ export async function fleetSessions(
     .locator(".lf-fleet-row-shell")
     .first();
   await first.hover();
-  await first.getByRole("button", { name: /^Details and actions for/ }).click();
-  await page.getByRole("button", { name: "Ask for a page" }).click();
+  await first.getByRole("button", { name: "Ask for a page" }).click();
   await settle(page);
 }

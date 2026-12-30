@@ -736,12 +736,9 @@ test("a launch's row stands for its session until the session's page takes its p
   const row = page.locator(".lf-fleet-band .lf-fleet-row", { hasText: PROMPT });
   await expect(row).toHaveText(/Started · Claude Code/);
   await expect(page.getByText("Sessions without a page")).toHaveCount(0);
-  // Its menu does what it does for any session without a page.
+  // It asks for a page as any session without one does.
   const shell = page.locator(".lf-fleet-row-shell", { hasText: PROMPT });
-  const menu = await openRowMenu(page, shell, PROMPT);
-  await expect(menu.getByRole("button", { name: "Ask for a page" })).toBeVisible();
-  await expect(shell).toHaveAttribute("data-lf-popover-open", "1");
-  await page.keyboard.press("Escape");
+  await expect(shell.getByRole("button", { name: "Ask for a page" })).toHaveCount(1);
   await row.click();
   await expect(
     page.getByText("claude attach 1a2b3c4d").locator("visible=true").first(),
@@ -1831,16 +1828,20 @@ test("a session shows what it has changed", async ({ page, serve }) => {
   ).toHaveText("surveylanded");
   await page.keyboard.press("Escape");
 
-  // Where a list spans two repositories, each line names its own.
+  // A session without a page has no menu, so its tooltip lists them. Where a list spans
+  // two repositories, each line names its own.
   await page.getByRole("button", { name: /^Sessions without a page/ }).click();
   const bare = page.locator(".lf-fleet-row-shell", { hasText: "Count" });
   await expect(bare.locator(".lf-fleet-sub-end")).toHaveText("+1 −2");
-  await expect(
-    (await openRowMenu(page, bare, "Count")).getByRole("listitem"),
-  ).toHaveText(["leaf · one+1", "site · two −2"]);
+  await bare.hover();
+  await expect(bare.getByRole("listitem")).toHaveText([
+    "leaf · one+1",
+    "site · two −2",
+  ]);
 });
 
 test("sessions without a page ask Fleet's agent to get one", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
@@ -1883,17 +1884,47 @@ test("sessions without a page ask Fleet's agent to get one", async ({
   await expect(sessions).toContainText("restart-nudge-sessions");
   await filter.fill("");
 
-  await openRowMenu(page, census, "Count the visitors");
-  await sending(page, "the ask", () =>
-    page.getByRole("button", { name: "Ask for a page" }).click(),
-  );
-
   // The press records one request naming the session, which asks for the agent's
-  // attention, and the session's row says so.
+  // attention, and the session's row says so in the button's place.
+  const ask = (row: Locator) => row.getByRole("button", { name: "Ask for a page" });
+  await census.hover();
+  await sending(page, "the ask", () => ask(census).click());
   expect(await requested(served, "ask")).toMatchObject([
     { harness: "codex", session: "chat-1" },
   ]);
   await expect(census).toContainText("Page requested");
+  await expect(ask(census)).toHaveCount(0);
+
+  // A press on the row then opens the agent's answer.
+  await answer(served, isolatedSession.env, "ask", {
+    line: "Asked it for a page",
+    failed: false,
+    title: "A page for Count the visitors",
+    text: "It reads the message once its turn ends.",
+  });
+  await census.getByRole("button", { name: /Asked it for a page/ }).click();
+  await expect(
+    page.locator(".lf-fp-view", { hasText: "It reads the message" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+
+  // From the keyboard, Tab reaches each session's button in turn, which shows once it is
+  // there.
+  await group.focus();
+  await page.keyboard.press("Tab");
+  const nudge = sessions.filter({ hasText: "restart-nudge-sessions" });
+  await expect(ask(nudge)).toBeFocused();
+  await expect(ask(nudge)).toHaveCSS("opacity", "1");
+  await sending(page, "the ask by keyboard", () => page.keyboard.press("Enter"));
+  await expect(nudge).toContainText("Page requested");
+  expect(await requested(served, "ask")).toMatchObject([
+    { session: "chat-1" },
+    { harness: "claude-code", session: "cc-1" },
+  ]);
+  // Focus stays on the row, so Tab goes on to the next.
+  await expect(nudge).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(census.getByRole("button", { name: /Asked it/ })).toBeFocused();
 });
 
 test("a request about a row leaves the list where the user pressed", async ({
@@ -1947,16 +1978,9 @@ test("a request about a row leaves the list where the user pressed", async ({
   await holdsStill(perch, () => close.click(), "the close request", "Close requested");
 
   const survey = rows.filter({ hasText: "Survey 20" });
-  await survey.scrollIntoViewIfNeeded();
-  const askAgain = async () => {
-    const menu = await openRowMenu(page, survey, "Survey 20");
-    // The press stands for the request until the agent answers, so it is not
-    // `disabled`, which would stop it from closing the menu.
-    await menu.getByRole("button", { name: "Ask for a page" }).click({ force: true });
-  };
-
-  await holdsStill(survey, askAgain, "the ask", "Page requested");
-  await askAgain();
+  await survey.hover();
+  const ask = survey.getByRole("button", { name: "Ask for a page" });
+  await holdsStill(survey, () => ask.click(), "the ask", "Page requested");
   // Press into the framed page to leave the sidebar while keeping the filter (unlike
   // `leaveSidebar`, whose Escape would clear the filter first).
   const left = await tops();

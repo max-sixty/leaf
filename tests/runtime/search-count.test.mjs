@@ -1,15 +1,14 @@
 /* The search count follows the shared search. */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Effect } from "/vendor/effect-ui.js";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { HtmlLocator } from "effect/ui/html/testing";
 import { PageMatchCount } from "/runtime/panel/panel-view.js";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
+import { sceneTest } from "./effect-test.mjs";
 
 test("the panel reports the active match, and an empty result", () =>
-  Effect.gen(function* () {
-    const scene = yield* HtmlScene.make(PageMatchCount, {});
+  sceneTest(PageMatchCount, {}, (scene) => {
     const status = HtmlLocator.role("status");
     const matches = [
       new StaticRange({
@@ -28,4 +27,4 @@ test("the panel reports the active match, and an empty result", () =>
       scene.expect(status).toHaveText(text);
       assert.equal(scene.get(status).attrs["aria-label"], label);
     }
-  }).pipe(Effect.scoped, Effect.runSync));
+  }));

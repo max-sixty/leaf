@@ -399,6 +399,8 @@ test("a dying background service fiber (`Notifications.announce`) reaches Server
     throw fault;
   });
   t.mock.timers.tick(30);
+  // One turn for the fault logger to offer to `Faults`, and one for `ServerClient` to take it.
+  await setImmediate();
   await setImmediate();
   t.mock.timers.tick(0);
   assert.deepEqual(lines, ["leaf: runtime fiber failed: announce boom"]);

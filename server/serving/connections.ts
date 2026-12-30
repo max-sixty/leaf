@@ -29,7 +29,7 @@ import {
 } from "../platform/file-lock";
 import { readEnv } from "../platform/util";
 import { decodeUtf8Strict } from "../source/urls";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import type { RecordCorruptError } from "../platform/refusals";
 import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
@@ -143,18 +143,15 @@ const validateOrigin = (origin: string): Effect.Effect<string, ConnectionError> 
   return Effect.succeed(`https://${parsed.host}`);
 };
 
-const recordPaths = Effect.fnUntraced(function* (pageDir: string) {
-  const fs = yield* FileSystem.FileSystem;
+const connectionPaths = Effect.fnUntraced(function* (pageDir: string) {
   const pathService = yield* Path.Path;
   const canonicalDir = yield* canonicalPath(pageDir);
   const dir = pathService.join(yield* stateHomeRoot(), "http-connections");
-  yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
-  yield* fs.chmod(dir, 0o700).pipe(Effect.ignore);
   const key = pageKeyOfCanonical(canonicalDir);
   return {
     canonicalDir,
     recordPath: pathService.join(dir, `${key}.json`),
-    lockPath: pathService.join(dir, `${key}.lock`),
+    eventsPath: pathService.join(canonicalDir, EVENTS_FILE),
   };
 });
 
@@ -256,14 +253,17 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
     prefix,
     remaining: maxRequests,
   };
-  const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
+  const { canonicalDir, recordPath, eventsPath } = yield* connectionPaths(pageDir);
   const fileLock = yield* FileLock;
-  yield* fileLock.withLock(lockPath, () =>
-    Effect.gen(function* () {
-      const stored = yield* readConnections(canonicalDir, recordPath);
-      stored.connections[name] = grant;
-      yield* CONNECTIONS_RECORD.write(recordPath, stored);
-    }),
+  yield* fileLock.withLock(
+    eventsPath,
+    () =>
+      Effect.gen(function* () {
+        const stored = yield* readConnections(canonicalDir, recordPath);
+        stored.connections[name] = grant;
+        yield* CONNECTIONS_RECORD.write(recordPath, stored);
+      }),
+    { openExisting: true },
   );
   return { name, origin, header, prefix, remaining: maxRequests };
 });
@@ -283,13 +283,16 @@ export const unbindConnection = Effect.fn("connections.unbindConnection")(functi
 > {
   yield* validateName(name);
   const fileLock = yield* FileLock;
-  const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
-  yield* fileLock.withLock(lockPath, () =>
-    Effect.gen(function* () {
-      const stored = yield* readConnections(canonicalDir, recordPath);
-      delete stored.connections[name];
-      yield* CONNECTIONS_RECORD.write(recordPath, stored);
-    }),
+  const { canonicalDir, recordPath, eventsPath } = yield* connectionPaths(pageDir);
+  yield* fileLock.withLock(
+    eventsPath,
+    () =>
+      Effect.gen(function* () {
+        const stored = yield* readConnections(canonicalDir, recordPath);
+        delete stored.connections[name];
+        yield* CONNECTIONS_RECORD.write(recordPath, stored);
+      }),
+    { openExisting: true },
   );
   return { name, bound: false };
 });
@@ -299,12 +302,11 @@ export const clearConnections = Effect.fn("connections.clearConnections")(functi
   pageDir: string,
 ): Effect.fn.Return<
   void,
-  FileLockError | LockTimeoutError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
 > {
-  const fileLock = yield* FileLock;
-  const { recordPath, lockPath } = yield* recordPaths(pageDir);
-  yield* fileLock.withLock(lockPath, () => CONNECTIONS_RECORD.remove(recordPath));
+  const { recordPath } = yield* connectionPaths(pageDir);
+  yield* CONNECTIONS_RECORD.remove(recordPath);
 });
 
 export interface ConnectionFetchResult {
@@ -414,27 +416,30 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
   }
 
   const fileLock = yield* FileLock;
-  const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
-  const grant = yield* fileLock.withLock(lockPath, () =>
-    Effect.gen(function* () {
-      const stored = yield* readConnections(canonicalDir, recordPath);
-      const entry = stored.connections[name];
-      if (entry === undefined) {
-        return yield* new ConnectionError({
-          reason: "This page has no connection with that name.",
-          status: 403,
-        });
-      }
-      if (entry.remaining === 0) {
-        return yield* new ConnectionError({
-          reason: "Connection request allowance exhausted; bind it again to renew.",
-          status: 429,
-        });
-      }
-      stored.connections[name] = { ...entry, remaining: entry.remaining - 1 };
-      yield* CONNECTIONS_RECORD.write(recordPath, stored as ConnectionsRecord);
-      return entry;
-    }),
+  const { canonicalDir, recordPath, eventsPath } = yield* connectionPaths(pageDir);
+  const grant = yield* fileLock.withLock(
+    eventsPath,
+    () =>
+      Effect.gen(function* () {
+        const stored = yield* readConnections(canonicalDir, recordPath);
+        const entry = stored.connections[name];
+        if (entry === undefined) {
+          return yield* new ConnectionError({
+            reason: "This page has no connection with that name.",
+            status: 403,
+          });
+        }
+        if (entry.remaining === 0) {
+          return yield* new ConnectionError({
+            reason: "Connection request allowance exhausted; bind it again to renew.",
+            status: 429,
+          });
+        }
+        stored.connections[name] = { ...entry, remaining: entry.remaining - 1 };
+        yield* CONNECTIONS_RECORD.write(recordPath, stored as ConnectionsRecord);
+        return entry;
+      }),
+    { openExisting: true },
   );
 
   const request = HttpClientRequest.get(`${grant.origin}${relative.success}`).pipe(

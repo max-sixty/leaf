@@ -629,9 +629,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                 onReady: () =>
                   // Supersede the wait lease right after adapter signals ready!
                   Effect.scoped(
-                    leases.takeLease(home.sessionLeasePath("cx-supersede", "wait"), {
-                      supersede: true,
-                    }),
+                    leases.supersede(home.sessionLeasePath("cx-supersede", "wait")),
                   ).pipe(Effect.ignore),
               },
             ),
@@ -654,7 +652,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
                     use(lock).pipe(
                       Effect.tap(() =>
                         fileLock
-                          .probeHeld(home.sessionLeasePath("cx-no-page", "adapter"))
+                          .probeHeld(home.sessionLeasePath("cx-no-page", "wait"))
                           .pipe(Effect.map((held) => leftHeld.push(held))),
                       ),
                     ),

@@ -10,7 +10,7 @@ import { cmdClaim, handoffPage, startManagedPageServer } from "../pages/hosting"
 import { FileLock } from "../platform/file-lock";
 import { sendUnixSocket } from "../platform/fs-ops";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
-import { Leases, WAITER_LOCK } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, WAITER_LOCK } from "../platform/leases";
 import { appendComment } from "../records/test-helpers";
 import { PageServices } from "../serving/service-record";
 import { launcher } from "../storage/files";
@@ -258,8 +258,9 @@ describe("agents/wait-hooks-journeys", () => {
               assert.notInclude(ack, "background");
 
               const adapterScope = yield* Scope.make();
-              const adLease = home.sessionLeasePath("codex-thread", "adapter");
-              yield* leases.takeLease(adLease).pipe(Scope.provide(adapterScope));
+              yield* leases
+                .supersede(waitLease, { path: "/leaf", protocol: KERNEL_PROTOCOL })
+                .pipe(Scope.provide(adapterScope));
               assert.isNull(yield* codexStop());
               yield* Scope.close(adapterScope, Exit.void);
               yield* Scope.close(waitScope, Exit.void);

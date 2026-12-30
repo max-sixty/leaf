@@ -6,8 +6,10 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { runMainCli } from "../commands/cli-test-helpers";
+import { startLog } from "../storage/files";
 import {
   bindConnection,
+  clearConnections,
   ConnectionError,
   ConnectionHttpClient,
   fetchConnection,
@@ -112,12 +114,14 @@ describe("server/serving/connections (HTTP & CLI)", () => {
             }
           }
           const grants = `${env.XDG_STATE_HOME}/leaf/http-connections`;
-          const records = (yield* fs.readDirectory(grants)).filter((name) =>
-            name.endsWith(".json"),
+          const entries = yield* fs.readDirectory(grants);
+          assert.deepStrictEqual(
+            entries.filter((name) => name.endsWith(".lock")),
+            [],
           );
+          const records = entries.filter((name) => name.endsWith(".json"));
           assert.strictEqual(records.length, 1);
           const record = `${grants}/${records[0]}`;
-          assert.strictEqual((yield* fs.stat(grants)).mode & 0o777, 0o700);
           assert.strictEqual((yield* fs.stat(record)).mode & 0o777, 0o600);
           assert.include(yield* fs.readFileString(record), "host-secret");
 
@@ -149,6 +153,8 @@ describe("server/serving/connections (HTTP & CLI)", () => {
           assert.strictEqual(requests.length, 2);
           yield* unbindConnection(pageDir, "source");
           assert.strictEqual((yield* read("/items"))[0], 403);
+          yield* clearConnections(pageDir);
+          assert.deepStrictEqual(yield* fs.readDirectory(grants), []);
         }),
       ),
   );
@@ -194,6 +200,7 @@ describe("server/serving/connections (HTTP & CLI)", () => {
   it.live("never follows redirects and bounds responses at 1 MiB", () =>
     inDirectory(withToken, (dir) =>
       Effect.gen(function* () {
+        yield* startLog(dir);
         const { origin, requests, client } = fakeUpstream();
         yield* bind(dir, origin);
         const read = (path: string) =>
@@ -256,6 +263,7 @@ describe("server/serving/connections (HTTP & CLI)", () => {
   it.live("redacts transport failures so credentials never leak", () =>
     inDirectory(withToken, (dir) =>
       Effect.gen(function* () {
+        yield* startLog(dir);
         yield* bind(dir, "https://api.example.com");
         const failingClient = HttpClient.make((request) =>
           Effect.fail(

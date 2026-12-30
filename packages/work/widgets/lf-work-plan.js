@@ -142,7 +142,7 @@ const WorkPlanReading = UiAtom.share(
 );
 
 const Message = UiSchema.TaggedEnum({ Open: { id: Schema.String } });
-const WorkPlan = Html.component({
+export const WorkPlan = Html.component({
   name: "WorkPlan",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,

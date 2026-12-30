@@ -39,7 +39,7 @@ import { withActivatedPage } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { readRenderReading, writeRenderReading } from "../records/render-reading";
 import { bindConnection } from "../serving/connections";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 import { appendComment } from "../records/test-helpers";
 import { Claims } from "./claims";
@@ -384,22 +384,21 @@ describe("agents/claims contracts", () => {
     "waits out momentary shared locks on takeLease, releases crashed lease keeping inode, and isolates wait leases across claims",
     "leaf-lease-c-",
     function* ({ dir, st, fs, p }) {
-      // 1. Momentary LOCK_SH does not reject takeLease (prepared false & true).
+      // 1. Momentary LOCK_SH does not reject takeLease (with or without content).
       yield* Effect.gen(function* () {
         const locks = yield* FileLock;
         const posix = yield* Posix;
-        for (const prepared of [false, true]) {
-          const lp = p.join(dir, `q-${String(prepared)}.lock`);
+        for (const content of [undefined, "45"] as const) {
+          const lp = p.join(dir, `q-${String(content !== undefined)}.lock`);
           yield* fs.writeFileString(lp, "");
           yield* Effect.scoped(
             Effect.gen(function* () {
               const fd = yield* openFileDescriptor(lp, "read");
               assert.strictEqual(posix.flock(fd, LOCK_SH), 0);
               assert.isFalse(yield* locks.probeHeld(lp));
-              const opts = prepared ? { prepare: () => Effect.void } : undefined;
               const taking = yield* Effect.forkChild(
                 Effect.scoped(
-                  locks.takeLease(lp, opts).pipe(Effect.map(Option.isSome)),
+                  locks.takeLease(lp, content).pipe(Effect.map(Option.isSome)),
                 ),
               );
               yield* Effect.yieldNow;
@@ -1138,7 +1137,20 @@ describe("agents/claims contracts", () => {
           assert.deepStrictEqual(yield* c.held("prior"), []);
           assert.isFalse(yield* realFs.exists(claimFile));
           assert.isFalse(yield* realFs.exists(connFile));
+          assert.deepStrictEqual(
+            (yield* realFs.readDirectory(connDir)).filter((n) => n.endsWith(".lock")),
+            [],
+          );
           assert.isNull(yield* readRenderReading(canon));
+
+          // Dropping a claim on a directory whose events.jsonl is absent fails
+          // without recreating an empty events.jsonl.
+          const eventsPath = p.join(canon, EVENTS_FILE);
+          yield* realFs.remove(eventsPath);
+          yield* cmdClose(canon).pipe(Effect.flip);
+          assert.isFalse(yield* realFs.exists(eventsPath));
+          yield* cmdRelease(canon).pipe(Effect.flip);
+          assert.isFalse(yield* realFs.exists(eventsPath));
         },
         { extra: { CONN_SECRET: "old-token" } },
       );

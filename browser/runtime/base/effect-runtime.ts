@@ -64,6 +64,7 @@ export type DocumentRuntime = {
 // op-budget yields into microtasks) onto document-scoped services, and the fault queue
 // wakes ServerClient's take on it.
 const scheduler = Context.get(Context.empty(), Scheduler.Scheduler);
+const asyncDispatcher = scheduler.makeDispatcher();
 const defaultLoggers = Context.get(Context.empty(), Logger.CurrentLoggers);
 
 const runtimes = new WeakMap<Document, DocumentRuntime>();
@@ -85,13 +86,13 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
         .map(String)
         .join(" ");
       const reason = cause.reasons.length ? Cause.squash(cause) : label;
-      setTimeout(() => {
+      asyncDispatcher.scheduleTask(() => {
         if (!reportedFailure(reason))
           Queue.offerUnsafe(faults, {
             label: label || "runtime fiber failed",
             reason,
           });
-      });
+      }, 0);
     });
     const context = Context.empty().pipe(
       Context.add(AtomRegistry.AtomRegistry, registry),

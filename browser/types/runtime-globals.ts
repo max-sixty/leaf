@@ -146,13 +146,6 @@ interface DocumentEventMap {
   "lf-copy": CustomEvent<{ value: string }>;
   /** A copy control could not copy, from its button (`COPY_FAILED`). */
   "lf-copy-error": Event;
-  /** A sample child's request to scroll the page along from its frame (`host/sample.js`). */
-  "lf-sample-step": CustomEvent<
-    Extract<
-      import("../runtime/base/sample-protocol.js").ChildStatus,
-      { type: "step" }
-    >["detail"]
-  >;
   /** Drawing an element has under way, by the community protocol (`lib/pending-task.js`). */
   "pending-task": import("../runtime/lib/pending-task.js").PendingTaskEvent;
   /** A hold the user has on something in an element, until `complete` settles

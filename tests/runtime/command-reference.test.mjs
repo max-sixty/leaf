@@ -67,11 +67,9 @@ const opening = (facts = {}, read = {}) => ({
   ended: false,
   caret: null,
   notice: null,
-  held: null,
-  returnTo: null,
   captured: {
-    origin: null,
-    place: { key: null, url: null },
+    ringed: false,
+    place: null,
     close: false,
     ...read,
   },
@@ -204,7 +202,7 @@ test("a press closes the reference and asks for the command it listed, by its ad
     s.send({ _tag: "PressedCommand", id: "page.align" });
     assert.equal(s.model.closing, true);
     s.expectExact(CloseReference).keepPending(CloseReference);
-    assert.deepEqual(s.pending[0].command.args, { key: 1, land: null, picked: ALIGN });
+    assert.deepEqual(s.pending[0].command.args, { key: 1, picked: ALIGN });
     // A second press while it closes runs nothing.
     s.send({ _tag: "PressedCommand", id: "page.next" }).expectExact(CloseReference);
     s.resolve(CloseReference, null);
@@ -216,7 +214,7 @@ test("Escape, Close or the backdrop closes it once, handing the user back", () =
     s.resolve(HtmlCommand.Focus, { found: true });
     s.send({ _tag: "Dismissed" }).keepPending(CloseReference);
     s.send({ _tag: "Dismissed" }).expectExact(CloseReference);
-    assert.deepEqual(s.pending[0].command.args, { key: 1, land: null, picked: null });
+    assert.deepEqual(s.pending[0].command.args, { key: 1, picked: null });
     s.resolve(CloseReference, null);
     s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
   }));

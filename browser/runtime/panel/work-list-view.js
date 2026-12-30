@@ -16,11 +16,7 @@
 import { scrollIntoView } from "../readings/landing-scroll.js";
 
 import { PanelEvents } from "./panel-events.js";
-import {
-  MeasureParts,
-  MessagePart,
-
-} from "../records/thread/message-part.js";
+import { MeasureParts, MessagePart } from "../records/thread/message-part.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
 
@@ -137,8 +133,8 @@ export const WalkedCard = Mount.make(
     }),
 );
 
-// The message parts the list draws, as it draws them: what they act by, and each
-// thread's messages by key in the order they stand.
+// The message parts the list draws, as it draws them: each thread's messages by key in
+// the order they stand.
 
 // The question a message asks, drawn as that message, a part of its thread
 // (records/thread/message-part.js), in a box the list's measure of its thread's news
@@ -149,40 +145,34 @@ const askedMessage =      (
   h             ,
   threadKey        ,
   messageKey        ,
-  parts              ,
+  parts       ,
   keyed = "asked",
 ) => {
-  const drawn = parts?.drawn.get(threadKey);
+  const drawn = parts.get(threadKey);
   if (drawn?.includes(messageKey)) return null;
-  parts?.drawn.set(threadKey, [...(drawn ?? []), messageKey]);
+  parts.set(threadKey, [...(drawn ?? []), messageKey]);
   return h.div
     .key(`${keyed}:${threadKey}:${messageKey}`)
     .class("lf-fp-asked")
     .attr("data-lf-part-of", threadKey)
     .attr("data-lf-message", messageKey)
     .children(
-      parts &&
-        MessagePart(h, {
-          key: messageKey,
-          props: {
-            thread: threadKey,
-            message: messageKey,
-            notice: !drawn,
-            replies: false,
-            commands: parts.commands,
-            name: h.id(`asked:${threadKey}:${messageKey}`),
-          },
-        }),
+      MessagePart(h, {
+        key: messageKey,
+        props: {
+          thread: threadKey,
+          message: messageKey,
+          notice: !drawn,
+          replies: false,
+          name: h.id(`asked:${threadKey}:${messageKey}`),
+        },
+      }),
     );
 };
 
 // What a line that is no goal opens to: its words whole, then what answers it, with the
 // ways to its thread and its place at the end.
-const bodyView =      (
-  h                           ,
-  line          ,
-  parts              ,
-) => {
+const bodyView =      (h                           , line          , parts       ) => {
   const { key, message, answers, discussThread } = line;
   const words = (text                                             , at        ) =>
     h.p.key(at).class("lf-fp-work-words").children(text);
@@ -243,7 +233,7 @@ const bodyView =      (
 const lineView =      (
   h                           ,
   line          ,
-  parts              ,
+  parts       ,
   stop               ,
 
 
@@ -366,10 +356,9 @@ export const questionWalkStops = ({ lines, done }                 )           =>
 export const workListView =      (
   h                           ,
   { empty, lines, done }                 ,
-  commands                     ,
   stop                = null,
 ) => {
-  const parts               = commands && { commands, drawn: new Map() };
+  const parts        = new Map();
   const row = (line          ) => lineView(h, line, parts, stop);
   const rows = [
     ...lines.map(row),
@@ -381,7 +370,7 @@ export const workListView =      (
       { stop },
     ),
   ];
-  const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
+  const threads = [...parts].map(([thread, messages]) => ({
     thread,
     messages,
   }));

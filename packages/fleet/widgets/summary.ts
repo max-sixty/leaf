@@ -8,8 +8,8 @@
  * on one.
  *
  * Under a question stand the choices its page offers, and a press on one answers it there
- * (`AnswerQuestion`). Its name opens its page, as does the word under a question with no
- * offer, which is answered there. The answered question holds its place with the pick
+ * (`AnswerQuestion`). Its name opens its page, whose title stands over the page's
+ * questions and opens it too, and a question with no offer is answered there. The answered question holds its place with the pick
  * marked, as every row here holds while the user is among Fleet's rows (`inEntries`,
  * lf-fleet.ts), so a press moves nothing and a second one on the pick takes the answer
  * back, as on a list on a page.
@@ -79,8 +79,8 @@ export const SummaryGoals = Schema.Array(
       Schema.Struct({
         key: Schema.String,
         pageKey: Schema.String,
+        pageTitle: Schema.String,
         item: Schema.NullOr(Schema.String),
-        session: Schema.String,
         label: Schema.String,
         target: Schema.NullOr(Schema.String),
         thread: Schema.NullOr(Schema.String),
@@ -390,7 +390,7 @@ export const Summary = Html.component({
       ...asked.map(({ key, label }) => [key, label] as const),
     ]);
 
-    // A session's questions stand together, so its name stands once, by the first.
+    // A page's questions stand together, so its title stands once, over the first.
     const question = (
       one: SummaryQuestion,
       at: number,
@@ -410,6 +410,12 @@ export const Summary = Html.component({
         .attr("data-lf-glide", one.key)
         .attr("tabindex", "-1")
         .children(
+          one.pageKey === all[at - 1]?.pageKey
+            ? null
+            : h.button
+                .attrs(buttonAttributes("inline", "lf-fleet-asks-page"))
+                .on("click", open)
+                .children(one.pageTitle),
           h.button
             .attrs(buttonAttributes("inline", "lf-fleet-asks-open"))
             .attr("aria-description", gone ? "Off your list" : undefined)
@@ -422,14 +428,13 @@ export const Summary = Html.component({
                   ? one.label
                   : h.span.class("lf-fleet-asks-answered").children(one.label),
             ),
-          one.session === all[at - 1]?.session ? null : h.small.children(one.session),
-          h.div
-            .class("lf-fleet-choices")
-            .attr("role", "group")
-            .attr("aria-label", one.label)
-            .children(
-              one.offer
-                ? one.offer.choices.map(({ id, name, recommended }) =>
+          one.offer
+            ? h.div
+                .class("lf-fleet-choices")
+                .attr("role", "group")
+                .attr("aria-label", one.label)
+                .children(
+                  one.offer.choices.map(({ id, name, recommended }) =>
                     h.button
                       .key(id)
                       .attrs(buttonAttributes("answer"))
@@ -447,12 +452,9 @@ export const Summary = Html.component({
                           ? h.span.class("lf-recommended").children(name)
                           : name,
                       ),
-                  )
-                : h.button
-                    .attrs(buttonAttributes("inline"))
-                    .on("click", open)
-                    .children("Open its page"),
-            ),
+                  ),
+                )
+            : null,
         );
     };
 

@@ -137,7 +137,9 @@ export function makeStageMount<Msg>(callbacks: {
                     thread,
                     stripQuery: entry.loaded,
                   });
-                  entry.iframe.src = entry.url;
+                  // Its own entry would stand between the page and the one before it, so
+                  // that Back moved only the frame.
+                  entry.iframe.contentWindow?.location.replace(entry.url);
                 }
                 if (target !== null && thread === null)
                   pool.postFocus(entry, { target, expanded: true, land: true });

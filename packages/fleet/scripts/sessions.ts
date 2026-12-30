@@ -75,6 +75,7 @@ import {
   withCodex,
   withoutToken,
 } from "./lib/harnesses.ts";
+import { fleetServer, pageData } from "./lib/page.ts";
 
 const USAGE = `usage: leaf package run fleet sessions.ts {list | watch PAGE | send HARNESS SESSION}
 
@@ -90,6 +91,8 @@ List the machine's running agent sessions for Fleet, or message one.
 const POLL = 60_000;
 // A Codex chat without a name is listed by the first line of its first message.
 const NAME_LIMIT = 120;
+
+const SESSIONS = "fleet-sessions";
 
 type Harness = DataFleetSessions["sessions"][number]["harness"];
 type Session = Readonly<{
@@ -261,7 +264,6 @@ export async function watch(
   const mine = String(process.pid);
   mkdirSync(dirname(keeper), { recursive: true });
   writeFileSync(keeper, mine);
-  let written: string | undefined;
   let acted = new Map<string, Session["acted"]>();
   let named = new Map<string, Named>();
   const changes = new Changes();
@@ -293,11 +295,9 @@ export async function watch(
           .flatMap((place) => found.get(placeKey(place)) ?? []),
       })),
     };
-    const text = JSON.stringify(value);
-    if (text !== written) {
-      setData(page, "fleet-sessions", text);
-      written = text;
-    }
+    // `new-session.ts` lists the session it starts, so compare with what the page holds.
+    const held = await pageData<DataFleetSessions>(fleetServer(page).url, SESSIONS);
+    if (!Bun.deepEquals(held, value)) setData(page, SESSIONS, JSON.stringify(value));
     await pause();
   }
   console.log("A later `sessions.ts watch` keeps this page's list now.");

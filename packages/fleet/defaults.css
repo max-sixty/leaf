@@ -818,12 +818,12 @@ lf-fleet {
     padding-block: 0.25rem;
   }
 
-  .lf-fleet-asks-open {
+  .lf-fleet-asks-open,
+  .lf-fleet-asks-page {
     text-align: start;
   }
 
-  .lf-fleet-asks > small {
-    color: var(--lf-muted);
+  .lf-fleet-asks-page {
     font: var(--lf-font-small);
   }
 
@@ -833,7 +833,6 @@ lf-fleet {
   }
 
   .lf-fleet-choices {
-    grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
     /* Clear of the mark on a picked choice's corner. */
@@ -853,16 +852,6 @@ lf-fleet {
   @container lf-fleet-goals (width >= 40rem) {
     .lf-fleet-goal {
       grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-    }
-
-    .lf-fleet-asks {
-      grid-template-columns: minmax(0, 1fr) fit-content(12rem);
-      align-items: baseline;
-      column-gap: var(--lf-sp-3);
-    }
-
-    .lf-fleet-asks > small {
-      text-align: end;
     }
   }
 

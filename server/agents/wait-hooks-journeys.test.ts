@@ -396,7 +396,11 @@ describe("agents/wait-hooks-journeys", () => {
             yield* react("to a Codex task");
             assert.isNull(yield* drain("s1", false));
 
-            yield* claimSession(page, { harness: "claude-code", turnClosed: closed });
+            yield* claimSession(page, {
+              harness: "claude-code",
+              turnClosed: closed,
+              hookSeen: true,
+            });
             yield* react("after the watcher died");
             const [auth, user] = (yield* drain("s1", true))!;
             assert.deepStrictEqual(auth, { type: "auth", token: "token-s1" });

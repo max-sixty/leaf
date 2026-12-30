@@ -16,12 +16,15 @@ import { ringsDrawn } from "../../harness/rings.ts";
 import { LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   expectNear,
+  holdMatching,
+  rendered,
   roundTrip,
   sending,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
 import { fieldPress } from "../drafts/helpers.ts";
+import { pageAtRest } from "../navigation/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { summarizeThread } from "../threads/support.ts";
 import {
@@ -171,6 +174,20 @@ test("one field starts a thread, replies, resolves, and leaves on Escape", async
       await panel(page).evaluate((el) => !el.contains(document.activeElement)),
     ).toBe(true);
   });
+
+  await test.step("g T and g Q open and close panel views", async () => {
+    const view = page.locator(".lf-fp-view");
+    await fromBody(page);
+    for (const [key, route] of [
+      ["Shift+T", "threads"],
+      ["Shift+Q", "work-list"],
+    ] as const) {
+      await pressKeys(page, "g", key);
+      await expect(view).toHaveAttribute("data-lf-route", route);
+      await pressKeys(page, "g", key);
+      await expect(view).toHaveCount(0);
+    }
+  });
 });
 
 test("resolving a thread from Threads exposes accessible field controls and leaves zero rings", async ({
@@ -232,6 +249,121 @@ test("resolving a thread from Threads exposes accessible field controls and leav
   await pressKeys(page, "Escape");
   await expect(page.locator(".lf-fp-view")).toHaveCount(0);
   await expect(leafBtn(page)).not.toBeFocused();
+});
+
+test("a resolve notice stands for that resolve alone and withdraws on refusal", async ({
+  page,
+  serve,
+}) => {
+  await test.step("sole open thread: refusal clears notice, pickup keeps Undo, later reopen ends the notice", async () => {
+    const served = await serve(LONG_PAGE);
+    const [first, second, third] = [
+      "Is the window long enough?",
+      "Should the mobile cohort wait?",
+      "Who signs off the rollout?",
+    ] as const;
+    const roots = {
+      [first]: await appendComment(served, first),
+      [second]: await appendComment(served, second),
+      [third]: await appendComment(served, third),
+    };
+    for (const other of [second, third]) {
+      await served.appendEvent({
+        kind: "resolve",
+        author: "user",
+        thread: roots[other]!,
+      });
+    }
+    await floating(page, served.url);
+    await openThreadRow(page);
+
+    const thread = viewOf(page, "thread");
+    await expect(thread).toBeVisible();
+    await expect(headOf(page, ".lf-fp-title")).toHaveText("Untitled");
+    await expect(opening(page)).toHaveText(first);
+    const said = inField(page, ".lf-compose-placeholder-words");
+    const undoBtn = fieldPress(page);
+
+    const hold = await holdMatching(
+      page,
+      (req) => (req.postDataJSON() as { kind?: string } | null)?.kind === "resolve",
+    );
+    try {
+      await thread.focus();
+      await pressKeys(page, "r");
+      const route = await hold.next();
+      // Undo is offered in the press while the Resolve is still in flight (#11848),
+      // and clears if the server refuses it.
+      await expect(said).toHaveText("All threads resolved");
+      await expect(undoBtn).toContainText("Undo");
+      await pageAtRest(page);
+      await route.fulfill({ json: { ok: false, final: true, error: "Please retry." } });
+    } finally {
+      await hold.release();
+    }
+    await expect(opening(page)).toHaveText(first);
+    await expect(undoBtn).toHaveCount(0);
+    await rendered(page);
+
+    await thread.focus();
+    await sending(page, "the resolve", () => pressKeys(page, "r"));
+    await expect(viewOf(page, "threads")).toBeVisible();
+    await expect(said).toHaveText("All threads resolved");
+    await expect(undoBtn).toContainText("Undo");
+
+    const resolved = (await served.readEvents()).find(
+      (e) => e.kind === "resolve" && e["thread"] === roots[first],
+    )!;
+    await served.appendEvent({
+      kind: "delivery",
+      author: "page",
+      events: [resolved["id"]],
+      phase: "opened",
+      session: "s1",
+      turn: "t1",
+    });
+    await told(page);
+    await expect(undoBtn).toContainText("Undo");
+
+    await served.appendEvent({
+      kind: "reopen",
+      author: "user",
+      thread: roots[second]!,
+    });
+    await told(page);
+    await expect(undoBtn).toHaveCount(0);
+    await expect(said).not.toHaveText("All threads resolved");
+  });
+
+  await test.step("refused resolve with sibling threads takes Next thread away under pointer", async () => {
+    const served = await serve(LONG_PAGE);
+    for (const text of [
+      "Is the window long enough?",
+      "Who watches the weekend?",
+      "Should the mobile cohort wait?",
+    ]) {
+      await appendAgentReply(served, await appendComment(served, text), "Noted.");
+    }
+    await floating(page, served.url);
+    await openThreadRow(page, "Is the window long enough?");
+    const nextThread = inField(page, ".lf-compose-press").filter({
+      hasText: "Next thread",
+    });
+    const hold = await holdMatching(
+      page,
+      (req) => (req.postDataJSON() as { kind?: string } | null)?.kind === "resolve",
+    );
+    try {
+      await headOf(page, ".lf-resolve").click();
+      const route = await hold.next();
+      await expect(nextThread).toHaveCount(1);
+      await route.fulfill({ json: { ok: false, final: true, error: "Please retry." } });
+    } finally {
+      await hold.release();
+    }
+    await expectPlaceholder(page, /Please retry/);
+    await expect(nextThread).toHaveCount(0);
+  });
 });
 
 test("resolve opens the next thread as tall as it holds", async ({ page, serve }) => {

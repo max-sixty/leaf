@@ -1101,6 +1101,78 @@ test("a rewrite goes with its thread off the diff and back", async ({
   await expect(seat).toHaveJSProperty("value", "Half a new thought");
 });
 
+test("a user on Discard of an unchanged edit goes with it off the diff", async ({
+  page,
+  serve,
+}) => {
+  const { served, root } = await seatedThread(serve, "diff", 1);
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  const message = page.locator(`lf-diff .lf-msg[data-lf-message="${root}"]`);
+  await message.scrollIntoViewIfNeeded();
+  await message.locator(".lf-msg-text").dblclick();
+  await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
+  const discard = message.getByRole("button", { name: "Discard" });
+  await page.keyboard.press("Shift+Tab");
+  if (!(await discard.evaluate((node) => node.matches(":focus")))) {
+    await page.keyboard.press("Shift+Tab");
+  }
+  await expect(discard).toBeFocused();
+
+  await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
+  await told(page);
+  const card = page.locator(".lf-margin-preview");
+  await expect(card.getByRole("button", { name: "Discard" })).toBeFocused();
+  await expect(card.locator(".lf-msg-editor leaf-text")).toBeVisible();
+});
+
+test("a user on Send in a card whose thread returns to the diff stays on Send", async ({
+  page,
+  serve,
+}) => {
+  const { served, root } = await seatedThread(serve, "diff", 2);
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+  const box = inline.locator(SEAT_REPLY_BOX);
+  await box.scrollIntoViewIfNeeded();
+  await writeField(box, "Half a thought");
+  await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
+  await told(page);
+  const card = page.locator(
+    `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
+  );
+  await card.locator(`${seatedReply(":scope")} .lf-compose-submit`).focus();
+  await served.setData("review-patch", SEAT_DIFF);
+  await told(page);
+  await expect(card).toBeHidden();
+  await expect(
+    inline.locator(`${seatedReply(":scope")} .lf-compose-submit`),
+  ).toBeFocused();
+  await expect(box).toHaveJSProperty("value", "Half a thought");
+});
+
+test("a reply typed on the diff while the panel shows its thread goes on there", async ({
+  page,
+  serve,
+}) => {
+  const { served, root } = await seatedThread(serve, "diff", 2);
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  await openPanelThread(page, root);
+  const box = page
+    .locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`)
+    .locator(SEAT_REPLY_BOX);
+  await box.scrollIntoViewIfNeeded();
+  await writeField(box, "Half a thought");
+  await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
+  await told(page);
+  await expect(box).toHaveCount(0);
+  const reply = page.locator(PANEL_REPLY);
+  await expect(reply).toBeFocused();
+  await expect(reply).toHaveJSProperty("value", "Half a thought");
+});
+
 test("a reply written in the panel keeps its history as its diff line comes back", async ({
   page,
   serve,

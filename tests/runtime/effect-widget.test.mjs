@@ -5800,7 +5800,7 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
     update: {
       Choose: ($) =>
         $.evolve({ delivery: "pending" }).run(
-          RecordAction.make({
+          RecordAction.withAdmission({
             verb: "choose",
             detail: { value: "chosen" },
             summary: "Chose chosen",

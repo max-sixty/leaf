@@ -55,6 +55,7 @@ import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
   closeIn,
+  drawn,
   keepsWriter,
   threadDestinationsLayer,
 } from "./records/thread/destination.js";

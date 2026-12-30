@@ -31,6 +31,8 @@ export interface PageRequestContext {
   /** Runs the scripts of the page's packages, on the server of a page the user keeps. A
    *  preview, a sample, a copy and a hosted page have none, so a press there runs none. */
   readonly runScript?: RunScript | undefined;
+  /** Says that a browser is still there, for a response that outlasts its request. */
+  readonly noteRequest?: Effect.Effect<void> | undefined;
   readonly noteEventFindings: ((codes: ReadonlyArray<string>) => void) | undefined;
   readonly extraHead?: string | undefined;
   readonly assetRoot?:

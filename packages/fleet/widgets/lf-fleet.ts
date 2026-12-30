@@ -930,12 +930,13 @@ function parking(reading: RailReading, entry: RailEntry) {
   };
 }
 
-/** The open section drawing the row `key` names (`entryRows`, or a session without a
- *  page by `sessionKey`). */
+/** The open section drawing the row `key` names (`entryRows`, a session without a page by
+ *  `sessionKey`, or a request by its id). */
 const openSectionOf = (sections: readonly RailSection[], key: string) =>
   sections.find(
     (section) =>
       section.drawn.some((entry) => entryRows(entry).includes(key)) ||
+      section.requests.some(({ id }) => id === key) ||
       (section.open && section.sessions.some((session) => sessionKey(session) === key)),
   )?.id ?? null;
 

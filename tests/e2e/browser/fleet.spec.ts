@@ -740,6 +740,7 @@ test("a launch's row stands for its session until the session's page takes its p
   const shell = page.locator(".lf-fleet-row-shell", { hasText: PROMPT });
   const menu = await openRowMenu(page, shell, PROMPT);
   await expect(menu.getByRole("button", { name: "Ask for a page" })).toBeVisible();
+  await expect(shell).toHaveAttribute("data-lf-popover-open", "1");
   await page.keyboard.press("Escape");
   await row.click();
   await expect(

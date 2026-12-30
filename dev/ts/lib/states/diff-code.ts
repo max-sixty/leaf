@@ -443,7 +443,7 @@ export async function designLabelCutByPane(
 ): Promise<void> {
   await overNoteCutByPane(page);
   await page.keyboard.press("l");
-  await ctx.expect(page.locator(".lf-inspect")).toContainText("sort-source-note");
+  await ctx.expect(page.locator(".lf-inspect-tag")).toContainText("sort-source-note");
 }
 
 export async function breakoutCaptionsScrolled(page: Playwright.Page): Promise<void> {

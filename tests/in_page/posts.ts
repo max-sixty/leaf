@@ -7,8 +7,11 @@ let release: (() => void) | null = null;
 
 /** The command a request posts to the page's server, or null for any other request. */
 const posted = (input: RequestInfo | URL, init?: RequestInit) => {
-  const body = typeof init?.body === "string" ? init.body : null;
-  return String(input).endsWith("/api/event") && body
+  const url = input instanceof Request ? input.url : String(input);
+  const body = ArrayBuffer.isView(init?.body)
+    ? new TextDecoder().decode(init.body)
+    : null;
+  return url.endsWith("/api/event") && body
     ? (JSON.parse(body) as BrowserCommand)
     : null;
 };

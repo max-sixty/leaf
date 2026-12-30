@@ -99,8 +99,9 @@ async function openConsoleShot(page: Page, serve: ServeFixture): Promise<Locator
   return shot;
 }
 
-/** Take `shot` before and after `mark` marks it, and read what share of the mark's ink
- *  each side of its brackets and each of their four end caps newly shows. */
+/** Take `shot`, or one picture of it, before and after `mark` marks it, and read what
+ *  share of the mark's ink each side of its brackets and each of their four end caps
+ *  newly shows. */
 async function bracketInk(shot: Locator, mark: () => Promise<void>) {
   const page = shot.page();
   const box = (await shot.boundingBox())!;
@@ -164,16 +165,18 @@ test("a screenshot's comment contour paints above its edge-to-edge frame", async
   page,
   serve,
 }) => {
-  // The shot's positioned frame reaches every side of a host with no border of its own.
+  // The picture fills its side of the slider, so its brackets stand on the slider's frame,
+  // its divider and the other picture.
   const shot = await openConsoleShot(page, serve);
-  const shares = await bracketInk(shot, async () => {
+  const picture = shot.locator('[data-lf-part="image:before"]');
+  const shares = await bracketInk(picture, async () => {
     const comparison = shot.locator(".lf-shotcomparison");
     const { width } = (await shot.boundingBox())!;
     await comparison.click({ modifiers: ["Alt"], position: { x: width / 4, y: 80 } });
     await expect(comparison).toHaveAttribute("data-lf-position", "50");
     await expect(page.locator(".lf-response-control")).toBeVisible();
-    await expect(shot).toHaveAttribute("data-lf-projected-mark", "");
-    await expect(shot).toHaveAttribute("data-lf-mark", /\bpending\b/);
+    await expect(picture).toHaveAttribute("data-lf-projected-mark", "");
+    await expect(picture).toHaveAttribute("data-lf-mark", /\bpending\b/);
   });
   for (const [side, share] of Object.entries(shares)) {
     expect(share, side).toBeGreaterThan(0);

@@ -69,19 +69,12 @@
   }
   /* The panel's motion: container transitions for collapse/expand, Widen panel, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
-     (`height: auto` at rest). The icon's gestures (`panel/icon-gestures.ts`,
-     `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
-     pose a tone holds settles in as long. */
+     (`height: auto` at rest). The icon's gestures live on `.lf-fp-icon` below so seated
+     `<lf-icon>` instances inherit them too (`panel/icon-gestures.ts`). */
   .lf-floating-panel {
     --lf-motion-panel-fold-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --lf-motion-panel-fold: 260ms;
     --lf-motion-view-in: 90ms;
-    --lf-motion-icon-nod: 320ms;
-    --lf-motion-icon-shake: 360ms;
-    --lf-motion-icon-perk: 320ms;
-    --lf-motion-icon-sway: 420ms;
-    --lf-motion-icon-twirl: 420ms;
-    --lf-motion-icon-beckon: 400ms;
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
@@ -307,6 +300,18 @@
     --lf-symbol-action-face: var(--lf-control-height);
     --lf-ring-at: 0px;
     --lf-motion-icon-pose: 400ms;
+    --lf-motion-icon-notice: 260ms;
+    --lf-motion-icon-walk: 240ms;
+    --lf-motion-icon-send: 360ms;
+    --lf-motion-icon-resolve: 350ms;
+    --lf-motion-icon-miss: 230ms;
+    --lf-motion-icon-error: 440ms;
+    --lf-motion-icon-delivery: 520ms;
+    --lf-motion-icon-version: 640ms;
+    --lf-motion-icon-reply: 500ms;
+    --lf-motion-icon-new-question: 580ms;
+    --lf-motion-icon-questions-empty: 680ms;
+    --lf-motion-icon-sap: 2200ms;
     --lf-icon-size: 19px;
     --lf-icon-at: calc(var(--lf-icon-size) / 2 + 2px);
     flex: none;
@@ -315,17 +320,55 @@
   .lf-fp-icon > svg[data-lf-symbol="leaf"] {
     inline-size: var(--lf-icon-size);
     block-size: var(--lf-icon-size);
-    transition:
-      rotate var(--lf-motion-icon-pose) ease-in-out,
-      scale var(--lf-motion-icon-pose) ease-in-out;
+    :is(
+      [data-lf-part="leaf"],
+      [data-lf-part="blade"],
+      [data-lf-part="lobe-left"],
+      [data-lf-part="lobe-right"]
+    ) {
+      transform-box: view-box;
+      transform-origin: 0px 0px;
+    }
+    [data-lf-part="leaf"] {
+      transition:
+        rotate var(--lf-motion-icon-pose) var(--lf-motion-ease),
+        scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
+      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    :is([data-lf-part^="line-"], [data-lf-part^="glint-line-"]) {
+      transform-box: fill-box;
+      transform-origin: left center;
+      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
   }
-  /* While the agent is away the icon droops, a pose it holds as long as the tone does.
-     It is set in the transform's own parts, which the gestures' transform plays over
-     (panel/icon-gestures.ts, `MOTIONS`), and under reduced motion it stands without
-     settling in (state.css). The user picked it. */
+  /* While the agent works, a stepped sap pulse rises up the midrib channel (~11 steps/s,
+     matching `lf-sheen`'s 24-step cadence so idle pages avoid 60 fps SVG repaints),
+     pausing when the document is hidden. Reduced motion collapses the duration via state.css. */
+  .lf-fp-icon[data-lf-tone="working"] > svg[data-lf-symbol="leaf"] .lf-midrib-glint {
+    stroke: currentColor;
+    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) steps(24) infinite;
+  }
+  :root[data-lf-unshown]
+    .lf-fp-icon[data-lf-tone="working"]
+    > svg[data-lf-symbol="leaf"]
+    .lf-midrib-glint {
+    animation-play-state: paused;
+  }
+  /* While the agent is away the icon droops from its stem via individual rotate/scale
+     properties so gestures animating `transform` compose without snapping upright. */
   .lf-fp-icon[data-lf-tone="away"] > svg[data-lf-symbol="leaf"] {
-    rotate: 18deg;
-    scale: 0.92;
+    [data-lf-part="leaf"] {
+      rotate: 20deg;
+      scale: 0.96;
+    }
+    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
+      scale: 0.89 1;
+    }
+    [data-lf-part^="line-"] {
+      scale: 0.82 1;
+    }
   }
   /* An error waiting unseen in the Leaf menu (panel/menu.ts, `errorsWaiting`):
      one dot, on the icon's corner, the Menu tab's and the menu's Errors, so it leads
@@ -2472,5 +2515,15 @@
   to {
     opacity: 0;
     translate: 0 14px;
+  }
+}
+@keyframes lf-runtime-4f3c2a8d-icon-sap {
+  from {
+    stroke-dashoffset: 42;
+    opacity: 0.92;
+  }
+  to {
+    stroke-dashoffset: -115;
+    opacity: 0.92;
   }
 }

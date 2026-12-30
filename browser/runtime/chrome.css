@@ -297,12 +297,35 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-dot {
     background: currentColor;
   }
-  /* In the panel, the icon draws the mark as its symbol (symbols.js, `leaf`), in the
-     tone its press carries (`data-lf-tone`). */
-  :is(.lf-dot, svg[data-lf-symbol="leaf"]) {
+  /* The hidden tab-icon tone probe (`.lf-dot`, panel/page-status.js) keeps the mask,
+     while the panel icon draws Leaf's anatomical mark directly (lib/symbols.ts) in
+     the tone its press carries (`data-lf-tone`). */
+  .lf-dot {
     -webkit-mask: url("/icon.svg") center / contain no-repeat;
     mask: url("/icon.svg") center / contain no-repeat;
     color: var(--lf-muted);
+  }
+  svg[data-lf-symbol="leaf"] {
+    color: var(--lf-muted);
+    overflow: visible;
+    stroke: none;
+    .lf-tone {
+      fill: currentColor;
+      stroke: none;
+    }
+    .lf-midrib-glint,
+    .lf-line-glint {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .lf-midrib-glint {
+      fill: none;
+      stroke: currentColor;
+    }
+    .lf-line-glint {
+      fill: currentColor;
+      stroke: none;
+    }
   }
   :is(
     .lf-dot[data-lf-tone="working"],
@@ -1063,7 +1086,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      parts (`owners`) also wears its tag and id above the corner; parts are named under
      the pointer. Dashed, because a legend is structural and a solid contour is a
      gesture's. Under the pointer the aim marks one item (`[data-lf-aimed]`) with its
-     full name (.lf-inspect). No pointer events, so a click lands on the item. */
+     full name (.lf-inspect-tag). No pointer events, so a click lands on the item. */
   /* A key chip stands in a seat anchored to what it names (chip-seats.js), in a paint
      stand that stacks under the panel it keeps clear of, so a chip riding a
      scroll slides beneath them as the page does, or above every surface where what it
@@ -1276,7 +1299,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* Standing in the planes of the box it names (annotations/design.js, `AimLabel`), so
      a scroll carries the two together, in the user's ink the aim's brackets wear. */
-  .lf-inspect {
+  .lf-inspect-tag {
     position: absolute;
     pointer-events: none;
     max-width: 60vw;

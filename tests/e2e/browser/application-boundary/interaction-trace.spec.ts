@@ -164,7 +164,7 @@ test("gestures that change no page state are recorded beside the server's reques
   expect(answered).toContainEqual(
     expect.objectContaining({ method: "GET", path: pagePath(page.url()), status: 200 }),
   );
-  const housekeeping = ["/api/news", "/api/reader"];
+  const housekeeping = ["/api/stream", "/api/reader"];
   expect(
     answered.filter(
       (row) =>

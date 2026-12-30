@@ -22,7 +22,6 @@ import {
 } from "../../harness/waits.ts";
 import {
   appendEdit,
-  byEvent,
   cardAtRest,
   marginCard,
   markerFor,
@@ -432,124 +431,6 @@ test("forward and reopening via q return to the decision in a message", async ({
   await page.keyboard.press("q");
   await expect(decision).toBeFocused();
 });
-
-test(
-  "back returns words selected in a message across age updates, edits, copies, and like passages",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(LONG_PAGE);
-    const root = await appendComment(served, "Why here?", {
-      anchor: { element: "p1", quote: "Paragraph 1." },
-    });
-    await appendComment(served, "And here?", {
-      anchor: { element: "p40", quote: "Paragraph 40." },
-    });
-    const baseText = "The importer reads the cache before the scan begins.";
-    const seededReplies = [];
-    for (let n = 0; n < 4; n += 1) {
-      seededReplies.push(await appendAgentReply(served, root, baseText));
-    }
-    const [ageReply, editReply, copyReply, goneReply] = seededReplies;
-    const likeReply = await appendAgentReply(
-      served,
-      root,
-      "Alpha writes: the same long phrase stands here before needle and after it. Beta writes: the same long phrase stands here before needle and after it.",
-    );
-    await openPage(page, served.url);
-    await page.keyboard.press("t");
-    const card = marginCard(page, root);
-    await expect(card).toBeFocused();
-
-    const beforeSelection = () =>
-      page.evaluate(() => {
-        const r = getSelection()!.getRangeAt(0);
-        const b = document.createRange();
-        b.setStart(r.startContainer.parentElement!.closest(".lf-msg-body")!, 0);
-        b.setEnd(r.startContainer, r.startOffset);
-        return {
-          message: (r.startContainer.parentElement!.closest(".lf-msg") as HTMLElement)
-            .dataset["lfEvent"],
-          before: b.toString(),
-        };
-      });
-    const selectPhrase = async (replyId: string, phrase: string, last = false) => {
-      const msg = byEvent(card, replyId).locator(".lf-msg-text p");
-      await msg.evaluate(
-        (node, [t, useLast]: readonly [string, boolean]) => {
-          const text = [...node.childNodes].find(
-            (n) => n.nodeType === 3 && (n as Text).data.includes(t),
-          ) as Text;
-          const at = useLast ? text.data.lastIndexOf(t) : text.data.indexOf(t);
-          getSelection()!.setBaseAndExtent(text, at, text, at + t.length);
-        },
-        [phrase, last] as const,
-      );
-      return msg;
-    };
-    const bounceBack = async (onAway?: () => Promise<void>) => {
-      await page.keyboard.press("t");
-      await expect(card).not.toBeAttached();
-      if (onAway) await onAway();
-      await goBackIdle(page);
-      await expect(card).toBeAttached();
-    };
-
-    await test.step("age change", async () => {
-      const msg = await selectPhrase(ageReply!.id, "the cache ");
-      await msg.evaluate((node) =>
-        node
-          .closest(".lf-msg")!
-          .querySelectorAll("time span")
-          .forEach((a) => (a.textContent = "9m ago")),
-      );
-      await bounceBack();
-      await page.waitForFunction(() => getSelection()?.toString() === "the cache ");
-      expect(await beforeSelection()).toEqual({
-        message: ageReply!.id,
-        before: expect.stringMatching(/importer reads $/),
-      });
-    });
-
-    for (const [label, replyId, nextText] of [
-      [
-        "edit",
-        editReply!.id,
-        "Extra prefix. The importer reads the cache before the scan begins.",
-      ],
-      [
-        "copy",
-        copyReply!.id,
-        "Elsewhere it reads the cache too. The importer reads the cache before the scan begins.",
-      ],
-      ["gone", goneReply!.id, "The importer reads its files before the scan begins."],
-    ] as const) {
-      await test.step(label, async () => {
-        await selectPhrase(replyId, "the cache ");
-        await bounceBack(async () => {
-          await appendEdit(served, replyId, nextText);
-          await told(page);
-        });
-        if (label === "gone") {
-          await expect(card.getByText("reads its files")).toBeVisible();
-          expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
-        } else {
-          await page.waitForFunction(() => getSelection()?.toString() === "the cache ");
-          expect(await beforeSelection()).toEqual({
-            message: replyId,
-            before: expect.stringMatching(/importer reads $/),
-          });
-        }
-      });
-    }
-
-    await test.step("one of two like passages", async () => {
-      await selectPhrase(likeReply.id, "needle", true);
-      await bounceBack();
-      await page.waitForFunction(() => getSelection()?.toString() === "needle");
-      expect((await beforeSelection()).before).toContain("Beta writes");
-    });
-  },
-);
 
 test("back to a kept draft stop reopens its editor", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);

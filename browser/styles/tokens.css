@@ -975,5 +975,4 @@ html:not([data-lf-live]) {
    overlay scrollbar's track (styles/components/code-face.css). */
 :root {
   --lf-text-scroll-clearance: 8px;
-  --lf-text-scroll-track: 15px;
 }

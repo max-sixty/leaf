@@ -129,39 +129,8 @@ test("the feature gallery exercises its core journeys", async ({ page, serve }) 
     expect(refresh.pageBoxes).toBeGreaterThan(0);
   });
 
-  await test.step("a margin entry stands in the Page Map as a labeled row", async () => {
-    await galleryTab(page, "Page & layout").click();
-    const entry = page
-      .locator('[data-lf-margin-for="bg-margin-controls-samples"]')
-      .getByRole("button", { name: "Inspect projection", exact: true });
-    await expect(entry).toBeVisible();
-    await entry.focus();
-    await expect(entry).toHaveAttribute(
-      "title",
-      "Inspect projection · Compact face · full row",
-    );
-    await goTo(page, "p");
-    const row = pageMap.getByRole("button", {
-      name: "Inspect projection, Compact face · full row",
-      exact: true,
-    });
-    await expect(row.locator(".lf-page-map-action-label-word")).toHaveText(
-      "Inspect projection…",
-    );
-    await expect(row.locator(".lf-page-map-action-context")).toHaveText(
-      "Compact face · full row",
-    );
-    await row.click();
-    await expect(pageMap).toBeHidden();
-    await expect(entry).toHaveAttribute("aria-expanded", "true");
-    await expect(
-      page.locator(
-        "#bg-margin-controls-samples .margin-entry-gallery-projection-result",
-      ),
-    ).toBeVisible();
-  });
-
   await test.step("g H hides a wide figure's pin and leaves the rail", async () => {
+    await galleryTab(page, "Page & layout").click();
     await marginsLaidOut(page);
     const pin = page.locator(
       '.lf-margin-cluster[data-lf-margin-for="bg-margin-layer-table"]',

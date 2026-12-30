@@ -3,7 +3,6 @@
  * The selection gesture (page-selection.js) calls `rememberPassage` only at genuine selection gestures, refining
  * a completed pointer selection after snapping. One semantic anchor and direction survive same-page revisions;
  * neither editor selections nor programmatic restoration choose that passage.
- * History separately keeps the selection on each entry the user leaves (records/history.js).
  * Restore selection, a row of the page's reached through Go-to (`g v`) and by a finger
  * from the menu, resolves current words through shared travel, refusing a missing or
  * ambiguous passage rather than choosing another occurrence. */

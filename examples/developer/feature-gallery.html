@@ -695,6 +695,11 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </p>
               <ul id="bg-drawing-comments-steps">
                 <li>
+                  Without the mode, hold <kbd>⌥</kbd> (<kbd>Alt</kbd>) and drag across
+                  this paragraph: the drag draws, and lifting it leaves no mode to end.
+                  An Alt-click still comments on the whole paragraph.
+                </li>
+                <li>
                   Look at the comment box: it pictures the page beneath the drawing,
                   beside Undo last stroke and Remove drawing. Click the drawing to
                   inspect its frozen page context and ink;
@@ -2020,34 +2025,25 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <p class="bg-feature-elements">lf-margin-entry</p>
               <h2>
                 <strong>Margin entries</strong
-                ><span class="bg-feature-detail">: projection and threads</span>
+                ><span class="bg-feature-detail">: threads and lifecycle</span>
               </h2>
             </hgroup>
             <p id="bg-margin-controls-guide">
-              <strong>One control, two projections.</strong> A margin entry is chrome
-              the runtime draws, named <code>lf-margin-entry</code> in code, not an
-              element an author writes. Every face one wears, in each state, is reviewed
-              with <code>dev/leaf-dev margin-entries</code>.
+              A margin entry is chrome the runtime draws, named
+              <code>lf-margin-entry</code> in code, not an element an author writes.
+              Every face one wears, in each state, is reviewed with
+              <code>dev/leaf-dev margin-entries</code>.
             </p>
-            <ul id="bg-margin-controls-steps">
-              <li>
-                Find the Projection sample in this exhibit's margin, then open Page Map:
-                the same contributed control appears as a full labeled row.
-              </li>
-              <li>
-                Open a thread and shorten the window: its messages scroll between the
-                header and the reply field, and the scrollbar spans the messages alone.
-                Scroll through a long message and into the next: its author's name stays
-                visible, and words fade beneath its lower edge as it moves away. At the
-                start the upper fade disappears; at the end the lower one does. Scroll
-                the page to give a short conversation more room: the card expands once
-                all its messages fit. The reply field keeps the same inset at both sides
-                and below.
-              </li>
-            </ul>
-            <lf-margin-entry-gallery
-              id="bg-margin-controls-samples"
-            ></lf-margin-entry-gallery>
+            <p id="bg-margin-controls-steps">
+              Open a thread and shorten the window: its messages scroll between the
+              header and the reply field, and the scrollbar spans the messages alone.
+              Scroll through a long message and into the next: its author's name stays
+              visible, and words fade beneath its lower edge as it moves away. At the
+              start the upper fade disappears; at the end the lower one does. Scroll the
+              page to give a short conversation more room: the card expands once all its
+              messages fit. The reply field keeps the same inset at both sides and
+              below.
+            </p>
             <h3>
               <strong>Margin entry lifecycle</strong
               ><span class="bg-feature-detail">: act, fail, settle, and hand off</span>
@@ -3322,15 +3318,16 @@ gallery/
               <p id="bg-shot-guide">
                 Sample labels invented content. Pair starts the comparison, with both
                 run lists whole at the same scale; click either image to open its
-                original. Resize the window to inspect the paired layout. Choose Slider
-                and drag its divider to compare the same location. Pixels shows the
-                changed pixels; the … menu holds its color key, the scale choices and
-                Outline changes, which marks regions in Pair and Slider. Compare Fit
-                with 100%: scrolling either image in Pair at 100% moves both to the same
-                location. In Slider, a fully hidden image's label loses its shading. An
-                outline preserves the image's colors inside each border. The controls
-                stay in place across views and scales. Tab reaches the chosen view and
-                each other control, and the arrow keys choose the next view.
+                original, or Alt-click it to comment on that image alone. Resize the
+                window to inspect the paired layout. Choose Slider and drag its divider
+                to compare the same location. Pixels shows the changed pixels; the …
+                menu holds its color key, the scale choices and Outline changes, which
+                marks regions in Pair and Slider. Compare Fit with 100%: scrolling
+                either image in Pair at 100% moves both to the same location. In Slider,
+                a fully hidden image's label loses its shading. An outline preserves the
+                image's colors inside each border. The controls stay in place across
+                views and scales. Tab reaches the chosen view and each other control,
+                and the arrow keys choose the next view.
               </p>
               <lf-shot
                 id="bg-shot"

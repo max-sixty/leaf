@@ -158,7 +158,7 @@ async function checkPassivePage(
     `${url} loaded unversioned runtime resources: ${JSON.stringify(code)}`,
   );
   check(
-    !resources.some((resource) => new URL(resource).pathname.endsWith("/api/news")),
+    !resources.some((resource) => new URL(resource).pathname.endsWith("/api/stream")),
     `${url} followed its news before interaction`,
   );
 

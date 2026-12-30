@@ -893,7 +893,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   await expect(marker).toHaveAttribute("title", /Still to do/);
   await expect(marker).toHaveAttribute("aria-label", /^Thread, Still to do,/);
 
-  await page.locator("#feed .lf-activity-news").click();
+  await page.locator("#feed .lf-activity-toggle").click();
   const feed = page.locator("#feed .lf-activity-row").filter({ hasText: "replied in" });
   await expect(feed).toContainText(`replied in “${named}”`);
 

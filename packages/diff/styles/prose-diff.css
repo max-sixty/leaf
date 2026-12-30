@@ -30,7 +30,7 @@ lf-prose-diff {
   gap: var(--lf-sp-2);
   padding: var(--lf-sp-2) var(--lf-sp-3);
   border-bottom: 1px solid var(--lf-rule);
-  background: var(--lf-field);
+  background: var(--lf-code-chrome);
   border-start-start-radius: var(--lf-r-in);
   border-start-end-radius: var(--lf-r-in);
   font: var(--lf-font-ui);
@@ -46,7 +46,7 @@ lf-prose-diff {
 }
 
 .lf-prose-diff-name {
-  font-weight: 600;
+  font: var(--lf-font-file-title);
   overflow-wrap: anywhere;
 }
 

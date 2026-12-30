@@ -691,7 +691,7 @@ test("Go-to hints reach page and message times while activity rows show time on 
   });
   const page = await openPage(await context.newPage(), served.url);
   const preview = page.locator(PREVIEW);
-  await page.locator("#feed .lf-activity-news").click();
+  await page.locator("#feed .lf-activity-toggle").click();
   const target = page.locator("#feed .lf-activity-target").first();
   await expect(target).toBeVisible();
   await page.mouse.move(2, 2);
@@ -1535,7 +1535,7 @@ for (const theme of ["reading", "ui"] as const) {
     await page.locator(".lf-fp-exit").click();
 
     // The activity feed.
-    await page.locator("#act .lf-activity-news").click();
+    await page.locator("#act .lf-activity-toggle").click();
     await echoes(page.locator("#act .lf-activity-target"));
 
     // Authored prose `<sup>` keeps normal line-height (`sub, sup { line-height: 0 }` stays scoped to `.lf-phrasing`).

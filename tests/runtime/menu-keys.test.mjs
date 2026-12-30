@@ -5,26 +5,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Layer } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { registerPageControl } from "/runtime/base/page-controls.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
+import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { createMenu } from "/runtime/panel/menu.js";
-import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
+import { UndoKeys, undoLayer } from "/runtime/records/undo.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
+import { acts } from "./acts.mjs";
+import { hostKeyboard, offerKeys, withFocusedWindow } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
 import { panelStore, standingPanel } from "./panel-fixtures.mjs";
+import { servedState, servedThread } from "../served.mjs";
 
 const none = () => {};
 
 test("a menu row shows only a key that runs its command from where focus stands", async (t) => {
-  const originalHasFocus = document.hasFocus;
-  document.hasFocus = () => true;
-  window.dispatchEvent(new window.Event("focus"));
-  t.after(() => {
-    document.hasFocus = originalHasFocus;
-    window.dispatchEvent(new window.Event("focus"));
-  });
+  withFocusedWindow(t);
   await hostKeyboard(t);
   // Whether the command a row shows keys for runs, and whether the row is offered.
   const lends = createStateAtom(true);
@@ -137,4 +136,78 @@ test("a menu row shows only a key that runs its command from where focus stands"
     grouped.some(({ key }) => key === "rule" || key === "find-commands"),
     false,
   );
+});
+
+test("the menu's Undo row hides its key while focus is in search and restores it when focus leaves", async (t) => {
+  withFocusedWindow(t);
+  const comment = {
+    kind: "comment",
+    author: "user",
+    id: "c-menu-undo",
+    seq: 1,
+    attempt: "att-menu-undo",
+    revision: 1,
+    text: "Menu undo check.",
+    ts: "2026-11-27T00:00:00Z",
+  };
+  applicationState.identify(1);
+  applicationState.adopt(
+    servedState({
+      taken: 20,
+      events: [comment],
+      browser: {
+        basis: { through_seq: 1 },
+        views: {
+          1: {
+            basis: { through_seq: 1 },
+            undo: [{ event: comment, newest: true }],
+            thread: { threads: [servedThread([comment])] },
+          },
+        },
+      },
+    }),
+  );
+  await hostKeyboard(
+    t,
+    UndoKeys,
+    undoLayer.pipe(Layer.provide(acts({ post: () => Promise.resolve({}) }))),
+  );
+  await standingPanel();
+  const panel = panelStore();
+  const menu = createMenu(panel);
+  const search = document.createElement("input");
+  search.type = "search";
+  document.body.append(search);
+  t.after(() => {
+    search.remove();
+    applicationState.adopt(
+      servedState({
+        taken: 21,
+        browser: {
+          basis: { through_seq: 1 },
+          views: { 1: { basis: { through_seq: 1 } } },
+        },
+      }),
+    );
+  });
+
+  await settled();
+  panel.pushRoute({ view: "menu" });
+  focusDestination(search, "move");
+  await settled();
+
+  const undoRow = () =>
+    menu.menu(readAtom).rows.find((row) => row.key === "command:history.undo");
+  assert.match(String(undoRow()?.label), /^Undo: commented/);
+  assert.deepEqual(undoRow()?.keys, []);
+  assert.equal(
+    keyReading(readAtom).reading.commands.some(
+      ({ at, keys }) => at.command === "history.undo" && keys.length > 0,
+    ),
+    false,
+  );
+
+  search.blur();
+  await settled();
+  assert.ok((undoRow()?.keys ?? []).length > 0);
 });

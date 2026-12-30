@@ -294,9 +294,9 @@ as after parsing it, draws it with the `origin` it came with. A widget that show
 part of a large value names it in `defineWidget`'s `select`, so that other parts
 changing doesn't redraw it.
 
-**Places drawn on demand.** Where a row or page is drawn only once opened, a link to
-`#<widget id>:<key>` or a thread can't reach it until the widget answers Leaf's request
-to show it through the `Leaf` share:
+**Places drawn on demand.** Where a row, page, or visual part is drawn only in another
+state, a link to `#<widget id>:<key>` or a thread can't reach it until the widget answers
+Leaf's request to show it through the `Leaf` share:
 
 ```js
 reads: {

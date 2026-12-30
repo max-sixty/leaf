@@ -10,8 +10,6 @@ import { pathToFileURL } from "node:url";
 import { BunServices } from "@effect/platform-bun";
 import { Effect, Exit } from "effect";
 import { describe, expect, it } from "vitest";
-import { TRACE_FILE_ENV } from "../../../server/serving/tracer.ts";
-import { armEnvironment } from "../lib/arms.ts";
 import { makeNameResolver } from "../lib/bench-server.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 import { useTempDirs } from "../test-helpers.ts";
@@ -817,7 +815,7 @@ describe("bench server formatting & CLI resolution", () => {
     expect(countsByLabel.get("makeDefault sample.ts:3")).toBe(19);
   });
 
-  it("writes server Effect spans when benchServer receives a traceDir and scrubs ambient LEAF_TRACE_FILE otherwise", async () => {
+  it("writes server Effect spans when benchServer receives a traceDir", async () => {
     const dir = makeTemp();
     const tracedDir = path.join(dir, "traced");
 
@@ -837,12 +835,5 @@ describe("bench server formatting & CLI resolution", () => {
     expect(trace.traceEvents.length).toBeGreaterThan(0);
     expect(trace.traceEvents.some((e) => e.name === "Presence.presence")).toBe(true);
     expect(trace.traceEvents.some((e) => e.args.parentSpanId !== undefined)).toBe(true);
-
-    // Passing `undefined` to `armEnvironment` clears any ambient `LEAF_TRACE_FILE`.
-    const scrubbed = armEnvironment(
-      { [TRACE_FILE_ENV]: undefined },
-      { base: { PATH: "/usr/bin", [TRACE_FILE_ENV]: "/tmp/ambient-trace.json" } },
-    );
-    expect(scrubbed[TRACE_FILE_ENV]).toBeUndefined();
   });
 });

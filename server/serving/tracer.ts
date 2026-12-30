@@ -109,11 +109,7 @@ export const fileTracerLayer = (
               Effect.suspend(() =>
                 fs.writeFileString(
                   filePath,
-                  `${JSON.stringify(
-                    { traceEvents: formatTraceEvents(spans) },
-                    (_key, value: unknown) =>
-                      typeof value === "bigint" ? value.toString() : value,
-                  )}\n`,
+                  `${JSON.stringify({ traceEvents: formatTraceEvents(spans) })}\n`,
                 ),
               ),
             ),

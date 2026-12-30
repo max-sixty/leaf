@@ -78,6 +78,8 @@ const DEFAULT_BRIDGE_KEY = "claude-code";
 
 const BRIDGE_SWEEP_INTERVAL: Duration.Input = "15 seconds";
 const BRIDGE_POLL_INTERVAL: Duration.Input = "100 millis";
+const BRIDGE_RETIRE_GRACE: Duration.Duration = Duration.millis(500);
+const BRIDGE_RETIRE_RETRY: Duration.Input = "25 millis";
 const BRIDGE_MAX_REFUSALS = 50;
 
 const BridgeRunRequestSchema = Schema.Struct({
@@ -727,10 +729,22 @@ export const runBridgeClient = (
     const docsPath = pathService.join(rootDir, "skills/leaf/references/harnesses.md");
 
     let refusals = 0;
+    let unheldSinceMs: number | undefined;
     const deadlineMs =
       (yield* Clock.currentTimeMillis) + Duration.toMillis(LIFECYCLE_WAIT_TIMEOUT);
     while (true) {
       if (!(yield* fileLock.probeHeld(lockPath))) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const graceStart = (unheldSinceMs ??= nowMs);
+        if (
+          nowMs - graceStart < Duration.toMillis(BRIDGE_RETIRE_GRACE) &&
+          (yield* bridge
+            .hasLiveSessions(bridgeKey)
+            .pipe(Effect.orElseSucceed(() => false)))
+        ) {
+          yield* Effect.sleep(BRIDGE_RETIRE_RETRY);
+          continue;
+        }
         yield* writeFdLine(
           2,
           "leaf: no Leaf bridge is running to take this command out of Claude " +
@@ -739,6 +753,7 @@ export const runBridgeClient = (
         ).pipe(Effect.ignore);
         return 1;
       }
+      unheldSinceMs = undefined;
 
       const record = yield* BRIDGE_ADDRESS.read(addrPath);
       if (record !== undefined) {

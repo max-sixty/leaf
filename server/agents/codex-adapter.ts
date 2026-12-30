@@ -305,7 +305,10 @@ export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* <
       });
     }
     yield* fs.makeDirectory(home.root, { recursive: true });
-    yield* checkQueueCommand(executable, home.root);
+    // The adapter checks it too, but only once the claim is taken.
+    if (options?.publishClaim !== undefined) {
+      yield* checkQueueCommand(executable, home.root);
+    }
     return executable;
   });
 
@@ -367,6 +370,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   const pageServices = yield* PageServices;
   const serverControl = yield* ServerControl;
 
+  yield* checkQueueCommand(codexPath, home.root);
   const provenance = yield* installProvenance({ includePath: true });
 
   return yield* Effect.scoped(
@@ -409,9 +413,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
                 .pipe(Effect.ignore);
               return "retired" as const;
             }
-            if (yield* leases.leaseSpeaksHere(waitPath)) {
-              return "retired" as const;
-            }
             watch = yield* Scope.fork(adapterScope);
             waitLease = yield* leases
               .supersede(waitPath, leaseMeta)
@@ -436,6 +437,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
               claim.page,
               servers,
               pageServices,
+              { graceFirstLook: true },
             );
             if (revive) {
               yield* serverControl

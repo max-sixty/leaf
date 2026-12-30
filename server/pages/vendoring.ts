@@ -346,10 +346,7 @@ const initFreshUnlocked = Effect.fn("vendoring.initFresh")(function* (
   canonicalDir: string,
   plan: PageInitPlan,
 ): Effect.fn.Return<
-  {
-    readonly plan: PageInitPlan;
-    readonly errors: ReadonlyArray<string>;
-  },
+  void,
   FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | Claims
 > {
@@ -360,13 +357,12 @@ const initFreshUnlocked = Effect.fn("vendoring.initFresh")(function* (
   yield* clearRenderReading(canonicalDir);
   yield* writePlanRecord(canonicalDir, plan);
   yield* startLog(canonicalDir);
-  return { plan, errors: [] };
 });
 
 const reinitUnlocked = Effect.fn("vendoring.reinit")(function* (
   pageDir: string,
   selected: ReadonlyArray<string> | undefined,
-  harness: HarnessInstance | null = null,
+  harness: HarnessInstance | null,
 ): Effect.fn.Return<
   {
     readonly plan: PageInitPlan;
@@ -498,7 +494,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
         reason: `${canonicalDir} is not initialized`,
       });
     }
-    const fresh = yield* Effect.gen(function* () {
+    const created = yield* Effect.gen(function* () {
       // Validate package selection before taking the directory lock so refused inits
       // leave no files in a newly created or uninitialized folder.
       const checked = yield* planPage(canonicalDir, selected, true);
@@ -507,7 +503,8 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
         () =>
           Effect.gen(function* () {
             if (yield* initialized(canonicalDir)) return null;
-            return yield* initFreshUnlocked(canonicalDir, checked);
+            yield* initFreshUnlocked(canonicalDir, checked);
+            return checked;
           }),
         { directory: true },
       );
@@ -525,7 +522,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
           : Effect.void,
       ),
     );
-    if (fresh !== null) return yield* finish(fresh.plan);
+    if (created !== null) return yield* finish(created);
   }
 
   const harness = yield* harnesses.fromEnv;

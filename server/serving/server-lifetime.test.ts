@@ -5,7 +5,6 @@
  * contracts.
  */
 import * as net from "node:net";
-import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it, vi } from "@effect/vitest";
 import {
   Clock,
@@ -42,6 +41,7 @@ import {
 } from "../agents/test-helpers";
 import { runMainCli } from "../commands/cli-test-helpers";
 import {
+  ServerSupersededError,
   cmdClaim,
   cmdStop,
   movePageServer,
@@ -49,6 +49,7 @@ import {
   startPage,
   withRestartingServer,
 } from "../pages/hosting";
+import { servicesWithEnv } from "../commands/cli-test-helpers";
 import { cmdInit } from "../pages/vendoring";
 import { collectFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
@@ -80,7 +81,7 @@ const makeLayer = (env: Readonly<Record<string, string | undefined>>) =>
   NoopWakeLayer.pipe(
     Layer.provideMerge(LiveServingLayer),
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
-    Layer.provideMerge(BunServices.layer),
+    Layer.provideMerge(servicesWithEnv(env)),
   );
 
 const initPage = Effect.fnUntraced(function* (pageDir: string) {
@@ -1241,18 +1242,8 @@ describe("serving/server-lifetime contracts", () => {
           const fileLock = yield* FileLock;
           const pBound = yield* initPage(p.join(dir, "bounded-stop"));
           const boundLockPath = p.join(pBound, SERVER_LOCK);
-          const busyLock = FileLock.of({
-            ...fileLock,
-            takeLease: (target, content) =>
-              target === boundLockPath
-                ? Effect.succeedNone
-                : fileLock.takeLease(target, content),
-          });
-          const waiting = yield* cmdStop(pBound).pipe(
-            Effect.provideService(FileLock, busyLock),
-            Effect.flip,
-            Effect.forkChild,
-          );
+          yield* fileLock.acquire(boundLockPath);
+          const waiting = yield* cmdStop(pBound).pipe(Effect.flip, Effect.forkChild);
           const stopRefused = yield* TestClock.adjust("100 millis").pipe(
             Effect.andThen(Effect.yieldNow),
             Effect.forever,
@@ -1466,6 +1457,114 @@ describe("serving/server-lifetime contracts", () => {
           assert.strictEqual(afterBadHost?.enabled, false);
           assert.strictEqual(afterBadHost?.host, "127.0.0.1");
           assert.strictEqual(afterBadHost?.bind, "127.0.0.1");
+        }).pipe(Effect.provide(layer));
+      }),
+    { tags: ["integration"] },
+  );
+
+  it.live(
+    "revival with stale replaces yields to completed cmdStop or explicit start, and concurrent first starts settle on one live server",
+    () =>
+      withDir("leaf-lt-replaces-race-", (dir, _fs, p) => {
+        const env = {
+          XDG_STATE_HOME: p.join(dir, "state"),
+          XDG_CONFIG_HOME: p.join(dir, "config"),
+          CLAUDE_CODE_SESSION_ID: "s1",
+          CLAUDE_PID: String(process.pid),
+          LEAF_RENDER_PASS: "off",
+        };
+        const layer = makeLayer(env);
+
+        return Effect.gen(function* () {
+          const pageServices = yield* PageServices;
+
+          // 1. Paused revival (read `before`, paused before Step A) yields to completed cmdStop.
+          const stopPage = yield* initPage(p.join(dir, "paused-revival-stop"));
+          const port = freeLoopbackPort();
+          yield* writeService(stopPage, {
+            port,
+            enabled: true,
+            lifetime: "persistent",
+            serverId: "dead-srv",
+          });
+          const readOnce = yield* Deferred.make<void>();
+          const resumeRevival = yield* Deferred.make<void>();
+          let readCount = 0;
+          const pausedPageServices = PageServices.of({
+            ...pageServices,
+            readService: (pg) =>
+              Effect.gen(function* () {
+                const rec = yield* pageServices.readService(pg);
+                if (pg === stopPage && readCount === 0) {
+                  readCount += 1;
+                  yield* Deferred.succeed(readOnce, undefined);
+                  yield* Deferred.await(resumeRevival);
+                }
+                return rec;
+              }),
+          });
+          const revivalFiber = yield* Effect.scoped(
+            startManagedPageServer(stopPage, {
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              port,
+              lifetime: "persistent",
+              replaces: "dead-srv",
+            }).pipe(Effect.provideService(PageServices, pausedPageServices)),
+          ).pipe(Effect.flip, Effect.forkChild);
+
+          yield* Deferred.await(readOnce);
+          yield* cmdStop(stopPage);
+          assert.strictEqual(
+            (yield* pageServices.readService(stopPage))?.enabled,
+            false,
+          );
+          yield* Deferred.succeed(resumeRevival, undefined);
+
+          const revivalErr = yield* Fiber.join(revivalFiber);
+          assert.instanceOf(revivalErr, ServerSupersededError);
+          assert.strictEqual(
+            (yield* pageServices.readService(stopPage))?.enabled,
+            false,
+          );
+          assert.isUndefined(yield* pageServices.runningServer(stopPage));
+
+          // 2. Revival with stale replaces also yields to an explicit start that already won.
+          const explicitPage = yield* initPage(p.join(dir, "stale-revival-explicit"));
+          const explicit = yield* startPage(explicitPage, { lifetime: "persistent" });
+          yield* Effect.gen(function* () {
+            const staleErr = yield* Effect.scoped(
+              startManagedPageServer(explicitPage, {
+                host: "127.0.0.1",
+                bind: "127.0.0.1",
+                port: freeLoopbackPort(),
+                lifetime: "persistent",
+                replaces: "earlier-dead-srv",
+              }),
+            ).pipe(Effect.flip);
+            assert.instanceOf(staleErr, ServerSupersededError);
+            const live = yield* pageServices.runningServer(explicitPage);
+            assert.strictEqual(live?.port, Number(new URL(explicit.url).port));
+            assert.strictEqual(
+              (yield* Effect.promise(() => fetch(explicit.url))).status,
+              200,
+            );
+          }).pipe(Effect.ensuring(cmdStop(explicitPage).pipe(Effect.ignore)));
+
+          // 3. Two concurrent first starts on a new page both settle on one live HTTP 200 URL.
+          const racePage = yield* initPage(p.join(dir, "concurrent-first-start"));
+          yield* Effect.gen(function* () {
+            const [first, second] = yield* Effect.all(
+              [
+                startPage(racePage, { lifetime: "persistent" }),
+                startPage(racePage, { lifetime: "persistent" }),
+              ],
+              { concurrency: "unbounded" },
+            );
+            assert.strictEqual(first.url, second.url);
+            const res = yield* Effect.promise(() => fetch(first.url));
+            assert.strictEqual(res.status, 200);
+          }).pipe(Effect.ensuring(cmdStop(racePage).pipe(Effect.ignore)));
         }).pipe(Effect.provide(layer));
       }),
     { tags: ["integration"] },

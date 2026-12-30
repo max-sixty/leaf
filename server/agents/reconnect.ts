@@ -44,7 +44,7 @@ import { type PageClaim, type ResolvedClaim, inOtherTerminal } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isSessionLive } from "./sessions";
 
-/** Half of hook timeout reserved for lock acquisition + server revive confirmation. */
+/** Half of hook timeout reserved for server revive confirmation. */
 const CONFIRM_WITHIN_MS = (HOOK_TIMEOUT_SECONDS / 2) * 1000;
 
 const remainingFrom = (startedMs: number, nowMs: number): Duration.Duration =>

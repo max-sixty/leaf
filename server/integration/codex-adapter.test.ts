@@ -1081,7 +1081,8 @@ describe.concurrent("integration/codex-adapter", () => {
         const calls = (yield* fs.readFileString(task.at("bin", "calls")))
           .trim()
           .split("\n");
-        assert.deepStrictEqual(calls, ["queue --help"]);
+        // Parent preflight before claiming + detached adapter startup check; reused commands run none.
+        assert.deepStrictEqual(calls, ["queue --help", "queue --help"]);
         const stopOut = yield* task.inCodex(
           ["hook", "--harness", "codex"],
           JSON.stringify({ hook_event_name: "Stop", session_id: task.session }),

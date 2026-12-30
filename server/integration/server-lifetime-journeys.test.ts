@@ -281,11 +281,11 @@ describe("integration/server-lifetime-journeys", () => {
           const stopEnteredServerLock = yield* Deferred.make<void>();
           const spyFileLock = FileLock.of({
             ...fileLock,
-            takeLease: (target, content) =>
+            acquire: (target, options) =>
               (target === stopLockPath
                 ? Deferred.succeed(stopEnteredServerLock, undefined)
                 : Effect.void
-              ).pipe(Effect.andThen(fileLock.takeLease(target, content))),
+              ).pipe(Effect.andThen(fileLock.acquire(target, options))),
           });
           let returnedWhilePaused = false;
           const stopFiber = yield* Effect.forkChild(

@@ -409,9 +409,14 @@ export const makeUserPreview = Effect.fn("preview.makeUserPreview")(function* (
       const held = resolved?.claim ?? null;
       if (held === null || sameClaim(held, claim)) {
         yield* endServer(page, { stopping: true });
-        yield* withPageTransaction(page, {}, () => claims.remove(page)).pipe(
-          Effect.ignore,
-        );
+        yield* withPageTransaction(page, {}, () =>
+          Effect.gen(function* () {
+            const latest = (yield* claims.read(page))?.claim ?? null;
+            if (latest === null || sameClaim(latest, claim)) {
+              yield* claims.remove(page);
+            }
+          }),
+        ).pipe(Effect.ignore);
       }
     }).pipe(Effect.ignore),
   );

@@ -459,6 +459,32 @@ describe("agents/wait contracts", () => {
             `at ${atMs}ms`,
           );
         }
+        // Background watchers (`graceFirstLook: true`) and in-flight `starting-` starts
+        // wait one interval before reviving, then revive on the next due look.
+        const graceServers = new Map();
+        monoMs = 1_000;
+        assert.isFalse(
+          (yield* checkServerState("/g", graceServers, ps, { graceFirstLook: true }))
+            .revive,
+        );
+        monoMs = 7_000;
+        assert.isTrue(
+          (yield* checkServerState("/g", graceServers, ps, { graceFirstLook: true }))
+            .revive,
+        );
+        const startingPs = {
+          ...ps,
+          readService: () => Effect.succeed({ ...srvRec, serverId: "starting-s1" }),
+        };
+        const startingServers = new Map();
+        monoMs = 1_000;
+        assert.isFalse(
+          (yield* checkServerState("/s", startingServers, startingPs)).revive,
+        );
+        monoMs = 7_000;
+        assert.isTrue(
+          (yield* checkServerState("/s", startingServers, startingPs)).revive,
+        );
       }).pipe(
         Effect.provide(Layer.merge(makeAgentTestLayer(claudeEnv(st)), stepClock)),
       );

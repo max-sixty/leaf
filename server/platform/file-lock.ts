@@ -151,10 +151,10 @@ export class FileLock extends Context.Service<
         });
       });
 
-      const openScoped = (filePath: string, flags: number, mode = 0o600) =>
+      const openScoped = (filePath: string, flags: number, unlockOnClose = true) =>
         Effect.acquireRelease(
           Effect.try({
-            try: () => fs.openSync(filePath, flags, mode),
+            try: () => fs.openSync(filePath, flags, 0o600),
             catch: (cause) =>
               new FileLockError({
                 path: filePath,
@@ -166,7 +166,7 @@ export class FileLock extends Context.Service<
           }),
           (fd) =>
             Effect.sync(() => {
-              posix.flock(fd, LOCK_UN);
+              if (unlockOnClose) posix.flock(fd, LOCK_UN);
               closeFdQuiet(fd);
             }),
         );
@@ -363,10 +363,7 @@ export class FileLock extends Context.Service<
         while (true) {
           const outcome = yield* Effect.scoped(
             Effect.gen(function* () {
-              const fd = yield* Effect.acquireRelease(
-                Effect.try(() => fs.openSync(filePath, fs.constants.O_RDONLY)),
-                (opened) => Effect.sync(() => closeFdQuiet(opened)),
-              );
+              const fd = yield* openScoped(filePath, fs.constants.O_RDONLY, false);
               const err = posix.flock(fd, LOCK_SH | LOCK_NB);
               if (err !== 0 && !CONTENDED_ERRNOS.has(err)) {
                 return Option.some(false);

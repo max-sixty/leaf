@@ -1123,7 +1123,7 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             },
           );
           assert.include(
-            (yield* ensureAdapter(CODEX_HARNESS).pipe(
+            (yield* ensureAdapter(CODEX_HARNESS, { publishClaim: Effect.void }).pipe(
               Effect.flip,
               Effect.provide(failLayer),
             )).message,

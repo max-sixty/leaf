@@ -323,9 +323,7 @@ or going never changes the record, so a session that takes the page after its se
 retired can revive it. Only a stop makes the record say to stay down. One server
 replacing another leaves it saying to serve the page throughout, so a replacement cut
 short at any point leaves what a server's death does. The record names the server that
-has the page, and a server that finds itself no longer named there exits. Stopping or
-replacing a server waits up to 10 s for `server.lock` to clear, then refuses with the
-lock path and an `lsof` hint.
+has the page, and a server that finds itself no longer named there exits.
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
@@ -421,37 +419,42 @@ opens any new port before writing `service.json` to replace an earlier server, s
 refusal of those leaves the page with the server it has, and the page is down only while
 one stops and the other takes over. On a same-port restart, `service.json` keeps its
 previous `enabled` and address fields until the new server binds, so a refused start
-never resurrects a stopped page or persists an unbindable `--host`. After acquiring
-`server.lock`, the new server rechecks `service.json` so a concurrent stop or newer
-start wins cleanly. A start cancelled or left at a deadline can still bring its server
-up at the address it was given; a `session` one then retires unless a session holds the
-page. A persistent serve, or one from a bare shell, claims nothing and sets up no
-delivery.
+never resurrects a stopped page or persists an unbindable `--host`.
+
+Short `service.json` compare-and-write steps serialize on the page directory lock
+(`{ directory: true }`), never held across binds or `server.lock` waits. Each start
+claims its turn with a `starting-<id>` marker, acquires `server.lock`, binds if needed,
+and publishes only if its marker still stands. A revival carries the server id it read
+(`replaces`), so it yields to any explicit start or stop that changed `service.json` in
+between; an explicit start superseded by a concurrent start waits for the winner to
+publish and returns its URL, while one superseded by a stop is refused. A start left at a
+caller deadline can still finish coming up at the address it was given; a `session` one
+then retires unless a session holds the page. A persistent serve, or one from a bare
+shell, claims nothing and sets up no delivery.
 
 On Codex, `ensureAdapter` starts the detached adapter when no live `.wait` lease for
-this Leaf is held. Because the claim is published first, the adapter retires as soon as
-no live claims remain, rechecking once after releasing `.wait` so a concurrent start
-cannot miss a retiring adapter.
+this Leaf is held (running `codex queue --help` in the foreground only when taking a
+claim; reconnect lets the detached adapter check it). Because the claim is published
+first, the adapter retires as soon as no live claims remain, rechecking once after
+releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
-Locks are taken in this two-level order, and nothing is taken under the second:
+Long-lived process leases (`server.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
+`bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
+its own lease while running page transactions, and nothing acquires a process lease while
+holding a data lock. Short data locks are taken in this order, and nothing is taken under
+the leaves:
 
 1. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
-   re-init, claim publish/drop, file-binding grants, and connection grants hold (fresh
-   initialization serializes on the page directory lock before writing `events.jsonl`
-   exclusively);
-2. the session lock (`sessions/<key>.delivery.lock`), taken only by `Sessions` methods
-   to serialize writes to a session's lifecycle and state records (including when a
-   page transaction records a wake or moved page).
+   re-init, claim publish/drop, file-binding grants, and connection grants hold;
+2. either the session lock (`sessions/<key>.delivery.lock`), taken only by `Sessions`
+   methods to serialize writes to a session's lifecycle and state records, or the page
+   directory lock (`{ directory: true }`), taken for short `service.json`
+   compare-and-write steps and for fresh initialization before `events.jsonl` exists.
 
-Page claims are written and removed atomically without a global claims lock. Process
-leases (`server.lock`, `.wait`, `waiter.lock`, `.fork-lane`, `bridge/<key>.lock`) are
-independent daemon leases never nested with the two-level data lock order above.
+Page claims are written and removed atomically without a global claims lock.
 
 Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
 stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
 `server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
 answer waits and sandbox bridge address discovery default to 30 s
 (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
-
-A page's own server that finds nobody holding its page waits its orphan grace window
-(`1 s`), then clears `server.lock`, closes its listening socket, and exits.

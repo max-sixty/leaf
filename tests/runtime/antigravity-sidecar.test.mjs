@@ -428,7 +428,80 @@ EOF
       }
     }
 
-    // Explicit stop removes the page: iframe unloads to about:blank and list view appears.
+    // Transient missing polls during restart preserve the selected page and iframe;
+    // once missing persists for the grace window, it unloads cleanly.
+    {
+      const pageA = pageEntry(1, "Page A");
+      const pageB = pageEntry(2, "Page B");
+      let snap = {
+        conversationId: "conv-1",
+        pages: [pageA, pageB],
+        otherPages: [],
+        etag: "g1",
+      };
+      const { win, triggerPoll } = await mount(() => snap);
+      try {
+        const frame = win.document.getElementById("frame");
+        let srcSets = 0;
+        const origDesc = Object.getOwnPropertyDescriptor(
+          win.HTMLIFrameElement.prototype,
+          "src",
+        );
+        Object.defineProperty(frame, "src", {
+          get() {
+            return origDesc.get.call(this);
+          },
+          set(value) {
+            srcSets += 1;
+            origDesc.set.call(this, value);
+          },
+        });
+
+        // Select B, then have B vanish for 2 polls (including an unchanged poll) while A remains.
+        const tabs = [...win.document.querySelectorAll("#tabs [role='tab']")];
+        tabs[1].click();
+        assert.equal(frame.src, "http://127.0.0.1:41002/?t=abc");
+        srcSets = 0;
+
+        snap = {
+          conversationId: "conv-1",
+          pages: [pageA],
+          otherPages: [],
+          etag: "g2",
+        };
+        await triggerPoll();
+        assert.equal(frame.src, "http://127.0.0.1:41002/?t=abc");
+        assert.equal(srcSets, 0);
+        assert.equal(win.document.querySelectorAll("#tabs [role='tab']").length, 2);
+        assert.equal(
+          win.document
+            .querySelectorAll("#tabs [role='tab']")[1]
+            .getAttribute("aria-selected"),
+          "true",
+        );
+
+        snap = { unchanged: true };
+        await triggerPoll();
+        assert.equal(frame.src, "http://127.0.0.1:41002/?t=abc");
+        assert.equal(srcSets, 0);
+
+        // B comes back before the grace window expires -> stays on B and resets grace counter.
+        snap = {
+          conversationId: "conv-1",
+          pages: [pageA, pageB],
+          otherPages: [],
+          etag: "g3",
+        };
+        await triggerPoll();
+        assert.equal(frame.src, "http://127.0.0.1:41002/?t=abc");
+        assert.equal(srcSets, 0);
+      } finally {
+        win.close();
+      }
+    }
+
+    // Explicit stop removes the page once the transient-missing grace window expires
+    // (including when subsequent polls return unchanged: true).
     {
       let snap = {
         conversationId: "conv-1",
@@ -444,6 +517,15 @@ EOF
         assert.equal(frame.src, "http://127.0.0.1:41001/?t=abc");
 
         snap = { conversationId: "conv-1", pages: [], otherPages: [], etag: "r4" };
+        await triggerPoll();
+        assert.equal(frame.hidden, false);
+        assert.equal(frame.src, "http://127.0.0.1:41001/?t=abc");
+
+        snap = { unchanged: true };
+        await triggerPoll();
+        assert.equal(frame.hidden, false);
+        assert.equal(frame.src, "http://127.0.0.1:41001/?t=abc");
+
         await triggerPoll();
         assert.equal(frame.hidden, true);
         assert.equal(frame.src, "about:blank");

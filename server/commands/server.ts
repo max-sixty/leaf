@@ -64,7 +64,7 @@ const ServePayloadSchema = Schema.fromJsonString(
     bind: Schema.String,
     port: Schema.optionalKey(Schema.Int),
     lifetime: Schema.Literals(["session", "persistent"]),
-    requireEnabled: Schema.optionalKey(Schema.Boolean),
+    replaces: Schema.optionalKey(Schema.String),
   }),
 );
 

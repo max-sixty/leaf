@@ -536,6 +536,7 @@ describe("agents/wait-hooks-journeys", () => {
             `Leaf's note on \`leaf wait\` (${String(deliv["id"])}): ${p1}: server was down; restarted at ${infoUrl}`,
           ]);
           assert.strictEqual((yield* svcs.readService(p1))?.lifetime, "session");
+          yield* leafOk(["delivery", "ack", String(deliv["id"])], env);
 
           // 2. Reviving a persistent page keeps `lifetime: "persistent"`.
           const p2 = yield* createJourneyPage(p.join(root, "persistent-revive"));

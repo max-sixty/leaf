@@ -104,9 +104,10 @@ const prefixesOf = (source: Element): readonly string[] | undefined =>
 export const admitsVisualPart = (source: Element, id: string) =>
   Boolean(prefixesOf(source)?.some((prefix) => id !== prefix && id.startsWith(prefix)));
 
-/** Whether a part absent from the current state may still be drawn: on request, or
- * once the visual can. */
-export const drawsAbsentParts = (source: Element) => {
+/** Whether `source`'s `lfParts` itself reveals or finds absent parts (`reveal` or `find`).
+ *  Full check including Effect widgets on `Leaf` `Show`: `readings/widget-reveals.ts`,
+ *  `drawsAbsentParts`. */
+export const hasVisualPartReveal = (source: Element) => {
   const parts = partsOf(source);
   return Boolean(parts?.reveal || parts?.find);
 };

@@ -99,9 +99,9 @@ import {
 import { ThreadMark } from "/runtime/threads.js";
 import {
   asReadingRegion,
-  declare,
   renderHost,
   Kept,
+  Leaf,
   ReadingRegions,
   Tell,
   widgetProps,
@@ -189,7 +189,8 @@ const Message = UiSchema.TaggedEnum({
   DividerRead: { position: Schema.Number },
   DividerPressed: {},
   SliderClicked: {},
-  PictureRevealed: { part: Schema.String },
+  PictureRevealed: { trip: Schema.Number, part: Schema.String },
+  PictureShown: { trip: Schema.Number, part: Schema.String },
 });
 type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
@@ -386,9 +387,9 @@ export const shotQueries = Layer.suspend(() => {
 
 // The part of the shot a comment on one capture's picture names.
 const partOf = (side: typeof Side.Type) => `image:${side}`;
-// Shows a comment's picture as the user goes to it, and, since the stage can keep its box
-// while the frames in it move, says so when its captures or the reader's inspection change.
-const OfferPictures = Mount.makeStream(
+// Since the stage can keep its box while the frames in it move, says so when its
+// captures or the reader's inspection change.
+const OfferPictures = Mount.make(
   "OfferShotPictures",
   {
     args: {
@@ -400,18 +401,9 @@ const OfferPictures = Mount.makeStream(
     },
   },
   (stage: HTMLElement, _initial, changes) =>
-    Stream.merge(
-      listenEvents<Msg>((send) =>
-        declare(stage, {
-          lfParts: { reveal: (part) => send(Message.PictureRevealed({ part })) },
-        }),
-      ),
-      changes.pipe(
-        Stream.drop(1),
-        Stream.tap(() => Effect.sync(() => layoutChanged(stage))),
-        Stream.drain,
-      ),
-    ),
+    Stream.runForEach(Stream.drop(changes, 1), () =>
+      Effect.sync(() => layoutChanged(stage)),
+    ).pipe(Effect.as(Component.noop)),
 );
 // Hears which of its two names shot.css shows a capture by, its frame's or the header's;
 // both captures' change together.
@@ -470,6 +462,9 @@ const ShotModel = Schema.Struct({
   fit: Schema.NullOr(Schema.Number),
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
@@ -590,6 +585,15 @@ export const Shot = Html.component({
       provider: ShotKept,
       select: (_model, props) => props,
     },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? Message.PictureRevealed({ trip: ask.id, part: ask.key })
+          : undefined,
+      report: (model) => ({ shown: model.shown }),
+    },
   },
   // Outlines are computed only while enabled outside Pixels, and masks only while Pixels shows.
   queries: {
@@ -624,6 +628,7 @@ export const Shot = Html.component({
     fit: null,
     dragged: false,
     pixelsVisited: false,
+    shown: null,
   }),
   update: {
     NamesMoved: ($, { named }) => (named === $.model.named ? $ : $.evolve({ named })),
@@ -656,18 +661,21 @@ export const Shot = Html.component({
         keepChoices($.props, $.reads.kept, { position: position > 50 ? 0 : 100 }),
       );
     },
-    PictureRevealed: ($, { part }) => {
+    PictureRevealed: ($, { trip, part }) => {
       const side = sides.find((side) => partOf(side) === part);
+      if (!side) return $.evolve({ shown: { id: trip, at: null } });
       const { view, position } = choicesOf($.props, $.reads.kept);
-      if (!side || showsPicture({ view, position }, side)) return $;
+      if (showsPicture({ view, position }, side))
+        return $.evolve({ shown: { id: trip, at: part } });
       return $.run(
         keepChoices(
           $.props,
           $.reads.kept,
           view === "slider" ? { position: 100 - position } : { view: "pair" },
-        ),
+        ).pipe(Command.as(Message.PictureShown({ trip, part }))),
       );
     },
+    PictureShown: ($, { trip, part }) => $.evolve({ shown: { id: trip, at: part } }),
   },
   view: (h, inspected) => {
     // The options popover, named by an id no other shot gives its own.

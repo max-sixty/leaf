@@ -6,11 +6,7 @@ export { startNearWork } from "./readings/presentation.js";
 export { declarationFor, registry } from "./state/registry.js";
 export { readWidgetOutput } from "./state/widget-output.js";
 export { validationWidgetStates } from "./validation.js";
-export {
-  drawsAbsentParts,
-  visualPartProblems,
-  visualParts,
-} from "./state/visual-parts.js";
+export { visualPartProblems, visualParts } from "./state/visual-parts.js";
 // The one-shot reader a probe hands a public reader that takes `get` (widget-api.js).
 export { readAtom } from "./base/state-atom.js";
 export {
@@ -39,7 +35,7 @@ export {
   drawnItems,
 } from "./readings/anchor-resolution.js";
 // What a trip to a widget's place comes to, as travel asks it (`revealAddressed`).
-export { askWidget } from "./readings/widget-reveals.js";
+export { askWidget, drawsAbsentParts } from "./readings/widget-reveals.js";
 // What a link's preview names a place.
 export { readPlace } from "./annotations/place-preview.js";
 export {

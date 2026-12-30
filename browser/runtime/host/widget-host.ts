@@ -630,7 +630,8 @@ const WidgetHostLeaf = Html.component({
   update: {
     Moved: ($) => {
       const { phase, widget, hasOutputs } = $.props;
-      const { trip, invokes } = $.reads.trips;
+      const { trip, invokes, shows: wasShowing } = $.reads.trips;
+      const shows = $.collected.some((report) => "shown" in report);
       const show = showing(trip, $.collected);
       const answer = $.collected.find(({ shown }) => shown && shown.id === trip?.id);
       const at = answer?.shown?.at;
@@ -652,6 +653,7 @@ const WidgetHostLeaf = Html.component({
               }),
             ]
           : []),
+        ...(shows !== wasShowing ? [TripsFamily.set(widget, { shows })] : []),
         ...(ended === undefined ? [] : [TripsFamily.set(widget, { end: ended, at })]),
       );
     },

@@ -44,7 +44,6 @@ import {
 } from "../base/ui-marks.js";
 import {
   admitsVisualPart,
-  drawsAbsentParts,
   focusedVisualPart,
   revealVisualPart,
   visualPart,
@@ -85,7 +84,13 @@ import { AROUND, contextAround } from "./passage-search.js";
 import { SHOWN_WORDS } from "../state/kernel-facts.js";
 import { registry, tagsDeclaring } from "../state/registry.js";
 import { authoredElement } from "./references.js";
-import { askWidget, type Shown, type TravelledWidget } from "./widget-reveals.js";
+import {
+  answersShows,
+  askWidget,
+  drawsAbsentParts,
+  type Shown,
+  type TravelledWidget,
+} from "./widget-reveals.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { PRESSABLE, reveal } from "../dom/widget-elements.js";
 import { PRESSES, WORKS } from "../dom/control-selectors.js";
@@ -320,7 +325,7 @@ export function revealAddressed(
   mayReveal: () => boolean,
 ): Promise<void> | null {
   reveal(source, mayReveal);
-  if (revealVisualPart(source, key)) return null;
+  if (!answersShows(widget) && revealVisualPart(source, key)) return null;
   const release = holdRendering();
   return askWidget(widget, key).then((at) => {
     release();

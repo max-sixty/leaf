@@ -29,6 +29,8 @@
    the draw the answer came with has committed (readings/effect-root.js). */
 import { Atom, AtomRegistry, Effect, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
+import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
+import { hasVisualPartReveal } from "../state/visual-parts.js";
 import { widgetKey, type WidgetIdentity } from "../state/widget-output.js";
 import type { LeafInvoke } from "./widget-primitives.js";
 
@@ -54,11 +56,13 @@ type Trips = Readonly<{
   trip: Trip | null;
   settle: Settle | null;
   invokes: readonly LeafInvoke[];
+  shows: boolean;
 }>;
 type Press = Omit<LeafInvoke, "_tag" | "id">;
 type Move = Readonly<
   | { seat: symbol }
   | { unseat: symbol }
+  | { shows: boolean }
   | { ask: string | null; settle: Settle }
   | { invoke: Press }
   | { end: number; at?: Shown }
@@ -70,12 +74,17 @@ const UNSEATED: Trips = {
   trip: null,
   settle: null,
   invokes: [],
+  shows: false,
 };
 
 // An end ends only the trip it names, with its answer. A new seat, the seat's closing
 // and a new trip end the trip under way with none; a trip asked of a widget no seat
 // stands for ends at once.
 const moved = (trips: Trips, move: Move): Trips => {
+  if ("shows" in move) {
+    if (!trips.seat || trips.shows === move.shows) return trips;
+    return { ...trips, shows: move.shows };
+  }
   if ("invoke" in move) {
     if (!trips.seat) return trips;
     const asked = trips.asked + 1;
@@ -153,6 +162,19 @@ export const widgetRevealLayer = ({ id, scope }: TravelledWidget) =>
       );
     }),
   );
+
+/** Whether `widget` currently answers `Leaf` `Show` trips (reports `shown`). */
+export const answersShows = (widget: TravelledWidget): boolean =>
+  Boolean(
+    widget.id &&
+    documentRuntime.registry.get(tripsAtom(widgetKey(widget.scope, widget.id))).shows,
+  );
+
+/** Whether a visual part absent from `source`'s current state may still be drawn:
+ *  through `Leaf` `Show`, synchronous `lfParts.reveal`, or `lfParts.find`. */
+export const drawsAbsentParts = (source: Element): boolean =>
+  hasVisualPartReveal(source) ||
+  answersShows({ id: source.id, scope: PAGE_OUTPUT_SCOPE });
 
 export const keyedTrip = (
   trip: Trip | null,

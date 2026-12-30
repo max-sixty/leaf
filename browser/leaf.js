@@ -19,6 +19,7 @@ import {
 import {
   Application,
   pageStartup,
+  reporting,
   reportStartupFailure,
 } from "./runtime/page-startup.js";
 import { buildPageSource } from "./runtime/records/leaf-root.js";
@@ -28,7 +29,10 @@ import {
   marksSheet,
   annotationSheets,
 } from "./runtime/base/stylesheets.js";
-import { ServerClient } from "./runtime/transport/server-client.js";
+import {
+  ServerClient,
+
+} from "./runtime/transport/server-client.js";
 import { buildDocumentBaseLayer } from "./runtime/base/document-context.js";
 import { prepareDocument, warmWidgetModules } from "./runtime/records/widget-loader.js";
 import {
@@ -43,18 +47,8 @@ import { applicationLayer } from "./runtime/application.js";
 import { AnchorTravel } from "./runtime/records/app-services.js";
 import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
 import { renderReadiness } from "./runtime/state/semantic-state.js";
-import {
-  AtomRegistry,
-  Cause,
-  Context,
-  Effect,
-  Exit,
-  Fiber,
-  Layer,
-  Scope,
-} from "/vendor/effect-ui.js";
+import { AtomRegistry, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { withDevToolsFrame } from "./runtime/readings/effect-root.js";
-import { documentRuntime } from "./runtime/base/effect-runtime.js";
 import { captureInitialDocument } from "./runtime/features/version.js";
 import "./runtime/panel/page-about.js";
 import { AgeElement } from "./runtime/age.js";
@@ -104,27 +98,27 @@ const answerThreadCommand = Effect.gen(function* () {
   });
 });
 
-// The boot runs in a function, since a compiled module awaits nothing at its top
-// level (`js-top-level-await` in `server/source/js-lint.ts` says why). Its rejection names
-// an incomplete startup through the same boundary, wherever boot stopped.
-async function boot() {
-  if (document.documentElement.hasAttribute("data-lf-outdated")) return;
-  const entryScope = Scope.makeUnsafe();
-  const memoMap = Layer.makeMemoMapUnsafe();
-  const coreContext = buildDocumentBaseLayer(
-    document,
-    coreServicesLayer,
-    entryScope,
-    memoMap,
-  );
-  const config = Context.get(coreContext, DocumentConfig);
-  initializeServedDocument(config);
-  const serverClient = Context.get(coreContext, ServerClient);
-  try {
+// The boot runs as one scoped Effect launched once at the edge, since a compiled module
+// awaits nothing at its top level (`js-top-level-await` in `server/source/js-lint.ts`
+// says why). Its failure closes the scope before reporting the incomplete startup
+// through `ServerClient`'s scope-independent error runner (transport/server-client.js,
+// `runPageError`), wherever boot stopped.
+if (!document.documentElement.hasAttribute("data-lf-outdated")) {
+  let serverClient                                 ;
+  const startDocument = Effect.gen(function* () {
+    const coreContext = yield* buildDocumentBaseLayer(document, coreServicesLayer);
+    const config = Context.get(coreContext, DocumentConfig);
+    initializeServedDocument(config);
+    serverClient = Context.get(coreContext, ServerClient);
+
     const initialDocument = captureInitialDocument();
-    // Keep `entryScope` open if the registry names another layer: `sameLayer`
+    // Keep the scope open if the registry names another layer: `sameLayer`
     // starts `ServerClient`'s source probe to decide and run `location.reload()`.
-    if (!(await Effect.runPromiseWith(coreContext)(prepareDocument(initialDocument))))
+    if (
+      !(yield* prepareDocument(initialDocument).pipe(
+        Effect.provideContext(coreContext),
+      ))
+    )
       return;
 
     // A published shell may bundle the entry without publishing its source modules beside
@@ -159,42 +153,26 @@ async function boot() {
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
     // module graph through the ordinary document replacement and draft carry owners.
-    const overlaySelected = config.annotationMode === "overlay";
-    let annotationRenderer
-
-             = null;
-    if (overlaySelected) {
-      const overlayExit = await Effect.runPromise(
-        Effect.forkIn(
-          Effect.promise(
+    const annotationRenderer =
+      config.annotationMode === "overlay"
+        ? yield* Effect.promise(
             () => import("./runtime/annotations/annotation-overlay/index.js"),
-          ),
-          entryScope,
-        ).pipe(Effect.flatMap(Fiber.await)),
-      );
-      if (Exit.isFailure(overlayExit)) {
-        if (Cause.hasInterruptsOnly(overlayExit.cause)) return;
-        throw Cause.squash(overlayExit.cause);
-      }
-      annotationRenderer = overlayExit.value;
-    }
+          )
+        : null;
     if (validationEntry && annotationRenderer) {
       validationEntry.lfFloatingSelections = annotationRenderer.floatingSelections;
       validationEntry.lfAnchorBox = annotationRenderer.anchorBox;
     }
 
     // Opt-in developer preview (`leaf-dev preview --devtools`): dynamically load and
-    // acquire the preview-served `@effect/ui-devtools` layer in a scope-owned fiber before
+    // acquire the preview-served `@effect/ui-devtools` layer in the document scope before
     // publishing the complete document root Layer once. Shipped pages emit no
     // `effect-ui-devtools` meta tag and carry no DevTools library.
     const devToolsMeta = document.querySelector                 (
       'meta[name="effect-ui-devtools"]',
     );
     const envContext = devToolsMeta
-      ? await acquireEnvironment(
-          entryScope,
-          memoMap,
-          coreContext,
+      ? yield* acquireEnvironment(
           Effect.gen(function* () {
             const clientUrl = yield* Effect.sync(
               () => JSON.parse(devToolsMeta.content).client          ,
@@ -205,10 +183,9 @@ async function boot() {
             return withDevToolsFrame(document, loaded.devToolsLayer);
           }),
           (error) =>
-            serverClient.reportPageError(error, "Effect UI DevTools failed to start"),
-        )
+            serverClient .reportPageError(error, "Effect UI DevTools failed to start"),
+        ).pipe(Effect.provideContext(coreContext))
       : (Context.empty()                          );
-    if (!envContext) return;
 
     const baseAndEnv = Context.merge(coreContext, envContext);
     const rootLayer = Layer.mergeAll(
@@ -225,7 +202,7 @@ async function boot() {
     // Publish the initial page before `mountDocument` draws it into `<body>` (so `#fragment`
     // targets and form controls stand on first draw) and start preloading its widget modules.
     warmWidgetModules(initialDocument.fragment);
-    documentRuntime.registry.set(
+    Context.get(coreContext, AtomRegistry.AtomRegistry).set(
       pageSourceAtom,
       buildPageSource(initialDocument.fragment),
     );
@@ -233,7 +210,7 @@ async function boot() {
     // the host has (bootstrap.js).
     const start = {
       authored: deliveredRoot,
-      connection: await window.lfSampleConnection,
+      connection: yield* Effect.promise(async () => window.lfSampleConnection),
     };
     if (!config.offlineInteractive) defineIcon();
     else document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
@@ -241,7 +218,7 @@ async function boot() {
     // within the scope that holds what the application's owners hear, once the state
     // feed has applied the page's first answer, and then starts the page over what it
     // drew (runtime/page-startup.js).
-    await mountDocument(
+    yield* mountDocument(
       rootLayer,
       start,
       Effect.gen(function* () {
@@ -251,12 +228,14 @@ async function boot() {
         yield* feed.startFeed(answer);
       }),
       pageStartup({ scripts: initialDocument.scripts, bootIntent }),
-      entryScope,
-      memoMap,
     );
-  } catch (error) {
-    reportStartupFailure(error, serverClient);
-  }
-}
+  });
 
-boot().catch((error) => reportStartupFailure(error));
+  Effect.runFork(
+    startDocument.pipe(
+      Effect.andThen(Effect.never),
+      Effect.scoped,
+      reporting((error) => reportStartupFailure(error, serverClient)),
+    ),
+  );
+}

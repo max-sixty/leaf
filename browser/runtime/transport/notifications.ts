@@ -67,7 +67,7 @@
 
    The moments the icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the icon plays once for each, a repeat
-   included (panel/icon-gestures.js, `GESTURES`). A notice of the user's own command is
+   included (panel/icon-gestures.js). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. The user is still adding to these moments, so a change that adds a
    moment they notice asks whether the icon should answer it. */
@@ -93,6 +93,9 @@ import type { Words } from "../base/voice.js";
 export type Moment =
   | "notice"
   | "walk"
+  | "send"
+  | "resolve"
+  | "miss"
   | "error"
   | "delivery"
   | "version"
@@ -123,6 +126,7 @@ type NoticeOptions = {
   shown?: () => void;
   about?: string | null;
   holds?: boolean;
+  moment?: Moment;
 };
 type Notice = { message: Words; options: NoticeOptions };
 
@@ -333,7 +337,7 @@ export class Notifications extends Context.Service<
           );
           if (options.announce ?? true) announceInLayer(message);
           options.shown?.();
-          if (!background) gestureInLayer("notice");
+          if (!background) gestureInLayer(options.moment ?? "notice");
         }
 
         function noticeInLayer(message: Words, options: NoticeOptions = {}) {

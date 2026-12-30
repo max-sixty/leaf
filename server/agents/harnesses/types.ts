@@ -130,7 +130,8 @@ export interface HarnessInstance {
   /** The saved conversation that can be reopened once no process, `pid` or another,
    *  runs it. */
   readonly conversation?:
-    { readonly cwd: string; readonly pid?: number | undefined } | undefined;
+    | { readonly cwd: string; readonly pid?: number | undefined }
+    | undefined;
   readonly appServerPid?: number | undefined;
 }
 

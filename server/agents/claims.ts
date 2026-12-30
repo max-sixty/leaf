@@ -33,12 +33,7 @@ import {
 import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
-import {
-  PAGE_CLAIM,
-  type PageClaim,
-  type ResolvedClaim,
-  terminalPid,
-} from "./schemas";
+import { PAGE_CLAIM, type PageClaim, type ResolvedClaim, terminalPid } from "./schemas";
 import { isSessionLive, readClaims, Sessions } from "./sessions";
 
 /** Whether `claim` names `harness` (independent of liveness). */

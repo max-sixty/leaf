@@ -173,7 +173,10 @@ describe("agents/session-lifecycle contracts", () => {
           assert.strictEqual(after.generation, before.generation);
           assert.strictEqual(turnIdOf(after), "provider");
           assert.isTrue(after.providerNamedTurns);
-          assert.deepStrictEqual(after.owner, { kind: "conversation", pid: process.pid });
+          assert.deepStrictEqual(after.owner, {
+            kind: "conversation",
+            pid: process.pid,
+          });
         });
       }
 

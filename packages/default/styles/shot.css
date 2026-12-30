@@ -349,8 +349,8 @@ lf-shot {
   padding-block-end: var(--lf-sp-1);
 }
 /* A frame's name may carry author-written labels (`before-label` / `after-label`), so
-   it uses the UI heading font without `.lf-label`'s uppercase, keeping CSS units and
-   identifiers in their authored capitals (browser/elements.css). */
+   it uses the small font at weight 600 without `.lf-label`'s uppercase, keeping CSS
+   units and identifiers in their authored capitals (browser/elements.css). */
 .lf-shotcap {
   box-sizing: border-box;
   display: block;

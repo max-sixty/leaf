@@ -32,12 +32,12 @@
   inherits: true;
   initial-value: 120ms;
 }
-/* The curve a box that moves, grows or shrinks travels on, in a stylesheet's transition
-   and a script's motion alike (runtime/dom/motion.js, `playMotion`): a strong ease-out,
-   which covers most of the way in the first frames and settles softly, so the box
-   answers the change at once. It is the curve of the floating panel's box tween, which
-   the user singled out as the panel's best motion (runtime/chrome.css,
-   `--lf-motion-box-resize`). A tint or a fade keeps a curve of its own. */
+/* The curve a core box that moves, grows or shrinks travels on, in Leaf's own
+   stylesheets and scripted motion (`runtime/dom/motion.js`, `playMotion`): a strong
+   ease-out, which covers most of the way in the first frames and settles softly, so
+   the box answers the change at once. It is the curve of the floating panel's box
+   tween, which the user singled out as the panel's best motion (runtime/chrome.css,
+   `--lf-motion-box-resize`). Package stylesheets use plain `ease-out` directly. */
 @property --lf-motion-ease {
   syntax: "*";
   inherits: true;
@@ -257,13 +257,13 @@
      clear of an edge read it. It is a length of its own rather than --lf-sp-1, which
      a denser layout narrows below it. */
   --lf-clear: 4px;
-  /* The compact label every layer draws a small fact in: .lf-tag here and the
-     widgets' own badges in packages, and the runtime's outline chip. Its geometry is
-     these tokens and --lf-t-6, so a band of chips from different layers stands at one
-     height and one inset; each wearer states only its ground, ink, and where it sits.
-     A chip that draws a border adds it outside this geometry. A chip left inline in a
-     line of text takes the inset alone: an inline box paints its font's height whatever
-     its line-height, which there would only resize the holder's line. */
+  /* The compact label Leaf's core draws a small fact in: `.lf-tag` here and the
+     runtime's outline chip. Its geometry is these tokens and `--lf-t-6`, so a band of
+     core chips stands at one height and one inset; each wearer states only its ground,
+     ink, and where it sits. A chip that draws a border adds it outside this geometry. A
+     chip left inline in a line of text takes the inset alone: an inline box paints its
+     font's height whatever its line-height, which there would only resize the holder's
+     line. */
   --lf-chip-pad: 0 8px;
   --lf-chip-lh: 1.6;
   --lf-sp-1: 4px;
@@ -955,7 +955,7 @@
      names a state is the small font at 500, a path or error set verbatim is the small
      font in mono, and a shown file's name is the small font at 600 in mono. A box
      centres its words by layout, never with a line as tall as itself, so every leading
-     is a font's, except a chip's (`--lf-chip-lh`, above, written as `1.6` in packages).
+     is a font's, except a core chip's (`--lf-chip-lh`, above).
      `leaf-css/interface-font` fails a rule that sets a size, a leading or another
      family of its own. */
   --lf-font-ui: var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a menu, a dialog, a button, a widget's sentences */

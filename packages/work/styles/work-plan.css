@@ -56,7 +56,6 @@ lf-work-plan .lf-plan-line {
   inline-size: 100%;
   text-align: start;
   padding: var(--lf-sp-1);
-  font: var(--lf-font-ui);
   overflow-wrap: anywhere;
 }
 /* Row buttons already have a leading border. */

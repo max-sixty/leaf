@@ -191,7 +191,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       }
       .lf-tabstrip .lf-tab-btn {
         padding-inline: 1px;
-        font: var(--lf-font-ui);
         &:focus-visible > .lf-tab-name {
           --lf-ring-at: 0px;
         }

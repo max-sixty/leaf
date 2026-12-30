@@ -912,7 +912,6 @@ const OWN_FACE_ALLOWED = {
       "var(--lf-ui-lh)",
       "var(--lf-code-line)",
       "var(--lf-chip-lh)",
-      "1.6",
     ].includes(v),
 };
 

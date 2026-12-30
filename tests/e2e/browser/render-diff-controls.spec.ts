@@ -1391,7 +1391,7 @@ test("a file tree offers search only where its list scrolls", async ({
         '<lf-file-tree id="empty" source="empty"></lf-file-tree>' +
         '<lf-file-tree id="near" source="near" label="Near"></lf-file-tree>' +
         '<lf-file-tree id="short" source="short" label="Short"></lf-file-tree>',
-      { head: "<style>#near { --lf-file-tree-height: 110px; }</style>" },
+      { head: "<style>#near { --lf-file-tree-height: 125px; }</style>" },
     ),
     { packages: ["file-tree"] },
   );

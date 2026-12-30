@@ -225,7 +225,7 @@ test("interface-font holds lf- interface rules to declared theme fonts", () => {
     .lf-row { font: var(--lf-font-ui); }
     .lf-title { font: var(--lf-font-ui); font-weight: 600; }
     .lf-file { font: var(--lf-font-small); font-weight: 600; font-family: var(--lf-mono); }
-    .lf-chip { font: var(--lf-font-small); line-height: 1.6; }
+    .lf-chip { font: var(--lf-font-small); line-height: var(--lf-chip-lh); }
     .lf-code { font-family: var(--lf-mono); font-size: var(--lf-code-size); line-height: var(--lf-code-line); }
     .lf-tag { font-size: 0.9em; }
   `;

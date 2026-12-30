@@ -1028,18 +1028,12 @@ test("replies after Next question follow the card's end", async ({ page, serve }
   expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height + 1);
 });
 
-test("the answer to a press shows in a card over its words", async ({ page, serve }) => {
-  const question = {
-    ...LONG_THREAD[1],
-    text:
-      "Which layer first?\n\n" +
-      '<lf-options id="first">' +
-      '<lf-option id="first-menu" label="The menu">The menu</lf-option>' +
-      '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>' +
-      "</lf-options>",
-  };
+test("a card over its words shows the reply to an answer the user picked", async ({
+  page,
+  serve,
+}) => {
   const served = await serve(LOW_PASSAGE_PAGE, {
-    events: [LONG_THREAD_ROOT, question],
+    events: [LONG_THREAD_ROOT, ASKING_REPLY],
   });
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1054,17 +1048,24 @@ test("the answer to a press shows in a card over its words", async ({ page, serv
   const card = page.locator(".lf-margin-preview");
   await expect(card.locator("lf-options#first")).toBeFocused();
   await expect(card).toHaveAttribute("data-lf-thread-placement", "above");
+  await cardAtRest(page);
   const news = card.locator(".lf-thread-news");
+  const menu = card.locator("#first-menu");
 
-  await sending(page, "the pick", () => card.locator("#first-menu").click());
-  await appendAgentReply(served, LONG_THREAD_ROOT.id, "The menu goes first, then.");
-  await told(page);
+  // While the user chooses, the answers stay where they aim.
+  const stood = (await menu.boundingBox())!;
+  await agentSays(page, served, "Take your time.");
+  await expect(news).toHaveText("1 new");
+  expectNearObject((await menu.boundingBox())!, stood, 0.5);
+
+  await sending(page, "the pick", () => menu.click());
+  await agentSays(page, served, "The menu goes first, then.");
   await expect(card.locator(".lf-msg", { hasText: "goes first, then" })).toBeVisible();
   await expect(news).toHaveCount(0);
 
   // A message the user clicks into stays where they read it.
   await card.getByText("goes first, then").click();
-  await appendAgentReply(served, LONG_THREAD_ROOT.id, "The dialog follows it.");
+  await agentSays(page, served, "The dialog follows it.");
   await expect(news).toHaveText("1 new");
 });
 

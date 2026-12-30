@@ -945,12 +945,17 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow: auto;
     min-height: 0;
     margin-inline: calc(-1 * var(--lf-dialog-inset));
-    padding: 10px var(--lf-dialog-inset) 0;
+    /* Under a finger, Close and the first row's Copy, each on a line of its own, stand
+       far enough apart that neither's reach covers the other. */
+    padding: max(10px, var(--lf-aim-floor) - 1lh) var(--lf-dialog-inset) 0;
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
   }
+  /* The page's facts and its details start their values on one edge, whichever labels
+     each list holds and whether or not the details are shown. */
   .lf-about-body dl.lf-facts {
+    grid-template-columns: 7em minmax(0, 1fr);
     margin: 0;
   }
   .lf-about-body dd {
@@ -971,13 +976,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     white-space: nowrap;
   }
   .lf-about-body summary {
-    color: var(--lf-muted);
     font: inherit;
   }
   .lf-about-body details > .lf-facts {
     padding-top: var(--lf-sp-1);
   }
   .lf-about-body dd > .lf-symbol-action {
+    margin-block: calc(-1 * var(--lf-symbol-inset));
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
   .lf-about-body dd > small {

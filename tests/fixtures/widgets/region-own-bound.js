@@ -22,7 +22,7 @@ export default defineWidget(
         root.children(
           h.section
             .attr("id", "own")
-            .pipe(asReadingRegion({ name: "", bound: "start" }))
+            .pipe(asReadingRegion({ name: "", scrollable: "start" }))
             .attr(
               "style",
               "max-block-size:60px;overflow:auto;width:140px;white-space:nowrap",

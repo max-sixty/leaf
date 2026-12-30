@@ -111,7 +111,7 @@ export const widgetProps = {
   children: Schema.optional(SourceNodes),
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
   kept: Schema.optional(strictRef<Readonly<Record<string, unknown>>>(isRecord)),
-  exhibit: Schema.optional(Schema.Boolean),
+  readonly: Schema.optional(Schema.Boolean),
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
   activeView: Schema.optional(Schema.NullOr(Schema.String)),
@@ -321,12 +321,12 @@ export function withKeys<
   };
   // An answer with no message is one the browser gives itself.
   const answers = rows.filter(({ answer, message }) => answer && message !== undefined);
-  const { id: asking, exhibit } = (h.props ?? {}) as {
+  const { id: asking, readonly } = (h.props ?? {}) as {
     readonly id?: string;
-    readonly exhibit?: boolean;
+    readonly readonly?: boolean;
   };
   const question =
-    answers.length && asking && !exhibit ? questionScope(`widget:${asking}`) : null;
+    answers.length && asking && !readonly ? questionScope(`widget:${asking}`) : null;
   return ScopeKeys(h, {
     key: `keys:${title ?? ""}`,
     // The keys stand around the widget's own drawing, so a failure there is the
@@ -422,7 +422,7 @@ const ContributeMount = Mount.makeStream(
       Effect.gen(function* () {
         const element = drawerOf(node);
         const send = (message: unknown) => Queue.offerUnsafe(queue, message);
-        const margins = !!element && !element.matches("[data-lf-exhibit] *");
+        const margins = !!element && !element.matches("[data-lf-readonly] *");
         let drawn: DrawnContribution<unknown> = {};
         let registration: ReturnType<typeof registerContribution> | null = null;
         const read = (): ReadingOptions => {

@@ -114,7 +114,7 @@ const sameShadowConfig = (
 };
 
 /** Whether two `SourceElement` trees represent identical authored markup, reading past
- *  revision delivery roots and checking inherited render context (`inExhibit`). */
+ *  revision delivery roots and checking inherited render context (`inReadonly`). */
 function sameSource(
   before: SourceElement,
   after: SourceElement,
@@ -125,7 +125,7 @@ function sameSource(
     before.tag !== after.tag ||
     (before.ns ?? "") !== (after.ns ?? "") ||
     Boolean(before.opaque) !== Boolean(after.opaque) ||
-    Boolean(before.inExhibit) !== Boolean(after.inExhibit) ||
+    Boolean(before.inReadonly) !== Boolean(after.inReadonly) ||
     Boolean(before.view) !== Boolean(after.view) ||
     (before.markup === undefined) !== (after.markup === undefined) ||
     !sameShadowConfig(before.shadow, after.shadow)

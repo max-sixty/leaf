@@ -179,10 +179,10 @@ describe("Authored markup & sample contracts", () => {
           [
             PAGE.replace(
               "<h2>Plan</h2>",
-              '<h2>Plan</h2><pre data-bound="bottom">log</pre>',
+              '<h2>Plan</h2><pre data-scrollable="bottom">log</pre>',
             ),
             "<pre>",
-            "data-bound",
+            "data-scrollable",
             "bottom",
             ["start", "end"],
           ],

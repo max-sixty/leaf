@@ -1022,7 +1022,7 @@ export function ensureSampleRuntime(
   return Effect.suspend(() => {
     if (entry.sampleRuntime) return entry.sampleRuntime;
     return Effect.cached(
-      Layer.buildWithMemoMap(SampleRuntime.layer, entry.memoMap, entry.scope).pipe(
+      Layer.buildWithScope(SampleRuntime.layer, entry.scope).pipe(
         Effect.provide(
           entry.context
 

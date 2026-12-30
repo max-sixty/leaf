@@ -1041,7 +1041,7 @@ function toolbar(
       h.div
         .attrs(offer("div", "lf-shot-tools"))
         .children(
-          !props.exhibit && props.surface !== "message"
+          !props.readonly && props.surface !== "message"
             ? ThreadMark(h, { key: "comment", props: { class: "lf-shot-comment" } })
             : null,
           aligned &&

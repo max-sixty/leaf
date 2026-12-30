@@ -639,7 +639,7 @@ summary {
 }
 /* In a box read from its end, as a chat is, the reply box keeps to the box's foot while
    the user reads further up. */
-[data-lf-bound="end"] .lf-thread-reply {
+[data-lf-scrollable="end"] .lf-thread-reply {
   position: sticky;
   inset-block-end: 0;
   padding-block-end: var(--lf-sp-2);

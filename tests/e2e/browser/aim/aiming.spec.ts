@@ -646,8 +646,8 @@ test("a mark a clip would cut stands inside its box", async ({ page, serve }) =>
   <tr><th>A wide table the scroller leaves room round</th></tr></table></div>
 <div style="overflow-x: auto"><p><a id="link" href="#flush">A link that opens a
   line</a> in a scroll area.</p></div>
-<div data-bound="start"><p id="bounded">A paragraph opening a bounded block.</p></div>
-<figure data-bound="start"><p id="bounded-figure">A paragraph opening a bounded
+<div data-scrollable="start"><p id="bounded">A paragraph opening a bounded block.</p></div>
+<figure data-scrollable="start"><p id="bounded-figure">A paragraph opening a bounded
   figure.</p></figure>
 `,
     ),
@@ -666,7 +666,7 @@ test("a mark a clip would cut stands inside its box", async ({ page, serve }) =>
       const offset = parseFloat(s.outlineOffset);
       const grow = offset + parseFloat(s.outlineWidth);
       const r = box.getBoundingClientRect();
-      const c = box.closest("div, [data-bound]")!.getBoundingClientRect();
+      const c = box.closest("div, [data-scrollable]")!.getBoundingClientRect();
       const whole =
         r.left - grow >= c.left - 0.5 &&
         r.right + grow <= c.right + 0.5 &&

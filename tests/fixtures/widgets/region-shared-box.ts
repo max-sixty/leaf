@@ -27,10 +27,10 @@ export default defineWidget(
       const held = box.pipe(
         asReadingRegion(
           shown === 0
-            ? { name: "", bound: "" }
+            ? { name: "", scrollable: "" }
             : shown % 2
-              ? { name: "reader", subject: "a", bound: "" }
-              : { name: "reader", bound: "" },
+              ? { name: "reader", subject: "a", scrollable: "" }
+              : { name: "reader", scrollable: "" },
         ),
       );
       return drawRoot(h, (root) =>

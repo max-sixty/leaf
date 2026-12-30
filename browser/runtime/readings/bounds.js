@@ -1,5 +1,5 @@
-/* Compiled from bounds.ts by build/typescript.mjs; edit that file. */ /* A block Leaf bounds (`bound`, or data-bound on an occurrence, painted as
-   data-lf-bound) holds its own height and scrolls inside it: the theme bounds whatever
+/* Compiled from bounds.ts by build/typescript.mjs; edit that file. */ /* A block Leaf bounds (`scrollable`, or data-scrollable on an occurrence, painted as
+   data-lf-scrollable) holds its own height and scrolls inside it: the theme bounds whatever
    box wears the mark. Where a view draws the block bounded, this module also makes the
    box a reading region and keeps an `end` bound's place.
 
@@ -33,17 +33,17 @@
    positioning effect and warns of it.
 
    The box that scrolls is the bounded element, unless a descendant wears
-   `data-lf-bound-box` — a captured document scrolls its listing under a caption that
+   `data-lf-scroll-box` — a captured document scrolls its listing under a caption that
    stays put, and a feed scrolls its list under its toggle. The first matching box outside
-   nested bounds is the region's body, and the bounded host is marked `data-lf-bound-inner`
+   nested bounds is the region's body, and the bounded host is marked `data-lf-scroll-inner`
    so `base.css` moves the bound off the host onto that box.
 
    The view that draws a bounded block holds it, from the Mount on the block
-   (`ReadingRegion`'s `bound`, reading-regions.js): the authored tree for a page's or a
+   (`ReadingRegion`'s `scrollable`, reading-regions.js): the authored tree for a page's or a
    message's block, the Seat for a widget its declaration bounds, and a widget's own view
    through `asReadingRegion`. The Mount holds the block (`holdBound`) while its view
    bounds it, holding it afresh when the bound changes, and the hold watches the block
-   for what it holds, its size and its own hidden state. A `data-lf-bound` no view draws,
+   for what it holds, its size and its own hidden state. A `data-lf-scrollable` no view draws,
    as one a page's script writes, bounds the box in CSS alone. The Mount starts as the
    block's draw commits, before the page paints it, so an `end` log opens at its end
    rather than at its top and then jumping.
@@ -64,10 +64,10 @@ import { followEnd, scrollToEnd } from "../dom/scrolling.js";
 import { marks } from "../state/kernel-facts.js";
 
 
-const BOUND = marks.bound.attribute;
+const BOUND = marks.scrollable.attribute;
 const BOUNDED = `[${BOUND}]`;
-const BOUND_BOX = "data-lf-bound-box";
-const BOUND_INNER = RUNTIME_PAINT_ATTRIBUTE.boundInner;
+const BOUND_BOX = "data-lf-scroll-box";
+const BOUND_INNER = RUNTIME_PAINT_ATTRIBUTE.scrollInner;
 
 
 // Each hold by the box that scrolls it, while it does.

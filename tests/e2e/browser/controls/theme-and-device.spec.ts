@@ -1018,7 +1018,7 @@ test("body padding reset preserves safe-area head room without overflow or stick
 const CODE_SURFACES = leafPage(
   "Code surfaces",
   `<h1>Code surfaces</h1>
-<lf-code id="code" hi="2"><pre><code class="language-python">def route(weather):
+<lf-code id="code" highlight="2"><pre><code class="language-python">def route(weather):
     return "terrace" if weather == "rain" else "courtyard"
 </code></pre><lf-note at="1">Rain moves the party under cover.</lf-note></lf-code>
 <pre id="plain"><code class="language-python">limit = 2  # doubled</code></pre>
@@ -1102,7 +1102,7 @@ function readCodeContrast(page: Page) {
           contrast(line, { pseudo: "::before" }),
         ],
       ),
-      ["the highlighted line", contrast(code.querySelector("[data-lf-hi]")!)],
+      ["the highlighted line", contrast(code.querySelector("[data-lf-highlighted]")!)],
       [
         "the code note",
         contrast(document.querySelector("#code .lf-code-note")!, { card: "::before" }),

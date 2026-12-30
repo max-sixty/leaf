@@ -194,7 +194,7 @@ function hearRest(
       const thing = at(target);
       if (pointerType === "touch" || !thing || thing === at(relatedTarget)) return;
       clearTimeout(wait);
-      if (shown()) rests(thing);
+      if (node.querySelector(".lf-preview") !== null || shown()) rests(thing);
       else wait = setTimeout(() => rests(thing), rest);
     },
     options,

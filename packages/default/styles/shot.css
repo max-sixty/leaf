@@ -30,9 +30,12 @@ lf-shot {
   container: lf-shot / inline-size;
   --lf-shot-gap: var(--lf-sp-2);
   --lf-shot-label-height: var(--lf-line);
-  --lf-shot-toolbar-pad: max(var(--lf-sp-1), var(--lf-reach-room));
-  /* Keep the shared image frame's shadow inside the stage's scrollport. */
-  --lf-shot-frame-room: calc(var(--lf-raise-1-drop) + var(--lf-raise-1-blur));
+  --lf-shot-toolbar-pad: max(
+    var(--lf-sp-1),
+    (var(--lf-aim-floor) - var(--lf-line)) / 2
+  );
+  /* Keep the shared image frame's shadow inside the stage's scrollport (2px drop + 8px blur). */
+  --lf-shot-frame-room: 10px;
   /* The height the shot and its toolbar fit: the screen's, or the shot's own where it
      holds one (below). */
   --lf-shot-height-room: 100svh;
@@ -43,7 +46,7 @@ lf-shot,
 .lf-shot-toolbar,
 .lf-shotstage {
   /* Its tallest control, the views or the Comment button. */
-  --lf-shot-controls-height: max(var(--lf-chooser), var(--lf-margin-entry));
+  --lf-shot-controls-height: max(calc(var(--lf-line) + 6px), var(--lf-aim-floor));
   --lf-shot-toolbar-height: calc(
     var(--lf-shot-controls-height) + 2 * var(--lf-shot-toolbar-pad)
   );
@@ -176,8 +179,8 @@ lf-shot {
 .lf-shotchoice {
   display: flow-root;
   font: inherit;
-  /* Its mark stands on the scale choices' edge (controls.css, `--lf-choice-pad`). */
-  margin-inline-start: calc(-1 * var(--lf-choice-pad));
+  /* Its mark stands on the scale choices' edge. */
+  margin-inline-start: calc(-1 * max(var(--lf-sp-1), var(--lf-focus-ring-room)));
 }
 .lf-shotchoice[hidden] {
   display: none;
@@ -196,7 +199,7 @@ lf-shot {
   padding-block-start: var(--lf-sp-2);
   display: flex;
   align-items: center;
-  gap: var(--lf-choice-gap);
+  gap: 0.5em;
 }
 .lf-shot-pixel-key > * {
   font: inherit;
@@ -205,9 +208,9 @@ lf-shot {
 .lf-shot-key-swatch {
   inline-size: 0.75em;
   block-size: 0.75em;
-  margin-inline: calc((var(--lf-choice-mark) - 0.75em) / 2);
+  margin-inline: calc((round(1.25em, 1px) - 0.75em) / 2);
   flex: none;
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
 }
 /* The source blocks and controls fit one row down to this width, including
    touch targets. Reserve a second row only below that combined width. */
@@ -232,7 +235,7 @@ lf-shot {
   .lf-shot-actions {
     flex-wrap: wrap;
     justify-content: space-between;
-    row-gap: var(--lf-wrap-row-gap);
+    row-gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-line));
   }
   /* A view that wrapped below the others would stand inside their touch targets and
      push the images down, so here the views give up their gap and, last, a little of
@@ -618,7 +621,7 @@ lf-shot {
   > :is(.lf-shot-toolbar, .lf-shotstage) {
     --lf-shot-stacked: 1px;
     --lf-shot-toolbar-height: calc(
-      var(--lf-margin-entry) + 2 * var(--lf-shot-toolbar-pad)
+      max(32px, var(--lf-aim-floor)) + 2 * var(--lf-shot-toolbar-pad)
     );
     --lf-shot-canvas-width: 100%;
   }

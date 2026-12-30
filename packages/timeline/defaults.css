@@ -20,11 +20,11 @@ lf-run::before {
   font-weight: 600;
 }
 lf-run > lf-lane {
-  margin-inline-start: var(--lf-list-inset);
+  margin-inline-start: 24px;
 }
 lf-event {
   display: list-item;
-  margin-inline-start: var(--lf-list-inset);
+  margin-inline-start: 24px;
 }
 lf-event::before {
   content: attr(at) " ms: " attr(label);
@@ -83,8 +83,7 @@ lf-event::before {
   padding-inline-end: var(--lf-sp-2);
   padding-block-end: 2px;
   border-block-start: 1px solid var(--lf-rule);
-  font-weight: 600;
-  line-height: var(--lf-ui-lh);
+  font: var(--lf-font-heading);
 }
 .lf-timeline-controls,
 .lf-timeline-ruler,
@@ -161,7 +160,7 @@ lf-event::before {
 .lf-timeline-words {
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: var(--lf-ui-lh);
+  font: var(--lf-font-status);
 }
 .lf-timeline-label[data-lf-place="flip"] {
   translate: -100% 0;
@@ -169,7 +168,8 @@ lf-event::before {
   border-inline-start: 0;
   border-inline-end: 2px solid var(--lf-timeline-tone);
 }
-.lf-timeline-event[data-lf-state="current"] .lf-timeline-label {
+.lf-timeline-event[data-lf-state="current"] .lf-timeline-label,
+.lf-timeline-event[data-lf-state="current"] .lf-timeline-words {
   font-weight: 600;
 }
 .lf-timeline-mark {
@@ -181,7 +181,7 @@ lf-event::before {
   inset-block-end: 6px;
   block-size: 10px;
   inline-size: max(4px, var(--lf-timeline-span) * (100% - 2 * var(--lf-axis-edge)));
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
   border: 1px solid var(--lf-timeline-tone);
   box-sizing: border-box;
   /* Done up to the playhead, open after it. */

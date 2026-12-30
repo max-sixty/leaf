@@ -127,9 +127,10 @@ lf-table > table > tbody > tr,
   inset: 0;
 }
 .lf-table-mark {
+  --lf-table-mark: round(1.25em, 1px);
   cursor: pointer;
   display: inline-grid;
-  grid-template-columns: var(--lf-choice-mark);
+  grid-template-columns: var(--lf-table-mark);
   justify-content: center;
   align-items: center;
   block-size: calc(1lh + 16px);
@@ -138,7 +139,7 @@ lf-table > table > tbody > tr,
   content: "";
   grid-area: 1 / 1;
   box-sizing: border-box;
-  block-size: var(--lf-choice-mark);
+  block-size: var(--lf-table-mark);
   border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-ground));
   border-radius: 50%;
 }
@@ -158,7 +159,7 @@ lf-table > table > tbody > tr,
 @media (hover: hover) {
   /* A ground, since WebKit paints no shadow (`--lf-offer-hover-shadow`) on a table row. */
   lf-table > table > tbody > tr[data-lf-row]:hover {
-    background: var(--lf-offer-hover);
+    background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
   }
   /* Ink, as on an option's mark. A recommended answer keeps its blue, which says what it
    * is. */
@@ -289,7 +290,7 @@ lf-table > table > tbody > tr,
     display: none;
   }
   .lf-table-mark {
-    grid-template-columns: var(--lf-choice-mark) auto;
+    grid-template-columns: var(--lf-table-mark) auto;
     column-gap: var(--lf-sp-1);
     block-size: auto;
     min-block-size: var(--lf-aim-floor);

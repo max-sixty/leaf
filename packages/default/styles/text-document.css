@@ -220,7 +220,6 @@ lf-text-document .lf-text-document-view[hidden] {
     --lf-top: var(--lf-top-start);
     --lf-top-covered: var(--lf-top-start);
     --lf-landing-room: 0px;
-    --lf-track-scroll-behavior: flow;
   }
   html[data-lf-interactive]
     lf-text-document:not(
@@ -288,7 +287,7 @@ lf-text-document .lf-text-document-listing > pre {
 }
 lf-text-document .lf-text-document-listing::after {
   z-index: 1;
-  border-radius: 0 0 var(--lf-r-in) var(--lf-r-in);
+  border-radius: 0 0 calc(var(--lf-r) - 1px) calc(var(--lf-r) - 1px);
 }
 
 /* Source and preview share one inspection viewport, whose height the preview sets

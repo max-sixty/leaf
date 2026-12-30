@@ -77,7 +77,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     lf-tabs {
       --lf-tabs-top-outer: var(--lf-top);
       --lf-tabstrip-pad: 8px;
-      --lf-tab-corner: var(--lf-r-in);
+      --lf-tab-corner: calc(var(--lf-r) - 1px);
       --lf-tab-ring-out: 0px;
       --lf-tab-list-gap: var(--lf-landing-room);
     }
@@ -202,7 +202,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     @media (hover: hover) {
       .lf-tabstrip .lf-tab-btn:not([aria-selected="true"]):hover > .lf-tab-name {
         color: var(--lf-ink-2);
-        box-shadow: var(--lf-offer-hover-shadow);
+        box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--lf-ink) 7%, transparent);
       }
     }
     :is(.lf-tabbar-step, .lf-tabbar-toggle):dir(rtl) > svg {
@@ -430,12 +430,13 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       }
     }
     lf-tabs[list="side"][data-lf-views] > .lf-tabstrip:popover-open {
+      --lf-tabs-anchor-visible: anchors-visible;
       position: fixed;
       position-anchor: --lf-tabbar;
       position-area: block-end span-inline-end;
       position-try-fallbacks:
         --lf-tabstrip-above, --lf-tabstrip-below-fit, --lf-tabstrip-above-fit;
-      position-visibility: var(--lf-anchor-visible);
+      position-visibility: var(--lf-tabs-anchor-visible);
       align-self: normal;
       inline-size: min(18rem, calc(anchor-size(width) * 0.85));
       max-block-size: min(40rem, max(12rem, calc(100% - 5rem - 4px)));
@@ -445,6 +446,11 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       --lf-ground: var(--lf-field);
       &::backdrop {
         background: var(--lf-shade);
+      }
+    }
+    @supports (position-visibility: anchor-visible) {
+      lf-tabs[list="side"][data-lf-views] > .lf-tabstrip:popover-open {
+        --lf-tabs-anchor-visible: anchor-visible;
       }
     }
     /* A backdrop of a popover takes no press, so a tap on the shaded page would close the

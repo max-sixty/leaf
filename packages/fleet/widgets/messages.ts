@@ -333,7 +333,7 @@ export const Messages = Html.component({
             .children(
               h.span.class("lf-row-lead").children(
                 h.span
-                  .class("lf-unread-dot")
+                  .class("lf-fleet-unread")
                   .attr("data-lf-turn", talk?.turn === "user" ? "user" : undefined)
                   .attr("role", talk?.unread ? "img" : undefined)
                   .attr("aria-label", talk?.unread ? "Unread" : undefined),

@@ -41,7 +41,7 @@ lf-metric[view="spark"] {
   print-color-adjust: exact;
   box-sizing: border-box;
   block-size: 100%;
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
   background: var(--lf-rule);
   overflow: clip;
 }

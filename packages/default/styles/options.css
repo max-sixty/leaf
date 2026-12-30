@@ -36,7 +36,8 @@
 
 lf-options {
   --lf-option-line: 1lh;
-  --lf-option-mark: var(--lf-choice-mark);
+  --lf-option-mark: round(1.25em, 1px);
+  --lf-option-key-size: calc(round(var(--lf-t-6) * 1.478 + 2px, 1px));
   --lf-option-lead: calc(var(--lf-option-mark) + 0.65em);
   --lf-option-pad: 12px;
   --lf-option-pad-inline: 14px;
@@ -250,7 +251,7 @@ lf-option > [part~="mark"] {
 }
 lf-options[multiple] > lf-option > [part~="mark"],
 lf-options[multiple] > [part~="write"]::before {
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
 }
 lf-option > [part~="mark"]:empty::before,
 lf-options > [part~="write"]::before {
@@ -278,7 +279,8 @@ lf-option > [part~="key"],
 lf-options > [part~="write"] > [part~="key"],
 lf-options > [part~="done"] [part~="key"] {
   inset-inline-start: calc(
-    var(--lf-option-pad-inline) + (var(--lf-option-mark) - var(--lf-key-badge-size)) / 2
+    var(--lf-option-pad-inline) + (var(--lf-option-mark) - var(--lf-option-key-size)) /
+      2
   );
 }
 lf-option > [part~="key"][data-lf-key-face] + [part~="mark"],
@@ -293,7 +295,7 @@ lf-options > [part~="done"] :is([part~="key"], .lf-picked) {
 }
 /* Placed from the option's own content, which a page's padding moves with the mark. */
 lf-option > [part~="key"] {
-  margin-block-start: calc((var(--lf-option-line) - var(--lf-key-badge-size)) / 2);
+  margin-block-start: calc((var(--lf-option-line) - var(--lf-option-key-size)) / 2);
 }
 /* The block an option is about (its `for`), named as the chrome names it. It floats to the
  * end of the words' last line where it fits there, and drops under them where it doesn't.
@@ -533,9 +535,6 @@ lf-options > [part~="write"] {
     );
     --lf-compose-pad-inline-end: var(--lf-option-pad-inline);
     position: static;
-  }
-  & .lf-compose-placeholder {
-    font: inherit;
   }
 }
 /* Done ends a question that takes several answers. Its word clears its digit and

@@ -38,7 +38,7 @@
    A request can wait forever on a connection that died without a word, as one to a
    server that hangs or across a network that changed. So every read of the page's state
    and drafts, and every write of an event or a draft, ends as a lost request
-   (`whileAnswering`) when the page's news stream fails, the sign that the server no
+   (`whileAnswering`) when the page's freshness stream fails, the sign that the server no
    longer answers (host/state-feed.js, `abandonRequests`), and at `ANSWER_TIMEOUT_MS`
    where no stream stands to say so. Each is asked again as any lost request is, and a
    gesture's attempt keeps a send the server did take from being logged twice.

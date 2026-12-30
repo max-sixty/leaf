@@ -227,6 +227,24 @@ describe("server/pages/vendoring", () => {
               "with the old `drafts.json` copied in",
             );
           }
+          // Even when an earlier check (unknown event kind) fires first, pageUnreadable
+          // still sees that drafts.json is unreadable and never tells the agent to copy it in.
+          yield* fs.writeFileString(
+            pathService.join(pageDir, EVENTS_FILE),
+            `${JSON.stringify({ id: "e1", kind: "future_event", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
+          );
+          const bothUnreadable = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(bothUnreadable._tag).toBe("Failure");
+          if (bothUnreadable._tag === "Failure") {
+            expect(bothUnreadable.failure.message).toContain("future_event");
+            expect(bothUnreadable.failure.message).toContain(
+              "leaving the old `drafts.json` in the moved directory rather than copying it in",
+            );
+            expect(bothUnreadable.failure.message).not.toContain(
+              "with the old `drafts.json` copied in",
+            );
+          }
+          yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
           const staticChecked = yield* checkPageStatic(pageDir);
           expect(staticChecked.status).toBe(1);
           expect(
@@ -237,7 +255,9 @@ describe("server/pages/vendoring", () => {
           yield* fs.remove(draftsPath);
 
           // pageUnreadable({ damaged: true }) emits the damaged-package guidance instead
-          const damaged = pageUnreadable("package broke", pageDir, { damaged: true });
+          const damaged = yield* pageUnreadable("package broke", pageDir, {
+            damaged: true,
+          }).pipe(Effect.flip);
           expect(damaged.reason).toContain(
             "The next hook after the repair hands over what the user said there.",
           );

@@ -58,7 +58,7 @@ import {
 import type {
   DraftsHostReplaces,
   DraftsStore,
-} from "../../server/serving/drafts-store";
+} from "../../server/records/drafts-store";
 import {
   type PageRouteServices,
   type PageRouterEffect,

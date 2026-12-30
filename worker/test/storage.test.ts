@@ -15,7 +15,7 @@ import {
   SOURCE_TEMPLATE_OPEN,
 } from "../../server/serving/document-markers";
 import type { PagePublication, StoreRecords } from "../server/protocol";
-import { DraftsStoreSchema, type DraftsStore } from "../../server/serving/drafts-store";
+import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
 import { sqliteStorage } from "./sqlite";
 
 // The size the container cuts a file into (`worker/server/storage.ts`).

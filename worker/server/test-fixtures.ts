@@ -13,7 +13,7 @@ import { LiveServingLayer } from "../../server/serving-layer";
 import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
 import { withPageTransaction } from "../../server/records/transaction";
-import type { DraftsStore } from "../../server/serving/drafts-store";
+import type { DraftsStore } from "../../server/records/drafts-store";
 import { NoopWakeLayer } from "../../server/serving/serving-test-helpers";
 import { sha256Hex } from "../../server/storage/state-home";
 import { SITE_MANIFEST } from "./constants";

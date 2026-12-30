@@ -567,7 +567,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         // A log of another shape fails its own page, not every page the session holds.
         (reading, pageDir) =>
           Effect.catchDefect(reading, (defect) =>
-            Effect.fail(pageUnreadable(String(defect), pageDir)),
+            withFsPath(pageUnreadable(String(defect), pageDir)),
           ),
       );
 

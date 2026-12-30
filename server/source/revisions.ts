@@ -24,9 +24,11 @@ import {
   formatFindingText,
   toStructuredFinding,
 } from "../platform/refusals";
+import { DraftsStoreSchema } from "../records/drafts-store";
 import { type EventRecord, parseEvents } from "../records/events";
 import type { ServedRevision } from "../records/served-readings";
 import {
+  DRAFTS_FILE,
   EVENTS_FILE,
   REVISIONS_DIR,
   atomicReplaceFiles,
@@ -258,15 +260,32 @@ const cssSyntaxRefusal = (err: CssFinding): StructuredFinding => ({
   text: formatFindingText(err.text, CAPTURED_KEEPS),
 });
 
-export const pageUnreadable = (
+const decodeDraftsStoreJson = Schema.decodeUnknownResult(
+  Schema.fromJsonString(DraftsStoreSchema),
+);
+
+const hasUnreadableDrafts = Effect.fnUntraced(function* (
+  pageDir: string,
+): Effect.fn.Return<boolean, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const text = yield* fs.readFileString(pathService.join(pageDir, DRAFTS_FILE)).pipe(
+    Effect.catchIf(isAbsentError, () => Effect.undefined),
+    Effect.orElseSucceed(() => null),
+  );
+  if (text === undefined) return false;
+  if (text === null) return true;
+  return Result.isFailure(decodeDraftsStoreJson(text));
+});
+
+export const pageUnreadable = Effect.fn("revisions.pageUnreadable")(function* (
   reason: string,
   pageDir: string,
-  options?: {
-    readonly damaged?: boolean | undefined;
-    readonly unreadableDrafts?: boolean | undefined;
-  },
-): RefusedError => {
-  const draftsStep = options?.unreadableDrafts
+  options?: { readonly damaged?: boolean | undefined },
+): Effect.fn.Return<never, RefusedError, FileSystem.FileSystem | Path.Path> {
+  const unreadableDrafts =
+    options?.damaged === true ? false : yield* hasUnreadableDrafts(pageDir);
+  const draftsStep = unreadableDrafts
     ? "leaving the old `drafts.json` in the moved directory rather than copying it in. " +
       "It holds words the user hasn't sent, so tell them where it is rather than " +
       "reading it or putting those words in the page or your messages. Then "
@@ -285,12 +304,12 @@ export const pageUnreadable = (
       `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
       "`service.json`, and check that `leaf page state` lists under " +
       "`questions` only what is still open.";
-  return new RefusedError({
+  return yield* new RefusedError({
     reason:
       `Leaf can't read the page: ${reason}. ` +
       `\`leaf page events ${pageDir}\` still prints its log. ${repair}`,
   });
-};
+});
 
 const dedupFindings = (
   findings: ReadonlyArray<StructuredFinding>,
@@ -1079,7 +1098,8 @@ export const artifactVocabularyInputs = (
     readonly declarations: string | undefined;
     readonly widgets: ReadonlyArray<string>;
   },
-  RefusedError
+  RefusedError,
+  FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
     const declared = artifact.resources.get(PAGE_DECLARATIONS)?.data;

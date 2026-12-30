@@ -60,7 +60,7 @@ import {
   SOURCE_TEMPLATE_OPEN,
   jsonScript,
 } from "../../server/serving/document-markers";
-import { DraftsStoreSchema, type DraftsStore } from "../../server/serving/drafts-store";
+import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
 import { SITE_ORIGIN } from "../server/constants";
 import {
   DigestSchema,

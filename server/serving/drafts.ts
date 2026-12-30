@@ -34,7 +34,7 @@ import {
   type DraftsStore,
   DraftsStoreSchema,
   type StoredDraftRecord,
-} from "./drafts-store";
+} from "../records/drafts-store";
 
 export class DraftsHostError extends Schema.TaggedError<
   DraftsHostError,

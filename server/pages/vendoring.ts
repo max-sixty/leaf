@@ -171,7 +171,6 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
       pageUnreadable(
         `this Leaf can't read its unsent drafts in ${draftsPath}`,
         pageDir,
-        { unreadableDrafts: true },
       ),
     ),
   );

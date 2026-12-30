@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import {
   DraftsHostReplacesSchema,
   DraftsStoreSchema,
-} from "../../server/serving/drafts-store";
+} from "../../server/records/drafts-store";
 
 /** Answers once the container's server is listening. */
 export const HEALTH_PATH = "/health";

@@ -647,7 +647,7 @@ const makePanelStoreService = Effect.gen(function* () {
   };
   // Whether the panel stands widened: a thread view widens on its head's Expand press
   // (and stays wide across replies and thread switches until the panel closes), and a
-  // long draft widens on the box's More room mark while it holds words.
+  // long draft widens on the box's Widen panel mark while it holds words.
   const expanded = (get: AtomRead = read) => {
     const { threadExpanded, fieldExpanded } = get(store.atom);
     const view = top(get)?.view;

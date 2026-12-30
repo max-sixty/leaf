@@ -76,7 +76,7 @@ export const pressesOn = ({
         PressedStepThread: ({ delta }) => thread.stepThread(delta, get),
         PressedNews: ({ thread: id }) => thread.showNews(id),
         OfferedUnread: panel.offerUnread,
-        // Expand widens a thread's view, or More room the page's box.
+        // Expand widens a thread's view, or Widen panel the page's box.
         ToggledExpand: () => {
           if (panel.shows("thread")) box.fitView();
           panel.toggleExpand();

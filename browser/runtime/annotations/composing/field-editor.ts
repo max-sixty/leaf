@@ -25,6 +25,8 @@ import {
   EditorView,
   history,
   historyKeymap,
+  indentLess,
+  indentMore,
   invertedEffects,
   isolateHistory,
   keymap,
@@ -163,6 +165,10 @@ const fieldExtensions = (field: FieldConfiguration) => [
       shift: deleteCharBackwardStrict,
     },
     { mac: "Cmd-Backspace", run: takeMarkers },
+    // Two spaces at the start of each selected line, as in a code editor. Tab leaves the
+    // field.
+    { key: "Mod-]", run: indentMore },
+    { key: "Mod-[", run: indentLess },
     { key: "Home", run: rowEdge("start", false), shift: rowEdge("start", true) },
     { key: "End", run: rowEdge("end", false), shift: rowEdge("end", true) },
     {

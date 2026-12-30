@@ -55,7 +55,6 @@ import {
 
 type Key = readonly [row: KeyRow, run?: () => unknown];
 const runs = (live: boolean) => (live ? "runs" : "unavailable") as KeyRow["does"];
-const FOLDED = "Folded";
 
 export const createPanelKeys = Effect.fnUntraced(function* (
   icon: Effect.Success<ReturnType<typeof createIcon>>,
@@ -217,21 +216,21 @@ export const createPanelKeys = Effect.fnUntraced(function* (
       [
         {
           command: FOLD,
-          title: folded ? "unfold the panel" : "fold the panel",
+          title: folded ? "expand panel" : "collapse panel",
           keys: ["."],
           does: runs(folded || canClose || (!anchored && !held)),
           ...(!anchored && {
             touch: {
               // The menu puts itself away before the command runs, so its row names what
               // that does to the panel under it.
-              words: restsFolded ? "Unfold the panel" : "Fold the panel",
+              words: restsFolded ? "Expand panel" : "Collapse panel",
               group: "page",
             },
           }),
         },
         () => {
           nav.setPanelRest(folded ? "row" : "mark");
-          announce(folded ? "Unfolded" : FOLDED);
+          announce(folded ? "Expanded" : "Collapsed");
         },
       ],
     ];
@@ -331,7 +330,7 @@ export const createPanelKeys = Effect.fnUntraced(function* (
     if (panel.row().folded) return;
     if (!hides(node)) return;
     nav.setPanelRest("mark", { here: true });
-    announce(FOLDED);
+    announce("Collapsed");
   }
   const giveWayAt = () =>
     onLocationChange((node, cause) => {

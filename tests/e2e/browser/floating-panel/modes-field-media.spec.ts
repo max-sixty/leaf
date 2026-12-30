@@ -799,7 +799,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     await panelMenu(page);
-    await page.locator(".lf-fp-item", { hasText: "Fold the panel" }).click();
+    await page.locator(".lf-fp-item", { hasText: "Collapse panel" }).click();
     await expectRest(page, "mark");
     await settled(page);
 
@@ -981,7 +981,7 @@ test("a long draft shares the window and leaves an open view its head", async ({
       )
       .toEqual([above, below]);
   }
-  await page.getByRole("button", { name: "More room to write", exact: true }).click();
+  await page.getByRole("button", { name: "Widen panel", exact: true }).click();
   await pressKeys(page, "Escape", "g", "Shift+T");
   const view = viewOf(page, "threads");
   await expect(view).toBeVisible();

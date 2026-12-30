@@ -11,11 +11,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Busy,
   itemMarks,
   defineWidget,
   renderHost,
   InputReading,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
@@ -114,7 +114,7 @@ const PrBrief = Html.component({
           )
           .attrs(itemMarks(identity, origin, { identity }))
           .children(
-            dressed !== value && Busy(h, {}),
+            dressed !== value && Tell(h, { props: { busy: true } }),
             h.header.children(
               h.p.children(
                 `${value.repository} · PR #${value.number} · ${value.status}`,

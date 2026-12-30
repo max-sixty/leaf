@@ -1,10 +1,9 @@
-/* Public widget runtime API (`defineWidget`, `renderHost`, `widgetProps`, `WidgetOutput`,
-   `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`, `declare`,
-   `HoldReading`, `Busy`, `viewsOf`, `renderSource`, `Kept`, `Draft`, `Focus`,
-   `ScrollIntoView`, `Clock`, `PageSearch`, `AgentName`, `LivePages`, `PageHistory`,
-   `ShownFocus`, `WalkStop`, and Leaf Command services). Leaf's `WidgetHost`
-   (`host/widget-host.ts`) places each widget component on a Leaf page, and the widget
-   draws its own `<tag>`. */
+/* Public widget runtime API (`defineWidget`, `renderHost`, `widgetProps`, `Leaf`, `Tell`,
+   `InputReading`, `itemMarks`, `withKeys`, `declare`, `HoldReading`, `viewsOf`,
+   `renderSource`, `Kept`, `Draft`, `Focus`, `ScrollIntoView`, `Clock`, `PageSearch`,
+   `AgentName`, `LivePages`, `PageHistory`, `ShownFocus`, `WalkStop`, and Leaf Command
+   services). Leaf's `WidgetHost` (`host/widget-host.ts`) places each widget component on
+   a Leaf page, and the widget draws its own `<tag>`. */
 import type { View } from "effect/ui";
 import {
   AtomRegistry,
@@ -25,8 +24,7 @@ import type { LeafServices, PressMark } from "./host/leaf-services.js";
 import {
   FailureBeside,
   failWidget,
-  HostMarks,
-  WidgetPresentation,
+  Leaf,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
 import { contents, strictRef } from "./lib/effect-helpers.js";
@@ -73,8 +71,7 @@ export {
   UndoAction,
   type LeafServices,
 } from "./host/leaf-services.js";
-export { renderHost, srOnly, WidgetOutput } from "./readings/widget-primitives.js";
-export { WidgetReveal } from "./readings/widget-reveals.js";
+export { renderHost, Leaf, srOnly } from "./readings/widget-primitives.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
@@ -197,7 +194,7 @@ export const ScrollIntoView = Object.assign(ScrollIntoViewCommand, {
   to: scrollIntoView,
 });
 
-// ---------- Declarations, Busy, HoldReading, viewsOf ----------
+// ---------- Declarations, HoldReading, viewsOf ----------
 
 const DECLARED = ["lfParts"] as const;
 
@@ -301,14 +298,18 @@ export type WidgetKeys = ScopeKeysParts & {
 };
 
 /** Puts the name of a key scope on the widget's element, which Leaf draws with the rest
- *  of its attributes (`HostMarks`). */
+ *  of its attributes (`Leaf`). */
 const HostKeyScope = Component.define({
   name: "HostKeyScope",
   props: Schema.Struct({ keyScope: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    host: { provider: HostMarks, optional: true, report: (_, props) => props },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      report: (_, { keyScope }) => ({ keyScope }),
+    },
   },
 }).logic({ init: () => null, update: {} });
 
@@ -415,48 +416,38 @@ export function withKeys<
   });
 }
 
-/** Place in a widget's `view` for as long as the widget can't draw what it was given:
- *  Leaf shows the failure's `reason` in an error box after what the view draws, with
- *  `source`, the text it failed on, beneath it, marks the widget failed, and tells the
- *  agent once for as long as the failure stands. The view decides how long that is, so
- *  work that began on an earlier value than the view now draws has no failure to show. */
-export const ShowFailure = Component.define({
-  name: "ShowFailure",
-  props: FailureBeside,
+/** Place in a widget's `view` to report view-derived status to its `Seat` through `Leaf`:
+ *  - `busy`: while true, Leaf draws `aria-busy="true"` on `<tag>`, holds page
+ *    presentation, and waits before marking bound data. Each keyed `Tell` with
+ *    `busy: true` owns its own rendering hold (`id("busy")`), so concurrent work keeps
+ *    separate preparation holds.
+ *  - `failure`: shows the failure's `reason` in an error box after what the view draws
+ *    (with optional `source` text), marks the widget failed, and tells the agent once
+ *    for as long as the failure stands.
+ *  - `outputs`: publishes declared widget outputs from `view` (including values derived
+ *    from `h.reads`). */
+export const Tell = Component.define({
+  name: "leaf/Tell",
+  props: Schema.Struct({
+    busy: Schema.optional(Schema.Boolean),
+    failure: Schema.optional(Schema.NullOr(FailureBeside)),
+    outputs: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    host: {
-      provider: HostMarks,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (_, failure) => ({ failure }),
+      report: (_model, { busy, failure, outputs }, id) => ({
+        busy: busy ? id("busy") : undefined,
+        failure,
+        outputs,
+      }),
     },
   },
 }).logic({
   init: () => null,
-  update: {},
-});
-
-let nextBusy = 0;
-
-/** Place in a widget's `view` while work the view started is still drawing. While any
- *  `Busy` stands, Leaf draws `aria-busy="true"` on `<tag>`, the page waits for the
- *  drawing before it presents, and bound data waits for it before its version is
- *  marked. Each mounted `Busy` is a rendering hold of its own, so a widget whose work
- *  different inputs can begin places one keyed `Busy` per piece of work. */
-export const Busy = Component.define({
-  name: "Busy",
-  model: Schema.Number,
-  message: Schema.Never,
-  reads: {
-    presentation: {
-      provider: WidgetPresentation,
-      optional: true,
-      report: (model) => ({ busy: model }),
-    },
-  },
-}).logic({
-  init: () => ++nextBusy,
   update: {},
 });
 

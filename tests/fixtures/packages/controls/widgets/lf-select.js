@@ -1,6 +1,6 @@
 // <lf-select>: one choice from a dropdown drawn from authored `<demo-select>` /
 // `<demo-option>` children, recording `choose` via `RecordAction` and publishing its
-// selected value as its `value` output through `WidgetOutput`.
+// selected value as its `value` output through `Leaf`.
 import {
   Command,
   Effect,
@@ -14,9 +14,9 @@ import {
 import {
   defineWidget,
   renderHost,
+  Leaf,
   RecordAction,
   sourceText,
-  WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -135,10 +135,12 @@ const Select = Html.component({
   model: SelectModel,
   message: Message,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model, props) => ({ value: currentValueOf(props, model) }),
+      report: (model, props) => ({
+        outputs: { value: currentValueOf(props, model) },
+      }),
     },
   },
 }).make({

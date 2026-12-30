@@ -1,15 +1,10 @@
 /* Items drawn one at a time, `a` or `b`, each in four parts addressed `item/part`
- * (`data-lf-address`), that draws the part a trip asks for (`WidgetReveal`). The item
+ * (`data-lf-address`), that draws the part a trip asks for (`Leaf`). The item
  * drawn arrives at once; the other a moment after it is asked for, or, while the
  * page's `window.__holdReveal` is set, once a test calls the resolver it leaves in
  * `window.__reveals`. A trip to an item it doesn't hold is answered with no place. */
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  defineWidget,
-  renderHost,
-  widgetProps,
-  WidgetReveal,
-} from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, Leaf, widgetProps } from "/runtime/effect-widget.js";
 
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const ItemsMsg = UiSchema.TaggedEnum({
@@ -42,11 +37,12 @@ const Items = Html.component({
   model: Schema.Struct({ item: Schema.String, shown: Schema.NullOr(Shown) }),
   message: ItemsMsg,
   reads: {
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? ItemsMsg.Asked(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? ItemsMsg.Asked({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({

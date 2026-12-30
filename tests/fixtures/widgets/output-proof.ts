@@ -11,10 +11,10 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Busy,
   defineWidget,
   renderHost,
-  WidgetOutput,
+  Leaf,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -52,10 +52,12 @@ const OutputProof = Html.component({
   model: Schema.Struct({ step: Schema.Number }),
   message: Msg,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model, props) => ({ count: steps(props.attrs)[model.step] ?? null }),
+      report: (model, props) => ({
+        outputs: { count: steps(props.attrs)[model.step] ?? null },
+      }),
     },
   },
 }).make({
@@ -68,7 +70,10 @@ const OutputProof = Html.component({
       root.children(
         h.span
           .onMount(StepThrough({}))
-          .children(model.step + 1 < STEPS && Busy(h, {}), "Output example."),
+          .children(
+            model.step + 1 < STEPS && Tell(h, { props: { busy: true } }),
+            "Output example.",
+          ),
       ),
     ),
 });

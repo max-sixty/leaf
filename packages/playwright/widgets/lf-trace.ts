@@ -28,7 +28,6 @@ import {
 import {
   Announce,
   asReadingRegion,
-  Busy,
   type DataOrigin,
   itemMarks,
   declare,
@@ -37,10 +36,11 @@ import {
   renderHost,
   InputReading,
   Kept,
+  Leaf,
   ScrollIntoView,
   type SourceNode,
+  Tell,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { alreadyShown, onUserInput, scopedMediaUrl } from "/runtime/widget-api.js";
@@ -1202,12 +1202,14 @@ export const Trace = Html.component({
       report: (model, props) => ({ id: idOf(props), view: model.image }),
       onChange: (shared) => (shared ? Message.SyncedComparison({ shared }) : undefined),
     },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) =>
-        trip ? Message.Revealed({ id: trip.key, trip: trip.id }) : undefined,
-      report: (model) => model.answered,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? Message.Revealed({ id: ask.key, trip: ask.id })
+          : undefined,
+      report: (model) => ({ shown: model.answered }),
     },
   },
 }).make({
@@ -1428,7 +1430,12 @@ export const Trace = Html.component({
               rows: readonly ? [] : steps,
               at: "host",
             },
-            () => [stand?.pending && model.width !== 0 && Busy(h, {}), body],
+            () => [
+              stand?.pending &&
+                model.width !== 0 &&
+                Tell(h, { key: "busy", props: { busy: true } }),
+              body,
+            ],
           ),
         ),
     );

@@ -3334,6 +3334,24 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
           ),
         ).toBe("frame-ancestors 'none'");
 
+        // A browser that holds the key and doesn't show who opened the tab, as an iPhone
+        // restoring one doesn't, gets a link to the page rather than word of a missing key.
+        const asked = (headers: Record<string, string>) =>
+          Effect.promise(() =>
+            fetch(`${server.origin}/`, { headers: { ...tab, ...headers } }),
+          );
+        const restored = yield* asked(held);
+        expect(restored.status).toBe(401);
+        expect(restored.headers.getSetCookie()).toEqual([]);
+        expect(restored.headers.get("content-security-policy")).toBe(
+          "frame-ancestors 'none'",
+        );
+        const restoredHtml = yield* Effect.promise(() => restored.text());
+        expect(restoredHtml).toContain(`<a href="${own}/">Open the page</a>`);
+        expect(restoredHtml).not.toContain(server.token);
+        const keyless = yield* asked({});
+        expect(yield* Effect.promise(() => keyless.text())).not.toContain(own);
+
         for (const badRef of [`${server.origin}/`, "http://another.example/"]) {
           expect(
             (yield* Effect.promise(() =>

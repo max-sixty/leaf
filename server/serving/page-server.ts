@@ -72,6 +72,7 @@ import {
   MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
   STRICT_COOKIE_SUFFIX,
+  askToOpenHtml,
   checkKeyAuthorization,
   keyCookieName,
   keyCookieSpecs,
@@ -568,6 +569,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     let authorized = true;
     let setCookie = false;
     let typed = false;
+    let asks = false;
     let keyed = false;
     let redirectTo: string | undefined;
 
@@ -578,8 +580,8 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
       );
       const baseCookie = keyCookieName(token);
       let countedCookie: string | null = baseCookie;
+      const namesNoPage = encodedPagePath === rawUrl.pathname;
       if (opensTab && !addressed && !sentByPage) {
-        const namesNoPage = encodedPagePath === rawUrl.pathname;
         const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
         countedCookie =
           namesNoPage && byUser ? `${baseCookie}${STRICT_COOKIE_SUFFIX}` : null;
@@ -598,6 +600,8 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         if (opensTab && sentByPage && !addressed) {
           redirectTo = `${effectivePageRoot}${encodedPagePath}${rawUrl.search}`;
         }
+      } else if (opensTab && namesNoPage) {
+        asks = checkKeyAuthorization(token, "", request.cookies, baseCookie).authorized;
       }
     }
 
@@ -617,6 +621,12 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     const produceResponse = Effect.gen(function* () {
       if (!authorized) {
         if (opensTab && !decodedPagePath.startsWith("/api/")) {
+          if (asks) {
+            return HttpServerResponse.text(askToOpenHtml(`${effectivePageRoot}/`), {
+              status: 401,
+              contentType: "text/html; charset=utf-8",
+            });
+          }
           const service = yield* pageServices
             .readService(source.pageDir)
             .pipe(Effect.orElseSucceed(() => undefined));
@@ -721,7 +731,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
             });
           }
         }
-        if (typed && out.headers["content-security-policy"] === undefined) {
+        if ((typed || asks) && out.headers["content-security-policy"] === undefined) {
           out = HttpServerResponse.setHeader(
             out,
             "Content-Security-Policy",

@@ -245,6 +245,18 @@ button.addEventListener("click", () => {
 say("copy", "Copy code");
 `;
 
+const noticeHtml = (title: string, heading: string, body: string): string =>
+  "<!doctype html><html lang=en><meta charset=utf-8>" +
+  "<meta name=viewport content='width=device-width,initial-scale=1'>" +
+  "<meta name=color-scheme content='light dark'>" +
+  `<title>Leaf — ${title}</title>` +
+  "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
+  "margin:18vh auto;padding:0 1.25rem}" +
+  "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
+  "pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;" +
+  "padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);" +
+  `border-radius:6px}${COPY_STYLE}</style><h1>${heading}</h1>${body}\n`;
+
 export const noKeyHtml = (options?: {
   readonly linkCommand?: string | undefined;
   readonly symbolsScript?: string | undefined;
@@ -257,17 +269,23 @@ export const noKeyHtml = (options?: {
         "</button></pre>" +
         `<script type=module>${options.symbolsScript}${COPY_SCRIPT}</script>`
       : "Ask your agent.</p>";
-  return (
-    "<!doctype html><html lang=en><meta charset=utf-8>" +
-    "<meta name=viewport content='width=device-width,initial-scale=1'>" +
-    "<meta name=color-scheme content='light dark'>" +
-    "<title>Leaf — key required</title>" +
-    "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;" +
-    "margin:18vh auto;padding:0 1.25rem}" +
-    "pre,code{font:13px/1.5 ui-monospace,Menlo,monospace}" +
-    "pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;" +
-    "padding:.75rem 1rem;border:1px solid color-mix(in srgb,currentColor 25%,transparent);" +
-    `border-radius:6px}${COPY_STYLE}</style>` +
-    `<h1>Key required</h1><p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}\n`
+  return noticeHtml(
+    "key required",
+    "Key required",
+    `<p>To continue, ${NO_KEY_MESSAGE}.</p><p>No link? ${ask}`,
   );
 };
+
+/**
+ * What a browser that holds the key gets at the server's bare address when it doesn't
+ * show that the user opened the tab. A phone restoring a tab looks the same as another
+ * website sending one, so the user says which by following the link.
+ */
+export const askToOpenHtml = (pageAddress: string): string =>
+  noticeHtml(
+    "open this page?",
+    "Open this page?",
+    "<p>This browser has the key. Leaf asks first because another website could have " +
+      "opened this tab.</p>" +
+      `<p><a href="${escapeHtml(pageAddress)}">Open the page</a></p>`,
+  );

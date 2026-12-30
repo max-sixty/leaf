@@ -368,7 +368,7 @@ export const AboutPage = Html.component({
         .class("lf-about-body")
         .children(
           rows.length ? factsView(h, rows) : null,
-          h.details.open(failed).children(
+          (failed ? h.details.attr("open", "") : h.details).children(
             h.summary
               .attrs(offerAttributes("summary", "lf-disclosure-marker"))
               .children("Details"),

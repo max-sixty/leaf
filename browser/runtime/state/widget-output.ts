@@ -1,5 +1,5 @@
 /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
-   (`kept`, `word`, `says`, `itemLabel`), and canonical
+   (`word`, `says`, `itemLabel`, `standIn`), and canonical
    `Source` index by id.
 
    A producer's `Output` atom lives in its seat's scope (`outputProducer`), so late
@@ -159,8 +159,7 @@ export type StandIn = (
 ) => readonly string[];
 
 /** Metadata registered by `defineWidget(tag, Component, options)` for Leaf:
- *  kept names, the
- *  place in each input's value an element reads (`select`, by input name, from the
+ *  the place in each input's value an element reads (`select`, by input name, from the
  *  element's authored attributes; the whole value where it names none), and the words
  *  the widget's authored Source or its data settle, which Leaf reads wherever it names
  *  the widget or an item of its data: the word for its kind (`word`), as
@@ -170,7 +169,6 @@ export type StandIn = (
  *  calls the item (`itemLabel`), or null, and what its data holds for it
  *  (`standIn`). */
 export type WidgetMeta = Readonly<{
-  kept?: readonly string[];
   word?: (source: SourceElement) => string;
   says?: (source: SourceElement, get: AtomRead) => string;
   itemLabel?: (key: string, data: Readonly<Record<string, unknown>>) => string | null;

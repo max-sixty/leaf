@@ -5,9 +5,9 @@
  * It opens whole: every mark is filled and no playhead stands. Previous and Next, the
  * Left and Right arrows, Home and End, a row of the step list and a press on a mark all
  * set the step. Next goes from the whole picture to the first step, and Previous from
- * the first step back to the whole picture. The step is tab-local view state, the
- * Model's `time`, never a page event: two readers stepping the same page don't
- * disagree about anything Leaf records. It is kept for the tab (`kept`) by the time it
+ * the first step back to the whole picture. The step is tab-local view state, kept in
+ * `TimelineKept`, never a page event: two readers stepping the same page don't
+ * disagree about anything Leaf records. It is kept for the tab by the time it
  * stands at, so a revision that adds a step before it keeps the reader at the same
  * moment, and one that removes that moment shows the whole picture. A step moves only
  * the playhead, which stands at its new time at once, since a reader steps in runs and
@@ -295,9 +295,12 @@ const describe = (reading: TimelineReading, event: TimelineEvent) =>
 
 const TimelineProps = Schema.Struct(widgetProps);
 type TimelineProps = typeof TimelineProps.Type;
+export const TimelineKept = Kept.atom({
+  key: "time",
+  schema: Schema.NullOr(Schema.Number),
+  defaultValue: () => null,
+});
 const TimelineModel = Schema.Struct({
-  /** The time of the step the reader stands at, and null in the whole picture. */
-  time: Schema.NullOr(Schema.Number),
   focusedStep: Schema.NullOr(Schema.Number),
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
 });
@@ -465,7 +468,10 @@ type TimelineUpdate = Component.Update<
   typeof TimelineModel.Type,
   TimelineMessage,
   never,
-  TimelineProps
+  TimelineProps,
+  {},
+  TimelineMessage,
+  { readonly time: { readonly provider: typeof TimelineKept } }
 >;
 
 const stepPlace = ({ steps, start }: TimelineReading, index: number) =>
@@ -475,10 +481,8 @@ function selectStep($: TimelineUpdate, target: number, announce: boolean) {
   const reading = readTimeline($.props);
   const selected = reading.steps[target];
   const time = selected?.time ?? null;
-  if (time === $.model.time) return $.model;
-  const step = $.evolve({ time }).run(
-    Kept.set({ id: $.props.id ?? "", name: "time", scope: $.props.scope }, time),
-  );
+  if (time === $.reads.time) return $.model;
+  const step = $.run(TimelineKept.set($.props, time));
   if (!announce) return step;
   const count = reading.steps.length;
   if (!selected)
@@ -506,9 +510,14 @@ export const Timeline = Html.component({
   props: TimelineProps,
   model: TimelineModel,
   message: TimelineMessage,
+  reads: {
+    time: {
+      provider: TimelineKept,
+      select: (_model, props) => props,
+    },
+  },
 }).make({
-  init: ({ props }) => ({
-    time: typeof props.kept?.time === "number" ? props.kept.time : null,
+  init: () => ({
     focusedStep: null,
     ruler: null,
   }),
@@ -530,7 +539,7 @@ export const Timeline = Html.component({
   view: (h, model) => {
     const reading = readTimeline(h.props);
     const label = h.props.attrs?.label ?? "Timeline";
-    const current = reading.steps.findIndex((step) => step.time === model.time);
+    const current = reading.steps.findIndex((step) => step.time === h.reads.time);
     const step = reading.steps[current];
     const stop = model.focusedStep ?? Math.max(current, 0);
     const steps = timelineKeys(
@@ -814,4 +823,4 @@ export const Timeline = Html.component({
   },
 });
 
-export default defineWidget("lf-timeline", Timeline, { kept: ["time"] });
+export default defineWidget("lf-timeline", Timeline);

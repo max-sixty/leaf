@@ -71,7 +71,8 @@ const CATEGORIES = [
   "done",
 ] as const;
 type Category = (typeof CATEGORIES)[number];
-type FilterValue = "all" | Category;
+const FilterValue = Schema.Literals(["all", ...CATEGORIES]);
+type FilterValue = typeof FilterValue.Type;
 type AuthoredKind = "call" | "proposal" | "done";
 type ActKind = "take" | "reverse";
 
@@ -93,9 +94,13 @@ const FILTER_LABEL: Record<Category, string> = {
   done: "Done",
 };
 
-const isFilter = (value: unknown): value is FilterValue =>
-  value === "all" ||
-  (typeof value === "string" && (CATEGORIES as readonly string[]).includes(value));
+const isFilter = Schema.is(FilterValue);
+
+const OpenItemsKept = Kept.atom({
+  key: "filter",
+  schema: FilterValue,
+  defaultValue: () => "all" as const,
+});
 
 const isAuthoredItem = (node: SourceNode): node is SourceElement =>
   typeof node !== "string" && node.tag === "lf-open-item";
@@ -456,11 +461,13 @@ const focusAfter = (list: readonly string[], index: number, fallback: string) =>
 const OpenItems = Html.component({
   name: "OpenItems",
   props: Schema.Struct(widgetProps),
-  model: Schema.Struct({
-    filter: Schema.String,
-  }),
+  model: Schema.Null,
   message: Message,
   reads: {
+    filter: {
+      provider: OpenItemsKept,
+      select: (_model, props) => props,
+    },
     work: WorkReading,
     refs: {
       provider: ForLabelsOf,
@@ -468,20 +475,15 @@ const OpenItems = Html.component({
     },
   },
 }).make({
-  init: ({ props }) => ({
-    filter: isFilter(props.kept?.filter) ? props.kept.filter : "all",
-  }),
+  init: () => null,
   update: {
     SetFilter: ($, { filter }) => {
-      if ($.props.readonly) return $.model;
+      if ($.props.readonly) return $;
       const next: FilterValue =
-        !isFilter(filter) || (filter !== "all" && filter === $.model.filter)
+        !isFilter(filter) || (filter !== "all" && filter === $.reads.filter)
           ? "all"
           : filter;
-      const id = $.props.id;
-      return $.evolve({ filter: next }).run(
-        ...(id ? [Kept.set({ id, name: "filter", scope: $.props.scope }, next)] : []),
-      );
+      return next === $.reads.filter ? $ : $.run(OpenItemsKept.set($.props, next));
     },
     OpenWork: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
     OpenConv: ($, { thread, message }) =>
@@ -536,11 +538,12 @@ const OpenItems = Html.component({
     TookRec: ($, { focusNext }) =>
       $.run(FocusAfter.make({ target: focusNext }).pipe(Command.asNoop)),
   },
-  view: (h, model) => {
+  view: (h) => {
     const { readonly, children, state, id: widgetId } = h.props;
     const { phase, decisions, recommended, tasks, waitingQuestions, doneRecords } =
       h.reads.work;
     const forLabels = h.reads.refs;
+    const filter = h.reads.filter;
     const canDismiss = !readonly && Boolean(state?.dismiss?.available);
     const canAct = !readonly && Boolean(state?.act?.available);
     const dismissedIds = dismissedIn(state, "dismiss");
@@ -631,9 +634,7 @@ const OpenItems = Html.component({
     const totalActive = nonEmptyCategories.reduce((sum, cat) => sum + counts[cat], 0);
     const totalDismissed = dismissedAuthored.length + dismissedDoneRecords.length;
     const activeFilter: FilterValue =
-      isFilter(model.filter) && (model.filter === "all" || counts[model.filter] > 0)
-        ? model.filter
-        : "all";
+      filter === "all" || counts[filter] > 0 ? filter : "all";
     const shows = (cat: Category) => activeFilter === "all" || activeFilter === cat;
     const needsUser = counts.decision + counts.recommended;
 
@@ -1345,6 +1346,4 @@ const OpenItems = Html.component({
   },
 });
 
-export default defineWidget("lf-open-items", OpenItems, {
-  kept: ["filter"],
-});
+export default defineWidget("lf-open-items", OpenItems);

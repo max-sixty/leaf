@@ -884,7 +884,7 @@ export function createSemanticApplication({
         collection: { phase, threads },
         // The threads the gestures this tab's ledger still holds concern, and those
         // settled by an adopted reading or a refusal until a pass draws that reading
-        // (held-news.js, `decide`).
+        // (deferred-updates.js, `decide`).
         gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
       // Questions (on the user), Tasks (on the agent), and done: the served rows and

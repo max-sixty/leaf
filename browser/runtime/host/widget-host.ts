@@ -18,9 +18,7 @@
      the draw would replace.
    - Reads external state (`WidgetState`, `Views`, dynamic `source=` / `reference=`
      inputs, `content: data` `value`, provenance quiet words, and declared scalar/decision
-     host attributes) through `WidgetExternalFamily` (`UiAtom.family`), and reads declared
-     scoped `Kept` keys separately in `WidgetHostInner` through `WidgetKeptFamily` so `Kept.set`
-     updates never redraw the seat or touch focus.
+     host attributes) through `WidgetExternalFamily` (`UiAtom.family`).
    - Where the module fails to load, the widget's code throws, or its view omits
      `drawRoot`, the failure view (`WidgetHostFailure`) draws `<tag>` in the child's place,
      with the authored children and
@@ -135,7 +133,6 @@ import {
 } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
-import { readKeptMembers } from "../state/tab-store.js";
 import {
   outputProducer,
   scopeKeyOf,
@@ -209,7 +206,7 @@ export async function replayWidgets(): Promise<void> {
   await whenApplicationPresented();
 }
 
-// ---------- Derived external + kept atom families ----------
+// ---------- Derived external atom family ----------
 
 // An input the component reads under `property`, and the reading markup binds it to,
 // or null where markup binds it to nothing.
@@ -439,24 +436,6 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
   });
   return { widgetExternalAtom, WidgetExternalFamily };
 }
-
-type WidgetKeptKey = Readonly<{
-  scopeKey: string;
-  tag: string;
-  id: string;
-}>;
-
-const WidgetKeptFamily = UiAtom.family(
-  Atom.family(({ scopeKey, tag, id }: WidgetKeptKey) =>
-    Atom.make((get) => {
-      const keptNames = get(widgetMetaAtom(tag))?.kept;
-      return keptNames?.length && id
-        ? readKeptMembers(get, id, keptNames, scopeKey)
-        : undefined;
-    }),
-  ),
-  { name: "leaf/WidgetHostKept" },
-);
 
 // ---------- Per-seat service, host mount, and components ----------
 
@@ -951,16 +930,12 @@ const drawLoadingAuthored = <Msg>(
 };
 
 // The props a widget's component reads (`widgetProps` and its declared inputs).
-const widgetPropsOf = (
-  ext: DerivedExternal,
-  kept: Readonly<Record<string, unknown>> | undefined,
-) => ({
+const widgetPropsOf = (ext: DerivedExternal) => ({
   attrs: ext.node.attrs,
   children: ext.authoredChildren,
   readonly: Boolean(ext.node.inReadonly),
   surface: ext.scope.kind,
   ...(ext.state !== undefined && { state: ext.state }),
-  ...(kept !== undefined && { kept }),
   ...(ext.activeView !== undefined && { activeView: ext.activeView }),
   ...ext.data,
 });
@@ -981,34 +956,58 @@ const retrying = (
   model: WidgetHostInnerModel,
   failedProps: unknown,
   ext: DerivedExternal,
-  kept: Readonly<Record<string, unknown>> | undefined,
 ): WidgetHostInnerModel =>
-  Equal.equals(failedProps, widgetPropsOf(ext, kept))
+  Equal.equals(failedProps, widgetPropsOf(ext))
     ? { attempt: model.attempt, failedProps }
     : { attempt: model.attempt + 1, failedProps: null };
 
+const RootedMsg = UiSchema.TaggedEnum({
+  Check: {},
+  Verify: {},
+});
+
+const CheckRoot = Command.make("leaf/CheckRoot", {}, () =>
+  Effect.yieldNow.pipe(
+    Effect.as(RootedMsg.Verify()),
+    Effect.provide(documentRuntime.layer),
+  ),
+);
+
+const requireRoot = (reports: readonly PresentationReport[]) => {
+  if (widgetDrawn(reports) && !reports.includes("root"))
+    throw new TypeError(
+      `leaf: <${drewWith(reports)!.node.tag}>'s view must draw drawRoot(h, (root) => …), whose callback returns the root it is given`,
+    );
+};
+
 // Fails into `WidgetHostFailure` when a mounted widget omits `drawRoot` or returns a different
-// element from its callback (`RootStands` is absent from `WidgetPresentation`).
+// element from its callback (`RootStands` is absent from `WidgetPresentation`). Checking
+// in a Command on the document's async scheduler runs after Effect UI's microtask
+// failure propagation (`fallbackOf`), so a child component whose `fallback` rethrows
+// fails the widget with its real error instead of this message.
 const Rooted = Html.component({
   name: "leaf/Rooted",
   model: Schema.Null,
-  message: Schema.Never,
+  message: RootedMsg,
   slots: ["widget"],
   reads: {
     presentation: {
       provider: WidgetPresentation,
-      onChange: (reports) => {
-        if (widgetDrawn(reports) && !reports.includes("root"))
-          throw new TypeError(
-            `leaf: <${drewWith(reports)!.node.tag}>'s view must draw drawRoot(h, (root) => …), whose callback returns the root it is given`,
-          );
-        return undefined;
-      },
+      onChange: (reports) =>
+        widgetDrawn(reports) && !reports.includes("root")
+          ? RootedMsg.Check()
+          : undefined,
     },
   },
 }).make({
   init: () => null,
-  update: {},
+  update: {
+    Check: ($) => $.run(CheckRoot.make()),
+    Verify: ($) => {
+      requireRoot($.reads.presentation);
+      return $;
+    },
+  },
   view: (h) => h.slots.widget,
 });
 
@@ -1037,15 +1036,6 @@ const WidgetHostInner = Html.component({
   model: WidgetHostInnerModel,
   message: WidgetHostInnerMsg,
   reads: {
-    kept: {
-      provider: WidgetKeptFamily,
-      select: (_m, props) => ({
-        scopeKey: props.ext.scopeKey,
-        tag: props.ext.node.tag,
-        id: props.ext.node.attrs.id ?? "",
-      }),
-      onChange: () => WidgetHostInnerMsg.Changed(),
-    },
     presentation: {
       provider: WidgetPresentation,
       report: (_m, props) => ({ drew: props.ext }),
@@ -1056,12 +1046,11 @@ const WidgetHostInner = Html.component({
   onPropsChange: (props, previous) =>
     props.ext === previous.ext ? undefined : WidgetHostInnerMsg.Changed(),
   update: {
-    Failed: ($, { props }) =>
-      $.set(retrying($.model, props, $.props.ext, $.reads.kept)),
+    Failed: ($, { props }) => $.set(retrying($.model, props, $.props.ext)),
     Changed: ($) =>
       $.model.failedProps === null
         ? $
-        : $.set(retrying($.model, $.model.failedProps, $.props.ext, $.reads.kept)),
+        : $.set(retrying($.model, $.model.failedProps, $.props.ext)),
     Outputs: ($, { reports }) => $.run(PublishOutputs.make({ reports })),
   },
   subscriptions: ({ props }) => [
@@ -1088,7 +1077,7 @@ const WidgetHostInner = Html.component({
     const drawBody = () => {
       // What the widget's try is judged by leaves out its `root`, which moves with what
       // the seat says of the try.
-      const props = widgetPropsOf(ext, h.reads.kept);
+      const props = widgetPropsOf(ext);
       const onFailure = () => WidgetHostInnerMsg.Failed({ props });
       return Rooted(h, {
         key: `${node.tag}:${model.attempt}`,
@@ -1118,7 +1107,7 @@ const WidgetHostInner = Html.component({
 });
 
 const canRenderNow = (reports: readonly PresentationReport[]) =>
-  widgetDrawn(reports) && busyReports(reports).length === 0;
+  widgetDrawn(reports) && reports.includes("root") && busyReports(reports).length === 0;
 
 // Where the seat stands with what its widget's place reports, what the widget says of
 // itself and its data, and whether it is marked rendered.
@@ -1146,7 +1135,9 @@ const widgetHostPhase = (
   const owes =
     drawing ||
     holds.length > 0 ||
-    (box === "settled" && !failed && status !== "rendered");
+    (box === "settled" &&
+      !failed &&
+      (!reports.includes("root") || status !== "rendered"));
   return { beside, box, status, failed, drawing, holds, owes };
 };
 

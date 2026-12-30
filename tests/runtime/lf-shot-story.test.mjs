@@ -2,15 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
-import { Busy, Kept, ShowFailure } from "/runtime/effect-widget.js";
+import { Busy, ShowFailure } from "/runtime/effect-widget.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { ThreadMark } from "/runtime/threads.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
+  choicesOf,
   evidenceOf,
   inspectionOf,
   readAttributes,
   Shot,
+  ShotKept,
   WatchName,
 } from "../../packages/default/widgets/shot-component.js";
 
@@ -20,8 +24,7 @@ const attrs = (after = "/after.png", facts = metadata) => ({
   sources: { before: "/before.png", after },
   metadata: facts,
 });
-/** @param {unknown} [inspection] What the tab kept of the reader's inspection. */
-const props = (inspection, opening = "slider", attributes = attrs()) => ({
+const props = (opening = "slider", attributes = attrs()) => ({
   id: "shot",
   attrs: {
     alt: attributes.alt,
@@ -32,13 +35,11 @@ const props = (inspection, opening = "slider", attributes = attrs()) => ({
       : {}),
     view: opening,
   },
-  kept: { inspection },
 });
-const keepInspection = (value) =>
-  Kept.set({ id: "shot", name: "inspection", scope: undefined }, value);
-const settleKept = (story, expected) => {
-  const cmd = keepInspection(expected);
+const settleKept = (story, expected, owner = props()) => {
+  const cmd = ShotKept.set(owner, expected);
   story.expectHas(cmd).resolve(cmd, Component.noop);
+  story.shared(ShotKept, expected);
 };
 const captureOf = ({ sources, metadata }) => ({
   sources,
@@ -109,6 +110,7 @@ test("a replaced pair loads as the first does, its outlines and mask show only o
 test("a pair's reading and mask run lazily on the frames its capture query holds, and a refused pair is reported", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Shot, props());
+    story.shared(ShotKept, {});
     // The sources each query reads, or none where it is off.
     const reads = (name) =>
       story.queryInfo.find((query) => query.name === name)?.args?.sources?.after ??
@@ -141,7 +143,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     // While a replacement's frames load, an active reading still reads the frames
     // drawn, and once they load, the replacement's.
     const revised = attrs("/revised.png");
-    story.props(props(undefined, "slider", revised));
+    story.props(props("slider", revised));
     assert.equal(reads("capture"), "/revised.png");
     assert.equal(reads("reading"), "/after.png");
     story.loaded("capture", captureOf(revised));
@@ -156,7 +158,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     assert.equal(reads("mask"), "/revised.png");
     story.loaded("mask", mask);
     const second = attrs("/second.png");
-    story.props(props(undefined, "slider", second));
+    story.props(props("slider", second));
     assert.equal(reads("reading"), null);
     assert.equal(reads("mask"), "/revised.png");
     story.loaded("capture", captureOf(second));
@@ -179,7 +181,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     story.loaded("reading", reading);
 
     // A refused pair draws no frames and nothing reads it.
-    story.props(props(undefined, "slider", attrs("/wide.png")));
+    story.props(props("slider", attrs("/wide.png")));
     story.loadFailed("capture", "a screenshot didn’t load");
     assert.equal(reads("reading"), null);
     story.send({ _tag: "OutlinesChanged", outlines: false });
@@ -187,7 +189,8 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
 
     // In Scene, Busy stays in view while capture, active reading, or active mask is
     // waiting, and a refused pair reports through ShowFailure.
-    const scene = Scene.start(Shot, props(undefined, "pixels"));
+    const scene = Scene.start(Shot, props("pixels"));
+    scene.shared(ShotKept, {});
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     assert.equal(Scene.children(scene.view, Busy).length, 1);
@@ -195,7 +198,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("mask", mask);
     assert.deepEqual(Scene.children(scene.view, Busy), []);
-    scene.props(props(undefined, "pixels", revised));
+    scene.props(props("pixels", revised));
     assert.equal(Scene.children(scene.view, Busy).length, 1);
     scene.loaded("capture", captureOf(revised));
     assert.equal(Scene.children(scene.view, Busy).length, 1);
@@ -209,14 +212,15 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
       ),
       WatchName(),
     );
-    scene.props(props(undefined, "pixels", attrs("/wide.png")));
+    scene.props(props("pixels", attrs("/wide.png")));
     scene.loadFailed("capture", "a screenshot didn’t load");
     assert.deepEqual(
       Scene.children(scene.view, ShowFailure).map(({ props }) => props),
       [{ reason: "a screenshot didn’t load" }],
     );
 
-    const outlined = Scene.start(Shot, props({ outlines: true }));
+    const outlined = Scene.start(Shot, props());
+    outlined.shared(ShotKept, { outlines: true });
     outlined.shared(ScopeBindings, {});
     outlined.shared(AdvertisesKeys, true);
     assert.equal(Scene.children(outlined.view, Busy).length, 1);
@@ -229,41 +233,31 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Shot, props());
+    story.shared(ShotKept, {});
     story.keepPending("capture");
-    // What the tab keeps of the inspection, after each message that moves the divider
-    // or the view.
-    const kept = () => inspectionOf(story.model, props());
     const press = () => story.send({ _tag: "DividerPressed" });
     const click = () => story.send({ _tag: "SliderClicked" });
     press();
     click();
-    assert.equal(story.model.position, 100);
-    assert.deepEqual(kept(), { position: 100 });
     settleKept(story, { position: 100 });
     press();
     click();
-    assert.equal(story.model.position, 0);
-    assert.deepEqual(kept(), { position: 0 });
     settleKept(story, { position: 0 });
     press();
     story.send({ _tag: "DividerRead", position: 23 });
-    assert.deepEqual(kept(), { position: 23 });
     settleKept(story, { position: 23 });
     // A click that ends a drag moves nothing, so it keeps nothing more.
-    click();
-    assert.deepEqual(kept(), { position: 23 });
+    click().expectNone();
     story.send({ _tag: "ViewChosen", view: "pair" });
-    assert.deepEqual(kept(), { view: "pair", position: 23 });
     settleKept(story, { view: "pair", position: 23 });
     story.send({ _tag: "ViewChosen", view: "slider" });
-    assert.equal(story.model.position, 23);
-    assert.deepEqual(kept(), { position: 23 });
     settleKept(story, { position: 23 });
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("a shot keeps each choice that differs from where it opens, and opens in them again", () =>
   Effect.gen(function* () {
     const story = yield* Story.make(Shot, props());
+    story.shared(ShotKept, {});
     story.keepPending("capture");
     /** @param {any} s @param {string} name */
     const pending = (s, name) => {
@@ -271,16 +265,12 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
       assert.ok(found, `expected ${name}`);
       return found.command;
     };
-    // What the tab keeps after the latest choice (shot-component.ts, `inspectionOf`).
-    const kept = () => inspectionOf(story.model, props());
     // A scale chosen alone keeps the scale alone, so the pair still opens in the view
     // its author names.
     story.send({ _tag: "ScaleChosen", scale: "actual" });
     settleKept(story, { scale: "actual" });
-    assert.deepEqual(kept(), { scale: "actual" });
     story.send({ _tag: "ScaleChosen", scale: "fit" });
     settleKept(story, {});
-    assert.deepEqual(kept(), {});
     story.send({ _tag: "ViewChosen", view: "pair" });
     settleKept(story, { view: "pair" });
     story.send({ _tag: "OutlinesChanged", outlines: true });
@@ -289,39 +279,54 @@ test("a shot keeps each choice that differs from where it opens, and opens in th
     story.resolve(pending(story, "ReadShotFit"), { _tag: "FitRead", fit: 0.5 });
     settleKept(story, { view: "pair", full: true, outlines: true });
     story.send({ _tag: "ScaleChosen", scale: "actual" });
-    const saved = kept();
-    assert.deepEqual(saved, {
+    const saved = {
       view: "pair",
       scale: "actual",
       full: true,
       outlines: true,
-    });
+    };
     settleKept(story, saved);
 
     // The same shot mounted again, as a thread view that opens again mounts it, opens
     // in what the tab kept.
-    const again = yield* Story.make(Shot, props(saved));
-    again.keepPending("capture");
-    assert.deepEqual(
-      [again.model.view, again.model.scale, again.model.full, again.model.outlines],
-      ["pair", "actual", true, true],
-    );
-    const authored = yield* Story.make(Shot, props({ scale: "actual" }, "pair"));
-    authored.keepPending("capture");
-    assert.deepEqual([authored.model.view, authored.model.scale], ["pair", "actual"]);
+    const again = Scene.start(Shot, props());
+    again.shared(ShotKept, saved);
+    again.shared(ScopeBindings, {});
+    again.shared(AdvertisesKeys, true);
+    again
+      .expect(Locator.className("lf-shotview"))
+      .toHaveAttribute("data-lf-shot-mode", "pair");
+    again
+      .expect(Locator.className("lf-shotview"))
+      .toHaveAttribute("data-lf-shot-scale", "actual");
+    assert.deepEqual(choicesOf(props("pair"), { scale: "actual" }), {
+      view: "pair",
+      scale: "actual",
+      full: false,
+      outlines: false,
+      position: 50,
+    });
     // Where the author names the view the reader chose, the tab keeps only the choices
     // that still differ.
-    assert.deepEqual(inspectionOf(again.model, props(saved, "pair")), {
+    assert.deepEqual(inspectionOf(choicesOf(props("pair"), saved), props("pair")), {
       scale: "actual",
       full: true,
       outlines: true,
     });
     // What the tab holds that reads as no inspection, or nothing, opens the pair as
     // its author says.
-    for (const unreadable of ["not an inspection", { view: "sideways" }, {}, null]) {
-      const opened = yield* Story.make(Shot, props(unreadable));
-      opened.keepPending("capture");
-      assert.deepEqual([opened.model.view, opened.model.scale], ["slider", "fit"]);
+    const key = JSON.stringify(["unreadable-shot", "kept", "inspection"]);
+    try {
+      for (const unreadable of ["not an inspection", { view: "sideways" }, {}, null]) {
+        sessionStorage.setItem(key, JSON.stringify(unreadable));
+        documentRuntime.registry.refresh(ShotKept.family({ id: "unreadable-shot" }));
+        const kept = readAtom(ShotKept.family({ id: "unreadable-shot" }));
+        assert.deepEqual(kept, {});
+        const opened = choicesOf(props(), kept);
+        assert.deepEqual([opened.view, opened.scale], ["slider", "fit"]);
+      }
+    } finally {
+      sessionStorage.removeItem(key);
     }
   }).pipe(Effect.scoped, Effect.runSync));
 
@@ -359,6 +364,7 @@ test("readAttributes resolves optional before-label and after-label with default
 test("lf-shot seats ThreadMark in its toolbar when live on the page", () => {
   const start = (extra = {}) => {
     const scene = Scene.start(Shot, { ...props(), ...extra });
+    scene.shared(ShotKept, {});
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
     return scene;

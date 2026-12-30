@@ -1,6 +1,6 @@
 /**
- * Read and kernel-hashing helpers for TypeScript modules Leaf ships under
- * `browser/` and `packages/`, serving them as the JavaScript a browser loads.
+ * Read and kernel-hashing helpers for TypeScript modules served as JavaScript
+ * (`browser/`, bundled and user packages, and `page/widgets/`).
  *
  * When a `.js` file exists on disk (such as plain-JS `syntax-languages.js` or
  * a vendored bundle), `readShipped` returns it verbatim. Otherwise, for a
@@ -16,15 +16,70 @@ import {
   sha256Bytes,
 } from "./compiled";
 import { stripTypeScript } from "./render-host";
-import { getOrInsert } from "./util";
 
 const textEncoder = new TextEncoder();
+const utf8Strict = new TextDecoder("utf-8", { fatal: true });
 
-/** Stripped bytes keyed by TypeScript source text, so a process strips each once. */
+/** Stripped bytes keyed by TypeScript source text, bounded for long-running servers. */
+const STRIPPED_CACHE_MAX = 512;
 const strippedCache = new Map<string, Uint8Array>();
 
 const isNotFound = (err: PlatformError.PlatformError): boolean =>
   err.reason._tag === "NotFound";
+
+/** What `stripTypeScript` throws, the `cause` of a `stripTypeScript` failure below. */
+export interface StripFault {
+  readonly message: string;
+  readonly startLine: number;
+  readonly startColumn: number;
+}
+
+const stripCached = (source: string): Uint8Array => {
+  const hit = strippedCache.get(source);
+  if (hit !== undefined) return hit;
+  const bytes = textEncoder.encode(stripTypeScript(source));
+  if (strippedCache.size >= STRIPPED_CACHE_MAX) {
+    const oldest = strippedCache.keys().next().value;
+    if (oldest !== undefined) strippedCache.delete(oldest);
+  }
+  strippedCache.set(source, bytes);
+  return bytes;
+};
+
+/** Read a `.ts` file strictly as UTF-8 and strip its types to JavaScript bytes. */
+export const readStrippedTs = (
+  tsPath: string,
+): Effect.Effect<Uint8Array, PlatformError.PlatformError, FileSystem.FileSystem> =>
+  FileSystem.FileSystem.use((fs) =>
+    fs.readFile(tsPath).pipe(
+      Effect.flatMap((raw) =>
+        Effect.try({
+          try: () => utf8Strict.decode(raw),
+          catch: (cause) =>
+            PlatformError.systemError({
+              _tag: "Unknown",
+              module: "FileSystem",
+              method: "decodeUtf8",
+              pathOrDescriptor: tsPath,
+              cause,
+            }),
+        }),
+      ),
+      Effect.flatMap((source) =>
+        Effect.try({
+          try: () => stripCached(source),
+          catch: (cause) =>
+            PlatformError.systemError({
+              _tag: "Unknown",
+              module: "FileSystem",
+              method: "stripTypeScript",
+              pathOrDescriptor: tsPath,
+              cause,
+            }),
+        }),
+      ),
+    ),
+  );
 
 /** Read `target`, or lazily strip the sibling `.ts` source where no `.js` stands. */
 export const readShipped = (
@@ -36,24 +91,8 @@ export const readShipped = (
     const tsPath = `${target.slice(0, -3)}.ts`;
     return primary.pipe(
       Effect.catchIf(isNotFound, (missing) =>
-        fs.readFileString(tsPath).pipe(
+        readStrippedTs(tsPath).pipe(
           Effect.catchIf(isNotFound, () => Effect.fail(missing)),
-          Effect.flatMap((source) =>
-            Effect.try({
-              try: () =>
-                getOrInsert(strippedCache, source, () =>
-                  textEncoder.encode(stripTypeScript(source)),
-                ),
-              catch: (cause) =>
-                PlatformError.systemError({
-                  _tag: "Unknown",
-                  module: "FileSystem",
-                  method: "readFile",
-                  pathOrDescriptor: tsPath,
-                  cause,
-                }),
-            }),
-          ),
         ),
       ),
     );

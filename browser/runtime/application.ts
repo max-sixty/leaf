@@ -309,7 +309,7 @@ const trafficWatchLayer = Layer.effectDiscard(
 );
 // A gesture the log has answered, by logging or refusing it, keeps its thread gestured
 // until the page has drawn the answer, so no place of the thread takes the gesture's
-// own logged words for news to hold back (records/thread/held-news.js). Every surface
+// own logged words for news to hold back (records/thread/deferred-updates.js). Every surface
 // draws a reading before the frame that shows it, a card measuring what it drew a
 // flush after drawing it (records/thread/card.js, `Measured`) and a package's reader
 // painting its parts after the document's root has drawn, so the gesture leaves with

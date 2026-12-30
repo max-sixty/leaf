@@ -5,18 +5,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { under, upFrom } from "/runtime/lib/composed-tree.js";
+import { isShadowRoot, shadowHost } from "/runtime/shared/shadow-host.js";
 import {
   builtIn,
   eachRenderedChild,
   eachRenderedElement,
-  isShadowRoot,
   renderedParent,
   composedParentNode,
   renderedUnder,
-  shadowHost,
-  under,
-  upFrom,
-} from "/runtime/lib/shadow-tree.js";
+} from "/runtime/shared/shadow-tree.js";
 import { scopesAround } from "/runtime/dom/keyboard/key-location.js";
 
 test("a climb crosses a shadow root to its host", () => {

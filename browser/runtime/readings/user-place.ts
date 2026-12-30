@@ -120,16 +120,14 @@ import {
   scrollChainOf,
   scrollersOf,
 } from "./scroll-containers.js";
+import { hostIn, under, upFrom } from "../lib/composed-tree.js";
 import {
   closestAcross,
-  hostIn,
   innermostAt,
   isHTML,
   isText,
   renderedParent,
-  under,
-  upFrom,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { isAuthoredNode, inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { focused, onLocationChange } from "../dom/focus.js";

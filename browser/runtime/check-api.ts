@@ -139,6 +139,26 @@ export { anchorOf as visualActionAnchor } from "./annotations/visual-actions.js"
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
 export { observeQueuedWork } from "./shared/queued-work.js";
+export {
+  builtIn,
+  closedOver,
+  closestAcross,
+  closings,
+  composedParentNode,
+  drawnElements,
+  holdingElement,
+  innermostAt,
+  isElement,
+  isHTML,
+  isSVG,
+  isText,
+  openRoot,
+  renderedParent,
+  renderedUnder,
+  skipped,
+  treesUnder,
+} from "./shared/shadow-tree.js";
+export { shadowHost } from "./shared/shadow-host.js";
 export { threadCounts } from "./shared/thread-readings.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
@@ -192,7 +212,7 @@ export {
   chromeSheet,
   chromeSharedClasses,
   marksSheet,
-  annotationSheets,
+  annotationSheet,
 } from "./base/stylesheets.js";
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry

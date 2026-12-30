@@ -212,9 +212,9 @@ import type {
   DataFleetSessions,
 } from "../../../browser/types/contract.js";
 import { GlideRows } from "./glide.js";
-import { MAIN, mainMarks } from "./messages.js";
+import { ChatNews, LIST, mainMarks } from "./messages.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
-import { statusMark, waitingMarks } from "./marks.js";
+import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
 
 const LivePages = UiAtom.share(
@@ -1815,6 +1815,7 @@ const Fleet = Html.component({
       onChange: () => FleetMessage.PagesChanged(),
     },
     threads: Threads,
+    chatNews: ChatNews,
   },
 }).make({
   init: ({ props }): FleetModel => ({
@@ -1833,7 +1834,7 @@ const Fleet = Html.component({
       () => "both" as const,
     ),
     summaryAt: 0,
-    summaryThread: MAIN,
+    summaryThread: LIST,
     railHidden: props.kept?.railHidden === true,
     railOverlayOpen: false,
     quietOpen: props.kept?.quietOpen === true,
@@ -2372,7 +2373,10 @@ const Fleet = Html.component({
         .children(
           h.span
             .class("lf-fleet-row-main")
-            .children(h.span.class("lf-fleet-row-title").children("Summary")),
+            .children(
+              h.span.class("lf-fleet-row-title").children("Summary"),
+              threadsForYou(h, h.reads.chatNews),
+            ),
         );
       return h.div
         .key(SUMMARY)

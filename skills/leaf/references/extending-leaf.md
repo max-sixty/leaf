@@ -422,7 +422,9 @@ there, waits. Raise `release` to show news it held back. When the widget stops d
 this view, the thread open in it closes, and Back to the view asks for it again. A widget
 that only hides its conversations, as behind a switch, passes `hidden: true` while it
 does. For a chat, pass `keeps: true`: a send then leaves the user in the box. The widget
-needs an `id`.
+needs an `id`. `readThreads(get).open` is the key of the thread that stands open, and goes
+to null when Back closes it, so a view that opens a thread in place of a list returns to
+the list then.
 `examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)

@@ -30,7 +30,7 @@ const rowsIn = (rail: HTMLElement) => [
 // within the rail for what stands outside its list. A rail out of sight, as a hidden
 // sidebar is, holds no places.
 function placesIn(rail: HTMLElement): Places {
-  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks > ul") ?? rail;
+  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks-rows") ?? rail;
   if (!list.checkVisibility()) return NOWHERE;
   const top = (box: Element) => box.getBoundingClientRect().top - box.scrollTop;
   const listTop = top(list);

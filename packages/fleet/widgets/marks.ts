@@ -1,6 +1,7 @@
 /* The marks Fleet draws of a session or page in the sidebar's rows (lf-fleet.ts): how it
  * stands, and what there waits on the user. */
 import type { Html } from "/vendor/effect-ui.js";
+import { counted } from "/runtime/lib/words.js";
 import type { PriorityCounter, StatusMark, Unread } from "./model.js";
 
 /** How a session, page or request stands, as a mark. The words beside it say the same. */
@@ -9,6 +10,17 @@ export const statusMark = <M>(h: Html.H<M>, mark: StatusMark | "asked" | "failed
     .class("lf-fleet-mark")
     .attr("data-lf-mark-kind", mark)
     .attr("aria-hidden", "true");
+
+/** The count of the chat's threads that wait on the user or hold something unread. */
+export const threadsForYou = <M>(h: Html.H<M>, count: number) =>
+  count > 0
+    ? h.span
+        .key("threads")
+        .class("lf-fleet-count lf-badge-count")
+        .attr("data-lf-turn", "user")
+        .attr("aria-label", `${counted(count, "thread")} for you`)
+        .children(String(count))
+    : null;
 
 /** The dot of what the user hasn't read, green where some of it waits on them, and the
  *  counts of what waits on them, as the page's own icon marks both. */

@@ -22,7 +22,7 @@ describe("source/package-lint", () => {
       "registry.json": JSON.stringify({
         "lf-feed": {
           description: "Live feed.",
-          bound: "end",
+          scrollable: "end",
           example: '<lf-feed id="f"></lf-feed>',
         },
       }),

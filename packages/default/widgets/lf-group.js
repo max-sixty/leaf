@@ -44,7 +44,7 @@ export const Group = Html.component({
     const live =
       Boolean(h.props.id) &&
       hasOpeningHeading(children) &&
-      !h.props.exhibit &&
+      !h.props.readonly &&
       h.props.surface !== "message";
     return drawRoot(h, (root) =>
       root.children(

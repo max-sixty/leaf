@@ -254,6 +254,7 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
   source: string,
   scratch: string,
   logPath?: string | null,
+  options?: { readonly traceFile?: string | undefined },
 ): Effect.fn.Return<ServedPage, CliError.UserError, Scope.Scope | VisitsServices> {
   const services = yield* Effect.context<VisitsServices>();
   const run = Effect.runPromiseWith(services);
@@ -277,7 +278,7 @@ export const serveArmSource = Effect.fn("visits.serveArmSource")(function* (
     logPath,
   });
 
-  const address = yield* spawnTempServer(armDir, stateDir, pageDir);
+  const address = yield* spawnTempServer(armDir, stateDir, pageDir, options);
   const rawClient = makePageClient(address);
 
   return {

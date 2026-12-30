@@ -30,7 +30,7 @@ import {
   type LfElementRecord,
   type SourceDocument,
   elementMarkup,
-  quotedIn,
+  inReadonlyDemo,
 } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds } from "../source/passages";
@@ -801,7 +801,7 @@ const declaredActionError = (
   }
   const err = declaredEventError(event, rec, registry);
   if (err !== null) return err;
-  if (quotedIn(rec, registry)) {
+  if (inReadonlyDemo(rec, registry)) {
     return makeFinding("quoted-widget", { tag: rec.tag, widget: event.widget });
   }
   return null;

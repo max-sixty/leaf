@@ -7,7 +7,8 @@ import type { Box } from "./box.js";
  * port's `image` answers with it. */
 export type PageImage = { blob: Blob; warnings: string[] };
 
-/** Root attributes and CSS custom properties supplied by the embedding widget. */
+/** Root `data-*` attributes and `--*` CSS custom properties supplied by the embedding
+ *  host (`skills/leaf/references/live-samples.md`). */
 export type SampleAppearance = {
   attributes: Readonly<Record<string, string>>;
   properties: Readonly<Record<string, string>>;

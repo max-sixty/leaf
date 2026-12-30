@@ -279,7 +279,7 @@ const SuggestionMountArgs = Schema.Struct({
   outcome: Schema.NullOr(OutcomeSchema),
   available: Schema.Boolean,
   undoable: Schema.Boolean,
-  exhibit: Schema.Boolean,
+  readonly: Schema.Boolean,
   children: SourceNodes,
   asked: Asked,
   // The keys that run each answer where the user is now, which its margin entry names,
@@ -434,7 +434,7 @@ const SuggestionMount = Mount.makeStream(
         };
 
         const ensureOffer = () => {
-          if (current.exhibit || host.matches("[data-lf-exhibit] *")) {
+          if (current.readonly || host.matches("[data-lf-readonly] *")) {
             withdrawOffer();
             return;
           }
@@ -602,7 +602,7 @@ export const Suggestion = Html.component({
               outcome,
               available,
               undoable,
-              exhibit: Boolean(h.props.exhibit),
+              readonly: Boolean(h.props.readonly),
               children,
               asked: model.asked,
               keys: {

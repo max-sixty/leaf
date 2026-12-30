@@ -260,7 +260,7 @@ export function Timeline<Msg>(
     marks,
     view,
     time,
-    quoted,
+    readonly,
     call,
     capture,
     moments,
@@ -268,7 +268,7 @@ export function Timeline<Msg>(
     readonly marks: TimelineMarks;
     readonly view: TimelineWindow;
     readonly time: number;
-    readonly quoted: boolean;
+    readonly readonly: boolean;
     readonly call: string | null;
     readonly capture: string | null;
     readonly moments: string;
@@ -280,7 +280,7 @@ export function Timeline<Msg>(
     h.div
       .pipe(asReadingRegion({ name: "" }))
       .class("lf-trace-scroller")
-      .onMount(FollowTimeline({ duration, zoom, start, quoted }))
+      .onMount(FollowTimeline({ duration, zoom, start, readonly }))
       .children(
         h.div
           .class("lf-trace-track")
@@ -308,7 +308,7 @@ const FollowTimeline = Mount.makeStream(
       duration: Schema.Number,
       zoom: Schema.Number,
       start: Schema.Number,
-      quoted: Schema.Boolean,
+      readonly: Schema.Boolean,
     },
   },
   (node: HTMLElement, initial, changes) =>
@@ -382,7 +382,7 @@ const FollowTimeline = Mount.makeStream(
         node.addEventListener(
           "wheel",
           (event) => {
-            if (!(event.ctrlKey || event.metaKey) || args.quoted) return;
+            if (!(event.ctrlKey || event.metaKey) || args.readonly) return;
             event.preventDefault();
             send(
               Event.ZoomedTimeline({
@@ -398,7 +398,7 @@ const FollowTimeline = Mount.makeStream(
           (event) => {
             point(null);
             const { target, pointerId } = event;
-            if (args.quoted || event.button !== 0 || !(target instanceof Element))
+            if (args.readonly || event.button !== 0 || !(target instanceof Element))
               return;
             const track = target.closest(".lf-trace-track");
             const handle = target.closest(".lf-trace-playhead-handle");
@@ -435,7 +435,7 @@ const FollowTimeline = Mount.makeStream(
         node.addEventListener(
           "click",
           (event) => {
-            if (args.quoted) return;
+            if (args.readonly) return;
             const time = timeOf(event.clientX);
             const { lfPick: lane, lfId: id } =
               markAt(event.target, event.clientX)?.dataset ?? {};

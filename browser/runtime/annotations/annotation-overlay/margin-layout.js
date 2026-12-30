@@ -284,8 +284,8 @@ const ownPlace = (scroller         ) => {
   )
     return true;
   if (
-    scroller.hasAttribute(marks.bound.attribute) ||
-    host?.hasAttribute(marks.bound.attribute)
+    scroller.hasAttribute(marks.scrollable.attribute) ||
+    host?.hasAttribute(marks.scrollable.attribute)
   )
     return false;
   const parent = renderedParent(scroller);

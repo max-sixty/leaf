@@ -51,7 +51,7 @@ const defaultChildren = [
   optionNode("hold", "Hold it", "wait"),
 ];
 
-/** @param {{ multiple?: boolean, settled?: boolean, exhibit?: boolean, state?: any, kept?: any }} given */
+/** @param {{ multiple?: boolean, settled?: boolean, readonly?: boolean, state?: any, kept?: any }} given */
 const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
   id: "ship-or-hold",
   attrs: {
@@ -244,7 +244,7 @@ test("a press on the user's own words while the question is asked again answers 
   ));
 
 test("a group that takes no pick now asks nothing", () => {
-  tell({ exhibit: true }, (s) => s.send({ _tag: "Picked", id: "ship" }).expectNone());
+  tell({ readonly: true }, (s) => s.send({ _tag: "Picked", id: "ship" }).expectNone());
   tell({ state: { ...reading([]), choose: { available: false } } }, (s) =>
     s.send({ _tag: "Picked", id: "ship" }).expectNone(),
   );

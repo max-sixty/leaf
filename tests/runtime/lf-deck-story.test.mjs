@@ -52,7 +52,7 @@ const tell = (story) =>
       id: "deck",
       children: makeCards(3),
       activeView: null,
-      exhibit: false,
+      readonly: false,
     });
     const [{ command }] = s.pending;
     assert.equal(command.name, "ShowDeckCards");
@@ -78,7 +78,7 @@ const opensOn = (activeView, first) =>
       id: "deck",
       children: makeCards(3),
       activeView,
-      exhibit: false,
+      readonly: false,
     });
     const [{ command }] = s.pending;
     assert.equal(command.args.next, first);
@@ -185,7 +185,7 @@ test("A prose-only card advances on reply, and an earlier answer never makes a l
       id: "deck",
       children: makeCards(2),
       activeView: null,
-      exhibit: false,
+      readonly: false,
     });
     s.shared(DeckReading, {
       cards: [proseWaiting, twoWaiting],
@@ -276,7 +276,7 @@ test("A card retains an item passed to the agent while another waits, and does n
       id: "deck",
       children: makeCards(2),
       activeView: null,
-      exhibit: false,
+      readonly: false,
     });
     s.shared(DeckReading, {
       cards: [

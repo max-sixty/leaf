@@ -38,7 +38,7 @@ const ConnectionRead = Html.component({
       root.children(
         h.button
           .attr("type", "button")
-          .attr("disabled", model.busy || h.props.exhibit ? "" : undefined)
+          .attr("disabled", model.busy || h.props.readonly ? "" : undefined)
           .on("click", Message.Pressed())
           .children("Read"),
         h.p.attr("role", "status").children(model.status),

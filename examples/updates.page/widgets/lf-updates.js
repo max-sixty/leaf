@@ -193,7 +193,7 @@ const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
 const record = (verb, detail) =>
   RecordAction.make({ verb, detail, says: detail.says }).pipe(Command.asNoop);
-const live = (props) => !props.exhibit && Boolean(props.state);
+const live = (props) => !props.readonly && Boolean(props.state);
 
 const show = ($, open) => $.evolve({ open, order: false }).run(keep($, "open", open));
 

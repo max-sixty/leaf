@@ -44,7 +44,7 @@ const CheckItem = Html.component({
         : $.run(ComposeThread.make({}).pipe(Command.asNoop)),
   },
   view: (h) => {
-    if (h.props.exhibit && !has(h.props.attrs, "unguarded")) {
+    if (h.props.readonly && !has(h.props.attrs, "unguarded")) {
       return drawRoot(h, (root) =>
         root.children(
           drawSource(h, h.props.children ?? []),

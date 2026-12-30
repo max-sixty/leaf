@@ -33,7 +33,8 @@
  *
  * `--base` serves a base runtime's preview beside this working tree's: the merge base,
  * or the commit it names. `--devtools` attaches the Effect UI DevTools overlay and
- * local MCP server to a plain preview (`--devtools-port`, default 4774).
+ * local MCP server to a plain preview (`--devtools-port`, default 4774). `--trace`
+ * records server Effect spans as Chrome Trace Event JSON (default `<slot>.trace.json`).
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -114,6 +115,7 @@ const runForeignWorker = (options: {
   readonly runtime: string;
   readonly user: boolean;
   readonly devtoolsPort: number | undefined;
+  readonly traceFile: string | undefined;
 }): Effect.Effect<
   void,
   CliError.UserError | ExitStatusError,
@@ -143,6 +145,7 @@ const runForeignWorker = (options: {
         ...(options.devtoolsPort !== undefined
           ? ["--devtools-port", String(options.devtoolsPort)]
           : []),
+        ...(options.traceFile !== undefined ? [`--trace=${options.traceFile}`] : []),
       ],
       {
         cwd: options.runtime,
@@ -203,6 +206,14 @@ const previewCommand = Command.make(
         "Port for Effect UI DevTools (implies --devtools; default 4774).",
       ),
     ),
+    trace: Flag.String("trace").pipe(
+      Flag.withOptionalValue(""),
+      Flag.optional,
+      Flag.withMetavar("[PATH]"),
+      Flag.withDescription(
+        "Record server Effect spans as Chrome Trace Event JSON (default: <slot>.trace.json). Without PATH, put it after any arguments.",
+      ),
+    ),
     base: optionalBaseFlag,
   },
   Effect.fn(function* ({
@@ -215,11 +226,13 @@ const previewCommand = Command.make(
     authored,
     devtools,
     devtoolsPort,
+    trace,
     base,
   }) {
     const exampleVal = Option.getOrUndefined(example);
     const sourceVal = Option.getOrUndefined(source);
     const slotVal = Option.getOrUndefined(slot);
+    const traceVal = Option.getOrUndefined(trace);
     const baseVal = Option.getOrUndefined(base);
     const selectedDevtoolsPort = Option.isSome(devtoolsPort)
       ? devtoolsPort.value
@@ -242,6 +255,11 @@ const previewCommand = Command.make(
     ) {
       return yield* userError(
         "--devtools attaches to one plain preview; omit --user, --export and --base",
+      );
+    }
+    if (traceVal !== undefined && (user || exportFlag || baseVal !== undefined)) {
+      return yield* userError(
+        "--trace attaches to one plain preview; omit --user, --export and --base",
       );
     }
     if (authored && baseVal === undefined) {
@@ -274,10 +292,18 @@ const previewCommand = Command.make(
     }
 
     const pageDir = yield* previewDirectory(chosen, slotVal, user);
+    const pathService = yield* Path.Path;
+    const traceFile =
+      traceVal === undefined
+        ? undefined
+        : traceVal.length > 0
+          ? resolvePath(expandHome(traceVal, pathService))
+          : `${pageDir}.trace.json`;
 
     if (resolvedRuntime === resolvePath(REPO_ROOT)) {
       yield* runPreview(chosen, pageDir, launcher, resolvedRuntime, user, {
         devtoolsPort: selectedDevtoolsPort,
+        traceFile,
       }).pipe(Effect.provide(PreviewLiveLayer));
       return;
     }
@@ -288,6 +314,7 @@ const previewCommand = Command.make(
       runtime: resolvedRuntime,
       user,
       devtoolsPort: selectedDevtoolsPort,
+      traceFile,
     });
   }),
 ).pipe(Command.withDescription(DESCRIPTION));

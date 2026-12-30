@@ -91,6 +91,7 @@ const Message = UiSchema.TaggedEnum({
   Narrowed: { narrow: Schema.Boolean },
   WantedMain: {},
   Reached: {},
+  ShowedThread: { shown: Schema.String },
   Stood: { at: Schema.Number },
 });
 type Message = typeof Message.Type;
@@ -101,6 +102,7 @@ const Events = UiSchema.TaggedEnum({
     thread: Schema.NullOr(Schema.String),
   },
   Shows: { shows: SummaryShows },
+  ShowedThread: { shown: Schema.String },
   Stood: { at: Schema.Number },
   Outdated: {},
 });
@@ -153,6 +155,8 @@ export const Summary = Html.component({
     // Null until the page has the listing, so goals and their questions arrive at once.
     goals: Schema.NullOr(SummaryGoals),
     shows: SummaryShows,
+    // What the chat shows (`messages.ts`).
+    thread: Schema.String,
     // The threads that hold the answers to requests made in the sidebar.
     receipts: Schema.Array(Schema.String),
     // How far the goals are scrolled.
@@ -218,6 +222,7 @@ export const Summary = Html.component({
       drawnOf($.props.shows, $.model.narrow) === "goals"
         ? $.emit(Events.Shows({ shows: "chat" }))
         : $.model,
+    ShowedThread: ($, { shown }) => $.emit(Events.ShowedThread({ shown })),
     Stood: ($, { at }) => $.emit(Events.Stood({ at })),
   },
   view: (h, model) => {
@@ -405,6 +410,7 @@ export const Summary = Html.component({
               key: "chat",
               props: {
                 widget,
+                shown: h.props.thread,
                 asks: model.asks,
                 glide: h.props.glide,
                 receipts: h.props.receipts,
@@ -413,7 +419,10 @@ export const Summary = Html.component({
                     ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]
                     : [],
               },
-              onEmit: { Reached: () => Message.Reached() },
+              onEmit: {
+                Showed: ({ shown }) => Message.ShowedThread({ shown }),
+                Reached: () => Message.Reached(),
+              },
             }),
           ),
     );

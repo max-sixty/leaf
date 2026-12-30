@@ -92,21 +92,23 @@ The user asks quick questions there, about one session or across all of them. A 
 
 Main is the first thread in the chat, the one whose anchor's `datum` is `chat:main`. The user says anything there without choosing where it belongs, and you keep it readable by giving a subject a thread of its own once it needs one. Main then holds quick answers, and a line for each subject that went elsewhere.
 
-Answer in Main what one answer settles. Where a message there starts work, or a subject you will both come back to, open a thread for it. Quote the user's words at its top, since they wrote them in Main, and go on with your answer:
+Answer in Main what one answer settles. Where a message there asks for work, or raises a subject you will both come back to, open a thread for it before you start. Quote the user's words at its top, since they wrote them in Main, say what you are doing about it, and post what you find there as a reply:
 
 ```bash
-leaf thread create <page> --title "Photo count twice as slow" --text "> why is the count so slow?
+leaf thread create <page> --title "Slow photo count" <<'EOF'
+> why is the count so slow?
 
-It counts every photo twice. …"
+I'm timing it on last night's photos.
+EOF
 ```
 
-Then answer the message in Main with one line that says where the subject went, linking the thread by the id `create` printed: `This has its own thread: [Photo count twice as slow](#thread=<id>).` One reply in Main can answer several of their messages, and a message holding several subjects can go to several threads. Where a message in Main is about a thread that exists, answer a quick question in Main with the thread's link, and take anything more to that thread.
+Then answer the message in Main with one line that says where the subject went, linking the thread by the id `create` printed: `This has its own thread: [Slow photo count](#thread=<id>).` One reply in Main can answer several of their messages, and a message holding several subjects can go to several threads. Where a message in Main is about a thread that exists, answer a quick question in Main with the thread's link, and take anything more to that thread.
 
 When the work in a thread is finished, or stops until the user does something, say that in Main too, in one line with the link. Leave its progress in the thread.
 
 Do what the user says about their threads: rename one, give part of one a thread of its own, or join two. To join two, keep the one holding the work: write in it what the other settled and left open, link it from the other's last message, and resolve the other. Offer to join two when they turn out to be one piece of work, and wait for their word, since they may be reading either.
 
-Resolve a thread with your answer where it leaves nothing open: it leaves the list once they have read it, and a reply opens it again. Never resolve Main, and fold what it has settled under a summary as it grows (`leaf thread summarize`).
+Resolve a thread with your answer where it leaves nothing open: it leaves the list once they have read it, and a reply opens it again. Leave Main open, and fold what it has settled under a summary as it grows (`leaf thread summarize`).
 
 ## Ordering the sidebar
 

@@ -1,5 +1,5 @@
 /* Shared authored-tree feature contracts (`WidgetHostFeature`, `IconFeature`) and
-   `DrawOverrides` between `authored-tree` (`readings/`), `WidgetHost` (`host/widget-host.ts`),
+   `RenderOverrides` between `authored-tree` (`readings/`), `WidgetHost` (`host/widget-host.ts`),
    and `panel/panel.ts`. */
 import { Feature, Schema } from "/vendor/effect-ui.js";
 import { objectRef } from "../lib/effect-helpers.js";

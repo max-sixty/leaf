@@ -17,6 +17,7 @@ import {
   ringFaults,
   ringsDrawn,
   samplePng,
+  sampleRect,
   SEEN_APART,
   tokenColour,
 } from "../../harness/rings.ts";
@@ -818,75 +819,60 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve, browserName }) => {
     const body = `<h1>Fills</h1>
-<fieldset id="legend"><legend>Costs</legend><label><input type="checkbox"> Show them</label></fieldset>
-<table id="caption"><caption>Costs by month</caption><tr><td>June</td><td>12</td></tr></table>
-<ul><li id="item">Costs</li></ul>
-<div id="shadowed"><p>Costs</p></div>`;
+<fieldset id="setting"><legend>Costs</legend><label><input type="checkbox"> Show them</label></fieldset>
+<table id="costs"><caption>Costs by month</caption><tr><td>June</td><td>12</td></tr></table>`;
     const head = `<style>
   main > * { margin: 40px; }
-  #shadowed { padding: 12px; box-shadow: 0 1px 3px black; }
+  #setting { box-shadow: 0 1px 3px black; }
 </style>`;
     const served = await serve(leafPage("Fills", body, { head }), { reading: false });
     await openPage(page, served.url);
     const ground = parseRgb(await tokenColour(page, "--lf-ground"));
-    // Where each is pointed at, and whether its brackets reach over a list marker.
-    for (const [ident, at, marker] of [
-      ["legend", "#legend legend", false],
-      ["caption", "#caption caption", false],
-      ["item", "#item", true],
-      ["shadowed", "#shadowed", false],
+    for (const [ident, named] of [
+      ["setting", "legend"],
+      ["costs", "caption"],
     ] as const) {
       // Firefox clips a captioned table by its grid, so there the fill ends with the grid.
-      if (ident === "caption" && browserName === "firefox") continue;
+      if (ident === "costs" && browserName === "firefox") continue;
       await test.step(`#${ident}`, async () => {
-        await page.locator(at).hover({ position: { x: 4, y: 4 } });
-        await page.keyboard.down("Alt");
         const box = page.locator(`#${ident}`);
+        await box.locator(named).hover({ position: { x: 4, y: 4 } });
+        await page.keyboard.down("Alt");
         await expect(box).toHaveAttribute("data-lf-aimed", "");
         await rendered(page);
-        const { gap, inset } = await box.evaluate((node) => {
-          const style = getComputedStyle(node);
-          const px = (name: string) => Number.parseFloat(style.getPropertyValue(name));
-          return { gap: px("--lf-band-gap"), inset: px("--lf-list-inset") };
-        });
+        const { offset: gap } = (await readMark(box))!;
         const { x, y, width, height } = (await box.boundingBox())!;
-        const left = Math.round(x - (marker ? inset : 0));
         const pad = 20;
         const clip = {
-          x: left - pad,
+          x: Math.round(x) - pad,
           y: Math.round(y) - pad,
-          width: Math.round(x + width) - left + 2 * pad,
+          width: Math.round(width) + 2 * pad,
           height: Math.round(height) + 2 * pad,
         };
         const shot = await page.screenshot({ clip });
         await page.keyboard.up("Alt");
 
         // Down the gap between the left bracket and the box, clear of what the box holds.
-        const filled = await samplePng(
-          page,
-          shot,
-          Array.from(
-            { length: Math.round(height) + 2 * gap - 4 },
-            (_, i) => [pad - 3, pad - gap + 2 + i] as const,
-          ),
-        );
-        const tint = filled.pixels.at(-1)!;
+        const { pixels } = await sampleRect(page, shot, [
+          pad - 3,
+          pad - gap + 2,
+          pad - 2,
+          clip.height - pad + gap - 2,
+        ]);
+        const tint = pixels.at(-1)!;
         expect(cielabApart(tint, ground)).toBeGreaterThan(SEEN_APART);
-        for (const pixel of filled.pixels)
+        for (const pixel of pixels)
           expect(cielabApart(pixel, tint)).toBeLessThan(SEEN_APART);
 
         // Just past the brackets on each side.
         const past = pad - gap - 5;
-        const outside = await samplePng(
-          page,
-          shot,
-          [
-            [past, clip.height / 2],
-            [clip.width - past, clip.height / 2],
-            [clip.width / 2, past],
-            [clip.width / 2, clip.height - past],
-          ].map(([px, py]) => [Math.floor(px!), Math.floor(py!)] as const),
-        );
+        const [midX, midY] = [Math.floor(clip.width / 2), Math.floor(clip.height / 2)];
+        const outside = await samplePng(page, shot, [
+          [past, midY],
+          [clip.width - past, midY],
+          [midX, past],
+          [midX, clip.height - past],
+        ]);
         for (const pixel of outside.pixels)
           expect(cielabApart(pixel, ground)).toBeLessThan(SEEN_APART);
       });

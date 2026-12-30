@@ -221,9 +221,17 @@
   --lf-band-ink: var(--lf-mark-ink);
 }
 /* Tier 2 open brackets: punch the middle of the top and bottom runs of the outline,
-   leaving 8px corner lips. The clip cuts only the band the mark takes, and a ring round
-   it as wide as the aim's veil spreads past it (`--lf-band-over`). A Tier 1 focused,
-   proxied, or focused-face box clears this clip below and draws its 2px ring whole. */
+   leaving 8px corner lips. The clip cuts only the band the mark takes, and what the aim's
+   veil spreads past it: `--lf-band-over` above and below, and at the sides as much of
+   that as the veil's shift doesn't use. A Tier 1 focused, proxied, or focused-face box
+   clears this clip below and draws its 2px ring whole.
+
+   The browser draws the veil round what a box paints, which can stop short of the box its
+   brackets stand round. Beside a list marker the veil spreads by half the brackets' reach
+   and shifts by the other half, which meets them at both sides, so the clip cuts nothing
+   there: the marker, and words too long for the item, are drawn past the sides. A
+   fieldset paints from halfway down its legend and a table paints only its grid, short by
+   a height no rule can read, so there the veil spreads without limit. */
 :where(
   [data-lf-aimed]:not(
     [data-lf-proxied],
@@ -250,6 +258,10 @@
 ) {
   --lf-band-from: calc(-1 * var(--lf-band-edge) - var(--lf-band-reach-left));
   --lf-band-to: calc(100% + var(--lf-band-edge) + var(--lf-band-reach-right));
+  --lf-band-aside: calc(
+    0.5px + var(--lf-band-over) -
+      max(var(--lf-aim-veil-shift), -1 * var(--lf-aim-veil-shift))
+  );
   clip-path: polygon(
     evenodd,
     -9999px -9999px,
@@ -274,15 +286,15 @@
     calc(var(--lf-band-from) + 8px)
       calc(100% + var(--lf-band-edge) - var(--lf-band-w, 1.5px) - 0.5px),
     -9999px -9999px,
-    calc(var(--lf-band-from) - 0.5px - var(--lf-band-over))
+    calc(var(--lf-band-from) - var(--lf-band-aside))
       calc(-0.5px - var(--lf-band-edge) - var(--lf-band-over)),
-    calc(var(--lf-band-to) + 0.5px + var(--lf-band-over))
+    calc(var(--lf-band-to) + var(--lf-band-aside))
       calc(-0.5px - var(--lf-band-edge) - var(--lf-band-over)),
-    calc(var(--lf-band-to) + 0.5px + var(--lf-band-over))
+    calc(var(--lf-band-to) + var(--lf-band-aside))
       calc(100% + var(--lf-band-edge) + var(--lf-band-over) + 0.5px),
-    calc(var(--lf-band-from) - 0.5px - var(--lf-band-over))
+    calc(var(--lf-band-from) - var(--lf-band-aside))
       calc(100% + var(--lf-band-edge) + var(--lf-band-over) + 0.5px),
-    calc(var(--lf-band-from) - 0.5px - var(--lf-band-over))
+    calc(var(--lf-band-from) - var(--lf-band-aside))
       calc(-0.5px - var(--lf-band-edge) - var(--lf-band-over)),
     -9999px -9999px,
     calc(var(--lf-band-from) - 0.5px) calc(-0.5px - var(--lf-band-edge)),
@@ -292,18 +304,15 @@
     calc(var(--lf-band-from) - 0.5px) calc(-0.5px - var(--lf-band-edge)),
     -9999px -9999px
   );
-}
-/* The browser draws the aim's veil (below) round what a box paints, which can stop short
-   of the box its brackets stand round: beside a list marker, and at a caption, since a
-   fieldset paints from halfway down its legend and a table paints only its grid. There
-   the veil spreads past the band and the brackets' clip trims it, so a rule that clears
-   the clip takes the spread back. */
-:where([data-lf-aimed]):where(
-  [data-lf-beside-marker],
-  fieldset:has(> legend),
-  table:has(> caption)
-) {
-  --lf-band-over: 100vmax;
+  &:where([data-lf-aimed][data-lf-beside-marker]) {
+    --lf-band-over: calc((var(--lf-band-reach-left) + var(--lf-band-reach-right)) / 2);
+    --lf-aim-veil-shift: calc(
+      (var(--lf-band-reach-right) - var(--lf-band-reach-left)) / 2
+    );
+  }
+  &:where([data-lf-aimed]):where(fieldset:has(> legend), table:has(> caption)) {
+    --lf-band-over: 100vmax;
+  }
 }
 /* Tier 1 — Here outranks every Tier 2 mark on a shared box: closed 2px solid `--lf-ok`. */
 :where([data-lf-proxied]),
@@ -313,7 +322,6 @@
 :where([data-lf-mark]:is(:focus-visible, leaf-text:focus)) {
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
-  --lf-band-over: 0px;
 }
 /* A declarative light-DOM face (`data-lf-focus-face=""`) carries Tier 1 focus for a
    delegated inner control (`data-lf-focus-face="control"`) at any depth, stopping at any
@@ -354,7 +362,8 @@
 :where([data-lf-aimed]) {
   box-shadow:
     inset 0 0 0 100vmax var(--lf-mark),
-    0 0 0 calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark) !important;
+    var(--lf-aim-veil-shift) 0 0
+      calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark) !important;
 }
 :where(tr, thead, tbody, tfoot):where([data-lf-aimed]) {
   background-image: linear-gradient(var(--lf-mark) 0 0) !important;

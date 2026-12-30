@@ -181,7 +181,7 @@
 }
 /* What a mark drawn on a box is drawn with (element-marks.css): its gap, band, ink, the
  * room it keeps past the box and the edge its band ends at, its reach over a list
- * marker, and how far the aim's veil spreads past the band. None inherits, so a box
+ * marker, and how far the aim's veil spreads past the band and shifts. None inherits, so a box
  * inside a marked one is marked only as it is itself, and marking a box restyles that box
  * alone: one that inherited would restyle every element of a long text document each time
  * ⌥ aimed at it. The gap is a length so a box's edge stated as `0` reaches the brackets'
@@ -237,6 +237,15 @@
   initial-value: 0px;
 }
 @property --lf-band-over {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --lf-band-aside {
+  syntax: "*";
+  inherits: false;
+}
+@property --lf-aim-veil-shift {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;

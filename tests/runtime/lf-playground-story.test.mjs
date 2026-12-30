@@ -1116,7 +1116,7 @@ test("HtmlPlay drives 1000ms pause debounce, timer restart, and visibilitychange
 test("HtmlPlay ignores touch pointerenter on a preset so touch never aims controls", () => {
   const layer = RecordAction.toLayer(() => Effect.succeed("admitted"));
   const presetChildren = parseChildren(
-    `<form><button id="preset-loud" commandfor="card" command="--set" value="title=Loud">Loud</button><input name="title" value="Field note"><button>Build</button></form>`,
+    `<form><button id="preset-loud" commandfor="card" command="--set" value="title=Loud">Loud</button><input name="title" value="Field note"><input name="size" value="16"><button>Build</button></form>`,
   );
   return playTest(
     Playground,
@@ -1130,13 +1130,13 @@ test("HtmlPlay ignores touch pointerenter on a preset so touch never aims contro
       Effect.gen(function* () {
         play.root.send(read({}, { by: "page", seen: 1 }));
         yield* TestHost.settle;
-        yield* play.fire(Locator.attr("id", "preset-loud"), "pointerenter", {
-          pointerType: "touch",
-        });
+        const preset = Locator.attr("id", "preset-loud");
+        const leftOut = play.expect(Locator.attr("name", "size"));
+        yield* play.fire(preset, "pointerenter", { pointerType: "touch" });
         yield* play.expectIgnored();
-        yield* play
-          .expect(Locator.attr("name", "title"))
-          .toHaveAttribute("data-lf-playground-aimed", false);
+        yield* leftOut.toHaveAttribute("data-lf-playground-left-out", false);
+        yield* play.fire(preset, "pointerenter", { pointerType: "mouse" });
+        yield* leftOut.toHaveAttribute("data-lf-playground-left-out", "");
       }),
     { layer },
   );

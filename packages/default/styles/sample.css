@@ -1,6 +1,6 @@
 /* lf-sample: content marked as a sample. `interactive` keeps inline
  * widgets in the parent page's state, with no child document or sample controls; they
- * still ask nothing of the user (`exhibit`).
+ * still ask nothing of the user.
  * Without that flag, it is quoted material — a widget or section the page exhibits rather
  * than speaks (a sample decision, a demo board). A plain frame says where the exhibit
  * starts and ends, and the content inside renders at full fidelity (an exhibit must show

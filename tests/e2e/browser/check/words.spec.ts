@@ -195,7 +195,7 @@ test("code the user cannot tell from its block is reported, on every ground", as
     ).replace(
       "</main>",
       `${codeBlock("snippet")}${codeBlock("snippet-faint-name")}
-<lf-code id="tinted" hi="2"><pre><code class="language-python">
+<lf-code id="tinted" highlight="2"><pre><code class="language-python">
 first = "on the block's own colour"
 second = "on the band"
 </code></pre></lf-code>

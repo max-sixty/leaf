@@ -458,7 +458,7 @@ const codeBlocks = (n: number): string =>
         "Section",
         (g) =>
           `<p>Some words about block ${g}.</p>` +
-          `<lf-code id="c${g}" hi="3">` +
+          `<lf-code id="c${g}" highlight="3">` +
           `<pre><code class="language-python">${steps(4, `block ${g} `)}</code></pre>` +
           `<lf-note id="c${g}-n1" at="2">What step one returns, in block ${g}.</lf-note>` +
           `<lf-note id="c${g}-n2" at="6">The third step, for block ${g}.</lf-note>` +

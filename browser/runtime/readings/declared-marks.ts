@@ -163,7 +163,7 @@ export function computeDeclaredMarks(
         const childMarks = result.get(child)!;
         if (
           childMarks[KERNEL_MARKS["reading-role"].attribute] === "pane" ||
-          Object.hasOwn(childMarks, KERNEL_MARKS.bound.attribute)
+          Object.hasOwn(childMarks, KERNEL_MARKS.scrollable.attribute)
         )
           continue;
         childMarks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "layout";

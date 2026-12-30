@@ -359,8 +359,8 @@ export async function fleetSummary(
   await fleetAgentOrder(page, ctx);
   await page.getByRole("button", { name: "Summary" }).click();
   await ctx
-    .expect(page.getByRole("listitem").filter({ hasText: "so slow?" }))
-    .toContainText("counts every photo twice");
+    .expect(page.getByRole("listitem").filter({ hasText: "counts every photo twice" }))
+    .toBeVisible();
   await settle(page);
 }
 

@@ -91,7 +91,7 @@ export const cmdPageTry = Effect.fn("pageTry.cmdPageTry")(function* (
         directory: true,
       });
       // The script would picture the user's unsent words, which no agent sees.
-      yield* DRAFTS_RECORD.removeAll(pathService.join(copy, DRAFTS_FILE));
+      yield* DRAFTS_RECORD.remove(pathService.join(copy, DRAFTS_FILE));
       const { error } = yield* activateSource(copy);
       if (error !== null) return yield* new RefusedError({ reason: error });
       const served = yield* startTemporaryPageServer(copy);

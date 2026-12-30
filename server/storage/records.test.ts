@@ -11,8 +11,14 @@ import {
   PlatformError,
   Schema,
 } from "effect";
-import { canonicalPath, recordSince } from "./files";
-import { defineRecord, pageStands, shapedPath } from "./records";
+import { canonicalPath } from "./files";
+import {
+  defineRecord,
+  fallback,
+  pageStands,
+  tolerantOptional,
+  tolerantOptionalKey,
+} from "./records";
 import { RecordCorruptError } from "../platform/refusals";
 import {
   holdMode,
@@ -25,43 +31,24 @@ import {
 const SampleSchema = Schema.Struct({
   name: Schema.String,
   count: Schema.Int,
+  note: tolerantOptional(Schema.String),
+  tag: tolerantOptionalKey(Schema.String),
+  items: fallback(Schema.Array(Schema.String), []),
 });
 
 const SAMPLE = defineRecord({
   kind: "sample",
-  since: 42,
   schema: SampleSchema,
 });
 
-const SECRET_SAMPLE = defineRecord({
-  kind: "secret-sample",
-  since: 1,
+const STRICT_SAMPLE = defineRecord({
+  kind: "strict-sample",
   schema: Schema.Struct({ token: Schema.NonEmptyString }),
   mode: 0o600,
+  strict: true,
 });
 
 describe("storage/state-home and storage/records", () => {
-  it("parses and constructs @<since> record filenames accurately", () =>
-    Effect.gen(function* () {
-      const pathService = yield* Path.Path;
-      assert.strictEqual(recordSince("service@1.json"), 1);
-      assert.strictEqual(recordSince("abc.lifecycle@1.json"), 1);
-      assert.strictEqual(recordSince("abc@69.lifecycle"), 69);
-      assert.strictEqual(recordSince("plain@7"), 7);
-      assert.isUndefined(recordSince("events.jsonl"));
-      assert.isUndefined(recordSince("bad@abc.json"));
-
-      assert.strictEqual(
-        shapedPath("/state/service.json", 1, pathService),
-        "/state/service@1.json",
-      );
-      assert.strictEqual(
-        shapedPath("/state/sessions/abc.lifecycle.json", 1, pathService),
-        "/state/sessions/abc.lifecycle@1.json",
-      );
-      assert.strictEqual(shapedPath("/state/plain", 5, pathService), "/state/plain@5");
-    }).pipe(Effect.provide(Path.layer), Effect.runSync));
-
   it.live(
     "StateHome creates 0o700 leaf dir, repairs loosened mode, and builds canonical paths without symlink partitions",
     () =>
@@ -202,76 +189,112 @@ describe("storage/state-home and storage/records", () => {
   );
 
   it.live(
-    "defineRecord writes atomically with mode enforcement, globs with patterns, ignores other shapes, and rejects corrupt JSON",
+    "defineRecord writes unversioned single files with tolerant decoding, mode enforcement, globbing, and strict corruption errors",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-rec-" });
-        const logical = pathService.join(dir, "alpha.json");
+        const target = pathService.join(dir, "alpha.json");
 
-        assert.isUndefined(yield* SAMPLE.read(logical));
-        assert.strictEqual(SAMPLE.format, "leaf-sample/42");
+        assert.isUndefined(yield* SAMPLE.read(target));
 
-        const written = yield* SAMPLE.write(logical, { name: "hello", count: 3 });
-        assert.deepStrictEqual(written, { name: "hello", count: 3 });
-        const physical = SAMPLE.file(logical, pathService);
-        assert.strictEqual(physical, pathService.join(dir, "alpha@42.json"));
-        assert.deepStrictEqual(yield* SAMPLE.read(logical), {
+        const written = yield* SAMPLE.write(target, {
           name: "hello",
           count: 3,
+          items: ["a"],
+        });
+        assert.deepStrictEqual(written, { name: "hello", count: 3, items: ["a"] });
+        // Written JSON carries no `format` version envelope.
+        const raw = JSON.parse(yield* fs.readFileString(target)) as Record<
+          string,
+          unknown
+        >;
+        assert.isUndefined(raw["format"]);
+        assert.deepStrictEqual(yield* SAMPLE.read(target), {
+          name: "hello",
+          count: 3,
+          items: ["a"],
         });
 
-        // Secret record enforces 0o600 even if target had looser permissions before.
-        const secretLogical = pathService.join(dir, "secret.json");
-        const secretPhysical = SECRET_SAMPLE.file(secretLogical, pathService);
-        yield* fs.writeFileString(secretPhysical, "{}");
-        yield* fs.chmod(secretPhysical, 0o644);
-        yield* SECRET_SAMPLE.write(secretLogical, { token: "top-secret" });
-        const secretStat = yield* fs.stat(secretPhysical);
+        // Tolerant decoding ignores unknown extra fields and falls back on unreadable optional fields.
+        yield* fs.writeFileString(
+          target,
+          JSON.stringify({
+            name: "hello",
+            count: 4,
+            note: 999,
+            tag: { nested: true },
+            items: "not-an-array",
+            futureField: { enabled: true },
+          }),
+        );
+        assert.deepStrictEqual(yield* SAMPLE.read(target), {
+          name: "hello",
+          count: 4,
+          items: [],
+        });
+
+        // Default (tolerant) records return undefined on corrupt JSON or incompatible required fields.
+        const brokenTolerant = pathService.join(dir, "broken-tolerant.json");
+        yield* fs.writeFileString(brokenTolerant, "{not-json");
+        assert.isUndefined(yield* SAMPLE.read(brokenTolerant));
+        yield* fs.writeFileString(
+          brokenTolerant,
+          JSON.stringify({ name: "hello", count: "wrong" }),
+        );
+        assert.isUndefined(yield* SAMPLE.read(brokenTolerant));
+
+        // Strict record enforces 0o600 even if target had looser permissions before,
+        // ignores unknown extra fields, and rejects corrupt JSON or schema mismatch.
+        const secretTarget = pathService.join(dir, "secret.json");
+        yield* fs.writeFileString(secretTarget, "{}");
+        yield* fs.chmod(secretTarget, 0o644);
+        yield* STRICT_SAMPLE.write(secretTarget, { token: "top-secret" });
+        const secretStat = yield* fs.stat(secretTarget);
         assert.strictEqual(secretStat.mode & 0o7777, 0o600);
-        assert.deepStrictEqual(yield* SECRET_SAMPLE.read(secretLogical), {
+        assert.deepStrictEqual(yield* STRICT_SAMPLE.read(secretTarget), {
           token: "top-secret",
         });
 
-        // Another shape beside alpha@42.json is ignored by `glob`.
-        const other99 = pathService.join(dir, "alpha@99.json");
         yield* fs.writeFileString(
-          other99,
-          JSON.stringify({ format: "leaf-sample/99", name: "future", count: 9 }),
+          secretTarget,
+          JSON.stringify({ token: "top-secret", extraFromNewerLeaf: 1 }),
         );
-        assert.deepStrictEqual(yield* SAMPLE.glob(dir), [logical]);
+        assert.deepStrictEqual(yield* STRICT_SAMPLE.read(secretTarget), {
+          token: "top-secret",
+        });
 
-        // Pattern filtering distinguishes suffixes in a shared directory.
+        const brokenStrict = pathService.join(dir, "corrupt-strict.json");
+        yield* fs.writeFileString(brokenStrict, "{not-json");
+        const corruptErr = yield* Effect.flip(STRICT_SAMPLE.read(brokenStrict));
+        assert.instanceOf(corruptErr, RecordCorruptError);
+        assert.include(corruptErr.message, "is not a JSON record");
+
+        yield* fs.writeFileString(brokenStrict, JSON.stringify({ wrong: 1 }));
+        const schemaErr = yield* Effect.flip(STRICT_SAMPLE.read(brokenStrict));
+        assert.instanceOf(schemaErr, RecordCorruptError);
+        assert.include(schemaErr.message, "does not match strict-sample");
+
+        // Pattern filtering distinguishes suffixes in a shared directory and skips staged temps.
         const sub = pathService.join(dir, "one.lifecycle.json");
         const sub2 = pathService.join(dir, "one.state.json");
-        yield* SAMPLE.write(sub, { name: "lc", count: 1 });
-        yield* SAMPLE.write(sub2, { name: "st", count: 2 });
+        yield* SAMPLE.write(sub, { name: "lc", count: 1, items: [] });
+        yield* SAMPLE.write(sub2, { name: "st", count: 2, items: [] });
+        yield* fs.writeFileString(
+          pathService.join(dir, ".leaf-staged.state.json"),
+          "{}",
+        );
         assert.deepStrictEqual(yield* SAMPLE.glob(dir, "*.lifecycle.json"), [sub]);
         assert.deepStrictEqual(yield* SAMPLE.glob(dir, "*.state.json"), [sub2]);
 
-        // Wrong format field inside @42 returns undefined.
-        const wrongFmt = pathService.join(dir, "beta.json");
-        yield* fs.writeFileString(
-          SAMPLE.file(wrongFmt, pathService),
-          JSON.stringify({ format: "leaf-sample/99", name: "x", count: 1 }),
-        );
-        assert.isUndefined(yield* SAMPLE.read(wrongFmt));
-
-        // Corrupt JSON fails with RecordCorruptError naming the file.
-        const broken = pathService.join(dir, "corrupt.json");
-        yield* fs.writeFileString(SAMPLE.file(broken, pathService), "{not-json");
-        const err = yield* Effect.flip(SAMPLE.read(broken));
-        assert.instanceOf(err, RecordCorruptError);
-        assert.include(err.message, "is not a JSON record");
-
-        // remove clears this shape.
-        yield* SAMPLE.remove(logical);
-        assert.isUndefined(yield* SAMPLE.read(logical));
+        // remove clears the file.
+        yield* SAMPLE.remove(target);
+        assert.isUndefined(yield* SAMPLE.read(target));
 
         // Duplicate record kinds throw at declaration time.
         assert.throws(
-          () => defineRecord({ kind: "sample", since: 43, schema: SampleSchema }),
+          () => defineRecord({ kind: "sample", schema: SampleSchema }),
           /already declared/,
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -282,10 +305,9 @@ describe("storage/state-home and storage/records", () => {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-kept-" });
-      const logical = pathService.join(dir, "one.json");
-      const target = SAMPLE.file(logical, pathService);
+      const target = pathService.join(dir, "one.json");
       let reads = 0;
-      const read = SAMPLE.read(logical).pipe(
+      const read = SAMPLE.read(target).pipe(
         Effect.provideService(FileSystem.FileSystem, {
           ...fs,
           readFileString: (path, encoding) => {
@@ -295,24 +317,24 @@ describe("storage/state-home and storage/records", () => {
         }),
       );
 
-      yield* SAMPLE.write(logical, { name: "a", count: 1 });
+      yield* SAMPLE.write(target, { name: "a", count: 1, items: [] });
       yield* fs.utimes(target, 1_000, 1_000);
-      assert.deepStrictEqual(yield* read, { name: "a", count: 1 });
-      assert.deepStrictEqual(yield* read, { name: "a", count: 1 });
+      assert.deepStrictEqual(yield* read, { name: "a", count: 1, items: [] });
+      assert.deepStrictEqual(yield* read, { name: "a", count: 1, items: [] });
       assert.strictEqual(reads, 1);
 
-      yield* SAMPLE.write(logical, { name: "a", count: 2 });
+      yield* SAMPLE.write(target, { name: "a", count: 2, items: [] });
       yield* fs.utimes(target, 2_000, 2_000);
-      assert.deepStrictEqual(yield* read, { name: "a", count: 2 });
+      assert.deepStrictEqual(yield* read, { name: "a", count: 2, items: [] });
       const text = yield* fs.readFileString(target);
       yield* fs.writeFileString(target, text.replace(`"count":2`, `"count":33`));
-      assert.deepStrictEqual(yield* read, { name: "a", count: 33 });
+      assert.deepStrictEqual(yield* read, { name: "a", count: 33, items: [] });
       assert.strictEqual(reads, 3);
 
       // Dated after now, as just after a write, when another could leave the same stamp.
       yield* fs.utimes(target, 4e9, 4e9);
-      assert.deepStrictEqual(yield* read, { name: "a", count: 33 });
-      assert.deepStrictEqual(yield* read, { name: "a", count: 33 });
+      assert.deepStrictEqual(yield* read, { name: "a", count: 33, items: [] });
+      assert.deepStrictEqual(yield* read, { name: "a", count: 33, items: [] });
       assert.strictEqual(reads, 5);
 
       yield* fs.remove(target);

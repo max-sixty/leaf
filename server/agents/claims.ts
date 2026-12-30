@@ -1,8 +1,8 @@
 /**
  * Flat page-claim authority (`Claims` service).
  *
- * Claims live flat at `claims/<page-key>@68.json`, and each session keeps a symlink
- * to every page it holds at `claims/<session-key>/<page-key>@68.json`, by which any
+ * Claims live flat at `claims/<page-key>.json`, and each session keeps a symlink
+ * to every page it holds at `claims/<session-key>/<page-key>.json`, by which any
  * Leaf on the machine finds the session's pages. `PageClaim` is immutable after publication,
  * `ResolvedClaim` pairs `{ claim, session }`, and `claims.lock` is taken only by
  * `publish`, `remove`, and gone-claim retirement inside `list` (strictly after
@@ -144,7 +144,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const locatorPath = (sessionId: string, payloadPath: string): string =>
         pathService.join(
           home.sessionClaims(sessionId),
-          pathService.basename(PAGE_CLAIM.file(payloadPath, pathService)),
+          pathService.basename(payloadPath),
         );
 
       const dropLocator = Effect.fnUntraced(function* (
@@ -291,7 +291,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         yield* fileLock.withLock(home.claimsLockPath, () =>
           Effect.gen(function* () {
             const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-            yield* withFsPath(PAGE_CLAIM.removeAll(payloadPath));
+            yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
             if (stored !== undefined) yield* dropLocator(stored.id, payloadPath);
           }),
         );

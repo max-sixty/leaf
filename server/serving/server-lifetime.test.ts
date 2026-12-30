@@ -137,26 +137,24 @@ const waitForTestClockSleepAt = (targetMillis: number) =>
   );
 
 /**
- * Stand in for a server of another `SERVICE` shape: its record, and `server.lock` held
- * until that record goes.
+ * Stand in for a server with an unreadable/incompatible `service.json`: holds
+ * `server.lock` until `service.json` disappears or is rewritten.
  */
-const startOlderShapeServer = Effect.fnUntraced(function* (
-  pageDir: string,
-  shapeSince: number,
-) {
+const startIncompatibleServiceServer = Effect.fnUntraced(function* (pageDir: string) {
   const fs = yield* FileSystem.FileSystem;
   const p = yield* Path.Path;
-  const recordPath = p.join(pageDir, `service@${shapeSince}.json`);
-  yield* fs.writeFileString(
-    recordPath,
-    JSON.stringify({ format: `leaf-service/${shapeSince}`, enabled: true }),
-  );
+  const recordPath = p.join(pageDir, SERVICE_FILE);
+  const initial = JSON.stringify({ enabled: true, legacy: 1 });
+  yield* fs.writeFileString(recordPath, initial);
   const lease = yield* Scope.make();
   yield* FileLock.use((locks) => locks.acquire(p.join(pageDir, SERVER_LOCK))).pipe(
     Scope.provide(lease),
   );
   yield* eventually(
-    fs.exists(recordPath).pipe(Effect.map((stands) => (stands ? undefined : true))),
+    fs.readFileString(recordPath).pipe(
+      Effect.map((text) => (text === initial ? undefined : true)),
+      Effect.orElseSucceed(() => true),
+    ),
   ).pipe(Effect.andThen(Scope.close(lease, Exit.void)), Effect.forkScoped);
   return recordPath;
 }, Effect.provide(FileLock.layer));
@@ -760,11 +758,11 @@ describe("serving/server-lifetime contracts", () => {
           // 3. Corrupt claim record logs `lifetime_check_failed` once while ticks repeat,
           //    and subsequent disable still lands cleanly with "stopped".
           yield* writeService(page, { enabled: true, lifetime: "session" });
-          const claimFile = PAGE_CLAIM.file(home.claimPath(page), p);
+          const claimFile = home.claimPath(page);
           yield* fs.makeDirectory(p.dirname(claimFile), { recursive: true });
           yield* fs.writeFileString(
             claimFile,
-            JSON.stringify({ format: PAGE_CLAIM.format, id: 5, generation: "g" }),
+            JSON.stringify({ id: 5, generation: "g" }),
           );
           const thirdTick = yield* Deferred.make<void>();
           let holderCalls = 0;
@@ -995,7 +993,7 @@ describe("serving/server-lifetime contracts", () => {
   );
 
   it.live(
-    "stops, replaces, and re-vendors cleanly over servers of another SERVICE shape (`service@0.json`)",
+    "stops, replaces, and re-vendors cleanly over servers with an incompatible `service.json`",
     () =>
       withDir("leaf-lt-other-service-", (dir, fs, p) => {
         const env = {
@@ -1010,28 +1008,27 @@ describe("serving/server-lifetime contracts", () => {
           const fileLock = yield* FileLock;
           const leases = yield* Leases;
 
-          // 1. cmdStop removes service@0.json even when service.json (enabled: true) sits beside it.
-          const p2 = yield* initPage(p.join(dir, "stop-beside"));
-          yield* writeService(p2, { port: freeLoopbackPort(), lifetime: "persistent" });
-          const old2 = yield* startOlderShapeServer(p2, 0);
-          assert.strictEqual((yield* pageServices.readService(p2))?.enabled, true);
+          // 1. cmdStop removes an unreadable `service.json` and stops its running server.
+          const p2 = yield* initPage(p.join(dir, "stop-incompatible"));
+          const old2 = yield* startIncompatibleServiceServer(p2);
+          assert.isUndefined(yield* pageServices.readService(p2));
           assert.isTrue(yield* cmdStop(p2));
           assert.isFalse(yield* fs.exists(old2));
           assert.isFalse(yield* fileLock.probeHeld(p.join(p2, SERVER_LOCK)));
 
-          // 2. startPage ends service@0.json's server and serves the page at an address of its own.
+          // 2. startPage ends the incompatible server and serves the page at a fresh address.
           const p3 = yield* initPage(p.join(dir, "start-over"));
-          const old3 = yield* startOlderShapeServer(p3, 0);
+          yield* startIncompatibleServiceServer(p3);
           const started = yield* startPage(p3, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
-            assert.isFalse(yield* fs.exists(old3));
+            assert.isDefined(yield* pageServices.readService(p3));
             const resp = yield* Effect.promise(() => fetch(started.url));
             assert.strictEqual(resp.status, 200);
           }).pipe(Effect.ensuring(cmdStop(p3).pipe(Effect.ignore)));
 
-          // 3. withRestartingServer stops service@0.json's server, leaves it down, and notes "stays down".
+          // 3. withRestartingServer stops the incompatible server, leaves it down, and notes "stays down".
           const p4 = yield* initPage(p.join(dir, "revendor-over"));
-          const old4 = yield* startOlderShapeServer(p4, 0);
+          const old4 = yield* startIncompatibleServiceServer(p4);
           let lockHeldInsideBlock = true;
           const { findings } = yield* collectFindings(
             Effect.scoped(
@@ -1158,11 +1155,11 @@ describe("serving/server-lifetime contracts", () => {
           assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);
           yield* runMainCli(["server", "stop", brokenPage], { env: envFor("taker") });
 
-          // 3. server start renews an older-protocol page while another SERVICE shape holds server.lock.
+          // 3. server start renews an older-protocol page while an incompatible service server holds server.lock.
           const oldSvcPage = yield* initPage(p.join(dir, "older-with-service")).pipe(
             Effect.provide(makeFastLayer(envFor("renewer"))),
           );
-          const oldServer = yield* startOlderShapeServer(oldSvcPage, 999);
+          yield* startIncompatibleServiceServer(oldSvcPage);
           yield* setLayerProtocol(oldSvcPage, KERNEL_PROTOCOL - 1);
 
           const renewedStart = yield* runMainCli(["server", "start", oldSvcPage], {
@@ -1173,7 +1170,6 @@ describe("serving/server-lifetime contracts", () => {
             0,
             renewedStart.stdout + renewedStart.stderr,
           );
-          assert.isFalse(yield* fs.exists(oldServer));
           assert.isNull(yield* writeRefusal(oldSvcPage));
           yield* runMainCli(["server", "stop", oldSvcPage], {
             env: envFor("renewer"),

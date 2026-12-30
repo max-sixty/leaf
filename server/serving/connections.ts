@@ -1,7 +1,7 @@
 /**
  * Host-granted authenticated HTTPS reads for page-authored integrations.
  *
- * Grants live under `<state-home>/http-connections/<page-key>@19.json` (`0600`),
+ * Grants live under `<state-home>/http-connections/<page-key>.json` (`0600`),
  * outside page files, revisions, exports, and the event log. Allowance is
  * debited under a cross-process lock before I/O, redirects are refused,
  * responses are capped at 1 MiB, and a request ends once its upstream sends nothing for 15 seconds.
@@ -74,8 +74,9 @@ type ConnectionsRecord = typeof ConnectionsRecordSchema.Type;
 
 const CONNECTIONS_RECORD = defineRecord({
   kind: "http-connections",
-  since: 19,
   schema: ConnectionsRecordSchema,
+  mode: 0o600,
+  strict: true,
 });
 
 export class ConnectionError extends Data.TaggedError("ConnectionError")<{
@@ -266,7 +267,7 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
   return { name, origin, header, prefix, remaining: maxRequests };
 });
 
-/** Withdraw a grant across all record shapes. */
+/** Withdraw a grant. */
 export const unbindConnection = Effect.fn("connections.unbindConnection")(function* (
   pageDir: string,
   name: string,
@@ -280,7 +281,6 @@ export const unbindConnection = Effect.fn("connections.unbindConnection")(functi
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateName(name);
-  const fs = yield* FileSystem.FileSystem;
   const fileLock = yield* FileLock;
   const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
   yield* fileLock.withLock(lockPath, () =>
@@ -288,10 +288,6 @@ export const unbindConnection = Effect.fn("connections.unbindConnection")(functi
       const stored = yield* readConnections(canonicalDir, recordPath);
       delete stored.connections[name];
       yield* CONNECTIONS_RECORD.write(recordPath, stored, { mode: 0o600 });
-      const others = yield* CONNECTIONS_RECORD.others(recordPath);
-      for (const other of others) {
-        yield* fs.remove(other, { force: true });
-      }
     }),
   );
   return { name, bound: false };
@@ -307,7 +303,7 @@ export const clearConnections = Effect.fn("connections.clearConnections")(functi
 > {
   const fileLock = yield* FileLock;
   const { recordPath, lockPath } = yield* recordPaths(pageDir);
-  yield* fileLock.withLock(lockPath, () => CONNECTIONS_RECORD.removeAll(recordPath));
+  yield* fileLock.withLock(lockPath, () => CONNECTIONS_RECORD.remove(recordPath));
 });
 
 export interface ConnectionFetchResult {

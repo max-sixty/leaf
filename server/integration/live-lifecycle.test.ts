@@ -1239,9 +1239,7 @@ describe("integration/live-lifecycle", () => {
           assert.isTrue(yield* fs.exists(yield* pageListingPath(reserved)));
           assert.isFalse(yield* fs.exists(yield* pageListingPath(dead)));
           assert.isFalse(yield* fs.exists(yield* pageListingPath(deleted)));
-          assert.isTrue(
-            yield* fs.exists(PAGE_CLAIM.file(home.claimPath(deleted), pathService)),
-          );
+          assert.isTrue(yield* fs.exists(home.claimPath(deleted)));
 
           // Stop `scratch` while keeping `enabled: true` (as a crash/restart leaves it), hold
           // `server.lock` as `"starting-server"` -> not advertised; hook revival -> new serverId at same port!
@@ -1355,7 +1353,7 @@ describe("integration/live-lifecycle", () => {
           const original = (yield* pageServices.runningServer(neighbor))!;
 
           // Corrupt the page's claim file -> publisher logs `page_listing_publication_failed` while same serverId stays up.
-          const claimFile = PAGE_CLAIM.file(home.claimPath(neighbor), pathService);
+          const claimFile = home.claimPath(neighbor);
           yield* fs.makeDirectory(pathService.dirname(claimFile), { recursive: true });
           yield* fs.writeFileString(claimFile, "{invalid");
 

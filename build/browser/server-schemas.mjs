@@ -10,10 +10,7 @@ import { fileURLToPath } from "node:url";
 import { Schema } from "effect";
 import { servedStateJsonSchema } from "../../server/serving/served-state.ts";
 import { LAYER_RECORD_SCHEMA } from "../../server/source/layer.ts";
-import {
-  ElementDeclarationSchema,
-  KERNEL_PROTOCOL,
-} from "../../server/source/registry.ts";
+import { ElementDeclarationSchema } from "../../server/source/registry.ts";
 import { LEAF_RESOURCES } from "../../server/source/schema.ts";
 import { declaredRecords } from "../../server/storage/records.ts";
 
@@ -33,21 +30,21 @@ export const readServerSchemas = async () => {
     )
       await import(server + file);
 
+  const layer = toJsonSchema(LAYER_RECORD_SCHEMA);
   const records = [
-    ...declaredRecords().values(),
-    { kind: "layer", since: KERNEL_PROTOCOL, schema: LAYER_RECORD_SCHEMA },
-  ].sort((a, b) => (a.kind < b.kind ? -1 : 1));
+    ...[...declaredRecords().values()].map(({ kind, schema }) => [
+      kind,
+      toJsonSchema(schema),
+    ]),
+    ["layer", layer],
+  ].sort(([a], [b]) => (a < b ? -1 : 1));
 
   return {
     references: LEAF_RESOURCES,
     served: servedStateJsonSchema(),
     widget: toJsonSchema(ElementDeclarationSchema),
-    records: Object.fromEntries(
-      records.map(({ kind, since, schema }) => [
-        kind,
-        { since, schema: toJsonSchema(schema) },
-      ]),
-    ),
+    layer,
+    records: Object.fromEntries(records),
   };
 };
 

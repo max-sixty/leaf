@@ -1,7 +1,7 @@
 /**
  * Unsent user drafts per page.
  *
- * Stored in `<pageDir>/drafts@74.json` under `<pageDir>/drafts.lock`, with
+ * Stored in `<pageDir>/drafts.json` under `<pageDir>/drafts.lock`, with
  * optimistic concurrency (`expect`), cancellation tracking (`cancelled`), and
  * automatic eviction of whatever has already been admitted into `events.jsonl`: a draft
  * whose `attempt` it holds, and the words of each of a joined draft's `parts` that it
@@ -66,8 +66,8 @@ export const DraftsHost = Context.Reference<DraftsHostService>(
 
 export const DRAFTS_RECORD = defineRecord({
   kind: "drafts",
-  since: 74,
   schema: DraftsStoreSchema,
+  strict: true,
 });
 
 export interface DraftsReading {

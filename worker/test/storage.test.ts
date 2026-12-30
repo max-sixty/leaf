@@ -51,8 +51,8 @@ async function stage(
   return { root: publication.root, identity };
 }
 
-async function snapshot(store: PageStore, release = manifest): Promise<StoreRecords> {
-  const entries = await unpackTar(store.records(release).body!);
+async function snapshot(store: PageStore): Promise<StoreRecords> {
+  const entries = await unpackTar(store.records().body!);
   return JSON.parse(new TextDecoder().decode(entries[0]!.data!));
 }
 
@@ -71,7 +71,6 @@ function page(root: string, chunks: string[]): PagePublication {
 const RELEASE = "a".repeat(64);
 const manifest = {
   release: RELEASE,
-  drafts_format: "leaf-drafts/51",
   pages: Object.fromEntries(
     ["/", "/other", "/examples/board", "/examples/heat-loss"].map((root) => [root, {}]),
   ),
@@ -83,6 +82,7 @@ const manifest = {
 const FORMATS: Record<number, string> = {
   1: "5bf1a647f4748ee6",
   2: "8b82439f6ccbc39f",
+  3: "5bf1a647f4748ee6",
 };
 
 describe("durable website page records", () => {
@@ -473,34 +473,34 @@ describe("durable website page records", () => {
     }
   });
 
-  it("reads and replaces only the drafts stores written at its own drafts shape", async () => {
+  it("keeps one drafts store per page across releases and rejects stale replacements", async () => {
     const { storage, close } = sqliteStorage();
     try {
       const store = new PageStore(storage);
-      const reading = (identity: string, text: string): DraftsStore => ({
+      const reading = (
+        identity: string,
+        version: number,
+        text: string,
+      ): DraftsStore => ({
         store: identity,
-        version: 1,
-        drafts: { general: { attempt: text, text, version: 1 } },
+        version,
+        drafts: { general: { attempt: text, text, version } },
         cancelled: {},
       });
-      const earlier = reading("store-1", "Words written at the earlier shape");
-      store.saveDrafts({ root: "/", replaces: null, drafts: earlier }, manifest);
-      // A release whose Leaf changed the drafts' shape, at the same page protocol,
-      // finds no store, and starts its own beside the earlier one.
-      const next = {
-        ...manifest,
-        release: "b".repeat(64),
-        drafts_format: "leaf-drafts/57",
-      };
-      expect((await snapshot(store, next)).drafts).toEqual({});
-      const later = reading("store-2", "Words written at the later shape");
+      const earlier = reading("store-1", 1, "Words written before deploy");
       expect(
-        store.saveDrafts({ root: "/", replaces: null, drafts: later }, next),
-      ).toEqual(later);
-      expect((await snapshot(store, next)).drafts).toEqual({ "/": later });
-      // A release back at the earlier shape, as after a rollback, finds its store as
-      // it left it.
+        store.saveDrafts({ root: "/", replaces: null, drafts: earlier }, manifest),
+      ).toEqual(earlier);
+      const next = { ...manifest, release: "b".repeat(64) };
       expect((await snapshot(store)).drafts).toEqual({ "/": earlier });
+      const updated = reading("store-1", 2, "Words added after deploy");
+      expect(
+        store.saveDrafts(
+          { root: "/", replaces: { store: "store-1", version: 1 }, drafts: updated },
+          next,
+        ),
+      ).toEqual(updated);
+      expect((await snapshot(store)).drafts).toEqual({ "/": updated });
     } finally {
       await new Promise((resolve) => setImmediate(resolve));
       close();
@@ -587,8 +587,8 @@ describe("durable website page records", () => {
         new Request("https://leaf.page/"),
         manifest,
       ))!;
-      const restored = store.records(manifest);
-      const cancelledRestore = store.records(manifest);
+      const restored = store.records();
+      const cancelledRestore = store.records();
       const next = page("/", []);
       const nextCommit = await stage(store, next, blobs);
       store.publish(nextCommit);

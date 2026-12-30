@@ -148,7 +148,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
         const awaitReply = Effect.gen(function* () {
           const feed = yield* openWatchFeed({
-            files: [COMPLETION.file(recordPath, pathService)],
+            files: [recordPath],
           });
           yield* COMPLETION.write(recordPath, { request, deadline });
           while (true) {

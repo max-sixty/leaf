@@ -396,7 +396,9 @@ describe("eval-pages", () => {
         const page = savedPhase(saved, 1)!;
         expect(savedPhase(saved, 2)).toBeNull();
         const archived = files(saved.directory);
-        expect(archived.map(([file]) => file!).join()).not.toMatch(/service@|\.lock/);
+        expect(archived.map(([file]) => file!).join()).not.toMatch(
+          /service\.json|\.lock/,
+        );
 
         yield* Effect.scoped(
           Effect.gen(function* () {

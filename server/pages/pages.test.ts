@@ -182,8 +182,8 @@ describe("server/pages/vendoring", () => {
           if (unreadable._tag === "Failure") {
             expect(unreadable.failure.message).toContain("Leaf can't read the page:");
             expect(unreadable.failure.message).toContain(`leaf page events ${pageDir}`);
-            expect(unreadable.failure.message).toContain("drafts@*.json");
-            expect(unreadable.failure.message).toContain("service@*.json");
+            expect(unreadable.failure.message).toContain("drafts.json");
+            expect(unreadable.failure.message).toContain("service.json");
             expect(unreadable.failure.message).toContain(
               `leaf server start ${pageDir} --port PORT`,
             );
@@ -198,8 +198,8 @@ describe("server/pages/vendoring", () => {
           expect(missingRev._tag).toBe("Failure");
           if (missingRev._tag === "Failure") {
             expect(missingRev.failure.message).toContain("no files for r9");
-            expect(missingRev.failure.message).toContain("drafts@*.json");
-            expect(missingRev.failure.message).toContain("service@*.json");
+            expect(missingRev.failure.message).toContain("drafts.json");
+            expect(missingRev.failure.message).toContain("service.json");
           }
 
           // pageUnreadable({ damaged: true }) emits the damaged-package guidance instead
@@ -207,7 +207,7 @@ describe("server/pages/vendoring", () => {
           expect(damaged.reason).toContain(
             "The next hook after the repair hands over what the user said there.",
           );
-          expect(damaged.reason).not.toContain("drafts@*.json");
+          expect(damaged.reason).not.toContain("drafts.json");
         }),
       ).pipe(Effect.provide(layer)),
     );

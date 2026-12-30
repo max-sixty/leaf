@@ -56,7 +56,6 @@ import {
 } from "./page-ops";
 import { Presence, turnEnding } from "./presence";
 import {
-  DELIVERY,
   type LiveTurn,
   type NudgeBackoff,
   type ResolvedClaim,
@@ -328,7 +327,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
     Wake,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -630,10 +628,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               if (!sent) {
                 if (recordedDeliveryId !== undefined) {
                   yield* fs
-                    .remove(
-                      DELIVERY.file(home.deliveryPath(recordedDeliveryId), pathService),
-                      { force: true },
-                    )
+                    .remove(home.deliveryPath(recordedDeliveryId), { force: true })
                     .pipe(Effect.ignore);
                 }
                 if (backoffFor(currentBackoff, mark) !== undefined) {

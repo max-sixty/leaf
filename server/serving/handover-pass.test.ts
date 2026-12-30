@@ -21,7 +21,6 @@ import { Delivery, inlineDelivery } from "../agents/delivery";
 import type { HarnessName } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { Presence } from "../agents/presence";
-import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import {
   claimPage,
@@ -446,10 +445,7 @@ describe("serving/handover-pass contracts", () => {
           yield* sessions.promptTurn("s1");
           yield* save(pg, "handed over while unreadable");
           yield* sessions.closeTurn("s1");
-          const claimFile = PAGE_CLAIM.file(
-            (yield* StateHome).claimPath(yield* canonicalPath(pg)),
-            p,
-          );
+          const claimFile = (yield* StateHome).claimPath(yield* canonicalPath(pg));
           const claim = yield* fs.readFileString(claimFile);
           yield* fs.writeFileString(claimFile, "{");
           const pass = yield* passOf(pg);

@@ -43,12 +43,7 @@ import { readEvents } from "../records/events";
 import { appendComment } from "../records/test-helpers";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
-import {
-  LIFECYCLE_SUFFIX,
-  PAGE_CLAIM,
-  SESSION_LIFECYCLE,
-  type SessionLifecycle,
-} from "./schemas";
+import { LIFECYCLE_SUFFIX, type SessionLifecycle } from "./schemas";
 import { ServerControl } from "./server-control";
 import { isSessionLive, isTurnClosed, Sessions, SUCCESSOR_SECONDS } from "./sessions";
 import { claimPage, hookContext, makeAgentTestLayer } from "./test-helpers";
@@ -1449,9 +1444,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
 
           // 1. Corrupt lifecycle record surfaces RecordCorruptError on UserPromptSubmit.
           yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
-          const corruptLifecyclePath = SESSION_LIFECYCLE.file(
-            home.sessionFile("sess-corrupt-lc", LIFECYCLE_SUFFIX),
-            pathService,
+          const corruptLifecyclePath = home.sessionFile(
+            "sess-corrupt-lc",
+            LIFECYCLE_SUFFIX,
           );
           yield* fs.writeFileString(corruptLifecyclePath, "{corrupt lifecycle");
           const lcErr = yield* hooks
@@ -1475,10 +1470,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             damagedPage,
             yield* claims.prepare(damagedHarness, damagedPage, dir),
           );
-          const damagedClaimPath = PAGE_CLAIM.file(
-            home.claimPath(damagedPage),
-            pathService,
-          );
+          const damagedClaimPath = home.claimPath(damagedPage);
           yield* fs.writeFileString(damagedClaimPath, "{corrupt claim");
           const claimErr = yield* hooks
             .dispatchHook("claude-code", {

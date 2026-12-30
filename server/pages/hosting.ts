@@ -145,7 +145,6 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
   LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | PageServices
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
   const pageServices = yield* PageServices;
@@ -154,10 +153,6 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
   const servicePath = pathService.join(canonicalDir, SERVICE_FILE);
 
   const wasRunning = yield* fileLock.probeHeld(lockPath);
-  const otherShapes = yield* SERVICE.others(servicePath);
-  for (const other of otherShapes) {
-    yield* fs.remove(other, { force: true }).pipe(Effect.ignore);
-  }
   const service = yield* pageServices.readService(canonicalDir);
   if (service !== undefined) {
     const enabled = service.enabled && options?.stopping !== true;
@@ -166,6 +161,8 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
       enabled,
       serverId: "",
     });
+  } else if (wasRunning || options?.stopping === true) {
+    yield* SERVICE.remove(servicePath);
   }
   // Wait for the previous incarnation to drop `server.lock`.
   yield* fileLock.withLock(lockPath, () => Effect.void);

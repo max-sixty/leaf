@@ -40,7 +40,6 @@ import { outputFindings } from "../render/output-findings";
 import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import { formatScreensJson, type SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
-import { DRAFTS_RECORD } from "../serving/drafts";
 import { type RenderPass, readAndTell } from "../serving/handover";
 import { startPageServer } from "../serving/page-server";
 import {
@@ -148,26 +147,6 @@ export const readBrowserEnvironment = Effect.fn("pageCheck.readBrowserEnvironmen
     };
   },
 );
-
-const otherVersionDrafts = Effect.fn("pageCheck.otherVersionDrafts")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  ReadonlyArray<SourceFinding>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  const others = yield* DRAFTS_RECORD.others(pathService.join(pageDir, "drafts.json"));
-  return others.map((file) => ({
-    code: "other-version-drafts",
-    severity: "advice" as const,
-    values: { page: pageDir, file },
-    text:
-      `${pageDir} keeps unsent drafts another Leaf version wrote, in ${file},` +
-      " which this Leaf doesn't read: tell the user where they are rather than" +
-      " reading them, and remove the file when they say",
-  }));
-});
 
 export const PageCheckCommandResultSchema = Schema.Struct({
   status: Schema.Int.annotateKey({
@@ -374,7 +353,6 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   const result = yield* checkSource(canonicalDir, events);
   const linted =
     result.registry !== null ? (yield* cmdLintPagePackages(canonicalDir)).findings : [];
-  const otherDrafts = yield* otherVersionDrafts(canonicalDir);
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
@@ -394,7 +372,6 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
       ),
     ).map(toSourceFinding),
     ...linted,
-    ...otherDrafts,
   ];
   return {
     shortCircuit: null,
@@ -405,7 +382,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   } as const;
 });
 
-/** Run the static half of `leaf page check` (layer, source, packages, drafts, advice). */
+/** Run the static half of `leaf page check` (layer, source, packages, advice). */
 export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* (
   pageDir: string,
 ) {

@@ -1028,8 +1028,8 @@ export type AnchoredCommentBoxDraft = {
 // A passage comment's draft, as the anchored comment box (annotations/composing/box.js)
 // keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
 // passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
-// now. DRAFT_FORMAT identifies the record's complete current shape, which
-// `isAnchoredCommentBoxDraft` checks before its box is restored.
+// now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, and
+// `isAnchoredCommentBoxDraft` checks its fields before its box is restored.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
   commentContext(anchorKey(anchor));
 export const anchoredCommentBoxPayload = (
@@ -1039,10 +1039,23 @@ export const anchoredCommentBoxPayload = (
   ...fields,
   touched: Date.now(),
 });
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 export function isAnchoredCommentBoxDraft(
   payload: object | null | undefined,
 ): payload is AnchoredCommentBoxDraft {
-  return payload != null && "format" in payload && payload.format === DRAFT_FORMAT;
+  if (!isPlainObject(payload) || payload["format"] !== DRAFT_FORMAT) return false;
+  const anchor = payload["anchor"];
+  const drawing = payload["drawing"];
+  return (
+    (anchor === null || isPlainObject(anchor)) &&
+    (payload["revision"] === null || typeof payload["revision"] === "number") &&
+    typeof payload["suggest"] === "boolean" &&
+    (payload["about"] === null || payload["about"] === "design") &&
+    (drawing === null ||
+      (isPlainObject(drawing) && Array.isArray(drawing["strokes"]))) &&
+    typeof payload["touched"] === "number"
+  );
 }
 // The draft a comment the log holds on a passage was written in, as the anchored comment box keeps
 // it, which taking the comment back puts its words back in (records/undo.js).

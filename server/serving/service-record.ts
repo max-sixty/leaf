@@ -6,9 +6,9 @@
  * - `SERVICE` (`service.json`): the page's desired serving host, bind, port,
  *   lifetime, runtime provenance, and incarnation `server_id`. It names the page's
  *   directory, so the one in a copy of a page is not the copy's and reads as absent.
- * - `ACCESS` (`access@13.json`, mode `0o600`): the machine-wide access token
+ * - `ACCESS` (`access.json`, mode `0o600`): the machine-wide access token
  *   minted once under `access.lock`.
- * - `PREVIEW` (`preview@13.json`): developer preview chrome metadata.
+ * - `PREVIEW` (`preview.json`): developer preview chrome metadata.
  * - `pageAccess`, `runningServer`, `restartingService`, `pageOrigin`,
  *   `pageRoot`, `pageUrl`, and `linkCommand`.
  */
@@ -66,7 +66,6 @@ export type ServiceRecord = Omit<typeof ServiceRecordSchema.Type, "page">;
 
 export const SERVICE = defineRecord({
   kind: "service",
-  since: 16,
   schema: ServiceRecordSchema,
 });
 
@@ -76,9 +75,9 @@ const AccessRecordSchema = Schema.Struct({
 
 export const ACCESS = defineRecord({
   kind: "access",
-  since: 13,
   schema: AccessRecordSchema,
   mode: 0o600,
+  strict: true,
 });
 
 const PreviewRecordSchema = Schema.Struct({
@@ -95,7 +94,6 @@ export type PreviewRecord = typeof PreviewRecordSchema.Type;
 
 export const PREVIEW = defineRecord({
   kind: "preview",
-  since: 13,
   schema: PreviewRecordSchema,
 });
 
@@ -299,7 +297,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
             }),
           );
         }
-        yield* holdMode(ACCESS.file(home.accessPath, pathService), 0o600).pipe(
+        yield* holdMode(home.accessPath, 0o600).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
         );
         return access.token;
@@ -317,9 +315,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
       const isPreview = Effect.fn("PageServices.isPreview")(function* (
         pageDir: string,
       ): Effect.fn.Return<boolean, PlatformError.PlatformError> {
-        return yield* fs.exists(
-          PREVIEW.file(pathService.join(pageDir, PREVIEW_FILE), pathService),
-        );
+        return yield* fs.exists(pathService.join(pageDir, PREVIEW_FILE));
       });
 
       const pageAccess = Effect.fn("PageServices.pageAccess")(function* (
@@ -419,8 +415,6 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         return held ? service : undefined;
       });
 
-      const accessFilePath = ACCESS.file(home.accessPath, pathService);
-
       return PageServices.of({
         readSettings,
         readService,
@@ -432,7 +426,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         pageAccess,
         runningServer,
         restartingService,
-        linkCommand: (host, port) => formatLinkCommand(host, port, accessFilePath),
+        linkCommand: (host, port) => formatLinkCommand(host, port, home.accessPath),
       });
     }),
   );

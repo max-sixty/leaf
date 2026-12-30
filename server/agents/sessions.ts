@@ -32,7 +32,6 @@ import {
   isPermissionDenied,
   KERNEL_PROTOCOL,
   pluginRoot,
-  recordSince,
 } from "../storage/files";
 import { type LockedRecordError, pageStands } from "../storage/records";
 import type { RecordCorruptError } from "../platform/refusals";
@@ -396,8 +395,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const lifecyclePath = (sessionId: string) =>
         home.sessionFile(sessionId, LIFECYCLE_SUFFIX);
-      const lifecycleFile = (sessionId: string) =>
-        SESSION_LIFECYCLE.file(lifecyclePath(sessionId), pathService);
+      const lifecycleFile = (sessionId: string) => lifecyclePath(sessionId);
       const statePath = (sessionId: string) =>
         home.sessionFile(sessionId, STATE_SUFFIX);
 
@@ -488,7 +486,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             );
           const paths: Array<string> = [];
           for (const name of names) {
-            if (name.startsWith(`${prefix}.`) || name.startsWith(`${prefix}@`)) {
+            if (name.startsWith(`${prefix}.`)) {
               paths.push(pathService.join(home.sessionsDir, name));
             }
           }
@@ -1223,14 +1221,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               () =>
                 Effect.gen(function* () {
                   const current = yield* readLifecycle(record.id);
-                  const others = yield* withFsPath(
-                    SESSION_LIFECYCLE.others(lifecyclePath(record.id)),
-                  );
-                  const hasNewer = others.some((other) => {
-                    const since = recordSince(pathService.basename(other));
-                    return since !== undefined && since > SESSION_LIFECYCLE.since;
-                  });
-                  if (sameSessionStamp(current, record) && !hasNewer) {
+                  if (sameSessionStamp(current, record)) {
                     yield* retireSessionLocked(record.id);
                     return true;
                   }

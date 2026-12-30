@@ -31,8 +31,6 @@ import {
 import {
   ANTIGRAVITY_ENDPOINT,
   LIFECYCLE_SUFFIX,
-  SESSION_LIFECYCLE,
-  SESSION_STATE,
   type SessionLifecycle,
   STATE_SUFFIX,
 } from "./schemas";
@@ -764,7 +762,7 @@ describe("agents/harnesses", () => {
           const sessions = yield* Sessions;
           const harnesses = yield* Harnesses;
 
-          // Per-PID antigravity/<pid>@1.json written as sidecars/leaf/state.mjs writes it.
+          // Per-PID antigravity/<pid>.json written as sidecars/leaf/state.mjs writes it.
           yield* ANTIGRAVITY_ENDPOINT.write(home.antigravityEndpointPath(process.pid), {
             pid: process.pid,
             sidecar: true,
@@ -1175,10 +1173,7 @@ console.log(resp);
 
           // A damaged optional state file falls back to null on Codex just as
           // Presence.liveFacts does on every harness.
-          const corruptStateFile = SESSION_STATE.file(
-            home.sessionFile("cx-corrupt-state", STATE_SUFFIX),
-            pathService,
-          );
+          const corruptStateFile = home.sessionFile("cx-corrupt-state", STATE_SUFFIX);
           yield* fs.makeDirectory(pathService.dirname(corruptStateFile), {
             recursive: true,
           });
@@ -1190,10 +1185,7 @@ console.log(resp);
             readonly read: () => Effect.Effect<unknown, { readonly _tag: string }>;
           }> = [
             {
-              file: SESSION_LIFECYCLE.file(
-                home.sessionFile("cc-corrupt-lc", LIFECYCLE_SUFFIX),
-                pathService,
-              ),
+              file: home.sessionFile("cc-corrupt-lc", LIFECYCLE_SUFFIX),
               read: () =>
                 harnesses.normalizeHookPayload("claude-code", {
                   session_id: "cc-corrupt-lc",
@@ -1202,17 +1194,11 @@ console.log(resp);
                 }),
             },
             {
-              file: SESSION_LIFECYCLE.file(
-                home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX),
-                pathService,
-              ),
+              file: home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX),
               read: () => harnesses.liveTurn(codex("cx-corrupt-lc")),
             },
             {
-              file: SESSION_LIFECYCLE.file(
-                home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX),
-                pathService,
-              ),
+              file: home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX),
               read: () => harnesses.transcriptPath(codex("cx-corrupt-lc")),
             },
           ];

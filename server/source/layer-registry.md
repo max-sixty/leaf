@@ -54,36 +54,35 @@ over.
 
 ## Page protocol
 
-Leaf stores two kinds of thing that another Leaf may read later: events in a page's log,
-and records beside it. When you change the shape or the meaning of one, a number moves
-so that a Leaf which would misread it doesn't try.
+Leaf stores two kinds of thing that another Leaf may read later: events in a page's log
+(with `layer.json` beside them), and unversioned JSON records outside the log.
 
-- **An event.** Raise `$events.protocol` (`browser/runtime/kernel-registry.json`) when
-  you change a logged event's schema, add or drop an event kind, or read an existing
-  logged value another way, such as whether a reaction is owed an answer, even though no
-  schema moved. A new kind counts because a reader silently skips any kind it doesn't
-  know. So does a field that Leaf adds to the `detail` of a record kind
-  (`detailSchema`), which the build doesn't compare: a reader sets aside an action whose
-  detail its own schema refuses, and the user's edit with it.
-- **A record outside the log**, which is a `defineRecord` record (`storage/records.ts`),
-  `layer.json`, or the comment box's draft (`$events.draft`). Raise that record's own
-  `since` by one when its schema changes or a value in it takes another meaning. A new
-  kind of record starts at `1`. Raising the protocol moves no `since` but
-  `layer.json`'s, which is the protocol.
-- **A page's listing** (`readPageListing`), which every Leaf writes to the same file. No
-  number moves, because a reader takes the fields it can and shows a default for each
-  other one.
+- **An event or `layer.json`.** Raise `$events.protocol`
+  (`browser/runtime/kernel-registry.json`) when you change a logged event's or
+  `layer.json`'s schema, add or drop an event kind, or read an existing logged value
+  another way, such as whether a reaction is owed an answer, even though no schema
+  moved. A new kind counts because a reader silently skips any kind it doesn't know. So
+  does a field that Leaf adds to the `detail` of a record kind (`detailSchema`), which
+  the build doesn't compare: a reader sets aside an action whose detail its own schema
+  refuses, and the user's edit with it.
+- **Records outside the log** — `defineRecord` records (`storage/records.ts`), page
+  listings (`readPageListing`), and the comment box's draft payload (`$events.draft`).
+  None carries a version number: every Leaf reads and writes the same unversioned file
+  (or payload), ignoring unknown fields and defaulting missing or unreadable optional
+  fields. Evolve them additively with optional fields and defaults so older and newer
+  copies of Leaf read each other's files cleanly.
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
-  state, the verbs a package declares. Neither number moves, because no older reader
-  meets it. Public package APIs don't move one either while Leaf is in alpha, even where
-  a change breaks a package's modules (`page check --render` and
-  `package check --render` report that). Once Leaf is released, only a protocol bump may
-  break an existing page.
+  state, the verbs a package declares. No number moves, because no older reader meets
+  it. Public package APIs don't move one either while Leaf is in alpha, even where a
+  change breaks a package's modules (`page check --render` and `package check --render`
+  report that). Once Leaf is released, only a protocol bump may break an existing page.
 
-The build compares every schema with `build/browser/protocol-baseline.json` and refuses
-a change that moved no number, unless it touches only words such as a `description`
+The build compares every event schema and `layer.json` with
+`build/browser/protocol-baseline.json` and refuses a change that moved no protocol
+number, unless it touches only words such as a `description`
 (`build/browser/protocol.mjs`). It can't see a change of meaning, so that one is yours
-to notice.
+to notice. Adding a new version number requires the maintainer's approval (`AGENTS.md`,
+"The maintainer decides").
 
 ### A page at another protocol
 
@@ -112,25 +111,23 @@ names and meanings through any change to that record.
 [session-lifetime.md](../agents/session-lifetime.md), "Which Leaf runs a session", says
 what a Leaf may do to a page held by a session that runs a different one.
 
-### A record at another shape
+### Unversioned records
 
-Each shape of a record has a file of its own, with `@<since>` before the suffix, and a
-Leaf reads and replaces only the files of its own shapes. So two versions of Leaf can
-run side by side. What a file of another shape means depends on the record:
+Every `defineRecord` record lives at one unversioned path and ignores unknown fields on
+decode. Evolving optional fields use `tolerantOptional`, `tolerantOptionalKey`, or
+`fallback` (`storage/records.ts`) so a changed or missing field from another Leaf
+version falls back to `undefined` or its default instead of discarding the record.
 
-- **A page's service.** A stop or a start removes the page's service record at every
-  other shape, which ends the server that wrote it. A start then serves the page at a
-  new address.
-- **Grants** of local files and authenticated reads (`source/file-bindings.ts`,
-  `serving/connections.ts`). Withdrawing one removes the page's grants of that kind at
-  every other shape, since this Leaf can't read which of them hold it.
-- **Drafts** hold words the user hasn't sent, so `page check` tells the agent about a
-  drafts file of another shape.
-- **`layer.json`** is a single file, with no `@<since>` in its name. Its `since` is the
-  page protocol.
-- **Every other record** of another shape is ignored, as if there were none. For a
-  page's claim or its session's lifecycle, that leaves the page with no holder
-  ([session-lifetime.md](../agents/session-lifetime.md), "When a record's shape moved").
+- **Operational records and caches** (the default for `defineRecord`, as well as
+  `readPageListing`) read as absent when the file is corrupt or fails required-field
+  decoding. A page server whose `service.json` disappears or becomes unreadable exits,
+  and a stop or start removes an unreadable `service.json` so a running server exits.
+- **Records that must not be silently overwritten** (`strict: true` in `defineRecord`,
+  used where silent loss would overwrite unsent drafts, rotate the host access key, drop
+  sibling HTTP connection grants, or discard active session or claim authority) fail
+  with `RecordCorruptError` on corrupt JSON or missing required fields. Machine-wide
+  scans (`claims.list()`, `sessions.retireDead()`) skip corrupt entries per file.
+- **`layer.json`** is a single file carrying `format: "leaf-layer/<protocol>"`.
 
 ## Layer identity
 

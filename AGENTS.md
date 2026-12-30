@@ -113,6 +113,12 @@ say what adopting it would change.
   special case handled in several of them, a queue with its own ordering rules, or a
   parent/child or sibling relationship between pages. A fix within the code's existing
   design, or a change that leaves the core simpler, is yours to weigh.
+- **Adding a version number.** Introducing a new versioned record, schema version, or
+  version space needs the maintainer. Leaf keeps version numbers only for
+  `$events.protocol` (events and `layer.json`) and `worker/src/store-format.json`
+  (`leaf.page`'s SQLite tables). Records outside the log are unversioned single files
+  with tolerant decoding (`server/source/layer-registry.md`, "Page protocol"). Moving an
+  existing version number when its contract requires it needs no approval.
 
 ## Responsiveness
 
@@ -139,11 +145,11 @@ targets for one keystroke and one wheel step.
 
 A page records only its authored content, its log and its package selection; the
 serving Leaf supplies the runtime, state, composed layer and rendering. `$events.protocol`
-decides which Leaf can read a page: the build refuses any change to a logged event's
-schema until it moves, and bump it also when a logged value takes a new meaning
-(`server/source/layer-registry.md`, "Page protocol", which also says how each record Leaf
-keeps beside a page numbers its own shape). Changes to what the serving Leaf supplies—and, while Leaf is in alpha,
-public package APIs—keep the number.
+decides which Leaf can read a page: the build refuses any change to a logged event's or
+`layer.json`'s schema until it moves, and bump it also when a logged value takes a new
+meaning (`server/source/layer-registry.md`, "Page protocol", which also covers how
+records outside the log evolve without version numbers). Changes to what the serving Leaf
+supplies—and, while Leaf is in alpha, public package APIs—keep the number.
 
 ## Fix the underlying issue
 

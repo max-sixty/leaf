@@ -19,7 +19,7 @@ import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { claimantMatches, Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
+import { LIFECYCLE_SUFFIX } from "./schemas";
 import { Sessions } from "./sessions";
 
 const makeLayer = (
@@ -98,9 +98,7 @@ describe("agents/claims", () => {
           assert.isTrue(claimantMatches(pub1, harnessA));
           assert.isFalse(claimantMatches(pub1, harnessB));
 
-          const claimName = pathService.basename(
-            PAGE_CLAIM.file(home.claimPath(pageA), pathService),
-          );
+          const claimName = pathService.basename(home.claimPath(pageA));
           const linkOf = (session: string) =>
             fs
               .readLink(pathService.join(home.sessionClaims(session), claimName))
@@ -350,10 +348,7 @@ describe("agents/claims", () => {
           return page;
         });
         const tear = (page: string) =>
-          fs.writeFileString(
-            PAGE_CLAIM.file(home.claimPath(page), pathService),
-            '{"format": "leaf-cl',
-          );
+          fs.writeFileString(home.claimPath(page), '{"id": "broken');
         const clean = yield* claim("sess-clean", "clean");
         const readable = yield* claim("sess-mine", "readable");
         const tornMine = yield* claim("sess-mine", "torn");
@@ -362,10 +357,7 @@ describe("agents/claims", () => {
 
         const heldErr = yield* claims.held("sess-mine").pipe(Effect.flip);
         assert.strictEqual(heldErr._tag, "RecordCorruptError");
-        assert.include(
-          heldErr.message,
-          PAGE_CLAIM.file(home.claimPath(tornMine), pathService),
-        );
+        assert.include(heldErr.message, home.claimPath(tornMine));
         const scopedListErr = yield* claims.list("sess-mine").pipe(Effect.flip);
         assert.strictEqual(scopedListErr._tag, "RecordCorruptError");
         assert.deepStrictEqual(
@@ -384,11 +376,8 @@ describe("agents/claims", () => {
         yield* sessions.ensure("sess-torn", { kind: "pid", pid: 999_999_999 });
         for (const sid of ["sess-torn", "sess-torn-held"]) {
           yield* fs.writeFileString(
-            SESSION_LIFECYCLE.file(
-              home.sessionFile(sid, LIFECYCLE_SUFFIX),
-              pathService,
-            ),
-            '{"format": "leaf-se',
+            home.sessionFile(sid, LIFECYCLE_SUFFIX),
+            '{"id": "broken',
           );
         }
         const tornLifecycleErr = yield* claims.list("sess-torn-held").pipe(Effect.flip);
@@ -431,13 +420,12 @@ describe("agents/claims", () => {
           const sessionId = "sess-live-1";
           const generation = "gen-keep-me";
 
-          const claimDisk = PAGE_CLAIM.file(home.claimPath(pageDir), pathService);
-          assert.isTrue(claimDisk.endsWith("@68.json"));
+          const claimDisk = home.claimPath(pageDir);
+          assert.isTrue(claimDisk.endsWith(".json"));
           yield* fs.makeDirectory(pathService.dirname(claimDisk), { recursive: true });
           yield* fs.writeFileString(
             claimDisk,
             `${JSON.stringify({
-              format: "leaf-claim/68",
               page: pageDir,
               ts: "2026-12-24T11:01:00+00:00",
               id: sessionId,
@@ -450,11 +438,8 @@ describe("agents/claims", () => {
           );
 
           // Without a lifecycle record the claim has no session.
-          const lifecycleDisk = SESSION_LIFECYCLE.file(
-            home.sessionFile(sessionId, LIFECYCLE_SUFFIX),
-            pathService,
-          );
-          assert.isTrue(lifecycleDisk.endsWith("@71.lifecycle"));
+          const lifecycleDisk = home.sessionFile(sessionId, LIFECYCLE_SUFFIX);
+          assert.isTrue(lifecycleDisk.endsWith(".lifecycle"));
           yield* fs.makeDirectory(pathService.dirname(lifecycleDisk), {
             recursive: true,
           });
@@ -469,7 +454,6 @@ describe("agents/claims", () => {
           yield* fs.writeFileString(
             lifecycleDisk,
             `${JSON.stringify({
-              format: "leaf-session/71",
               id: sessionId,
               generation,
               revision: 2,

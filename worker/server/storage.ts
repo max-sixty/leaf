@@ -75,15 +75,11 @@ import {
   SERVICE_FILE,
 } from "../../server/serving/service-record";
 import type { WakeNotifier } from "../../server/serving/services";
-import { DATA_SOURCE_RECORD } from "../../server/source/data";
-import { FILE_BINDINGS_RECORD } from "../../server/source/file-bindings";
 import { RevisionCache, latestRevision } from "../../server/source/revisions";
 import { MEDIA_DIR, safeUnquote } from "../../server/source/urls";
 import {
-  DATA_DIR,
   DRAFTS_FILE,
   DRAFTS_LOCK,
-  FILE_BINDINGS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
   OBSERVATIONS_FILE,
   READER_FILE,
@@ -93,8 +89,6 @@ import {
   isAbsentError,
   isWithinDir,
   lstatIfExists,
-  recordName,
-  recordSince,
 } from "../../server/storage/files";
 import { sha256Hex } from "../../server/storage/state-home";
 import { SITE_ORIGIN } from "./constants";
@@ -383,30 +377,12 @@ const isRecordedPath = (relPosix: string): boolean => {
   if (relPosix.length === 0) return false;
   const parts = relPosix.split("/");
   if (STAGED_NAME_RE.test(parts[parts.length - 1]!)) return false;
-  return !UNRECORDED.has(recordName(parts[0]!));
+  return !UNRECORDED.has(parts[0]!);
 };
 
 const recordFiles = Effect.fn("storage.recordFiles")(function* (pageDir: string) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-
-  const stale = new Set<string>(
-    yield* FILE_BINDINGS_RECORD.others(pathService.join(pageDir, FILE_BINDINGS_FILE)),
-  );
-  const dataDir = pathService.join(pageDir, DATA_DIR);
-  const dataEntries = yield* fs
-    .readDirectory(dataDir)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
-  for (const name of dataEntries) {
-    const since = recordSince(name);
-    if (
-      since !== undefined &&
-      since !== DATA_SOURCE_RECORD.since &&
-      recordName(name).endsWith(".json")
-    ) {
-      stale.add(pathService.join(dataDir, name));
-    }
-  }
 
   const found: Array<{ readonly relPath: string; readonly fullPath: string }> = [];
   const walk = Effect.fnUntraced(function* (
@@ -423,7 +399,7 @@ const recordFiles = Effect.fn("storage.recordFiles")(function* (pageDir: string)
     for (const entry of entries) {
       const fullPath = pathService.join(dirPath, entry.name);
       const relPath = relPrefix.length > 0 ? `${relPrefix}/${entry.name}` : entry.name;
-      if (!isRecordedPath(relPath) || stale.has(fullPath)) continue;
+      if (!isRecordedPath(relPath)) continue;
       const info = yield* lstatIfExists(fullPath);
       if (info === undefined) continue;
       if (info.type === "Directory") yield* walk(fullPath, relPath);

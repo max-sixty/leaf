@@ -31,7 +31,6 @@ import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { FILE_BINDINGS_FILE, canonicalPath, fileStamp } from "../storage/files";
-import { shapedPath } from "../storage/records";
 import { sha256Hex, stateHomeRoot } from "../storage/state-home";
 import { readData, sourceReading, writeData } from "./data";
 import {
@@ -508,10 +507,7 @@ describe("source/file-bindings", () => {
         }
         assert.strictEqual(yield* fs.readFileString(target), "original\n");
 
-        const ownGrants = FILE_BINDINGS_RECORD.file(
-          pathService.join(pageDir, FILE_BINDINGS_FILE),
-          pathService,
-        );
+        const ownGrants = pathService.join(pageDir, FILE_BINDINGS_FILE);
         yield* refused(bindFile(pageDir, "grants", ownGrants));
 
         const substitute = pathService.join(root, "other.txt");
@@ -1353,45 +1349,31 @@ describe("source/file-bindings — live HTTP door & sources", () => {
   );
 
   it.live(
-    "ignores file-binding grants of another record shape and removes them on withdrawal",
+    "ignores corrupt file-binding grants and replaces them cleanly on rebind",
     () =>
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeTempPage(
-          "leaf-file-shapes-",
+          "leaf-file-corrupt-",
           { init: false },
         );
         const stateHome = pathService.join(root, "state");
-        const first = pathService.join(root, "first.md");
         const second = pathService.join(root, "second.md");
-        yield* fs.writeFileString(first, "first\n");
         yield* fs.writeFileString(second, "second\n");
 
-        const otherPage = shapedPath(
-          pathService.join(pageDir, FILE_BINDINGS_FILE),
-          999,
-          pathService,
-        );
-        const payload = JSON.stringify({
-          format: `leaf-${FILE_BINDINGS_RECORD.kind}/999`,
-          bindings: { first },
-        });
-        yield* fs.writeFileString(otherPage, payload);
+        const pageRecord = pathService.join(pageDir, FILE_BINDINGS_FILE);
+        yield* fs.writeFileString(pageRecord, "{corrupt");
 
         yield* Effect.gen(function* () {
           const hostPath = yield* hostBindingsPath(pageDir);
-          const otherHost = shapedPath(hostPath, 999, pathService);
-          yield* fs.makeDirectory(pathService.dirname(otherHost), { recursive: true });
-          yield* fs.writeFileString(otherHost, payload);
+          yield* fs.makeDirectory(pathService.dirname(hostPath), { recursive: true });
+          yield* fs.writeFileString(hostPath, "{corrupt");
 
           assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
           yield* bindFile(pageDir, "second", second);
           assert.deepStrictEqual([...(yield* boundPaths(pageDir)).keys()], ["second"]);
-          assert.strictEqual(yield* fs.readFileString(otherPage), payload);
-          assert.strictEqual(yield* fs.readFileString(otherHost), payload);
 
           yield* unbindFile(pageDir, "second");
-          assert.isFalse(yield* fs.exists(otherPage));
-          assert.isFalse(yield* fs.exists(otherHost));
+          assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
         }).pipe(
           Effect.provide(
             Layer.mergeAll(

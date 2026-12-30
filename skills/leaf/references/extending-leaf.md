@@ -195,13 +195,17 @@ be several takes `multiple`, which stops that.
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
+To react when Leaf refuses an action, issue it with `.withAdmission(…)` in place of
+`.make(…)`, and map the `"admitted"`, `"refused"` or `"unrecorded"` it ends with
+(`Command.map`). `UndoAction` and `ThreadAction` have it too.
+
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's `Draft`, so half-typed words save automatically, survive a reload, and carry
 their `attempt` on `RequestedSend`, while its keys, errors, Send, border and ring are
 Leaf's. `framed: false` leaves the last two to a box round it. The widget needs an `id`:
 
 ```js
-import { Command, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Schema, UiSchema } from "/vendor/effect-ui.js";
 import { RecordAction } from "/runtime/effect-widget.js";
 import { WidgetField } from "/runtime/widget-api.js";
 
@@ -211,11 +215,7 @@ const Message = UiSchema.TaggedEnum({
 
 const update = {
   Sent: ($, { text, attempt }) =>
-    $.run(
-      RecordAction.make({ verb: "answer", detail: { value: text }, attempt }).pipe(
-        Command.asNoop,
-      ),
-    ),
+    $.run(RecordAction.make({ verb: "answer", detail: { value: text }, attempt })),
 };
 
 const view = (h) =>

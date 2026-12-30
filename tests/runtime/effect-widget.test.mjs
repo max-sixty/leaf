@@ -265,7 +265,7 @@ const Verdict = Html.component({
           verb: "decide",
           detail: { value: "ship" },
           summary: "Chose Ship",
-        }).pipe(Command.map(() => Component.noop)),
+        }),
       ),
   },
   view: (h) =>

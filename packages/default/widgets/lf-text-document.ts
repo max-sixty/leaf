@@ -1506,7 +1506,7 @@ export const TextDocument = Html.component({
             missing: `${name} is no longer available.`,
             focus: true,
           },
-        }).pipe(Command.asNoop),
+        }),
       ),
     // Draws the value the input names now, where the readings say so and its grammar has
     // loaded, and otherwise leaves what is drawn. The Markdown preview is built again

@@ -3,7 +3,7 @@
  * exhibit draws its words and "Approved" without the controls. Two attributes make it
  * miss what a review of the widget looks for: `unguarded` draws the controls in an
  * exhibit too, and `unwired` makes its Comment button do nothing. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   RecordAction,
   defineWidget,
@@ -36,12 +36,10 @@ const CheckItem = Html.component({
           verb: "mark",
           detail: { value },
           summary: `Marked ${value}`,
-        }).pipe(Command.asNoop),
+        }),
       ),
     Comment: ($) =>
-      has($.props.attrs, "unwired")
-        ? $.model
-        : $.run(ComposeThread.make({}).pipe(Command.asNoop)),
+      has($.props.attrs, "unwired") ? $.model : $.run(ComposeThread.make({})),
   },
   view: (h) => {
     if (h.props.readonly && !has(h.props.attrs, "unguarded")) {

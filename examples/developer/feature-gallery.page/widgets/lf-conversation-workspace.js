@@ -92,7 +92,7 @@ export const ConversationBox = Html.component({
       return $.evolve({ draft: "" })
         .emit(ConversationBoxEvent.Submitted())
         .run(
-          ThreadAction.make({ action: { kind: "start", text } }).pipe(
+          ThreadAction.withAdmission({ action: { kind: "start", text } }).pipe(
             Command.map((delivery) =>
               delivery === "admitted"
                 ? Component.noop

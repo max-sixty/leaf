@@ -147,7 +147,7 @@ test("the keys scroll a checklist inside a region that scrolls", async ({
     serve,
     leafPage(
       "a checklist inside a bounded log",
-      '<h1>Cutover</h1><div id="log" data-bound="start">' +
+      '<h1>Cutover</h1><div id="log" data-scrollable="start">' +
         `<ul id="checks" style="height: 200px; overflow: auto">${items}</ul>` +
         `${"<p>The log goes on.</p>".repeat(60)}</div>`,
     ),

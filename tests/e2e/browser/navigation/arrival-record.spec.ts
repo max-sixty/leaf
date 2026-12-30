@@ -1251,7 +1251,7 @@ test(
         (["build", "deploy"] as const)
           .map(
             (n) =>
-              `<lf-tab id="view-${n}" label="${n}"><div id="${n}" data-bound="start">${LINES}</div></lf-tab>`,
+              `<lf-tab id="view-${n}" label="${n}"><div id="${n}" data-scrollable="start">${LINES}</div></lf-tab>`,
           )
           .join("") +
         "</lf-tabs>",

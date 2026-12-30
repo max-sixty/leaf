@@ -403,7 +403,7 @@ test("a question walk reveals the owning region's horizontal destination", async
 }) => {
   const source = leafPage(
     "Ask in horizontal inspection",
-    '<h1>Inspect the wide proposal</h1><div id="inspection" data-bound="start" ' +
+    '<h1>Inspect the wide proposal</h1><div id="inspection" data-scrollable="start" ' +
       'style="width:220px; height:280px; overflow:auto">' +
       '<div style="width:1600px; padding-left:900px; box-sizing:border-box">' +
       '<lf-group id="wide-ask" label="Choose the wider plan?"><h2 id="wide-ask-h">Choose the wider plan?</h2>' +
@@ -437,7 +437,7 @@ for (const clipped of [false, true] as const) {
     const source = leafPage(
       "Ask with outside context",
       '<h1 id="context">Review the proposed edit</h1>' +
-        '<div id="inspection" data-bound="start" style="height:180px; overflow:auto">' +
+        '<div id="inspection" data-scrollable="start" style="height:180px; overflow:auto">' +
         '<div style="height:270px"></div>' +
         '<p id="edit-context">The proposed amount is ' +
         '<lf-suggestion id="edit"><lf-old>ten</lf-old>' +

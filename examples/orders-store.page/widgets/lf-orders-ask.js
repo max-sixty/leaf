@@ -25,7 +25,7 @@ const Ask = Html.component({
     drawRoot(h, (root) =>
       root.children(
         (h.props.children ?? []).map((child) => drawSource(h, child)),
-        h.props.exhibit
+        h.props.readonly
           ? null
           : lane(h, { name: h.props.attrs?.label ?? "this", ask: Msg.Asked() }),
       ),

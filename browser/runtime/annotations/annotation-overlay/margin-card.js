@@ -141,7 +141,7 @@
    The maintainer approved the user-visible card behavior this module shares with
    `comment-placement.js`: typing-width growth and slim-to-wide card widening
    (`size-width`), split growth around the reply box (the placement's `under`, `rises`, and
-   `comment-placement.js`'s `stood`), and inner `data-bound` block clipping (`room-block`).
+   `comment-placement.js`'s `stood`), and inner `data-scrollable` block clipping (`room-block`).
    They also chose outward frame expansion for comment-box Send (the card's border, shadow
    and focus ring expand from the comment field around opaque, stationary typed words) and
    smooth reply growth (unfolding arriving turns via `unfoldBlock` in

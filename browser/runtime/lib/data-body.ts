@@ -5,7 +5,7 @@
    line, and the newline and indent before it are the element's text too. Line one is
    load-bearing in every notation here, so that indent is not untidiness downstream: a
    diff's file header, a tree's root and a diagram's source type stop parsing, and a
-   walkthrough's `hi` ranges and note anchors all point one line off. */
+   walkthrough's `highlight` ranges and note anchors all point one line off. */
 import type { DataTextDocument } from "../../types/contract.js";
 
 /** The body's text exactly, for a notation whose whitespace is content, such as a diff

@@ -25,7 +25,7 @@ import {
   isHtmlText,
   isPlainTextScriptAttrs,
   linksWithRel,
-  shownIn,
+  inDemo,
 } from "../source/html";
 import { JOINS_WORDS_TAGS, elementName, parseInlineMarkdown } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
@@ -168,9 +168,13 @@ export const inertAllocationAdvice = (
 ): Array<CheckFinding> =>
   document.authoring.authoredAllocations.flatMap((item) => {
     const { tag, id, line, attr, value, attrs, inTemplate, content } = item;
-    const { space, bound } = registry.$marks;
+    const { space, scrollable } = registry.$marks;
     const key =
-      attr === space.authored ? "space" : attr === bound.authored ? "bound" : null;
+      attr === space.authored
+        ? "space"
+        : attr === scrollable.authored
+          ? "scrollable"
+          : null;
     if (inTemplate || key === null) return [];
     const holds = authoredInert(key, elementDeclaration(registry, tag), attrs, content);
     if (holds === null) return [];
@@ -674,7 +678,7 @@ export const questionErrors = (
   const errors: Array<CheckFinding> = [];
   for (const [rec, group] of widgetGroups(document, registry)) {
     const entry = elementDeclaration(registry, rec.tag);
-    if (entry?.inline === true || !asks(rec, registry) || shownIn(rec, registry)) {
+    if (entry?.inline === true || !asks(rec, registry) || inDemo(rec, registry)) {
       continue;
     }
     const owner = group ?? rec;

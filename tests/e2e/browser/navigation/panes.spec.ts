@@ -152,7 +152,7 @@ function boundedLogPage(named: boolean): string {
   return leafPage(
     "bounded log",
     `<h1 id="t">Deploy</h1>${BOUNDED_LOG_FILLER}<section id="deploy">` +
-      `<div${name} class="log" data-bound="end">${entries}</div></section>` +
+      `<div${name} class="log" data-scrollable="end">${entries}</div></section>` +
       BOUNDED_LOG_FILLER,
   );
 }
@@ -244,7 +244,7 @@ test("reading keys chain at a document bound but stop at a task boundary", async
   serve,
 }) => {
   const content =
-    '<div id="reader" data-bound="start">' +
+    '<div id="reader" data-scrollable="start">' +
     "<p>Run log line.</p>".repeat(100) +
     '</div><div style="height:1500px"></div>';
 
@@ -760,7 +760,7 @@ for (const shape of [
       { length: 60 },
       (_, n) => `<p>Entry ${n}: a line of the deploy.</p>`,
     ).join("");
-    const logMarkup = `<div id="log" data-bound="end">${entries}</div>`;
+    const logMarkup = `<div id="log" data-scrollable="end">${entries}</div>`;
     const workspace = shape.startsWith("workspace");
     let source: string;
     if (workspace) {
@@ -1074,7 +1074,7 @@ for (const overscroll of ["auto", "contain"] as const) {
       "A box in a page",
       "<style>@media (width < 700px) {" +
         " #log { block-size: auto !important; overflow: visible !important; } }</style>" +
-        `${opening}<div id="log" data-bound="start"` +
+        `${opening}<div id="log" data-scrollable="start"` +
         ` style="block-size: 320px; overscroll-behavior: ${overscroll}">${lines}` +
         "</div><div id='room' style='height: 1200px'></div>",
     );
@@ -1820,7 +1820,7 @@ test("reading keys page the bounded log the user stands in", async ({
     leafPage(
       "bounded keys",
       `<h1 id="t">Deploy</h1>${BOUNDED_LOG_FILLER}<div id="log" ` +
-        `data-bound="start">${entries}</div>${BOUNDED_LOG_FILLER}`,
+        `data-scrollable="start">${entries}</div>${BOUNDED_LOG_FILLER}`,
     ),
   );
   await openPage(page, served.url);
@@ -1852,7 +1852,7 @@ test("the question walk lands a question in a bounded log at the log top", async
     leafPage(
       "bounded ask",
       `<h1 id="t">Deploy</h1>${BOUNDED_LOG_FILLER}<div id="log" ` +
-        `data-bound="end">${early}<lf-group id="q" label="Which shard next?"><h3 id="q-h">Which shard next?</h3>` +
+        `data-scrollable="end">${early}<lf-group id="q" label="Which shard next?"><h3 id="q-h">Which shard next?</h3>` +
         '<lf-options id="o"><lf-option id="o1">The first</lf-option>' +
         '<lf-option id="o2">The second</lf-option></lf-options></lf-group>' +
         `${entries}</div>${BOUNDED_LOG_FILLER}`,

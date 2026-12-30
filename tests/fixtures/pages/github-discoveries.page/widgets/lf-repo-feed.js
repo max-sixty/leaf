@@ -580,7 +580,7 @@ export const RepoFeed = Html.component({
                           item,
                           expanded.has(item.id),
                           h.reads.ages[item.at],
-                          Boolean(h.props.exhibit),
+                          Boolean(h.props.readonly),
                           reading.shown.origin,
                         ),
                       ),

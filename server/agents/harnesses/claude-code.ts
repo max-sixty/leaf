@@ -17,7 +17,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { spawnDetachedQuiet } from "../../platform/detached";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { canonicalPath, fileStamp } from "../../storage/files";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
@@ -612,7 +612,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
 
     const normalizeHookPayload = (
       payload: HookPayload,
-    ): Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError> =>
+    ): Effect.Effect<HookPayload, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const prompt = payload.prompt_id ?? "";
         if (!prompt || payload.hook_event_name === "SessionStart") {

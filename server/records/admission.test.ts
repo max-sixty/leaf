@@ -6,7 +6,7 @@
  * - `matchingAttempt` idempotency & `attempt-conflict`
  * - `onThisPage` (including explicit `revision: null`), `voiced`, `attributeSlotErrors`
  * - `Object.prototype` safety (`kind: "constructor"`, `thread: "toString"`, `id="constructor"`)
- * - Bound files (`files@50.json` + host grants) and 16-hex `valueRevision`
+ * - Bound files (`files.json` + host grants) and 16-hex `valueRevision`
  * - `writeRefusal` (`older-protocol`, `newer-protocol`) & `loadPageSnapshotView`
  */
 import { BunServices } from "@effect/platform-bun";
@@ -1368,7 +1368,7 @@ describe("Event admission refusal classes & enrichment", () => {
     }
   });
 
-  test("writeRefusal, bound files (files@50.json + host grants), and data-source valueRevision", async () => {
+  test("writeRefusal, bound files (files.json + host grants), and data-source valueRevision", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1395,8 +1395,8 @@ describe("Event admission refusal classes & enrichment", () => {
           );
           expect((yield* writeRefusal(newerDir))?.code).toBe("newer-protocol");
 
-          // Page with data/sales@16.json (valid), data/broken@16.json (invalid value),
-          // and files@50.json binding an in-page file, a host-granted external file,
+          // Page with data/sales.json (valid), data/broken.json (invalid value),
+          // and files.json binding an in-page file, a host-granted external file,
           // and an ungranted external file.
           const stateRoot = yield* fs.makeTempDirectoryScoped({
             prefix: "leaf-state-",
@@ -1430,9 +1430,8 @@ describe("Event admission refusal classes & enrichment", () => {
           });
           const brokenValue = { count: "not-an-integer" };
           yield* fs.writeFileString(
-            path.join(resolvedPageDir, "data", "sales@16.json"),
+            path.join(resolvedPageDir, "data", "sales.json"),
             JSON.stringify({
-              format: "leaf-data-source/16",
               contract: "metrics",
               run: "r-1",
               updated: NOW,
@@ -1440,9 +1439,8 @@ describe("Event admission refusal classes & enrichment", () => {
             }),
           );
           yield* fs.writeFileString(
-            path.join(resolvedPageDir, "data", "broken@16.json"),
+            path.join(resolvedPageDir, "data", "broken.json"),
             JSON.stringify({
-              format: "leaf-data-source/16",
               contract: "metrics",
               run: "r-2",
               updated: NOW,
@@ -1450,13 +1448,12 @@ describe("Event admission refusal classes & enrichment", () => {
             }),
           );
           yield* fs.writeFileString(
-            path.join(resolvedPageDir, "data", "torn@16.json"),
-            '{"format": "leaf-data-sou',
+            path.join(resolvedPageDir, "data", "torn.json"),
+            '{"contract": "metrics",',
           );
           yield* fs.writeFileString(
-            path.join(resolvedPageDir, "files@50.json"),
+            path.join(resolvedPageDir, "files.json"),
             JSON.stringify({
-              format: "leaf-file-bindings/50",
               bindings: {
                 notes: "notes.md",
                 outside: grantedFile,
@@ -1468,9 +1465,8 @@ describe("Event admission refusal classes & enrichment", () => {
           const hostGrantsDir = path.join(stateRoot, "leaf", "file-bindings");
           yield* fs.makeDirectory(hostGrantsDir, { recursive: true });
           yield* fs.writeFileString(
-            path.join(hostGrantsDir, `${pageKeyOfCanonical(resolvedPageDir)}@50.json`),
+            path.join(hostGrantsDir, `${pageKeyOfCanonical(resolvedPageDir)}.json`),
             JSON.stringify({
-              format: "leaf-file-bindings/50",
               bindings: { outside: grantedFile },
             }),
           );
@@ -1701,9 +1697,8 @@ describe("an undo of an action the agent wasn't told of", () => {
         yield* fs.makeDirectory(path.join(pageDir, "data"));
         if (updated !== undefined) {
           yield* fs.writeFileString(
-            path.join(pageDir, "data", "days@16.json"),
+            path.join(pageDir, "data", "days.json"),
             JSON.stringify({
-              format: "leaf-data-source/16",
               contract: "metrics",
               run: "r-1",
               updated,

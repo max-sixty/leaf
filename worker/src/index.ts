@@ -311,7 +311,7 @@ export class VisitorSession extends DurableObject<Env> {
     }
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === STORE_PATHS.records) {
-      return this.pages.records(manifest);
+      return this.pages.records();
     }
     if (request.method === "PUT" && path === STORE_PATHS.prepare) {
       const publication = readPublication(await request.json());

@@ -78,7 +78,6 @@ const PublishedPageSchema = Schema.Struct({
 const PublishedManifestSchema = Schema.Struct({
   release: Schema.String,
   scope: Schema.String,
-  drafts_format: Schema.String,
   pages: Schema.Record(Schema.String, PublishedPageSchema),
 });
 
@@ -318,7 +317,6 @@ describe("built site and edge shells", () => {
       ).toBe(true);
     }
     expect(manifest.scope.startsWith(`${KERNEL_PROTOCOL}.`)).toBe(true);
-    expect(manifest.drafts_format).toMatch(/^leaf-drafts\/\d+$/);
     expect(gallery.state).toBe(gallery.states[String(galleryLatest)]);
     for (const [revision, statePath] of Object.entries(gallery.states)) {
       const state = Schema.decodeUnknownSync(PublishedStateSchema)(
@@ -467,7 +465,7 @@ describe("built site and edge shells", () => {
                     const parsed = Schema.decodeUnknownSync(DataFileSchema)(
                       JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8")),
                     );
-                    return [name.split("@", 1)[0]!, parsed.value] as const;
+                    return [name.slice(0, -".json".length), parsed.value] as const;
                   }),
               )
             : {};

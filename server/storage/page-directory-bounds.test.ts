@@ -17,19 +17,14 @@ import {
   makePageRunner,
   makeTestAgentsLayer,
 } from "../records/contract-test-helpers";
-import { FILE_BINDINGS_RECORD, bindFile } from "../source/file-bindings";
+import { bindFile } from "../source/file-bindings";
 import {
   RevisionCache,
   loadRevision,
   manifestPath,
   revisionEvents,
 } from "../source/revisions";
-import {
-  EVENTS_FILE,
-  FILE_BINDINGS_FILE,
-  REVISIONS_DIR,
-  resolvePageDir,
-} from "../storage/files";
+import { EVENTS_FILE, REVISIONS_DIR, resolvePageDir } from "../storage/files";
 
 const inPage = makePageRunner({ layer: makeTestAgentsLayer });
 
@@ -92,13 +87,7 @@ describe("storage/page-directory-bounds", () => {
             const outside = pathService.join(dir, "outside");
             yield* fs.makeDirectory(outside, { recursive: true });
 
-            const link =
-              name === "files.json"
-                ? FILE_BINDINGS_RECORD.file(
-                    pathService.join(pageDir, FILE_BINDINGS_FILE),
-                    pathService,
-                  )
-                : pathService.join(pageDir, name);
+            const link = pathService.join(pageDir, name);
             const moved = pathService.join(outside, pathService.basename(link));
             yield* fs.rename(link, moved);
             yield* fs.symlink(moved, link);

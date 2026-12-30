@@ -74,6 +74,5 @@ export const SHOWN_WORDS =
   kernel.$events.kinds.comment.record.properties.anchor.properties.shown.properties.says
     .maxLength;
 
-// The anchored comment box draft's format, numbering its shape as `state.Record` numbers a
-// record's.
-export const DRAFT_FORMAT = `leaf-draft/${kernel.$events.draft.since}`;
+// Marks an anchored comment box's draft payload apart from a widget's own payload.
+export const DRAFT_FORMAT = "leaf-draft";

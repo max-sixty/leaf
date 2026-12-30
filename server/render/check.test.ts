@@ -21,7 +21,7 @@ import {
   waitForProbe,
   waitUntilReady,
 } from "./probes";
-import { PageNotReadyError, ProbeTimeoutError } from "./readiness";
+import { PageNotReadyError, ProbeTimeoutError, setPageProbeTimeout } from "./readiness";
 import { previewShiftAdvice } from "./readings";
 import { renderPage, renderRevision } from "./version";
 
@@ -349,22 +349,25 @@ describe("render/check end-to-end (real browsers)", () => {
               );
             }
 
-            // 3. Stalled `/probes/index.js` module load respects `servedTimeoutMs`.
+            // 3. A stalled `/probes/index.js` module load ends at the page's probe
+            // deadline. Only the probe wait gets the short deadline: as
+            // `servedTimeoutMs` it would also bound navigation, which a loaded runner
+            // can outlast before the probe is requested.
             let askedProbe = false;
             const stalledProbe = yield* renderRevision(browser, pageUrl, {
-              servedTimeoutMs: 5_000,
               hooks: {
                 onPage: (p) =>
-                  tryPlaywright(() =>
-                    p.route("**/probes/index.js", (route) => {
+                  tryPlaywright(() => {
+                    setPageProbeTimeout(p, 5_000);
+                    return p.route("**/probes/index.js", (route) => {
                       askedProbe = true;
                       return route.fulfill({
                         status: 200,
                         contentType: "text/javascript; charset=utf-8",
                         body: "await new Promise(() => {});",
                       });
-                    }),
-                  ),
+                    });
+                  }),
               },
             });
             assert.isTrue(askedProbe, "probe route was never requested");

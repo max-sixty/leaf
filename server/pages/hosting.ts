@@ -145,7 +145,6 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
   LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | PageServices
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
   const pageServices = yield* PageServices;
@@ -154,10 +153,6 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
   const servicePath = pathService.join(canonicalDir, SERVICE_FILE);
 
   const wasRunning = yield* fileLock.probeHeld(lockPath);
-  const otherShapes = yield* SERVICE.others(servicePath);
-  for (const other of otherShapes) {
-    yield* fs.remove(other, { force: true }).pipe(Effect.ignore);
-  }
   const service = yield* pageServices.readService(canonicalDir);
   if (service !== undefined) {
     const enabled = service.enabled && options?.stopping !== true;
@@ -166,6 +161,8 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
       enabled,
       serverId: "",
     });
+  } else {
+    yield* SERVICE.remove(servicePath);
   }
   // Wait for the previous incarnation to drop `server.lock`.
   yield* fileLock.withLock(lockPath, () => Effect.void);
@@ -182,7 +179,7 @@ export const serverReading = Effect.fn("hosting.serverReading")(function* (
     readonly stop?: string;
     readonly runtime: unknown;
   },
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | PageServices
 > {
   const pageServices = yield* PageServices;
@@ -219,7 +216,7 @@ const startedServer = Effect.fn("hosting.startedServer")(function* (
     readonly stop?: string;
     readonly runtime: unknown;
   },
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | PageServices | Harnesses
 > {
   const harnesses = yield* Harnesses;
@@ -650,7 +647,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     serviceOptions: ManagedServerOptions,
   ): Effect.fn.Return<
     ManagedServerHandle,
-    RefusedError | LockedRecordError,
+    RefusedError | RecordCorruptError | LockedRecordError,
     | Scope.Scope
     | ServingRuntime
     | RevisionCache
@@ -873,7 +870,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
           lock: StartLock,
         ) => Effect.Effect<
           string,
-          RefusedError | StillStartingError | LockedRecordError,
+          RefusedError | RecordCorruptError | StillStartingError | LockedRecordError,
           R
         >)
       | undefined;
@@ -887,7 +884,11 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
     readonly stop?: string;
     readonly runtime: unknown;
   },
-  RefusedError | StillStartingError | ServerChangingError | LockedRecordError,
+  | RefusedError
+  | RecordCorruptError
+  | StillStartingError
+  | ServerChangingError
+  | LockedRecordError,
   | R
   | FileSystem.FileSystem
   | Path.Path
@@ -1019,7 +1020,7 @@ const meantToServe = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<
   ServiceRecord | undefined,
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   PageServices | Claims
 > {
   const pageServices = yield* PageServices;
@@ -1099,7 +1100,7 @@ export const movePageServer = Effect.fn("hosting.movePageServer")(function* (
   lock: StartLock,
 ): Effect.fn.Return<
   void,
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
   | PageServices

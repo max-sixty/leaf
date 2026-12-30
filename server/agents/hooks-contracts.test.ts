@@ -69,7 +69,7 @@ import type { HookHarnessName, HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { Presence } from "./presence";
-import { PAGE_CLAIM, type LiveTurn, type SessionLifecycle } from "./schemas";
+import type { LiveTurn, SessionLifecycle } from "./schemas";
 import { cmdSessionSet } from "./session-changes";
 import { isTurnClosed, Sessions } from "./sessions";
 import {
@@ -3567,13 +3567,13 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
   it.live(
     "claim with unknown harness holds page only while session lives, and bare shell cannot modify or start a held older-protocol page",
     () =>
-      withTempEnv("leaf-hc-hold-", ({ fs, p, at, stateHome }) =>
+      withTempEnv("leaf-hc-hold-", ({ fs, at, stateHome }) =>
         Effect.gen(function* () {
           const endedPage = yield* Effect.gen(function* () {
             const home = yield* StateHome;
             const sessions = yield* Sessions;
             const page = yield* initPage(at("future-harness"));
-            const claimFile = PAGE_CLAIM.file(home.claimPath(page), p);
+            const claimFile = home.claimPath(page);
             const stored = JSON.parse(yield* fs.readFileString(claimFile)) as Record<
               string,
               unknown

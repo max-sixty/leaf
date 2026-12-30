@@ -951,7 +951,7 @@ for (const [id, placement, attach] of [
   ],
   ["above-it-a-short-picture", "top", (field: Locator) => pasteSolid(field, 240, 8)],
 ] as const) {
-  test(`a tap at the comment field's edge stays the field's (${id})`, async ({
+  test(`a tap at the comment field's edge keeps its pictures and focus (${id})`, async ({
     browser,
     serve,
   }) => {

@@ -1693,7 +1693,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(yield* shown).toBe("as set");
           const first = (yield* tab.nextEvent("news")).data;
 
-          const file = pathService.join(pageDir, "data", "feed@16.json");
+          const file = pathService.join(pageDir, "data", "feed.json");
           const saved = yield* fs.readFileString(file);
           yield* fs.writeFileString(file, saved.replace("as set", "by hand"));
           let told = first;

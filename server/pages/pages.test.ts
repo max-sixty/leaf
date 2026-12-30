@@ -82,7 +82,7 @@ import {
   withRestartingServer,
 } from "./hosting";
 import { cmdPackageCheck } from "./packages";
-import { cmdPageCheck } from "./page-check";
+import { checkPageStatic, cmdPageCheck } from "./page-check";
 import { capturePageSnapshot } from "./snapshot";
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
@@ -185,8 +185,8 @@ describe("server/pages/vendoring", () => {
           if (unreadable._tag === "Failure") {
             expect(unreadable.failure.message).toContain("Leaf can't read the page:");
             expect(unreadable.failure.message).toContain(`leaf page events ${pageDir}`);
-            expect(unreadable.failure.message).toContain("drafts@*.json");
-            expect(unreadable.failure.message).toContain("service@*.json");
+            expect(unreadable.failure.message).toContain("drafts.json");
+            expect(unreadable.failure.message).toContain("service.json");
             expect(unreadable.failure.message).toContain(
               `leaf server start ${pageDir} --port PORT`,
             );
@@ -201,16 +201,67 @@ describe("server/pages/vendoring", () => {
           expect(missingRev._tag).toBe("Failure");
           if (missingRev._tag === "Failure") {
             expect(missingRev.failure.message).toContain("no files for r9");
-            expect(missingRev.failure.message).toContain("drafts@*.json");
-            expect(missingRev.failure.message).toContain("service@*.json");
+            expect(missingRev.failure.message).toContain("drafts.json");
+            expect(missingRev.failure.message).toContain("service.json");
           }
 
+          // refuseUnreadable also rejects an unreadable drafts.json and checkPageStatic reports it.
+          yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Drafts</title></head><body><p>Hi</p></body></html>",
+          );
+          const draftsPath = pathService.join(pageDir, "drafts.json");
+          yield* fs.writeFileString(
+            draftsPath,
+            JSON.stringify({ store: "s", version: "bad" }),
+          );
+          const badDrafts = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(badDrafts._tag).toBe("Failure");
+          if (badDrafts._tag === "Failure") {
+            expect(badDrafts.failure.message).toContain(draftsPath);
+            expect(badDrafts.failure.message).toContain(
+              "leaving the old `drafts.json` in the moved directory rather than copying it in",
+            );
+            expect(badDrafts.failure.message).not.toContain(
+              "with the old `drafts.json` copied in",
+            );
+          }
+          // Even when an earlier check (unknown event kind) fires first, pageUnreadable
+          // still sees that drafts.json is unreadable and never tells the agent to copy it in.
+          yield* fs.writeFileString(
+            pathService.join(pageDir, EVENTS_FILE),
+            `${JSON.stringify({ id: "e1", kind: "future_event", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
+          );
+          const bothUnreadable = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(bothUnreadable._tag).toBe("Failure");
+          if (bothUnreadable._tag === "Failure") {
+            expect(bothUnreadable.failure.message).toContain("future_event");
+            expect(bothUnreadable.failure.message).toContain(
+              "leaving the old `drafts.json` in the moved directory rather than copying it in",
+            );
+            expect(bothUnreadable.failure.message).not.toContain(
+              "with the old `drafts.json` copied in",
+            );
+          }
+          yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+          const staticChecked = yield* checkPageStatic(pageDir);
+          expect(staticChecked.status).toBe(1);
+          expect(
+            staticChecked.findings.some(
+              (f) => f.code === "unreadable-drafts" && f.text.includes(draftsPath),
+            ),
+          ).toBe(true);
+          yield* fs.remove(draftsPath);
+
           // pageUnreadable({ damaged: true }) emits the damaged-package guidance instead
-          const damaged = pageUnreadable("package broke", pageDir, { damaged: true });
+          const damaged = yield* pageUnreadable("package broke", pageDir, {
+            damaged: true,
+          }).pipe(Effect.flip);
           expect(damaged.reason).toContain(
             "The next hook after the repair hands over what the user said there.",
           );
-          expect(damaged.reason).not.toContain("drafts@*.json");
+          expect(damaged.reason).not.toContain("drafts.json");
         }),
       ).pipe(Effect.provide(layer)),
     );

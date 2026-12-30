@@ -2815,16 +2815,12 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
         ).toBe(200);
         yield* Deferred.await(pubDone);
 
-        // Presence.otherPages reads only compact listing JSON, ignores corrupt listing & service@999.json,
+        // Presence.otherPages reads only compact listing JSON, ignores corrupt listing,
         // and rejects mismatched server_id.
         const home = yield* StateHome;
         yield* fs.writeFileString(
           pathService.join(home.pageListingsDir, "corrupt.json"),
           "{",
-        );
-        yield* fs.writeFileString(
-          pathService.join(tempRoot, "arrived", "service@999.json"),
-          "{}",
         );
         const presence = yield* Presence;
         const arrivedRow = (yield* presence.otherPages(pageDir)).find(

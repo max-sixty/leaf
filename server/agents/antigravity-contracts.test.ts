@@ -415,9 +415,8 @@ describe("agents/antigravity contracts", () => {
           const agyDir = p.join(stateHome, "leaf", "antigravity");
           yield* fs.makeDirectory(agyDir, { recursive: true });
           yield* fs.writeFileString(
-            p.join(agyDir, `${sidecarPid}@1.json`),
+            p.join(agyDir, `${sidecarPid}.json`),
             JSON.stringify({
-              format: "leaf-antigravity-endpoint/1",
               pid: sidecarPid,
               sidecar: true,
               address: "127.0.0.1:58803",
@@ -437,9 +436,8 @@ describe("agents/antigravity contracts", () => {
           // once for the missing endpoint, and preserves sidecar: true once CLI fills address.
           const sidecarOnlyPid = 900_004;
           yield* fs.writeFileString(
-            p.join(agyDir, `${sidecarOnlyPid}@1.json`),
+            p.join(agyDir, `${sidecarOnlyPid}.json`),
             JSON.stringify({
-              format: "leaf-antigravity-endpoint/1",
               pid: sidecarOnlyPid,
               sidecar: true,
             }) + "\n",
@@ -497,7 +495,7 @@ describe("agents/antigravity contracts", () => {
           const exe = p.join(dir, "agentapi-bin");
           yield* fs.writeFileString(exe, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
           const epFile = (pid: number) =>
-            p.join(stateHome, "leaf", "antigravity", `${pid}@1.json`);
+            p.join(stateHome, "leaf", "antigravity", `${pid}.json`);
 
           // 1. Passive CLI capture via Harnesses.fromEnv writes 0o600 per-PID record.
           const baseEnv = {

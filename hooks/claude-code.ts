@@ -945,8 +945,8 @@ async function turnEnded($: EngineInterface, session: string) {
 }
 
 /** Fork the conversation lightly with Leaf's `request`, as Leaf wrote it
- * (`instructions.light_fork`), and what Leaf notes of the fork: its `answer`, or why it
- * gave none (`failed`), with its usage.
+ * (`light-fork` in `server/agents/instructions.ts`), and what Leaf notes of the fork:
+ * its `answer`, or why it gave none (`failed`), with its usage.
  * `$.model.fork` resends the conversation with the main thread's model, system prompt
  * and tools, so the cache serves the conversation, and denies the
  * fork every tool call; it takes no answer schema, so Leaf checks the answer against

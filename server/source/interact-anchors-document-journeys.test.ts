@@ -20,7 +20,7 @@ import { type EventRecord, toEventRecord } from "../records/events";
 import { cmdDataClear, cmdDataSet } from "../records/page-data";
 import { cmdReport } from "../records/reports";
 import { buildThreads, sampleEvents } from "../records/threads";
-import { DATA_SOURCE_RECORD, readData, sourceFilePath } from "../source/data";
+import { readData, sourceFilePath } from "../source/data";
 import { bindFile } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import { enclosingIds, messageMarkup } from "../source/passages";
@@ -926,10 +926,7 @@ describe("Static document, version, and page-state journeys", () => {
           const badSet = yield* cmdDataSet(p, feed, []).pipe(Effect.flip);
           expect(badSet.message).toContain("value is invalid");
           expect(yield* J.readContracts(p)).toEqual(clear ? {} : { [feed]: "rows" });
-          const stored = DATA_SOURCE_RECORD.file(
-            sourceFilePath(p, feed, c.path),
-            c.path,
-          );
+          const stored = sourceFilePath(p, feed, c.path);
           if (clear) expect(yield* c.fs.exists(stored)).toBe(false);
           else expect(JSON.parse(yield* c.fs.readFileString(stored)).value).toEqual([]);
           yield* cmdDataSet(p, feed, { ready: true });

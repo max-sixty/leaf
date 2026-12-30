@@ -754,7 +754,7 @@ describe("agents/stop-guard", () => {
             input: { source: "triage-board", authored: "leaf" },
           });
           assert.strictEqual(yield* hook("codex", "Stop", "s-prev"), "");
-          yield* fs.writeFileString(PREVIEW.file(previewBase, path), "{not json");
+          yield* fs.writeFileString(previewBase, "{not json");
           assert.strictEqual(yield* hook("codex", "Stop", "s-prev"), "");
 
           yield* claimSession(p, { id: "s-prev", harness: "pi" });

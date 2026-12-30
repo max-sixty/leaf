@@ -1120,7 +1120,7 @@ export interface CmdPageStateOptions {
   readonly nowIso?: string | undefined;
   /**
    * Optional out-of-lock drawer invoked when targeting a visual widget whose
-   * parts are not yet cached in `render-reading@58` or `drawn-visuals@75`.
+   * parts are not yet cached in `render-reading` or `drawn-visuals`.
    */
   readonly drawVisuals?: VisualsDrawer | undefined;
 }

@@ -35,7 +35,7 @@
  * prompt as read.
  */
 import { Effect, type PlatformError } from "effect";
-import type { SourceFinding, RecordCorruptError } from "../platform/refusals";
+import type { SourceFinding } from "../platform/refusals";
 import type { LockedRecordError } from "../storage/records";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -44,11 +44,7 @@ import { Sessions } from "./sessions";
 /** Read all lines currently queued for `sessionId`'s next step. */
 export const queuedAgentLines = Effect.fn("agentQueue.queued")(function* (
   sessionId: string,
-): Effect.fn.Return<
-  ReadonlyArray<string>,
-  RecordCorruptError | PlatformError.PlatformError,
-  Sessions
-> {
+): Effect.fn.Return<ReadonlyArray<string>, PlatformError.PlatformError, Sessions> {
   const sessions = yield* Sessions;
   const state = yield* sessions.readState(sessionId);
   return state?.queuedLines ?? [];

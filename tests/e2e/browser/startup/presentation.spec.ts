@@ -1034,12 +1034,10 @@ test("reader snapshot records the document forced color scheme", async ({
   await openPage(await browser.newPage({ colorScheme: "light" }), served.url);
   await expect
     .poll(() => {
-      const name = fs
-        .readdirSync(served.pageDir)
-        .find((file) => /^reader@\d+\.json$/.test(file));
-      if (!name) return null;
+      const file = path.join(served.pageDir, "reader.json");
+      if (!fs.existsSync(file)) return null;
       return (
-        JSON.parse(fs.readFileSync(path.join(served.pageDir, name), "utf8")) as {
+        JSON.parse(fs.readFileSync(file, "utf8")) as {
           color_scheme?: string;
         }
       ).color_scheme;

@@ -75,9 +75,9 @@ export async function compilerPaths(directory = root) {
   return Buffer.from(`${JSON.stringify({ compilerOptions: { paths } }, null, 2)}\n`);
 }
 
-// Every schema a page's log at the current protocol relies on, and every record's,
-// as it last stood (`protocol.mjs`). It is an output, so a build that passes moves it
-// forward. A build refuses a change to it at the same protocol.
+// Every schema a page's log, `layer.json`, and `drafts.json` at the current protocol
+// rely on, as it last stood (`protocol.mjs`). It is an output, so a build that passes
+// moves it forward. A build refuses a change to it at the same protocol.
 const baselineName = "build/browser/protocol-baseline.json";
 
 // JSON with a key per line to `depth` levels and each value below on one line, so the
@@ -100,7 +100,7 @@ async function protocolOutputs() {
   const refused = protocolBreaks(baseline, held);
   if (refused.length)
     throw new Error(
-      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json for an event, or move a record's since up by one; then run pnpm run build:browser.`,
+      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json; then run pnpm run build:browser.`,
     );
   return {
     kernel: kernelTypes(schemas),

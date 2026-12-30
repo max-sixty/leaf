@@ -2518,9 +2518,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
           "claim",
           yield* stampedPage(maker, `${dir}/other`),
         );
-        const service = fs.readFileString(
-          SERVICE.file(`${page}/${SERVICE_FILE}`, yield* Path.Path),
-        );
+        const service = fs.readFileString(`${page}/${SERVICE_FILE}`);
         const before = yield* service;
 
         const again = yield* runMainCli(["server", "start", page], { env: maker });

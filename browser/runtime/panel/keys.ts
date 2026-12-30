@@ -317,21 +317,29 @@ export function createPanelKeys(
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: an open view closes first, and only where the row would still hide all of the
-  // place does the panel fold to the icon, on this page alone. It stays folded until the
-  // user unfolds it, asks to write (`clearPanelRow`) or selects words with a finger. "All
-  // of it" is cut by the rule every reading of what the user sees takes (dom/geometry.js,
-  // `uncovered`), which gives the row every column of a place it reaches into, so a
-  // control mostly beside the row folds it too, as the let-go would otherwise read it out
-  // of sight.
+  // place does the panel fold to the icon, on this page alone. A field the user types in
+  // folds it where the row covers any of the field, since the line being typed can stand
+  // under the row while the rest shows, and typed words are never under it; this folds
+  // over a field mostly in view rather than reading where its caret stands. It stays
+  // folded until the user unfolds it, asks to write (`clearPanelRow`) or selects words
+  // with a finger. "All of it" and "any of it" are cut by the rule every reading of what
+  // the user sees takes (dom/geometry.js, `uncovered`, `covered`), which gives the row
+  // every column of a place it reaches into, so a control mostly beside the row folds it
+  // too, as the let-go would otherwise read it out of sight.
   // A place the user is held at elsewhere folds nothing. The readers hear only a script's last move (dom/focus.js,
   // `onFocusChange`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
   // place, which would carry the row back over the page between two Tabs.
+  const hides = (node: Element) => {
+    const landed = landedBox(node);
+    if (!typesText(node)) return !focusInSight() && hiddenByCovers(node, landed);
+    const holder = placeHolder(node);
+    return Boolean(holder && covered(landed, holder));
+  };
   function giveWay(node: Element) {
-    if (focusInSight()) return;
-    if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
+    if (panelTop() && hides(node)) closePanel();
     if (panelRow().folded) return;
-    if (!hiddenByCovers(node, landedBox(node))) return;
+    if (!hides(node)) return;
     setPanelRest("mark", { here: true });
     announce(FOLDED);
   }

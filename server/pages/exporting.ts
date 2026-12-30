@@ -19,11 +19,7 @@ import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
-import {
-  RefusedError,
-  type StructuredFinding,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -810,11 +806,7 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   },
 ): Effect.fn.Return<
   ExportResult,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock

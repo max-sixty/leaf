@@ -401,8 +401,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     // chose to state that reach over bounding it at the repository holding the bound
     // file, which one more check would do. A file bound from the page's own directory
     // reaches only that directory, since the page's author writes the page's record of
-    // it (`file-bindings.ts`). Leaf's own state stays unread, since it holds each page's
-    // connection credentials, which a page's scripts never receive. Every answer is
+    // it (`file-bindings.ts`), which usually stands in Leaf's state folder. The rest of
+    // that folder stays unread, since it holds each page's connection credentials, which
+    // a page's scripts never receive. Every answer is
     // sandboxed, so an SVG a README names, opened on its own, runs no script as the page.
     yield* router.add(
       "GET",
@@ -426,13 +427,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(
           Effect.catchIf(isAbsentError, () => Effect.succeed("")),
         );
-        if (
-          (stateRoot.length > 0 && isWithinDir(canonicalCandidate, stateRoot)) ||
-          (isWithinDir(canonicalBound, ctx.source.pageDir) &&
-            !isWithinDir(canonicalCandidate, ctx.source.pageDir))
-        ) {
-          return yield* notFound;
-        }
+        const { pageDir } = ctx.source;
+        const inState = (target: string) =>
+          stateRoot.length > 0 && isWithinDir(target, stateRoot);
+        const reachable = isWithinDir(canonicalBound, pageDir)
+          ? isWithinDir(canonicalCandidate, pageDir) &&
+            (inState(pageDir) || !inState(canonicalCandidate))
+          : !inState(canonicalCandidate);
+        if (!reachable) return yield* notFound;
         const info = yield* statIfExists(canonicalCandidate);
         if (info?.type !== "File") return yield* notFound;
         return yield* relativeFileResponse(canonicalCandidate);

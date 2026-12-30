@@ -99,7 +99,7 @@ const cloneStore = (store: DraftsStore): MutableDraftsStore => ({
 });
 
 /** Each generation a draft holds words of. */
-const generations = (record: {
+const draftGenerations = (record: {
   readonly attempt: string;
   readonly parts?: StoredDraftRecord["parts"];
 }): ReadonlyArray<string> => [
@@ -117,14 +117,14 @@ const withoutSent = <R extends Pick<StoredDraftRecord, "text" | "parts">>(
     : record;
 
 /** Take out each draft the log holds, and the words of each part of one that it holds. */
-const evictAdmitted = (
+export const evictAdmitted = (
   stored: MutableDraftsStore,
   admitted: ReadonlySet<string>,
 ): boolean => {
   const version = stored.version + 1;
   for (const [context, record] of Object.entries(stored.drafts)) {
     if (admitted.has(record.attempt)) delete stored.drafts[context];
-    else if (generations(record).some((attempt) => admitted.has(attempt)))
+    else if (draftGenerations(record).some((attempt) => admitted.has(attempt)))
       stored.drafts[context] = { ...withoutSent(record, admitted), version };
     else continue;
     stored.version = version;
@@ -140,7 +140,7 @@ const settleSent = Effect.fnUntraced(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const attempts = Object.values(stored.drafts).flatMap(generations);
+  const attempts = Object.values(stored.drafts).flatMap(draftGenerations);
   if (attempts.length === 0) return false;
   const admitted = yield* admittedAttempts(pageDir, attempts);
   return evictAdmitted(stored, admitted);
@@ -237,6 +237,95 @@ export const readDrafts = Effect.fn("drafts.readDrafts")(function* (
 });
 
 /**
+ * Pure CAS/eviction/cancellation step for one draft write against `working`,
+ * given the set of attempts already admitted to the page's event log.
+ */
+export const applyDraftWrite = (
+  working: MutableDraftsStore,
+  payload: WriteDraftPayload,
+  admitted: ReadonlySet<string>,
+): readonly [changed: boolean, answer: DraftWriteAnswer] => {
+  const context = payload.context;
+  const unanswered = payload.unanswered ?? [];
+  const expect = new Set([...payload.expect, ...unanswered]);
+  const rawRecord = payload.record;
+  const attempt = rawRecord.attempt;
+  const rawSettled = "settled" in rawRecord;
+  const heldAttempt = rawRecord.heldAttempt;
+
+  const isAdmitted = admitted.has(attempt);
+  const record =
+    isAdmitted && !rawSettled ? { attempt, settled: true as const } : rawRecord;
+
+  const changed = evictAdmitted(working, admitted);
+  const current: StoredDraftRecord | null = working.drafts[context] ?? null;
+  const keys = new Set(cancelledKeys(record));
+  if (!isAdmitted && [...keys].every((key) => working.cancelled[key] === true)) {
+    return [
+      changed,
+      {
+        written: false,
+        settled: true,
+        store: working.store,
+        version: working.version,
+        record: current,
+      },
+    ];
+  }
+
+  let written = current === null || expect.has(current.attempt);
+  const putAway = rawSettled && !isAdmitted;
+  const late = new Set<string>();
+  if (written || isAdmitted) {
+    for (const named of unanswered) {
+      if (named === attempt || admitted.has(named)) continue;
+      for (const key of cancelledKeys({ attempt: named, heldAttempt })) late.add(key);
+    }
+  }
+  let addedCount = 0;
+
+  if (putAway) {
+    if (
+      current !== null &&
+      current.heldAttempt !== undefined &&
+      current.heldAttempt !== record.heldAttempt
+    ) {
+      written = false;
+    }
+    for (const key of keys) late.add(key);
+  }
+  for (const key of late) {
+    if (working.cancelled[key] !== true) {
+      working.cancelled[key] = true;
+      addedCount += 1;
+    }
+  }
+
+  if (written || addedCount > 0) {
+    working.version += 1;
+  }
+  if (written) {
+    if ("settled" in record) delete working.drafts[context];
+    else
+      working.drafts[context] = {
+        ...withoutSent(record, admitted),
+        version: working.version,
+      };
+  }
+
+  return [
+    written || addedCount > 0 || changed,
+    {
+      written,
+      ...(isAdmitted && !written ? { settled: true as const } : {}),
+      store: working.store,
+      version: working.version,
+      record: working.drafts[context] ?? null,
+    },
+  ];
+};
+
+/**
  * Apply one tab's draft write or settlement.
  */
 export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
@@ -251,90 +340,17 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
   | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
-  const context = payload.context;
   const unanswered = payload.unanswered ?? [];
-  const expect = new Set([...payload.expect, ...unanswered]);
-  const rawRecord = payload.record;
-  const attempt = rawRecord.attempt;
-  const rawSettled = "settled" in rawRecord;
-  const heldAttempt = rawRecord.heldAttempt;
-
-  const [stored, outcome] = yield* changeStore(pageDir, (working) =>
+  const [, answer] = yield* changeStore(pageDir, (working) =>
     Effect.gen(function* () {
       const candidateAttempts = [
-        ...generations(rawRecord),
+        ...draftGenerations(payload.record),
         ...unanswered,
-        ...Object.values(working.drafts).flatMap(generations),
+        ...Object.values(working.drafts).flatMap(draftGenerations),
       ];
       const admitted = yield* admittedAttempts(pageDir, candidateAttempts);
-      const isAdmitted = admitted.has(attempt);
-      const record =
-        isAdmitted && !rawSettled ? { attempt, settled: true as const } : rawRecord;
-
-      const changed = evictAdmitted(working, admitted);
-      const current: StoredDraftRecord | null = working.drafts[context] ?? null;
-      const keys = new Set(cancelledKeys(record));
-      if (!isAdmitted && [...keys].every((key) => working.cancelled[key] === true)) {
-        return [changed, { written: false, settled: true, current }] as const;
-      }
-
-      let written = current === null || expect.has(current.attempt);
-      const putAway = rawSettled && !isAdmitted;
-      const late = new Set<string>();
-      if (written || isAdmitted) {
-        for (const named of unanswered) {
-          if (named === attempt || admitted.has(named)) continue;
-          for (const key of cancelledKeys({ attempt: named, heldAttempt }))
-            late.add(key);
-        }
-      }
-      let addedCount = 0;
-
-      if (putAway) {
-        if (
-          current !== null &&
-          current.heldAttempt !== undefined &&
-          current.heldAttempt !== record.heldAttempt
-        ) {
-          written = false;
-        }
-        for (const key of keys) late.add(key);
-      }
-      for (const key of late) {
-        if (working.cancelled[key] !== true) {
-          working.cancelled[key] = true;
-          addedCount += 1;
-        }
-      }
-
-      if (written || addedCount > 0) {
-        working.version += 1;
-      }
-      if (written) {
-        if ("settled" in record) delete working.drafts[context];
-        else
-          working.drafts[context] = {
-            ...withoutSent(record, admitted),
-            version: working.version,
-          };
-      }
-
-      return [
-        written || addedCount > 0 || changed,
-        {
-          written,
-          settled: isAdmitted && !written,
-          current: working.drafts[context] ?? null,
-        },
-      ] as const;
+      return applyDraftWrite(working, payload, admitted);
     }),
   );
-
-  return {
-    written: outcome.written,
-    ...(outcome.settled ? { settled: true as const } : {}),
-    store: stored.store,
-    version: stored.version,
-    record: outcome.current,
-  };
+  return answer;
 });

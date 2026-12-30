@@ -19,15 +19,13 @@ import { actingOn, jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic } from "../platform/fs-ops";
 import { RefusedError, localNowIso } from "../platform/refusals";
-import { type RevisionCache, listRevisions } from "../source/revisions";
+import { type RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import {
   type AgentVoice,
   admitEvents,
   loadPageSnapshotView,
-  matchingAttempt,
-  onThisPage,
-  voiced,
+  resolveAttempt,
   writeRefusal,
 } from "./admission";
 import {
@@ -206,16 +204,11 @@ export const withPageTransaction = <A, E, R>(
           const appendAdmitted: PageTransactionHandle["appendAdmitted"] = Effect.fn(
             "PageTransaction.appendAdmitted",
           )(function* (rawEvent, admitOptions) {
-            const event = onThisPage(
-              listRevisions(log.events),
-              log.events,
-              voiced(rawEvent, admitOptions?.voice),
+            const resolved = yield* Effect.fromResult(
+              resolveAttempt(log.events, rawEvent, admitOptions),
             );
-            const existing = yield* Effect.fromResult(
-              matchingAttempt(log.events, event),
-            );
-            if (existing !== null) return { record: existing, appended: false };
-            const [record] = yield* appendAllAdmitted([event], admitOptions);
+            if (resolved.matched) return { record: resolved.record, appended: false };
+            const [record] = yield* appendAllAdmitted([resolved.event], admitOptions);
             return { record: record!, appended: true };
           });
 

@@ -825,47 +825,86 @@ describe("serving/server-lifetime contracts", () => {
   );
 
   it.live(
-    "serves a page nobody attends for a while, and one no session holds for a moment",
+    "serves a page whose session is closed for as long as a browser asks for it, and for a while after",
     () =>
       withDir("leaf-lt-attended-", (dir, _fs, p) =>
         Effect.gen(function* () {
           const page = yield* initPage(p.join(dir, "page"));
           yield* writeService(page, { lifetime: "session" });
-          yield* claimPage(page, "reader-away");
-          const attended = yield* Ref.make(true);
+          yield* claimPage(page, "closed-session");
+          const open = yield* Ref.make(true);
+          const lastRequestAt = yield* Ref.make(0);
           const looks = yield* Ref.make(0);
           const watch = (unattendedGraceMs: number) =>
             watchServiceLifetime(page, "fixture-server", {
               pollMs: 10,
               orphanGraceMs: 20,
               unattendedGraceMs,
-              attended: ({ claim }) => {
-                assert.strictEqual(claim.id, "reader-away");
+              lastRequestAt: Ref.get(lastRequestAt),
+              sessionOpen: ({ claim }) => {
+                assert.strictEqual(claim.id, "closed-session");
                 return Ref.update(looks, (n) => n + 1).pipe(
-                  Effect.andThen(Ref.get(attended)),
+                  Effect.andThen(Ref.get(open)),
                 );
               },
             }).pipe(Effect.scoped);
-          const looksOn = Effect.gen(function* () {
-            const from = yield* Ref.get(looks);
-            yield* eventually(
-              Ref.get(looks).pipe(Effect.map((n) => (n > from + 5 ? n : undefined))),
-            );
-          });
+          const goesOn = (served: Fiber.Fiber<unknown>) =>
+            Effect.gen(function* () {
+              const from = yield* Ref.get(looks);
+              yield* eventually(
+                Ref.get(looks).pipe(Effect.map((n) => (n > from + 5 ? n : undefined))),
+              );
+              assert.isUndefined(served.pollUnsafe());
+            });
 
-          // Attended, it goes on; unattended, it ends once the grace is over.
+          // While a process has the session open, then while a browser asks.
           const served = yield* Effect.forkChild(watch(20));
-          yield* looksOn;
-          assert.isUndefined(served.pollUnsafe());
-          yield* Ref.set(attended, false);
+          yield* goesOn(served);
+          yield* Ref.set(lastRequestAt, Number.MAX_SAFE_INTEGER);
+          yield* Ref.set(open, false);
+          yield* goesOn(served);
+          yield* Ref.set(lastRequestAt, 0);
           assert.strictEqual(yield* Fiber.join(served), "orphaned");
 
-          // Within the grace it goes on, unless the session ends.
+          // With neither, for the grace, unless the session ends.
           const waiting = yield* Effect.forkChild(watch(3_600_000));
-          yield* looksOn;
-          assert.isUndefined(waiting.pollUnsafe());
-          yield* (yield* Sessions).endSession("reader-away");
+          yield* goesOn(waiting);
+          yield* (yield* Sessions).endSession("closed-session");
           assert.strictEqual(yield* Fiber.join(waiting), "orphaned");
+        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: p.join(dir, "state") }))),
+      ),
+  );
+
+  it.effect(
+    "gives a page left alone an hour, which starts again where the machine slept",
+    () =>
+      withDir("leaf-lt-hour-", (dir, _fs, p) =>
+        Effect.gen(function* () {
+          const page = yield* initPage(p.join(dir, "page"));
+          yield* writeService(page, { lifetime: "session" });
+          yield* claimPage(page, "closed-session");
+          const served = yield* Effect.forkChild(
+            watchServiceLifetime(page, "fixture-server", {
+              sessionOpen: () => Effect.succeed(false),
+            }).pipe(Effect.scoped),
+          );
+          const pass = (minutes: number) =>
+            Effect.gen(function* () {
+              yield* TestClock.adjust(Duration.minutes(minutes));
+              const now = yield* Clock.currentTimeMillis;
+              yield* waitForTestClockSleepAt(now + 1_000);
+            });
+          yield* waitForTestClockSleepAt(1_000);
+          for (let minute = 1; minute < 60; minute++) yield* pass(1);
+          assert.isUndefined(served.pollUnsafe());
+
+          // The lid shuts for the night.
+          yield* pass(9 * 60);
+          for (let minute = 1; minute < 60; minute++) yield* pass(1);
+          assert.isUndefined(served.pollUnsafe());
+          yield* pass(1);
+          yield* TestClock.adjust("1 second");
+          assert.strictEqual(yield* Fiber.join(served), "orphaned");
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: p.join(dir, "state") }))),
       ),
   );

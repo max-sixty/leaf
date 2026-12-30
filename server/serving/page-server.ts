@@ -18,6 +18,7 @@ import {
   Ref,
   Result,
   Scope,
+  Tracer,
 } from "effect";
 import {
   type Headers,
@@ -425,7 +426,15 @@ export const serveBunHttpApp = Effect.fn("pageServer.serveBunHttpApp")(
       ),
     );
     const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
-    yield* server.serve(options.app).pipe(Effect.provide(BunHttpPlatform.layer));
+    // Omit startup's `ParentSpan` before `server.serve` snapshots the fiber context
+    // so each incoming HTTP request starts its own trace instead of parenting to it.
+    yield* server.serve(options.app).pipe(
+      Effect.updateContext(
+        (ctx: Context.Context<Scope.Scope | HttpPlatform.HttpPlatform>) =>
+          Context.omit(Tracer.ParentSpan)(ctx),
+      ),
+      Effect.provide(BunHttpPlatform.layer),
+    );
     // Register AFTER `server.serve` so LIFO teardown ends open SSE streams with a
     // clean EOF before `bunServer.stop()` drains sockets.
     yield* Scope.addFinalizer(
@@ -461,7 +470,9 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
 
 export interface PageServerHandle {
   readonly pageDir: string;
-  readonly openTabs: Effect.Effect<number>;
+  /** When a browser last asked for anything, in epoch milliseconds. One that follows the
+   *  page's news goes on asking. */
+  readonly lastRequestAt: Effect.Effect<number>;
   readonly host: string;
   readonly bindHost: string;
   readonly port: number;
@@ -495,9 +506,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
 ) {
   const runtime = yield* ServingRuntime;
   const pageServices = yield* PageServices;
-  const routeContext = Context.omit(Scope.Scope)(
-    yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>(),
-  );
+  const routeContext = Context.omit(
+    Scope.Scope,
+    Tracer.ParentSpan,
+  )(yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>());
 
   let source: PageSource;
   let canonicalDir: string;
@@ -518,7 +530,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const basePageRoot = computePageRoot(canonicalDir, token);
   const pageScope = computePageScope(canonicalDir);
   const shutdownSignal = yield* Deferred.make<void>();
-  const openTabs = yield* Ref.make(0);
+  const lastRequestAt = yield* Ref.make(yield* Clock.currentTimeMillis);
+  const noteRequest = Clock.currentTimeMillis.pipe(
+    Effect.flatMap((now) => Ref.set(lastRequestAt, now)),
+  );
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
@@ -663,7 +678,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         serverId,
         token,
         shutdownSignal,
-        openTabs,
+        noteRequest,
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },
@@ -671,6 +686,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         onFault,
         dispatch,
       };
+      yield* noteRequest;
       return yield* dispatch(
         ctx,
         request.modify({ url: `${encodedPagePath}${rawUrl.search}` }),
@@ -725,7 +741,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     source,
     app,
     shutdownSignal,
-    openTabs: Ref.get(openTabs),
+    lastRequestAt: Ref.get(lastRequestAt),
     notifyChanged: source.notifyChanged,
     shutdown: Deferred.succeed(shutdownSignal, undefined).pipe(Effect.asVoid),
     awaitShutdown: Deferred.await(shutdownSignal),

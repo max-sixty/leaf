@@ -1428,7 +1428,7 @@ test("call diff keeps focus across reorders and root transfers, and marks remove
     await expect(group).not.toHaveAttribute("open", "");
   }
   const location = widget.locator(".lf-call-location", { hasText: "utils.py:2" });
-  await location.focus();
+  await tabOnto(location);
 
   for (const [destination, roots] of [
     [
@@ -1490,7 +1490,7 @@ test("call diff keeps focus across reorders and root transfers, and marks remove
     }),
   );
   await told(page);
-  await widget.locator(".lf-call-location", { hasText: "app.py:10" }).focus();
+  await tabOnto(widget.locator(".lf-call-location", { hasText: "app.py:10" }));
   await page.keyboard.press("c");
   await writeField(draft, "Remove this log");
   await sending(page, "the duplicate call comment", () =>

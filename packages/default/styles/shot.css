@@ -496,7 +496,7 @@ lf-shot {
   transform: translateX(-50%);
   inline-size: 10px;
   padding-inline: 4px;
-  background: var(--lf-ink-2);
+  background: var(--lf-ink);
   background-clip: content-box;
   cursor: ew-resize;
   pointer-events: auto;
@@ -516,9 +516,9 @@ lf-shot {
   inline-size: 24px;
   block-size: 30px;
   border-radius: var(--lf-r);
-  border: 1px solid var(--lf-ink-2);
+  border: 1px solid var(--lf-ink);
   background: var(--lf-card);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   box-shadow: var(--lf-raise-1);
   opacity: 0.52;
   cursor: ew-resize;

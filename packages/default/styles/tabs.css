@@ -69,7 +69,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
 @media screen {
   @scope (html[data-lf-interactive]) {
     :where(lf-tabs[data-lf-views]) {
-      border: 1px solid var(--lf-border);
+      border: 1px solid var(--lf-rule);
       border-radius: var(--lf-r);
       --lf-ground: var(--lf-card);
       background: var(--lf-ground);
@@ -134,7 +134,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       gap: 2px;
       flex-wrap: wrap;
       padding: 8px var(--lf-tabstrip-pad) 0;
-      border-bottom: 1px solid var(--lf-border);
+      border-bottom: 1px solid var(--lf-rule);
       border-start-start-radius: var(--lf-tab-corner);
       border-start-end-radius: var(--lf-tab-corner);
       &[data-lf-wrapped] {
@@ -201,7 +201,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     }
     @media (hover: hover) {
       .lf-tabstrip .lf-tab-btn:not([aria-selected="true"]):hover > .lf-tab-name {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--lf-ink) 7%, transparent);
       }
     }
@@ -300,7 +300,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
       }
       & :focus-visible .lf-tab-answer {
         white-space: normal;
@@ -312,7 +312,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       & .lf-tab-run + .lf-tab-run {
         margin-block-start: 2px;
         padding-block-start: 2px;
-        border-block-start: 1px solid var(--lf-border);
+        border-block-start: 1px solid var(--lf-rule);
       }
       & .lf-tab-group {
         padding: 4px 12px 2px;
@@ -325,7 +325,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         align-self: stretch;
         min-block-size: 0;
         background: var(--lf-field);
-        border-inline-end: 1px solid var(--lf-border);
+        border-inline-end: 1px solid var(--lf-rule);
         border-start-start-radius: var(--lf-tab-corner);
         border-end-start-radius: var(--lf-tab-corner);
       }
@@ -356,7 +356,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         anchor-name: --lf-tabbar;
         --lf-ground: var(--lf-field);
         background: var(--lf-ground);
-        border-block-end: 1px solid var(--lf-border);
+        border-block-end: 1px solid var(--lf-rule);
         border-start-start-radius: var(--lf-tab-corner);
         border-start-end-radius: var(--lf-tab-corner);
       }

@@ -86,7 +86,7 @@
  * The placeholder is a layer under the words, shown while the field is empty. It reads
  * the `placeholder` attribute, and a child in slot `placeholder` stands in its place when
  * a box wants more than one run of text there, such as a label and the key that sends.
- * The placeholder is drawn in the theme's quiet ink (`--lf-quiet`). A box that wants
+ * The placeholder is drawn in the theme's muted ink (`--lf-muted`). A box that wants
  * another face for its words styles `::part(placeholder)`, which a child in slot
  * `placeholder` inherits. The words are hidden from assistive technology, which reads
  * them as the content node's `aria-placeholder`.
@@ -244,7 +244,7 @@ sheet.replaceSync(`
      words — and shortens with an ellipsis where the box is narrow, so it reads the same
      height whether it shows the plain words or a keyed hint. */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;
-    block-size: 1lh; contain: inline-size; color: var(--lf-quiet); }
+    block-size: 1lh; contain: inline-size; color: var(--lf-muted); }
   .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
   .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip;
     text-overflow: ellipsis; }
@@ -280,8 +280,8 @@ sheet.replaceSync(`
   .lf-md-mark { color: var(--lf-muted); }
   .lf-md-unseen { -webkit-text-fill-color: transparent; }
   code { font-family: var(--lf-mono); font-size: var(--lf-code-inline-size);
-    background: var(--lf-code-inline-bg, var(--lf-chip)); border-radius: var(--lf-r-s);
-    padding: var(--lf-code-inline-pad); box-decoration-break: slice; }
+    background: var(--lf-chip); border-radius: var(--lf-r-s);
+    padding: 1px 5px; box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
   /* In a field editing a body, a heading stands at its level's size and a table at the
      table's, as the body draws them (prose-face.css, \`h1\`, \`table\`). A message's
@@ -327,12 +327,12 @@ sheet.replaceSync(`
   .lf-md-number { list-style-type: decimal; }
   .lf-md-code-block { direction: ltr; color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
-    line-height: var(--lf-code-line); color: var(--lf-code-ink); background: var(--lf-pre-bg);
-    font-variant-ligatures: none; border-inline: 1px solid var(--lf-code-border);
+    line-height: var(--lf-code-line); color: var(--lf-ink); background: var(--lf-card);
+    font-variant-ligatures: none; border-inline: 1px solid var(--lf-rule);
     padding-inline: var(--lf-pre-inset); }
-  .lf-md-code-first { border-block-start: 1px solid var(--lf-code-border);
+  .lf-md-code-first { border-block-start: 1px solid var(--lf-rule);
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
-  .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
+  .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-rule);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
   /* A picture fits the field as media fits its container in a message, centred on its
      line (prose-face.css), and the mark after a link that leaves the page is Leaf's
@@ -388,7 +388,7 @@ sheet.replaceSync(`
   .lf-md-table-head .lf-md-cell { padding-block-end: 0; border: 0; }
   .cm-line.lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
     font-size: var(--lf-t-working-label); line-height: 8px;
-    padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-border); }
+    padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-rule); }
   .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
   .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;
     overflow-wrap: anywhere; }

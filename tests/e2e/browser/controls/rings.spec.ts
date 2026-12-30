@@ -1087,7 +1087,7 @@ test("projected focus marks suppress browser outline on SVG proxies while keepin
       <svg class="lf-drawing" width="320" viewBox="0 0 320 90">
         <g id="box">
           <rect x="10" y="10" width="300" height="70" rx="7"
-            fill="var(--lf-card)" stroke="var(--lf-border)" />
+            fill="var(--lf-card)" stroke="var(--lf-rule)" />
           <text x="24" y="50" fill="var(--lf-ink)">Widget corner bars</text>
         </g>
       </svg>

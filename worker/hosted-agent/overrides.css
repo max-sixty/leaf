@@ -69,7 +69,7 @@ lf-playground:not([data-lf-playground-chosen]) .demo-choice {
   padding: var(--lf-sp-3) !important;
   color: var(--lf-ink) !important;
   background: var(--lf-card) !important;
-  border: 1px solid var(--lf-border) !important;
+  border: 1px solid var(--lf-rule) !important;
   border-radius: var(--lf-r) !important;
 }
 .demo-choice-after > :is(p, button) {

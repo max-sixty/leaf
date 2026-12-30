@@ -185,6 +185,12 @@ export function showReading(held: Element, reading: ThreadReading) {
   );
 }
 
+/** The turn a user opening the thread `held` draws comes back for (`returnTurn`). */
+export function returnTurnIn(held: Element, thread: ThreadRecord) {
+  const transcript = held.querySelector(".lf-thread-transcript");
+  return transcript && returnTurn(transcript, firstUnreadIn(thread)?.key ?? null);
+}
+
 // A thread opened for reading shows the turn the user comes back for: the end of the
 // box scrolling its transcript where that turn is still in view there, or else that
 // turn's head at the box's top. The box is the transcript itself on a card and the

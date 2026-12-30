@@ -7,7 +7,8 @@
  * `service-record.test.ts`, `admission-contracts.test.ts`, or `pages.test.ts`.
  */
 import * as net from "node:net";
-import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
+import { BunHttpPlatform } from "@effect/platform-bun";
+import { expect, it, vi } from "@effect/vitest";
 import {
   Config,
   DateTime,
@@ -17,17 +18,16 @@ import {
   Exit,
   Fiber,
   FileSystem,
-  type Layer,
   Option,
   Path,
   Scope,
 } from "effect";
 import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { describe, expect, it, vi } from "vitest";
 import { Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
+import { Workspace } from "../agents/test-helpers";
 import { Thread } from "../agents/thread";
 import { cmdPageState } from "../commands/page-state";
 import { cmdStop, revivePage, startManagedPageServer } from "../pages/hosting";
@@ -40,7 +40,6 @@ import { writeLeaseFd } from "../platform/fs-ops";
 import { SERVER_LOCK } from "../platform/leases";
 import * as playwrightMod from "../platform/playwright";
 import { activateSource } from "../records/activation";
-import { makeServingTestLayer } from "../records/contract-test-helpers";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdDataSet } from "../records/page-data";
@@ -90,7 +89,15 @@ import {
   servedStateJsonSchema,
 } from "./served-state";
 import { PageServices, pageRoot as computePageRoot } from "./service-record";
-import { decodeStrict, openSseReader, readNewsSnapshot } from "./serving-test-helpers";
+import {
+  type PageAppHandle,
+  decodeStrict,
+  fetchOf,
+  openPageApp,
+  openSseReader,
+  readNewsSnapshot,
+  servingWorkspaceLayer,
+} from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -130,51 +137,25 @@ graph LR
 </section>`,
 );
 
-const runIsolated = <A, E>(
-  body: (iso: {
-    readonly root: string;
-    readonly stateHome: string;
-    readonly configHome: string;
-  }) => Effect.Effect<
-    A,
-    E,
-    Layer.Success<ReturnType<typeof makeServingTestLayer>> | Scope.Scope
-  >,
-): Promise<A> =>
-  Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-srv-" });
-        const stateHome = pathService.join(root, "state");
-        const configHome = pathService.join(root, "config");
-        const pathEnv = yield* Config.String("PATH");
-        return yield* Effect.scoped(body({ root, stateHome, configHome })).pipe(
-          Effect.provide(
-            makeServingTestLayer(stateHome, {
-              XDG_CONFIG_HOME: configHome,
-              PATH: pathEnv,
-            }),
-          ),
-        );
-      }),
-    ).pipe(Effect.provide(BunServices.layer)),
-  );
+const ProcessContractsLayer = servingWorkspaceLayer({
+  prefix: "leaf-srv-",
+  extraEnv: (dir, p) => ({
+    XDG_CONFIG_HOME: p.join(dir, "config"),
+  }),
+});
 
-const makeClient = (server: PageServerHandle) => {
+const makeClient = (server: PageServerHandle | PageAppHandle) => {
+  const send = fetchOf(server);
   const cookie = `${server.cookieName}=${server.token}`;
   const base = `${server.origin}${server.pageRoot}`;
   const req = (path: string, init?: RequestInit) =>
-    Effect.promise(() =>
-      fetch(`${base}${path}`, {
-        ...init,
-        headers: {
-          Cookie: cookie,
-          ...(init?.headers as Record<string, string> | undefined),
-        },
-      }),
-    );
+    send(`${base}${path}`, {
+      ...init,
+      headers: {
+        Cookie: cookie,
+        ...(init?.headers as Record<string, string> | undefined),
+      },
+    });
   const get = (path: string, headers?: Record<string, string>) =>
     req(path, headers ? { headers } : undefined);
   const text = (path: string, headers?: Record<string, string>) =>
@@ -221,7 +202,7 @@ const makeClient = (server: PageServerHandle) => {
         ),
       ),
     );
-  return { cookie, base, get, text, bytes, json, getJson, post, postJson };
+  return { cookie, base, send, get, text, bytes, json, getJson, post, postJson };
 };
 
 const browserObs = (
@@ -476,14 +457,18 @@ const declareDataOnPage = Effect.fn("test.declareDataOnPage")(function* (
 // 1. Interaction trace, full_trace, preview traces, and diagnostic resilience
 // ============================================================================
 
-describe("interaction trace, full_trace, and diagnostic resilience", () => {
-  it("records browser entries and server request outcomes, validates batches, applies live full_trace, and survives diagnostic failures", async () => {
-    await runIsolated(({ configHome }) =>
+it.layer(ProcessContractsLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("interaction trace, full_trace, and diagnostic resilience", (it) => {
+  it.effect(
+    "records browser entries and server request outcomes, validates batches, applies live full_trace, and survives diagnostic failures",
+    () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
+        const { at, fs, path: pathService } = yield* Workspace;
+        const configHome = at("config");
         const { pageDir } = yield* initPage();
-        const server = yield* startPageServer({ pageDir });
+        const server = yield* openPageApp({ pageDir });
         const c = makeClient(server);
         const tab = "1".repeat(32);
         const validPayload = {
@@ -535,18 +520,18 @@ describe("interaction trace, full_trace, and diagnostic resilience", () => {
         expect((yield* c.post("/api/interaction", overflowing)).status).toBe(400);
 
         expect(
-          (yield* Effect.promise(() =>
-            fetch(`${c.base}/api/interaction`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(validPayload),
-            }),
-          )).status,
+          (yield* c.send(`${c.base}/api/interaction`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(validPayload),
+          })).status,
         ).toBe(401);
 
-        const newsSnap = yield* readNewsSnapshot(`${c.base}/api/news?pages=1`, {
-          Cookie: c.cookie,
-        });
+        const newsSnap = yield* readNewsSnapshot(
+          `${c.base}/api/news?pages=1`,
+          { Cookie: c.cookie },
+          c.send,
+        );
         expect(newsSnap["pages"]).toBeDefined();
         expect(
           (yield* c.post(
@@ -642,24 +627,27 @@ describe("interaction trace, full_trace, and diagnostic resilience", () => {
         expect(st).toBe(200);
         expect("events" in body).toBe(true);
       }),
-    );
-  });
+  );
 });
 
 // ============================================================================
 // 2. Document delivery, caching, page files, and single-revision consistency
 // ============================================================================
 
-describe("document delivery, caching, page files, and single-revision consistency", () => {
-  it("keeps root document revision, version, and embedded answer consistent under concurrent edits, omits embedded answer for Leaf-Page fetches, and serves all three document addresses", async () => {
-    await runIsolated(() =>
+it.layer(ProcessContractsLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("document delivery, caching, page files, and single-revision consistency", (it) => {
+  it.effect(
+    "keeps root document revision, version, and embedded answer consistent under concurrent edits, omits embedded answer for Leaf-Page fetches, and serves all three document addresses",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const { pageDir } = yield* initPage();
         yield* cmdStamp(pageDir, "v1");
 
-        const server = yield* startPageServer({ pageDir });
+        const server = yield* openPageApp({ pageDir });
         const c = makeClient(server);
         const own = computePageRoot(pageDir, server.token);
 
@@ -680,9 +668,9 @@ describe("document delivery, caching, page files, and single-revision consistenc
           );
           const entry = /data-lf-entry="([^"]+)"/.exec(html)![1]!;
           expect(
-            (yield* Effect.promise(() =>
-              fetch(`${server.origin}${entry}`, { headers: { Cookie: c.cookie } }),
-            )).status,
+            (yield* c.send(`${server.origin}${entry}`, {
+              headers: { Cookie: c.cookie },
+            })).status,
           ).toBe(200);
         }
 
@@ -724,7 +712,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
         const { pageDir: raceDir } = yield* initPage();
         yield* cmdStamp(raceDir, "v1");
         let stampedOnce = false;
-        const raceServer = yield* startPageServer({ pageDir: raceDir });
+        const raceServer = yield* openPageApp({ pageDir: raceDir });
         const rc = makeClient(raceServer);
         const origStateFor = raceServer.source.stateFor;
         Object.assign(raceServer.source, {
@@ -770,11 +758,11 @@ describe("document delivery, caching, page files, and single-revision consistenc
         );
         expect(secondHtml).toContain("<title>New title</title>");
       }),
-    );
-  });
+  );
 
-  it("preserves external URLs, declared reaction order, immutable vs no-cache Cache-Control, shared revision resource roots across restarts, Referer-pinned /page/ files, and Leaf namespace isolation", async () => {
-    await runIsolated(() =>
+  it.effect(
+    "preserves external URLs, declared reaction order, immutable vs no-cache Cache-Control, shared revision resource roots across restarts, Referer-pinned /page/ files, and Leaf namespace isolation",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -816,7 +804,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
         );
         yield* cmdStamp(pageDir, "v1");
 
-        const server = yield* startPageServer({ pageDir });
+        const server = yield* openPageApp({ pageDir });
         const c = makeClient(server);
 
         const doc1Html = yield* c.text("/");
@@ -885,7 +873,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
 
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const fresh = makeClient(yield* startPageServer({ pageDir }));
+            const fresh = makeClient(yield* openPageApp({ pageDir }));
             expect(yield* fresh.text(`${root1}/page/app.js`)).toBe(
               `import "${chart}";\n`,
             );
@@ -952,118 +940,129 @@ describe("document delivery, caching, page files, and single-revision consistenc
           (yield* c.get("/data/one.json", { "Service-Worker": "script" })).status,
         ).toBe(404);
       }),
-    );
-  });
+  );
 });
 
 // ============================================================================
 // 3. Live samples, message samples, nested samples, fixtures, and preview samples
 // ============================================================================
 
-describe("live samples, message samples, nested samples, fixtures, and preview samples", () => {
-  it("supports template and generated samples with captured resources, proxy prefix, thread seeding, message templates, nested scoping/cascade release, and hidden neighbors", async () => {
-    await runIsolated(() =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { tempRoot, pageDir } = yield* initPage({ activate: false });
+it.layer(ProcessContractsLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})(
+  "live samples, message samples, nested samples, fixtures, and preview samples",
+  (it) => {
+    it.effect(
+      "supports template and generated samples with captured resources, proxy prefix, thread seeding, message templates, nested scoping/cascade release, and hidden neighbors",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { tempRoot, pageDir } = yield* initPage({ activate: false });
 
-        const moduleBytes =
-          'document.getElementById("child-copy").dataset.module = "captured";';
-        yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
-          recursive: true,
-        });
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "page", "sample.js"),
-          moduleBytes,
-        );
-        const templates =
-          '<template id="practice" data-sample><h1>Practice</h1><p id="child-copy">Child text.</p><script type="module" src="/page/sample.js"></script></template>' +
-          '<template id="seeded" data-sample data-sample-threads="aabb0011"><h1>Seeded</h1><p id="plan">The cutoff lives in the plan.</p></template>' +
-          '<template id="outer" data-sample><h1>Outer</h1><template id="practice" data-sample><h1>Nested practice</h1></template><template id="nested-only" data-sample><h1>Nested only</h1></template></template>';
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "index.html"),
-          BASE_HTML.replace("</main>", `${templates}</main>`),
-        );
-        yield* cmdStamp(pageDir, "v1");
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "page", "sample.js"),
-          'throw Error("mutable code");',
-        );
-        yield* writeNeighborListing(pathService.join(tempRoot, "neighbor"), "Neighbor");
+          const moduleBytes =
+            'document.getElementById("child-copy").dataset.module = "captured";';
+          yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "page", "sample.js"),
+            moduleBytes,
+          );
+          const templates =
+            '<template id="practice" data-sample><h1>Practice</h1><p id="child-copy">Child text.</p><script type="module" src="/page/sample.js"></script></template>' +
+            '<template id="seeded" data-sample data-sample-threads="aabb0011"><h1>Seeded</h1><p id="plan">The cutoff lives in the plan.</p></template>' +
+            '<template id="outer" data-sample><h1>Outer</h1><template id="practice" data-sample><h1>Nested practice</h1></template><template id="nested-only" data-sample><h1>Nested only</h1></template></template>';
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            BASE_HTML.replace("</main>", `${templates}</main>`),
+          );
+          yield* cmdStamp(pageDir, "v1");
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "page", "sample.js"),
+            'throw Error("mutable code");',
+          );
+          yield* writeNeighborListing(
+            pathService.join(tempRoot, "neighbor"),
+            "Neighbor",
+          );
 
-        const server = yield* startPageServer({ pageDir });
-        const c = makeClient(server);
-        const sampleLog = (childOriginUrl: string) =>
-          Effect.promise(async () => {
-            const res = await fetch(`${childOriginUrl.replace(/\/$/, "")}/api/events`);
-            expect(res.status).toBe(200);
-            return ((await res.json()) as Array<Record<string, unknown>>).filter(
-              (e) => e["kind"] !== "activation",
+          const server = yield* openPageApp({ pageDir });
+          const c = makeClient(server);
+          const fetchText = (url: string, init?: RequestInit) =>
+            server
+              .fetch(url, init)
+              .pipe(Effect.flatMap((r) => Effect.promise(() => r.text())));
+          const sampleLog = (childOriginUrl: string) =>
+            server.fetch(`${childOriginUrl.replace(/\/$/, "")}/api/events`).pipe(
+              Effect.flatMap((res) => {
+                expect(res.status).toBe(200);
+                return Effect.promise(
+                  () => res.json() as Promise<Array<Record<string, unknown>>>,
+                );
+              }),
+              Effect.map((events) => events.filter((e) => e["kind"] !== "activation")),
             );
-          });
 
-        // 1. Template AND generated source samples capture r1 assets, render inert, hide neighbors,
-        //    isolate child events, trace child interactions to parent, and revoke on release.
-        for (const generated of [false, true]) {
-          const [st, allocated] = yield* c.postJson(
-            "/api/samples",
-            generated
-              ? {
-                  source:
-                    '<!doctype html><html lang="en"><head><title>Gen</title></head>' +
-                    '<body><main><h1>Practice</h1><p id="child-copy">Child text.</p>' +
-                    '<script type="module" src="/page/sample.js"></script></main></body></html>',
-                }
-              : { template: "practice" },
-            { "Leaf-View-Revision": "1" },
-          );
-          expect(st).toBe(200);
-          const childUrl = `${server.origin}${String(allocated["url"]).replace(/\/$/, "")}`;
-          const childHtml = yield* Effect.promise(() =>
-            fetch(`${childUrl}/`).then((r) => r.text()),
-          );
-          expect(childHtml).toContain("Child text.");
-          expect(childHtml).not.toContain("data-lf-share-url");
-          expect(childHtml).toMatch(/<html[^>]*\binert\b/);
-          const assetsBase = /data-lf-entry="([^"]+)"/
-            .exec(childHtml)![1]!
-            .slice(0, -"leaf.js".length);
-          expect(
-            yield* Effect.promise(() =>
-              fetch(`${server.origin}${assetsBase}page/sample.js`).then((r) =>
-                r.text(),
-              ),
-            ),
-          ).toBe(moduleBytes);
+          // 1. Template AND generated source samples capture r1 assets, render inert, hide neighbors,
+          //    isolate child events, trace child interactions to parent, and revoke on release.
+          for (const generated of [false, true]) {
+            const [st, allocated] = yield* c.postJson(
+              "/api/samples",
+              generated
+                ? {
+                    source:
+                      '<!doctype html><html lang="en"><head><title>Gen</title></head>' +
+                      '<body><main><h1>Practice</h1><p id="child-copy">Child text.</p>' +
+                      '<script type="module" src="/page/sample.js"></script></main></body></html>',
+                  }
+                : { template: "practice" },
+              { "Leaf-View-Revision": "1" },
+            );
+            expect(st).toBe(200);
+            const childUrl = `${server.origin}${String(allocated["url"]).replace(/\/$/, "")}`;
+            const childHtml = yield* fetchText(`${childUrl}/`);
+            expect(childHtml).toContain("Child text.");
+            expect(childHtml).not.toContain("data-lf-share-url");
+            expect(childHtml).toMatch(/<html[^>]*\binert\b/);
+            const assetsBase = /data-lf-entry="([^"]+)"/
+              .exec(childHtml)![1]!
+              .slice(0, -"leaf.js".length);
+            expect(
+              yield* fetchText(`${server.origin}${assetsBase}page/sample.js`),
+            ).toBe(moduleBytes);
 
-          const parentNews = yield* readNewsSnapshot(`${c.base}/api/news?pages=1`, {
-            Cookie: c.cookie,
-          });
-          expect(
-            (parentNews["pages"] as { pages: unknown[] }).pages.length,
-          ).toBeGreaterThanOrEqual(1);
-          const childNews = yield* readNewsSnapshot(`${childUrl}/api/news?pages=1`);
-          expect((childNews["pages"] as { pages: unknown[] }).pages).toEqual([]);
+            const parentNews = yield* readNewsSnapshot(
+              `${c.base}/api/news?pages=1`,
+              { Cookie: c.cookie },
+              server.fetch,
+            );
+            expect(
+              (parentNews["pages"] as { pages: unknown[] }).pages.length,
+            ).toBeGreaterThanOrEqual(1);
+            const childNews = yield* readNewsSnapshot(
+              `${childUrl}/api/news?pages=1`,
+              undefined,
+              server.fetch,
+            );
+            expect((childNews["pages"] as { pages: unknown[] }).pages).toEqual([]);
 
-          const childTab = (generated ? "d" : "c").repeat(32);
-          expect(
-            (yield* Effect.promise(() =>
-              fetch(`${childUrl}/api/interaction`, {
+            const childTab = (generated ? "d" : "c").repeat(32);
+            expect(
+              (yield* server.fetch(`${childUrl}/api/interaction`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
                   tab: childTab,
                   entries: [browserObs("click")],
                 }),
-              }),
-            )).status,
-          ).toBe(204);
+              })).status,
+            ).toBe(204);
 
-          const parentBefore = yield* readEvents(pageDir);
-          expect(
-            (yield* Effect.promise(() =>
-              fetch(`${childUrl}/api/event`, {
+            const parentBefore = yield* readEvents(pageDir);
+            expect(
+              (yield* server.fetch(`${childUrl}/api/event`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -1073,432 +1072,437 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
                   anchor: { element: "child-copy" },
                   attempt: `child_sample_${generated ? "gen" : "tpl"}_1`,
                 }),
-              }),
-            )).status,
-          ).toBe(200);
-          expect((yield* sampleLog(childUrl)).length).toBe(1);
-          expect(yield* readEvents(pageDir)).toEqual(parentBefore);
-
-          if (generated) {
-            const [badSt, badBody] = yield* c.postJson(
-              "/api/samples",
-              { source: '<main><lf-unknown id="bad"></lf-unknown></main>' },
-              { "Leaf-View-Revision": "1" },
-            );
-            expect(badSt).toBe(400);
-            expect(String(badBody["error"])).toContain("invalid sample");
-            expect(
-              (yield* Effect.promise(() => fetch(`${childUrl}/api/state`))).status,
+              })).status,
             ).toBe(200);
+            expect((yield* sampleLog(childUrl)).length).toBe(1);
+            expect(yield* readEvents(pageDir)).toEqual(parentBefore);
+
+            if (generated) {
+              const [badSt, badBody] = yield* c.postJson(
+                "/api/samples",
+                { source: '<main><lf-unknown id="bad"></lf-unknown></main>' },
+                { "Leaf-View-Revision": "1" },
+              );
+              expect(badSt).toBe(400);
+              expect(String(badBody["error"])).toContain("invalid sample");
+              expect((yield* server.fetch(`${childUrl}/api/state`)).status).toBe(200);
+            }
+
+            expect(
+              (yield* server.fetch(`${childUrl}/api/release`, {
+                method: "POST",
+                body: "{}",
+              })).status,
+            ).toBe(200);
+            expect((yield* server.fetch(`${childUrl}/api/state`)).status).toBe(404);
+            expect(
+              (yield* readObservations(pageDir, { tab: childTab })).some(
+                (r) => r["page"] === allocated["page"],
+              ),
+            ).toBe(true);
           }
 
+          // 2. Proxy prefix on sample allocation.
+          const [proxSt, proxBody] = yield* c.postJson(
+            "/api/samples",
+            { template: "practice" },
+            { "X-Forwarded-Prefix": "/triage", "Leaf-View-Revision": "1" },
+          );
+          expect(proxSt).toBe(200);
+          const proxChild = String(proxBody["url"]);
+          expect(proxChild.startsWith("/triage/")).toBe(true);
           expect(
-            (yield* Effect.promise(() =>
-              fetch(`${childUrl}/api/release`, { method: "POST", body: "{}" }),
-            )).status,
-          ).toBe(200);
-          expect(
-            (yield* Effect.promise(() => fetch(`${childUrl}/api/state`))).status,
-          ).toBe(404);
-          expect(
-            (yield* readObservations(pageDir, { tab: childTab })).some(
-              (r) => r["page"] === allocated["page"],
-            ),
-          ).toBe(true);
-        }
-
-        // 2. Proxy prefix on sample allocation.
-        const [proxSt, proxBody] = yield* c.postJson(
-          "/api/samples",
-          { template: "practice" },
-          { "X-Forwarded-Prefix": "/triage", "Leaf-View-Revision": "1" },
-        );
-        expect(proxSt).toBe(200);
-        const proxChild = String(proxBody["url"]);
-        expect(proxChild.startsWith("/triage/")).toBe(true);
-        expect(
-          yield* Effect.promise(() =>
-            fetch(`${server.origin}${proxChild.slice("/triage".length)}`, {
+            yield* fetchText(`${server.origin}${proxChild.slice("/triage".length)}`, {
               headers: { "X-Forwarded-Prefix": "/triage", Accept: "text/html" },
-            }).then((r) => r.text()),
-          ),
-        ).toContain("Practice");
+            }),
+          ).toContain("Practice");
 
-        // 3. data-sample-threads seeds empty before thread exists, seeds declared thread once present, resets on recreate.
-        const [eSt, eBody] = yield* c.postJson(
-          "/api/samples",
-          { template: "seeded" },
-          { "Leaf-View-Revision": "1" },
-        );
-        expect(eSt).toBe(200);
-        expect(yield* sampleLog(`${server.origin}${String(eBody["url"])}`)).toEqual([]);
-
-        yield* withPageTransaction(pageDir, {}, (tx) =>
-          tx.appendAllAdmitted([
-            {
-              kind: "comment",
-              id: "aabb0011",
-              author: "agent",
-              agent: "Example",
-              revision: 1,
-              anchor: { element: "plan" },
-              text: "Selected thread",
-            },
-            {
-              kind: "comment",
-              id: "aabb0022",
-              author: "agent",
-              agent: "Example",
-              revision: 1,
-              anchor: { element: "plan" },
-              text: "Outside thread",
-            },
-          ]),
-        );
-        const seededReplyText =
-          'Seeded reply\n\n<lf-code id="seed-code">\n<pre><code class="language-python">print("seed")</code></pre></lf-code>';
-        yield* withPageTransaction(pageDir, {}, (tx) =>
-          tx.appendAdmitted({
-            kind: "reply",
-            author: "agent",
-            parent: "aabb0011",
-            revision: 1,
-            text: seededReplyText,
-          }),
-        );
-        const urls: Array<string> = [];
-        for (let i = 0; i < 2; i++) {
-          const [sSt, sBody] = yield* c.postJson(
+          // 3. data-sample-threads seeds empty before thread exists, seeds declared thread once present, resets on recreate.
+          const [eSt, eBody] = yield* c.postJson(
             "/api/samples",
             { template: "seeded" },
             { "Leaf-View-Revision": "1" },
           );
-          expect(sSt).toBe(200);
-          const u = `${server.origin}${String(sBody["url"])}`;
-          urls.push(u);
-          expect((yield* sampleLog(u)).map((e) => e["text"])).toEqual([
-            "Selected thread",
-            seededReplyText,
-          ]);
-        }
-        expect(urls[0]).not.toBe(urls[1]);
-        const [missSt, missBody] = yield* c.postJson(
-          "/api/samples",
-          { template: "missing" },
-          { "Leaf-View-Revision": "1" },
-        );
-        expect([
-          missSt,
-          String(missBody["error"]).includes("unknown sample template"),
-        ]).toEqual([400, true]);
+          expect(eSt).toBe(200);
+          expect(yield* sampleLog(`${server.origin}${String(eBody["url"])}`)).toEqual(
+            [],
+          );
 
-        // 4. Message samples load fixture & threads from agent reply HTML and refuse missing/plain messages.
-        const msgReply = (yield* withPageTransaction(pageDir, {}, (tx) =>
-          tx.appendAdmitted({
-            kind: "reply",
-            author: "agent",
-            parent: "aabb0011",
-            revision: 1,
-            text:
-              `Try it:\n\n<script id="reply-fixture" type="application/json">${JSON.stringify(
-                [{ kind: "comment", text: "Fixture question" }],
-              )}</script>` +
-              '<lf-sample id="fixture-sample"><template id="fixture-practice" data-sample data-sample-events="reply-fixture"><h1>From the fixture</h1></template></lf-sample>' +
-              '<lf-sample id="thread-sample"><template id="thread-practice" data-sample data-sample-threads="aabb0022"><h1>From the thread</h1></template></lf-sample>',
-          }),
-        )).record;
-        for (const [tpl, heading, texts] of [
-          ["fixture-practice", "From the fixture", ["Fixture question"]],
-          ["thread-practice", "From the thread", ["Outside thread"]],
-        ] as const) {
-          const [mSt, mBody] = yield* c.postJson(
+          yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAllAdmitted([
+              {
+                kind: "comment",
+                id: "aabb0011",
+                author: "agent",
+                agent: "Example",
+                revision: 1,
+                anchor: { element: "plan" },
+                text: "Selected thread",
+              },
+              {
+                kind: "comment",
+                id: "aabb0022",
+                author: "agent",
+                agent: "Example",
+                revision: 1,
+                anchor: { element: "plan" },
+                text: "Outside thread",
+              },
+            ]),
+          );
+          const seededReplyText =
+            'Seeded reply\n\n<lf-code id="seed-code">\n<pre><code class="language-python">print("seed")</code></pre></lf-code>';
+          yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "reply",
+              author: "agent",
+              parent: "aabb0011",
+              revision: 1,
+              text: seededReplyText,
+            }),
+          );
+          const urls: Array<string> = [];
+          for (let i = 0; i < 2; i++) {
+            const [sSt, sBody] = yield* c.postJson(
+              "/api/samples",
+              { template: "seeded" },
+              { "Leaf-View-Revision": "1" },
+            );
+            expect(sSt).toBe(200);
+            const u = `${server.origin}${String(sBody["url"])}`;
+            urls.push(u);
+            expect((yield* sampleLog(u)).map((e) => e["text"])).toEqual([
+              "Selected thread",
+              seededReplyText,
+            ]);
+          }
+          expect(urls[0]).not.toBe(urls[1]);
+          const [missSt, missBody] = yield* c.postJson(
             "/api/samples",
-            { template: tpl, message: msgReply.id },
+            { template: "missing" },
             { "Leaf-View-Revision": "1" },
           );
-          expect(mSt).toBe(200);
-          const cUrl = `${server.origin}${String(mBody["url"])}`;
-          expect(
-            yield* Effect.promise(() => fetch(cUrl).then((r) => r.text())),
-          ).toContain(heading);
-          expect((yield* sampleLog(cUrl)).map((e) => e["text"])).toEqual(texts);
-        }
-        expect(
-          (yield* c.postJson(
-            "/api/samples",
-            { template: "fixture-practice" },
-            { "Leaf-View-Revision": "1" },
-          ))[0],
-        ).toBe(400);
-        const [plainSt, plainBody] = yield* c.postJson(
-          "/api/samples",
-          { template: "fixture-practice", message: "aabb0011" },
-          { "Leaf-View-Revision": "1" },
-        );
-        expect([plainSt, String(plainBody["error"]).includes("holds HTML")]).toEqual([
-          400,
-          true,
-        ]);
+          expect([
+            missSt,
+            String(missBody["error"]).includes("unknown sample template"),
+          ]).toEqual([400, true]);
 
-        // 5. Nested sample lookup stays within requesting page and parent release cascades to nested child.
-        const [, outerBody] = yield* c.postJson(
-          "/api/samples",
-          { template: "outer" },
-          { "Leaf-View-Revision": "1" },
-        );
-        const outerUrl = `${server.origin}${String(outerBody["url"]).replace(/\/$/, "")}`;
-        const nestedRes = yield* Effect.promise(() =>
-          fetch(`${outerUrl}/api/samples`, {
+          // 4. Message samples load fixture & threads from agent reply HTML and refuse missing/plain messages.
+          const msgReply = (yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "reply",
+              author: "agent",
+              parent: "aabb0011",
+              revision: 1,
+              text:
+                `Try it:\n\n<script id="reply-fixture" type="application/json">${JSON.stringify(
+                  [{ kind: "comment", text: "Fixture question" }],
+                )}</script>` +
+                '<lf-sample id="fixture-sample"><template id="fixture-practice" data-sample data-sample-events="reply-fixture"><h1>From the fixture</h1></template></lf-sample>' +
+                '<lf-sample id="thread-sample"><template id="thread-practice" data-sample data-sample-threads="aabb0022"><h1>From the thread</h1></template></lf-sample>',
+            }),
+          )).record;
+          for (const [tpl, heading, texts] of [
+            ["fixture-practice", "From the fixture", ["Fixture question"]],
+            ["thread-practice", "From the thread", ["Outside thread"]],
+          ] as const) {
+            const [mSt, mBody] = yield* c.postJson(
+              "/api/samples",
+              { template: tpl, message: msgReply.id },
+              { "Leaf-View-Revision": "1" },
+            );
+            expect(mSt).toBe(200);
+            const cUrl = `${server.origin}${String(mBody["url"])}`;
+            expect(yield* fetchText(cUrl)).toContain(heading);
+            expect((yield* sampleLog(cUrl)).map((e) => e["text"])).toEqual(texts);
+          }
+          expect(
+            (yield* c.postJson(
+              "/api/samples",
+              { template: "fixture-practice" },
+              { "Leaf-View-Revision": "1" },
+            ))[0],
+          ).toBe(400);
+          const [plainSt, plainBody] = yield* c.postJson(
+            "/api/samples",
+            { template: "fixture-practice", message: "aabb0011" },
+            { "Leaf-View-Revision": "1" },
+          );
+          expect([plainSt, String(plainBody["error"]).includes("holds HTML")]).toEqual([
+            400,
+            true,
+          ]);
+
+          // 5. Nested sample lookup stays within requesting page and parent release cascades to nested child.
+          const [, outerBody] = yield* c.postJson(
+            "/api/samples",
+            { template: "outer" },
+            { "Leaf-View-Revision": "1" },
+          );
+          const outerUrl = `${server.origin}${String(outerBody["url"]).replace(/\/$/, "")}`;
+          const nestedRes = yield* server.fetch(`${outerUrl}/api/samples`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ template: "practice" }),
-          }),
-        );
-        expect(nestedRes.status).toBe(200);
-        const nestedUrl = `${server.origin}${String(((yield* Effect.promise(() => nestedRes.json())) as { url: string }).url).replace(/\/$/, "")}`;
-        expect(
-          yield* Effect.promise(() => fetch(`${nestedUrl}/`).then((r) => r.text())),
-        ).toContain("Nested practice");
-        expect(
-          (yield* c.postJson(
-            "/api/samples",
-            { template: "nested-only" },
-            { "Leaf-View-Revision": "1" },
-          ))[0],
-        ).toBe(400);
-        expect(
-          (yield* Effect.promise(() =>
-            fetch(`${outerUrl}/api/release`, { method: "POST", body: "{}" }),
-          )).status,
-        ).toBe(200);
-        expect((yield* Effect.promise(() => fetch(`${nestedUrl}/`))).status).toBe(404);
-      }),
-    );
-  });
-
-  it("allocates concurrent samples without holding the parent lock, freezes preview thread samples against parent edits, and isolates fixture histories across siblings and nested documents", async () => {
-    await runIsolated(() =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const { pageDir } = yield* initPage({ activate: false });
-
-        // 1. Concurrent sample allocations hold no parent lock and freeze one log reading.
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "index.html"),
-          BASE_HTML.replace(
-            "</main>",
-            '<template id="practice" data-sample data-sample-threads="aabb0011"><h1>Practice</h1></template></main>',
-          ),
-        );
-        yield* activateSource(pageDir);
-        yield* withPageTransaction(pageDir, {}, (tx) =>
-          tx.appendAdmitted({
-            kind: "comment",
-            id: "aabb0011",
-            author: "user",
-            revision: 1,
-            text: "Before allocation",
-          }),
-        );
-        const server = yield* startPageServer({ pageDir });
-        const c = makeClient(server);
-        const bothAllocating = yield* Deferred.make<void>();
-        const releaseAlloc = yield* Deferred.make<void>();
-        let entered = 0;
-        const origSampleInputs = server.source.sampleInputs;
-        Object.assign(server.source, {
-          sampleInputs: (rev: number) =>
-            origSampleInputs(rev).pipe(
-              Effect.tap(() =>
-                Effect.gen(function* () {
-                  if (++entered === 2)
-                    yield* Deferred.succeed(bothAllocating, undefined);
-                  yield* Deferred.await(releaseAlloc);
-                }),
-              ),
-            ),
-        });
-        const f1 = yield* Effect.forkChild(
-          c.postJson<{ url: string }>("/api/samples", { template: "practice" }),
-        );
-        const f2 = yield* Effect.forkChild(
-          c.postJson<{ url: string }>("/api/samples", { template: "practice" }),
-        );
-        yield* Deferred.await(bothAllocating);
-        yield* withPageTransaction(pageDir, {}, (tx) =>
-          tx.appendAdmitted({
-            kind: "reply",
-            author: "user",
-            parent: "aabb0011",
-            revision: 1,
-            text: "After capture",
-          }),
-        );
-        yield* Deferred.succeed(releaseAlloc, undefined);
-        const [[st1, b1], [st2, b2]] = [yield* Fiber.join(f1), yield* Fiber.join(f2)];
-        expect([st1, st2]).toEqual([200, 200]);
-        expect(b1.url).not.toBe(b2.url);
-        for (const url of [b1.url, b2.url]) {
-          const evs = (yield* Effect.promise(() =>
-            fetch(`${server.origin}${url}api/events`).then((r) => r.json()),
-          )) as Array<{ kind: string; text?: string }>;
-          expect(evs.filter((e) => e.kind !== "activation").map((e) => e.text)).toEqual(
-            ["Before allocation"],
-          );
-        }
-
-        // 2. Frozen preview sample at r2 freezes threads & data against later parent edits and refuses /api/media.
-        const { pageDir: prevDir } = yield* initPage();
-        yield* declareDataOnPage(prevDir, "builds", { type: "array" });
-        yield* withPageTransaction(prevDir, {}, (tx) =>
-          tx.appendAdmitted({
-            kind: "comment",
-            id: "ccdd0011",
-            author: "user",
-            revision: 1,
-            text: "Frozen seed",
-          }),
-        );
-        yield* cmdDataSet(prevDir, "builds", ["checked"]);
-        const prevHtml = (yield* fs.readFileString(
-          pathService.join(prevDir, "index.html"),
-        )).replace(
-          "</main>",
-          '<template id="practice" data-sample data-sample-threads="ccdd0011"><h1>Frozen child</h1></template></main>',
-        );
-        const snap = yield* capturePageSnapshot(
-          prevDir,
-          parseSourceDocument(prevHtml),
-          2,
-          { url: "/", process: false },
-        );
-        yield* withPageTransaction(prevDir, {}, (tx) =>
-          tx.appendAdmitted({
-            kind: "reply",
-            author: "user",
-            parent: "ccdd0011",
-            revision: 1,
-            text: "Later reply",
-          }),
-        );
-        yield* cmdDataSet(prevDir, "builds", ["later"]);
-        const prevEventsBefore = yield* readEvents(prevDir);
-
-        const preview = yield* startPageServer({
-          snapshot: snap.source,
-        });
-        const pc = makeClient(preview);
-        for (const headers of [undefined, { "Leaf-View-Revision": "2" }]) {
-          const [sSt, { url }] = yield* pc.postJson<{ url: string }>(
-            "/api/samples",
-            { template: "practice" },
-            headers,
-          );
-          expect(sSt).toBe(200);
-          const childState = (yield* Effect.promise(() =>
-            fetch(`${preview.origin}${url}api/state`).then((r) => r.json()),
-          )) as { data: { sources: { builds: { value: unknown } } } };
-          expect(childState.data.sources.builds.value).toEqual(["checked"]);
-          const childEvs = (yield* Effect.promise(() =>
-            fetch(`${preview.origin}${url}api/events`).then((r) => r.json()),
-          )) as Array<{ kind: string; text?: string }>;
-          expect(
-            childEvs.filter((e) => e.kind !== "activation").map((e) => e.text),
-          ).toEqual(["Frozen seed"]);
-        }
-        expect((yield* pc.post("/api/media", "{}")).status).toBe(403);
-        expect(yield* readEvents(prevDir)).toEqual(prevEventsBefore);
-        expect(
-          (yield* readData(prevDir, (yield* readPageCandidate(prevDir))!.registry))
-            .sources["builds"],
-        ).toMatchObject({ value: ["later"] });
-
-        // 3. Fixtures share captured history across siblings, isolate child gestures, reset on recreate,
-        //    and resolve nested fixtures in immediate parent document.
-        const { pageDir: fixDir } = yield* initPage({ activate: false });
-        const history = [
-          {
-            id: "aabb0011",
-            kind: "comment",
-            text: "Review the room",
-            anchor: { element: "room" },
-          },
-          {
-            id: "aabb0012",
-            kind: "reply",
-            parent: "aabb0011",
-            author: "agent",
-            text: 'A sample answer\n\n<lf-code id="answer-code">\n<pre><code class="language-python">1</code></pre></lf-code>',
-          },
-          {
-            kind: "action",
-            widget: "route",
-            verb: "choose",
-            detail: { value: ["fast"] },
-            revision: 27,
-          },
-        ];
-        const childContent =
-          '<h1>Room</h1><p id="room">Projector.</p>' +
-          '<lf-group id="route-ask" label="Route"><h2 id="route-ask-h">Route</h2>' +
-          '<lf-options id="route"><lf-option id="fast">Fast</lf-option><lf-option id="slow">Slow</lf-option></lf-options></lf-group>';
-        const fixHtml = BASE_HTML.replace(
-          "</main>",
-          `<script id="fixture" type="application/json">${JSON.stringify(history)}</script>` +
-            `<template id="first" data-sample data-sample-events="fixture">${childContent}</template>` +
-            `<template id="second" data-sample data-sample-events="fixture">${childContent}</template>` +
-            `<template id="nested-outer" data-sample data-sample-events="fixture">${childContent}` +
-            `<script id="fixture" type="application/json">[{"kind":"comment","text":"Nested fixture"}]</script>` +
-            `<template id="nested-inner" data-sample data-sample-events="fixture"><h1>Inner</h1></template></template></main>`,
-        );
-        yield* fs.writeFileString(pathService.join(fixDir, "index.html"), fixHtml);
-        yield* cmdStamp(fixDir, "v1");
-        const fixParentBefore = yield* readEvents(fixDir);
-        yield* fs.writeFileString(
-          pathService.join(fixDir, "index.html"),
-          fixHtml.replace("Review the room", "Changed fixture"),
-        );
-
-        const fixServer = yield* startPageServer({ pageDir: fixDir });
-        const fc = makeClient(fixServer);
-        const allocFix = (parentUrl: string, template: string, pinRev?: string) =>
-          Effect.promise(async () => {
-            const res = await fetch(`${parentUrl}/api/samples`, {
-              method: "POST",
-              headers: {
-                Cookie: fc.cookie,
-                "Content-Type": "application/json",
-                ...(pinRev ? { "Leaf-View-Revision": pinRev } : {}),
-              },
-              body: JSON.stringify({ template }),
-            });
-            expect(res.status).toBe(200);
-            return `${fixServer.origin}${((await res.json()) as { url: string }).url}`;
           });
-        const noTsEvents = (childUrl: string) =>
-          Effect.promise(async () =>
-            (
-              (await fetch(`${childUrl}api/events`).then((r) => r.json())) as Array<
-                Record<string, unknown>
-              >
-            )
-              .filter((e) => e["kind"] !== "activation")
-              .map(({ ts: _ts, ...rest }) => rest),
+          expect(nestedRes.status).toBe(200);
+          const nestedUrl = `${server.origin}${String(((yield* Effect.promise(() => nestedRes.json())) as { url: string }).url).replace(/\/$/, "")}`;
+          expect(yield* fetchText(`${nestedUrl}/`)).toContain("Nested practice");
+          expect(
+            (yield* c.postJson(
+              "/api/samples",
+              { template: "nested-only" },
+              { "Leaf-View-Revision": "1" },
+            ))[0],
+          ).toBe(400);
+          expect(
+            (yield* server.fetch(`${outerUrl}/api/release`, {
+              method: "POST",
+              body: "{}",
+            })).status,
+          ).toBe(200);
+          expect((yield* server.fetch(`${nestedUrl}/`)).status).toBe(404);
+        }),
+    );
+
+    it.effect(
+      "allocates concurrent samples without holding the parent lock, freezes preview thread samples against parent edits, and isolates fixture histories across siblings and nested documents",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { pageDir } = yield* initPage({ activate: false });
+
+          // 1. Concurrent sample allocations hold no parent lock and freeze one log reading.
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            BASE_HTML.replace(
+              "</main>",
+              '<template id="practice" data-sample data-sample-threads="aabb0011"><h1>Practice</h1></template></main>',
+            ),
+          );
+          yield* activateSource(pageDir);
+          yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              id: "aabb0011",
+              author: "user",
+              revision: 1,
+              text: "Before allocation",
+            }),
+          );
+          const server = yield* openPageApp({ pageDir });
+          const c = makeClient(server);
+          const bothAllocating = yield* Deferred.make<void>();
+          const releaseAlloc = yield* Deferred.make<void>();
+          let entered = 0;
+          const origSampleInputs = server.source.sampleInputs;
+          Object.assign(server.source, {
+            sampleInputs: (rev: number) =>
+              origSampleInputs(rev).pipe(
+                Effect.tap(() =>
+                  Effect.gen(function* () {
+                    if (++entered === 2)
+                      yield* Deferred.succeed(bothAllocating, undefined);
+                    yield* Deferred.await(releaseAlloc);
+                  }),
+                ),
+              ),
+          });
+          const f1 = yield* Effect.forkChild(
+            c.postJson<{ url: string }>("/api/samples", { template: "practice" }),
+          );
+          const f2 = yield* Effect.forkChild(
+            c.postJson<{ url: string }>("/api/samples", { template: "practice" }),
+          );
+          yield* Deferred.await(bothAllocating);
+          yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "reply",
+              author: "user",
+              parent: "aabb0011",
+              revision: 1,
+              text: "After capture",
+            }),
+          );
+          yield* Deferred.succeed(releaseAlloc, undefined);
+          const [[st1, b1], [st2, b2]] = [yield* Fiber.join(f1), yield* Fiber.join(f2)];
+          expect([st1, st2]).toEqual([200, 200]);
+          expect(b1.url).not.toBe(b2.url);
+          for (const url of [b1.url, b2.url]) {
+            const evs = (yield* server
+              .fetch(`${server.origin}${url}api/events`)
+              .pipe(Effect.flatMap((r) => Effect.promise(() => r.json())))) as Array<{
+              kind: string;
+              text?: string;
+            }>;
+            expect(
+              evs.filter((e) => e.kind !== "activation").map((e) => e.text),
+            ).toEqual(["Before allocation"]);
+          }
+
+          // 2. Frozen preview sample at r2 freezes threads & data against later parent edits and refuses /api/media.
+          const { pageDir: prevDir } = yield* initPage();
+          yield* declareDataOnPage(prevDir, "builds", { type: "array" });
+          yield* withPageTransaction(prevDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              id: "ccdd0011",
+              author: "user",
+              revision: 1,
+              text: "Frozen seed",
+            }),
+          );
+          yield* cmdDataSet(prevDir, "builds", ["checked"]);
+          const prevHtml = (yield* fs.readFileString(
+            pathService.join(prevDir, "index.html"),
+          )).replace(
+            "</main>",
+            '<template id="practice" data-sample data-sample-threads="ccdd0011"><h1>Frozen child</h1></template></main>',
+          );
+          const snap = yield* capturePageSnapshot(
+            prevDir,
+            parseSourceDocument(prevHtml),
+            2,
+            { url: "/", process: false },
+          );
+          yield* withPageTransaction(prevDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "reply",
+              author: "user",
+              parent: "ccdd0011",
+              revision: 1,
+              text: "Later reply",
+            }),
+          );
+          yield* cmdDataSet(prevDir, "builds", ["later"]);
+          const prevEventsBefore = yield* readEvents(prevDir);
+
+          const preview = yield* openPageApp({
+            snapshot: snap.source,
+          });
+          const pc = makeClient(preview);
+          for (const headers of [undefined, { "Leaf-View-Revision": "2" }]) {
+            const [sSt, { url }] = yield* pc.postJson<{ url: string }>(
+              "/api/samples",
+              { template: "practice" },
+              headers,
+            );
+            expect(sSt).toBe(200);
+            const childState = (yield* preview
+              .fetch(`${preview.origin}${url}api/state`)
+              .pipe(Effect.flatMap((r) => Effect.promise(() => r.json())))) as {
+              data: { sources: { builds: { value: unknown } } };
+            };
+            expect(childState.data.sources.builds.value).toEqual(["checked"]);
+            const childEvs = (yield* preview
+              .fetch(`${preview.origin}${url}api/events`)
+              .pipe(Effect.flatMap((r) => Effect.promise(() => r.json())))) as Array<{
+              kind: string;
+              text?: string;
+            }>;
+            expect(
+              childEvs.filter((e) => e.kind !== "activation").map((e) => e.text),
+            ).toEqual(["Frozen seed"]);
+          }
+          expect((yield* pc.post("/api/media", "{}")).status).toBe(403);
+          expect(yield* readEvents(prevDir)).toEqual(prevEventsBefore);
+          expect(
+            (yield* readData(prevDir, (yield* readPageCandidate(prevDir))!.registry))
+              .sources["builds"],
+          ).toMatchObject({ value: ["later"] });
+
+          // 3. Fixtures share captured history across siblings, isolate child gestures, reset on recreate,
+          //    and resolve nested fixtures in immediate parent document.
+          const { pageDir: fixDir } = yield* initPage({ activate: false });
+          const history = [
+            {
+              id: "aabb0011",
+              kind: "comment",
+              text: "Review the room",
+              anchor: { element: "room" },
+            },
+            {
+              id: "aabb0012",
+              kind: "reply",
+              parent: "aabb0011",
+              author: "agent",
+              text: 'A sample answer\n\n<lf-code id="answer-code">\n<pre><code class="language-python">1</code></pre></lf-code>',
+            },
+            {
+              kind: "action",
+              widget: "route",
+              verb: "choose",
+              detail: { value: ["fast"] },
+              revision: 27,
+            },
+          ];
+          const childContent =
+            '<h1>Room</h1><p id="room">Projector.</p>' +
+            '<lf-group id="route-ask" label="Route"><h2 id="route-ask-h">Route</h2>' +
+            '<lf-options id="route"><lf-option id="fast">Fast</lf-option><lf-option id="slow">Slow</lf-option></lf-options></lf-group>';
+          const fixHtml = BASE_HTML.replace(
+            "</main>",
+            `<script id="fixture" type="application/json">${JSON.stringify(history)}</script>` +
+              `<template id="first" data-sample data-sample-events="fixture">${childContent}</template>` +
+              `<template id="second" data-sample data-sample-events="fixture">${childContent}</template>` +
+              `<template id="nested-outer" data-sample data-sample-events="fixture">${childContent}` +
+              `<script id="fixture" type="application/json">[{"kind":"comment","text":"Nested fixture"}]</script>` +
+              `<template id="nested-inner" data-sample data-sample-events="fixture"><h1>Inner</h1></template></template></main>`,
+          );
+          yield* fs.writeFileString(pathService.join(fixDir, "index.html"), fixHtml);
+          yield* cmdStamp(fixDir, "v1");
+          const fixParentBefore = yield* readEvents(fixDir);
+          yield* fs.writeFileString(
+            pathService.join(fixDir, "index.html"),
+            fixHtml.replace("Review the room", "Changed fixture"),
           );
 
-        const firstChild = yield* allocFix(fc.base, "first", "1");
-        const secondChild = yield* allocFix(fc.base, "second", "1");
-        const initial = yield* noTsEvents(firstChild);
-        expect(initial[0]!["text"]).toBe("Review the room");
-        expect(String(initial[1]!["text"])).toContain('<lf-code id="answer-code"');
-        expect(initial[2]!["revision"]).toBe(1);
-        expect((initial[2]!["meaning"] as { scope: string }).scope).toBe("page");
-        expect(yield* noTsEvents(secondChild)).toEqual(initial);
+          const fixServer = yield* openPageApp({ pageDir: fixDir });
+          const fc = makeClient(fixServer);
+          const allocFix = (parentUrl: string, template: string, pinRev?: string) =>
+            fixServer
+              .fetch(`${parentUrl}/api/samples`, {
+                method: "POST",
+                headers: {
+                  Cookie: fc.cookie,
+                  "Content-Type": "application/json",
+                  ...(pinRev ? { "Leaf-View-Revision": pinRev } : {}),
+                },
+                body: JSON.stringify({ template }),
+              })
+              .pipe(
+                Effect.flatMap((res) => {
+                  expect(res.status).toBe(200);
+                  return Effect.promise(() => res.json() as Promise<{ url: string }>);
+                }),
+                Effect.map(({ url }) => `${fixServer.origin}${url}`),
+              );
+          const noTsEvents = (childUrl: string) =>
+            fixServer.fetch(`${childUrl}api/events`).pipe(
+              Effect.flatMap((r) =>
+                Effect.promise(
+                  () => r.json() as Promise<Array<Record<string, unknown>>>,
+                ),
+              ),
+              Effect.map((events) =>
+                events
+                  .filter((e) => e["kind"] !== "activation")
+                  .map(({ ts: _ts, ...rest }) => rest),
+              ),
+            );
 
-        expect(
-          (yield* Effect.promise(() =>
-            fetch(`${firstChild}api/event`, {
+          const firstChild = yield* allocFix(fc.base, "first", "1");
+          const secondChild = yield* allocFix(fc.base, "second", "1");
+          const initial = yield* noTsEvents(firstChild);
+          expect(initial[0]!["text"]).toBe("Review the room");
+          expect(String(initial[1]!["text"])).toContain('<lf-code id="answer-code"');
+          expect(initial[2]!["revision"]).toBe(1);
+          expect((initial[2]!["meaning"] as { scope: string }).scope).toBe("page");
+          expect(yield* noTsEvents(secondChild)).toEqual(initial);
+
+          expect(
+            (yield* fixServer.fetch(`${firstChild}api/event`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -1508,39 +1512,43 @@ describe("live samples, message samples, nested samples, fixtures, and preview s
                 text: "Only the first child",
                 attempt: "fixture_child_reply_1",
               }),
-            }),
-          )).status,
-        ).toBe(200);
-        expect((yield* noTsEvents(firstChild)).length).toBe(4);
-        expect(yield* noTsEvents(secondChild)).toEqual(initial);
-        expect(yield* readEvents(fixDir)).toEqual(fixParentBefore);
-        expect(
-          (yield* Effect.promise(() =>
-            fetch(`${firstChild}api/release`, { method: "POST", body: "{}" }),
-          )).status,
-        ).toBe(200);
-        expect(yield* noTsEvents(yield* allocFix(fc.base, "first", "1"))).toEqual(
-          initial,
-        );
+            })).status,
+          ).toBe(200);
+          expect((yield* noTsEvents(firstChild)).length).toBe(4);
+          expect(yield* noTsEvents(secondChild)).toEqual(initial);
+          expect(yield* readEvents(fixDir)).toEqual(fixParentBefore);
+          expect(
+            (yield* fixServer.fetch(`${firstChild}api/release`, {
+              method: "POST",
+              body: "{}",
+            })).status,
+          ).toBe(200);
+          expect(yield* noTsEvents(yield* allocFix(fc.base, "first", "1"))).toEqual(
+            initial,
+          );
 
-        const nOuter = yield* allocFix(fc.base, "nested-outer", "1");
-        const nInner = yield* allocFix(nOuter.replace(/\/$/, ""), "nested-inner");
-        expect((yield* noTsEvents(nOuter))[0]!["text"]).toBe("Review the room");
-        expect((yield* noTsEvents(nInner)).map((e) => e["text"])).toEqual([
-          "Nested fixture",
-        ]);
-      }),
+          const nOuter = yield* allocFix(fc.base, "nested-outer", "1");
+          const nInner = yield* allocFix(nOuter.replace(/\/$/, ""), "nested-inner");
+          expect((yield* noTsEvents(nOuter))[0]!["text"]).toBe("Review the room");
+          expect((yield* noTsEvents(nInner)).map((e) => e["text"])).toEqual([
+            "Nested fixture",
+          ]);
+        }),
     );
-  });
-});
+  },
+);
 
 // ============================================================================
 // 4. Media chunked upload deduplication, boundary refusals, and CSP policies
 // ============================================================================
 
-describe("media chunked upload deduplication, boundary refusals, and CSP policies", () => {
-  it("deduplicates fixed-length and chunked PNG uploads, refuses empty and audio payloads, and sandboxes only SVG", async () => {
-    await runIsolated(() =>
+it.layer(ProcessContractsLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("media chunked upload deduplication, boundary refusals, and CSP policies", (it) => {
+  it.effect(
+    "deduplicates fixed-length and chunked PNG uploads, refuses empty and audio payloads, and sandboxes only SVG",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -1603,17 +1611,20 @@ describe("media chunked upload deduplication, boundary refusals, and CSP policie
           (yield* c.get(mediaWebm!.path)).headers.get("content-security-policy"),
         ).toBeNull();
       }),
-    );
-  });
+  );
 });
 
 // ============================================================================
 // 5. Event door, state schema, data patches, layers, source errors, and gates
 // ============================================================================
 
-describe("event door, state schema, data patches, layers, and source errors", () => {
-  it("validates every state, event, view, and pages answer against ServedState schemas, serves selective data tail patches, and isolates neighbor scans", async () => {
-    await runIsolated(() =>
+it.layer(ProcessContractsLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("event door, state schema, data patches, layers, and source errors", (it) => {
+  it.effect(
+    "validates every state, event, view, and pages answer against ServedState schemas, serves selective data tail patches, and isolates neighbor scans",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -1623,7 +1634,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           pathService.join(pageDir, "index.html"),
           BASE_HTML.replace("</main>", "<lf-unknown-tag></lf-unknown-tag></main>"),
         );
-        const server = yield* startPageServer({ pageDir });
+        const server = yield* openPageApp({ pageDir });
         const c = makeClient(server);
 
         const [preSt, unrevised] = yield* c.getJson("/api/state");
@@ -1698,9 +1709,11 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(vSt).toBe(200);
         decodeStrict(ServedViewResponse, viewed);
 
-        const newsSnap = yield* readNewsSnapshot(`${c.base}/api/news?pages=1`, {
-          Cookie: c.cookie,
-        });
+        const newsSnap = yield* readNewsSnapshot(
+          `${c.base}/api/news?pages=1`,
+          { Cookie: c.cookie },
+          c.send,
+        );
         decodeStrict(ServedNewsEvent, newsSnap["news"]);
         decodeStrict(ServedPagesEvent, newsSnap["pages"]);
 
@@ -1746,7 +1759,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const realPresence = yield* Presence;
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const iso = makeClient(yield* startPageServer({ pageDir }));
+            const iso = makeClient(yield* openPageApp({ pageDir }));
             const ev = {
               kind: "comment",
               revision: 1,
@@ -1765,14 +1778,13 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           }),
         );
       }),
-    );
-  });
+  );
 
-  it("handles multi-layer re-vendoring, verb renames, deleted packages, historical layer reads, and /api/news layer headers", async () => {
-    await runIsolated(({ root: isoRoot, stateHome }) =>
+  it.effect(
+    "handles multi-layer re-vendoring, verb renames, deleted packages, historical layer reads, and /api/news layer headers",
+    () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
+        const { dir: isoRoot, stateHome, fs, path: pathService } = yield* Workspace;
         const pkgDir = pathService.join(isoRoot, "ui-signal");
         yield* cmdPackageInit(pkgDir, ["lf-signal"]);
         const rawRel = pathService.relative(process.cwd(), pkgDir);
@@ -1794,7 +1806,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         yield* cmdDataSet(canonDir, "review-patch", "first patch");
 
         const runtime = yield* ServingRuntime;
-        const server = yield* startPageServer({ pageDir: canonDir });
+        const server = yield* openPageApp({ pageDir: canonDir });
         const c = makeClient(server);
         const r1Layer = (yield* c.json<{ layer: { identity: string } }>("/api/state"))
           .layer.identity;
@@ -1887,13 +1899,16 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         expect(histState.layer.identity).toBe(renamedLayer);
         expect(histState.data.sources["review-patch"].value).toBe("first patch");
 
-        const staleNews = yield* openSseReader(`${c.base}/api/news`, {
-          Cookie: c.cookie,
-          "Leaf-View-Revision": "1",
-        });
-        const freshNews = yield* openSseReader(`${c.base}/api/news`, {
-          Cookie: c.cookie,
-        });
+        const staleNews = yield* openSseReader(
+          `${c.base}/api/news`,
+          { Cookie: c.cookie, "Leaf-View-Revision": "1" },
+          c.send,
+        );
+        const freshNews = yield* openSseReader(
+          `${c.base}/api/news`,
+          { Cookie: c.cookie },
+          c.send,
+        );
         expect(staleNews.headers.get("leaf-layer")).toBe(renamedLayer);
         expect(freshNews.headers.get("leaf-layer")).toBe(r2State.layer.identity);
 
@@ -1926,7 +1941,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           }
           yield* fs.writeFileString(pathService.join(delDir, "index.html"), BASE_HTML);
           yield* activateSource(delDir);
-          const dc = makeClient(yield* startPageServer({ pageDir: delDir }));
+          const dc = makeClient(yield* openPageApp({ pageDir: delDir }));
           expect((yield* dc.get("/api/state")).status).toBe(200);
           yield* fs.remove(yield* canonicalPath(pkgToRemove), {
             recursive: true,
@@ -1948,16 +1963,16 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           expect((yield* readEvents(delDir)).at(-1)?.text).toBe("Still here");
         }
       }),
-    );
-  });
+  );
 
-  it("handles bad source saves, mid-turn source_error suppression, handoff surfacing, CSS edit recovery, stamped restatement, and broken candidate registry preservation", async () => {
-    await runIsolated(() =>
+  it.effect(
+    "handles bad source saves, mid-turn source_error suppression, handoff surfacing, CSS edit recovery, stamped restatement, and broken candidate registry preservation",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const { tempRoot, pageDir } = yield* initPage();
-        const server = yield* startPageServer({ pageDir });
+        const server = yield* openPageApp({ pageDir });
         const c = makeClient(server);
 
         // 1. Bad source save keeps r1 live, refuses stamp, reports source_error, recovers to r2.
@@ -2019,7 +2034,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         ).toEqual([false, true]);
 
         const newsReading = () =>
-          readNewsSnapshot(`${c.base}/api/news`, { Cookie: c.cookie }).pipe(
+          readNewsSnapshot(`${c.base}/api/news`, { Cookie: c.cookie }, c.send).pipe(
             Effect.map((s) => (s["news"] as { reading: string }).reading),
           );
         const beforeNews = yield* newsReading();
@@ -2135,11 +2150,11 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           expect(String((yield* c.json("/api/state"))["source_error"])).toContain(msg);
         }
       }),
-    );
-  });
+  );
 
-  it("enforces HTTP attempt atomicity, retries, undo head, state faults after append, datum/quote anchors, user thread-text widgets, page errors, line separators, and multi-revision views", async () => {
-    await runIsolated(() =>
+  it.effect(
+    "enforces HTTP attempt atomicity, retries, undo head, state faults after append, datum/quote anchors, user thread-text widgets, page errors, line separators, and multi-revision views",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -2155,7 +2170,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         });
         yield* cmdStamp(pageDir, "v1");
 
-        const server = yield* startPageServer({ pageDir });
+        const server = yield* openPageApp({ pageDir });
         const c = makeClient(server);
         const postEv = (
           body: Record<string, unknown>,
@@ -2540,18 +2555,18 @@ describe("event door, state schema, data patches, layers, and source errors", ()
 
         const { pageDir: emptyDir } = yield* initPage({ activate: false });
         yield* fs.remove(pathService.join(emptyDir, "index.html"));
-        const ec = makeClient(yield* startPageServer({ pageDir: emptyDir }));
+        const ec = makeClient(yield* openPageApp({ pageDir: emptyDir }));
         const [unpubSt, unpubBody] = yield* ec.getJson("/api/view?revision=1");
         expect([
           unpubSt,
           String(unpubBody["error"]).includes("no active revision"),
         ]).toEqual([400, true]);
       }),
-    );
-  });
+  );
 
-  it("returns final refusals across event-door shape and size gates (Content-Length + chunked) and enforces application/json Content-Type on every JSON POST route", async () => {
-    await runIsolated(() =>
+  it.effect(
+    "returns final refusals across event-door shape and size gates (Content-Length + chunked) and enforces application/json Content-Type on every JSON POST route",
+    () =>
       Effect.gen(function* () {
         const { pageDir } = yield* initPage();
         const server = yield* startPageServer({ pageDir });
@@ -2729,17 +2744,20 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           }
         }
       }),
-    );
-  });
+  );
 });
 
 // ============================================================================
 // 6. Live SSE news, neighbor listings, and page-listing publisher
 // ============================================================================
 
-describe("live SSE news, neighbor listings, and page-listing publisher", () => {
-  it("matches /api/state reading across edits, emits while transaction is held, isolates neighbor updates to pages frames, nudges listing publisher on admitted event, and verifies compact neighbor reads", async () => {
-    await runIsolated(() =>
+it.layer(ProcessContractsLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("live SSE news, neighbor listings, and page-listing publisher", (it) => {
+  it.effect(
+    "matches /api/state reading across edits, emits while transaction is held, isolates neighbor updates to pages frames, nudges listing publisher on admitted event, and verifies compact neighbor reads",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -2886,17 +2904,20 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
           ),
         ).toBe(true);
       }),
-    );
-  });
+  );
 });
 
 // ============================================================================
 // 7. Frozen page snapshots and non-blocking render check
 // ============================================================================
 
-describe("frozen page snapshots and non-blocking render check", () => {
-  it("releases the page lock while page check's frozen browser runs, keeps snapshots immune to later writes, preserves r1 history words, freezes data media, and serves validated artifacts", async () => {
-    await runIsolated(() =>
+it.layer(ProcessContractsLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("frozen page snapshots and non-blocking render check", (it) => {
+  it.effect(
+    "releases the page lock while page check's frozen browser runs, keeps snapshots immune to later writes, preserves r1 history words, freezes data media, and serves validated artifacts",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
@@ -2983,7 +3004,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         );
         yield* cmdStamp(pageDir, "v3");
 
-        const pc = makeClient(yield* startPageServer({ snapshot: snap.source }));
+        const pc = makeClient(yield* openPageApp({ snapshot: snap.source }));
         const mediaRes = yield* pc.get(m2!.path);
         expect([
           mediaRes.status,
@@ -3046,7 +3067,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
           1,
           { url: "/", artifact: checked.artifact!, process: false },
         );
-        const modPreview = yield* startPageServer({
+        const modPreview = yield* openPageApp({
           snapshot: modSnap.source,
         });
         const mc = makeClient(modPreview);
@@ -3121,19 +3142,22 @@ describe("frozen page snapshots and non-blocking render check", () => {
           runSpy.mockRestore();
         }
       }),
-    );
-  });
+  );
 });
 
 // ============================================================================
 // 8. Key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
 // ============================================================================
 
-describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle", () => {
-  it("enforces unauthenticated HTML/JSON/1GiB-POST/WebSocket-Upgrade blocks, executable managed key notice, cookie scoping/renewal, cross-page shared keys, and non-ASCII refusal", async () => {
-    await runIsolated(({ stateHome }) =>
+it.layer(ProcessContractsLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle", (it) => {
+  it.effect(
+    "enforces unauthenticated HTML/JSON/1GiB-POST/WebSocket-Upgrade blocks, executable managed key notice, cookie scoping/renewal, cross-page shared keys, and non-ASCII refusal",
+    () =>
       Effect.gen(function* () {
-        const pathService = yield* Path.Path;
+        const { stateHome, path: pathService } = yield* Workspace;
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const { pageDir } = yield* initPage();
         yield* cmdStamp(pageDir, "v1");
@@ -3405,11 +3429,11 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
           ).toBe(200);
         }
       }),
-    );
-  });
+  );
 
-  it("scopes loopback proxy headers over dual-stack :: while rejecting non-loopback spoofing, and compresses for every browser but a local one", async () => {
-    await runIsolated(() =>
+  it.effect(
+    "scopes loopback proxy headers over dual-stack :: while rejecting non-loopback spoofing, and compresses for every browser but a local one",
+    () =>
       Effect.gen(function* () {
         const { pageDir } = yield* initPage();
         yield* declareDataOnPage(pageDir, "links", { type: "array" });
@@ -3527,219 +3551,212 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
           `data-lf-share-url="http://127.0.0.1:${server.port}${own}/?t=${server.token}"`,
         );
       }),
-    );
-  });
+  );
 
-  it(
+  it.effect(
     "handles active-request graceful shutdown, idle keep-alive close, stalled partial-body drop, preconnect, dual-stack IPv4+IPv6, EADDRINUSE, TIME_WAIT/FIN_WAIT_2 rebind, EAFNOSUPPORT fallback, and stop-during-start",
-    { tags: ["integration"] },
-    async () => {
-      await runIsolated(() =>
-        Effect.gen(function* () {
-          const pathService = yield* Path.Path;
-          const fileLock = yield* FileLock;
-          const { pageDir } = yield* initPage();
+    () =>
+      Effect.gen(function* () {
+        const pathService = yield* Path.Path;
+        const fileLock = yield* FileLock;
+        const { pageDir } = yield* initPage();
 
-          // 1. Scope close waits for an active in-flight request to finish.
-          const reqEntered = yield* Deferred.make<void>();
-          const releaseReq = yield* Deferred.make<void>();
-          const activeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
-            Scope.close(s, Exit.void),
-          );
-          const activeSrv = yield* startPageServer({ pageDir }).pipe(
-            Scope.provide(activeScope),
-          );
-          const origStateFor = activeSrv.source.stateFor;
-          Object.assign(activeSrv.source, {
-            stateFor: (rev: number | undefined) =>
-              Deferred.succeed(reqEntered, undefined).pipe(
-                Effect.andThen(Deferred.await(releaseReq)),
-                Effect.andThen(origStateFor(rev)),
-              ),
-          });
-          const inFlight = yield* Effect.forkChild(
-            makeClient(activeSrv).get("/api/state"),
-          );
-          yield* Deferred.await(reqEntered);
-          const closing = yield* Effect.forkChild(Scope.close(activeScope, Exit.void));
-          yield* Deferred.succeed(releaseReq, undefined);
-          expect((yield* Fiber.join(inFlight)).status).toBe(200);
-          yield* Fiber.join(closing);
+        // 1. Scope close waits for an active in-flight request to finish.
+        const reqEntered = yield* Deferred.make<void>();
+        const releaseReq = yield* Deferred.make<void>();
+        const activeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
+          Scope.close(s, Exit.void),
+        );
+        const activeSrv = yield* startPageServer({ pageDir }).pipe(
+          Scope.provide(activeScope),
+        );
+        const origStateFor = activeSrv.source.stateFor;
+        Object.assign(activeSrv.source, {
+          stateFor: (rev: number | undefined) =>
+            Deferred.succeed(reqEntered, undefined).pipe(
+              Effect.andThen(Deferred.await(releaseReq)),
+              Effect.andThen(origStateFor(rev)),
+            ),
+        });
+        const inFlight = yield* Effect.forkChild(
+          makeClient(activeSrv).get("/api/state"),
+        );
+        yield* Deferred.await(reqEntered);
+        const closing = yield* Effect.forkChild(Scope.close(activeScope, Exit.void));
+        yield* Deferred.succeed(releaseReq, undefined);
+        expect((yield* Fiber.join(inFlight)).status).toBe(200);
+        yield* Fiber.join(closing);
 
-          // 2. Preconnect gets 200; idle keep-alive + stalled partial POST do not hang scope close.
-          const lifeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
-            Scope.close(s, Exit.void),
-          );
-          const lifeSrv = yield* startPageServer({ pageDir }).pipe(
-            Scope.provide(lifeScope),
-          );
-          const preconnected = yield* openRawTcp("127.0.0.1", lifeSrv.port);
-          expect((yield* makeClient(lifeSrv).get("/api/state")).status).toBe(200);
-          yield* preconnected.writeAll(
-            `GET ${lifeSrv.pageRoot}/?t=${lifeSrv.token} HTTP/1.1\r\nHost: 127.0.0.1:${lifeSrv.port}\r\nConnection: keep-alive\r\n\r\n`,
-          );
-          expect((yield* preconnected.readHttp()).status).toBe(200);
+        // 2. Preconnect gets 200; idle keep-alive + stalled partial POST do not hang scope close.
+        const lifeScope = yield* Effect.acquireRelease(Scope.make(), (s) =>
+          Scope.close(s, Exit.void),
+        );
+        const lifeSrv = yield* startPageServer({ pageDir }).pipe(
+          Scope.provide(lifeScope),
+        );
+        const preconnected = yield* openRawTcp("127.0.0.1", lifeSrv.port);
+        expect((yield* makeClient(lifeSrv).get("/api/state")).status).toBe(200);
+        yield* preconnected.writeAll(
+          `GET ${lifeSrv.pageRoot}/?t=${lifeSrv.token} HTTP/1.1\r\nHost: 127.0.0.1:${lifeSrv.port}\r\nConnection: keep-alive\r\n\r\n`,
+        );
+        expect((yield* preconnected.readHttp()).status).toBe(200);
 
-          const stalled = yield* openRawTcp("127.0.0.1", lifeSrv.port);
-          yield* stalled.writeAll(
-            `POST ${lifeSrv.pageRoot}/api/event?t=${lifeSrv.token} HTTP/1.1\r\n` +
-              `Host: 127.0.0.1:${lifeSrv.port}\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{`,
-          );
-          yield* Scope.close(lifeScope, Exit.void);
-          yield* preconnected.close;
-          yield* stalled.close;
+        const stalled = yield* openRawTcp("127.0.0.1", lifeSrv.port);
+        yield* stalled.writeAll(
+          `POST ${lifeSrv.pageRoot}/api/event?t=${lifeSrv.token} HTTP/1.1\r\n` +
+            `Host: 127.0.0.1:${lifeSrv.port}\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{`,
+        );
+        yield* Scope.close(lifeScope, Exit.void);
+        yield* preconnected.close;
+        yield* stalled.close;
 
-          // 3. Dual-stack :: accepts IPv4 & IPv6; occupied 127.0.0.1 & :: preserve EADDRINUSE;
-          //    exact port rebind succeeds over TIME_WAIT & FIN_WAIT_2.
-          for (const bindHost of ["127.0.0.1", "::"] as const) {
-            const occupied = yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                Bun.listen({ hostname: bindHost, port: 0, socket: { data() {} } }),
-              ),
-              (listener) => Effect.sync(() => listener.stop(true)),
+        // 3. Dual-stack :: accepts IPv4 & IPv6; occupied 127.0.0.1 & :: preserve EADDRINUSE;
+        //    exact port rebind succeeds over TIME_WAIT & FIN_WAIT_2.
+        for (const bindHost of ["127.0.0.1", "::"] as const) {
+          const occupied = yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              Bun.listen({ hostname: bindHost, port: 0, socket: { data() {} } }),
+            ),
+            (listener) => Effect.sync(() => listener.stop(true)),
+          );
+          const bindFail = yield* startPageServer({
+            pageDir,
+            bindHost,
+            host: "127.0.0.1",
+            port: occupied.port,
+          }).pipe(Effect.flip);
+          expect(bindFail._tag).toBe("ServeError");
+          expect(String((bindFail as { cause?: unknown }).cause)).toMatch(
+            /in use|EADDRINUSE/i,
+          );
+
+          for (const clientCloses of bindHost === "127.0.0.1"
+            ? [true]
+            : [true, false]) {
+            const s1Scope = yield* Effect.acquireRelease(Scope.make(), (s) =>
+              Scope.close(s, Exit.void),
             );
-            const bindFail = yield* startPageServer({
+            const s1 = yield* startPageServer({
               pageDir,
               bindHost,
               host: "127.0.0.1",
-              port: occupied.port,
-            }).pipe(Effect.flip);
-            expect(bindFail._tag).toBe("ServeError");
-            expect(String((bindFail as { cause?: unknown }).cause)).toMatch(
-              /in use|EADDRINUSE/i,
-            );
+              port: 0,
+            }).pipe(Scope.provide(s1Scope));
+            const port = s1.port;
 
-            for (const clientCloses of bindHost === "127.0.0.1"
-              ? [true]
-              : [true, false]) {
-              const s1Scope = yield* Effect.acquireRelease(Scope.make(), (s) =>
-                Scope.close(s, Exit.void),
-              );
-              const s1 = yield* startPageServer({
-                pageDir,
-                bindHost,
-                host: "127.0.0.1",
-                port: 0,
-              }).pipe(Scope.provide(s1Scope));
-              const port = s1.port;
-
-              if (bindHost === "::" && clientCloses) {
-                for (const host of ["127.0.0.1", "[::1]"]) {
-                  expect(
-                    (yield* Effect.promise(() =>
-                      fetch(
-                        `http://${host}:${port}${s1.pageRoot}/api/state?t=${s1.token}`,
-                      ),
-                    )).status,
-                  ).toBe(200);
-                }
+            if (bindHost === "::" && clientCloses) {
+              for (const host of ["127.0.0.1", "[::1]"]) {
+                expect(
+                  (yield* Effect.promise(() =>
+                    fetch(
+                      `http://${host}:${port}${s1.pageRoot}/api/state?t=${s1.token}`,
+                    ),
+                  )).status,
+                ).toBe(200);
               }
-
-              const keepAlive = yield* openRawTcp("127.0.0.1", port);
-              yield* keepAlive.writeAll(
-                `GET ${s1.pageRoot}/api/state?t=${s1.token} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: keep-alive\r\n\r\n`,
-              );
-              expect((yield* keepAlive.readHttp()).status).toBe(200);
-              yield* Scope.close(s1Scope, Exit.void);
-              if (clientCloses) yield* keepAlive.close;
-
-              yield* Effect.scoped(
-                Effect.gen(function* () {
-                  const s2 = yield* startPageServer({
-                    pageDir,
-                    bindHost,
-                    host: "127.0.0.1",
-                    port,
-                  });
-                  expect(
-                    (yield* Effect.promise(() =>
-                      fetch(
-                        `http://127.0.0.1:${port}${s2.pageRoot}/api/state?t=${s2.token}`,
-                      ),
-                    )).status,
-                  ).toBe(200);
-                }),
-              );
-              if (!clientCloses) yield* keepAlive.close;
             }
+
+            const keepAlive = yield* openRawTcp("127.0.0.1", port);
+            yield* keepAlive.writeAll(
+              `GET ${s1.pageRoot}/api/state?t=${s1.token} HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: keep-alive\r\n\r\n`,
+            );
+            expect((yield* keepAlive.readHttp()).status).toBe(200);
+            yield* Scope.close(s1Scope, Exit.void);
+            if (clientCloses) yield* keepAlive.close;
+
+            yield* Effect.scoped(
+              Effect.gen(function* () {
+                const s2 = yield* startPageServer({
+                  pageDir,
+                  bindHost,
+                  host: "127.0.0.1",
+                  port,
+                });
+                expect(
+                  (yield* Effect.promise(() =>
+                    fetch(
+                      `http://127.0.0.1:${port}${s2.pageRoot}/api/state?t=${s2.token}`,
+                    ),
+                  )).status,
+                ).toBe(200);
+              }),
+            );
+            if (!clientCloses) yield* keepAlive.close;
           }
+        }
 
-          // 4. EAFNOSUPPORT fallback: :: -> 0.0.0.0 while literal IPv6 fails.
-          const origServe = Bun.serve;
-          const afSpy = vi.spyOn(Bun, "serve").mockImplementation(((opts: unknown) => {
-            if (
-              typeof opts === "object" &&
-              opts !== null &&
-              "hostname" in opts &&
-              typeof opts.hostname === "string" &&
-              opts.hostname.includes(":")
-            ) {
-              throw Object.assign(
-                new Error("Address family not supported by protocol"),
-                {
-                  code: "EAFNOSUPPORT",
-                },
-              );
-            }
-            return origServe(opts as Parameters<typeof Bun.serve>[0]);
-          }) as typeof Bun.serve);
-          try {
-            const literalErr = yield* startPageServer({
-              pageDir,
-              bindHost: "fd7a:115c:a1e0::1",
-              port: 0,
-            }).pipe(Effect.flip);
-            expect([
-              literalErr._tag,
-              (literalErr as { cause?: { code?: string } }).cause?.code,
-            ]).toEqual(["ServeError", "EAFNOSUPPORT"]);
-
-            const fallbackSrv = yield* startPageServer({
-              pageDir,
-              bindHost: "::",
-              host: "127.0.0.1",
-              port: 0,
+        // 4. EAFNOSUPPORT fallback: :: -> 0.0.0.0 while literal IPv6 fails.
+        const origServe = Bun.serve;
+        const afSpy = vi.spyOn(Bun, "serve").mockImplementation(((opts: unknown) => {
+          if (
+            typeof opts === "object" &&
+            opts !== null &&
+            "hostname" in opts &&
+            typeof opts.hostname === "string" &&
+            opts.hostname.includes(":")
+          ) {
+            throw Object.assign(new Error("Address family not supported by protocol"), {
+              code: "EAFNOSUPPORT",
             });
-            expect(fallbackSrv.bindHost).toBe("0.0.0.0");
-            expect(
-              (yield* Effect.promise(() =>
-                fetch(
-                  `http://127.0.0.1:${fallbackSrv.port}${fallbackSrv.pageRoot}/api/state?t=${fallbackSrv.token}`,
-                ),
-              )).status,
-            ).toBe(200);
-          } finally {
-            afSpy.mockRestore();
           }
-
-          // 5. Stop during detached start waits for the starting server and stops it cleanly.
-          const { pageDir: stopRaceDir } = yield* initPage();
-          const pageServices = yield* PageServices;
-          yield* pageServices.writeService(stopRaceDir, {
-            host: "127.0.0.1",
-            bind: "127.0.0.1",
+          return origServe(opts as Parameters<typeof Bun.serve>[0]);
+        }) as typeof Bun.serve);
+        try {
+          const literalErr = yield* startPageServer({
+            pageDir,
+            bindHost: "fd7a:115c:a1e0::1",
             port: 0,
-            enabled: true,
-            lifetime: "persistent",
-            runtime: {},
-            serverId: "",
+          }).pipe(Effect.flip);
+          expect([
+            literalErr._tag,
+            (literalErr as { cause?: { code?: string } }).cause?.code,
+          ]).toEqual(["ServeError", "EAFNOSUPPORT"]);
+
+          const fallbackSrv = yield* startPageServer({
+            pageDir,
+            bindHost: "::",
+            host: "127.0.0.1",
+            port: 0,
           });
-          yield* Effect.addFinalizer(() => cmdStop(stopRaceDir).pipe(Effect.ignore));
-          let stopFiber: Fiber.Fiber<boolean, unknown> | undefined;
-          yield* fileLock.withLock(pathService.join(stopRaceDir, SERVER_LOCK), () =>
-            Effect.gen(function* () {
-              expect(
-                yield* revivePage(stopRaceDir, null, { deadline: Duration.zero }),
-              ).toBeUndefined();
-              stopFiber = yield* Effect.forkChild(cmdStop(stopRaceDir));
-              yield* Effect.yieldNow;
-            }),
-          );
-          yield* Fiber.join(stopFiber!);
-          expect(yield* pageServices.runningServer(stopRaceDir)).toBeUndefined();
-          expect((yield* pageServices.readService(stopRaceDir))?.enabled).toBe(false);
-        }),
-      );
-    },
+          expect(fallbackSrv.bindHost).toBe("0.0.0.0");
+          expect(
+            (yield* Effect.promise(() =>
+              fetch(
+                `http://127.0.0.1:${fallbackSrv.port}${fallbackSrv.pageRoot}/api/state?t=${fallbackSrv.token}`,
+              ),
+            )).status,
+          ).toBe(200);
+        } finally {
+          afSpy.mockRestore();
+        }
+
+        // 5. Stop during detached start waits for the starting server and stops it cleanly.
+        const { pageDir: stopRaceDir } = yield* initPage();
+        const pageServices = yield* PageServices;
+        yield* pageServices.writeService(stopRaceDir, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          port: 0,
+          enabled: true,
+          lifetime: "persistent",
+          runtime: {},
+          serverId: "",
+        });
+        yield* Effect.addFinalizer(() => cmdStop(stopRaceDir).pipe(Effect.ignore));
+        let stopFiber: Fiber.Fiber<boolean, unknown> | undefined;
+        yield* fileLock.withLock(pathService.join(stopRaceDir, SERVER_LOCK), () =>
+          Effect.gen(function* () {
+            expect(
+              yield* revivePage(stopRaceDir, null, { deadline: Duration.zero }),
+            ).toBeUndefined();
+            stopFiber = yield* Effect.forkChild(cmdStop(stopRaceDir));
+            yield* Effect.yieldNow;
+          }),
+        );
+        yield* Fiber.join(stopFiber!);
+        expect(yield* pageServices.runningServer(stopRaceDir)).toBeUndefined();
+        expect((yield* pageServices.readService(stopRaceDir))?.enabled).toBe(false);
+      }),
+    { tags: ["integration"] },
   );
 });

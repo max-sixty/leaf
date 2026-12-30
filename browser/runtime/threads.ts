@@ -88,7 +88,7 @@ import {
   markedOutletOf,
   spokenContext,
   unreadIn,
-  unreadOnUser,
+  unreadUserTurn,
   type ThreadChoice,
 } from "./features/margin-model.js";
 import { actionPress } from "./lib/controls.js";
@@ -117,10 +117,10 @@ export type {
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `composing`, `commentable`, `places` and `datums` are lazy getters that read
+ *  `composing`, `commentable`, `places` and `items` are lazy getters that read
  *  through the same `get` as they are read, so a widget's `inputs` follows only what it
  *  reads of them there, and moving the comment box does not invalidate thread-only
- *  readers. `datums` names the datum each thread stands on, by the thread's id, but for a
+ *  readers. `items` names the item each thread stands on, by the thread's id, but for a
  *  thread on earlier data. */
 export function readThreads(get: AtomRead): PageThreadsReading;
 export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreadsReading;
@@ -326,7 +326,7 @@ const ThreadMarkControl = Html.component({
             .children(
               entryFace(h, entry, {
                 unread: unreadIn(items) > 0,
-                unreadOnUser: unreadOnUser(items),
+                unreadUserTurn: unreadUserTurn(items),
                 draft: hasDrafts(items) || reading?.draft === "away",
               }),
             ),

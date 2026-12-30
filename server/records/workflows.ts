@@ -101,11 +101,11 @@ const pageActionClocks = (
 ): {
   readonly coordSeq: ReadonlyMap<string, number>;
   readonly reopenedSeq: ReadonlyMap<string, number>;
-  readonly settledSeq: ReadonlyMap<string, number>;
+  readonly settled: ReadonlyMap<string, EventRecord>;
 } => {
   const coordSeq = new Map<string, number>();
   const reopenedSeq = new Map<string, number>();
-  const settledSeq = new Map<string, number>();
+  const settled = new Map<string, EventRecord>();
   // A delivery queued before an undo may be read after it, so the whole log says which.
   const known = knownInput(events);
 
@@ -113,7 +113,7 @@ const pageActionClocks = (
     if (event.kind === "task_status" && event.state === "done") {
       const action = byId.get(event.item);
       if (action?.kind === "action" && action.meaning.scope === "page") {
-        settledSeq.set(coordinateKey(eventCoordinate(action)), event.seq);
+        settled.set(coordinateKey(eventCoordinate(action)), event);
       }
       continue;
     }
@@ -130,7 +130,7 @@ const pageActionClocks = (
       }
     }
   }
-  return { coordSeq, reopenedSeq, settledSeq };
+  return { coordSeq, reopenedSeq, settled };
 };
 
 const handedOver = (params: {
@@ -305,7 +305,7 @@ const handedOver = (params: {
     }
   };
 
-  const { coordSeq, reopenedSeq, settledSeq } = pageActionClocks(events, byId);
+  const { coordSeq, reopenedSeq, settled } = pageActionClocks(events, byId);
   const inThread = new Map<string | undefined, Array<EventMap["action"]>>();
 
   // The agent owes the press that answered each question, and each press a verb declares
@@ -322,10 +322,17 @@ const handedOver = (params: {
         continue;
       }
       // Settled by a `done` there since it was made. An answer an undo brought back over
-      // one the agent knew of is owed again, but work it has done stays done.
+      // one the agent knew of is owed again, but work it has done stays done. Keep a
+      // settled `task: true` press in `updates` (with `next_actor: null`) so `done` shows it.
       const coordinate = coordinateKey(eventCoordinate(source));
       const since = Math.max(source.seq, (answers && reopenedSeq.get(coordinate)) || 0);
-      if (since <= (settledSeq.get(coordinate) ?? 0)) continue;
+      const settledEvent = settled.get(coordinate);
+      if (settledEvent !== undefined && since <= settledEvent.seq) {
+        if (spec.task === true && !answers) {
+          publish(source, null, null, settledEvent);
+        }
+        continue;
+      }
       const gaveUp = deliveries.get(source.id)?.get("failed");
       const changed = coordSeq.get(coordinate) ?? 0;
       addBatch([source], null, gaveUp && gaveUp.seq >= changed ? gaveUp : null);

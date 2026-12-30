@@ -229,13 +229,16 @@ test("thread aggregation preserves canonical user attention and question precede
     },
   });
   const item = marker("question", "comment", {
-    userAttention: { word: { text: "On you", voice: "agent" }, reason: "question" },
+    userAttention: {
+      word: { text: "Your turn", voice: "agent" },
+      reason: "question",
+    },
   });
   assert.equal(awaitingUser([recovery]), true);
   // A question of the page's waits on the user as a thread's does.
   assert.equal(awaitingUser([{ kind: "question" }]), true);
   assert.equal(readingContext({ items: [recovery] }).text, "Send it again");
-  assert.equal(readingContext({ items: [recovery, item] }).text, "On you");
+  assert.equal(readingContext({ items: [recovery, item] }).text, "Your turn");
 });
 
 test("a thread's margin entry and Page Map row say the word Threads gives it", () => {
@@ -315,12 +318,12 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     ),
     both("Stopped", "leaf"),
   );
-  const onUser = thread(record("message", "user"), { unread: 1 });
-  assert.deepEqual(threadMarks(onUser, "Claude", false).userAttention, {
+  const userTurn = thread(record("message", "user"), { unread: 1 });
+  assert.deepEqual(threadMarks(userTurn, "Claude", false).userAttention, {
     word: { text: "Your turn", voice: "agent" },
     reason: "question",
   });
-  assert.deepEqual(said(onUser), both("Your turn", "agent"));
+  assert.deepEqual(said(userTurn), both("Your turn", "agent"));
   // An update handed back is the user's to send again, in Leaf's voice.
   const failed = Object.freeze({
     id: "f",
@@ -351,7 +354,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     ].map((line) => [line.text, line.voice]),
     both("Draft", "leaf"),
   );
-  assert.deepEqual(threadMarks(onUser, "Claude", true).context, [
+  assert.deepEqual(threadMarks(userTurn, "Claude", true).context, [
     { text: "Your turn", voice: "agent" },
     " · ",
     { text: "Draft", voice: "leaf" },
@@ -372,8 +375,8 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     ...threadMarks(quiet, "Claude", true),
     drafted: true,
   });
-  const onUserItem = marker("t3", "comment", {
-    ...threadMarks(onUser, "Claude", true),
+  const userTurnItem = marker("t3", "comment", {
+    ...threadMarks(userTurn, "Claude", true),
     drafted: true,
   });
   const standaloneDraft = marker("d1", "draft");
@@ -385,7 +388,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     text: "Draft",
     voice: "leaf",
   });
-  assert.deepEqual(readingContext({ items: [onUserItem] }), [
+  assert.deepEqual(readingContext({ items: [userTurnItem] }), [
     { text: "Your turn", voice: "agent" },
     " · ",
     { text: "Draft", voice: "leaf" },

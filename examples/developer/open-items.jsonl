@@ -1,0 +1,6 @@
+{"kind":"action","author":"user","revision":1,"widget":"oi-metric","verb":"choose","detail":{"value":["oi-p95"]},"id":"oi-chose-metric","summary":"95th percentile"}
+{"kind":"task_status","author":"agent","agent":"Codex","id":"oi-set-metric","item":"oi-chose-metric","state":"done","detail":"Switched the alert dashboard to 95th percentile latency."}
+{"kind":"task","author":"agent","agent":"Codex","id":"oi-ci-watch","subject":{"kind":"element","id":"oi-release-notes"},"title":"Watch release CI on #418"}
+{"kind":"task_status","author":"agent","agent":"Codex","session":"open-items","id":"oi-ci-running","item":"oi-ci-watch","state":"running","detail":"Linux and macOS checks running; 2 of 6 finished"}
+{"kind":"task","author":"agent","agent":"Codex","id":"oi-signing","subject":{"kind":"page"},"title":"Windows signing check","state":"on_hold","detail":"certificate team reply"}
+{"kind":"comment","author":"agent","agent":"Codex","revision":1,"id":"oi-contact-q","title":"After-hours contact","anchor":{"element":"oi-release-notes","quote":"after-hours contact"},"text":"Who should beta teams page if latency spikes overnight?","question":true}

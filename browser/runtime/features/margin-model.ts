@@ -453,7 +453,7 @@ export const unreadIn = (items: readonly AnnotationItem[]) =>
 // Whether any unread thread a reading carries also waits on the user: kept per item
 // so a read thread that waits on the user, beside an unread one on the same target that
 // doesn't, leaves the unread dot blue, matching the icon.
-export const unreadOnUser = (items: readonly AnnotationItem[]) =>
+export const unreadUserTurn = (items: readonly AnnotationItem[]) =>
   items.some((item) => (item.unread ?? 0) > 0 && Boolean(item.userAttention));
 // Whether a reading carries an unsent draft the user put away: a standalone draft, or
 // a thread holding a reply or rewrite draft (records/draft-editors.js, `putAwayDraftsAtom`).
@@ -477,7 +477,7 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 // (`progressFace`), so the line says its word.
 export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boolean) {
   const leading = threadLeading(thread, agent);
-  const onUser = leading?.turn === "user";
+  const isUserTurn = leading?.turn === "user";
   const receipt = leading?.turn === "agent" ? leading.workflow : null;
   const unread = thread.unread.length;
   // The thread's word, said by whoever says it, with its On it's age (`threadWords`).
@@ -486,7 +486,7 @@ export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boole
       ? threadWords(thread, agent)
       : null;
   return {
-    userAttention: onUser
+    userAttention: isUserTurn
       ? {
           word: leading.word,
           reason: thread.leading?.source.kind === "update" ? "resend" : "question",
